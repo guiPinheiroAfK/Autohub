@@ -63,7 +63,7 @@ function vacuoAgora(eng: AutoDashEngine): number {
   let melhor = 0
   for (const t of eng.traffic) {
     if (t.role === "oncoming" || t.parked) continue
-    const f = forcaVacuo(wrapDz(eng, t.z, playerZ), t.offset - eng.playerX, t.speed, eng.speed)
+    const f = forcaVacuo(wrapDz(eng, t.z, playerZ), t.offset - eng.playerX, t.vReal ?? t.speed, eng.speed)
     if (f > melhor) melhor = f
   }
   if (eng.race && eng.mode === "race") {

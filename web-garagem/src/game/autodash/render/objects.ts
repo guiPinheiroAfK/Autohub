@@ -370,6 +370,17 @@ export function drawTraffic(eng: AutoDashEngine, t: Traffic, x: number, y: numbe
     ctx.beginPath(); ctx.arc(x - w * 0.52, y - h * 0.28, rs, 0, Math.PI * 2); ctx.fill()
     ctx.beginPath(); ctx.arc(x + w * 0.52, y - h * 0.28, rs, 0, Math.PI * 2); ctx.fill()
   }
+  // batido: fumaça subindo do capô (três baforadas em fases diferentes)
+  if (t.batido && w > 5) {
+    const ph = performance.now() / 1400 + t.z * 0.0007
+    for (let i = 0; i < 3; i++) {
+      const u = (ph + i / 3) % 1
+      ctx.fillStyle = `rgba(70,70,76,${0.45 * (1 - u)})`
+      ctx.beginPath()
+      ctx.ellipse(x + Math.sin(u * 5 + i) * w * 0.12, by - u * h * 1.3, w * (0.14 + u * 0.2), w * (0.1 + u * 0.14), 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
   // seta
   if (t.blinkT > 0 && Math.floor(t.blinkT * 6) % 2 === 0) {
     ctx.fillStyle = "#fb923c"

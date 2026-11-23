@@ -82,7 +82,7 @@ describe("biomas e regiões", () => {
 describe("transições suaves (16/11)", () => {
   it("a região nova entra aos poucos e o clima novo se mistura ao anterior", async () => {
     let meioBioma = -1, fimBioma = -1, gripMeio = 0, chuvaMeio = -1
-    await runScenario(60 * 16, 5, LARGADA, (i, eng) => {
+    await runScenario(60 * 16, 6, LARGADA, (i, eng) => {
       if (i === 0) eng.render = () => {}
       // o relógio do clima reimpõe o clima da janela a cada quadro: a chuva entra pelo clima imposto (que entra em climaForcadoS)
       if (i === 300) { trocarRegiao(eng, "costa"); setClima(eng, "limpo"); eng.climaForcado = "chuva" }

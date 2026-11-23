@@ -72,6 +72,23 @@ export interface Traffic {
   tocaia?: boolean     // viatura parada embaixo do viaduto: sai atrás de você quando você passa
   top?: number         // viatura: teto de velocidade (km/h) da estrela atual (world/policia.ts)
   accel?: number       // viatura: arrancada (km/h/s) da estrela atual
+  // --- motorista civil realista (traffic/fisica.ts) ---
+  reacao?: number      // civil: s de atraso para perceber que o da frente freou
+  headway?: number     // civil: s de distância que ele gosta de manter (uns colam, outros abrem)
+  vistoV?: number      // civil: velocidade do da frente COMO ELE ENXERGA (atrasada pela reação)
+  vistoDe?: Traffic    // de quem é o vistoV (trocou o carro da frente: recomeça)
+  distraidoT?: number  // civil: s olhando o celular — não enxerga o carro da frente
+  evasivaT?: number    // civil: s de desvio de emergência (a troca de faixa é bem mais rápida)
+  batida?: Batida      // veículo batido, derrapando até parar (depois vira parked + alerta)
+  batido?: boolean     // já bateu: fica na pista com pisca-alerta, soltando fumaça
+}
+
+/** Estado de um veículo que acabou de bater e ainda desliza (traffic/fisica.ts). */
+export interface Batida {
+  t: number           // s desde o impacto
+  lado: number        // -1 | 1: para onde a traseira gira e o carro escorrega
+  alvoOffset: number  // onde ele termina na pista
+  alvoAng: number     // inclinação final do desenho (rad/0,5)
 }
 
 // Visão read-only do mundo que uma IA precisa pra decidir. O engine constrói

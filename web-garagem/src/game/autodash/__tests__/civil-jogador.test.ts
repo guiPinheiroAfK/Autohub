@@ -18,8 +18,8 @@ const corpo = (KINDS.car.len + KINDS.car.len) / 2
 describe("civil e o jogador na faixa", () => {
   it("freia a tempo e para atrás do jogador parado, com a luz de freio acesa", () => {
     const c = civil(20_000, 0.25, 110)
-    // faixas vizinhas cheias: ele não tem para onde ir
-    const vizinhos = [-0.25, 0.75].flatMap(o => [0, 3000, 6000, 9000, 12000].map(z => civil(18_000 + z, o, 0)))
+    // faixas vizinhas cheias (sem vão para desviar): ele não tem para onde ir
+    const vizinhos = [-0.25, 0.75].flatMap(o => Array.from({ length: 60 }, (_, i) => civil(10_000 + i * 600, o, 0)))
     const d = new CivilianDriver(), dt = 1 / 60
     const playerZ = 30_000
     let luz = false, menor = Infinity
@@ -49,10 +49,13 @@ describe("civil e o jogador na faixa", () => {
     const c = civil(20_000, 0.25, 110)
     const buzinas: Traffic[] = []
     const d = new CivilianDriver(), dt = 1 / 60
+    // nos primeiros 8 s as faixas vizinhas estão fechadas (ele só freia e para); depois abrem
+    const vizinhos = [-0.25, 0.75].flatMap(o => Array.from({ length: 60 }, (_, i) => civil(10_000 + i * 600, o, 0)))
     let trocou = false
     for (let i = 0; i < 60 * 15; i++) {
-      d.drive(c, mundo([c], 22_000, 0, 0.25, buzinas), dt)
+      d.drive(c, mundo(i < 60 * 8 ? [c, ...vizinhos] : [c], 36_000, 0, 0.25, buzinas), dt)
       if (c.targetOffset !== 0.25 || c.offset !== 0.25) trocou = true
+      if (i < 60 * 8) expect(c.offset, "desviou com as faixas fechadas").toBe(0.25)
     }
     expect(buzinas.length).toBeGreaterThan(0)
     expect(trocou).toBe(true)

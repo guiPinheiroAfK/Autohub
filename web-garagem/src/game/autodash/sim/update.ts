@@ -435,7 +435,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   let bestD = Infinity
   for (const t of eng.traffic) {
     const d = wrapDz(eng, t.z, playerZ)
-    if (d > 200 && d < 3600 && Math.abs(t.offset - eng.playerX) < 0.30 && eng.speed > t.speed + 45 && d < bestD) {
+    if (d > 200 && d < 3600 && Math.abs(t.offset - eng.playerX) < 0.30 && eng.speed > (t.vReal ?? t.speed) + 45 && d < bestD) {
       bestD = d
       eng.collWarn = t
     }

@@ -823,6 +823,11 @@ export class AudioBus {
     this.burst(600, 0.7, 500, "lowpass")
     this.blip(60, 500, 0.5, "sine")
   }
+  /** Batida entre outros carros, ao longe: surda, bem mais baixa que a sua. `vol` 0..1. */
+  batidaAoLonge(vol: number) {
+    this.burst(260, 0.4 * vol, 650, "lowpass")
+    this.blip(80, 350, 0.3 * vol, "sine")
+  }
   pickup() { this.blip(660, 70, 0.22); this.blip(880, 70, 0.22, "sine", 70); this.blip(1180, 140, 0.28, "sine", 140) }
   flash() { this.blip(1250, 55, 0.18); this.blip(1250, 55, 0.18, "sine", 110) }
   /** Sinal do cartão de aviso: duas notas que sobem (polícia mais grave e áspera). */

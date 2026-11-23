@@ -12,6 +12,7 @@ import { KINDS, type Traffic, type TrafficRole, type WorldView } from "./types"
 import { RACHA } from "../world/racha"
 import { fatorTroca, INTENSIDADE } from "./intensidade"
 import { FECHA_Z, faixasDoCivil, indiceFaixa } from "./faixas"
+import { FISICA, PERFIL, derrapar, enxergar, freioNecessario, motorista, passoVelocidade, velSegura } from "./fisica"
 
 // E1 — caminhão trocando de faixa (Fase 5)
 export const CAMINHAO = {
@@ -74,10 +75,12 @@ export abstract class Driver {
    * Com `self` em `lane`, as 4 faixas ficariam ocupadas num raio de 900 u? (conta
    * a faixa atual e a de destino dos outros). Usado para não fechar a pista.
    */
-  protected fechariaTudo(self: Traffic, world: WorldView, lane: number): boolean {
+  protected fechariaTudo(self: Traffic, world: WorldView, lane: number, atras = FECHA_Z): boolean {
     const ocupadas = new Set<number>([indiceFaixa(lane)])
     for (const o of world.traffic) {
-      if (o === self || o.parked || o.role === "police" || Math.abs(world.wrapDz(o.z, self.z)) > FECHA_Z) continue
+      if (o === self || o.parked || o.role === "police") continue
+      const dz = world.wrapDz(o.z, self.z)
+      if (dz > FECHA_Z || dz < -atras) continue
       ocupadas.add(indiceFaixa(o.offset))
       ocupadas.add(indiceFaixa(o.targetOffset))
     }
@@ -95,13 +98,37 @@ export abstract class Driver {
   }
 
   /**
+   * Cabe em `lane` sem virar batida? Olha a VELOCIDADE de quem fica na frente (não dá
+   * para entrar a 124 km/h logo atrás de um ônibus a 90) e de quem vem atrás (não
+   * dá para cortar quem não consegue frear). `emergencia`: vale o freio máximo, não o de conforto.
+   */
+  protected cabeNaFaixa(self: Traffic, world: WorldView, lane: number, emergencia = false): boolean {
+    const vS = self.vReal ?? self.speed
+    const eu = PERFIL[self.kind]
+    for (const o of world.traffic) {
+      if (o === self) continue
+      if (Math.abs(o.offset - lane) >= 0.3 && Math.abs(o.targetOffset - lane) >= 0.3) continue
+      const dz = world.wrapDz(o.z, self.z)
+      const sep = (KINDS[self.kind].len + KINDS[o.kind].len) / 2 + FISICA.colado
+      const vO = o.parked ? 0 : (o.vReal ?? o.speed)
+      if (dz > 0) {
+        if (freioNecessario(vS, vO, dz - sep) > (emergencia ? eu.freioMax * 0.8 : eu.freioConforto)) return false
+      } else {
+        const po = PERFIL[o.kind]
+        if (freioNecessario(vO, vS, -dz - sep) > (emergencia ? po.freioMax * 0.8 : po.freioConforto)) return false
+      }
+    }
+    return true
+  }
+
+  /**
    * Tenta trocar de faixa pro primeiro lado livre em `sides` (offsets relativos,
    * ex.: [-0.5, 0.5]). Respeita as bordas da pista. Se `checkPlayer`, também
    * evita cortar o jogador dentro de `playerClearZ`. Retorna true se marcou a troca.
    */
   protected tryLaneChange(
     self: Traffic, world: WorldView, sides: number[],
-    clearZ: number, blink: number, checkPlayer: boolean, playerClearZ = 0, forcado = false,
+    clearZ: number, blink: number, checkPlayer: boolean, playerClearZ = 0, forcado = false, emergencia = false,
   ): boolean {
     for (const side of sides) {
       const lane = self.offset + side
@@ -109,6 +136,8 @@ export abstract class Driver {
       // mão dupla: a esquerda é contramão, civil nenhum entra lá
       if (lane < 0 && lane < self.offset && self.role === "civilian" && world.maoDupla?.(self.z)) continue
       if (!this.laneFree(self, world, lane, clearZ)) continue
+      // civil: tem que caber a velocidade (não entra colado num mais lento nem corta quem vem atrás)
+      if (self.role === "civilian" && !this.cabeNaFaixa(self, world, lane, emergencia || forcado)) continue // (sair da contramão é obrigatório: vale o freio máximo)
       // nunca entrar na última faixa livre: o trânsito não vira parede
       // (sair da esquerda da mão dupla é obrigatório: não vale a regra da última faixa)
       if (!forcado && this.fechariaTudo(self, world, lane)) continue
@@ -177,7 +206,8 @@ export abstract class Driver {
       if (blocked) {
         self.targetOffset = self.offset
       } else {
-        const step = 0.45 * dt * Math.sign(self.targetOffset - self.offset)
+        const taxa = self.evasivaT && self.evasivaT > 0 ? FISICA.desvioTaxa : 0.45 // desvio de emergência: bem mais rápido
+        const step = taxa * dt * Math.sign(self.targetOffset - self.offset)
         if (Math.abs(self.targetOffset - self.offset) <= Math.abs(step)) self.offset = self.targetOffset
         else self.offset += step
       }
@@ -207,11 +237,13 @@ export abstract class Driver {
     if (!ahead) return spd
     const gap = world.wrapDz(ahead.z, self.z)
     const safe = (KINDS[self.kind].len + KINDS[ahead.kind].len) / 2 + 80
-    if (gap < safe) spd = Math.min(spd, ahead.speed)
+    // a velocidade que o da frente ANDA (civil freando anda abaixo do cruzeiro)
+    const vF = Math.min(ahead.speed, ahead.vReal ?? ahead.speed)
+    if (gap < safe) spd = Math.min(spd, vF)
     // muito colado: freia FORTE e cedo — em frenagem coletiva (blitz/radar) o
     // da frente desacelera abaixo do próprio cruise e o de trás entrava nele
-    if (gap < safe * 0.75) spd = Math.min(spd, Math.max(0, ahead.speed - 35))
-    if (gap < safe * 0.45) spd = Math.min(spd, Math.max(0, ahead.speed - 70))
+    if (gap < safe * 0.75) spd = Math.min(spd, Math.max(0, vF - 35))
+    if (gap < safe * 0.45) spd = Math.min(spd, Math.max(0, vF - 70))
     return spd
   }
 }
@@ -224,7 +256,51 @@ export abstract class Driver {
  * menores), mas ainda respeitam todo mundo.
  */
 export class CivilianDriver extends Driver {
+  /**
+   * Desvio de emergência: o freio não basta, então puxa para a faixa livre ao lado
+   * (sem esperar a seta) e bem mais rápido que uma troca normal. Sem faixa livre,
+   * só resta frear — e torcer.
+   */
+  private desviar(self: Traffic, world: WorldView): boolean {
+    if (self.evasivaT && self.evasivaT > 0) return true
+    if (self.targetOffset !== self.offset) {
+      // já estava saindo da faixa (troca calma): corta a seta e acelera a troca
+      self.evasivaT = FISICA.desvioS
+      self.blinkT = Math.min(self.blinkT, 0.3)
+      self.freioT = Math.max(self.freioT ?? 0, 0.4)
+      return true
+    }
+    if (self.blinkT > 0) return false
+    const sides = Math.random() < 0.5 ? [-0.5, 0.5] : [0.5, -0.5]
+    if (!this.tryLaneChange(self, world, sides, 450, 0.3, true, 1200, false, true)) return false
+    self.evasivaT = FISICA.desvioS
+    self.freioT = Math.max(self.freioT ?? 0, 0.4)
+    return true
+  }
+
   drive(self: Traffic, world: WorldView, dt: number): number {
+    // bateu: só escorrega até parar (depois vira obstáculo parado)
+    if (self.batida) return derrapar(self, dt, world.trackLen)
+    motorista(self)
+    const perfil = PERFIL[self.kind]
+    const vAtual = self.vReal ?? self.speed
+    self.vReal = vAtual
+    // freio planejado para parar atrás de bloqueio/jogador: o que o carro realmente consegue
+    const bPlano = Math.min(CIVIL.freio, perfil.freioMax * 0.85)
+    if (self.evasivaT && self.evasivaT > 0) self.evasivaT -= dt
+
+    // distração (olhando o celular): não enxerga o carro da frente por um instante. Só
+    // longe da janela que o jogador lê — uma batida surgindo na sua cara não é justa.
+    if (self.distraidoT && self.distraidoT > 0) self.distraidoT -= dt
+    else if (!world.demo && (self.kind === "car" || self.kind === "moto") && !self.blinkT) {
+      const dJog = world.wrapDz(self.z, world.playerZ)
+      if ((dJog > FISICA.distraiLongeDe || dJog < -3000)
+          && Math.random() < FISICA.distraiPorS * (0.5 + 1.5 * (world.intensidade ?? 0)) * dt) {
+        self.distraidoT = FISICA.distraidoS[0] + Math.random() * (FISICA.distraidoS[1] - FISICA.distraidoS[0])
+      }
+    }
+    const distraido = !!self.distraidoT && self.distraidoT > 0
+
     // cedeu ao farol alto: tenta abrir caminho pro lado do jogador
     if (self.yieldT && self.yieldT > 0) {
       self.yieldT -= dt
@@ -251,38 +327,51 @@ export class CivilianDriver extends Driver {
 
     // faixa fechada à frente (blitz, obra, carro batido, pedras): sai dela cedo, uma
     // faixa por vez, e sem vaga freia a tempo (mais abaixo) e espera abrir
-    const bloq = this.bloqueio(self, world, self.targetOffset)
+    // (vale a faixa onde está E a de destino: no meio da troca o corpo ainda ocupa a de origem)
+    let bloq = distraido ? null : this.bloqueio(self, world, self.targetOffset)
+    if (!distraido && self.targetOffset !== self.offset) {
+      const aqui = this.bloqueio(self, world, self.offset)
+      if (aqui && (!bloq || aqui.d < bloq.d)) bloq = aqui
+    }
     if (bloq && self.blinkT <= 0 && self.targetOffset === self.offset) {
       const rumo = this.rumoFaixaLivre(self, world)
       if (rumo) this.tryLaneChange(self, world, [rumo], 700, 0.7, true, 2500)
     }
 
-    // carro imediatamente à frente (freia) e quem vem colado atrás mais rápido (sai da frente)
+    // carro à frente na faixa (freia) e quem vem colado atrás mais rápido (sai da frente)
     let ahead: Traffic | null = null
     let beside: Traffic | null = null
     for (const o of world.traffic) {
       if (o === self || o.parked) continue // estacionado é bloqueio (acima), não carro andando
       const d = world.wrapDz(o.z, self.z)
-      if (d > 0 && d < 1500 && Math.abs(o.offset - self.offset) < 0.32) {
+      if (d > 0 && d < FISICA.olha && Math.abs(o.offset - self.offset) < 0.32) {
         if (!ahead || d < world.wrapDz(ahead.z, self.z)) ahead = o
-      } else if (d < 0 && d > -600 && Math.abs(o.offset - self.offset) < 0.32 && o.speed > self.speed) {
+      } else if (d < 0 && d > -600 && Math.abs(o.offset - self.offset) < 0.32 && (o.vReal ?? o.speed) > vAtual) {
         beside = o
       }
     }
 
+    // velocidade DESEJADA (alvo): o carro só chega nela dentro do que o motor e o freio permitem
     let spd = self.speed
-    if (ahead && ahead.speed < self.speed) {
-      // freia mais forte se o gap está curto
-      const brakeGap = world.wrapDz(ahead.z, self.z)
-      const urgency = brakeGap < 400 ? 0.7 : 1.0
-      spd = Math.max(ahead.speed * urgency, self.speed - 40)
-      const moto = self.kind === "moto"
-      // moto puxa ultrapassagem mais cedo; o trânsito bravo troca mais de faixa
-      const changeProb = (moto ? 0.04 : 0.02) * fatorTroca(world.intensidade ?? 0)
-      if (self.blinkT <= 0 && self.targetOffset === self.offset && (self.kind === "car" || moto) && Math.random() < changeProb) {
-        const sides = Math.random() < 0.5 ? [-0.5, 0.5] : [0.5, -0.5]
-        // clearZ menor = moto costura mais entre carros; player clearance alto = não corta na sua frente
-        this.tryLaneChange(self, world, sides, moto ? 700 : 1100, 0.8, true, moto ? 3000 : 2500)
+    const vVisto = enxergar(self, distraido ? null : ahead, dt)
+    if (ahead && vVisto !== null) {
+      const gap = world.wrapDz(ahead.z, self.z) - (KINDS[self.kind].len + KINDS[ahead.kind].len) / 2
+      // segue o da frente a uma distância que cresce com a velocidade e com o gosto do motorista
+      const desejada = FISICA.colado + (self.headway ?? 0.15) * vAtual * KMH2UPS
+      spd = Math.min(spd, velSegura(vVisto, gap - desejada, perfil.freioConforto))
+      const fecha = vAtual - vVisto
+      // quando o freio de conforto não dá mais: desvia (e freia o que der)
+      if (fecha > 8 && freioNecessario(vAtual, vVisto, gap - FISICA.colado) > perfil.freioConforto * 1.15) this.desviar(self, world)
+      // alcançando um mais lento (≈ 2,5 s até chegar): considera ultrapassar
+      if (vVisto < self.speed - 3 && gap < Math.max(1500, fecha * KMH2UPS * 2.5)) {
+        const moto = self.kind === "moto"
+        // moto puxa ultrapassagem mais cedo; o trânsito bravo troca mais de faixa
+        const changeProb = (moto ? 0.04 : 0.02) * fatorTroca(world.intensidade ?? 0)
+        if (self.blinkT <= 0 && self.targetOffset === self.offset && (self.kind === "car" || moto) && Math.random() < changeProb) {
+          const sides = Math.random() < 0.5 ? [-0.5, 0.5] : [0.5, -0.5]
+          // clearZ menor = moto costura mais entre carros; player clearance alto = não corta na sua frente
+          this.tryLaneChange(self, world, sides, moto ? 700 : 1100, 0.8, true, moto ? 3000 : 2500)
+        }
       }
     }
     // E1 (Fase 5): caminhão às vezes troca de faixa sozinho, com seta longa
@@ -308,12 +397,14 @@ export class CivilianDriver extends Driver {
     if (seguraMaoDupla) {
       // ainda na esquerda e a mão dupla vem aí: para antes do começo dela (nunca entra na contramão)
       const ini = world.inicioMaoDupla?.(self.z)
-      if (ini != null) spd = Math.min(spd, Math.sqrt(2 * CIVIL.freio * Math.max(0, ini - KINDS[self.kind].len / 2 - CIVIL.folga) / KMH2UPS))
+      if (ini != null) spd = Math.min(spd, Math.sqrt(2 * bPlano * Math.max(0, ini - KINDS[self.kind].len / 2 - CIVIL.folga) / KMH2UPS))
       else spd = Math.min(spd, Math.max(40, self.speed * 0.7))
     }
     if (bloq) {
       const folga = bloq.d - (KINDS[self.kind].len + bloq.len) / 2 - CIVIL.folga
-      spd = Math.min(spd, Math.sqrt(2 * CIVIL.freio * Math.max(0, folga) / KMH2UPS))
+      spd = Math.min(spd, Math.sqrt(2 * bPlano * Math.max(0, folga) / KMH2UPS))
+      // o bloqueio surgiu perto demais (carro que acabou de bater): desvia, o freio não alcança
+      if (freioNecessario(vAtual, 0, folga) > perfil.freioConforto * 1.2) this.desviar(self, world)
     }
 
     // o jogador na faixa, à frente: freia a tempo (v² = v_jogador² + 2·a·folga) e
@@ -321,7 +412,7 @@ export class CivilianDriver extends Driver {
     const eu = this.jogadorNaFrente(self, world, CIVIL.olhaJogador)
     if (eu) {
       const folga = world.wrapDz(eu.z, self.z) - (KINDS[self.kind].len + KINDS.car.len) / 2 - CIVIL.folga
-      spd = Math.min(spd, Math.max(0, eu.speed) + Math.sqrt(2 * CIVIL.freio * Math.max(0, folga) / KMH2UPS))
+      spd = Math.min(spd, velSegura(eu.speed, folga, bPlano))
       if (folga < CIVIL.presoFolga && spd < self.speed * 0.6) self.presoT = (self.presoT ?? 0) + dt
       else self.presoT = 0
       if ((self.presoT ?? 0) > CIVIL.buzinaS) {
@@ -332,37 +423,45 @@ export class CivilianDriver extends Driver {
           this.tryLaneChange(self, world, sides, 900, 0.6, true, 0)
         }
       }
-      if (!ahead || world.wrapDz(eu.z, self.z) < world.wrapDz(ahead.z, self.z)) ahead = eu
+      if (freioNecessario(vAtual, eu.speed, folga) > perfil.freioConforto * 1.2) this.desviar(self, world)
     } else self.presoT = 0
 
     // chegando ao lado de um grupo que, com ele, fecharia as 4 faixas: segura
     // atrás do mais lento do grupo (o trânsito não vira parede)
-    if (!world.demo && this.fechariaTudo(self, world, self.offset)) {
+    // (a parede se desfaz LONGE do jogador: na janela que ele lê só segura quem chega por trás do
+    // grupo, senão o trânsito que ele vê parece frear do nada)
+    const dVisao = world.wrapDz(self.z, world.playerZ)
+    const naJanela = dVisao > -2000 && dVisao < 6500
+    if (!world.demo && this.fechariaTudo(self, world, self.offset, naJanela ? 1500 : FECHA_Z)) {
       let lento = Infinity, atras = false
       for (const o of world.traffic) {
         if (o === self || o.parked) continue
         const d = world.wrapDz(o.z, self.z)
         if (d > 0 && d < 3000) { atras = true; lento = Math.min(lento, o.vReal ?? o.speed) }
       }
-      // (no máximo 40% mais devagar: antes, com um carro parado à frente, o `lento - 12` zerava
-      // e até virava marcha a ré, e o trânsito inteiro "parava do nada")
+      // (no máximo 40% mais devagar, e de forma gradual: antes, com um carro parado à frente, o
+      // `lento - 12` zerava e até virava marcha a ré, e o trânsito inteiro "parava do nada")
       if (atras && lento < Infinity) spd = Math.min(spd, Math.max(lento - 12, self.speed * 0.6))
     }
-    // trânsito pesado: freada brusca de vez em quando, com luz de freio. Nunca
-    // colado na sua frente (dá para ler e desviar).
+    // trânsito pesado: freada de vez em quando, com luz de freio (dá para ler e desviar).
+    // Nunca colado na sua frente. Alivia uns 30% — não zera: com inércia, quem vem atrás
+    // é que sente (e precisa estar atento).
     const k = world.intensidade ?? 0
     if (k > 0.5 && self.kind === "car" && !world.demo && !(self.sustoT && self.sustoT > 0)
         && Math.random() < INTENSIDADE.freadaPorS * (k - 0.5) * 2 * dt) {
       const dJog = world.wrapDz(self.z, world.playerZ)
-      if (dJog > 3000 || dJog < 0 || Math.abs(world.playerX - self.offset) > 0.4) self.sustoT = 1
+      if (dJog > 3000 || dJog < 0 || Math.abs(world.playerX - self.offset) > 0.4) self.sustoT = 1.2
     }
-    if (self.sustoT && self.sustoT > 0) { self.sustoT -= dt; spd = Math.min(spd, self.speed * 0.55); self.freioT = Math.max(self.freioT ?? 0, 0.3) }
-    spd = this.antiOverlap(self, world, ahead, spd)
-    // luz de freio: andando bem abaixo do cruzeiro (trânsito ou você na frente)
+    if (self.sustoT && self.sustoT > 0) { self.sustoT -= dt; spd = Math.min(spd, self.speed * 0.7) }
+
+    // dinâmica: acelera e freia no limite do carro (nada de a velocidade sumir no mesmo quadro)
+    const vNovo = passoVelocidade(vAtual, Math.max(0, spd), dt, perfil)
+    // luz de freio: freando de verdade, ou bem abaixo do cruzeiro (trânsito ou você na frente)
     if (self.freioT && self.freioT > 0) self.freioT -= dt
-    if (spd < self.speed - CIVIL.luzFreio) self.freioT = Math.max(self.freioT ?? 0, 0.15)
-    this.applyMovement(self, world, spd, dt)
-    return spd
+    if (vNovo < vAtual - 8 * dt || spd < self.speed - CIVIL.luzFreio) self.freioT = Math.max(self.freioT ?? 0, 0.15)
+    self.vReal = vNovo
+    this.applyMovement(self, world, vNovo, dt)
+    return vNovo
   }
 }
 
@@ -397,7 +496,7 @@ export class PoliceDriver extends Driver {
   private frente(self: Traffic, world: WorldView): Traffic | null {
     let best: Traffic | null = null, bd = Infinity
     for (const o of world.traffic) {
-      if (o === self || o.parked) continue
+      if (o === self || (o.parked && !o.batido)) continue // o batido parado é corpo na pista: ela contorna
       const d = world.wrapDz(o.z, self.z)
       if (d <= 0 || d >= PoliceDriver.OLHA || d >= bd) continue
       if (Math.abs(o.offset - self.offset) < 0.32 || Math.abs(o.offset - self.targetOffset) < 0.32) { best = o; bd = d }
