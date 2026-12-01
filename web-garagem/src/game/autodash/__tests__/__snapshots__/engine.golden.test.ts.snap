@@ -2,10 +2,10 @@
 
 exports[`AutoDash engine — golden master > partida solo determinística (menu -> nome -> garagem -> largada -> pista) 1`] = `
 {
-  "calls": 26153423,
+  "calls": 26155392,
   "finalMode": "solo",
   "finalState": "racing",
   "frames": 1200,
-  "hash": "fa794608a96de3a84b8da1a9d63aca939dd690c70c3b4cddaf0d4feaa29e1fd2",
+  "hash": "89c630eb79ec2ef071fd5f46fdd1bcfdb21b02b6979cb5e67266ec12ccf6b488",
 }
 `;
