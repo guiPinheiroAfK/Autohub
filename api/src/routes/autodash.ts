@@ -339,6 +339,7 @@ autodashRoutes.post("/autodash/race/:code/state", async (c) => {
     x: Number(st.x) || 0,        // faixa (-1..1)
     c: !!st.c,                   // bateu (respawnando)
     fin: !!st.fin,               // terminou
+    lt: Math.max(0, Number(st.lt) || 0), // relógio da prova na última volta fechada (eliminação)
   }
   await sql`
     UPDATE autodash_race_players SET estado = ${JSON.stringify(safe)}::jsonb, visto_em = now()

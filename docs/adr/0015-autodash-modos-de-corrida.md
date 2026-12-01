@@ -17,8 +17,11 @@ checagens `mode === "race"` / `mode !== "race"`.
   voltas não rodam.
 - A corrida por voltas continua com a lógica em `race/session.ts`; só a entrada
   passou pelo registro.
-- Modos novos são locais (bots e recordes no aparelho). Online continua só nas
-  voltas e no duelo.
+- Salas online: voltas, **eliminação** e **sprint**. O modo da sala viaja na seed
+  (bits 3 e 4; os 3 primeiros são a pista, ADR 0014), sem migration. Tempo e
+  arrancada continuam locais. Na eliminação cada cliente decide só a sua saída, com
+  as voltas e o relógio da prova (`lt`) que a telemetria traz: quem sai manda
+  fin=true com uma volta a menos que a rodada.
 
 ## Consequências
 - A beira, a zebra e o público da corrida valem para o modo novo sem trabalho.

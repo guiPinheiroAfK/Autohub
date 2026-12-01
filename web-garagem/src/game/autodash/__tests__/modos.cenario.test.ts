@@ -41,9 +41,9 @@ async function jogar(modo: ModoId, preparar: (eng: any) => void, passo: (eng: an
 }
 
 describe("registro de modos", () => {
-  it("tem os cinco modos, e só as voltas têm sala online", () => {
+  it("tem os cinco modos, e só tempo e arrancada ficam fora das salas online", () => {
     expect(MODOS.map((m) => m.id)).toEqual(["voltas", "tempo", "eliminacao", "sprint", "arrancada"])
-    expect(MODOS.filter((m) => m.online).map((m) => m.id)).toEqual(["voltas"])
+    expect(MODOS.filter((m) => m.online).map((m) => m.id)).toEqual(["voltas", "eliminacao", "sprint"])
   })
 })
 

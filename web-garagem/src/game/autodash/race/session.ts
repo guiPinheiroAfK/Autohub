@@ -7,7 +7,7 @@
 
 import { BotRacer, type PistaInfo } from "./bots"
 import { RITMO_ONLINE, type RitmoBot } from "./niveis"
-import { codificarSeed } from "../world/circuits"
+import { codificarSeed, regraDaSeed, type RegraOnline } from "../world/circuits"
 import { RaceNet, criarSala, entrarSala, darLargada, meuPlayerId, verLobby } from "./net"
 import { ordenarGrid, type GridRow, type RaceConfig, type RacePhase, type Rival, type RaceTelemetry, type Regra } from "./types"
 
@@ -31,7 +31,7 @@ export class RaceSession {
   /** Cronômetro da corrida (s) e tempo de cada volta fechada — pro pódio. */
   raceClock = 0
   lapTimes: number[] = []
-  private ultimaVoltaEm = 0
+  ultimaVoltaEm = 0
   private zAnterior = 0
   private meuNome: string
   regra: Regra = "voltas"
@@ -63,17 +63,23 @@ export class RaceSession {
     return s
   }
 
-  static async hospedar(nome: string, voltas: number, car: number, paint: number, pista = 0): Promise<RaceSession> {
+  /** Sala online. O modo vai na seed; no sprint a pista é a aleatória (pista 0). */
+  static async hospedar(nome: string, voltas: number, car: number, paint: number, pista = 0, regra: RegraOnline = "voltas"): Promise<RaceSession> {
     const id = meuPlayerId()
-    const seed = codificarSeed(Math.floor(Math.random() * 2 ** 31), pista)
+    const seed = codificarSeed(Math.floor(Math.random() * 2 ** 31), regra === "sprint" ? 0 : pista, regra)
     const r = await criarSala(nome, id, voltas, car, paint, seed)
-    return new RaceSession({ code: r.code, seed: r.seed, voltas: r.voltas, souDono: true, meuId: id }, nome, false)
+    const s = new RaceSession({ code: r.code, seed: r.seed, voltas: regra === "sprint" ? 1 : r.voltas, souDono: true, meuId: id }, nome, false)
+    s.regra = regra
+    return s
   }
 
   static async entrar(code: string, nome: string, car: number, paint: number): Promise<RaceSession> {
     const id = meuPlayerId()
     const r = await entrarSala(code, nome, id, car, paint)
-    return new RaceSession({ code: code.toUpperCase(), seed: r.seed, voltas: r.voltas, souDono: r.owner, meuId: id }, nome, false)
+    const regra = regraDaSeed(r.seed)
+    const s = new RaceSession({ code: code.toUpperCase(), seed: r.seed, voltas: regra === "sprint" ? 1 : r.voltas, souDono: r.owner, meuId: id }, nome, false)
+    s.regra = regra
+    return s
   }
 
   /**
@@ -95,6 +101,9 @@ export class RaceSession {
     try {
       const r = await darLargada(this.cfg.code, this.cfg.meuId)
       this.startInMs = r.startInMs
+      // depois do start ninguém mais entra: a lista final de pilotos (na eliminação, quantas rodadas)
+      await this.puxarLobby()
+      this.startInMs = r.startInMs
       this.phase = "countdown"
     } catch (e) { this.erro = (e as Error)?.message ?? "não consegui dar a largada" }
   }
@@ -113,7 +122,12 @@ export class RaceSession {
     try {
       const l = await verLobby(this.cfg.code)
       this.lobbyNomes = l.pilotos.map(p => p.nome)
-      if (l.startInMs !== null) { this.startInMs = l.startInMs; this.phase = "countdown" }
+      if (l.startInMs !== null) {
+        this.startInMs = l.startInMs
+        this.phase = "countdown"
+        // eliminação: uma rodada por rival, com a lista que valeu na largada (igual para todos)
+        if (this.regra === "eliminacao") this.cfg.voltas = Math.max(1, l.pilotos.length - 1)
+      }
       this.erro = null
     } catch (e) { this.erro = (e as Error)?.message ?? "sem conexão" }
   }
@@ -170,8 +184,10 @@ export class RaceSession {
 
     if (this.net) {
       this.net.update(dt, trackLen, (): RaceTelemetry => ({
-        d: this.dist, lap: this.lap, z: meuZ, v: meuV, x: meuX,
-        c: bateu, fin: this.finished,
+        d: this.dist, z: meuZ, v: meuV, x: meuX,
+        // quem saiu da eliminação conta uma volta a menos: assim os outros sabem que foi eliminado
+        lap: this.fora !== undefined ? this.fora - 1 : this.lap,
+        c: bateu, fin: this.finished, lt: this.ultimaVoltaEm,
       }))
       if (this.net.startInMs !== null && this.phase === "countdown") this.startInMs = this.net.startInMs
     }
@@ -186,6 +202,7 @@ export class RaceSession {
    * ficou para trás sai. Sobrando um, ele vence. Ninguém é teleportado.
    */
   private eliminar() {
+    if (!this.offline) { this.eliminarOnline(); return }
     const rodada = this.eliminados + 1
     const vivos: { eu: boolean; lap: number; d: number; r?: Rival }[] = this.rivais
       .filter((r) => r.fora === undefined)
@@ -204,6 +221,42 @@ export class RaceSession {
       if (campeao.eu) { if (!this.finished) this.finishT = performance.now(); this.finished = true; this.phase = "finished" }
       else if (!campeao.r!.finished) { campeao.r!.finished = true; campeao.r!.finishT = performance.now(); campeao.r!.v = 0 }
     }
+  }
+
+  /**
+   * Eliminação online: cada cliente decide só a SUA saída, com o que a rede traz
+   * (voltas e o relógio da prova de cada um, `lt`), então ninguém discorda.
+   * Quem sai manda fin=true com uma volta a menos que a rodada: é assim que os
+   * outros sabem que foi eliminado e não que terminou.
+   */
+  private eliminarOnline() {
+    const voltas = this.cfg.voltas
+    for (const r of this.rivais) {
+      if (r.finished && r.lap < voltas && r.fora === undefined) r.fora = r.lap + 1
+    }
+    this.eliminados = this.rivais.filter((r) => r.fora !== undefined).length
+    if (this.fora !== undefined || this.finished) return
+    const vivos = this.rivais.filter((r) => r.fora === undefined)
+    if (vivos.length === 0) { // todos os outros saíram: venci
+      if (this.rivais.length > 0) { this.finished = true; this.finishT = performance.now(); this.phase = "finished" }
+      return
+    }
+    const rodada = this.eliminados + 1
+    const todosPassaram = vivos.every((r) => r.lap >= rodada)
+    if (!todosPassaram) return
+    // ainda não fechei a volta desta rodada e todos os outros já fecharam: sou o último
+    if (this.lap < rodada) { this.sair(rodada); return }
+    // fechamos todos: sai quem fechou por último no relógio da prova (precisa de `lt` de todos)
+    if (this.lap > rodada) return
+    const meu = this.ultimaVoltaEm
+    const antes = vivos.every((r) => r.lap > rodada || (r.lap === rodada && (r.lt ?? 0) > 0 && (r.lt as number) < meu))
+    if (antes) this.sair(rodada)
+  }
+
+  private sair(rodada: number) {
+    this.fora = rodada
+    this.finished = true
+    this.finishT = performance.now()
   }
 
   /** Placar ao vivo, já ordenado. */

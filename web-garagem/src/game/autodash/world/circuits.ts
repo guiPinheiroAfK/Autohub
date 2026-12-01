@@ -207,15 +207,24 @@ CIRCUITS.push({
 // regra, então todo mundo da sala vê a mesma pista sem mudar o banco.
 export const SEED_PISTAS = 8
 
+// O modo da sala viaja na seed também (sem mudar o banco): bits 3 e 4 (o resto
+// de seed ÷ 8, mod 4). 0 voltas · 1 eliminação · 2 sprint · 3 reservado.
+export const REGRAS_NA_SEED = ["voltas", "eliminacao", "sprint"] as const
+export type RegraOnline = (typeof REGRAS_NA_SEED)[number]
+
+export function regraDaSeed(seed: number): RegraOnline {
+  return REGRAS_NA_SEED[Math.floor(Math.floor(seed) / SEED_PISTAS) % 4] ?? "voltas"
+}
+
 export function circuitoDaSeed(seed: number): CircuitDef | null {
   const k = ((Math.floor(seed) % SEED_PISTAS) + SEED_PISTAS) % SEED_PISTAS
   return k === 0 ? null : CIRCUITS[(k - 1) % CIRCUITS.length]
 }
 
 /** Troca o resto da seed por `pista` (0 = procedural, 1..N = circuito). */
-export function codificarSeed(seed: number, pista: number): number {
-  const base = Math.floor(seed) - (Math.floor(seed) % SEED_PISTAS)
-  return base + (pista % SEED_PISTAS)
+export function codificarSeed(seed: number, pista: number, regra: RegraOnline = "voltas"): number {
+  const base = Math.floor(seed) - (Math.floor(seed) % (SEED_PISTAS * 4))
+  return base + REGRAS_NA_SEED.indexOf(regra) * SEED_PISTAS + (pista % SEED_PISTAS)
 }
 
 export function circuitById(id: string | null | undefined): CircuitDef | null {

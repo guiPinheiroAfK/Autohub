@@ -15,6 +15,7 @@ Marcas: 🎮 precisa de você jogando · 🤔 precisa de uma decisão sua · tam
 | 🎮 Espectador | A câmera segue o rival sem tranco? |
 | 🎮 Pessoas | Dá para ver o pulo e o "!"? Falta ou sobra gente? |
 | 🎮 Desempenho | Alguma cena engasga no PC ou no celular? |
+| 🎮 Salas | Duas abas: criar e entrar em sala de VOLTAS, ELIMINAÇÃO e SPRINT; o verde sai junto? |
 | 🎮 Trânsito | Táxi e ônibus parando atrapalham na medida? Dá para reconhecer cada tipo? |
 | 🎮 Modos novos | TEMPO: medalhas justas? ELIMINAÇÃO: dá para entender? SPRINT: tamanho certo? |
 
@@ -49,7 +50,7 @@ Marcas: 🎮 precisa de você jogando · 🤔 precisa de uma decisão sua · tam
 
 - **Hub / rolê** (G): pátio onde se escolhe o modo andando; carros expostos.
 - **Builds reais do Autohub no jogo** (G) 🤔: o carro da sua garagem aparece e corre.
-- **Modos novos online** (G) 🤔: hoje só voltas e duelo; precisa de API e migration.
+- **Tempo e arrancada online** (G): hoje locais; arrancada pede reação sincronizada.
 - **Modo foto / cruzeiro** (M).
 - **Evento "Shibuya destruída"** (G): ideia sua; personagens e visual nossos.
 - **Câmbio CVT, híbrido e embreagem** (M): pendência da Fase 2.
@@ -69,6 +70,7 @@ Marcas: 🎮 precisa de você jogando · 🤔 precisa de uma decisão sua · tam
 - **Eventos da polícia** ainda usam `Math.random` (replays não determinísticos).
 - **Aviso de lint** em `__tests__/touge.test.ts`.
 - **PR para a master** 🤔: o branch do ciclo v3 só existe nesta máquina.
+- **Deploy da API** 🤔: a sala de eliminação usa o campo novo `lt` na telemetria (só código, sem migration).
 
 ## 6. Decisões em aberto 🤔
 

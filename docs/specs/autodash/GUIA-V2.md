@@ -563,6 +563,15 @@ Arrancada (mesmo dia, depois do "não funciona"): reproduzida com as teclas reai
 - Medalhas recalibradas (volta de referência por circuito).
 - Falta: Shuto, Wangan, Daikoku, praia, costa em segmentos, luz no chão.
 
+### Fase 17 — Salas online dos modos — `implementada` (aguardando teste com duas pessoas)
+- Lobby: **CRIAR SALA [H]** e **ENTRAR [J]** agora também em ELIMINAÇÃO e SPRINT (TEMPO e ARRANCADA seguem locais). A tela de espera mostra o modo e a pista.
+- O modo vai na seed (sem migration). Eliminação online: uma rodada por rival, decidida por cada cliente sobre a própria saída; a API passou a repassar `lt` (relógio da prova na última volta). **Sem esse deploy da API só o desempate fino fica de fora** (empate de quem fecha a volta junto não elimina ninguém).
+- O verde da sala segue o horário do servidor, igual para todos.
+- O `playerId` agora é por **aba** (sessionStorage). Antes, duas abas do mesmo navegador eram o mesmo piloto e a sala não dava para testar sozinho.
+- Testado com servidor falso em memória (`__tests__/salas.test.ts`: três pilotos, eliminação, sprint, sala cheia e já iniciada). **Não foi testada contra a API de verdade**: isso escreveria no banco de produção.
+
+**Como testar (duas abas do mesmo navegador):** aba 1: menu → [C] → aba do modo → [H] (anote o código). Aba 2: menu → [C] → [J] → código → Enter. Na aba 1: [ENTER] para largar. Os dois veem o mesmo verde.
+
 ## 9. Ideias de rodadas e drift (para brainstorm, não implementar)
 
 1. **Sprint A → B:** sem volta, do ponto A ao B. Ganha quem chega primeiro; o trajeto escolhido (atalho ou não) define o tempo.
@@ -676,4 +685,5 @@ combo por cadeia ainda.
 | 2026-12-01 | (Fase 11, este) | Perfis de motorista e pássaros. | atualizado no commit seguinte (trânsito novo e céu). O replay solo passou a terminar em batida: o roteiro cego vai para cima de um táxi que estava havia mais de 4 s à vista, sem parada na cena. As outras três cenas terminam igual. |
 | 2026-12-01 | (placar e dificuldade, este) | Verde sincronizado, grid, quatro níveis. | atualizado no commit seguinte (as duas corridas) |
 | 2026-12-01 | (altura e cenário, este) | Relevo, Pico do Dragão, marcos. | atualizado no commit seguinte (as duas corridas e o solo: morro e marco) |
+| 2026-12-01 | (salas dos modos, este) | Salas online de eliminação e sprint; id por aba. | não alterado (ainda) |
 | 2026-11-13 | (Fase 0) | Fase 0: spec `v2-mostwanted.md`, ADRs 0011–0013 (propostos), 10 ideias de rodadas e drift. Guia trazido de `docs/autodash-v2-spec` para o branch `feat/autodash-v2-mostwanted`. | não alterado |

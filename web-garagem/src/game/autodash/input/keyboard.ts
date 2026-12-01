@@ -97,7 +97,7 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
     case "racelobby":
       if (k === "enter") modoById(eng.modoCorrida).iniciar(eng)
       if (k === "t") { eng.modoCorrida = proximoModo(eng.modoCorrida); eng.audio.ui() }
-      if (eng.modoCorrida !== "voltas" && ["h", "j"].includes(k)) break // sala online só nas voltas
+      if (!modoById(eng.modoCorrida).online && ["h", "j"].includes(k)) break // tempo e arrancada são locais
       if (eng.modoCorrida === "arrancada") {
         // aqui ↑↓ trocam a distância e [N] o rival; sala online e pista não valem
         if (k === "arrowup" || k === "arrowdown") { eng.arrancadaMetros = ARRANCADA.distancias[eng.arrancadaMetros === ARRANCADA.distancias[0] ? 1 : 0]; eng.audio.ui() }

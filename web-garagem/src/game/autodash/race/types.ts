@@ -58,6 +58,8 @@ export interface Rival {
   staleFor: number
   /** Eliminação: rodada em que saiu (ausente = ainda na prova ou venceu). */
   fora?: number
+  /** Relógio da prova quando fechou a última volta (vem da rede; ver RaceTelemetry.lt). */
+  lt?: number
 }
 
 export interface RaceConfig {
@@ -77,6 +79,8 @@ export interface RaceTelemetry {
   x: number
   c: boolean
   fin: boolean
+  /** Relógio da prova (s desde o verde) quando fechou a última volta: decide quem sai na eliminação. */
+  lt?: number
 }
 
 /** Linha do placar, já ordenada. */

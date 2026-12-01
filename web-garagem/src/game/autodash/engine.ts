@@ -1,4 +1,4 @@
-import { CANVAS_W, CANVAS_H, CAM_HEIGHT, CAM_DEPTH, type GameConfig, loadConfig, type ScoreEntry, cachedScores, RPM_IDLE, type BodyKind, fetchLeaderboard, CARS } from "./data"
+import { CANVAS_W, CANVAS_H, CAM_HEIGHT, CAM_DEPTH, type GameConfig, loadConfig, type ScoreEntry, cachedScores, RPM_IDLE, type BodyKind, fetchLeaderboard } from "./data"
 import { type DuelTelemetry } from "./net"
 import { AudioBus } from "./audio"
 import { type Traffic } from "./traffic/types"
@@ -637,12 +637,11 @@ export class AutoDashEngine {
     this.audio.ui()
     this.raceErro = null
     try {
-      const spec = CARS[this.cfg.carIdx]
+      const regra = this.modoCorrida === "eliminacao" || this.modoCorrida === "sprint" ? this.modoCorrida : "voltas"
       this.race = await RaceSession.hospedar(
           this.cfg.pilotName || "PILOTO", this.raceVoltas, this.cfg.carIdx, this.cfg.customs[this.cfg.carIdx].paint,
-          this.racePista,
+          this.racePista, regra,
       )
-      void spec
       this.mode = "race"
       this.state = "racewait"
       this.fadeT = 0.22
@@ -658,6 +657,7 @@ export class AutoDashEngine {
           this.codeBuf, this.cfg.pilotName || "PILOTO", this.cfg.carIdx, this.cfg.customs[this.cfg.carIdx].paint,
       )
       this.mode = "race"
+      this.modoCorrida = this.race.regra // a tela de espera mostra o modo da sala
       this.state = "racewait"
       this.fadeT = 0.22
     } catch (e) { this.raceErro = (e as Error)?.message ?? "não consegui entrar"; this.state = "racecode" }

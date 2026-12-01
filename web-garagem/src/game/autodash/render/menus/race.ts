@@ -8,7 +8,7 @@ import { rr, drawPlayerCar } from "../primitives"
 import { clamp } from "../../math"
 import { abrirCodigoSala, reconhecerPista, sairReconhecimento } from "../../modes/race"
 import { ramalNoSeg, type Ramal } from "../../world/ramais"
-import { CIRCUITS, montarCircuito, type CircuitoMontado } from "../../world/circuits"
+import { CIRCUITS, montarCircuito, circuitoDaSeed, type CircuitoMontado } from "../../world/circuits"
 import { biomeById } from "../../world/biomes"
 import { HORA_NOME, proximaHora } from "../../world/clock"
 import { proximoClima } from "../../world/weather"
@@ -279,7 +279,14 @@ export function renderRaceWait(eng: AutoDashEngine) {
   ctx.textAlign = "center"
   ctx.fillStyle = "rgba(248,250,252,0.7)"
   ctx.font = "14px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillText("CÓDIGO DA SALA — passe pros seus amigos", W / 2, 132)
+  ctx.fillText("CÓDIGO DA SALA — passe pros seus amigos", W / 2, 112)
+  const modoDaSala = r ? modoById(r.regra === "voltas" ? "voltas" : r.regra as "eliminacao" | "sprint") : null
+  if (modoDaSala) {
+    const circ = r!.regra === "sprint" ? "trecho aleatório de ~3 km" : (circuitoDaSeed(r!.cfg.seed)?.nome ?? "pista aleatória")
+    ctx.fillStyle = "#38bdf8"
+    ctx.font = "bold 16px 'Space Grotesk', 'Segoe UI', sans-serif"
+    ctx.fillText(`${modoDaSala.nome} · ${circ}${r!.regra === "voltas" ? ` · ${r!.cfg.voltas} voltas` : ""}`, W / 2, 138)
+  }
   ctx.fillStyle = "#fde047"
   ctx.font = "900 66px 'Space Grotesk', 'Segoe UI', sans-serif"
   ctx.fillText((r?.cfg.code ?? "----").split("").join(" "), W / 2, 200)
