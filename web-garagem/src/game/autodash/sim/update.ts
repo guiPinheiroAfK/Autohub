@@ -147,6 +147,7 @@ export function update(eng: AutoDashEngine, dt: number) {
       eng.greenFired = true
       eng.audio.semaphoreGreen()
       if (!arrancada) launch(eng) // na arrancada quem solta a embreagem é o jogador
+      if (eng.mode === "race") eng.race?.verde(eng.position + PLAYER_Z) // a prova começa junto com o semáforo
       eng.goFlashT = 1.2
       eng.state = "racing"
     } else {
@@ -323,6 +324,8 @@ export function update(eng: AutoDashEngine, dt: number) {
         }
         return true
       },
+      rampa: (z) => { const s = segAt(eng, z); return (s.y2 - s.y1) / SEG_LEN },
+      jogador: (z) => ({ atras: wrapDz(eng, z, playerZ), x: eng.playerX }),
       ramal: (z) => {
         if (!eng.ramais.length) return null
         const idx = Math.floor(z / SEG_LEN) % eng.segments.length

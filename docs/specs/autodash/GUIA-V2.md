@@ -549,6 +549,12 @@ Arrancada (mesmo dia, depois do "não funciona"): reproduzida com as teclas reai
 
 **Como testar:** solo, repare nos carros amarelos com luminoso (param de vez em quando), nas vans altas (na costa, com prancha) e nos pretos com neon.
 
+### Playtest 01/12 (3) — placar, dificuldade — `corrigido/implementado` (aguardando teste)
+- **Placar errado** ("passo todo mundo e tô em último"): o relógio da sessão começava ~3 s depois do verde e a sua distância não contava esse trecho; os bots também mediam do z 0 e você do carro. Agora o verde do semáforo inicia a prova para todos, a volta sai da distância e os bots largam num grid à frente. Teste compara o placar com a pista quadro a quadro (`posicoes.cenario.test.ts`). Na sala online o verde passa a seguir o horário do servidor.
+- **Dificuldade:** quatro níveis (INSANO novo). Bots usam rajada de nitro, sentem a ladeira, fecham a porta (DIFÍCIL e INSANO, com 0,5 s de reação) e há mais trânsito (5/6/8/10). Uma volta no circuito 1 (média de 6 largadas): piloto de pista limpa 31,6 s (30,0 usando nitro); bots 34,9 / 31,2 / 29,2 / 26,9 s.
+- Arrancada ganhou o rival LENDA (reação 0,16 s e nitro).
+- Fantasma do contrarrelógio passou a ser gravado pela distância (recordes antigos não valem).
+
 ## 9. Ideias de rodadas e drift (para brainstorm, não implementar)
 
 1. **Sprint A → B:** sem volta, do ponto A ao B. Ganha quem chega primeiro; o trajeto escolhido (atalho ou não) define o tempo.
@@ -660,4 +666,5 @@ combo por cadeia ainda.
 | 2026-12-01 | 3f198ca | Arrancada tolerante a quem só acelera. | não alterado |
 | 2026-12-01 | (Fases 15 e 16, este) | Contrarrelógio, eliminação e sprint. | atualizado no commit seguinte (lobby com cinco abas) |
 | 2026-12-01 | (Fase 11, este) | Perfis de motorista e pássaros. | atualizado no commit seguinte (trânsito novo e céu). O replay solo passou a terminar em batida: o roteiro cego vai para cima de um táxi que estava havia mais de 4 s à vista, sem parada na cena. As outras três cenas terminam igual. |
+| 2026-12-01 | (placar e dificuldade, este) | Verde sincronizado, grid, quatro níveis. | atualizado no commit seguinte (as duas corridas) |
 | 2026-11-13 | (Fase 0) | Fase 0: spec `v2-mostwanted.md`, ADRs 0011–0013 (propostos), 10 ideias de rodadas e drift. Guia trazido de `docs/autodash-v2-spec` para o branch `feat/autodash-v2-mostwanted`. | não alterado |

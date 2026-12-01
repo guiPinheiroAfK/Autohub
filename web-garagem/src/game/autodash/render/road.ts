@@ -204,7 +204,7 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   const ct = eng.mode === "race" ? eng.contrarrelogio : null
   const fp = ct?.fantasma && ct.voltas > 0 && eng.state !== "countdown" ? posicaoDoFantasma(ct.fantasma, ct.voltaT) : null
   if (fp) {
-    ghostZ = fp.z % eng.trackLen
+    ghostZ = (PLAYER_Z + fp.z) % eng.trackLen
     ghostIdx = Math.floor(ghostZ / SEG_LEN) % N
     ghostX = fp.x
   }

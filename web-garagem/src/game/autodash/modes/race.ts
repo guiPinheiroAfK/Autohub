@@ -2,7 +2,7 @@
 import { AutoDashEngine } from "../engine"
 import { buildTrack } from "../world/track"
 import { buildCircuit, circuitoDaSeed, CIRCUITS } from "../world/circuits"
-import { seedTraffic } from "../traffic/spawner"
+import { seedTraffic, carrosNaCorrida } from "../traffic/spawner"
 import { motorDe } from "../physics/motores"
 import { RaceSession } from "../race/session"
 import { iniciarTempo, seedDoTracado } from "../sim/clima"
@@ -40,7 +40,7 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
   if (eng.testeMotor) { eng.obstacles = []; eng.zones = []; eng.roadSigns = []; eng.eventTimer = 1e9 }
   // teste de polícia: sem evento de mapa sorteado (só os da polícia), estrelas pelas teclas 0–5
   if (eng.testePolicia) eng.eventTimer = 1e9
-  seedTraffic(eng, eng.testeMotor || eng.arrancada || regra === "tempo" ? 0 : regra === "sprint" ? SPRINT.transito : corrida ? 5 : 14)
+  seedTraffic(eng, eng.testeMotor || eng.arrancada || regra === "tempo" ? 0 : corrida ? carrosNaCorrida(eng) : 14)
   eng.position = 0
   eng.speed = 0
   eng.playerX = eng.arrancada ? ARRANCADA.faixaJogador : 0
@@ -87,6 +87,12 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
   // partida do motor: animação sem tempo contado, antes do semáforo. O duelo fica
   // de fora: o relógio do servidor já reserva os 3,3 s até o verde (GUIA-V2)
   eng.partidaT = eng.mode === "duel" ? 0 : PARTIDA_S
+  // sala online: o verde é o horário do servidor, igual para todos os pilotos
+  if (online && eng.race!.startInMs !== null) {
+    const falta = Math.max(0.5, eng.race!.startInMs! / 1000)
+    eng.partidaT = Math.min(PARTIDA_S, Math.max(0, falta - 2.4))
+    eng.greenAt = falta - eng.partidaT
+  }
   // motor de arranque (gravação real); o ronco entra quando o motor pega
   eng.audio.partida(eng.partidaT > 0 ? eng.partidaT : undefined)
   eng.state = "countdown"

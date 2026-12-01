@@ -66,11 +66,15 @@ describe("níveis da corrida com bots", () => {
       bots.push(media(tempos))
     }
     if (process.env.MEDIDAS) console.log(`pista limpa ${media(eu).toFixed(2)} s | média dos bots: ${bots.map((b, n) => `${NIVEIS_CORRIDA[n].nome} ${b.toFixed(2)}`).join("  ")}`)
-    expect(bots[0]).toBeGreaterThan(bots[1] + 0.8)
-    expect(bots[1]).toBeGreaterThan(bots[2] + 0.4)
-    // o piloto automático atravessa o trânsito: é o teto de quem joga bem
-    expect(bots[2]).toBeLessThan(media(eu) + 1.5)
-    expect(bots[2]).toBeGreaterThan(media(eu) - 2.5)
+    // cada degrau é mais rápido que o anterior
+    for (let n = 1; n < bots.length; n++) expect(bots[n]).toBeLessThan(bots[n - 1] - 0.5)
+    // o piloto automático atravessa o trânsito, não usa nitro nem atalho (com nitro: ~30,0 s contra 31,6)
+    const limpa = media(eu)
+    expect(bots[0]).toBeGreaterThan(limpa + 1)     // fácil: dá folga
+    expect(Math.abs(bots[1] - limpa)).toBeLessThan(2) // médio: disputa
+    expect(bots[2]).toBeLessThan(limpa - 1.5)      // difícil: exige nitro e linha
+    expect(bots[3]).toBeLessThan(limpa - 2.5)      // insano: exige tudo
+    expect(bots[3]).toBeGreaterThan(limpa - 5)     // ...mas não é impossível: com nitro o automático faz ~1,6 s a menos, e há atalhos
   }, 240_000)
 })
 

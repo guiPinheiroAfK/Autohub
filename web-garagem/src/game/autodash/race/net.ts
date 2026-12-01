@@ -82,8 +82,8 @@ export class RaceNet {
       if (r.finished || r.crashed) { r.v = Math.max(0, r.v - 200 * dt); continue }
       const avanco = r.v * KMH2UPS * dt
       r.d += avanco
-      r.z += avanco
-      if (r.z >= trackLen) { r.z -= trackLen; r.lap++ }
+      r.z = (r.z + avanco) % trackLen
+      r.lap = Math.max(r.lap, Math.floor(r.d / trackLen))
       // 2) converge suave pro último alvo da rede em vez de dar snap
       if (r.netD !== undefined) {
         const erroD = r.netD - r.d

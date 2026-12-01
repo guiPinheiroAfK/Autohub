@@ -28,10 +28,11 @@ describe("passada simulada (a mesma física do jogo)", () => {
     })
   }
 
-  it("os três níveis vêm em ordem", () => {
+  it("os quatro níveis vêm em ordem", () => {
     const t = NIVEIS.map((n) => simularPassada(cfgDe(0), 402, n).tempo)
     expect(t[0]).toBeGreaterThan(t[1])
     expect(t[1]).toBeGreaterThan(t[2])
+    expect(t[2]).toBeGreaterThan(t[3]) // a lenda: reação de bicho e nitro
   })
 })
 

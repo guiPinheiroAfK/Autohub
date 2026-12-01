@@ -17,6 +17,12 @@ import { emDuelo } from "../world/touge"
 import { intensidade, carrosAlvo, chanceOnda, tipoPorIntensidade, estagio, INTENSIDADE } from "./intensidade"
 import { FECHA_Z, faixasDoCivil, indiceFaixa, inicioMaoDupla, naMaoDupla } from "./faixas"
 
+/** Carros na pista de uma corrida: o nível dos bots decide; o sprint tem muito mais. */
+export function carrosNaCorrida(eng: AutoDashEngine): number {
+  const base = eng.race?.transito ?? 5
+  return eng.race?.regra === "sprint" ? SPRINT.transito + (base - 5) : base
+}
+
 export function seedTraffic(eng: AutoDashEngine, count: number) {
   eng.traffic = []
   for (let i = 0; i < count; i++) spawnTraffic(eng, (i + 1) * (DRAW_DIST * SEG_LEN / count) + 6000)
@@ -134,7 +140,7 @@ export function updateTraffic(eng: AutoDashEngine, dt: number, playerZ: number, 
   // solo: a quantidade (e o jeito) segue a intensidade pelos pontos (traffic/intensidade.ts)
   const ki = intensidade(eng)
   const target = eng.testeMotor ? 0 : eng.mode === "race"
-      ? (eng.race?.regra === "sprint" ? SPRINT.transito : 5)
+      ? carrosNaCorrida(eng)
       : carrosAlvo(ki) + Math.min(4, Math.floor(eng.km * 0.4))
   if (eng.mode === "solo" && !demo) {
     const e = estagio(ki)

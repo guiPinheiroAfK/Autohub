@@ -35,6 +35,8 @@ export class RaceSession {
   private zAnterior = 0
   private meuNome: string
   regra: Regra = "voltas"
+  /** Carros no trânsito desta corrida (o nível dos bots decide). */
+  transito = 5
   /** Eliminação: a rodada em que VOCÊ saiu, e quantos já saíram. */
   fora: number | undefined
   eliminados = 0
@@ -55,6 +57,7 @@ export class RaceSession {
       { code: "BOTS", seed, voltas, souDono: true, meuId: meuPlayerId() }, nome, true,
     )
     s.bots = BotRacer.gerar(qtdBots, nivel, [nome.toUpperCase()])
+    s.transito = nivel.transito
     s.startInMs = 3000
     s.phase = "countdown"
     return s
@@ -71,6 +74,18 @@ export class RaceSession {
     const id = meuPlayerId()
     const r = await entrarSala(code, nome, id, car, paint)
     return new RaceSession({ code: code.toUpperCase(), seed: r.seed, voltas: r.voltas, souDono: r.owner, meuId: id }, nome, false)
+  }
+
+  /**
+   * O sinal verde: a prova começa AGORA para todos. Quem chama é o engine, no
+   * quadro em que o semáforo abre (playtest 01/12: o relógio daqui corria
+   * separado, começava ~3 s depois e o placar saía errado a prova inteira).
+   */
+  verde(meuZ: number) {
+    if (this.phase === "racing" || this.phase === "finished") return
+    this.startInMs = 0
+    this.phase = "racing"
+    this.zAnterior = meuZ
   }
 
   /** Só o dono; em sala offline larga na hora. */
@@ -126,30 +141,28 @@ export class RaceSession {
     if (this.phase === "countdown") {
       if (this.startInMs !== null) {
         this.startInMs -= dt * 1000
-        if (this.startInMs <= 0) { this.startInMs = 0; this.phase = "racing"; this.zAnterior = meuZ }
+        if (this.startInMs <= 0) this.verde(meuZ)
       }
     }
 
-    // volta fecha quando o z do jogador dá a volta no traçado
+    // distância e voltas: a MESMA régua de todo mundo (bots e rede). A volta é
+    // quantas vezes a distância cabe na pista, a partir da linha de largada.
     if (this.phase === "racing" && !this.finished) {
       this.raceClock += dt
       let avanco = meuZ - this.zAnterior
-      if (avanco < -trackLen / 2) { // cruzou a linha
-        avanco += trackLen
+      if (avanco < -trackLen / 2) avanco += trackLen // o z deu a volta no traçado
+      else if (avanco < 0) avanco = 0
+      this.dist += avanco
+      this.zAnterior = meuZ
+      while (this.lap < Math.floor(this.dist / trackLen)) {
         this.lap++
         this.lapTimes.push(this.raceClock - this.ultimaVoltaEm)
         this.ultimaVoltaEm = this.raceClock
-      } else if (avanco < 0) avanco = 0
-      this.dist += avanco
-      this.zAnterior = meuZ
+      }
       if (this.lap >= this.cfg.voltas) { this.finished = true; this.finishT = performance.now(); this.phase = "finished" }
     }
 
-    // Bots só andam DEPOIS do verde. Antes eles eram atualizados no countdown
-    // também: ganhavam ~3 s de vantagem (~59.000 unidades a 150 km/h), o que é
-    // mais que a distância de render — o jogador via pista vazia, se achava em
-    // primeiro, e o placar mostrava 4º. Não era bug do placar, era largada
-    // queimada.
+    // bots só andam depois do verde
     if (this.phase === "racing" || this.phase === "finished") {
       for (const b of this.bots) b.update(dt, trackLen, this.cfg.voltas, pista)
       if (this.regra === "eliminacao") this.eliminar()

@@ -43,10 +43,11 @@ export type Troca = "ideal" | "boa" | "cedo" | "tarde"
 export type Nota = "PERFEITA" | "BOA" | "CEDO" | "TARDE"
 
 /** Nível do rival: reação no verde (s), jeito de trocar e qualidade da largada. */
-export const NIVEIS: { nome: string; reacao: number; troca: Troca; largada: number }[] = [
+export const NIVEIS: { nome: string; reacao: number; troca: Troca; largada: number; nitro?: boolean }[] = [
   { nome: "NOVATO", reacao: 0.65, troca: "cedo", largada: 32 },
   { nome: "DA RUA", reacao: 0.45, troca: "boa", largada: 52 },
   { nome: "REI DA PISTA", reacao: 0.22, troca: "ideal", largada: 52 },
+  { nome: "LENDA", reacao: 0.16, troca: "ideal", largada: 52, nitro: true },
 ]
 
 export interface Passada {
@@ -122,7 +123,7 @@ function giroDaEstrategia(eng: AutoDashEngine, g: number, troca: Troca): number 
 }
 
 /** Uma passada inteira na mesma física do jogo (o rival, e o teste de equilíbrio). */
-export function simularPassada(cfg: AutoDashEngine["cfg"], metros: number, piloto: { reacao: number; troca: Troca; largada: number }): Passada {
+export function simularPassada(cfg: AutoDashEngine["cfg"], metros: number, piloto: { reacao: number; troca: Troca; largada: number; nitro?: boolean }): Passada {
   const mudo = new Proxy({}, { get: () => () => {} })
   const eng = {
     cfg: { ...cfg, transmission: "manual" }, state: "racing", clima: "limpo", touge: null,
@@ -140,6 +141,8 @@ export function simularPassada(cfg: AutoDashEngine["cfg"], metros: number, pilot
   while (d < alvo && t < ARRANCADA.limite) {
     t += DT
     if (t >= piloto.reacao) {
+      // a lenda solta o mesmo nitro que você tem, já embalada na segunda
+      if (piloto.nitro && eng.gear === 2 && eng.nitroMeter === 0 && !eng.nitroOn) { eng.nitroOn = true; eng.nitroMeter = ARRANCADA.nitro }
       if (eng.shiftT <= 0 && eng.gear < nMarchas(eng) && eng.rpm >= giroDaEstrategia(eng, eng.gear, piloto.troca) - 1) {
         // quem troca tarde ainda segura um instante no corte
         noCorte += DT

@@ -4,7 +4,7 @@
 // aquecimento (sai parado); as seguintes valem. A melhor volta de cada pista e
 // carro fica salva no aparelho como amostras (posição e faixa a 10 Hz) e corre
 // ao seu lado como fantasma. Volta e cronômetro vêm da sessão (race/session.ts).
-import { type AutoDashEngine, H, PLAYER_Z } from "../engine"
+import { type AutoDashEngine, H } from "../engine"
 import { CARS } from "../data"
 import { type CircuitDef } from "../world/circuits"
 
@@ -20,7 +20,7 @@ export const TEMPO = {
 
 export interface Fantasma {
   tempo: number
-  z: number[]     // posição na volta (unidades de mundo), uma a cada TEMPO.passo
+  z: number[]     // distância dentro da volta (unidades de mundo), uma a cada TEMPO.passo
   x: number[]     // faixa
 }
 
@@ -36,7 +36,8 @@ export interface Contrarrelogio {
   busca: number              // índice da amostra do fantasma usada no delta
 }
 
-const chave = (pista: string, carIdx: number) => `autodash_tempo_v1:${pista}:${CARS[carIdx].id}`
+// v2: as amostras passaram a ser a distância dentro da volta (a mesma régua do placar)
+const chave = (pista: string, carIdx: number) => `autodash_tempo_v2:${pista}:${CARS[carIdx].id}`
 
 export function lerFantasma(pista: string, carIdx: number): Fantasma | null {
   try {
@@ -65,7 +66,7 @@ export function novoContrarrelogio(pista: string, carIdx: number): Contrarrelogi
   return { pista, fantasma: lerFantasma(pista, carIdx), gravando: { z: [], x: [] }, voltaT: 0, voltas: 0, delta: null, tempos: [], recorde: false, busca: 0 }
 }
 
-/** Posição do fantasma (z na volta, faixa) no instante `t` da volta; null depois que ele chegou. */
+/** Posição do fantasma (distância na volta, faixa) no instante `t` da volta; null depois que ele chegou. */
 export function posicaoDoFantasma(f: Fantasma, t: number): { z: number; x: number } | null {
   const i = t / TEMPO.passo, a = Math.floor(i)
   if (a < 0 || a >= f.z.length - 1) return null
@@ -78,7 +79,7 @@ export function passoContrarrelogio(eng: AutoDashEngine, dt: number) {
   const c = eng.contrarrelogio, r = eng.race
   if (!c || !r || r.phase === "lobby" || r.phase === "countdown" || c.voltas >= r.cfg.voltas) return
   c.voltaT += dt
-  const z = (eng.position + PLAYER_Z) % eng.trackLen
+  const z = r.dist - r.lap * eng.trackLen // quanto da volta atual já foi
 
   if (r.lapTimes.length > c.voltas) { // cruzou a linha
     const tempo = r.lapTimes[c.voltas]
