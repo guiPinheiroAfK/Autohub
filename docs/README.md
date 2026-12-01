@@ -28,6 +28,7 @@
 - [autodash/](specs/autodash/README.md) — minigame web (descrição do que o código faz hoje).
 - [autodash/GUIA-V2.md](specs/autodash/GUIA-V2.md) — **guia vivo da v2 (mini Most Wanted)**: decisões, fases, status e log. Quem trabalhar no AutoDash lê este arquivo primeiro.
 - [autodash/v2-mostwanted.md](specs/autodash/v2-mostwanted.md) — escopo, fases e critérios da v2.
+- [autodash/PROMPT-V3.md](specs/autodash/PROMPT-V3.md) — prompt mestre do ciclo v3 (desempenho, mundo vivo, cenário e modos novos), fases 9 a 19.
 - [autodash-roblox/](specs/autodash-roblox/autodash-roblox-spec.md) — spec completa do port para Roblox (fonte da verdade do port).
 
 ## Pesquisas
