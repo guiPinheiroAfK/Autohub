@@ -6,6 +6,7 @@
 // centenas de linhas dentro de engine.ts, que já é grande demais.
 
 import { BotRacer, type PistaInfo } from "./bots"
+import { RITMO_ONLINE, type RitmoBot } from "./niveis"
 import { codificarSeed } from "../world/circuits"
 import { RaceNet, criarSala, entrarSala, darLargada, meuPlayerId, verLobby } from "./net"
 import { ordenarGrid, type GridRow, type RaceConfig, type RacePhase, type Rival, type RaceTelemetry } from "./types"
@@ -44,12 +45,12 @@ export class RaceSession {
   // ── criação ────────────────────────────────────────────────────────────────
 
   /** Corrida local contra bots — não toca na rede. */
-  static soloComBots(nome: string, voltas: number, qtdBots: number, dificuldade = 0.6, pista = 0): RaceSession {
+  static soloComBots(nome: string, voltas: number, qtdBots: number, nivel: RitmoBot = RITMO_ONLINE, pista = 0): RaceSession {
     const seed = codificarSeed(Math.floor(Math.random() * 2 ** 31), pista)
     const s = new RaceSession(
       { code: "BOTS", seed, voltas, souDono: true, meuId: meuPlayerId() }, nome, true,
     )
-    s.bots = BotRacer.gerar(qtdBots, dificuldade, [nome.toUpperCase()])
+    s.bots = BotRacer.gerar(qtdBots, nivel, [nome.toUpperCase()])
     s.startInMs = 3000
     s.phase = "countdown"
     return s
@@ -80,9 +81,9 @@ export class RaceSession {
   }
 
   /** Completa a sala com bots (só faz sentido pro dono, antes de largar). */
-  preencherComBots(ate: number, dificuldade = 0.6) {
+  preencherComBots(ate: number, nivel: RitmoBot = RITMO_ONLINE) {
     const faltam = ate - (1 + this.rivais.length)
-    if (faltam > 0) this.bots.push(...BotRacer.gerar(faltam, dificuldade, [this.meuNome.toUpperCase()]))
+    if (faltam > 0) this.bots.push(...BotRacer.gerar(faltam, nivel, [this.meuNome.toUpperCase()]))
   }
 
   // ── lobby ──────────────────────────────────────────────────────────────────

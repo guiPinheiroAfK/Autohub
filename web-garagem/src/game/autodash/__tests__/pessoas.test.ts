@@ -2,9 +2,9 @@
 import { describe, expect, it } from "vitest"
 import { ENF, gerarTrechos, TRECHOS_DO_BIOMA } from "../world/cenario"
 import { CIRCUITS, montarCircuito } from "../world/circuits"
-import { distanciaComRecuo, grupoNaRua, horaDe, PLATEIA, plateiaDaCorrida, REACAO, reacaoDaGente } from "../world/pessoas"
+import { assustou, distanciaComRecuo, grupoNaRua, horaDe, PLATEIA, plateiaDaCorrida, REACAO, reacaoDaGente } from "../world/pessoas"
 
-const olhar = { n: 10, velocidade: 200, drift: false, seed: 3, plateia: false }
+const olhar = { n: 10, velocidade: 200, drift: false, seed: 2, plateia: false }
 
 describe("reação da gente", () => {
   it("só repara em quem está perto; rápido vira para filmar", () => {
@@ -35,8 +35,23 @@ describe("gente nunca é atropelada", () => {
 
   it("do outro lado, longe ou com o carro na pista ninguém se mexe", () => {
     expect(distanciaComRecuo(1.24, -1, 1.4, 2)).toBe(1.24)
-    expect(distanciaComRecuo(1.24, 1, 1.4, REACAO.recuoPerto)).toBe(1.24)
+    expect(distanciaComRecuo(1.24, 1, 1.4, REACAO.susto)).toBe(1.24)
     expect(distanciaComRecuo(1.24, 1, 0.6, 2)).toBe(1.24)
+  })
+})
+
+describe("susto na beira", () => {
+  it("quem está do lado do carro que vem na beira se assusta e pula, longe o bastante para dar para ver", () => {
+    expect(REACAO.susto).toBeGreaterThanOrEqual(30)
+    expect(assustou(1, 0.75, 30, 150)).toBe(true)
+    expect(distanciaComRecuo(1.24, 1, 0.75, 30)).toBeGreaterThanOrEqual(1.24 + REACAO.pulo)
+  })
+
+  it("não se assusta do outro lado, no meio da pista, devagar ou depois que o carro passou", () => {
+    expect(assustou(-1, 0.75, 30, 150)).toBe(false)
+    expect(assustou(1, 0.25, 30, 150)).toBe(false)
+    expect(assustou(1, 0.75, 30, 20)).toBe(false)
+    expect(assustou(1, 0.75, -2, 150)).toBe(false)
   })
 })
 

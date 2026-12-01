@@ -298,6 +298,7 @@ export class AutoDashEngine {
   racePista = 1 // 0 = procedural, 1..N = circuito fixo (world/circuits.ts, ADR 0014)
   raceFinished = false // já cruzei a linha (coast + espectador)
   raceSpectT = 0       // tempo assistindo os rivais terminarem
+  espectando: string | null = null // id do rival na câmera (modes/espectador.ts)
   raceErro: string | null = null
   modoCorrida: ModoId = "voltas" // modo escolhido no lobby (modes/registro.ts)
   arrancada: Arrancada | null = null // arrancada em andamento (modes/arrancada.ts); roda em mode "race" sem sessão

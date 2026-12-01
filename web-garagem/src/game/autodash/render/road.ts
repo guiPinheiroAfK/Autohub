@@ -32,7 +32,8 @@ import { drawHolofote, drawHelicoptero, type PontoTela } from "./policia"
 import { lenteAtual } from "./fov"
 import { drawGente } from "./pessoas"
 import { segDaChegada, ARRANCADA } from "../modes/arrancada"
-import { ENFEITE_DE_GENTE, PLATEIA, plateiaDaCorrida, reacaoDaGente, distanciaComRecuo, grupoNaRua, horaDe, type Reacao } from "../world/pessoas"
+import { assistindo } from "../modes/espectador"
+import { ENFEITE_DE_GENTE, PLATEIA, plateiaDaCorrida, reacaoDaGente, assustou, distanciaComRecuo, grupoNaRua, horaDe, type Reacao } from "../world/pessoas"
 import { dayFrac } from "../world/clock"
 
 // até onde a corrida desenha a beira (segmentos): a volta é longa e o resto some na névoa
@@ -150,7 +151,9 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   // rivais da corrida entram como sprites de trânsito (mesma projeção); o
   // `role: "oncoming"` NÃO é usado aqui — eles andam no seu sentido
   // arrancada: um rival só, sem sessão de corrida
-  const rivais = eng.mode !== "race" ? [] : eng.arrancada ? [eng.arrancada.rival] : eng.race?.rivais ?? []
+  // quem está sendo assistido já é desenhado em primeiro plano (render/player.ts)
+  const foco = assistindo(eng) ? eng.espectando : null
+  const rivais = eng.mode !== "race" ? [] : eng.arrancada ? [eng.arrancada.rival] : eng.race?.rivais.filter(r => r.id !== foco) ?? []
   const chegada = eng.mode === "race" && eng.arrancada ? segDaChegada(eng.arrancada) : -1000
   // na arrancada a arquibancada acompanha a reta inteira, até depois da linha
   const retaDoPublico = chegada > 0 ? chegada + 60 : PLATEIA.largada
@@ -616,7 +619,9 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
           if (!publico && !grupoNaRua(en.seed, hora)) continue
           const perto = n - segsAteJogador
           const dist = en.kind === ENF.arquibancada ? en.dist : distanciaComRecuo(en.dist, en.lado, eng.playerX, perto)
-          const reac = reacaoDaGente({ n: perto, velocidade: eng.state === "racing" ? eng.speed : 0, drift: eng.driftPts > 0, seed: en.seed, plateia: publico })
+          const veloc = eng.state === "racing" ? eng.speed : 0
+          const reac = en.kind !== ENF.arquibancada && assustou(en.lado, eng.playerX, perto, veloc) ? "susto"
+            : reacaoDaGente({ n: perto, velocidade: veloc, drift: eng.driftPts > 0, seed: en.seed, plateia: publico })
           sprites.push({ kind: "gente", reac, deco: en.kind, dir: en.seed, x: sx1 + sw1 * en.lado * dist, y: sy1, w: sw1 * en.escala })
           continue
         }

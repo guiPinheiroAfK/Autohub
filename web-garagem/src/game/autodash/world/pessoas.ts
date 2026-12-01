@@ -7,7 +7,7 @@ import { ENF, hash01, type Enfeite } from "./cenario"
 import { type TrechoInfo } from "./circuits"
 import { type Ramal } from "./ramais"
 
-export type Reacao = "nada" | "filmar" | "acenar" | "torcer"
+export type Reacao = "nada" | "filmar" | "acenar" | "torcer" | "susto"
 
 /** Enfeites que são gente: o render calcula reação e recuo para eles. */
 export const ENFEITE_DE_GENTE = new Set<number>([ENF.pedestres, ENF.multidao, ENF.plateia, ENF.fotografo, ENF.arquibancada])
@@ -15,8 +15,13 @@ export const ENFEITE_DE_GENTE = new Set<number>([ENF.pedestres, ENF.multidao, EN
 export const REACAO = {
   perto: 55,        // segmentos à frente em que reparam no seu carro
   rapido: 150,      // km/h a partir dos quais viram para olhar
-  recuoPerto: 10,   // segmentos em que saem da frente de quem sai da pista
-  folga: 0.5,       // meias-pistas entre o carro e a pessoa que recuou
+  // o recuo começa BEM à frente: colado no carro a pessoa já saiu da tela e o
+  // jogador não via nada (playtest 01/12: "não entendi o que ver")
+  susto: 42,        // segmentos à frente em que se assustam com um carro vindo na beira
+  beira: 0.62,      // |x| do carro a partir do qual quem está daquele lado se assusta
+  correndo: 60,     // km/h mínimos para assustar
+  folga: 0.55,      // meias-pistas entre o carro e a pessoa que recuou
+  pulo: 0.35,       // quanto pula para trás, no mínimo
 }
 
 export interface OlharDaGente {
@@ -33,16 +38,22 @@ export function reacaoDaGente(o: OlharDaGente): Reacao {
   if (o.n >= REACAO.perto) return "nada"
   if (o.drift) return s % 5 === 0 ? "filmar" : "torcer"
   if (o.velocidade < REACAO.rapido) return "nada"
-  return s % 3 === 0 ? "filmar" : s % 5 === 0 ? "acenar" : "nada"
+  return s % 2 === 0 ? "filmar" : s % 3 === 0 ? "torcer" : "acenar"
+}
+
+/** O carro vem na beira, do lado desta pessoa, e ela está perto o bastante para se assustar. */
+export function assustou(lado: -1 | 1, playerX: number, n: number, velocidade: number): boolean {
+  return n >= 0 && n < REACAO.susto && playerX * lado > REACAO.beira && velocidade > REACAO.correndo
 }
 
 /**
- * Distância da beira (meias-pistas) em que a pessoa está AGORA: se o carro está
- * fora do asfalto do lado dela e chegando, ela se afasta.
+ * Distância da beira (meias-pistas) em que a pessoa está AGORA: se o carro vem
+ * na beira do lado dela, ela pula para trás, sempre além dele (ninguém é
+ * atropelado, mesmo com o carro fora da pista).
  */
 export function distanciaComRecuo(dist: number, lado: -1 | 1, playerX: number, n: number): number {
-  if (n >= REACAO.recuoPerto || playerX * lado < 0.9) return dist
-  return Math.max(dist, Math.abs(playerX) + REACAO.folga)
+  if (n >= REACAO.susto || playerX * lado <= REACAO.beira) return dist
+  return Math.max(dist + REACAO.pulo, Math.abs(playerX) + REACAO.folga)
 }
 
 /** Hora do dia (0..24) a partir da fração do dia do relógio (0 = 6h). */

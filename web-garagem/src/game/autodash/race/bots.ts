@@ -5,7 +5,8 @@
 // segue um ritmo alvo com variação, o que é barato e já convence, porque o que
 // o jogador vê do rival é posição, velocidade e faixa.
 
-import { KMH2UPS, ESCALA_ACEL } from "../data"
+import { KMH2UPS } from "../data"
+import { aceleracaoBot, type RitmoBot } from "./niveis"
 import { corPorIndice, type Rival } from "./types"
 
 const NOMES = ["KAMI", "L4BT", "TURBO", "DIESEL", "NITRO", "GHOST", "V8", "ZERO"]
@@ -37,6 +38,7 @@ interface Perfil {
   ritmo: number       // km/h de cruzeiro almejado
   agressao: number    // 0..1 — quanto troca de faixa
   erro: number        // 0..1 — chance de perder tempo (simula batida/erro)
+  arranque: number    // fator sobre a curva de aceleração (race/niveis.ts)
 }
 
 export class BotRacer {
@@ -48,15 +50,14 @@ export class BotRacer {
   /** Decisão desta passagem pelo ramal: null = ainda não decidiu. */
   private pegaRamal: boolean | null = null
 
-  constructor(id: string, nome: string, car: number, paint: number, dificuldade: number, cor: string) {
-    // dificuldade 0..1 → ritmo entre ~150 e ~205 km/h. É o TETO dele em pista
-    // limpa; o trânsito segura o resto, igual segura você. Antes era 185-245 e
-    // sem freio nenhum, então eles sumiam no horizonte já na primeira reta.
-    const ritmo = 150 + dificuldade * 55 + (Math.random() - 0.5) * 12
+  constructor(id: string, nome: string, car: number, paint: number, nivel: RitmoBot, cor: string) {
+    // o ritmo é o TETO dele em pista limpa (race/niveis.ts); o trânsito segura o
+    // resto, igual segura você. Cada bot sai um pouco acima ou abaixo (±3%).
     this.perfil = {
-      ritmo,
+      ritmo: nivel.ritmo * (1 + (Math.random() - 0.5) * 0.06),
       agressao: 0.3 + Math.random() * 0.5,
-      erro: 0.5 - dificuldade * 0.4,
+      erro: nivel.erro,
+      arranque: nivel.arranque,
     }
     this.alvoX = [-0.75, -0.25, 0.25, 0.75][Math.floor(Math.random() * 4)]
     this.rival = {
@@ -66,14 +67,12 @@ export class BotRacer {
     }
   }
 
-  static gerar(qtd: number, dificuldade: number, evitarNomes: string[] = []): BotRacer[] {
+  static gerar(qtd: number, nivel: RitmoBot, evitarNomes: string[] = []): BotRacer[] {
     const pool = NOMES.filter(n => !evitarNomes.includes(n))
     const out: BotRacer[] = []
     for (let i = 0; i < qtd; i++) {
       const nome = pool.splice(Math.floor(Math.random() * pool.length), 1)[0] ?? `BOT_${i + 1}`
-      // espalha a dificuldade em volta do alvo pra ter grid variado
-      const d = Math.min(1, Math.max(0, dificuldade + (Math.random() - 0.5) * 0.35))
-      out.push(new BotRacer(`bot_${i}_${Math.random().toString(36).slice(2, 7)}`, nome, i % 4, i % 6, d, corPorIndice(i)))
+      out.push(new BotRacer(`bot_${i}_${Math.random().toString(36).slice(2, 7)}`, nome, i % 4, i % 6, nivel, corPorIndice(i)))
     }
     return out
   }
@@ -94,10 +93,11 @@ export class BotRacer {
       // ritmo alvo — mas o TRÂNSITO manda: preso atrás de alguém, ele freia e
       // só passa se abrir faixa. É o que o jogador enfrenta.
       let alvo = this.perfil.ritmo + Math.sin(performance.now() / 2600 + r.d * 1e-5) * 9
-      const frente = pista?.aFrente(r.z, r.x, 2600)
+      const olha = Math.max(2600, this.perfil.ritmo * 16) // quem anda mais rápido olha mais longe
+      const frente = pista?.aFrente(r.z, r.x, olha)
       if (frente && frente.v < alvo) {
         // quanto mais perto, mais colado no ritmo do da frente
-        const aperto = 1 - Math.min(1, frente.dz / 2600)
+        const aperto = 1 - Math.min(1, frente.dz / olha)
         alvo = Math.min(alvo, frente.v + (alvo - frente.v) * (1 - aperto))
         if (frente.dz < 700) alvo = Math.min(alvo, Math.max(0, frente.v - 12))
         // tenta ultrapassar: só muda se a faixa estiver realmente livre
@@ -105,11 +105,11 @@ export class BotRacer {
           for (const lado of Math.random() < 0.5 ? [-0.5, 0.5] : [0.5, -0.5]) {
             const faixa = r.x + lado
             if (faixa < -0.9 || faixa > 0.9) continue
-            if (pista.faixaLivre(r.z, faixa, 1600)) { this.alvoX = faixa; this.trocaT = 1.6; break }
+            if (pista.faixaLivre(r.z, faixa, 1600)) { this.alvoX = faixa; this.trocaT = this.perfil.erro < 0.1 ? 0.9 : 1.6; break }
           }
         }
       }
-      r.v += Math.max(-150 * dt, Math.min(48 * ESCALA_ACEL * dt, alvo - r.v)) // mesma escala do jogador
+      r.v += Math.max(-150 * dt, Math.min(aceleracaoBot(r.v) * this.perfil.arranque * dt, alvo - r.v))
     }
 
     // troca de faixa de vez em quando (só pra faixa livre)

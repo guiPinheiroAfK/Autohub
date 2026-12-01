@@ -1,20 +1,11 @@
 // AutoDash — render/race-hud.ts. Extraído de engine.ts (refactor sem mudança de comportamento).
-import { AutoDashEngine, W } from "../engine"
+import { AutoDashEngine } from "../engine"
 import { glass } from "../ui/widgets"
 
 export function renderRaceHud(eng: AutoDashEngine) {
   const r = eng.race
   if (!r) return
   const ctx = eng.ctx
-  // já terminei: faixa "ASSISTINDO" no topo enquanto os rivais fecham a prova
-  if (eng.raceFinished) {
-    ctx.textAlign = "center"
-    const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 400)
-    ctx.fillStyle = `rgba(56,189,248,${pulse})`
-    ctx.font = "bold 20px 'Space Grotesk', 'Segoe UI', sans-serif"
-    ctx.fillText("🏁 VOCÊ CHEGOU — assistindo os rivais…", W / 2, 40)
-    ctx.textAlign = "left"
-  }
   const grid = r.grid()
   const bw = 208, bh = 56 + grid.length * 22
   const bx = 14, by = 88

@@ -13,7 +13,8 @@ import { biomeById } from "../../world/biomes"
 import { HORA_NOME, proximaHora } from "../../world/clock"
 import { proximoClima } from "../../world/weather"
 import { SEG_LEN, KMH2UPS } from "../../data"
-import { modoById, proximoModo } from "../../modes/registro"
+import { modoById, MODOS } from "../../modes/registro"
+import { NIVEIS_CORRIDA } from "../../race/niveis"
 import { ARRANCADA, NIVEIS } from "../../modes/arrancada"
 import { painelArrancada } from "../arrancada"
 
@@ -28,11 +29,14 @@ export function renderRaceLobby(eng: AutoDashEngine) {
   // seletor de modo (modes/registro.ts)
   const modo = modoById(eng.modoCorrida)
   const drag = modo.id === "arrancada"
-  pill(eng, `modo: ${modo.nome}  [M]`, W / 2 - 110, 96, 220, () => { eng.modoCorrida = proximoModo(eng.modoCorrida); eng.audio.ui() }, { h: 30, font: 14 })
+  // abas com todos os modos à vista; [T] alterna
+  MODOS.forEach((m, i) => {
+    pill(eng, m.nome, W / 2 - 154 + i * 158, 96, 150, () => { eng.modoCorrida = m.id; eng.audio.ui() }, { h: 30, font: 14, primary: m.id === modo.id })
+  })
   ctx.textAlign = "center"
   ctx.font = "15px 'Space Grotesk', 'Segoe UI', sans-serif"
   ctx.fillStyle = "rgba(248,250,252,0.7)"
-  ctx.fillText(modo.resumo, W / 2, 150)
+  ctx.fillText(`${modo.resumo}  ·  [T] troca o modo`, W / 2, 150)
 
   // primeira linha: voltas, ou a distância da arrancada
   ctx.fillStyle = "rgba(248,250,252,0.85)"
@@ -98,8 +102,11 @@ export function renderRaceLobby(eng: AutoDashEngine) {
     pill(eng, "ENTRAR  [J]", W / 2 + 5, 416, 155, () => abrirCodigoSala(eng), { h: 36, font: 13 })
   }
   // horário e clima da corrida com bots (ADR 0013). Sala online usa noite + sorteio.
-  pill(eng, `horário: ${HORA_NOME[eng.cfg.horaCorrida]} [O]`, W / 2 - 160, 486, 155, () => { eng.cfg.horaCorrida = proximaHora(eng.cfg.horaCorrida); saveConfig(eng.cfg); eng.audio.ui() }, { h: 26, font: 12 })
-  pill(eng, `clima: ${eng.cfg.climaCorrida} [K]`, W / 2 + 5, 486, 155, () => { eng.cfg.climaCorrida = proximoClima(eng.cfg.climaCorrida); saveConfig(eng.cfg); eng.audio.ui() }, { h: 26, font: 12 })
+  // nas voltas entra uma terceira pílula: o nível dos bots
+  const larg = drag ? 155 : 128, passo = larg + 6, x0 = W / 2 - (drag ? 2 * passo - 6 : 3 * passo - 6) / 2
+  pill(eng, `horário: ${HORA_NOME[eng.cfg.horaCorrida]} [O]`, x0, 486, larg, () => { eng.cfg.horaCorrida = proximaHora(eng.cfg.horaCorrida); saveConfig(eng.cfg); eng.audio.ui() }, { h: 26, font: 11 })
+  pill(eng, `clima: ${eng.cfg.climaCorrida} [K]`, x0 + passo, 486, larg, () => { eng.cfg.climaCorrida = proximoClima(eng.cfg.climaCorrida); saveConfig(eng.cfg); eng.audio.ui() }, { h: 26, font: 11 })
+  if (!drag) pill(eng, `bots: ${NIVEIS_CORRIDA[eng.cfg.nivelCorrida].nome} [N]`, x0 + 2 * passo, 486, larg, () => { eng.cfg.nivelCorrida = (eng.cfg.nivelCorrida + 1) % NIVEIS_CORRIDA.length; saveConfig(eng.cfg); eng.audio.ui() }, { h: 26, font: 11 })
 
   ctx.textAlign = "center"
   ctx.fillStyle = "rgba(248,250,252,0.5)"

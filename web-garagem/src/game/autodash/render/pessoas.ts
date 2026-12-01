@@ -157,11 +157,28 @@ export function drawGente(eng: AutoDashEngine, kind: number, seed: number, x: nu
   const t = performance.now() / 1000
   const s = Math.abs(seed)
   const chuva = eng.raining
-  const quadroDe = (k: number) => Math.floor(t * (reacao === "torcer" ? 5 : 3.2) + k * 1.7)
+  const susto = reacao === "susto"
+  const quadroDe = (k: number) => Math.floor(t * (reacao === "torcer" || susto ? 7 : 3.2) + k * 1.7)
   const poseDe = (k: number, base: Pose): Pose => {
     if (reacao === "nada") return base
-    // nem todo mundo do grupo reage igual: um em cada três segue na sua
+    if (reacao === "susto") return "torcer" // braços para o alto, no pulo
+    // num grupo, um em cada três segue na sua
     return (s + k) % 3 === 2 && reacao !== "torcer" ? base : reacao
+  }
+  // o pulo de quem se assustou e o aviso em cima do grupo
+  const salto = susto ? Math.abs(Math.sin(t * 11 + s)) * w * 0.12 : 0
+  const avisar = (altura: number) => {
+    if (!susto || w < 10) return
+    const aw = Math.max(2, w * 0.07), topo = y - altura - salto
+    ctx.fillStyle = "#fde047"
+    ctx.fillRect(x - aw / 2, topo - aw * 4.4, aw, aw * 2.8)
+    ctx.fillRect(x - aw / 2, topo - aw, aw, aw)
+  }
+  // clarão do celular de quem está filmando
+  const clarao = (px: number, h: number, k: number) => {
+    if (h < 14 || (Math.floor(t * 7) + s + k * 3) % 9 !== 0) return
+    ctx.fillStyle = "rgba(255,255,255,0.92)"
+    ctx.beginPath(); ctx.arc(px, y - h * 0.86, h * 0.13, 0, Math.PI * 2); ctx.fill()
   }
   switch (kind) {
     case ENF.pedestres: {
@@ -171,8 +188,11 @@ export function drawGente(eng: AutoDashEngine, kind: number, seed: number, x: nu
         const desliza = (((t * 0.06 * sentido + k * 0.37 + (s % 97) / 97) % 1) + 1) % 1 - 0.5
         const pose = poseDe(k, "andar")
         const px = pose === "andar" ? x + desliza * w : x + (k / Math.max(1, n - 1) - 0.5) * w * 0.7
-        drawPessoa(ctx, s + k * 5, pose, quadroDe(k), px, y, w * (0.66 + ((s >> k) % 4) * 0.03), noite, chuva ? (s + k) % 5 !== 0 : (s + k) % 9 === 0)
+        const h = w * (0.66 + ((s >> k) % 4) * 0.03)
+        drawPessoa(ctx, s + k * 5, pose, quadroDe(k), px, y - salto, h, noite, !susto && (chuva ? (s + k) % 5 !== 0 : (s + k) % 9 === 0))
+        if (pose === "filmar") clarao(px, h, k)
       }
+      avisar(w * 0.75)
       return true
     }
     case ENF.multidao: {
@@ -180,8 +200,11 @@ export function drawGente(eng: AutoDashEngine, kind: number, seed: number, x: nu
       const n = 4 + (s % 3)
       for (let k = 0; k < n; k++) {
         const px = x - w / 2 + (k + 0.5) * (w / n)
-        drawPessoa(ctx, s + k * 3, poseDe(k, "parado"), quadroDe(k), px, y - (k % 2) * w * 0.03, w * (0.56 + ((s >> k) % 5) * 0.03), noite, chuva ? true : (s + k) % 4 === 0)
+        const pose = poseDe(k, "parado"), h = w * (0.56 + ((s >> k) % 5) * 0.03)
+        drawPessoa(ctx, s + k * 3, pose, quadroDe(k), px, y - (k % 2) * w * 0.03 - salto, h, noite, !susto && (chuva || (s + k) % 4 === 0))
+        if (pose === "filmar") clarao(px, h, k)
       }
+      avisar(w * 0.66)
       return true
     }
     case ENF.plateia: {
@@ -189,15 +212,18 @@ export function drawGente(eng: AutoDashEngine, kind: number, seed: number, x: nu
       const n = 5
       for (let k = 0; k < n; k++) {
         const px = x - w / 2 + (k + 0.5) * (w / n)
-        const pose: Pose = reacao === "nada" ? ((s + k) % 4 === 0 ? "filmar" : "parado") : (s + k) % 4 === 0 ? "filmar" : reacao
-        drawPessoa(ctx, s + k * 7, pose, quadroDe(k), px, y - w * 0.02, w * (0.42 + ((s >> k) % 4) * 0.02), noite)
+        const pose: Pose = reacao === "susto" ? "torcer" : (s + k) % 4 === 0 ? "filmar" : reacao === "nada" ? "parado" : reacao
+        const h = w * (0.42 + ((s >> k) % 4) * 0.02)
+        drawPessoa(ctx, s + k * 7, pose, quadroDe(k), px, y - w * 0.02 - salto, h, noite)
+        if (pose === "filmar" && reacao !== "nada") clarao(px, h, k)
       }
       grade(ctx, x, y, w, w * 0.2, Math.max(0.45, amb))
+      avisar(w * 0.5)
       return true
     }
     case ENF.fotografo: {
       if (w < 5) return true
-      drawPessoa(ctx, s, "filmar", 0, x, y, w * 0.95, noite)
+      drawPessoa(ctx, s, "filmar", 0, x, y - salto, w * 0.95, noite)
       // flash de vez em quando, mais frequente quando você passa perto
       if ((Math.floor(t * 6) + s) % (reacao === "nada" ? 17 : 5) === 0) {
         ctx.fillStyle = "rgba(255,255,255,0.9)"

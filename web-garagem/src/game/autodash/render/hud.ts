@@ -20,9 +20,13 @@ import { renderEstrelas } from "./policia"
 import { renderAvisos } from "./avisos"
 import { renderTouge } from "./touge"
 import { altitudeM } from "../world/altitude"
+import { assistindo } from "../modes/espectador"
+import { renderEspectador } from "./espectador"
 
 export function renderHud(eng: AutoDashEngine) {
   const ctx = eng.ctx
+  // assistindo um rival: nada do seu painel (render/espectador.ts)
+  if (assistindo(eng)) { renderEspectador(eng); return }
   // placar
   glass(eng, 14, 12, 210, 62)
   ctx.fillStyle = "#f8fafc"

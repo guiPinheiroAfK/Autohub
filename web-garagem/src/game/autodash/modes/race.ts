@@ -15,6 +15,9 @@ import { PARTIDA_S } from "../sim/partida"
 import { RITMO } from "../world/events"
 import { spawnMontanha } from "../world/montanha"
 import { montarPistaArrancada, ARRANCADA } from "./arrancada"
+import { type ModoId } from "./registro"
+import { NIVEIS_CORRIDA, ritmoDoNivel } from "../race/niveis"
+import { CARS } from "../data"
 
 export function startRace(eng: AutoDashEngine, seed?: number) {
   const corrida = eng.mode === "race"
@@ -53,7 +56,7 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
   eng.newRecord = false; eng.beamT = 0; eng.beamCdT = 0; eng.farolAlto = false; eng.pitchY = 0
   eng.shiftT = 0; eng.wheelspinT = 0; eng.bogT = 0
   eng.crashed = false; eng.crashByPolice = false; eng.noRamal = false
-  eng.raceFinished = false; eng.raceSpectT = 0
+  eng.raceFinished = false; eng.raceSpectT = 0; eng.espectando = null
   // relógio e clima (ADR 0013). Corrida com bots usa a escolha do lobby; sala
   // online e duelo usam o padrão, para todo mundo ver o mesmo céu e o mesmo clima.
   const online = !!eng.race && !eng.race.offline
@@ -85,8 +88,9 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
   eng.state = "countdown"
 }
 
-export function abrirRaceLobby(eng: AutoDashEngine) {
+export function abrirRaceLobby(eng: AutoDashEngine, modo?: ModoId) {
   eng.audio.ui()
+  if (modo) eng.modoCorrida = modo
   eng.race = null
   eng.arrancada = null
   eng.fadeT = 0.22
@@ -97,7 +101,8 @@ export function correrComBots(eng: AutoDashEngine) {
   eng.audio.ui()
   eng.mode = "race"
   eng.arrancada = null
-  eng.race = RaceSession.soloComBots(eng.cfg.pilotName || "VOCÊ", eng.raceVoltas, eng.raceBots, 0.6, eng.racePista)
+  const nivel = NIVEIS_CORRIDA[eng.cfg.nivelCorrida] ?? NIVEIS_CORRIDA[1]
+  eng.race = RaceSession.soloComBots(eng.cfg.pilotName || "VOCÊ", eng.raceVoltas, eng.raceBots, ritmoDoNivel(nivel, CARS[eng.cfg.carIdx]), eng.racePista)
   startRace(eng, eng.race.cfg.seed)
 }
 

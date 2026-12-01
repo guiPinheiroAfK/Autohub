@@ -73,7 +73,7 @@ export function renderArrancada(eng: AutoDashEngine) {
 /** No grid: o giro da largada (a faixa verde é a "largada perfeita") e o aviso do [E]. */
 function barraDaLargada(eng: AutoDashEngine, verde: boolean) {
   const ctx = eng.ctx
-  texto(eng, verde ? "SOLTE! [E]" : "segure o giro no verde e aperte [E] na luz verde", W / 2, 162, verde ? "#4ade80" : "#fde047", verde ? 34 : 16)
+  texto(eng, verde ? "SOLTE! [E]" : "dê TOQUES no [W] até o ponteiro ficar no verde · [E] só na luz verde", W / 2, 162, verde ? "#4ade80" : "#fde047", verde ? 34 : 16)
   const gx = W / 2 - 130, gy = 178, gw = 260
   ctx.fillStyle = "rgba(148,163,184,0.28)"; rr(ctx, gx, gy, gw, 12, 6)
   ctx.fillStyle = "rgba(74,222,128,0.65)"; ctx.fillRect(gx + gw * 0.386, gy, gw * (0.771 - 0.386), 12)
@@ -112,7 +112,7 @@ export function painelArrancada(eng: AutoDashEngine, px: number, py: number, pw:
   glass(eng, px, py, pw, ph, 14)
   const cx = px + pw / 2
   texto(eng, "COMO JOGAR", cx, py + 26, "rgba(248,250,252,0.5)", 10)
-  const passos = ["1. Segure o gás: ponteiro", "na faixa verde da barra.", "2. Aperte [E] no VERDE.", "Antes disso, queimou.", "3. Troque com [E] quando", "as luzes ficarem azuis.", "4. Um tiro de nitro [ESPAÇO]."]
+  const passos = ["1. Toques no [W]: ponteiro", "na faixa verde da barra.", "2. Aperte [E] no VERDE.", "Antes disso, queimou.", "3. Troque com [E] quando", "as luzes ficarem azuis.", "4. Um tiro de nitro [ESPAÇO]."]
   passos.forEach((p, i) => texto(eng, p, cx, py + 54 + i * 20, "rgba(248,250,252,0.8)", 13, ""))
   texto(eng, `SEUS RECORDES · ${CARS[eng.cfg.carIdx].name}`, cx, py + 232, "rgba(248,250,252,0.5)", 10)
   const r = recordes()

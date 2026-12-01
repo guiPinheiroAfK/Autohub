@@ -35,6 +35,22 @@ describe("passada simulada (a mesma física do jogo)", () => {
   })
 })
 
+describe("como chegar na arrancada", () => {
+  it("[A] no menu abre o lobby já nela; [C] abre nas voltas; [T] alterna e [M] só mexe no som", async () => {
+    const visto: [string, string, boolean][] = []
+    const teclas: Record<number, string> = { 2: "a", 6: "m", 10: "t", 14: "Escape", 18: "c" }
+    await runScenario(24, 5, (i, api) => { if (teclas[i]) api.tap(teclas[i]) },
+      (i, eng) => { if (teclas[i - 1]) visto.push([eng.state, eng.modoCorrida, eng.cfg.sound]) })
+    expect(visto).toEqual([
+      ["racelobby", "arrancada", true],
+      ["racelobby", "arrancada", false], // [M]: só desligou o som
+      ["racelobby", "voltas", false],
+      ["menu", "voltas", false],
+      ["racelobby", "voltas", false],
+    ])
+  }, 120_000)
+})
+
 describe("arrancada no engine real", () => {
   it("jogando certo pelo teclado: larga no verde, troca na luz e vence", async () => {
     const { giroIdeal } = await import("../modes/arrancada")
@@ -42,9 +58,9 @@ describe("arrancada no engine real", () => {
     let apertar = false, gas = false, querGas = false
     const fatos = { fim: null as string | null, tempo: 0, trocas: 0, perfeitas: 0, desvio: 0, transito: 0 }
     await runScenario(1300, 5, (i, api) => {
-      // entra pelo menu: [C] corrida, [M] modo arrancada, [ENTER]
+      // entra pelo menu: [C] corrida, [T] modo arrancada, [ENTER]
       if (i === 2) api.tap("c")
-      if (i === 20) api.tap("m")
+      if (i === 20) api.tap("t")
       if (i === 24) api.tap("Enter")
       if (querGas !== gas) { gas = querGas; if (gas) api.down("w"); else api.up("w") }
       if (apertar) { api.tap("e"); apertar = false }
@@ -71,7 +87,7 @@ describe("arrancada no engine real", () => {
     let fim: string | null = null, velocidade = 0
     await runScenario(260, 5, (i, api) => {
       if (i === 2) api.tap("c")
-      if (i === 20) api.tap("m")
+      if (i === 20) api.tap("t")
       if (i === 24) api.tap("Enter")
       if (i === 30) api.down("w")
       if (i === 150) api.tap("e") // partida (1,3 s) já acabou; o verde vem depois de 3 s

@@ -27,7 +27,7 @@ export function giroDeForcaMaxima(m: MotorFisico): number {
 /** Painel do torque. Fica fora no celular (os botões de toque ocupam o canto). */
 export function renderTorqueHud(eng: AutoDashEngine) {
   if (eng.isTouch) return
-  if (eng.state !== "racing" && eng.state !== "paused") return
+  if ((eng.state !== "racing" && eng.state !== "paused") || eng.raceFinished) return
   const ctx = eng.ctx
   const m = motorDe(eng)
   const x = W - 334, y = H - 66, w = 126, h = 54

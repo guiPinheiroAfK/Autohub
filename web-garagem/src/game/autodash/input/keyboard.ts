@@ -24,6 +24,8 @@ import { teclaEstetica } from "../render/menus/estetica"
 import { apertouShift, comandoTouge } from "../world/touge"
 import { marchaNaArrancada, ARRANCADA, NIVEIS } from "../modes/arrancada"
 import { modoById, proximoModo } from "../modes/registro"
+import { trocarAlvo, verResultado } from "../modes/espectador"
+import { NIVEIS_CORRIDA } from "../race/niveis"
 
 export function toggleMute(eng: AutoDashEngine) {
   eng.cfg.sound = !eng.cfg.sound
@@ -81,7 +83,7 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
     else if (k === " ") comandoTouge(eng, "nitro")
   }
   // [M] alterna o som (menos em pause/game over, onde M = menu)
-  if (k === "m" && ["racing", "countdown", "menu", "garage", "duellobby"].includes(eng.state)) {
+  if (k === "m" && ["racing", "countdown", "menu", "garage", "duellobby", "racelobby"].includes(eng.state)) {
     toggleMute(eng)
     return
   }
@@ -90,17 +92,19 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
     case "menu":
       if (k === "enter") enterFromMenu(eng, "garage")
       if (k === "d") enterFromMenu(eng, "duellobby")
-      if (k === "c") abrirRaceLobby(eng)
+      if (k === "c") abrirRaceLobby(eng, "voltas")
+      if (k === "a") abrirRaceLobby(eng, "arrancada")
       break
     case "racelobby":
       if (k === "enter") modoById(eng.modoCorrida).iniciar(eng)
-      if (k === "m") { eng.modoCorrida = proximoModo(eng.modoCorrida); eng.audio.ui() }
+      if (k === "t") { eng.modoCorrida = proximoModo(eng.modoCorrida); eng.audio.ui() }
       if (eng.modoCorrida === "arrancada") {
         // aqui ↑↓ trocam a distância e [N] o rival; sala online e pista não valem
         if (k === "arrowup" || k === "arrowdown") { eng.arrancadaMetros = ARRANCADA.distancias[eng.arrancadaMetros === ARRANCADA.distancias[0] ? 1 : 0]; eng.audio.ui() }
         if (k === "n") { eng.arrancadaNivel = (eng.arrancadaNivel + 1) % NIVEIS.length; eng.audio.ui() }
         if (["arrowup", "arrowdown", "h", "j", "p", "r"].includes(k)) break
       }
+      if (k === "n" && eng.modoCorrida === "voltas") { eng.cfg.nivelCorrida = (eng.cfg.nivelCorrida + 1) % NIVEIS_CORRIDA.length; saveConfig(eng.cfg); eng.audio.ui() }
       if (k === "h") void eng.criarSalaOnline()
       if (k === "j") abrirCodigoSala(eng)
       if (k === "arrowleft") { eng.cfg.carIdx = (eng.cfg.carIdx + CARS.length - 1) % CARS.length; saveConfig(eng.cfg); eng.audio.ui() }
@@ -172,6 +176,12 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
     }
     case "racing":
     case "countdown":
+      // corrida terminada: ← → trocam quem você assiste, ENTER vai direto ao resultado
+      if (eng.raceFinished && eng.mode === "race") {
+        if (k === "arrowleft") { trocarAlvo(eng, -1); break }
+        if (k === "arrowright") { trocarAlvo(eng, 1); break }
+        if (k === "enter") { verResultado(eng); break }
+      }
       if (eng.arrancada?.fim && eng.mode === "race") {
         if (k === "enter") { startRace(eng); break }
         if (k === "escape") { abrirRaceLobby(eng); break }

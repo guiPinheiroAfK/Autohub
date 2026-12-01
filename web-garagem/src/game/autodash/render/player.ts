@@ -8,10 +8,13 @@ import { drawPlayerCar, rr } from "./primitives"
 import { type Traffic, KINDS } from "../traffic/types"
 import { wrapDz } from "../traffic/spawner"
 import { renderTougeMundo, renderTougeFumaca } from "./tougeFx"
+import { assistindo, alvoDoEspectador } from "../modes/espectador"
 
 export function renderPlayer(eng: AutoDashEngine, amb: number) {
   if (eng.state === "menu" || eng.state === "garage") return
   const ctx = eng.ctx
+  // assistindo um rival (corrida terminada): o carro em primeiro plano é o dele
+  if (assistindo(eng)) { renderAssistido(eng, amb); return }
   const spec = CARS[eng.cfg.carIdx]
   const custom = eng.cfg.customs[eng.cfg.carIdx]
   const steer = clamp(eng.steerVel * 1.1, -1, 1)
@@ -82,6 +85,19 @@ export function renderPlayer(eng: AutoDashEngine, amb: number) {
       ctx.globalAlpha = 1
     }
   }
+}
+
+/** O carro de quem você está assistindo, com a pintura dele e o neon na cor de identificação. */
+function renderAssistido(eng: AutoDashEngine, amb: number) {
+  const r = alvoDoEspectador(eng)
+  if (!r) return
+  const ctx = eng.ctx
+  const spec = CARS[r.car] ?? CARS[0]
+  const bounce = Math.sin(eng.position * 0.03) * Math.min(3, r.v / 60)
+  ctx.globalAlpha = 0.4
+  haloElipse(ctx, "neonAssistido", W / 2, H - 40 + bounce, spec.width * 736, 46, 8, spec.width * 736, [[0, r.cor], [1, `${r.cor}00`]])
+  ctx.globalAlpha = 1
+  drawPlayerCar(ctx, W / 2, H - 34 + bounce, spec, { ...eng.cfg.customs[r.car], paint: r.paint, neon: 0 }, clamp(eng.steerVel, -1, 1), false, amb, false)
 }
 
 export function renderRearView(eng: AutoDashEngine) {

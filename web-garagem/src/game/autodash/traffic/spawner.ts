@@ -260,7 +260,7 @@ export function updateTraffic(eng: AutoDashEngine, dt: number, playerZ: number, 
         }
       }
       // near miss: acabou de passar por ele
-      if (t.prevD > 0 && d <= 0 && !eng.crashed) {
+      if (t.prevD > 0 && d <= 0 && !eng.crashed && !eng.raceFinished) {
         const gap = Math.abs(t.offset - eng.playerX)
         if (gap < halfSum + 0.20 && eng.speed > spd + 15) {
           eng.combo = Math.min(7, eng.combo + 1)

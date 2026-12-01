@@ -44,20 +44,21 @@ export function renderMenu(eng: AutoDashEngine) {
   ctx.textAlign = "left"
   pill(eng, "BORA CORRER  [ENTER]", W / 2 - 150, 286, 300, () => enterFromMenu(eng, "garage"), { primary: true, h: 46, font: 18 })
   pill(eng, "⚔ DUELO ONLINE  [D]", W / 2 - 150, 342, 300, () => enterFromMenu(eng, "duellobby"), { h: 38, font: 15 })
-  pill(eng, "🏁 CORRIDA  [C]", W / 2 - 150, 388, 300, () => abrirRaceLobby(eng), { h: 38, font: 15 })
+  pill(eng, "🏁 CORRIDA  [C]", W / 2 - 150, 388, 300, () => abrirRaceLobby(eng, "voltas"), { h: 38, font: 15 })
+  pill(eng, "🚦 ARRANCADA  [A]", W / 2 - 150, 432, 300, () => abrirRaceLobby(eng, "arrancada"), { h: 34, font: 14 })
   ctx.textAlign = "center"
   ctx.fillStyle = "rgba(248,250,252,0.6)"
-  ctx.font = "14px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillText("🖱 esq acelera · dir freia · scroll troca marcha · botão do meio = neutro", W / 2, 440)
-  ctx.fillText("⌨ A/D ou ←→ dirigem · W/S gás/freio · Q/E marchas · ESPAÇO nitro · F liga/desliga o farol alto", W / 2, 464)
+  ctx.font = "13px 'Space Grotesk', 'Segoe UI', sans-serif"
+  ctx.fillText("🖱 esq acelera · dir freia · scroll troca marcha · botão do meio = neutro", W / 2, 484)
+  ctx.fillText("⌨ A/D ou ←→ dirigem · W/S gás/freio · Q/E marchas · ESPAÇO nitro · F farol alto · M som", W / 2, 502)
   if (eng.cfg.pilotName) {
     ctx.fillStyle = "rgba(148,197,255,0.85)"
-    ctx.fillText(`fala, ${eng.cfg.pilotName}! bora?`, W / 2, 496)
+    ctx.fillText(`fala, ${eng.cfg.pilotName}! bora?`, W / 2, 520)
   }
   const best = eng.scores[0]
   if (best) {
     ctx.fillStyle = "rgba(253,224,71,0.9)"
-    ctx.fillText(`recorde: ${best.score.toLocaleString("pt-BR")} — ${best.name}`, W / 2, eng.cfg.pilotName ? 520 : 500)
+    ctx.fillText(`recorde: ${best.score.toLocaleString("pt-BR")} — ${best.name}`, W / 2, eng.cfg.pilotName ? 536 : 520)
   }
   ctx.textAlign = "left"
 }

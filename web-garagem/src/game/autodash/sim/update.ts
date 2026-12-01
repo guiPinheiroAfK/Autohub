@@ -40,6 +40,7 @@ import { atualizarSomEventos } from "../world/somEventos"
 import { regiaoPorDistancia } from "../world/regiao"
 import { pulsoFarolAlto } from "../flow"
 import { colidirComBordas } from "../world/bordas"
+import { passoEspectador, assistindo } from "../modes/espectador"
 import { passoArrancada, ARRANCADA } from "../modes/arrancada"
 
 export function update(eng: AutoDashEngine, dt: number) {
@@ -370,11 +371,7 @@ export function update(eng: AutoDashEngine, dt: number) {
         eng.floaters.push({ text: "🏁 CHEGOU!", color: "#fde047", y: H * 0.3, life: 2.4, big: true })
         eng.floaters.push({ text: `${r.minhaPosicao()}º lugar`, color: "#f8fafc", y: H * 0.38, life: 2.4, big: false })
       }
-      eng.raceSpectT += dt
-      // vai pro pódio quando TODOS os rivais terminam (ou um teto de 22 s pra
-      // não travar se alguém ficar pra trás)
-      const todosAcabaram = r.rivais.length > 0 && r.rivais.every((rv) => rv.finished)
-      if (todosAcabaram || eng.raceSpectT > 22) { eng.state = "raceresult"; eng.fadeT = 0.22 }
+      passoEspectador(eng, dt) // câmera nos rivais até a prova acabar (modes/espectador.ts)
     }
   }
 
@@ -397,7 +394,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   for (const p of eng.powerups) {
     p.pulse += dt * 6
     const d = wrapDz(eng, p.z, playerZ)
-    if (!p.taken && Math.abs(d) < 160 && Math.abs(p.offset - eng.playerX) < 0.30) {
+    if (!p.taken && !eng.raceFinished && Math.abs(d) < 160 && Math.abs(p.offset - eng.playerX) < 0.30) {
       p.taken = true
       eng.audio.pickup()
       if (p.type === PU_NITRO) { eng.nitroMeter = Math.min(100, eng.nitroMeter + 40); eng.floaters.push({ text: "+NOS", color: "#38bdf8", y: H * 0.45, life: 1, big: false }) }
@@ -422,10 +419,10 @@ export function update(eng: AutoDashEngine, dt: number) {
   updateObstacles(eng, playerZ)
   atualizarPolicia(eng, dt, playerZ)
 
-  // aviso de curva fechada à frente
+  // aviso de curva fechada à frente (assistindo, não há o que avisar)
   eng.curveWarn = 0
   const lookStart = Math.floor(playerZ / SEG_LEN)
-  for (let n = 25; n < 95; n++) {
+  for (let n = 25; n < 95 && !assistindo(eng); n++) {
     const s = eng.segments[(lookStart + n) % eng.segments.length]
     if (Math.abs(s.curve) >= 4) { eng.curveWarn = Math.sign(s.curve); eng.curveWarnDist = n; break }
   }
@@ -438,7 +435,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   // aviso de colisão: veículo lento na sua faixa
   eng.collWarn = null
   let bestD = Infinity
-  for (const t of eng.traffic) {
+  for (const t of assistindo(eng) ? [] : eng.traffic) {
     const d = wrapDz(eng, t.z, playerZ)
     if (d > 200 && d < 3600 && Math.abs(t.offset - eng.playerX) < 0.30 && eng.speed > (t.vReal ?? t.speed) + 45 && d < bestD) {
       bestD = d
