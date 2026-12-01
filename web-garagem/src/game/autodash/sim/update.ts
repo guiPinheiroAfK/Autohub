@@ -128,7 +128,10 @@ export function update(eng: AutoDashEngine, dt: number) {
     eng.countT += dt
     eng.gasF = rampaGas(mf, eng.gasF, throttle, dt) // pé no fundo no grid: no verde já está em 1
     // rev livre no grid
-    const targetRpm = mf.idle + throttle * (mf.corte + 20 - mf.idle) // pé no fundo bate no corte (antes parava em 94% da faixa)
+    // pé no fundo bate no corte (antes parava em 94% da faixa); na arrancada o
+    // controle de largada prende o giro no ponto
+    const topo = arrancada ? giroNaFrac(mf, ARRANCADA.giroLargada) : mf.corte + 20
+    const targetRpm = mf.idle + throttle * (topo - mf.idle)
     // giro solto: motor leve sobe e cai rápido, motor pesado é preguiçoso
     eng.rpm = giroSolto(mf, eng.rpm, targetRpm, dt)
     if (eng.rpm > mf.corte) eng.rpm = mf.corte // o bate-volta do corte é do som e do ponteiro (giroDoSom)

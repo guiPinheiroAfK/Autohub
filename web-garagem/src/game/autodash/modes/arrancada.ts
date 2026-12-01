@@ -1,7 +1,10 @@
 // AutoDash — modes/arrancada.ts. Arrancada (Fase 14): reta, um rival, câmbio na mão.
 //
-// Como se joga: no grid, segure o acelerador no giro certo; no VERDE aperte [E]
-// para soltar a embreagem (antes do verde = queimou). Depois é trocar na luz.
+// Como se joga: no grid, segure o acelerador (o controle de largada prende o giro
+// no ponto); no VERDE aperte [E] para soltar a embreagem (antes do verde =
+// queimou). Depois é trocar na luz. Quem só segura o acelerador também anda: o
+// carro larga e troca sozinho, tarde — funciona, mas perde (playtest 01/12:
+// "arrancada não funcionou").
 // O rival usa o SEU carro e a mesma física (`sim/longitudinal.ts`): o tempo dele
 // é simulado na largada, sem elástico. Roda em `mode: "race"` sem sessão de
 // corrida; `eng.arrancada` diz que é este modo.
@@ -28,6 +31,10 @@ export const ARRANCADA = {
   boa: 0.15,        // até aqui antes do ponto ainda é boa
   trocaRapida: 0.6, // a troca perfeita demora só esta fração do tempo
   nitro: 45,        // uma carga, ~1,2 s
+  giroLargada: 0.6, // fração da faixa em que o controle de largada prende o giro
+  autoLargada: 1,   // s depois do verde sem [E]: com o pé no acelerador, larga sozinho
+  autoTroca: 0.6,   // s batendo no corte até a marcha subir sozinha
+  trava: 0.3,       // s entre apertos aceitos: uma rolada de scroll não pula marchas
   espera: 5,        // s depois da sua chegada sem o rival, o resultado sai assim mesmo
   limite: 40,       // s: quem não larga ou não chega perde
 }
@@ -68,6 +75,8 @@ export interface Arrancada {
   fim: "venceu" | "perdeu" | "queimou" | null
   recorde: number | null // melhor tempo salvo antes desta passada
   novoRecorde: boolean
+  travaT: number         // s até aceitar outro [E]
+  corteT: number         // s seguidos no corte
 }
 
 const DT = 1 / 60
@@ -184,6 +193,7 @@ export function novaArrancada(eng: AutoDashEngine): Arrancada {
     largou: false, queimou: false, t: 0, reacao: null, t100: null, tempo: null, vFinal: 0, km0: 0,
     nota: null, notaT: 0, perfeitas: 0, trocas: 0, fim: null,
     recorde: recordes()[chaveRecorde(eng.cfg.carIdx, metros)] ?? null, novoRecorde: false,
+    travaT: 0, corteT: 0,
   }
 }
 
@@ -214,21 +224,39 @@ export function marchaNaArrancada(eng: AutoDashEngine): boolean {
     eng.audio.uiLow()
     return true
   }
-  if (eng.state !== "racing") return true
-  if (!a.largou) {
-    a.largou = true
-    a.reacao = a.t
-    launch(eng) // a qualidade da largada vem do giro, como na corrida
-    eng.nitroMeter = ARRANCADA.nitro
-    eng.floaters.push({ text: `reação ${a.t.toFixed(3).replace(".", ",")} s`, color: "#f8fafc", y: H * 0.43, life: 1.4, big: false })
-    return true
-  }
+  if (eng.state !== "racing" || a.travaT > 0) return true
+  if (!a.largou) { largar(eng, a); return true }
   if (eng.gear >= nMarchas(eng) || eng.shiftT > 0) return true
-  const nota = notaDaTroca(eng, eng.gear, eng.rpm)
+  subir(eng, a, notaDaTroca(eng, eng.gear, eng.rpm))
+  return true
+}
+
+function largar(eng: AutoDashEngine, a: Arrancada) {
+  a.largou = true
+  a.reacao = a.t
+  a.travaT = ARRANCADA.trava
+  launch(eng) // a qualidade da largada vem do giro, como na corrida
+  eng.nitroMeter = ARRANCADA.nitro
+  eng.floaters.push({ text: `reação ${a.t.toFixed(3).replace(".", ",")} s`, color: "#f8fafc", y: H * 0.43, life: 1.4, big: false })
+}
+
+function subir(eng: AutoDashEngine, a: Arrancada, nota: Nota) {
   shiftUp(eng)
   a.nota = nota; a.notaT = 0.9; a.trocas++
+  a.travaT = ARRANCADA.trava; a.corteT = 0
   if (nota === "PERFEITA") { eng.shiftT *= ARRANCADA.trocaRapida; a.perfeitas++ }
-  return true
+}
+
+/** Rede de segurança de quem só acelera: larga atrasado e troca depois de bater no corte. */
+function ajudar(eng: AutoDashEngine, a: Arrancada, dt: number) {
+  if (a.fim) return
+  if (!a.largou) {
+    if (a.t >= ARRANCADA.autoLargada && eng.gasF > 0.5) largar(eng, a)
+    return
+  }
+  const noCorte = eng.gear >= 1 && eng.gear < nMarchas(eng) && eng.shiftT <= 0 && eng.rpm >= motorDe(eng).corte - 120
+  a.corteT = noCorte ? a.corteT + dt : 0
+  if (a.corteT >= ARRANCADA.autoTroca) subir(eng, a, "TARDE")
 }
 
 /** Um quadro correndo (depois da física): rival, cronômetros e resultado. */
@@ -238,6 +266,8 @@ export function passoArrancada(eng: AutoDashEngine, dt: number) {
   if (a.notaT > 0) a.notaT -= dt
   if (a.queimou) return
   a.t += dt
+  if (a.travaT > 0) a.travaT -= dt
+  ajudar(eng, a, dt)
   // rival: lê a passada simulada no instante atual; depois da linha segue embalado
   const i = Math.min(a.passada.km.length - 1, Math.max(0, Math.round(a.t / DT) - 1))
   const alem = Math.max(0, a.t - a.passada.tempo)

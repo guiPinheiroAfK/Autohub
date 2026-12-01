@@ -7,8 +7,9 @@ import { ESCALA_ACEL, type CarSpec } from "../data"
 import { relacao, fatorMarcha } from "../physics/cambio"
 import { emitSmoke, emitFlame } from "../fx/particles"
 import { climaAtual } from "./clima"
-import { type MotorFisico, forcaNoCorte, faseCorte, rampaGas, passoEixo, boostDoEixo, aliviaNaTroca, faixa, rpmPorKmh, boostAlvo, passoBoost, giroDeForca, giroSolto } from "../physics/motores"
+import { type MotorFisico, forcaNoCorte, faseCorte, rampaGas, passoEixo, boostDoEixo, aliviaNaTroca, faixa, rpmPorKmh, boostAlvo, passoBoost, giroDeForca, giroSolto, giroNaFrac } from "../physics/motores"
 import { clamp } from "../math"
+import { ARRANCADA } from "../modes/arrancada"
 import { rpmFor, powerCurve } from "../physics/rpm"
 import { accelK, finalDriveOf, usoTracao } from "../physics/traction"
 import { autoShift } from "../physics/gearbox"
@@ -53,7 +54,9 @@ export function passoLongitudinal(eng: AutoDashEngine, spec: CarSpec, mf: MotorF
       eng.rpm = giroNaTroca(mf, eng.rpm, alvo, dt, cambioDe(spec), blip)
     } else eng.rpm = alvo
   } else {
-    const targetRpm = mf.idle + throttle * (mf.corte + 20 - mf.idle) // pé no fundo bate no corte (antes parava em 94% da faixa)
+    // pé no fundo bate no corte; na arrancada, antes de largar, o controle prende o giro
+    const topo = eng.arrancada && !eng.arrancada.largou ? giroNaFrac(mf, ARRANCADA.giroLargada) : mf.corte + 20
+    const targetRpm = mf.idle + throttle * (topo - mf.idle)
     // giro solto: motor leve sobe e cai rápido, motor pesado é preguiçoso
     eng.rpm = Math.min(mf.corte, giroSolto(mf, eng.rpm, targetRpm, dt))
   }

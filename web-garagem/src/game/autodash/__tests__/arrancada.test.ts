@@ -83,6 +83,45 @@ describe("arrancada no engine real", () => {
     expect(fatos.desvio).toBeLessThan(0.01)
   }, 120_000)
 
+  it("só segurando o acelerador o carro larga e troca sozinho: anda, mas perde", async () => {
+    const f = { fim: null as string | null, reacao: 0, trocas: 0, perfeitas: 0, largada: 0 }
+    await runScenario(1400, 5, (i, api) => {
+      if (i === 2) api.tap("a")
+      if (i === 24) api.tap("Enter")
+      if (i === 30) api.down("w")
+    }, (_i, eng) => {
+      const a = eng.arrancada
+      if (!a) return
+      if (a.largou && !f.largada) f.largada = eng.speed
+      f.fim = a.fim; f.reacao = a.reacao ?? 0; f.trocas = a.trocas; f.perfeitas = a.perfeitas
+    })
+    expect(f.reacao).toBeGreaterThanOrEqual(ARRANCADA.autoLargada)
+    expect(f.largada, "o controle de largada prende o giro no ponto").toBeGreaterThan(45)
+    expect(f.trocas).toBeGreaterThan(1)
+    expect(f.perfeitas).toBe(0)
+    expect(f.fim).toBe("perdeu")
+  }, 120_000)
+
+  it("segurando o acelerador e apertando [E] no verde sai a largada perfeita; scroll em rajada não pula marcha", async () => {
+    let apertar = 0, maior = 0, saida = 0
+    await runScenario(420, 5, (i, api) => {
+      if (i === 2) api.tap("a")
+      if (i === 24) api.tap("Enter")
+      if (i === 30) api.down("w")
+      // quatro apertos seguidos, um por quadro, como uma roda de scroll solta
+      if (apertar > 0) { apertar--; api.tap("e") }
+    }, (_i, eng) => {
+      const a = eng.arrancada
+      if (!a) return
+      if (eng.state === "racing" && !a.largou && !saida && apertar === 0) { apertar = 4; saida = -1 }
+      if (a.largou && saida <= 0) saida = eng.speed
+      // só o primeiro meio segundo: depois a troca automática de quem segura o pé entra
+      if (!a.largou || a.t - a.reacao < 0.5) maior = Math.max(maior, eng.gear)
+    })
+    expect(saida).toBeGreaterThan(45)
+    expect(maior).toBe(1)
+  }, 60_000)
+
   it("apertar [E] antes do verde queima a largada", async () => {
     let fim: string | null = null, velocidade = 0
     await runScenario(260, 5, (i, api) => {
