@@ -555,6 +555,14 @@ Arrancada (mesmo dia, depois do "não funciona"): reproduzida com as teclas reai
 - Arrancada ganhou o rival LENDA (reação 0,16 s e nitro).
 - Fantasma do contrarrelógio passou a ser gravado pela distância (recordes antigos não valem).
 
+### Fase 12 (parte) — Altura e cenário dos circuitos — `implementada` (aguardando playtest)
+- Circuitos sobem e descem ×1,7; pista aleatória com morros ×2 na corrida e ×1,2 no solo (1,35 no solo quebrava, por 0,0006, a garantia de "não fechar as 4 faixas" de uma semente; ficou 1,2).
+- Circuito novo **Pico do Dragão** (serra): 10 mil u de subida, túnel, ponte do vale, crista, grampos e paredão; guard-rail e túnel seguram o carro também na corrida. Túnel e ponte são fixos (`Zone.fixo`): a volta passa por eles de novo.
+- Bots sentem a ladeira (sobe pesa, desce solta).
+- Marco no horizonte por região: torre (cidade), farol (costa), pico nevado com antena (serra), cata-ventos (rodovia); pássaros no céu.
+- Medalhas recalibradas (volta de referência por circuito).
+- Falta: Shuto, Wangan, Daikoku, praia, costa em segmentos, luz no chão.
+
 ## 9. Ideias de rodadas e drift (para brainstorm, não implementar)
 
 1. **Sprint A → B:** sem volta, do ponto A ao B. Ganha quem chega primeiro; o trajeto escolhido (atalho ou não) define o tempo.
@@ -667,4 +675,5 @@ combo por cadeia ainda.
 | 2026-12-01 | (Fases 15 e 16, este) | Contrarrelógio, eliminação e sprint. | atualizado no commit seguinte (lobby com cinco abas) |
 | 2026-12-01 | (Fase 11, este) | Perfis de motorista e pássaros. | atualizado no commit seguinte (trânsito novo e céu). O replay solo passou a terminar em batida: o roteiro cego vai para cima de um táxi que estava havia mais de 4 s à vista, sem parada na cena. As outras três cenas terminam igual. |
 | 2026-12-01 | (placar e dificuldade, este) | Verde sincronizado, grid, quatro níveis. | atualizado no commit seguinte (as duas corridas) |
+| 2026-12-01 | (altura e cenário, este) | Relevo, Pico do Dragão, marcos. | atualizado no commit seguinte (as duas corridas e o solo: morro e marco) |
 | 2026-11-13 | (Fase 0) | Fase 0: spec `v2-mostwanted.md`, ADRs 0011–0013 (propostos), 10 ideias de rodadas e drift. Guia trazido de `docs/autodash-v2-spec` para o branch `feat/autodash-v2-mostwanted`. | não alterado |

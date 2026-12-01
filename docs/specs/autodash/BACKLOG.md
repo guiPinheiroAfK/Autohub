@@ -42,7 +42,7 @@ Marcas: 🎮 precisa de você jogando · 🤔 precisa de uma decisão sua · tam
 - **Shuto, Wangan e Daikoku** (G): os três distritos que faltam na cidade.
 - **Praia** (G): arco de chegada, quiosques, marina, vila, mirante do pôr do sol.
 - **Costa em segmentos** (M): pedágio, vale do rio, orla.
-- **Marcos únicos por região** (M): torre, ponte iluminada, estátua, farol.
+- **Segundos marcos por região** (M): ponte iluminada, estátua, cais.
 - **Luz no chão** (M): poças sob postes, reflexo de neon na chuva.
 
 ## 3. Mais longe

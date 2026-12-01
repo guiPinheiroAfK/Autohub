@@ -1,6 +1,7 @@
 // AutoDash — render/backdrop.ts. Extraído de engine.ts (refactor sem mudança de comportamento).
 import { neonGlow } from "./textures"
 import { degradeVertical, haloElipse } from "./gradientes"
+import { renderMarco } from "./marcos"
 import { drawTraffic } from "./objects"
 import { AutoDashEngine, H, W, PLAYER_Z } from "../engine"
 import { SEG_LEN } from "../data"
@@ -42,6 +43,7 @@ export function renderBackdrop(eng: AutoDashEngine, amb: number) {
     const f = faseNoSeg(eng, Math.floor((eng.position + PLAYER_Z) / SEG_LEN) % eng.segments.length)
     if (f === "mirante" || f === "serraDescida" || f === "serraBase" || f === "costeira") camadaMar(eng, amb)
   }
+  renderMarco(eng, amb) // o marco da região, atrás das camadas do meio
   for (const k of c.meio) CAMADAS[k](eng, amb)
   if (afunda > 0.5) eng.ctx.restore()
   for (const k of c.perto) CAMADAS[k](eng, amb)

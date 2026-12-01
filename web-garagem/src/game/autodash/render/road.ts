@@ -524,7 +524,7 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
 
     // guard-rail contínuo e paredão de pedra (mata e montanha; só no solo; nada na
     // ponte e no túnel). Com paredão, o guard-rail fica só do lado do barranco.
-    if (eng.mode !== "race" && !onBridge && !tunelSpan.has(idx)) {
+    if ((eng.mode !== "race" || eng.pistaId) && !onBridge && !tunelSpan.has(idx)) {
       const tipo = tipoNoSeg(eng.cenario, idx)
       const viadR = noViadutoDaSerra(eng, idx) // no viaduto: guard-rail dos dois lados, sem paredão
       const paredao = COM_PAREDAO.has(tipo) && !viadR ? ladoParedao(eng) : 0

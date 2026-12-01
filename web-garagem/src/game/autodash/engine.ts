@@ -111,7 +111,7 @@ export interface Obstacle { z: number; offset: number; kind: "cone" | "barrier" 
 //              rápido demais = perseguição (o evento da conversa original)
 //  posto     — reta com posto de combustível (Fase 5, world/posto.ts)
 //  obra      — obra com estreitamento: `lado` fecha duas faixas (world/obra.ts)
-export interface Zone { type: "bridge" | "viaduct" | "wrongway" | "blitz" | "speedtrap" | "posto" | "obra" | "tunnel" | "touge"; z: number; end: number; spawnT: number; checked?: boolean; lado?: number; somFeito?: boolean }
+export interface Zone { type: "bridge" | "viaduct" | "wrongway" | "blitz" | "speedtrap" | "posto" | "obra" | "tunnel" | "touge"; z: number; end: number; spawnT: number; checked?: boolean; lado?: number; somFeito?: boolean; fixo?: boolean }
 export interface RoadSign { z: number; type: "limit90" | "limit60" | "wrongway" | "bridgewarn" | "works" | "merge" | "atalho" | "posto" | "chegada" | "acidente" | "policia" | "tunel" | "drift" | "serra"; label?: string; lado?: number }
 
 export const PU_NITRO = 0, PU_SHIELD = 1, PU_X2 = 2

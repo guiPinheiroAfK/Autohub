@@ -11,7 +11,7 @@ import { SEG_LEN } from "../data"
 import { biomeById } from "./biomes"
 import { type Ramal, RAMAL_MIN } from "./ramais"
 import { sinalizarCurvas, conesDeCurva } from "./track"
-import { gerarTrechos } from "./cenario"
+import { gerarTrechos, type TipoTrecho } from "./cenario"
 
 // [entrada, miolo, saída, curvatura, desnível] — mesma forma do addRoad de track.ts
 type Parte = [number, number, number, number, number]
@@ -41,9 +41,18 @@ export interface CircuitDef {
   descricao: string
   /** Volta lançada (s) do piloto automático com o carro padrão: base das medalhas do contrarrelógio. */
   referencia: number
+  /** Multiplica todos os desníveis dos trechos (1 = como escritos). */
+  relevo?: number
+  /** Beira da pista, em pedaços iguais ao longo da volta; sem isso, os trechos do bioma. */
+  beira?: TipoTrecho[]
+  /** Obras fixas no traçado: o trecho marcado vira túnel ou ponte. */
+  marcos?: { tipo: "tunnel" | "bridge"; em: string }[]
   trechos: TrechoDef[]
   ramais: RamalDef[]
 }
+
+/** Quanto os circuitos sobem e descem (playtest 01/12: "mais diferenças de altura"). */
+export const RELEVO = 1.7
 
 interface Extra { nome?: string; marca?: string; dy?: number; ent?: number; sai?: number }
 
@@ -65,7 +74,8 @@ const grampo = (c: number, mio: number, o: Extra = {}): TrechoDef =>
 export const CIRCUITS: CircuitDef[] = [
   {
     id: "anel-shibuya",
-    referencia: 23.0,
+    relevo: RELEVO,
+    referencia: 22.9,
     nome: "Anel de Shibuya",
     bioma: "cidade",
     descricao: "Rápido e fluido. Um curvão longo com atalho por dentro.",
@@ -94,7 +104,8 @@ export const CIRCUITS: CircuitDef[] = [
   },
   {
     id: "serra-do-pier",
-    referencia: 24.5,
+    relevo: RELEVO,
+    referencia: 24.2,
     nome: "Serra do Píer",
     bioma: "costa",
     descricao: "Técnico e cheio de morro. Dois grampos e uma variante larga.",
@@ -127,7 +138,8 @@ export const CIRCUITS: CircuitDef[] = [
   },
   {
     id: "marginal-neon",
-    referencia: 24.85,
+    relevo: RELEVO,
+    referencia: 24.7,
     nome: "Marginal Neon",
     bioma: "cidade",
     descricao: "Retões de sexta marcha e freadas fortes. Atalho estreito na chicane.",
@@ -156,6 +168,40 @@ export const CIRCUITS: CircuitDef[] = [
   },
 ]
 
+CIRCUITS.push({
+  id: "pico-do-dragao",
+  nome: "Pico do Dragão",
+  bioma: "serra",
+  referencia: 24.35,
+  descricao: "Sobe a montanha, fura o túnel, cruza o vale e despenca nos grampos.",
+  beira: ["serraPe", "serraMeio", "serraMeio", "mirante", "serraDescida", "serraDescida", "serraBase"],
+  marcos: [{ tipo: "tunnel", em: "tunel" }, { tipo: "bridge", em: "ponte" }],
+  trechos: [
+    reta(150, { nome: "Largada na Base" }),
+    curva(3.2, 70, { nome: "Pé da Serra", dy: 2200 }),
+    reta(170, { dy: 3800 }),
+    grampo(6.6, 46, { nome: "Primeiro Cotovelo", dy: 2400 }),
+    reta(180, { dy: 3600 }),
+    grampo(-6.4, 46, { nome: "Segundo Cotovelo", dy: 2000 }),
+    reta(300, { nome: "Túnel do Dragão", marca: "tunel" }),
+    curva(4.4, 80, { nome: "Mirante", dy: 1200 }),
+    reta(120, { nome: "Crista", dy: 1800 }),
+    reta(120, { dy: -1800 }),
+    reta(300, { nome: "Ponte do Vale", marca: "ponte" }),
+    esse(5.2, 30, { nome: "Esses da Descida", dy: -2600 }),
+    reta(200, { dy: -3600 }),
+    grampo(6.2, 48, { nome: "Grampo da Pedra", marca: "pedra", dy: -1800 }),
+    reta(210, { dy: -3600 }),
+    esse(-4.6, 34, { nome: "S do Riacho", dy: -1600 }),
+    reta(220, { dy: -2200 }),
+    curva(-3.4, 100, { nome: "Última Curva", dy: -600 }),
+    reta(140),
+  ],
+  ramais: [
+    { id: "corte-pedra", nome: "Corte da Pedra", em: "pedra", antes: 160, depois: 160, lado: 1, afast: 0.55, larg: 0.56, ganho: 1.22 },
+  ],
+})
+
 // A pista da corrida viaja DENTRO da seed (ADR 0014): seed % 8 == 0 é a pista
 // procedural; 1..N escolhe o circuito fixo N. Sala online e bots usam a mesma
 // regra, então todo mundo da sala vê a mesma pista sem mudar o banco.
@@ -180,6 +226,7 @@ export interface TrechoInfo { ini: number; fim: number; nome: string }
 
 export interface CircuitoMontado {
   segments: Seg[]
+  obras: { tipo: "tunnel" | "bridge"; ini: number; fim: number }[]
   ramais: Ramal[]
   trechos: TrechoInfo[]   // só os que têm nome
 }
@@ -202,7 +249,7 @@ export function montarCircuito(def: CircuitDef): CircuitoMontado {
   const marcas = new Map<string, { ini: number; fim: number }>()
   for (const t of def.trechos) {
     const ini = segments.length
-    for (const p of t.partes) addRoad(p)
+    for (const [e, m, s, c, dy] of t.partes) addRoad([e, m, s, c, dy * (def.relevo ?? 1)])
     const fim = segments.length - 1
     if (t.nome) trechos.push({ ini, fim, nome: t.nome })
     if (t.marca) marcas.set(t.marca, { ini, fim })
@@ -219,7 +266,12 @@ export function montarCircuito(def: CircuitDef): CircuitoMontado {
       lado: r.lado, afast: r.afast, larg: r.larg, ganho: r.ganho,
     })
   }
-  return { segments, ramais, trechos }
+  const obras = (def.marcos ?? []).map((o) => {
+    const m = marcas.get(o.em)
+    if (!m) throw new Error(`circuito ${def.id}: obra aponta para a marca inexistente "${o.em}"`)
+    return { tipo: o.tipo, ...m }
+  })
+  return { segments, ramais, trechos, obras }
 }
 
 /** Erros de autoria de um circuito (lista vazia = válido). Usado no teste unitário. */
@@ -254,12 +306,19 @@ export function buildCircuit(eng: AutoDashEngine, def: CircuitDef) {
   eng.pistaId = def.id
   // cenário de beira do circuito (Fase 10): sempre o mesmo para o mesmo circuito
   eng.pistaSeed = CIRCUITS.indexOf(def) + 11
-  eng.cenario = gerarTrechos(m.segments.length, eng.pistaSeed, def.bioma, false)
+  const N = m.segments.length
+  eng.cenario = def.beira
+    ? def.beira.map((tipo, i) => ({ a: Math.floor((N * i) / def.beira!.length), b: Math.floor((N * (i + 1)) / def.beira!.length), tipo }))
+    : gerarTrechos(N, eng.pistaSeed, def.bioma, false)
+  // obras fixas: valem a corrida inteira
+  for (const o of m.obras) eng.zones.push({ type: o.tipo, z: o.ini * SEG_LEN, end: o.fim * SEG_LEN, spawnT: 0, fixo: true })
   sinalizarCurvas(eng, true)
   conesDeCurva(eng)
   // cones FIXOS no bico de cada ramal (onde ele descola e onde volta a colar):
   // marcam a divisão e punem quem decide tarde. Ficam a corrida inteira.
   for (const o of eng.obstacles) o.fixo = true
+  // sem placa de curva dentro do túnel ou em cima da ponte
+  for (const o of m.obras) for (let i = o.ini; i <= o.fim; i++) eng.segments[i].sign = undefined
   for (const r of m.ramais) {
     for (const base of [r.a + 124, r.b - 124]) {
       for (let k = 0; k < 3; k++) {

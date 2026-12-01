@@ -132,7 +132,7 @@ Bloco A = fases 9–10, bloco B = 11–12, bloco C = 13–15, bloco D = 16–19.
       ao fundo) e **Daikoku PA** (pátio de encontro com carros expostos).
 - [ ] Luz no chão: poças de luz sob postes, reflexo de neon na chuva, janelas e
       placas que acendem no entardecer.
-- [ ] Cada região com 2 marcos únicos que aparecem 1 vez por passagem.
+- [x] Cada região com um marco no horizonte (torre, farol, pico, cata-ventos; falta o segundo marco).
 - [ ] Beira de pista na corrida, com os mesmos trechos, dentro do orçamento.
 - [ ] Costa em segmentos (pedágio, vale do rio, orla) e **Praia** (arco, quiosques,
       marina, vila, mirante do pôr do sol), conforme `CENARIOS.md` §2 e §3.
