@@ -2,21 +2,21 @@
 
 exports[`AutoDash — cenários golden (corrida e duelo) > corrida com bots: lobby -> largada -> pilotagem -> pausa 1`] = `
 {
-  "calls": 25512501,
+  "calls": 25512641,
   "finalMode": "race",
   "finalState": "racing",
   "frames": 1500,
-  "hash": "19d892dface98c907fa53268b6ab8c7b82bcf106a518585e399b0cb0d58bac8e",
+  "hash": "47d649ac174ecc90d2fcbe18b5cd4713ff2d62790b2cdeb0ff250d51c382a749",
 }
 `;
 
 exports[`AutoDash — cenários golden (corrida e duelo) > corrida por CLIQUE real: botão CORRIDA -> CORRER COM BOTS -> pilotagem 1`] = `
 {
-  "calls": 19318443,
+  "calls": 19318583,
   "finalMode": "race",
   "finalState": "racing",
   "frames": 1200,
-  "hash": "593dca78d9cf6f5870a35bcd8c905ef54ac1ea2e3bb77aa391e0e76970c7cfee",
+  "hash": "2a917c2d5f36579c1ca81ad6f0e4373d50fe621f158f2d87eddbc2289f26a6e1",
 }
 `;
 
