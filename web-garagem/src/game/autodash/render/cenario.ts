@@ -7,6 +7,7 @@ import { shade } from "../math"
 import { rr } from "./primitives"
 import { ENF } from "../world/cenario"
 import { drawTokyo } from "./tokyo"
+import { drawPessoa } from "./pessoas"
 
 const CASAS = ["#f5e6c8", "#cfe3f0", "#f2d0c4", "#e6efc9", "#e7d7f2", "#f7f1e1"]
 const TELHADOS = ["#9a3412", "#7c2d12", "#475569", "#334155"]
@@ -183,6 +184,10 @@ export function drawEnfeite(eng: AutoDashEngine, kind: number, seed: number, x: 
       ctx.fillRect(x + w * 0.56, y - bh * 1.25, w * 0.16, w * 0.16)
       ctx.fillStyle = shade("#64748b", luz)
       ctx.fillRect(x + w * 0.63, y - bh * 1.1, Math.max(1, w * 0.02), bh * 1.1)
+      // quem espera o ônibus (Fase 10): de 1 a 3, um deles olhando o celular
+      if (w > 12) for (let k = 0; k < 1 + (Math.abs(seed) % 3); k++) {
+        drawPessoa(ctx, seed + k * 3, k === 0 ? "filmar" : "parado", 0, x - w * 0.26 + k * w * 0.24, y, bh * 0.74, noite)
+      }
       return true
     }
     case ENF.arvoreLarga: {
@@ -357,6 +362,10 @@ export function drawEnfeite(eng: AutoDashEngine, kind: number, seed: number, x: 
       if (w > 10) {
         ctx.fillStyle = shade("#facc15", luz) // cachos de banana
         for (let k = 0; k < 4; k++) ctx.fillRect(x - bw * 0.35 + k * bw * 0.2, y - bh * 0.85, bw * 0.1, bh * 0.25)
+      }
+      if (w > 14) { // quem vende acena atrás da bancada e um freguês olha a banca (Fase 10)
+        drawPessoa(ctx, seed, "acenar", Math.floor(performance.now() / 450 + seed), x + bw * 0.24, y - bh * 0.12, bh * 0.78, noite)
+        drawPessoa(ctx, seed + 5, "parado", 0, x - bw * 0.62, y, bh * 0.82, noite)
       }
       return true
     }

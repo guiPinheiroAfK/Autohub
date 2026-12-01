@@ -488,6 +488,29 @@ posto tem carros e dá para parar na bomba; cada evento tem um detalhe novo vis�
 longe; dá para ver pelo menos 2 tipos de trecho de cenário numa partida; serra jogável;
 o viaduto tem carros saindo e entrando e um caminho por cima; o túnel aparece de vez em quando.
 
+## 8b. Ciclo v3 (fases 9 em diante)
+
+Escopo, regras e checklist completos em [PROMPT-V3.md](PROMPT-V3.md). Status:
+
+### Fase 9 — Desempenho — `implementada` (aguardando playtest)
+- Degradês pré-desenhados (`render/gradientes.ts`) no lugar dos criados por quadro: céu, chão, brilho e molhado do asfalto, névoa, faróis, nuvens, sol, mar, neon da corrida, bordas do nitro e conta-giros.
+- Medida repetível em `medir.ts`. No PC do dono, total com rasterização: Shibuya 9,5 → 7,1 ms, chuva 12,2 → 7,7, serra 9,3 → 6,6, costa 6,7 → 4,5, neblina 10,7 → 6,9, corrida 6,8 → 4,1. Diferença de imagem abaixo de 1/255 em média.
+- Achado junto: `hexToRgb` não lia o `rgb()` devolvido por `mix`, e o céu do relógio e a névoa do horizonte saíam pretos no solo e no duelo. Corrigido.
+- Não feito: verniz dos carros, giroflex e powerups ainda criam gradiente (áreas pequenas); qualidade "leve" automática. A meta de 35% na Shibuya ficou em 25%.
+
+### Fase 10 — Gente — `primeira leva implementada` (aguardando playtest)
+- Atlas de pessoas (`render/pessoas.ts`): 8 corpos, andar (4 quadros), parado, acenar, torcer, filmar, guarda-chuva e versão noturna. Substitui as silhuetas de `tokyo.ts`.
+- Regras em `world/pessoas.ts`: filmam quem passa rápido, torcem no drift, recuam de quem sai da pista, calçada mais vazia das 2h às 5h. Gente no ponto de ônibus e na barraca da serra.
+- Corrida: arquibancadas na largada, público atrás de grade nas curvas com nome, fotógrafos nos atalhos e beira com o cenário do bioma (até 140 segmentos). Custa ~1,5 ms na corrida.
+- Falta: faixa de pedestre de Shibuya, fila da konbini, reação ao quase-batida pela beira, praia.
+
+**Como testar (9 e 10):**
+1. Solo, cidade: dirija em Shibuya devagar e depois acima de 150 km/h: parte da calçada vira para filmar. Derrape perto deles (Shift virando): torcem.
+2. Saia da pista para cima das pessoas: elas recuam, ninguém é atravessado.
+3. Garagem [X] → costa, [O] → dia: o céu fica azul (antes tinha uma faixa preta).
+4. Menu → [C] corrida → [ENTER]: arquibancadas na largada, público nas curvas, prédios na beira.
+5. Fluidez: diga se alguma cena engasga (e qual).
+
 ## 9. Ideias de rodadas e drift (para brainstorm, não implementar)
 
 1. **Sprint A → B:** sem volta, do ponto A ao B. Ganha quem chega primeiro; o trajeto escolhido (atalho ou não) define o tempo.
@@ -591,4 +614,7 @@ combo por cadeia ainda.
 | 2026-11-16 | (serra: beira de estrada, este) | Doc MONTANHA-COSTA-PRAIA (detalhes da serra): capelinha de beira de estrada (branca, telhado de barro, vela à noite), barraquinha de banana e artesanato no pé, marco quilométrico a cada 250 segmentos e balizador refletivo âmbar nos postes do guard-rail (acende à noite). | **alterado**: o balizador aparece na mata do começo da cidade (menu e largada) |
 | 2026-11-16 | (túnel e viaduto da serra, este) | Pedido: "não esquece do túnel". Pesquisa: a pista de descida da Imigrantes tem 21 km com 3 túneis (8,2 km, quase 40%) e viadutos de até 70 m na neblina; e ritmo de fase (tensão e alívio, respiro depois do trecho difícil, curva de intensidade planejada). Curva da serra: portal calmo → subida com caminhões e barreira (tensão) → TÚNEL atravessando a montanha em 50% da subida (respiro fechado: escuro, eco, faróis) → saída num VIADUTO alto (220 segmentos, vale dos dois lados, laje de concreto na borda, guard-rail dos dois lados, curvas suavizadas, placa "VIADUTO: VENTO LATERAL", neblina imposta do começo ao fim: a revelação) → mirante → descida do duelo → costeira. O túnel é o mesmo do sorteio (`abrirTunel(eng, z)`, boca na montanha, "TÚNEL DA SERRA"), aberto a 1,9 × a distância de desenho para as placas virem antes. Momentos da subida mudaram de lugar (22%, 40%, 76%, 90%) para não cair no túnel nem no viaduto; o banco de neblina do miolo foi para 25–45% (antes do túnel). Sem pilares no viaduto: no pseudo-3D o pilar longe pintava por cima do asfalto perto. Teste em `montanha.test.ts`. | não alterado (só na serra) |
 | 2026-11-16 | (efeitos do duelo, este) | Pedido: "mais efeitos e animações mais elaboradas no x1". Feito por outro Claude em paralelo (revisado e trazido): só desenho, sem regra nova (`render/tougeFx.ts`, fila `tg.fx` no duelo). Drift com fumaça densa das rodas traseiras (a de fora solta mais), borracha e faísca; marcas de pneu do rival na pista; luz de freio do rival nas entradas; faísca no encostão. Acertos com impact frame (clarão, soco de zoom, linhas radiais) e texto com contorno que entra grande e assenta; erros com vinheta vermelha e tremor; câmera lenta com tinta fria e linhas quase paradas. Barras de espírito com o pedaço que cai, pisca abaixo de 25% e aura do rival acordado. Apresentação com faixa inclinada que corre e o nome que bate. Sem shadowBlur nem gradiente por quadro; pools com teto. | não alterado (só no duelo) |
+| 2026-12-01 | c10461a | Fase 9: degradês pré-desenhados. | atualizado em 944f69b (as chamadas de gradiente viraram drawImage) |
+| 2026-12-01 | e4eb56c | Céu e névoa do horizonte deixam de sair pretos fora da corrida. | atualizado em f1224e1 |
+| 2026-12-01 | (Fase 10, este) | Pessoas por atlas, reações, público e cenário na corrida. | atualizado no commit seguinte (solo e as duas corridas) |
 | 2026-11-13 | (Fase 0) | Fase 0: spec `v2-mostwanted.md`, ADRs 0011–0013 (propostos), 10 ideias de rodadas e drift. Guia trazido de `docs/autodash-v2-spec` para o branch `feat/autodash-v2-mostwanted`. | não alterado |

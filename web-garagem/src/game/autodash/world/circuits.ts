@@ -11,6 +11,7 @@ import { SEG_LEN } from "../data"
 import { biomeById } from "./biomes"
 import { type Ramal, RAMAL_MIN } from "./ramais"
 import { sinalizarCurvas, conesDeCurva } from "./track"
+import { gerarTrechos } from "./cenario"
 
 // [entrada, miolo, saída, curvatura, desnível] — mesma forma do addRoad de track.ts
 type Parte = [number, number, number, number, number]
@@ -246,6 +247,9 @@ export function buildCircuit(eng: AutoDashEngine, def: CircuitDef) {
   eng.ramais = m.ramais
   eng.trechos = m.trechos
   eng.pistaId = def.id
+  // cenário de beira do circuito (Fase 10): sempre o mesmo para o mesmo circuito
+  eng.pistaSeed = CIRCUITS.indexOf(def) + 11
+  eng.cenario = gerarTrechos(m.segments.length, eng.pistaSeed, def.bioma, false)
   sinalizarCurvas(eng, true)
   conesDeCurva(eng)
   // cones FIXOS no bico de cada ramal (onde ele descola e onde volta a colar):

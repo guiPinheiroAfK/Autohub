@@ -84,13 +84,13 @@ quantidade de formas. Metas: 144 fps no PC (≤ 6,9 ms) e 60 fps no celular
 Bloco A = fases 9–10, bloco B = 11–12, bloco C = 13–15, bloco D = 16–19.
 
 ### Fase 9: desempenho
-- [ ] `render/gradientes.ts`: degradê vertical e halo radial pré-desenhados em
+- [x] `render/gradientes.ts`: degradê vertical e halo radial pré-desenhados em
       sprite, refeitos só quando as cores mudam.
-- [ ] Trocar os gradientes grandes por quadro: céu, chão, brilho e molhado do
+- [x] Trocar os gradientes grandes por quadro: céu, chão, brilho e molhado do
       asfalto, névoa do horizonte, véu de neblina, farol e clarão.
 - [ ] Trocar os gradientes por sprite repetido: nuvens, verniz dos carros, neon,
       giroflex, powerups.
-- [ ] Ferramenta de medida repetível (`medir.ts`, no dev: `(await import(
+- [x] Ferramenta de medida repetível (`medir.ts`, no dev: `(await import(
       "/src/game/autodash/medir.ts")).medir()`): roda N quadros por cena e devolve
       mediana e p95.
 - [ ] Segundo passo só se a medida pedir: reaproveitar os `Map`/vetores do
@@ -100,7 +100,7 @@ Bloco A = fases 9–10, bloco B = 11–12, bloco C = 13–15, bloco D = 16–19.
   visível lado a lado.
 
 ### Fase 10: gente
-- [ ] `render/pessoas.ts`: atlas de sprites pré-desenhados (6+ corpos × poses:
+- [x] `render/pessoas.ts`: atlas de sprites pré-desenhados (6+ corpos × poses:
       andar 4 quadros, parado, acenar, filmar, torcer, sentar), com variação de roupa,
       altura, guarda-chuva na chuva. Desenhar pessoa vira um `drawImage`.
 - [ ] `world/pessoas.ts`: onde cada grupo aparece, por trecho (dados): calçada,
@@ -110,7 +110,7 @@ Bloco A = fases 9–10, bloco B = 11–12, bloco C = 13–15, bloco D = 16–19.
       menos gente de madrugada.
 - [ ] Faixa de pedestre de Shibuya: gente atravessando **antes** de o trecho entrar
       no alcance, nunca na frente do jogador.
-- [ ] Público na corrida: arquibancada e grade na largada e nas curvas nomeadas,
+- [x] Público na corrida: arquibancada e grade na largada e nas curvas nomeadas,
       bandeiras, fotógrafos nos atalhos, quadriculada na chegada.
 - **Aceite:** dá para ver gente reagindo em pelo menos 3 trechos e no grid; custo
   total de pessoas ≤ 0,6 ms na cena mais cheia.

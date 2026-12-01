@@ -20,7 +20,7 @@ import { drawRamalSeg, drawElevadoSeg, type ElevadoSeg } from "./ramal"
 import { drawTunelSeg, drawClarao, type TunelSeg } from "./tunel"
 import { TUNEL } from "../world/tunel"
 import { drawEnfeite, drawGuardRail, drawParedao, drawPortal, PAREDAO, type RailSeg } from "./cenario"
-import { enfeitesDoSegmento, ENF, tipoNoSeg, GUARD_RAIL, COM_GUARD_RAIL, COM_PAREDAO, TRECHO_URBANO } from "../world/cenario"
+import { enfeitesDoSegmento, ENF, tipoNoSeg, GUARD_RAIL, COM_GUARD_RAIL, COM_PAREDAO, TRECHO_URBANO, type Enfeite } from "../world/cenario"
 import { ladoParedao, ladoDoVale, segPortal, noViadutoDaSerra } from "../world/montanha"
 import { marcaNoSeg, rotuloDaMarca, type RotuloMarca } from "../world/touge"
 import { drawPainelTouge } from "./touge"
@@ -30,6 +30,12 @@ import { postoMeio, postoLoja, postoTotem, postoPatio, naFaixaDoPosto } from "..
 import { type Ramal } from "../world/ramais"
 import { drawHolofote, drawHelicoptero, type PontoTela } from "./policia"
 import { lenteAtual } from "./fov"
+import { drawGente } from "./pessoas"
+import { ENFEITE_DE_GENTE, PLATEIA, plateiaDaCorrida, reacaoDaGente, distanciaComRecuo, grupoNaRua, horaDe, type Reacao } from "../world/pessoas"
+import { dayFrac } from "../world/clock"
+
+// até onde a corrida desenha a beira (segmentos): a volta é longa e o resto some na névoa
+const BEIRA_CORRIDA = 140
 
 const PLACA_ATALHO_DIR: RoadSign = { z: 0, type: "atalho", lado: 1 }
 const PLACA_ATALHO_ESQ: RoadSign = { z: 0, type: "atalho", lado: -1 }
@@ -71,8 +77,10 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   let roadStarted = false
   let cobriuTunel = false // dentro do túnel: o primeiro segmento já cobriu a tela
 
-  interface SpriteDraw { kind: "car" | "pu" | "deco" | "ghost" | "obs" | "sign" | "bridge" | "gate" | "posto" | "postoLoja" | "postoTotem" | "elevado" | "tunel" | "rail" | "paredao" | "portal" | "painel"; rot?: RotuloMarca; el?: ElevadoSeg; tn?: TunelSeg; rl?: RailSeg; t?: Traffic; p?: Pickup; deco?: number; dir?: number; obs?: Obstacle; sign?: RoadSign; ramal?: Ramal; x: number; y: number; w: number; dz?: number }
+  interface SpriteDraw { kind: "car" | "pu" | "deco" | "ghost" | "obs" | "sign" | "bridge" | "gate" | "posto" | "postoLoja" | "postoTotem" | "elevado" | "tunel" | "rail" | "paredao" | "portal" | "painel" | "gente"; reac?: Reacao; rot?: RotuloMarca; el?: ElevadoSeg; tn?: TunelSeg; rl?: RailSeg; t?: Traffic; p?: Pickup; deco?: number; dir?: number; obs?: Obstacle; sign?: RoadSign; ramal?: Ramal; x: number; y: number; w: number; dz?: number }
   const sprites: SpriteDraw[] = []
+  const hora = horaDe(dayFrac(eng.clock.tick))
+  const segsAteJogador = Math.round(PLAYER_Z / SEG_LEN)
   // buckets de tráfego, obstáculos, placas e powerups por segmento
   const obsBySeg = new Map<number, Obstacle[]>()
   for (const o of eng.obstacles) {
@@ -580,21 +588,32 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
     if (onBridge || tunelSpan.has(idx)) continue
     if (seg.sign) {
       sprites.push({ kind: "deco", deco: 3, dir: seg.sign, x: sx1 - sw1 * 1.35 * seg.sign, y: sy1, w: sw1 * 0.16 })
-    } else if (eng.mode === "race") {
-      // CORTE DE DISTÂNCIA: segmento estreito na tela = fachada de 1-2 px.
-      // Emitir isso custa draw call cheia por quase nenhum pixel — era 70%
-      // do frame. A névoa do horizonte esconde o corte.
-      // beira limpa na corrida (só a zebra roxa marca a pista)
-    } else {
-      // cenário por trechos (Fase 8.4, world/cenario.ts): centro, subúrbio, campo, orla
+    } else if (eng.mode !== "race" || n < BEIRA_CORRIDA) {
+      // cenário por trechos (Fase 8.4, world/cenario.ts): centro, subúrbio, campo, orla.
+      // Na corrida entra o público (Fase 10) e o corte de distância é mais curto.
       const noPosto = naFaixaDoPosto(eng.ramais, idx)
       const q = eng.ramais.length ? ramalNoSeg(eng.ramais, idx) : null
-      for (const en of ruaCruzando.has(idx) ? [] : enfeitesDoSegmento(eng.cenario, idx, eng.bioma.arvore)) {
+      let lista: Enfeite[] | null = ruaCruzando.has(idx) ? [] : null
+      if (eng.mode === "race") {
+        const publico = plateiaDaCorrida(idx, N, eng.trechos, eng.ramais, (i) => eng.segments[i % N].curve)
+        // na reta de largada só o público: prédio por cima da arquibancada embolava
+        if (publico.length || Math.min(idx, N - idx) < PLATEIA.largada) lista = publico
+      }
+      for (const en of lista ?? enfeitesDoSegmento(eng.cenario, idx, eng.bioma.arvore)) {
         // nada em cima do pátio do posto nem do ramal/elevado (os dois ficam de um lado)
         if (en.lado > 0 && noPosto) continue
         if (q && en.lado === q.r.lado && en.dist < q.outer + 0.5) continue
         if (en.lado === ladoDoVale(eng, idx) || noViadutoDaSerra(eng, idx)) continue // do lado do vale não tem chão
         if (en.kind === ENF.fiacao && (q || noPosto)) continue // o fio cruzaria o elevado/a cobertura
+        if (ENFEITE_DE_GENTE.has(en.kind)) {
+          const publico = eng.mode === "race"
+          if (!publico && !grupoNaRua(en.seed, hora)) continue
+          const perto = n - segsAteJogador
+          const dist = en.kind === ENF.arquibancada ? en.dist : distanciaComRecuo(en.dist, en.lado, eng.playerX, perto)
+          const reac = reacaoDaGente({ n: perto, velocidade: eng.state === "racing" ? eng.speed : 0, drift: eng.driftPts > 0, seed: en.seed, plateia: publico })
+          sprites.push({ kind: "gente", reac, deco: en.kind, dir: en.seed, x: sx1 + sw1 * en.lado * dist, y: sy1, w: sw1 * en.escala })
+          continue
+        }
         sprites.push({ kind: "deco", deco: en.kind, dir: en.seed, x: sx1 + sw1 * en.lado * en.dist, y: sy1, w: sw1 * en.escala })
       }
     }
@@ -669,6 +688,7 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
     else if (s.kind === "paredao") drawParedao(eng, s.rl!, amb)
     else if (s.kind === "portal") drawPortal(eng, s.x, s.y, s.w, amb)
     else if (s.kind === "painel") drawPainelTouge(eng, s.x, s.y, s.w, s.rot!)
+    else if (s.kind === "gente") drawGente(eng, s.deco!, s.dir ?? 0, s.x, s.y, s.w, amb, s.reac!)
     else if (!drawEnfeite(eng, s.deco!, s.dir ?? 0, s.x, s.y, s.w, amb)) drawDeco(eng, s.deco!, s.dir ?? 0, s.x, s.y, s.w, amb)
   }
 

@@ -42,6 +42,7 @@ export const ENF = {
   pneus: 41, galpao: 42, multidao: 43, vapor: 44, fachadaShibuya: 45, fachadaShinjuku: 46,
   lojinha: 47, predioJP: 48, estacionamento: 49, pedestres: 50,
   capela: 51, barraca: 52, marcoKm: 53, // serra (doc MONTANHA-COSTA-PRAIA: capelinha, barraquinha, marco de km)
+  arquibancada: 54, plateia: 55, fotografo: 56, // público da corrida (world/pessoas.ts, Fase 10)
 } as const
 
 /** Guard-rail contínuo dos trechos de mata: distância da borda (meias-pistas). */
@@ -108,14 +109,14 @@ export function hash01(n: number, k = 0): number {
 /** Chegada na cidade: [tipo, segmentos] antes dos distritos. */
 export const CHEGADA_CIDADE: [TipoTrecho, number][] = [["mata", 360], ["entrada", 420]]
 
-/** Divide a pista de `N` segmentos em trechos do bioma, sem dois iguais seguidos. */
-export function gerarTrechos(N: number, seed: number, biomaId: string): Trecho[] {
+/** Divide a pista de `N` segmentos em trechos do bioma, sem dois iguais seguidos. `chegada: false` (corrida) pula a chegada na cidade. */
+export function gerarTrechos(N: number, seed: number, biomaId: string, chegada = true): Trecho[] {
   const tipos = TRECHOS_DO_BIOMA[biomaId] ?? TRECHOS_DO_BIOMA.cidade
   const out: Trecho[] = []
   let i = 0, k = 0, ultimo = -1
   // cidade (playtest 16/11: "o começo só tem casinha escrito TUNE"): chega pelo
   // mato, passa pela entrada com outdoors e só então entra em Shibuya
-  if (biomaId === "cidade") {
+  if (biomaId === "cidade" && chegada) {
     for (const [tipo, len] of CHEGADA_CIDADE) { if (i >= N) break; out.push({ a: i, b: Math.min(N, i + len), tipo }); i += len }
     ultimo = -1
     const s = tipos.indexOf("shibuya")

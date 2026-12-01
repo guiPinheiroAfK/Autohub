@@ -74,7 +74,7 @@ export function buildTrack(eng: AutoDashEngine, seed = Math.floor(Math.random() 
   addRoad(40, 40, 40, 0, -lastY) // fecha o loop plano
   eng.trackLen = eng.segments.length * SEG_LEN
   // cenário de beira por trechos (Fase 8.4): hash da seed, não mexe no sorteio da pista
-  eng.cenario = gerarTrechos(eng.segments.length, seed, eng.bioma.id)
+  eng.cenario = gerarTrechos(eng.segments.length, seed, eng.bioma.id, !corrida)
   eng.pistaSeed = seed
 
   sinalizarCurvas(eng, corrida)
