@@ -47,6 +47,8 @@ export interface CircuitDef {
   beira?: TipoTrecho[]
   /** Obras fixas no traçado: o trecho marcado vira túnel ou ponte. */
   marcos?: { tipo: "tunnel" | "bridge"; em: string }[]
+  /** Marcas dos trechos que são zona de drift (pontos em dobro, pintados de rosa). */
+  zonas?: string[]
   trechos: TrechoDef[]
   ramais: RamalDef[]
 }
@@ -202,6 +204,38 @@ CIRCUITS.push({
   ],
 })
 
+// Circuito do modo DRIFT: só curva e S, sem atalho. As zonas rosa dão pontos em dobro.
+CIRCUITS.push({
+  id: "serpente-neon",
+  nome: "Serpente Neon",
+  bioma: "cidade",
+  referencia: 36.5, // volta lançada do piloto automático (a volta saindo parado leva ~38 s)
+  relevo: 1,
+  descricao: "Esses largos em sequência para encadear drift. Três zonas valem em dobro.",
+  zonas: ["zona-doca", "zona-cais", "zona-grampo"],
+  trechos: [
+    reta(120, { nome: "Largada" }),
+    curva(3.0, 90, { nome: "Primeira Curva", dy: 300 }),
+    esse(3.6, 60, { nome: "Serpente", dy: -200 }),
+    esse(-3.6, 60),
+    curva(-4.0, 110, { nome: "Curva Larga" }),
+    reta(80),
+    esse(4.0, 50, { nome: "S da Doca", marca: "zona-doca", dy: 200 }),
+    curva(3.4, 140, { nome: "Curvão do Cais", marca: "zona-cais", dy: -300 }),
+    reta(90),
+    esse(-3.8, 70, { nome: "Serpente Dois" }),
+    esse(3.8, 70),
+    curva(-3.2, 120, { dy: 200 }),
+    reta(70),
+    grampo(4.8, 60, { nome: "Grampo Neon", marca: "zona-grampo", dy: -200 }),
+    reta(100),
+    esse(3.4, 80, { nome: "Esses Finais" }),
+    curva(4.2, 100, { nome: "Última Curva" }),
+    reta(100),
+  ],
+  ramais: [],
+})
+
 // A pista da corrida viaja DENTRO da seed (ADR 0014): seed % 8 == 0 é a pista
 // procedural; 1..N escolhe o circuito fixo N. Sala online e bots usam a mesma
 // regra, então todo mundo da sala vê a mesma pista sem mudar o banco.
@@ -238,6 +272,7 @@ export interface CircuitoMontado {
   obras: { tipo: "tunnel" | "bridge"; ini: number; fim: number }[]
   ramais: Ramal[]
   trechos: TrechoInfo[]   // só os que têm nome
+  zonas: { ini: number; fim: number }[]  // zonas de drift
 }
 
 /** Monta os segmentos, os ramais e os nomes dos trechos. Função pura, sem sorteio. */
@@ -280,7 +315,12 @@ export function montarCircuito(def: CircuitDef): CircuitoMontado {
     if (!m) throw new Error(`circuito ${def.id}: obra aponta para a marca inexistente "${o.em}"`)
     return { tipo: o.tipo, ...m }
   })
-  return { segments, ramais, trechos, obras }
+  const zonas = (def.zonas ?? []).map((nome) => {
+    const m = marcas.get(nome)
+    if (!m) throw new Error(`circuito ${def.id}: zona de drift aponta para a marca inexistente "${nome}"`)
+    return { ini: m.ini, fim: m.fim }
+  })
+  return { segments, ramais, trechos, obras, zonas }
 }
 
 /** Erros de autoria de um circuito (lista vazia = válido). Usado no teste unitário. */

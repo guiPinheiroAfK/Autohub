@@ -45,8 +45,8 @@ describe("como chegar na arrancada", () => {
     expect(visto).toEqual([
       ["racelobby", "arrancada", true],
       ["racelobby", "arrancada", false], // [M]: só desligou o som
-      ["racelobby", "voltas", false],
-      ["menu", "voltas", false],
+      ["racelobby", "drift", false], // [T]: depois da arrancada vem o drift (último da lista)
+      ["menu", "drift", false],
       ["racelobby", "voltas", false],
     ])
   }, 120_000)

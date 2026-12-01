@@ -34,6 +34,7 @@ import { drawGente } from "./pessoas"
 import { segDaChegada, ARRANCADA } from "../modes/arrancada"
 import { assistindo } from "../modes/espectador"
 import { posicaoDoFantasma } from "../modes/contrarrelogio"
+import { emZonaDeDrift } from "../modes/drift"
 import { ENFEITE_DE_GENTE, PLATEIA, plateiaDaCorrida, reacaoDaGente, assustou, distanciaComRecuo, grupoNaRua, horaDe, type Reacao } from "../world/pessoas"
 import { dayFrac } from "../world/clock"
 
@@ -69,6 +70,7 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   const roadL = shade("#66666d", amb), roadD = shade("#616167", amb)
   // corrida: zebra roxa+branca; solo: vermelha+branca de sempre
   const rumbA = shade(eng.mode === "race" ? "#7c3aed" : "#e0342f", amb), rumbB = shade("#f1f5f9", amb)
+  const rumbZona = shade("#ff2e88", amb)
   const laneC = shade("#f8fafc", amb)
 
   let x = 0
@@ -324,7 +326,8 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
         ctx.fillRect(-10, ry2, W + 20, ry1 - ry2 + 1)
         }
         // zebra só nas laterais — nunca embaixo do asfalto (era daí que vazava o vermelho)
-        ctx.fillStyle = alt ? rumbA : rumbB
+        // zona de drift (modo drift): zebra rosa, pontos em dobro
+        ctx.fillStyle = alt ? (eng.driftModo && emZonaDeDrift(eng.driftModo.zonas, idx) ? rumbZona : rumbA) : rumbB
         poly(ctx, sx1 - sw1 * 1.11, ry1, sx1 - sw1 * 0.97, ry1, sx2 - sw2 * 0.97, ry2, sx2 - sw2 * 1.11, ry2)
         poly(ctx, sx1 + sw1 * 0.97, ry1, sx1 + sw1 * 1.11, ry1, sx2 + sw2 * 1.11, ry2, sx2 + sw2 * 0.97, ry2)
       }

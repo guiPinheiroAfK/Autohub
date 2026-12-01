@@ -167,8 +167,9 @@ Bloco A = fases 9–10, bloco B = 11–12, bloco C = 13–15, bloco D = 16–19.
 - [x] Sprint A→B com trânsito: chegada única, atalhos contam, placar de distância.
 
 ### Fase 17: drift
-- [ ] Circuito de curvas, pontos por ângulo × velocidade, combo por cadeia, parede ou
+- [x] Circuito de curvas, pontos por ângulo × velocidade, combo por cadeia, parede ou
       grama zera a cadeia (não a corrida), zonas de bônus marcadas na pista.
+      (Serpente Neon, `modes/drift.ts`; no GUIA é a Fase 18.)
 
 ### Fase 18: rally
 - [ ] Trechos de terra com aderência variável, navegador cantando a curva

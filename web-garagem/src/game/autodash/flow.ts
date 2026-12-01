@@ -45,6 +45,7 @@ export function toMenu(eng: AutoDashEngine) {
   eng.mode = "solo"
   eng.arrancada = null
   eng.contrarrelogio = null
+  eng.driftModo = null
   eng.duel = null
   eng.floaters = []
   eng.state = "menu"

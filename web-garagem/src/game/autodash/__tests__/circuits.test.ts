@@ -23,7 +23,8 @@ describe("circuitos fixos", () => {
 
     it(`${def.id}: tem pelo menos um ramal e trechos com nome`, () => {
       const m = montarCircuito(def)
-      expect(m.ramais.length).toBeGreaterThanOrEqual(1)
+      // o circuito do drift é só de curva: tem zonas de pontos em vez de atalho
+      expect(m.ramais.length + m.zonas.length).toBeGreaterThanOrEqual(1)
       expect(m.trechos.length).toBeGreaterThanOrEqual(4)
     })
   }

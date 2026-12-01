@@ -28,5 +28,6 @@ checagens `mode === "race"` / `mode !== "race"`.
 - Os ganchos do registro são mínimos de propósito (só `iniciar`). `passo`, `hud` e
   `resultado` entram no registro quando o segundo modo próprio precisar deles; hoje
   seriam abstração com um único uso.
+- Modos de pista limpa (contrarrelógio e drift) usam `regraSolo(regra)` (`race/types.ts`): sem trânsito, powerups nem clima ruim. O estado de cada um fica no engine (`eng.contrarrelogio`, `eng.driftModo`).
 - Quem escrever código novo em `sim/update.ts` precisa lembrar que `mode === "race"`
   não implica `eng.race`.

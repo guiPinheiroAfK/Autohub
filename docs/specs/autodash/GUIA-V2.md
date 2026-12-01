@@ -572,6 +572,17 @@ Arrancada (mesmo dia, depois do "não funciona"): reproduzida com as teclas reai
 
 **Como testar (duas abas do mesmo navegador):** aba 1: menu → [C] → aba do modo → [H] (anote o código). Aba 2: menu → [C] → [J] → código → Enter. Na aba 1: [ENTER] para largar. Os dois veem o mesmo verde.
 
+### Fase 18 — Modo Drift — `implementada` (aguardando teste)
+- Lobby: aba **DRIFT** (só local, sem bots). Circuito novo **Serpente Neon** (cidade): esses largos em sequência, sem atalho, relevo suave, três **zonas** com a zebra rosa.
+- O drift é o de sempre (`world/drift.ts`: **[Shift]** com o volante virado, acima de 70 km/h). O placar vive em `modes/drift.ts`:
+  - **Corrente:** cada drift fechado antes de 2,5 s sem derrapar sobe o multiplicador (×1 a ×5). Grama, guard-rail ou ficar reto por mais de 2,5 s zera a corrente. **O total nunca se perde** e a corrida não acaba.
+  - **Zona:** a parte do drift feita dentro da zona rosa vale em dobro.
+  - **Medalhas** por volta: bronze 1.000, prata 1.900, ouro 3.000 (multiplicam pelas voltas). Recorde local por carro e número de voltas.
+- Pista limpa: sem trânsito, powerups nem polícia, e clima sempre limpo (comparável). HUD: placar, melhor drift, próxima medalha, anel da corrente e aviso de zona; tela de resultado com medalha e recorde.
+- O piloto automático dos testes (freio de mão em toda curva, sem escolher) faz ~1.400 numa volta: leva o bronze. Prata e ouro são para quem escolhe onde derrapar. **Metas estimadas, não testadas por gente**: ajustar em `DRIFTMODO.medalhas` se ficarem fáceis ou duras.
+
+**Como testar:** menu → [C] → aba DRIFT (ou [T] até ela) → [ENTER]. Acelere, e nas curvas segure **[Shift]** virando o volante para dentro. Encadeie sem soltar por mais de 2,5 s e passe pelas zonas rosa.
+
 ## 9. Ideias de rodadas e drift (para brainstorm, não implementar)
 
 1. **Sprint A → B:** sem volta, do ponto A ao B. Ganha quem chega primeiro; o trajeto escolhido (atalho ou não) define o tempo.
@@ -686,4 +697,5 @@ combo por cadeia ainda.
 | 2026-12-01 | (placar e dificuldade, este) | Verde sincronizado, grid, quatro níveis. | atualizado no commit seguinte (as duas corridas) |
 | 2026-12-01 | (altura e cenário, este) | Relevo, Pico do Dragão, marcos. | atualizado no commit seguinte (as duas corridas e o solo: morro e marco) |
 | 2026-12-01 | (salas dos modos, este) | Salas online de eliminação e sprint; id por aba. | não alterado (ainda) |
+| 2026-12-01 | (drift, este) | Modo Drift: corrente, zonas, medalhas, circuito Serpente Neon. | atualizado no commit seguinte (lobby ganhou uma aba) |
 | 2026-11-13 | (Fase 0) | Fase 0: spec `v2-mostwanted.md`, ADRs 0011–0013 (propostos), 10 ideias de rodadas e drift. Guia trazido de `docs/autodash-v2-spec` para o branch `feat/autodash-v2-mostwanted`. | não alterado |

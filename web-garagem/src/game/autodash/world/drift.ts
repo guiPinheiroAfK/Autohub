@@ -14,6 +14,7 @@
 import { type AutoDashEngine, H } from "../engine"
 import { emitSmoke } from "../fx/particles"
 import { passoTouge } from "./touge"
+import { bancarDrift, quebrarCadeia } from "../modes/drift"
 
 export const DRIFT = {
   vMin: 70,        // km/h para o freio de mão abrir a traseira
@@ -69,12 +70,18 @@ export function fecharDrift(eng: AutoDashEngine) {
   eng.driftPts = 0
   eng.driftRetoT = 0
   if (pts < DRIFT.minPontos) return
-  eng.score += pts
-  eng.floaters.push({ text: `DRIFT +${pts}`, color: "#ff2e88", y: H * 0.34, life: 1.4, big: pts > 600 })
+  // no modo drift a corrente e a zona entram na conta (modes/drift.ts)
+  const { ganho, mult, zona } = bancarDrift(eng, pts)
+  eng.score += ganho
+  eng.floaters.push({
+    text: `DRIFT +${ganho}${mult > 1 ? `  ×${mult}` : ""}${zona ? "  ZONA" : ""}`,
+    color: "#ff2e88", y: H * 0.34, life: 1.4, big: ganho > 600,
+  })
 }
 
-/** Batida no meio do drift: perde os pontos. */
+/** Batida no meio do drift: perde os pontos (e, no modo drift, a corrente). */
 export function perderDrift(eng: AutoDashEngine) {
+  quebrarCadeia(eng)
   if (eng.driftPts < DRIFT.minPontos) { eng.driftPts = 0; return }
   eng.driftPts = 0
   eng.floaters.push({ text: "DRIFT PERDIDO", color: "#94a3b8", y: H * 0.34, life: 1.2, big: false })

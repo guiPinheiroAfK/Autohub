@@ -23,7 +23,7 @@ Marcas: 🎮 precisa de você jogando · 🤔 precisa de uma decisão sua · tam
 
 ### Corrida e modos
 - **Parciais e recordes** (P): parciais por trecho no TEMPO, recordes de eliminação e sprint, atalhos no sprint.
-- **Drift por pontos** (M): circuito de curvas, combo, zonas de bônus.
+- **Drift em dupla (tandem)** (M): dois carros, pontos por proximidade e sincronia (o drift por pontos já existe).
 - **Rally** (G): terra com aderência variável, navegador cantando a curva.
 - **Rivais com personalidade** (M): nome, carro e estilo (fecha a porta, erra na
   freada, arrisca atalho); frases curtas na largada e na chegada. 

@@ -13,7 +13,8 @@ const amplitude = (def: (typeof CIRCUITS)[number]) => {
 describe("relevo dos circuitos", () => {
   it("todos sobem e descem bem mais do que antes, e o Pico do Dragão é a montanha", () => {
     const sem = (def: (typeof CIRCUITS)[number]) => amplitude({ ...def, relevo: 1 })
-    for (const def of CIRCUITS.filter((c) => c.id !== "pico-do-dragao")) expect(amplitude(def) / sem(def), def.id).toBeCloseTo(RELEVO, 1)
+    // (a Serpente Neon, do drift, tem o relevo suave de propósito: o foco é a curva)
+    for (const def of CIRCUITS.filter((c) => c.id !== "pico-do-dragao" && c.id !== "serpente-neon")) expect(amplitude(def) / sem(def), def.id).toBeCloseTo(RELEVO, 1)
     const pico = CIRCUITS.find((c) => c.id === "pico-do-dragao")!
     expect(amplitude(pico)).toBeGreaterThan(8000)
     expect(amplitude(pico)).toBeGreaterThan(2 * Math.max(...CIRCUITS.filter((c) => c !== pico).map(amplitude)) / 1.5)

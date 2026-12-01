@@ -42,6 +42,8 @@ import { pulsoFarolAlto } from "../flow"
 import { colidirComBordas } from "../world/bordas"
 import { passoEspectador, assistindo } from "../modes/espectador"
 import { passoContrarrelogio } from "../modes/contrarrelogio"
+import { passoDriftModo } from "../modes/drift"
+import { regraSolo } from "../race/types"
 import { passoArrancada, ARRANCADA } from "../modes/arrancada"
 
 export function update(eng: AutoDashEngine, dt: number) {
@@ -348,7 +350,7 @@ export function update(eng: AutoDashEngine, dt: number) {
         text: ultima && r.regra !== "eliminacao" ? "ÚLTIMA VOLTA!" : nomeVolta,
         color: ultima ? "#ef4444" : "#fde047", y: H * 0.3, life: 2.2, big: true,
       })
-      if (r.regra !== "tempo") eng.floaters.push({
+      if (!regraSolo(r.regra)) eng.floaters.push({
         text: `${r.minhaPosicao()}º lugar`,
         color: "#f8fafc", y: H * 0.38, life: 2, big: false,
       })
@@ -379,11 +381,12 @@ export function update(eng: AutoDashEngine, dt: number) {
         eng.nitroOn = false
         const saiu = r.fora !== undefined
         eng.floaters.push({ text: saiu ? "💀 ELIMINADO!" : "🏁 CHEGOU!", color: saiu ? "#ef4444" : "#fde047", y: H * 0.3, life: 2.4, big: true })
-        if (r.regra !== "tempo") eng.floaters.push({ text: `${r.minhaPosicao()}º lugar`, color: "#f8fafc", y: H * 0.38, life: 2.4, big: false })
+        if (!regraSolo(r.regra)) eng.floaters.push({ text: `${r.minhaPosicao()}º lugar`, color: "#f8fafc", y: H * 0.38, life: 2.4, big: false })
       }
       passoEspectador(eng, dt) // câmera nos rivais até a prova acabar (modes/espectador.ts)
     }
     passoContrarrelogio(eng, dt) // fantasma e voltas (só no contrarrelógio)
+    passoDriftModo(eng, dt)      // zona e corrente (só no modo drift)
   }
 
   atualizarRoteiro(eng, dt, playerZ) // roteiro de playtest [P] [3] (world/roteiro-teste.ts)
@@ -422,7 +425,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   // relógio e clima (ADR 0013): o clima só vira na janela de ticks
   tickTempo(eng, dt)
 
-  if (!arrancada && !eng.contrarrelogio) updateTraffic(eng, dt, playerZ, false)
+  if (!arrancada && !eng.contrarrelogio && !eng.driftModo) updateTraffic(eng, dt, playerZ, false)
   updateZones(eng, dt, playerZ)
   atualizarObras(eng, dt, playerZ)              // E4: trânsito sai do lado fechado
   atualizarComboio(eng, dt, playerZ, eng.rngEv) // E6: a fresta anda

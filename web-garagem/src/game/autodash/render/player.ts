@@ -9,6 +9,7 @@ import { type Traffic, KINDS } from "../traffic/types"
 import { wrapDz } from "../traffic/spawner"
 import { renderTougeMundo, renderTougeFumaca } from "./tougeFx"
 import { assistindo, alvoDoEspectador } from "../modes/espectador"
+import { regraSolo } from "../race/types"
 
 export function renderPlayer(eng: AutoDashEngine, amb: number) {
   if (eng.state === "menu" || eng.state === "garage") return
@@ -106,7 +107,7 @@ export function renderRearView(eng: AutoDashEngine) {
   if (eng.state !== "racing") return
   // aparece na perseguição E na corrida (aí serve pra ver quem vem te pegar)
   // no contrarrelógio não há ninguém atrás para ver
-  const naCorrida = eng.mode === "race" && !!eng.race && eng.race.regra !== "tempo"
+  const naCorrida = eng.mode === "race" && !!eng.race && !regraSolo(eng.race.regra)
   if (!naCorrida && !eng.traffic.some(t => t.role === "police" && !t.parked)) return
   const ctx = eng.ctx
   const mw = 288, mh = 86, mx = W / 2 - mw / 2, my = 10

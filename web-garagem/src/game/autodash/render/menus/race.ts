@@ -19,6 +19,8 @@ import { ARRANCADA, NIVEIS } from "../../modes/arrancada"
 import { painelArrancada } from "../arrancada"
 import { lerFantasma, formatarVolta, temposDeMedalha } from "../../modes/contrarrelogio"
 import { renderResultadoTempo } from "../contrarrelogio"
+import { painelDrift, renderResultadoDrift } from "../drift"
+import { lerRecordeDrift, PISTA_DRIFT } from "../../modes/drift"
 
 export function renderRaceLobby(eng: AutoDashEngine) {
   const ctx = eng.ctx
@@ -61,8 +63,10 @@ export function renderRaceLobby(eng: AutoDashEngine) {
   ctx.textAlign = "center"
   ctx.fillStyle = "rgba(248,250,252,0.85)"
   ctx.font = "bold 16px 'Space Grotesk', 'Segoe UI', sans-serif"
+  const recordeDrift = modo.id === "drift" ? lerRecordeDrift(PISTA_DRIFT, eng.cfg.carIdx, eng.raceVoltas) : 0
   const fantasma = modo.id === "tempo" ? lerFantasma(CIRCUITS[Math.max(1, eng.racePista) - 1].id, eng.cfg.carIdx) : null
   ctx.fillText(drag ? `RIVAL: ${NIVEIS[eng.arrancadaNivel].nome}` : modo.bots ? `ADVERSÁRIOS (BOTS): ${eng.raceBots}`
+    : modo.id === "drift" ? (recordeDrift ? `RECORDE: ${recordeDrift.toLocaleString("pt-BR")}` : "SEM RECORDE AINDA")
     : fantasma ? `FANTASMA: ${formatarVolta(fantasma.tempo)}` : "SEM FANTASMA AINDA", W / 2, 244)
   ctx.textAlign = "left"
   const mudaLinha2 = (d: -1 | 1) => {
@@ -127,6 +131,7 @@ export function renderRaceLobby(eng: AutoDashEngine) {
   ctx.textAlign = "left"
   if (drag) painelArrancada(eng, 690, 138, 244, 338)
   else if (modo.id === "tempo") painelTempo(eng, 690, 138)
+  else if (modo.id === "drift") painelDrift(eng, 690, 138)
   else if (modo.pista) renderPainelPista(eng)
 }
 
@@ -338,6 +343,7 @@ export function renderRaceResult(eng: AutoDashEngine) {
 
   // contrarrelógio não tem colocação: tela própria com tempos e medalha
   if (r?.regra === "tempo") { renderResultadoTempo(eng); return }
+  if (r?.regra === "drift") { renderResultadoDrift(eng); return }
 
   // título
   ctx.textAlign = "center"
@@ -499,6 +505,6 @@ export function renderTrackPreview(eng: AutoDashEngine) {
   ctx.fillStyle = "rgba(248,250,252,0.6)"
   ctx.font = "13px 'Space Grotesk', 'Segoe UI', sans-serif"
   const regra = eng.race?.regra, voltas = eng.race?.cfg.voltas ?? 0
-  ctx.fillText(regra === "sprint" ? "de A até B" : regra === "eliminacao" ? `${voltas} rodadas · o último sai` : regra === "tempo" ? `aquecimento + ${voltas - 1}` : `${voltas} voltas`, W / 2, ly + 20)
+  ctx.fillText(regra === "sprint" ? "de A até B" : regra === "eliminacao" ? `${voltas} rodadas · o último sai` : regra === "tempo" ? `aquecimento + ${voltas - 1}` : regra === "drift" ? `${voltas} voltas de drift` : `${voltas} voltas`, W / 2, ly + 20)
   ctx.textAlign = "left"
 }

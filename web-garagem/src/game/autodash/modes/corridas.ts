@@ -7,6 +7,7 @@ import { NIVEIS_CORRIDA, ritmoDoNivel } from "../race/niveis"
 import { CIRCUITS } from "../world/circuits"
 import { startRace } from "./race"
 import { novoContrarrelogio, TEMPO } from "./contrarrelogio"
+import { novoDrift, PISTA_DRIFT } from "./drift"
 
 function preparar(eng: AutoDashEngine) {
   eng.audio.ui()
@@ -28,6 +29,16 @@ export function correrContrarrelogio(eng: AutoDashEngine) {
   eng.contrarrelogio = novoContrarrelogio(CIRCUITS[pista - 1].id, eng.cfg.carIdx)
   startRace(eng, eng.race.cfg.seed)
   eng.nitroMeter = TEMPO.nitro
+}
+
+/** Drift: o circuito de curvas (Serpente Neon), sozinho, valendo pontos em vez de tempo. */
+export function correrDrift(eng: AutoDashEngine) {
+  preparar(eng)
+  const pista = CIRCUITS.findIndex((c) => c.id === PISTA_DRIFT) + 1
+  eng.race = RaceSession.soloComBots(piloto(eng), eng.raceVoltas, 0, ritmo(eng), pista)
+  eng.race.regra = "drift"
+  eng.driftModo = novoDrift(PISTA_DRIFT, eng.cfg.carIdx, eng.race.cfg.voltas)
+  startRace(eng, eng.race.cfg.seed)
 }
 
 /** Eliminação: a cada volta sai o último; uma rodada por rival. */
