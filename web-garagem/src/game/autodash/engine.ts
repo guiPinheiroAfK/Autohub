@@ -29,6 +29,7 @@ import { renderPlayer, renderRearThreat } from "./render/player"
 import { renderParticles } from "./render/particles"
 import { aplicarCamera } from "./render/camera"
 import { vignetteTex } from "./render/textures"
+import { degradeVertical } from "./render/gradientes"
 import { renderMenu, renderGarage, renderPause, renderGameOver, renderNameEntry } from "./render/menus/main"
 import { renderHud, renderSemaphore } from "./render/hud"
 import { renderTorqueHud } from "./render/hud-torque"
@@ -447,12 +448,7 @@ export class AutoDashEngine {
     }
 
     // céu em três tons
-    const g = ctx.createLinearGradient(0, 0, 0, H * 0.55)
-    g.addColorStop(0, sky.top)
-    g.addColorStop(0.55, mix(sky.top, sky.bot, 0.55))
-    g.addColorStop(1, sky.bot)
-    ctx.fillStyle = g
-    ctx.fillRect(-10, -10, W + 20, H * 0.6 + 10)
+    degradeVertical(ctx, "ceu", 0, H * 0.55, [[0, sky.top], [0.55, mix(sky.top, sky.bot, 0.55)], [1, sky.bot]], -10, -10, W + 20, H * 0.6 + 10)
     if (amb < 0.6) { // estrelas
       ctx.fillStyle = `rgba(255,255,255,${(0.6 - amb) * 1.4})`
       for (let i = 0; i < 40; i++) {

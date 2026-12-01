@@ -90,8 +90,9 @@ Bloco A = fases 9–10, bloco B = 11–12, bloco C = 13–15, bloco D = 16–19.
       asfalto, névoa do horizonte, véu de neblina, farol e clarão.
 - [ ] Trocar os gradientes por sprite repetido: nuvens, verniz dos carros, neon,
       giroflex, powerups.
-- [ ] Ferramenta de medida repetível (`globalThis.__medir()` no dev): roda N quadros
-      por cena e devolve mediana e p95.
+- [ ] Ferramenta de medida repetível (`medir.ts`, no dev: `(await import(
+      "/src/game/autodash/medir.ts")).medir()`): roda N quadros por cena e devolve
+      mediana e p95.
 - [ ] Segundo passo só se a medida pedir: reaproveitar os `Map`/vetores do
       `renderRoad`, busca de trecho em O(1), qualidade "leve" automática quando o
       quadro passa de 16 ms por 2 s (menos enfeite, `DRAW_DIST` menor).

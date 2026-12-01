@@ -1,4 +1,5 @@
 // AutoDash — render/hud.ts. Extraído de engine.ts (refactor sem mudança de comportamento).
+import { haloElipse } from "./gradientes"
 import { AutoDashEngine, W, H, PLAYER_Z } from "../engine"
 import { glass } from "../ui/widgets"
 import { clamp } from "../math"
@@ -286,11 +287,7 @@ export function renderTacho(eng: AutoDashEngine) {
   const cx = eng.isTouch ? W - 96 : W - 108
   const cy = eng.isTouch ? H - 110 : H - 92
   const r = eng.isTouch ? 60 : 74
-  const bg = ctx.createRadialGradient(cx, cy - 26, 8, cx, cy, r + 16)
-  bg.addColorStop(0, "rgba(38,50,72,0.9)")
-  bg.addColorStop(1, "rgba(4,8,20,0.9)")
-  ctx.fillStyle = bg
-  ctx.beginPath(); ctx.arc(cx, cy, r + 14, 0, Math.PI * 2); ctx.fill()
+  haloElipse(ctx, "contaGiros", cx, cy, r + 14, r + 14, 8, r + 30, [[0, "rgba(38,50,72,0.9)"], [1, "rgba(4,8,20,0.9)"]], -26)
   ctx.strokeStyle = "rgba(255,255,255,0.16)"
   ctx.lineWidth = 1.5
   ctx.beginPath(); ctx.arc(cx, cy, r + 13.5, 0, Math.PI * 2); ctx.stroke()

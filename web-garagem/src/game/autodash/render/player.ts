@@ -1,5 +1,6 @@
 // AutoDash — render/player.ts. Extraído de engine.ts (refactor sem mudança de comportamento).
 import { glass } from "../ui/widgets"
+import { haloElipse, degradeLateral } from "./gradientes"
 import { AutoDashEngine, W, H, PLAYER_Z } from "../engine"
 import { CARS, PAINTS } from "../data"
 import { clamp, shade } from "../math"
@@ -20,12 +21,10 @@ export function renderPlayer(eng: AutoDashEngine, amb: number) {
   if (eng.mode === "race" && (eng.state === "racing" || eng.state === "countdown")) {
     const pw = spec.width * 640
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300)
-    const g = ctx.createRadialGradient(W / 2, H - 40 + bounce, 8, W / 2, H - 40 + bounce, pw * 1.15)
-    g.addColorStop(0, `rgba(56,189,248,${0.32 + pulse * 0.12})`)
-    g.addColorStop(0.55, "rgba(56,189,248,0.14)")
-    g.addColorStop(1, "rgba(56,189,248,0)")
-    ctx.fillStyle = g
-    ctx.beginPath(); ctx.ellipse(W / 2, H - 40 + bounce, pw * 1.15, 46, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.globalAlpha = 0.32 + pulse * 0.12
+    haloElipse(ctx, "neonCorrida", W / 2, H - 40 + bounce, pw * 1.15, 46, 8, pw * 1.15,
+      [[0, "rgba(56,189,248,1)"], [0.55, "rgba(56,189,248,0.37)"], [1, "rgba(56,189,248,0)"]])
+    ctx.globalAlpha = 1
   }
   if (eng.shield) {
     const pw = spec.width * 640
@@ -75,14 +74,12 @@ export function renderPlayer(eng: AutoDashEngine, amb: number) {
     // brilho ciano lambendo as bordas da tela no nitro
     if (nitro) {
       const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 90)
+      ctx.globalAlpha = 0.28 * pulse
       for (const s of [-1, 1]) {
-        const gx = s < 0 ? 0 : W
-        const g = ctx.createLinearGradient(gx, 0, gx - s * W * 0.22, 0)
-        g.addColorStop(0, `rgba(56,189,248,${0.28 * pulse})`)
-        g.addColorStop(1, "rgba(56,189,248,0)")
-        ctx.fillStyle = g
-        ctx.fillRect(s < 0 ? 0 : W * 0.78, 0, W * 0.22, H)
+        degradeLateral(ctx, "bordaNitro", s < 0 ? 0 : W * 0.78, 0, W * 0.22, H,
+          [[0, "rgba(56,189,248,1)"], [1, "rgba(56,189,248,0)"]], s > 0)
       }
+      ctx.globalAlpha = 1
     }
   }
 }

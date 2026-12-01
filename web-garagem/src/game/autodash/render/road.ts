@@ -1,5 +1,6 @@
 // AutoDash — render/road.ts. Extraído de engine.ts (refactor sem mudança de comportamento).
 import { glowTex } from "./textures"
+import { degradeVertical, haloElipse } from "./gradientes"
 import { drawPickup } from "./objects"
 import { drawGhost } from "./objects"
 import { drawObstacle } from "./objects"
@@ -54,11 +55,7 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   const lente = lenteAtual(eng)
 
   // chão base com profundidade (abaixo do horizonte)
-  const gg = ctx.createLinearGradient(0, H * 0.5, 0, H)
-  gg.addColorStop(0, shade("#0c6b3c", amb * 0.85))
-  gg.addColorStop(1, shade("#0f8a4c", amb))
-  ctx.fillStyle = gg
-  ctx.fillRect(-10, H * 0.5, W + 20, H * 0.5 + 10)
+  degradeVertical(ctx, "chao", H * 0.5, H, [[0, shade("#0c6b3c", amb * 0.85)], [1, shade("#0f8a4c", amb)]], -10, H * 0.5, W + 20, H * 0.5 + 10)
 
   const roadL = shade("#66666d", amb), roadD = shade("#616167", amb)
   // corrida: zebra roxa+branca; solo: vermelha+branca de sempre
@@ -606,11 +603,9 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   // farol alto: clarão pedindo passagem
   if (eng.beamT > 0 || eng.farolAlto) {
     const a = Math.max(eng.beamT > 0 ? Math.min(1, eng.beamT / 0.55) : 0, eng.farolAlto ? 0.65 : 0) // ligado: clareia a pista, sem ofuscar
-    const beam = ctx.createRadialGradient(W / 2, H * 0.62, 30, W / 2, H * 0.62, 420)
-    beam.addColorStop(0, `rgba(255,250,215,${0.38 * a})`)
-    beam.addColorStop(1, "rgba(255,250,215,0)")
-    ctx.fillStyle = beam
-    ctx.beginPath(); ctx.ellipse(W / 2, H * 0.60, 400, 215, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.globalAlpha = 0.38 * a
+    haloElipse(ctx, "farolAlto", W / 2, H * 0.60, 400, 215, 30, 420, [[0, "rgba(255,250,215,1)"], [1, "rgba(255,250,215,0)"]], H * 0.02)
+    ctx.globalAlpha = 1
   }
 
   // passe de material do asfalto: sheen + espelho molhado na chuva
@@ -622,32 +617,22 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
     for (let i = edgeR.length - 2; i >= 0; i -= 2) ctx.lineTo(edgeR[i], edgeR[i + 1])
     ctx.closePath()
     ctx.clip()
-    const sheen = ctx.createLinearGradient(0, H * 0.45, 0, H)
-    sheen.addColorStop(0, "rgba(255,255,255,0)")
-    sheen.addColorStop(1, `rgba(255,255,255,${0.05 + 0.03 * amb})`)
-    ctx.fillStyle = sheen
-    ctx.fillRect(0, 0, W, H)
+    degradeVertical(ctx, "brilhoAsfalto", H * 0.45, H, [[0, "rgba(255,255,255,0)"], [1, `rgba(255,255,255,${(0.05 + 0.03 * amb).toFixed(3)})`]], 0, H * 0.45, W, H * 0.55)
     if (eng.raining) {
-      const wet = ctx.createLinearGradient(0, H * 0.45, 0, H)
-      wet.addColorStop(0, "rgba(170,205,255,0.10)")
-      wet.addColorStop(0.5, "rgba(170,205,255,0.03)")
-      wet.addColorStop(1, "rgba(205,228,255,0.15)")
-      ctx.fillStyle = wet
-      ctx.fillRect(0, 0, W, H)
+      degradeVertical(ctx, "molhado", H * 0.45, H, [[0, "rgba(170,205,255,0.10)"], [0.5, "rgba(170,205,255,0.03)"], [1, "rgba(205,228,255,0.15)"]], 0, 0, W, H)
     }
     ctx.restore()
   }
 
   // farol à noite
   if ((amb < 0.62 || eng.dentroTunel) && (eng.state === "racing" || eng.state === "countdown" || eng.state === "paused")) {
-    const lg = ctx.createRadialGradient(W / 2, H * 0.72, 20, W / 2, H * 0.72, 330)
     const alto = eng.farolAlto ? 1.9 : 1 // farol alto: feixe mais forte e mais longe
-    lg.addColorStop(0, `rgba(255,240,180,${Math.min(0.5, (0.62 - amb) * 0.5 * alto)})`)
-    lg.addColorStop(1, "rgba(255,240,180,0)")
-    ctx.fillStyle = lg
-    ctx.beginPath()
-    ctx.ellipse(W / 2, H * 0.70, 330, 150, 0, 0, Math.PI * 2)
-    ctx.fill()
+    const forca = Math.min(0.5, (0.62 - amb) * 0.5 * alto)
+    if (forca > 0) { // de dia dentro do túnel a conta dá negativa: sem feixe, como antes
+      ctx.globalAlpha = forca
+      haloElipse(ctx, "farol", W / 2, H * 0.70, 330, 150, 20, 330, [[0, "rgba(255,240,180,1)"], [1, "rgba(255,240,180,0)"]], H * 0.02)
+      ctx.globalAlpha = 1
+    }
   }
 
   // o círculo de luz fica no asfalto, embaixo dos carros
@@ -689,12 +674,9 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
 
   // névoa suave no horizonte — esfuma a pista e os sprites distantes
   const fr = hexToRgb(fogColor)
-  const fogG = ctx.createLinearGradient(0, maxY - 34, 0, maxY + 120)
-  fogG.addColorStop(0, `rgba(${fr[0]},${fr[1]},${fr[2]},0)`)
-  fogG.addColorStop(0.25, `rgba(${fr[0]},${fr[1]},${fr[2]},${0.5 + 0.25 * amb})`)
-  fogG.addColorStop(1, `rgba(${fr[0]},${fr[1]},${fr[2]},0)`)
-  ctx.fillStyle = fogG
-  ctx.fillRect(0, maxY - 34, W, 154)
+  const nevoa = (a: string | number) => `rgba(${fr[0]},${fr[1]},${fr[2]},${a})`
+  degradeVertical(ctx, "nevoaHorizonte", maxY - 34, maxY + 120,
+    [[0, nevoa(0)], [0.25, nevoa((0.5 + 0.25 * amb).toFixed(3))], [1, nevoa(0)]], 0, maxY - 34, W, 154)
 
   // visibilidade do clima (ADR 0013): neblina e chuva engolem o fundo da pista.
   // Desenhado DEPOIS dos sprites de propósito: carro e obstáculo distantes só
@@ -707,15 +689,13 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
     // então a tela toda fica na névoa e o asfalto de perto continua legível.
     const fc = hexToRgb(mixHex(fogColor, amb > 0.6 ? "#d5dae2" : "#545d70", 0.6))
     const pico = Math.min(0.8, 1.4 * fogK)
-    const hz = Math.min(H * 0.8, Math.max(H * 0.2, maxY))
+    // de 4 em 4 px: o véu só é repintado quando o horizonte anda de verdade
+    const hz = Math.round(Math.min(H * 0.8, Math.max(H * 0.2, maxY)) / 4) * 4
     const c = (a: number) => `rgba(${fc[0]},${fc[1]},${fc[2]},${a.toFixed(3)})`
-    const g = ctx.createLinearGradient(0, 0, 0, H)
-    g.addColorStop(0, c(pico * 0.55))
-    g.addColorStop(hz / H, c(pico))
-    g.addColorStop(Math.min(0.98, (hz + (H - hz) * 0.5) / H), c(pico * 0.4))
-    g.addColorStop(1, c(fogK * 0.2))
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, W, H)
+    degradeVertical(ctx, "veuNevoa", 0, H, [
+      [0, c(pico * 0.55)], [hz / H, c(pico)],
+      [Math.min(0.98, (hz + (H - hz) * 0.5) / H), c(pico * 0.4)], [1, c(fogK * 0.2)],
+    ], 0, 0, W, H)
   }
 
   // helicóptero por cima de tudo (até da neblina: é luz no céu)
