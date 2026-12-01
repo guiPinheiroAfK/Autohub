@@ -6,7 +6,7 @@ exports[`AutoDash — cenários golden (corrida e duelo) > corrida com bots: lob
   "finalMode": "race",
   "finalState": "racing",
   "frames": 1500,
-  "hash": "4c6e735a0a5bbd1080b9a4b1d7c6694e71bf84c4b40394262e10f8f02fc2d90b",
+  "hash": "d44259476b80338839bb1bfa30212c209dce99557111a00d0331aed81e55616c",
 }
 `;
 
@@ -16,7 +16,7 @@ exports[`AutoDash — cenários golden (corrida e duelo) > corrida por CLIQUE re
   "finalMode": "race",
   "finalState": "racing",
   "frames": 1200,
-  "hash": "6f5b319611b2d17771affbc8bae1e33547392927e0b8c6894f7cc337bbfccba3",
+  "hash": "32d6955a0197e4e6e1bea28a63abf8332e58393077d00797fbca48f2a182ac5b",
 }
 `;
 
@@ -26,6 +26,6 @@ exports[`AutoDash — cenários golden (corrida e duelo) > tela de duelo sem red
   "finalMode": "solo",
   "finalState": "menu",
   "frames": 300,
-  "hash": "60646bb66689c1e4795be133466fddf78c2e36f62718f0dbae330745e5823fda",
+  "hash": "fab1bfffcd773274aec550e995b8a85dfbbe868c689fb564c0c0e2130132a9af",
 }
 `;
