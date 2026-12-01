@@ -11,7 +11,13 @@ export function mulberry32(seed: number) {
   }
 }
 
+/**
+ * "#rrggbb" para [r, g, b]. Também aceita "rgb(r,g,b)", que é o que `mix` e
+ * `shade` devolvem: antes, passar o resultado de um para o outro lia NaN e dava
+ * PRETO (o céu do relógio e a névoa do horizonte saíam pretos fora da corrida).
+ */
 export function hexToRgb(hex: string): [number, number, number] {
+  if (!hex.startsWith("#")) return anyToRgb(hex)
   const n = parseInt(hex.slice(1), 16)
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }

@@ -675,8 +675,10 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   // névoa suave no horizonte — esfuma a pista e os sprites distantes
   const fr = hexToRgb(fogColor)
   const nevoa = (a: string | number) => `rgba(${fr[0]},${fr[1]},${fr[2]},${a})`
+  // de dia a névoa é clara e pesa mais na vista: acima de 0,55 de luz ela afina
+  const densidade = 0.5 + 0.25 * amb - Math.max(0, amb - 0.55) * 0.8
   degradeVertical(ctx, "nevoaHorizonte", maxY - 34, maxY + 120,
-    [[0, nevoa(0)], [0.25, nevoa((0.5 + 0.25 * amb).toFixed(3))], [1, nevoa(0)]], 0, maxY - 34, W, 154)
+    [[0, nevoa(0)], [0.25, nevoa(densidade.toFixed(3))], [1, nevoa(0)]], 0, maxY - 34, W, 154)
 
   // visibilidade do clima (ADR 0013): neblina e chuva engolem o fundo da pista.
   // Desenhado DEPOIS dos sprites de propósito: carro e obstáculo distantes só
