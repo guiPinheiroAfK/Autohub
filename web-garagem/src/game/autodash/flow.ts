@@ -43,6 +43,7 @@ export function limparTestes(eng: AutoDashEngine) {
 export function toMenu(eng: AutoDashEngine) {
   limparTestes(eng)
   eng.mode = "solo"
+  eng.arrancada = null
   eng.duel = null
   eng.floaters = []
   eng.state = "menu"

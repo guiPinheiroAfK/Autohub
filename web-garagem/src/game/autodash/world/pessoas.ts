@@ -63,12 +63,12 @@ export const PLATEIA = {
  * Público da corrida neste segmento: arquibancadas na reta de largada, gente
  * atrás da grade do lado de fora das curvas com nome e fotógrafo nos atalhos.
  */
-export function plateiaDaCorrida(idx: number, N: number, trechos: TrechoInfo[], ramais: Ramal[], curvaEm: (i: number) => number): Enfeite[] {
+export function plateiaDaCorrida(idx: number, N: number, trechos: TrechoInfo[], ramais: Ramal[], curvaEm: (i: number) => number, reta: number = PLATEIA.largada): Enfeite[] {
   const out: Enfeite[] = []
   const seed = (k: number) => Math.floor(hash01(idx, 40 + k) * 1e6)
   const add = (kind: number, lado: -1 | 1, dist: number, escala: number) => out.push({ kind, lado, dist, escala, seed: seed(out.length) })
   const daLinha = Math.min(idx, N - idx)
-  if (daLinha < PLATEIA.largada) {
+  if (daLinha < reta) {
     if (idx % PLATEIA.passoArquibancada === 7) { add(ENF.arquibancada, -1, 2.35, 1.5); add(ENF.arquibancada, 1, 2.35, 1.5) }
     else if (idx % 5 === 2) add(ENF.plateia, idx % 10 === 2 ? -1 : 1, 1.38, 0.45)
     return out

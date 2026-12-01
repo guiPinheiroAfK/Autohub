@@ -142,18 +142,18 @@ Bloco A = fases 9–10, bloco B = 11–12, bloco C = 13–15, bloco D = 16–19.
 - [ ] `modes/registro.ts`: cada modo é um objeto com `id`, nome, descrição, opções do
       lobby, `preparar`, `passo`, `hud`, `resultado` e chave de recorde. Menu,
       lobby e resultado leem o registro; nada de `if (modo === ...)` espalhado.
-- [ ] Lobby da corrida com seletor de modo ([M]/setas) e cartão explicando em 2 linhas.
+- [x] Lobby da corrida com seletor de modo ([M]/setas) e cartão explicando em 2 linhas.
 - [ ] Recordes locais por modo, pista e carro (`localStorage`).
 - **Aceite:** a corrida por voltas passa a ser um modo do registro com comportamento
   idêntico (golden inalterado, salvo o seletor).
 
 ### Fase 14: arrancada (drag)
-- [ ] Reta plana, 201 m ou 402 m, 1 rival, câmbio manual, sem direção.
-- [ ] Largada com semáforo: queimar desclassifica; tempo de reação medido.
-- [ ] Cada troca recebe nota (cedo, perfeita, tarde) pela faixa de força do motor;
+- [x] Reta plana, 201 m ou 402 m, 1 rival, câmbio manual, sem direção.
+- [x] Largada com semáforo: queimar desclassifica; tempo de reação medido.
+- [x] Cada troca recebe nota (cedo, perfeita, tarde) pela faixa de força do motor;
       nitro de uso único.
-- [ ] Placar: reação, 0–100, tempo, velocidade final, vantagem. Recorde por carro.
-- [ ] Rival honesto: tempo calculado pela mesma física, com erro sorteado por nível.
+- [x] Placar: reação, 0–100, tempo, velocidade final, vantagem. Recorde por carro.
+- [x] Rival honesto: tempo calculado pela mesma física, com erro sorteado por nível.
 - **Aceite:** trocar bem ganha do rival médio; trocar mal perde. Teste cobre os dois.
 
 ### Fase 15: contrarrelógio com fantasma

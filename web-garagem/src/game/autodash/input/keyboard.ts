@@ -22,6 +22,8 @@ import { teclaDebugEvento, iniciarTesteFase5 } from "../world/debug-eventos"
 import { alternarRoteiro, pularPasso } from "../world/roteiro-teste"
 import { teclaEstetica } from "../render/menus/estetica"
 import { apertouShift, comandoTouge } from "../world/touge"
+import { marchaNaArrancada, ARRANCADA, NIVEIS } from "../modes/arrancada"
+import { modoById, proximoModo } from "../modes/registro"
 
 export function toggleMute(eng: AutoDashEngine) {
   eng.cfg.sound = !eng.cfg.sound
@@ -34,6 +36,11 @@ export function toggleMute(eng: AutoDashEngine) {
 }
 
 export function tryShift(eng: AutoDashEngine, dir: 1 | -1) {
+  // arrancada: [E] solta a embreagem no verde e sobe marcha; não há redução
+  if (eng.arrancada && eng.mode === "race" && (eng.state === "racing" || eng.state === "countdown")) {
+    if (dir === 1) marchaNaArrancada(eng)
+    return
+  }
   if (eng.cfg.transmission !== "manual" && eng.gear !== 0) return
   if (eng.state !== "racing" && eng.state !== "countdown") return
   if (dir === 1) shiftUp(eng); else shiftDown(eng)
@@ -86,7 +93,14 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
       if (k === "c") abrirRaceLobby(eng)
       break
     case "racelobby":
-      if (k === "enter") correrComBots(eng)
+      if (k === "enter") modoById(eng.modoCorrida).iniciar(eng)
+      if (k === "m") { eng.modoCorrida = proximoModo(eng.modoCorrida); eng.audio.ui() }
+      if (eng.modoCorrida === "arrancada") {
+        // aqui ↑↓ trocam a distância e [N] o rival; sala online e pista não valem
+        if (k === "arrowup" || k === "arrowdown") { eng.arrancadaMetros = ARRANCADA.distancias[eng.arrancadaMetros === ARRANCADA.distancias[0] ? 1 : 0]; eng.audio.ui() }
+        if (k === "n") { eng.arrancadaNivel = (eng.arrancadaNivel + 1) % NIVEIS.length; eng.audio.ui() }
+        if (["arrowup", "arrowdown", "h", "j", "p", "r"].includes(k)) break
+      }
       if (k === "h") void eng.criarSalaOnline()
       if (k === "j") abrirCodigoSala(eng)
       if (k === "arrowleft") { eng.cfg.carIdx = (eng.cfg.carIdx + CARS.length - 1) % CARS.length; saveConfig(eng.cfg); eng.audio.ui() }
@@ -158,6 +172,10 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
     }
     case "racing":
     case "countdown":
+      if (eng.arrancada?.fim && eng.mode === "race") {
+        if (k === "enter") { startRace(eng); break }
+        if (k === "escape") { abrirRaceLobby(eng); break }
+      }
       if (k === "escape" || k === "p") {
         if (eng.mode === "duel") {
           eng.floaters.push({ text: "sem pause no duelo! 😅", color: "#f472b6", y: H * 0.4, life: 1.2, big: false })

@@ -40,6 +40,7 @@ import { atualizarSomEventos } from "../world/somEventos"
 import { regiaoPorDistancia } from "../world/regiao"
 import { pulsoFarolAlto } from "../flow"
 import { colidirComBordas } from "../world/bordas"
+import { passoArrancada, ARRANCADA } from "../modes/arrancada"
 
 export function update(eng: AutoDashEngine, dt: number) {
   // câmera lenta do duelo de touge (world/touge.ts): o mundo inteiro anda mais devagar
@@ -107,6 +108,8 @@ export function update(eng: AutoDashEngine, dt: number) {
   if (emDuelo(eng) && !braking) throttle = 1
   // pane seca (Fase 5): sem combustível o motor engasga e o pé efetivo cai
   throttle *= peDoCombustivel(eng)
+  const arrancada = eng.mode === "race" ? eng.arrancada : null
+  if (arrancada?.fim) throttle = 0 // acabou: o carro só perde embalo
 
   if (eng.state === "countdown" && eng.partidaT > 0) {
     // partida: só animação. Sem semáforo, sem pé no gás, motor mudo até pegar
@@ -138,7 +141,7 @@ export function update(eng: AutoDashEngine, dt: number) {
     if (eng.countT >= eng.greenAt) {
       eng.greenFired = true
       eng.audio.semaphoreGreen()
-      launch(eng)
+      if (!arrancada) launch(eng) // na arrancada quem solta a embreagem é o jogador
       eng.goFlashT = 1.2
       eng.state = "racing"
     } else {
@@ -172,6 +175,7 @@ export function update(eng: AutoDashEngine, dt: number) {
     if (eng.keys.has("d") || eng.keys.has("arrowright") || eng.touchSteerRight) steerInput += 1
   }
   if (emCena(eng)) steerInput = 0 // curva-chave do touge: o carro pilota, o volante fica travado
+  if (arrancada) { steerInput = 0; eng.playerX = ARRANCADA.faixaJogador } // arrancada: cada um na sua faixa
   const speedF = Math.min(1, eng.speed / 240)
   // tração na direção: dianteira com torque abre a curva no gás e fecha ao aliviar
   // (ADR 0012). Usa o giro do quadro anterior; RWD devolve 1 e nada muda.
@@ -262,6 +266,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   eng.position = ((eng.position + eng.speed * KMH2UPS * dt * ganho) % eng.trackLen + eng.trackLen) % eng.trackLen
   eng.km += eng.speed * dt / 3600
   regiaoPorDistancia(eng, dt) // a região dura uma distância (world/regiao.ts)
+  if (arrancada) passoArrancada(eng, dt)
 
   if (eng.goFlashT > 0) eng.goFlashT -= dt
   if (eng.mult2T > 0) eng.mult2T -= dt
@@ -374,13 +379,13 @@ export function update(eng: AutoDashEngine, dt: number) {
   }
 
   atualizarRoteiro(eng, dt, playerZ) // roteiro de playtest [P] [3] (world/roteiro-teste.ts)
-  updateEventSpawner(eng, dt, playerZ)
+  if (!arrancada) updateEventSpawner(eng, dt, playerZ)
   atualizarAvisos(eng, dt, playerZ)
   atualizarRacha(eng, dt) // convite de racha (Fase 5, só no solo)
 
   // powerups na pista
   eng.puTimer -= dt
-  if (eng.puTimer <= 0) {
+  if (eng.puTimer <= 0 && !arrancada) {
     eng.puTimer = 7 + Math.random() * 6
     eng.powerups.push({
       z: ((eng.position + DRAW_DIST * (0.55 + Math.random() * 0.3) * SEG_LEN) % eng.trackLen + eng.trackLen) % eng.trackLen,
@@ -409,7 +414,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   // relógio e clima (ADR 0013): o clima só vira na janela de ticks
   tickTempo(eng, dt)
 
-  updateTraffic(eng, dt, playerZ, false)
+  if (!arrancada) updateTraffic(eng, dt, playerZ, false)
   updateZones(eng, dt, playerZ)
   atualizarObras(eng, dt, playerZ)              // E4: trânsito sai do lado fechado
   atualizarComboio(eng, dt, playerZ, eng.rngEv) // E6: a fresta anda

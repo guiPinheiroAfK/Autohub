@@ -14,6 +14,7 @@ import { novoProcurado } from "../world/policia"
 import { PARTIDA_S } from "../sim/partida"
 import { RITMO } from "../world/events"
 import { spawnMontanha } from "../world/montanha"
+import { montarPistaArrancada, ARRANCADA } from "./arrancada"
 
 export function startRace(eng: AutoDashEngine, seed?: number) {
   const corrida = eng.mode === "race"
@@ -27,14 +28,16 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
   const circuito = corrida && seed !== undefined ? circuitoDaSeed(seed) : null
   if (circuito) buildCircuit(eng, circuito)
   else buildTrack(eng, seed, corrida)
+  if (!corrida) eng.arrancada = null
+  if (eng.arrancada) montarPistaArrancada(eng)
   // teste de motor: pista vazia (sem trânsito, eventos, polícia nem powerups)
   if (eng.testeMotor) { eng.obstacles = []; eng.zones = []; eng.roadSigns = []; eng.eventTimer = 1e9 }
   // teste de polícia: sem evento de mapa sorteado (só os da polícia), estrelas pelas teclas 0–5
   if (eng.testePolicia) eng.eventTimer = 1e9
-  seedTraffic(eng, eng.testeMotor ? 0 : corrida ? 5 : 14)
+  seedTraffic(eng, eng.testeMotor || eng.arrancada ? 0 : corrida ? 5 : 14)
   eng.position = 0
   eng.speed = 0
-  eng.playerX = 0
+  eng.playerX = eng.arrancada ? ARRANCADA.faixaJogador : 0
   eng.steerVel = 0
   eng.gear = 0
   eng.rpm = motorDe(eng).idle
@@ -85,6 +88,7 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
 export function abrirRaceLobby(eng: AutoDashEngine) {
   eng.audio.ui()
   eng.race = null
+  eng.arrancada = null
   eng.fadeT = 0.22
   eng.state = "racelobby"
 }
@@ -92,6 +96,7 @@ export function abrirRaceLobby(eng: AutoDashEngine) {
 export function correrComBots(eng: AutoDashEngine) {
   eng.audio.ui()
   eng.mode = "race"
+  eng.arrancada = null
   eng.race = RaceSession.soloComBots(eng.cfg.pilotName || "VOCÊ", eng.raceVoltas, eng.raceBots, 0.6, eng.racePista)
   startRace(eng, eng.race.cfg.seed)
 }
@@ -103,6 +108,7 @@ export function reconhecerPista(eng: AutoDashEngine) {
   eng.audio.ui()
   eng.mode = "race" // a pista é desenhada como a da corrida (zebra roxa, linha de largada)
   eng.race = null
+  eng.arrancada = null
   eng.obstacles = []; eng.zones = []; eng.roadSigns = []
   if (eng.sobViaduto || eng.tunelSom) { eng.sobViaduto = false; eng.tunelSom = false; eng.audio.ambiente("aberto") }
   buildCircuit(eng, def)

@@ -23,6 +23,7 @@
 | [0012](adr/0012-autodash-modelo-de-fisica.md) | AutoDash v2: tração, pneus, câmbio e clima na física |
 | [0013](adr/0013-autodash-relogio-em-ticks.md) | AutoDash v2: relógio em ticks e clima (aceito, Fase 4) |
 | [0014](adr/0014-autodash-circuitos-e-ramais.md) | AutoDash v2: circuitos fixos, ramais (atalhos) e reconhecimento de percurso |
+| [0015](adr/0015-autodash-modos-de-corrida.md) | AutoDash v3: modos de corrida como registro |
 
 ## Specs
 - [autodash/](specs/autodash/README.md) — minigame web (descrição do que o código faz hoje).

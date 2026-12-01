@@ -31,6 +31,7 @@ import { type Ramal } from "../world/ramais"
 import { drawHolofote, drawHelicoptero, type PontoTela } from "./policia"
 import { lenteAtual } from "./fov"
 import { drawGente } from "./pessoas"
+import { segDaChegada, ARRANCADA } from "../modes/arrancada"
 import { ENFEITE_DE_GENTE, PLATEIA, plateiaDaCorrida, reacaoDaGente, distanciaComRecuo, grupoNaRua, horaDe, type Reacao } from "../world/pessoas"
 import { dayFrac } from "../world/clock"
 
@@ -148,11 +149,16 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   const bySeg = new Map<number, Traffic[]>()
   // rivais da corrida entram como sprites de trânsito (mesma projeção); o
   // `role: "oncoming"` NÃO é usado aqui — eles andam no seu sentido
-  if (eng.race && eng.mode === "race") {
-    for (const r of eng.race.rivais) {
+  // arrancada: um rival só, sem sessão de corrida
+  const rivais = eng.mode !== "race" ? [] : eng.arrancada ? [eng.arrancada.rival] : eng.race?.rivais ?? []
+  const chegada = eng.mode === "race" && eng.arrancada ? segDaChegada(eng.arrancada) : -1000
+  // na arrancada a arquibancada acompanha a reta inteira, até depois da linha
+  const retaDoPublico = chegada > 0 ? chegada + 60 : PLATEIA.largada
+  if (rivais.length) {
+    for (const r of rivais) {
       if (r.finished) continue
       const fake: Traffic = {
-        z: ((r.z % eng.trackLen) + eng.trackLen) % eng.trackLen,
+        z: (((r.z + (eng.arrancada ? ARRANCADA.avancoVisual : 0)) % eng.trackLen) + eng.trackLen) % eng.trackLen,
         offset: r.x, targetOffset: r.x, speed: r.v, kind: "car", role: "civilian",
         color: PAINTS[clamp(Math.floor(r.paint), 0, PAINTS.length - 1)],
         blinkT: 0, prevD: 1,
@@ -405,7 +411,7 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
       }
       // LINHA DE CHEGADA quadriculada: sem uma marca no chão o jogador não tem
       // como saber que fechou uma volta — a pista é um loop sem referência
-      if (eng.mode === "race" && idx < 9) {
+      if (eng.mode === "race" && (idx < 9 || Math.abs(idx - chegada) < 5)) {
         const quadros = 10
         for (let q = 0; q < quadros; q++) {
           const a1 = -1 + (2 * q) / quadros, a2 = -1 + (2 * (q + 1)) / quadros
@@ -595,9 +601,9 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
       const q = eng.ramais.length ? ramalNoSeg(eng.ramais, idx) : null
       let lista: Enfeite[] | null = ruaCruzando.has(idx) ? [] : null
       if (eng.mode === "race") {
-        const publico = plateiaDaCorrida(idx, N, eng.trechos, eng.ramais, (i) => eng.segments[i % N].curve)
+        const publico = plateiaDaCorrida(idx, N, eng.trechos, eng.ramais, (i) => eng.segments[i % N].curve, retaDoPublico)
         // na reta de largada só o público: prédio por cima da arquibancada embolava
-        if (publico.length || Math.min(idx, N - idx) < PLATEIA.largada) lista = publico
+        if (publico.length || Math.min(idx, N - idx) < retaDoPublico) lista = publico
       }
       for (const en of lista ?? enfeitesDoSegmento(eng.cenario, idx, eng.bioma.arvore)) {
         // nada em cima do pátio do posto nem do ramal/elevado (os dois ficam de um lado)

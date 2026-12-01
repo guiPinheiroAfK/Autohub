@@ -40,6 +40,9 @@ import { onKeyDown, onKeyUp } from "./input/keyboard"
 import { type AbaGaragem } from "./render/menus/estetica"
 import { onMouseDown, onMouseUp, onMouseMove, onWheel, onCtx } from "./input/pointer"
 import { type Trecho } from "./world/cenario"
+import { type Arrancada } from "./modes/arrancada"
+import { type ModoId } from "./modes/registro"
+import { renderArrancada } from "./render/arrancada"
 
 // AutoDash — engine pseudo-3D (estilo NFS de PSP) em Canvas 2D puro.
 // Estrada por segmentos projetados, tráfego, clima, câmbio com RPM e ranking local.
@@ -296,6 +299,10 @@ export class AutoDashEngine {
   raceFinished = false // já cruzei a linha (coast + espectador)
   raceSpectT = 0       // tempo assistindo os rivais terminarem
   raceErro: string | null = null
+  modoCorrida: ModoId = "voltas" // modo escolhido no lobby (modes/registro.ts)
+  arrancada: Arrancada | null = null // arrancada em andamento (modes/arrancada.ts); roda em mode "race" sem sessão
+  arrancadaMetros = 402
+  arrancadaNivel = 1
   duel: DuelSession | null = null
   codeBuf = ""
   prevState: GameState = "menu"
@@ -486,7 +493,7 @@ export class AutoDashEngine {
       case "countdown":
         renderHud(this)
         // na corrida, a contagem serve pra estudar o traçado antes de largar
-        if (this.mode === "race") renderTrackPreview(this)
+        if (this.mode === "race" && !this.arrancada) renderTrackPreview(this)
         renderSemaphore(this)
         break
       case "racing": renderHud(this); if (this.mode === "race") renderRaceHud(this); break
@@ -504,6 +511,7 @@ export class AutoDashEngine {
       case "raceresult": renderRaceResult(this); break
       case "racerecon": renderRaceRecon(this); break
     }
+    if (this.arrancada && this.mode === "race" && (this.state === "countdown" || this.state === "racing")) renderArrancada(this)
     // torque ao lado do conta-giros (Fase 7, render/hud-torque.ts)
     renderTorqueHud(this)
 

@@ -79,7 +79,8 @@ export function passoLongitudinal(eng: AutoDashEngine, spec: CarSpec, mf: MotorF
 
   // câmbio automático
   // no duelo de touge o câmbio é automático mesmo no manual (o duelo é das curvas)
-  if ((eng.cfg.transmission === "auto" || eng.touge?.fase === "batalha") && eng.gear >= 1 && eng.shiftT <= 0) autoShift(eng, throttle > 0)
+  // na arrancada é sempre na mão: a troca é o jogo
+  if ((eng.cfg.transmission === "auto" || eng.touge?.fase === "batalha") && !eng.arrancada && eng.gear >= 1 && eng.shiftT <= 0) autoShift(eng, throttle > 0)
 
   let accel = 0
   let patina = 0

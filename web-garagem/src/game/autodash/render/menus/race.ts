@@ -13,6 +13,9 @@ import { biomeById } from "../../world/biomes"
 import { HORA_NOME, proximaHora } from "../../world/clock"
 import { proximoClima } from "../../world/weather"
 import { SEG_LEN, KMH2UPS } from "../../data"
+import { modoById, proximoModo } from "../../modes/registro"
+import { ARRANCADA, NIVEIS } from "../../modes/arrancada"
+import { painelArrancada } from "../arrancada"
 
 export function renderRaceLobby(eng: AutoDashEngine) {
   const ctx = eng.ctx
@@ -20,28 +23,43 @@ export function renderRaceLobby(eng: AutoDashEngine) {
   ctx.textAlign = "center"
   ctx.fillStyle = "#f8fafc"
   ctx.font = "900 46px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillText("🏁 CORRIDA", W / 2, 108)
-  ctx.font = "16px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillStyle = "rgba(248,250,252,0.7)"
-  ctx.fillText("até 4 pilotos · por voltas · quem cruzar primeiro leva", W / 2, 140)
+  ctx.fillText("🏁 CORRIDA", W / 2, 80)
   ctx.textAlign = "left"
+  // seletor de modo (modes/registro.ts)
+  const modo = modoById(eng.modoCorrida)
+  const drag = modo.id === "arrancada"
+  pill(eng, `modo: ${modo.nome}  [M]`, W / 2 - 110, 96, 220, () => { eng.modoCorrida = proximoModo(eng.modoCorrida); eng.audio.ui() }, { h: 30, font: 14 })
+  ctx.textAlign = "center"
+  ctx.font = "15px 'Space Grotesk', 'Segoe UI', sans-serif"
+  ctx.fillStyle = "rgba(248,250,252,0.7)"
+  ctx.fillText(modo.resumo, W / 2, 150)
 
-  // seletor de voltas
+  // primeira linha: voltas, ou a distância da arrancada
+  ctx.fillStyle = "rgba(248,250,252,0.85)"
+  ctx.font = "bold 16px 'Space Grotesk', 'Segoe UI', sans-serif"
+  ctx.fillText(drag ? `DISTÂNCIA: ${eng.arrancadaMetros} m` : `VOLTAS: ${eng.raceVoltas}`, W / 2, 196)
+  ctx.textAlign = "left"
+  const mudaLinha1 = (d: -1 | 1) => {
+    if (drag) eng.arrancadaMetros = ARRANCADA.distancias[d > 0 ? 1 : 0]
+    else eng.raceVoltas = Math.min(9, Math.max(1, eng.raceVoltas + d))
+    eng.audio.ui()
+  }
+  arrowBtn(eng, W / 2 - 128, 180, -1, () => mudaLinha1(-1))
+  arrowBtn(eng, W / 2 + 104, 180, 1, () => mudaLinha1(1))
+
+  // segunda linha: quantos bots, ou o nível do rival
   ctx.textAlign = "center"
   ctx.fillStyle = "rgba(248,250,252,0.85)"
   ctx.font = "bold 16px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillText(`VOLTAS: ${eng.raceVoltas}`, W / 2, 196)
+  ctx.fillText(drag ? `RIVAL: ${NIVEIS[eng.arrancadaNivel].nome}` : `ADVERSÁRIOS (BOTS): ${eng.raceBots}`, W / 2, 244)
   ctx.textAlign = "left"
-  arrowBtn(eng, W / 2 - 108, 180, -1, () => { eng.raceVoltas = Math.max(1, eng.raceVoltas - 1); eng.audio.ui() })
-  arrowBtn(eng, W / 2 + 84, 180, 1, () => { eng.raceVoltas = Math.min(9, eng.raceVoltas + 1); eng.audio.ui() })
-
-  // seletor de bots
-  ctx.textAlign = "center"
-  ctx.fillStyle = "rgba(248,250,252,0.85)"
-  ctx.fillText(`ADVERSÁRIOS (BOTS): ${eng.raceBots}`, W / 2, 244)
-  ctx.textAlign = "left"
-  arrowBtn(eng, W / 2 - 148, 228, -1, () => { eng.raceBots = Math.max(1, eng.raceBots - 1); eng.audio.ui() })
-  arrowBtn(eng, W / 2 + 124, 228, 1, () => { eng.raceBots = Math.min(3, eng.raceBots + 1); eng.audio.ui() })
+  const mudaLinha2 = (d: -1 | 1) => {
+    if (drag) eng.arrancadaNivel = Math.min(NIVEIS.length - 1, Math.max(0, eng.arrancadaNivel + d))
+    else eng.raceBots = Math.min(3, Math.max(1, eng.raceBots + d))
+    eng.audio.ui()
+  }
+  arrowBtn(eng, W / 2 - 148, 228, -1, () => mudaLinha2(-1))
+  arrowBtn(eng, W / 2 + 124, 228, 1, () => mudaLinha2(1))
 
   // seletor de CARRO — a escolha vive aqui, não na garagem, porque é aqui
   // que se monta a corrida
@@ -74,9 +92,11 @@ export function renderRaceLobby(eng: AutoDashEngine) {
   barra("ADERÊNCIA", spec.grip / 0.95, W / 2 - 46)
   barra("VELOCIDADE", spec.topSpeed / 262, W / 2 + 98)
 
-  pill(eng, "🏁 CORRER COM BOTS  [ENTER]", W / 2 - 160, 366, 320, () => correrComBots(eng), { primary: true, h: 44, font: 16 })
-  pill(eng, "CRIAR SALA  [H]", W / 2 - 160, 416, 155, () => void eng.criarSalaOnline(), { h: 36, font: 13 })
-  pill(eng, "ENTRAR  [J]", W / 2 + 5, 416, 155, () => abrirCodigoSala(eng), { h: 36, font: 13 })
+  pill(eng, modo.botao, W / 2 - 160, 366, 320, () => modo.iniciar(eng), { primary: true, h: 44, font: 16 })
+  if (modo.online) {
+    pill(eng, "CRIAR SALA  [H]", W / 2 - 160, 416, 155, () => void eng.criarSalaOnline(), { h: 36, font: 13 })
+    pill(eng, "ENTRAR  [J]", W / 2 + 5, 416, 155, () => abrirCodigoSala(eng), { h: 36, font: 13 })
+  }
   // horário e clima da corrida com bots (ADR 0013). Sala online usa noite + sorteio.
   pill(eng, `horário: ${HORA_NOME[eng.cfg.horaCorrida]} [O]`, W / 2 - 160, 486, 155, () => { eng.cfg.horaCorrida = proximaHora(eng.cfg.horaCorrida); saveConfig(eng.cfg); eng.audio.ui() }, { h: 26, font: 12 })
   pill(eng, `clima: ${eng.cfg.climaCorrida} [K]`, W / 2 + 5, 486, 155, () => { eng.cfg.climaCorrida = proximoClima(eng.cfg.climaCorrida); saveConfig(eng.cfg); eng.audio.ui() }, { h: 26, font: 12 })
@@ -85,9 +105,10 @@ export function renderRaceLobby(eng: AutoDashEngine) {
   ctx.fillStyle = "rgba(248,250,252,0.5)"
   ctx.font = "13px 'Space Grotesk', 'Segoe UI', sans-serif"
   if (eng.raceErro) { ctx.fillStyle = "#f87171"; ctx.fillText(eng.raceErro, W / 2, 470) }
-  else ctx.fillText("← → carro · P pista · R reconhecer · ESC menu", W / 2, 470)
+  else ctx.fillText(drag ? "← → carro · ↑ ↓ distância · N rival · ESC menu" : "← → carro · P pista · R reconhecer · ESC menu", W / 2, 470)
   ctx.textAlign = "left"
-  renderPainelPista(eng)
+  if (drag) painelArrancada(eng, 690, 96, 244, 380)
+  else renderPainelPista(eng)
 }
 
 // montagem do circuito para a prévia do lobby, em cache (é pura e determinística)

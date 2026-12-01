@@ -355,7 +355,7 @@ export function renderTacho(eng: AutoDashEngine) {
   // modo de câmbio
   ctx.fillStyle = "rgba(248,250,252,0.5)"
   ctx.font = "bold 10px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillText(eng.cfg.transmission === "auto" ? "AUTO" : "SEQ", cx - 16, cy - r - 20)
+  ctx.fillText(eng.cfg.transmission === "auto" && !eng.arrancada ? "AUTO" : "SEQ", cx - 16, cy - r - 20)
 
   if (eng.goFlashT > 0) {
     // flash de largada na corrida: a tela toma um estouro verde->branco no
@@ -405,7 +405,7 @@ export function renderSemaphore(eng: AutoDashEngine) {
     ctx.textAlign = "center"
     ctx.fillText("ligando…", cx, top + 82)
     ctx.textAlign = "left"
-  } else if (eng.countT > 0.5) {
+  } else if (eng.countT > 0.5 && !eng.arrancada) { // a arrancada tem a própria barra (render/arrancada.ts)
     ctx.fillStyle = "rgba(248,250,252,0.85)"
     ctx.font = "bold 15px 'Space Grotesk', 'Segoe UI', sans-serif"
     ctx.textAlign = "center"

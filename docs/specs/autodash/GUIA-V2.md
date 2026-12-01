@@ -511,6 +511,15 @@ Escopo, regras e checklist completos em [PROMPT-V3.md](PROMPT-V3.md). Status:
 4. Menu → [C] corrida → [ENTER]: arquibancadas na largada, público nas curvas, prédios na beira.
 5. Fluidez: diga se alguma cena engasga (e qual).
 
+### Fases 13 e 14 — Base dos modos e arrancada — `implementada` (aguardando playtest)
+Decisão em [ADR 0015](../../adr/0015-autodash-modos-de-corrida.md).
+- Lobby da corrida com seletor de modo **[M]**: VOLTAS (como antes) e ARRANCADA.
+- Arrancada (`modes/arrancada.ts`): reta plana de 201 ou 402 m, sem trânsito nem volante; **[E]** no verde solta a embreagem (antes disso queima); troca na mão com luzes (azul = janela perfeita, que também troca 40% mais rápido); um tiro de nitro; recorde local por carro e distância.
+- Rival em 3 níveis, com o mesmo carro e a mesma física, tempo simulado na largada (sem elástico). Medido nos 16 carros: trocar na hora vence o médio; trocar cedo ou tarde perde (`__tests__/arrancada.test.ts`, que também joga uma passada pelo teclado).
+- Pendente: modos de contrarrelógio em diante; `passo`/`hud` no registro; no celular não há aviso de que ▲ solta a embreagem.
+
+**Como testar:** menu → **[C]** → **[M]** → ↑↓ distância, **[N]** rival → **[ENTER]**. No grid, dê toques no **[W]** para o ponteiro ficar na faixa verde; no verde aperte **[E]**; troque quando as luzes ficarem azuis; **[ESPAÇO]** usa o nitro. No fim, **[ENTER]** repete e **[ESC]** volta. Diga se a janela da troca está justa ou apertada e se algum nível está fácil demais.
+
 ## 9. Ideias de rodadas e drift (para brainstorm, não implementar)
 
 1. **Sprint A → B:** sem volta, do ponto A ao B. Ganha quem chega primeiro; o trajeto escolhido (atalho ou não) define o tempo.
@@ -617,4 +626,5 @@ combo por cadeia ainda.
 | 2026-12-01 | c10461a | Fase 9: degradês pré-desenhados. | atualizado em 944f69b (as chamadas de gradiente viraram drawImage) |
 | 2026-12-01 | e4eb56c | Céu e névoa do horizonte deixam de sair pretos fora da corrida. | atualizado em f1224e1 |
 | 2026-12-01 | (Fase 10, este) | Pessoas por atlas, reações, público e cenário na corrida. | atualizado no commit seguinte (solo e as duas corridas) |
+| 2026-12-01 | (Fases 13 e 14, este) | Registro de modos no lobby e arrancada. | atualizado no commit seguinte (só as duas corridas: o lobby ganhou o seletor de modo) |
 | 2026-11-13 | (Fase 0) | Fase 0: spec `v2-mostwanted.md`, ADRs 0011–0013 (propostos), 10 ideias de rodadas e drift. Guia trazido de `docs/autodash-v2-spec` para o branch `feat/autodash-v2-mostwanted`. | não alterado |

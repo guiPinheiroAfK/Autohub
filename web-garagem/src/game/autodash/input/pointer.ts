@@ -15,7 +15,10 @@ export function regionAt(eng: AutoDashEngine, x: number, y: number) {
 export function onMouseDown(eng: AutoDashEngine, e: MouseEvent) {
   ensureAudio(eng)
   if (e.button === 0) {
-    if (eng.state === "racing" || eng.state === "countdown") {
+    // o resultado da arrancada tem botões por cima da pista
+    const botao = eng.arrancada?.fim ? regionAt(eng, eng.mousePx.x, eng.mousePx.y) : null
+    if (botao) botao.act()
+    else if (eng.state === "racing" || eng.state === "countdown") {
       eng.mouseGas = true
     } else {
       const hit = regionAt(eng, eng.mousePx.x, eng.mousePx.y)
