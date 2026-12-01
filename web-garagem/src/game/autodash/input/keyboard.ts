@@ -11,7 +11,6 @@ import { ensureAudio, trocarMotor, trocarMotorTeste, limparTestes } from "../flo
 import { startRace } from "../modes/race"
 import { abrirRaceLobby, reconhecerPista, sairReconhecimento } from "../modes/race"
 import { mudarPista } from "../render/menus/race"
-import { correrComBots } from "../modes/race"
 import { abrirCodigoSala } from "../modes/race"
 import { duelRematch } from "../modes/duel"
 import { duelJoin } from "../modes/duel"
@@ -98,19 +97,20 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
     case "racelobby":
       if (k === "enter") modoById(eng.modoCorrida).iniciar(eng)
       if (k === "t") { eng.modoCorrida = proximoModo(eng.modoCorrida); eng.audio.ui() }
+      if (eng.modoCorrida !== "voltas" && ["h", "j"].includes(k)) break // sala online só nas voltas
       if (eng.modoCorrida === "arrancada") {
         // aqui ↑↓ trocam a distância e [N] o rival; sala online e pista não valem
         if (k === "arrowup" || k === "arrowdown") { eng.arrancadaMetros = ARRANCADA.distancias[eng.arrancadaMetros === ARRANCADA.distancias[0] ? 1 : 0]; eng.audio.ui() }
         if (k === "n") { eng.arrancadaNivel = (eng.arrancadaNivel + 1) % NIVEIS.length; eng.audio.ui() }
-        if (["arrowup", "arrowdown", "h", "j", "p", "r"].includes(k)) break
+        if (["arrowup", "arrowdown", "p", "r"].includes(k)) break
       }
-      if (k === "n" && eng.modoCorrida === "voltas") { eng.cfg.nivelCorrida = (eng.cfg.nivelCorrida + 1) % NIVEIS_CORRIDA.length; saveConfig(eng.cfg); eng.audio.ui() }
+      if (k === "n" && modoById(eng.modoCorrida).bots) { eng.cfg.nivelCorrida = (eng.cfg.nivelCorrida + 1) % NIVEIS_CORRIDA.length; saveConfig(eng.cfg); eng.audio.ui() }
       if (k === "h") void eng.criarSalaOnline()
       if (k === "j") abrirCodigoSala(eng)
       if (k === "arrowleft") { eng.cfg.carIdx = (eng.cfg.carIdx + CARS.length - 1) % CARS.length; saveConfig(eng.cfg); eng.audio.ui() }
       if (k === "arrowright") { eng.cfg.carIdx = (eng.cfg.carIdx + 1) % CARS.length; saveConfig(eng.cfg); eng.audio.ui() }
-      if (k === "arrowdown") eng.raceVoltas = Math.max(1, eng.raceVoltas - 1)
-      if (k === "arrowup") eng.raceVoltas = Math.min(9, eng.raceVoltas + 1)
+      if (k === "arrowdown" && modoById(eng.modoCorrida).voltas) eng.raceVoltas = Math.max(1, eng.raceVoltas - 1)
+      if (k === "arrowup" && modoById(eng.modoCorrida).voltas) eng.raceVoltas = Math.min(9, eng.raceVoltas + 1)
       if (k === "p") mudarPista(eng, 1)
       if (k === "o") { eng.cfg.horaCorrida = proximaHora(eng.cfg.horaCorrida); saveConfig(eng.cfg); eng.audio.ui() }
       if (k === "k") { eng.cfg.climaCorrida = proximoClima(eng.cfg.climaCorrida); saveConfig(eng.cfg); eng.audio.ui() }
@@ -131,7 +131,7 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
       if (k === "escape") { eng.race = null; eng.mode = "solo"; eng.state = "racelobby" }
       break
     case "raceresult":
-      if (k === "enter") correrComBots(eng)
+      if (k === "enter") modoById(eng.modoCorrida).iniciar(eng)
       if (k === "m" || k === "escape") toMenu(eng)
       break
     case "duellobby":
@@ -214,7 +214,8 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
       if (k === "escape" || k === "p" || k === "enter") eng.state = "racing"
       // [P] e depois [3]: roteiro de playtest (eventos, regiões, serra, túnel, duelo)
       if (k === "3" && eng.mode === "solo") { alternarRoteiro(eng); eng.state = "racing" }
-      if (k === "r") startRace(eng)
+      // [R] numa corrida local recomeça o modo escolhido (antes largava numa pista qualquer, com a prova velha)
+      if (k === "r") { if (eng.mode === "race" && (!eng.race || eng.race.offline)) modoById(eng.modoCorrida).iniciar(eng); else startRace(eng) }
       if (k === "m") eng.state = "menu"
       break
     case "gameover":

@@ -157,14 +157,14 @@ Bloco A = fases 9–10, bloco B = 11–12, bloco C = 13–15, bloco D = 16–19.
 - **Aceite:** trocar bem ganha do rival médio; trocar mal perde. Teste cobre os dois.
 
 ### Fase 15: contrarrelógio com fantasma
-- [ ] Circuito fixo, sem trânsito, 3 voltas lançadas; parciais por trecho nomeado.
-- [ ] Fantasma = amostras (z, x) a 10 Hz da melhor volta, salvo por pista e carro.
-- [ ] Delta ao vivo (verde/vermelho) e medalhas por pista (tempos em dados).
+- [x] Circuito fixo, sem trânsito, 3 voltas lançadas; parciais por trecho nomeado.
+- [x] Fantasma = amostras (z, x) a 10 Hz da melhor volta, salvo por pista e carro.
+- [x] Delta ao vivo (verde/vermelho) e medalhas por pista (tempos em dados).
 - **Aceite:** o fantasma reproduz a volta salva; teste de gravação e leitura.
 
 ### Fase 16: eliminação e sprint
-- [ ] Eliminação: 4 pilotos, a cada volta sai o último; sem teleporte.
-- [ ] Sprint A→B com trânsito: chegada única, atalhos contam, placar de distância.
+- [x] Eliminação: 4 pilotos, a cada volta sai o último; sem teleporte.
+- [x] Sprint A→B com trânsito: chegada única, atalhos contam, placar de distância.
 
 ### Fase 17: drift
 - [ ] Circuito de curvas, pontos por ângulo × velocidade, combo por cadeia, parede ou

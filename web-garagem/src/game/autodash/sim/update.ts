@@ -41,6 +41,7 @@ import { regiaoPorDistancia } from "../world/regiao"
 import { pulsoFarolAlto } from "../flow"
 import { colidirComBordas } from "../world/bordas"
 import { passoEspectador, assistindo } from "../modes/espectador"
+import { passoContrarrelogio } from "../modes/contrarrelogio"
 import { passoArrancada, ARRANCADA } from "../modes/arrancada"
 
 export function update(eng: AutoDashEngine, dt: number) {
@@ -338,11 +339,13 @@ export function update(eng: AutoDashEngine, dt: number) {
     // não anuncia na chegada: ali o lap vira voltas+1 e sairia "VOLTA 4/3"
     if (r.lap > voltaAntes && !r.finished) {
       const ultima = r.lap === r.cfg.voltas - 1
+      const nomeVolta = r.regra === "eliminacao" ? `RODADA ${r.lap + 1}/${r.cfg.voltas}`
+        : r.regra === "tempo" && r.lap === 1 ? "VALENDO!" : `VOLTA ${r.regra === "tempo" ? r.lap : r.lap + 1}/${r.regra === "tempo" ? r.cfg.voltas - 1 : r.cfg.voltas}`
       eng.floaters.push({
-        text: ultima ? "ÚLTIMA VOLTA!" : `VOLTA ${r.lap + 1}/${r.cfg.voltas}`,
+        text: ultima && r.regra !== "eliminacao" ? "ÚLTIMA VOLTA!" : nomeVolta,
         color: ultima ? "#ef4444" : "#fde047", y: H * 0.3, life: 2.2, big: true,
       })
-      eng.floaters.push({
+      if (r.regra !== "tempo") eng.floaters.push({
         text: `${r.minhaPosicao()}º lugar`,
         color: "#f8fafc", y: H * 0.38, life: 2, big: false,
       })
@@ -371,11 +374,13 @@ export function update(eng: AutoDashEngine, dt: number) {
         eng.raceSpectT = 0
         eng.gear = 0
         eng.nitroOn = false
-        eng.floaters.push({ text: "🏁 CHEGOU!", color: "#fde047", y: H * 0.3, life: 2.4, big: true })
-        eng.floaters.push({ text: `${r.minhaPosicao()}º lugar`, color: "#f8fafc", y: H * 0.38, life: 2.4, big: false })
+        const saiu = r.fora !== undefined
+        eng.floaters.push({ text: saiu ? "💀 ELIMINADO!" : "🏁 CHEGOU!", color: saiu ? "#ef4444" : "#fde047", y: H * 0.3, life: 2.4, big: true })
+        if (r.regra !== "tempo") eng.floaters.push({ text: `${r.minhaPosicao()}º lugar`, color: "#f8fafc", y: H * 0.38, life: 2.4, big: false })
       }
       passoEspectador(eng, dt) // câmera nos rivais até a prova acabar (modes/espectador.ts)
     }
+    passoContrarrelogio(eng, dt) // fantasma e voltas (só no contrarrelógio)
   }
 
   atualizarRoteiro(eng, dt, playerZ) // roteiro de playtest [P] [3] (world/roteiro-teste.ts)
@@ -414,7 +419,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   // relógio e clima (ADR 0013): o clima só vira na janela de ticks
   tickTempo(eng, dt)
 
-  if (!arrancada) updateTraffic(eng, dt, playerZ, false)
+  if (!arrancada && !eng.contrarrelogio) updateTraffic(eng, dt, playerZ, false)
   updateZones(eng, dt, playerZ)
   atualizarObras(eng, dt, playerZ)              // E4: trânsito sai do lado fechado
   atualizarComboio(eng, dt, playerZ, eng.rngEv) // E6: a fresta anda

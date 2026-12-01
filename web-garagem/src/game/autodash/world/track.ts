@@ -5,7 +5,7 @@ import { SEG_LEN } from "../data"
 import { biomeById, biomeDaCorrida } from "./biomes"
 import { gerarTrechos } from "./cenario"
 
-export function buildTrack(eng: AutoDashEngine, seed = Math.floor(Math.random() * 2 ** 31), corrida = false) {
+export function buildTrack(eng: AutoDashEngine, seed = Math.floor(Math.random() * 2 ** 31), corrida = false, tamanho?: number) {
   const rnd = mulberry32(seed)
   // bioma: a corrida usa o bioma fixo do lobby; o solo usa a escolha do jogador
   eng.bioma = corrida ? biomeDaCorrida() : biomeById(eng.cfg.biome)
@@ -37,7 +37,7 @@ export function buildTrack(eng: AutoDashEngine, seed = Math.floor(Math.random() 
   // ~3200 segmentos = volta de ~35 s a 210 km/h. Com 1800 a volta durava 14 s
   // e o jogador nem percebia que tinha fechado uma — parecia que a corrida
   // acabava sozinha.
-  const alvoSegs = corrida ? 3200 : 4000
+  const alvoSegs = tamanho ?? (corrida ? 3200 : 4000)
   comTracado = true
   while (eng.segments.length < alvoSegs) {
     const roll = rnd()

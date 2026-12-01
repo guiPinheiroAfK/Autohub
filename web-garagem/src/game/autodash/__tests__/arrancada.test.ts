@@ -58,9 +58,8 @@ describe("arrancada no engine real", () => {
     let apertar = false, gas = false, querGas = false
     const fatos = { fim: null as string | null, tempo: 0, trocas: 0, perfeitas: 0, desvio: 0, transito: 0 }
     await runScenario(1300, 5, (i, api) => {
-      // entra pelo menu: [C] corrida, [T] modo arrancada, [ENTER]
-      if (i === 2) api.tap("c")
-      if (i === 20) api.tap("t")
+      // entra pelo menu: [A] arrancada, [ENTER]
+      if (i === 2) api.tap("a")
       if (i === 24) api.tap("Enter")
       if (querGas !== gas) { gas = querGas; if (gas) api.down("w"); else api.up("w") }
       if (apertar) { api.tap("e"); apertar = false }
@@ -125,8 +124,7 @@ describe("arrancada no engine real", () => {
   it("apertar [E] antes do verde queima a largada", async () => {
     let fim: string | null = null, velocidade = 0
     await runScenario(260, 5, (i, api) => {
-      if (i === 2) api.tap("c")
-      if (i === 20) api.tap("t")
+      if (i === 2) api.tap("a")
       if (i === 24) api.tap("Enter")
       if (i === 30) api.down("w")
       if (i === 150) api.tap("e") // partida (1,3 s) já acabou; o verde vem depois de 3 s

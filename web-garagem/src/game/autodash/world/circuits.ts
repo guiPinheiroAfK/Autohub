@@ -39,6 +39,8 @@ export interface CircuitDef {
   nome: string
   bioma: string
   descricao: string
+  /** Volta lançada (s) do piloto automático com o carro padrão: base das medalhas do contrarrelógio. */
+  referencia: number
   trechos: TrechoDef[]
   ramais: RamalDef[]
 }
@@ -63,6 +65,7 @@ const grampo = (c: number, mio: number, o: Extra = {}): TrechoDef =>
 export const CIRCUITS: CircuitDef[] = [
   {
     id: "anel-shibuya",
+    referencia: 23.0,
     nome: "Anel de Shibuya",
     bioma: "cidade",
     descricao: "Rápido e fluido. Um curvão longo com atalho por dentro.",
@@ -91,6 +94,7 @@ export const CIRCUITS: CircuitDef[] = [
   },
   {
     id: "serra-do-pier",
+    referencia: 24.5,
     nome: "Serra do Píer",
     bioma: "costa",
     descricao: "Técnico e cheio de morro. Dois grampos e uma variante larga.",
@@ -123,6 +127,7 @@ export const CIRCUITS: CircuitDef[] = [
   },
   {
     id: "marginal-neon",
+    referencia: 24.85,
     nome: "Marginal Neon",
     bioma: "cidade",
     descricao: "Retões de sexta marcha e freadas fortes. Atalho estreito na chicane.",

@@ -9,7 +9,7 @@ import { BotRacer, type PistaInfo } from "./bots"
 import { RITMO_ONLINE, type RitmoBot } from "./niveis"
 import { codificarSeed } from "../world/circuits"
 import { RaceNet, criarSala, entrarSala, darLargada, meuPlayerId, verLobby } from "./net"
-import { ordenarGrid, type GridRow, type RaceConfig, type RacePhase, type Rival, type RaceTelemetry } from "./types"
+import { ordenarGrid, type GridRow, type RaceConfig, type RacePhase, type Rival, type RaceTelemetry, type Regra } from "./types"
 
 export class RaceSession {
   phase: RacePhase = "lobby"
@@ -34,6 +34,10 @@ export class RaceSession {
   private ultimaVoltaEm = 0
   private zAnterior = 0
   private meuNome: string
+  regra: Regra = "voltas"
+  /** Eliminação: a rodada em que VOCÊ saiu, e quantos já saíram. */
+  fora: number | undefined
+  eliminados = 0
 
   constructor(cfg: RaceConfig, meuNome: string, offline: boolean) {
     this.cfg = cfg
@@ -148,6 +152,7 @@ export class RaceSession {
     // queimada.
     if (this.phase === "racing" || this.phase === "finished") {
       for (const b of this.bots) b.update(dt, trackLen, this.cfg.voltas, pista)
+      if (this.regra === "eliminacao") this.eliminar()
     }
 
     if (this.net) {
@@ -163,16 +168,41 @@ export class RaceSession {
         this.finished && this.rivais.every(r => r.finished)) this.phase = "finished"
   }
 
+  /**
+   * Eliminação: na rodada N, quando todos menos um já fecharam a volta N, o que
+   * ficou para trás sai. Sobrando um, ele vence. Ninguém é teleportado.
+   */
+  private eliminar() {
+    const rodada = this.eliminados + 1
+    const vivos: { eu: boolean; lap: number; d: number; r?: Rival }[] = this.rivais
+      .filter((r) => r.fora === undefined)
+      .map((r) => ({ eu: false, lap: r.lap, d: r.d, r }))
+    if (this.fora === undefined) vivos.push({ eu: true, lap: this.lap, d: this.dist })
+    if (vivos.length <= 1) return
+    const passaram = vivos.filter((v) => v.lap >= rodada).length
+    if (passaram < vivos.length - 1) return
+    // o último: quem não fechou a volta; se todos fecharam no mesmo quadro, o de menor distância
+    const ultimo = [...vivos].sort((a, b) => (a.lap - b.lap) || (a.d - b.d))[0]
+    this.eliminados++
+    if (ultimo.eu) { this.fora = rodada; this.finished = true }
+    else { ultimo.r!.fora = rodada; ultimo.r!.finished = true; ultimo.r!.v = 0 }
+    if (vivos.length === 2) { // sobrou o vencedor
+      const campeao = vivos.find((v) => v !== ultimo)!
+      if (campeao.eu) { if (!this.finished) this.finishT = performance.now(); this.finished = true; this.phase = "finished" }
+      else if (!campeao.r!.finished) { campeao.r!.finished = true; campeao.r!.finishT = performance.now(); campeao.r!.v = 0 }
+    }
+  }
+
   /** Placar ao vivo, já ordenado. */
   grid(): GridRow[] {
     const rows: GridRow[] = [{
       id: this.cfg.meuId, nome: this.meuNome || "VOCÊ", lap: this.lap, d: this.dist,
-      eu: true, bot: false, crashed: false, finished: this.finished, finishT: this.finishT,
+      eu: true, bot: false, crashed: false, finished: this.finished, finishT: this.finishT, fora: this.fora,
     }]
     for (const r of this.rivais) {
       rows.push({
         id: r.id, nome: r.nome, lap: r.lap, d: r.d, eu: false, bot: r.bot,
-        crashed: r.crashed, finished: r.finished, finishT: r.finishT, cor: r.cor,
+        crashed: r.crashed, finished: r.finished, finishT: r.finishT, cor: r.cor, fora: r.fora,
       })
     }
     return ordenarGrid(rows)

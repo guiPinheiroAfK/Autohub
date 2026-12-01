@@ -1,4 +1,5 @@
 // AutoDash — traffic/spawner.ts. Extraído de engine.ts (refactor sem mudança de comportamento).
+import { SPRINT } from "../race/types"
 import { crash } from "../modes/solo"
 import { burst } from "../fx/particles"
 import { AutoDashEngine, PLAYER_Z, W, H } from "../engine"
@@ -126,7 +127,7 @@ export function updateTraffic(eng: AutoDashEngine, dt: number, playerZ: number, 
   // solo: a quantidade (e o jeito) segue a intensidade pelos pontos (traffic/intensidade.ts)
   const ki = intensidade(eng)
   const target = eng.testeMotor ? 0 : eng.mode === "race"
-      ? 5
+      ? (eng.race?.regra === "sprint" ? SPRINT.transito : 5)
       : carrosAlvo(ki) + Math.min(4, Math.floor(eng.km * 0.4))
   if (eng.mode === "solo" && !demo) {
     const e = estagio(ki)

@@ -105,7 +105,8 @@ export function renderRearView(eng: AutoDashEngine) {
   // viravam um borrão ilegível. Antes de largar não há o que ver atrás.
   if (eng.state !== "racing") return
   // aparece na perseguição E na corrida (aí serve pra ver quem vem te pegar)
-  const naCorrida = eng.mode === "race" && !!eng.race
+  // no contrarrelógio não há ninguém atrás para ver
+  const naCorrida = eng.mode === "race" && !!eng.race && eng.race.regra !== "tempo"
   if (!naCorrida && !eng.traffic.some(t => t.role === "police" && !t.parked)) return
   const ctx = eng.ctx
   const mw = 288, mh = 86, mx = W / 2 - mw / 2, my = 10

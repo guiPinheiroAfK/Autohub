@@ -54,8 +54,10 @@ export function drawPickup(eng: AutoDashEngine, p: Pickup, x: number, y: number,
 export function drawGhost(eng: AutoDashEngine, x: number, y: number, w: number, amb: number) {
   if (w < 24) return
   const ctx = eng.ctx
-  const d = eng.duel
-  const opp = d?.opp
+  // no contrarrelógio o fantasma é o seu carro em azul claro; no duelo, o do rival
+  const solo = eng.contrarrelogio && eng.mode === "race"
+  const d = solo ? null : eng.duel
+  const opp = solo ? { car: eng.cfg.carIdx, paint: eng.cfg.customs[eng.cfg.carIdx].paint + 1 } : d?.opp
   const spec = CARS[clamp(Math.floor(opp?.car ?? 0), 0, CARS.length - 1)]
   const custom: CarCustom = {
     paint: clamp(Math.floor(opp?.paint ?? 0), 0, PAINTS.length - 1),
@@ -64,14 +66,16 @@ export function drawGhost(eng: AutoDashEngine, x: number, y: number, w: number, 
   }
   ctx.save()
   ctx.globalAlpha = 0.55
-  drawPlayerCar(ctx, x, y, spec, custom, 0, false, amb, false, w / 640)
+  // o fantasma do contrarrelógio anda colado em você: nunca desenhado maior que o seu carro
+  const escala = solo ? Math.min(w / 640, 0.92) : w / 640
+  drawPlayerCar(ctx, x, y, spec, custom, 0, false, amb, false, escala)
   ctx.restore()
-  const carW = spec.width * w
-  if (carW > 34 && d) {
+  const carW = spec.width * escala * 640
+  if (carW > 34 && (d || solo)) {
     ctx.fillStyle = "rgba(56,189,248,0.95)"
-    ctx.font = `bold ${Math.max(9, carW * 0.14)}px 'Space Grotesk', sans-serif`
+    ctx.font = `bold ${solo ? Math.min(15, Math.max(9, carW * 0.1)) : Math.max(9, carW * 0.14)}px 'Space Grotesk', sans-serif`
     ctx.textAlign = "center"
-    ctx.fillText(d.oppName || "RIVAL", x, y - carW * 0.72)
+    ctx.fillText(d ? d.oppName || "RIVAL" : "FANTASMA", x, y - carW * 0.72)
     ctx.textAlign = "left"
   }
 }

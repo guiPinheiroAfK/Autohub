@@ -18,6 +18,7 @@ import { montarPistaArrancada, ARRANCADA } from "./arrancada"
 import { type ModoId } from "./registro"
 import { NIVEIS_CORRIDA, ritmoDoNivel } from "../race/niveis"
 import { CARS } from "../data"
+import { SPRINT } from "../race/types"
 
 export function startRace(eng: AutoDashEngine, seed?: number) {
   const corrida = eng.mode === "race"
@@ -29,15 +30,17 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
   if (eng.sobViaduto || eng.tunelSom) { eng.sobViaduto = false; eng.tunelSom = false; eng.audio.ambiente("aberto") }
   // a pista da corrida vem da seed: circuito fixo ou procedural (ADR 0014)
   const circuito = corrida && seed !== undefined ? circuitoDaSeed(seed) : null
+  const regra = corrida ? eng.race?.regra ?? "voltas" : "voltas"
   if (circuito) buildCircuit(eng, circuito)
-  else buildTrack(eng, seed, corrida)
+  else buildTrack(eng, seed, corrida, regra === "sprint" ? SPRINT.segmentos : undefined)
   if (!corrida) eng.arrancada = null
+  if (regra !== "tempo") eng.contrarrelogio = null
   if (eng.arrancada) montarPistaArrancada(eng)
   // teste de motor: pista vazia (sem trânsito, eventos, polícia nem powerups)
   if (eng.testeMotor) { eng.obstacles = []; eng.zones = []; eng.roadSigns = []; eng.eventTimer = 1e9 }
   // teste de polícia: sem evento de mapa sorteado (só os da polícia), estrelas pelas teclas 0–5
   if (eng.testePolicia) eng.eventTimer = 1e9
-  seedTraffic(eng, eng.testeMotor || eng.arrancada ? 0 : corrida ? 5 : 14)
+  seedTraffic(eng, eng.testeMotor || eng.arrancada || regra === "tempo" ? 0 : regra === "sprint" ? SPRINT.transito : corrida ? 5 : 14)
   eng.position = 0
   eng.speed = 0
   eng.playerX = eng.arrancada ? ARRANCADA.faixaJogador : 0
@@ -51,7 +54,7 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
   eng.shield = false; eng.immuneT = 0; eng.policeHitT = 0; eng.policeEscapeT = 0; eng.policeChaseT = 0; eng.mult2T = 0
   eng.policia = novoProcurado()
   eng.level = 0; eng.levelUpT = 0
-  eng.powerups = []; eng.puTimer = eng.testeMotor ? 1e9 : 6
+  eng.powerups = []; eng.puTimer = eng.testeMotor || regra === "tempo" ? 1e9 : 6
   eng.curveWarn = 0; eng.collWarn = null
   eng.newRecord = false; eng.beamT = 0; eng.beamCdT = 0; eng.farolAlto = false; eng.pitchY = 0
   eng.shiftT = 0; eng.wheelspinT = 0; eng.bogT = 0
@@ -62,7 +65,8 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
   const online = !!eng.race && !eng.race.offline
   const hora = eng.mode === "race" ? (online ? "noite" : eng.cfg.horaCorrida)
     : eng.mode === "duel" ? "ciclo" : eng.cfg.hora
-  const clima = eng.mode === "race" ? (online ? "sorteio" : eng.cfg.climaCorrida)
+  // contrarrelógio é sempre com tempo limpo: volta comparável com volta
+  const clima = regra === "tempo" ? "limpo" : eng.mode === "race" ? (online ? "sorteio" : eng.cfg.climaCorrida)
     : eng.mode === "duel" ? "sorteio" : eng.cfg.clima
   iniciarTempo(eng, hora, clima, seed ?? seedDoTracado(eng))
   // eventos da Fase 5: sorteio próprio (não mexe na sequência do Math.random) e tanque cheio
@@ -93,6 +97,7 @@ export function abrirRaceLobby(eng: AutoDashEngine, modo?: ModoId) {
   if (modo) eng.modoCorrida = modo
   eng.race = null
   eng.arrancada = null
+  eng.contrarrelogio = null
   eng.fadeT = 0.22
   eng.state = "racelobby"
 }
@@ -101,6 +106,7 @@ export function correrComBots(eng: AutoDashEngine) {
   eng.audio.ui()
   eng.mode = "race"
   eng.arrancada = null
+  eng.contrarrelogio = null
   const nivel = NIVEIS_CORRIDA[eng.cfg.nivelCorrida] ?? NIVEIS_CORRIDA[1]
   eng.race = RaceSession.soloComBots(eng.cfg.pilotName || "VOCÊ", eng.raceVoltas, eng.raceBots, ritmoDoNivel(nivel, CARS[eng.cfg.carIdx]), eng.racePista)
   startRace(eng, eng.race.cfg.seed)

@@ -15,11 +15,12 @@ Marcas: 🎮 precisa de você jogando · 🤔 precisa de uma decisão sua · tam
 | 🎮 Espectador | A câmera segue o rival sem tranco? |
 | 🎮 Pessoas | Dá para ver o pulo e o "!"? Falta ou sobra gente? |
 | 🎮 Desempenho | Alguma cena engasga no PC ou no celular? |
-| 🎮 Modos novos | Contrarrelógio, eliminação e sprint (quando saírem) |
+| 🎮 Modos novos | TEMPO: medalhas justas? ELIMINAÇÃO: dá para entender? SPRINT: tamanho certo? |
 
 ## 2. Perto (próximos blocos)
 
 ### Corrida e modos
+- **Parciais e recordes** (P): parciais por trecho no TEMPO, recordes de eliminação e sprint, atalhos no sprint.
 - **Drift por pontos** (M): circuito de curvas, combo, zonas de bônus.
 - **Rally** (G): terra com aderência variável, navegador cantando a curva.
 - **Rivais com personalidade** (M): nome, carro e estilo (fecha a porta, erra na

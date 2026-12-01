@@ -529,6 +529,18 @@ Céu aprovado; corrida "ok, mas falta ficar mais difícil".
 
 **Como testar:** menu → **[A]** (arrancada). Menu → **[C]** → **[N]** até DIFÍCIL → [ENTER]; termine antes de alguém para assistir. No solo, em Shibuya, acelere raspando a beira da pista.
 
+### Fases 15 e 16 — Contrarrelógio, eliminação e sprint — `implementada` (aguardando playtest)
+Cinco abas no lobby (**[T]** alterna). Todos locais, sobre a `RaceSession` com uma `regra` (ADR 0015).
+- **TEMPO** (`modes/contrarrelogio.ts`): circuito fixo, sem trânsito, tempo limpo, volta de aquecimento mais as do lobby; nitro 50 por volta; fantasma da melhor volta (10 Hz, salvo por pista e carro); delta ao vivo; medalhas por circuito. Piloto automático no Anel: 23,0 s (ouro 22,08, prata 23,11, bronze 24,84).
+- **ELIMINAÇÃO:** uma rodada por rival; quando todos menos um fecham a volta, o último sai e vira espectador; aviso "VOCÊ É O ÚLTIMO".
+- **SPRINT:** ~3 km de A até B com 14 carros no trânsito; o placar mostra quanto falta.
+- Também: [R] na pausa de uma corrida local recomeça o modo escolhido (antes largava numa pista qualquer com a prova velha).
+- Falta: parciais por trecho, atalhos no sprint, recordes de eliminação e sprint.
+
+**Como testar:** menu → **[C]** → **[T]** até o modo → **[ENTER]**. No TEMPO, faça duas saídas: na segunda o fantasma corre com você. Diga se as medalhas estão justas, se a eliminação é clara e se o sprint tem o tamanho certo.
+
+Arrancada (mesmo dia, depois do "não funciona"): reproduzida com as teclas reais, funcionava apertando [E]; mas segurar só o acelerador não movia o carro, segurar no grid patinava e uma rolada de scroll pulava marchas. Agora há controle de largada, largada e troca automáticas (tardias) e trava de 0,3 s entre apertos. A causa exata no seu teste não foi confirmada.
+
 ## 9. Ideias de rodadas e drift (para brainstorm, não implementar)
 
 1. **Sprint A → B:** sem volta, do ponto A ao B. Ganha quem chega primeiro; o trajeto escolhido (atalho ou não) define o tempo.
@@ -637,4 +649,6 @@ combo por cadeia ainda.
 | 2026-12-01 | (Fase 10, este) | Pessoas por atlas, reações, público e cenário na corrida. | atualizado no commit seguinte (solo e as duas corridas) |
 | 2026-12-01 | (Fases 13 e 14, este) | Registro de modos no lobby e arrancada. | atualizado no commit seguinte (só as duas corridas: o lobby ganhou o seletor de modo) |
 | 2026-12-01 | (playtest 9–14, este) | Acesso à arrancada, níveis dos bots, modo espectador e susto das pessoas. | atualizado no commit seguinte (menu novo, bots mais rápidos, gente) |
+| 2026-12-01 | 3f198ca | Arrancada tolerante a quem só acelera. | não alterado |
+| 2026-12-01 | (Fases 15 e 16, este) | Contrarrelógio, eliminação e sprint. | atualizado no commit seguinte (lobby com cinco abas) |
 | 2026-11-13 | (Fase 0) | Fase 0: spec `v2-mostwanted.md`, ADRs 0011–0013 (propostos), 10 ideias de rodadas e drift. Guia trazido de `docs/autodash-v2-spec` para o branch `feat/autodash-v2-mostwanted`. | não alterado |

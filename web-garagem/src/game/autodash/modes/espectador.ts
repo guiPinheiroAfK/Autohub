@@ -46,7 +46,9 @@ export function passoEspectador(eng: AutoDashEngine, dt: number) {
   eng.immuneT = Math.max(eng.immuneT, 0.5)
   const r = eng.race!
   const todosAcabaram = r.rivais.length > 0 && r.rivais.every((rv) => rv.finished)
-  if (todosAcabaram || eng.raceSpectT > ESPECTADOR.limite) { verResultado(eng); return }
+  // sem rivais (contrarrelógio) não há o que assistir
+  const sozinho = r.rivais.length === 0 && eng.raceSpectT > ESPECTADOR.depois
+  if (todosAcabaram || sozinho || eng.raceSpectT > ESPECTADOR.limite) { verResultado(eng); return }
   if (eng.raceSpectT <= ESPECTADOR.depois) return
   let alvo = alvoDoEspectador(eng)
   if (!alvo) { // primeiro alvo, ou o anterior acabou de chegar: o líder entre os que correm

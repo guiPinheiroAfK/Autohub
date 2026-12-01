@@ -33,6 +33,7 @@ import { lenteAtual } from "./fov"
 import { drawGente } from "./pessoas"
 import { segDaChegada, ARRANCADA } from "../modes/arrancada"
 import { assistindo } from "../modes/espectador"
+import { posicaoDoFantasma } from "../modes/contrarrelogio"
 import { ENFEITE_DE_GENTE, PLATEIA, plateiaDaCorrida, reacaoDaGente, assustou, distanciaComRecuo, grupoNaRua, horaDe, type Reacao } from "../world/pessoas"
 import { dayFrac } from "../world/clock"
 
@@ -198,6 +199,14 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
     ghostZ = ((d.oppD * KMH2UPS * 3600) % eng.trackLen + eng.trackLen) % eng.trackLen
     ghostIdx = Math.floor(ghostZ / SEG_LEN) % N
     ghostX = clamp(d.opp.x, -1.2, 1.2)
+  }
+  // contrarrelógio: o fantasma é a sua melhor volta, no mesmo instante da atual
+  const ct = eng.mode === "race" ? eng.contrarrelogio : null
+  const fp = ct?.fantasma && ct.voltas > 0 && eng.state !== "countdown" ? posicaoDoFantasma(ct.fantasma, ct.voltaT) : null
+  if (fp) {
+    ghostZ = fp.z % eng.trackLen
+    ghostIdx = Math.floor(ghostZ / SEG_LEN) % N
+    ghostX = fp.x
   }
 
   for (let n = 0; n < DRAW_DIST; n++) {

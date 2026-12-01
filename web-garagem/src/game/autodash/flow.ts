@@ -44,6 +44,7 @@ export function toMenu(eng: AutoDashEngine) {
   limparTestes(eng)
   eng.mode = "solo"
   eng.arrancada = null
+  eng.contrarrelogio = null
   eng.duel = null
   eng.floaters = []
   eng.state = "menu"

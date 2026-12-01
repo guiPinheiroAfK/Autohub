@@ -42,6 +42,7 @@ import { onMouseDown, onMouseUp, onMouseMove, onWheel, onCtx } from "./input/poi
 import { type Trecho } from "./world/cenario"
 import { type Arrancada } from "./modes/arrancada"
 import { type ModoId } from "./modes/registro"
+import { type Contrarrelogio } from "./modes/contrarrelogio"
 import { renderArrancada } from "./render/arrancada"
 
 // AutoDash — engine pseudo-3D (estilo NFS de PSP) em Canvas 2D puro.
@@ -302,6 +303,7 @@ export class AutoDashEngine {
   raceErro: string | null = null
   modoCorrida: ModoId = "voltas" // modo escolhido no lobby (modes/registro.ts)
   arrancada: Arrancada | null = null // arrancada em andamento (modes/arrancada.ts); roda em mode "race" sem sessão
+  contrarrelogio: Contrarrelogio | null = null // volta contra o fantasma (modes/contrarrelogio.ts)
   arrancadaMetros = 402
   arrancadaNivel = 1
   duel: DuelSession | null = null
