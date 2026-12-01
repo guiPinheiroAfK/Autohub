@@ -15,6 +15,7 @@ Marcas: 🎮 precisa de você jogando · 🤔 precisa de uma decisão sua · tam
 | 🎮 Espectador | A câmera segue o rival sem tranco? |
 | 🎮 Pessoas | Dá para ver o pulo e o "!"? Falta ou sobra gente? |
 | 🎮 Desempenho | Alguma cena engasga no PC ou no celular? |
+| 🎮 Trânsito | Táxi e ônibus parando atrapalham na medida? Dá para reconhecer cada tipo? |
 | 🎮 Modos novos | TEMPO: medalhas justas? ELIMINAÇÃO: dá para entender? SPRINT: tamanho certo? |
 
 ## 2. Perto (próximos blocos)
@@ -31,6 +32,7 @@ Marcas: 🎮 precisa de você jogando · 🤔 precisa de uma decisão sua · tam
 - **Toque no celular** (P): aviso de que ▲ solta a embreagem na arrancada.
 
 ### Mundo vivo
+- **Resto da Fase 11** (M): moto que costura, caminhonete de pescador, crew que provoca, motorista visível.
 - **Faixa de pedestre de Shibuya** (M) com gente atravessando antes de você chegar.
 - **Reações com som** (P): torcida na largada, buzina, assobio.
 - **Vida ambiente** (M): pássaros, gaivotas, gato no muro, avião, trem no elevado.

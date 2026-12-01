@@ -74,6 +74,7 @@ function camadaCeuSol(eng: AutoDashEngine, amb: number) {
   // sol / lua
   if (amb > 0.62) {
     haloElipse(ctx, "sol", W * 0.78, hz - 105, 70, 70, 8, 70, [[0, "rgba(255,240,190,0.9)"], [0.4, "rgba(255,220,130,0.35)"], [1, "rgba(255,220,130,0)"]])
+    passaros(eng, hz)
   } else {
     ctx.fillStyle = "rgba(226,232,240,0.85)"
     ctx.beginPath(); ctx.arc(W * 0.24, hz - 120, 22, 0, Math.PI * 2); ctx.fill()
@@ -81,6 +82,24 @@ function camadaCeuSol(eng: AutoDashEngine, amb: number) {
     ctx.beginPath(); ctx.arc(W * 0.24 - 7, hz - 126, 5, 0, Math.PI * 2); ctx.fill()
     ctx.beginPath(); ctx.arc(W * 0.24 + 6, hz - 114, 3.5, 0, Math.PI * 2); ctx.fill()
   }
+}
+
+// um bando atravessando o céu (gaivotas na costa, mais e mais claras); chuva espanta
+function passaros(eng: AutoDashEngine, hz: number) {
+  if (eng.raining) return
+  const ctx = eng.ctx, costa = eng.bioma.id === "costa", t = performance.now() / 1000
+  ctx.strokeStyle = costa ? "rgba(248,250,252,0.9)" : "rgba(30,41,59,0.7)"
+  ctx.lineWidth = 1.6
+  ctx.beginPath()
+  const voo = W + 320
+  for (let i = 0; i < (costa ? 9 : 5); i++) {
+    const x = ((t * (14 + (i % 3) * 3) + i * 37 + eng.bgShift * -0.04) % voo + voo) % voo - 160
+    const y = hz - 150 + (i * 29) % 70 + Math.sin(t * 0.7 + i) * 6
+    const asa = 4 + (i % 3) * 1.5, bate = Math.sin(t * 6 + i * 1.9) * asa * 0.6
+    ctx.moveTo(x - asa, y - bate); ctx.quadraticCurveTo(x - asa * 0.4, y - bate * 0.4 - 2, x, y)
+    ctx.quadraticCurveTo(x + asa * 0.4, y - bate * 0.4 - 2, x + asa, y - bate)
+  }
+  ctx.stroke()
 }
 
 // montanhas em parallax (2 faixas)

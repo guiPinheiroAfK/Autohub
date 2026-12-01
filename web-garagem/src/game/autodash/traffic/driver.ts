@@ -366,7 +366,7 @@ export class CivilianDriver extends Driver {
       if (vVisto < self.speed - 3 && gap < Math.max(1500, fecha * KMH2UPS * 2.5)) {
         const moto = self.kind === "moto"
         // moto puxa ultrapassagem mais cedo; o trânsito bravo troca mais de faixa
-        const changeProb = (moto ? 0.04 : 0.02) * fatorTroca(world.intensidade ?? 0)
+        const changeProb = (moto ? 0.04 : 0.02) * fatorTroca(world.intensidade ?? 0) * (self.perfil === "crew" ? 1.6 : 1)
         if (self.blinkT <= 0 && self.targetOffset === self.offset && (self.kind === "car" || moto) && Math.random() < changeProb) {
           const sides = Math.random() < 0.5 ? [-0.5, 0.5] : [0.5, -0.5]
           // clearZ menor = moto costura mais entre carros; player clearance alto = não corta na sua frente

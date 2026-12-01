@@ -541,6 +541,14 @@ Cinco abas no lobby (**[T]** alterna). Todos locais, sobre a `RaceSession` com u
 
 Arrancada (mesmo dia, depois do "não funciona"): reproduzida com as teclas reais, funcionava apertando [E]; mas segurar só o acelerador não movia o carro, segurar no grid patinava e uma rolada de scroll pulava marchas. Agora há controle de largada, largada e troca automáticas (tardias) e trava de 0,3 s entre apertos. A causa exata no seu teste não foi confirmada.
 
+### Fase 11 — Veículos com motorista — `primeira leva implementada` (aguardando playtest)
+- Perfis sobre o civil (`traffic/perfis.ts`), por região, sem gastar sorteio: táxi (luminoso; para e liga o pisca), ônibus que para no ponto, kei, van (prancha), carro de crew (neon, asa, mais rápido e troca mais de faixa).
+- Parada nunca na sua cara, nunca com outro carro ao lado, na mão dupla ou com racha. Na mão dupla e no racha só nasce motorista comum: as garantias de trânsito continuam valendo, com os mesmos limites nos testes.
+- Pássaros no céu de dia (gaivotas na costa).
+- Falta: moto que costura de verdade, caminhonete de pescador, crew que provoca, motorista visível, peso por região para as motos, mais vida ambiente.
+
+**Como testar:** solo, repare nos carros amarelos com luminoso (param de vez em quando), nas vans altas (na costa, com prancha) e nos pretos com neon.
+
 ## 9. Ideias de rodadas e drift (para brainstorm, não implementar)
 
 1. **Sprint A → B:** sem volta, do ponto A ao B. Ganha quem chega primeiro; o trajeto escolhido (atalho ou não) define o tempo.
@@ -651,4 +659,5 @@ combo por cadeia ainda.
 | 2026-12-01 | (playtest 9–14, este) | Acesso à arrancada, níveis dos bots, modo espectador e susto das pessoas. | atualizado no commit seguinte (menu novo, bots mais rápidos, gente) |
 | 2026-12-01 | 3f198ca | Arrancada tolerante a quem só acelera. | não alterado |
 | 2026-12-01 | (Fases 15 e 16, este) | Contrarrelógio, eliminação e sprint. | atualizado no commit seguinte (lobby com cinco abas) |
+| 2026-12-01 | (Fase 11, este) | Perfis de motorista e pássaros. | atualizado no commit seguinte (trânsito novo e céu) |
 | 2026-11-13 | (Fase 0) | Fase 0: spec `v2-mostwanted.md`, ADRs 0011–0013 (propostos), 10 ideias de rodadas e drift. Guia trazido de `docs/autodash-v2-spec` para o branch `feat/autodash-v2-mostwanted`. | não alterado |

@@ -2,6 +2,8 @@
 // Separado do engine pra que as IAs (ver ./driver.ts) e o render compartilhem
 // o mesmo vocabulário sem depender da classe gigante do motor.
 
+import { type Perfil } from "./perfis"
+
 export type TrafficKind = "car" | "moto" | "truck" | "bus" | "police" | "roadblock"
 
 // Papel do veículo: define QUAL IA dirige ele (ver DRIVERS em ./driver.ts).
@@ -81,6 +83,11 @@ export interface Traffic {
   evasivaT?: number    // civil: s de desvio de emergência (a troca de faixa é bem mais rápida)
   batida?: Batida      // veículo batido, derrapando até parar (depois vira parked + alerta)
   batido?: boolean     // já bateu: fica na pista com pisca-alerta, soltando fumaça
+  // --- perfil do motorista (traffic/perfis.ts) ---
+  perfil?: Perfil
+  paraT?: number       // táxi/ônibus: s restantes parado no ponto
+  proximaT?: number    // s até a próxima parada
+  cruzeiro?: number    // cruzeiro guardado enquanto está parando
 }
 
 /** Estado de um veículo que acabou de bater e ainda desliza (traffic/fisica.ts). */

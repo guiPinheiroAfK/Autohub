@@ -6,6 +6,8 @@ import { AutoDashEngine, PLAYER_Z, W, H } from "../engine"
 import { DRAW_DIST, SEG_LEN, CARS } from "../data"
 import { type TrafficKind, KINDS, TRAFFIC_COLORS, type WorldView } from "./types"
 import { DRIVERS } from "./driver"
+import { sortearPerfil, cruzeiroDoPerfil, corDoPerfil, passoPerfil } from "./perfis"
+import { hash01 } from "../world/cenario"
 import { FISICA, iniciarBatida, nasceSemRisco, resolverBatidas } from "./fisica"
 import { segAt } from "../world/track"
 import { RACHA } from "../world/racha"
@@ -50,14 +52,19 @@ export function spawnTraffic(eng: AutoDashEngine, relAhead: number) {
   for (const t of eng.traffic) {
     if (Math.abs(t.offset - lane) < 0.3 && Math.abs(wrapDz(eng, t.z, z)) < k.len + KINDS[t.kind].len) return
   }
-  const speed = k.spd[0] + Math.random() * (k.spd[1] - k.spd[0])
+  const base = k.spd[0] + Math.random() * (k.spd[1] - k.spd[0])
+  // quem está ao volante sai de um hash do lugar (não gasta sorteio)
+  const u = hash01(Math.floor(z), eng.traffic.length + 3)
+  // na mão dupla e no racha o trânsito é calibrado no detalhe: só motorista comum
+  const perfil = naMaoDupla(eng, z) || eng.racha ? undefined : sortearPerfil(kind, eng.bioma.id, u)
+  const speed = cruzeiroDoPerfil(perfil, base, hash01(Math.floor(z), 57))
   // nascer colado num mais lento (ou na frente de um mais rápido) é uma batida certa fora da vista
   if (!nasceSemRisco(eng.traffic, z, lane, kind, speed, (a, b) => wrapDz(eng, a, b))) return
   eng.traffic.push({
     z, offset: lane, targetOffset: lane,
     speed,
-    kind, role: "civilian",
-    color: TRAFFIC_COLORS[Math.floor(Math.random() * TRAFFIC_COLORS.length)],
+    kind, role: "civilian", perfil,
+    color: corDoPerfil(perfil, TRAFFIC_COLORS[Math.floor(Math.random() * TRAFFIC_COLORS.length)]),
     // prevD REAL (não o sentinela 1): a varredura de colisão compara prevD com
     // d pra saber se o veículo cruzou você neste frame. Com prevD=1, qualquer
     // carro atrás na sua faixa parecia "acabou de cruzar" e te matava na hora.
@@ -167,6 +174,7 @@ export function updateTraffic(eng: AutoDashEngine, dt: number, playerZ: number, 
     const k = KINDS[t.kind]
     // a IA do papel do veículo decide faixa/velocidade e o move
     // (estacionado não tem IA — cenografia de blitz)
+    passoPerfil(t, world, dt)
     const spd = t.parked ? 0 : DRIVERS[t.role].drive(t, world, dt)
     t.vReal = spd
 
@@ -312,6 +320,7 @@ export function updateTraffic(eng: AutoDashEngine, dt: number, playerZ: number, 
         t.viaduto = undefined; t.presoT = 0 // reciclado não leva o estado de antes
         const kk = KINDS[t.kind]
         t.speed = kk.spd[0] + Math.random() * (kk.spd[1] - kk.spd[0])
+        t.perfil = undefined; t.paraT = undefined; t.proximaT = undefined
         t.prevD = wrapDz(eng, t.z, playerZ)
       }
     }

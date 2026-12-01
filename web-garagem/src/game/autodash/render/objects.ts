@@ -1,4 +1,5 @@
 // AutoDash — render/objects.ts. Extraído de engine.ts (refactor sem mudança de comportamento).
+import { haloElipse } from "./gradientes"
 import { AutoDashEngine, type Pickup, PU_NITRO, PU_SHIELD, type Obstacle, type RoadSign } from "../engine"
 import { shade, clamp } from "../math"
 import { CARS, type CarCustom, PAINTS } from "../data"
@@ -222,13 +223,49 @@ export function drawRoadSign(eng: AutoDashEngine, sign: RoadSign, x: number, y: 
   }
 }
 
+/** O que diz de longe quem é: placa de táxi, aerofólio de crew, portas de van e prancha na praia. */
+function desenharPerfil(ctx: CanvasRenderingContext2D, t: Traffic, x: number, bx: number, by: number, w: number, h: number, amb: number) {
+  const luz = Math.max(0.5, amb)
+  if (t.perfil === "taxi") {
+    ctx.fillStyle = "#fff7cf" // luminoso aceso no teto
+    rr(ctx, x - w * 0.16, by - h * 0.13, w * 0.32, h * 0.14, w * 0.03)
+    ctx.fillStyle = "#111827"
+    for (let i = 0; i < 6; i++) ctx.fillRect(bx + w * (0.08 + i * 0.14), by + h * 0.5 + (i % 2) * h * 0.05, w * 0.07, h * 0.05)
+    if (w > 34) {
+      ctx.font = `bold ${Math.round(h * 0.1)}px 'Space Grotesk', sans-serif`
+      ctx.textAlign = "center"; ctx.fillText("TÁXI", x, by - h * 0.03); ctx.textAlign = "left"
+    }
+  } else if (t.perfil === "crew") {
+    ctx.fillStyle = shade("#27272a", luz) // asa alta
+    ctx.fillRect(bx + w * 0.16, by - h * 0.02, w * 0.05, h * 0.18); ctx.fillRect(bx + w * 0.79, by - h * 0.02, w * 0.05, h * 0.18)
+    rr(ctx, bx + w * 0.04, by - h * 0.09, w * 0.92, h * 0.09, w * 0.03)
+    ctx.fillStyle = "#e6213a"; ctx.fillRect(bx + w * 0.1, by + h * 0.55, w * 0.8, Math.max(1, h * 0.04))
+  } else if (t.perfil === "van") {
+    ctx.fillStyle = shade("#0f172a", luz) // fresta das portas e maçanetas
+    ctx.fillRect(x - Math.max(0.5, w * 0.008), by + h * 0.42, Math.max(1, w * 0.016), h * 0.34)
+    ctx.fillRect(x - w * 0.1, by + h * 0.56, w * 0.06, h * 0.03); ctx.fillRect(x + w * 0.04, by + h * 0.56, w * 0.06, h * 0.03)
+    if (Math.floor(t.z / 977) % 2 === 0) { // prancha no teto
+      ctx.fillStyle = shade(Math.floor(t.z / 977) % 4 === 0 ? "#2ec4b6" : "#f6c945", luz)
+      rr(ctx, bx - w * 0.04, by - h * 0.1, w * 1.08, h * 0.08, h * 0.04)
+    }
+  } else if (t.perfil === "kei") {
+    ctx.fillStyle = shade("#e5e7eb", luz) // teto claro de duas cores
+    rr(ctx, bx + w * 0.06, by, w * 0.88, h * 0.09, w * 0.06)
+  }
+}
+
 export function drawTraffic(eng: AutoDashEngine, t: Traffic, x: number, y: number, w: number, amb: number) {
   // viatura atravessada do bloqueio (Fase 6, E10): o giroflex aparece mesmo longe
   if (t.kind === "roadblock") { drawViaturaAtravessada(eng.ctx, x, y, w, w * KINDS.roadblock.h, amb); return }
   if (w < 2) return
   const ctx = eng.ctx
   const k = KINDS[t.kind]
-  const h = w * k.h
+  // o perfil muda a altura do desenho (a colisão é a do tipo)
+  const h = w * k.h * (t.perfil === "van" ? 1.34 : t.perfil === "kei" ? 1.16 : t.perfil === "crew" ? 0.9 : 1)
+  if (t.perfil === "crew" && w > 6) { // carro de crew: neon por baixo
+    const cor = Math.abs(Math.floor(t.cruzeiro ?? t.speed)) % 2 ? "#19e3ff" : "#ff2e88"
+    haloElipse(ctx, `crew${cor}`, x, y + h * 0.04, w * 0.9, w * 0.3, w * 0.1, w * 0.9, [[0, `${cor}cc`], [1, `${cor}00`]])
+  }
   const body = shade(t.color, amb * 0.95)
   const dark = shade(t.color, amb * 0.55)
 
@@ -270,6 +307,7 @@ export function drawTraffic(eng: AutoDashEngine, t: Traffic, x: number, y: numbe
     ctx.strokeRect(bx + w * 0.08, by + h * 0.12, w * 0.84, h * 0.62)
     ctx.beginPath(); ctx.moveTo(x, by + h * 0.12); ctx.lineTo(x, by + h * 0.74); ctx.stroke()
   }
+  if (t.perfil && w > 10) desenharPerfil(ctx, t, x, bx, by, w, h, amb)
   if (t.kind === "moto") {
     ctx.fillStyle = shade("#111827", Math.max(0.5, amb))
     ctx.beginPath(); ctx.arc(x, by + h * 0.28, w * 0.34, 0, Math.PI * 2); ctx.fill() // capacete
