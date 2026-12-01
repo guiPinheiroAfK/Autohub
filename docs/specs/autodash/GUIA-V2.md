@@ -659,5 +659,5 @@ combo por cadeia ainda.
 | 2026-12-01 | (playtest 9–14, este) | Acesso à arrancada, níveis dos bots, modo espectador e susto das pessoas. | atualizado no commit seguinte (menu novo, bots mais rápidos, gente) |
 | 2026-12-01 | 3f198ca | Arrancada tolerante a quem só acelera. | não alterado |
 | 2026-12-01 | (Fases 15 e 16, este) | Contrarrelógio, eliminação e sprint. | atualizado no commit seguinte (lobby com cinco abas) |
-| 2026-12-01 | (Fase 11, este) | Perfis de motorista e pássaros. | atualizado no commit seguinte (trânsito novo e céu) |
+| 2026-12-01 | (Fase 11, este) | Perfis de motorista e pássaros. | atualizado no commit seguinte (trânsito novo e céu). O replay solo passou a terminar em batida: o roteiro cego vai para cima de um táxi que estava havia mais de 4 s à vista, sem parada na cena. As outras três cenas terminam igual. |
 | 2026-11-13 | (Fase 0) | Fase 0: spec `v2-mostwanted.md`, ADRs 0011–0013 (propostos), 10 ideias de rodadas e drift. Guia trazido de `docs/autodash-v2-spec` para o branch `feat/autodash-v2-mostwanted`. | não alterado |
