@@ -3,6 +3,7 @@ import { AutoDashEngine, W, H } from "../engine"
 import { KMH2UPS } from "../data"
 import { renderHudTempo } from "./contrarrelogio"
 import { renderHudDrift } from "./drift"
+import { renderHudRally } from "./rally"
 import { glass } from "../ui/widgets"
 
 export function renderRaceHud(eng: AutoDashEngine) {
@@ -11,6 +12,7 @@ export function renderRaceHud(eng: AutoDashEngine) {
   const ctx = eng.ctx
   if (r.regra === "tempo") { renderHudTempo(eng); return }
   if (r.regra === "drift") { renderHudDrift(eng); return }
+  if (r.regra === "rally") { renderHudRally(eng); return }
   const grid = r.grid()
   const bw = 208, bh = 56 + grid.length * 22
   const bx = 14, by = 88

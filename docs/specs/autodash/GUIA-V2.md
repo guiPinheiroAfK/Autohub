@@ -583,6 +583,17 @@ Arrancada (mesmo dia, depois do "não funciona"): reproduzida com as teclas reai
 
 **Como testar:** menu → [C] → aba DRIFT (ou [T] até ela) → [ENTER]. Acelere, e nas curvas segure **[Shift]** virando o volante para dentro. Encadeie sem soltar por mais de 2,5 s e passe pelas zonas rosa.
 
+### Fase 19 — Modo Rally — `implementada` (aguardando teste)
+- Lobby: aba **RALLY** (só local, sem bots nem trânsito, clima limpo). Uma etapa cronometrada na **Estrada do Vale**: terra, cascalho, grampos e três poças de lama.
+- **Aderência:** a terra segura 82% do asfalto; a lama, 58% (`RALLY` em `modes/rally.ts`). Entra na conta do volante e da força da curva, como o óleo e a chuva.
+- **Navegador:** canta a próxima curva no alto da tela ("DIREITA 4"; 1 é grampo, 6 é quase reta; "CUIDADO" até o 2). Só texto, sem voz.
+- **Parciais:** cada trecho nomeado fecha uma parcial, comparada com a melhor sua (verde se à frente).
+- **Penalidades, sem reset:** sair da pista ou raspar no guard-rail soma 1,5 s (uma por saída); estourar o tempo-base de um trecho soma 0,5 s por segundo acima. O resultado é prova + penalidades.
+- Medalhas pela `referencia` do circuito, como o contrarrelógio (ouro 27,4 s, prata 28,6 s, bronze 30,8 s). O piloto automático dos testes faz 28,8 s sem penalidade: leva o bronze. Os tempos-base dos trechos são os dele com 12% de folga. **Metas estimadas, não testadas por gente.**
+- Estrada de terra no desenho (marrom, lama mais escura, faixa vira sulco). Recorde e parciais salvos por carro.
+
+**Como testar:** menu → [C] → aba RALLY (ou [T]) → [ENTER]. Siga o navegador, segure o carro dentro da pista e cuidado nas poças de lama.
+
 ## 9. Ideias de rodadas e drift (para brainstorm, não implementar)
 
 1. **Sprint A → B:** sem volta, do ponto A ao B. Ganha quem chega primeiro; o trajeto escolhido (atalho ou não) define o tempo.
@@ -698,4 +709,5 @@ combo por cadeia ainda.
 | 2026-12-01 | (altura e cenário, este) | Relevo, Pico do Dragão, marcos. | atualizado no commit seguinte (as duas corridas e o solo: morro e marco) |
 | 2026-12-01 | (salas dos modos, este) | Salas online de eliminação e sprint; id por aba. | não alterado (ainda) |
 | 2026-12-01 | (drift, este) | Modo Drift: corrente, zonas, medalhas, circuito Serpente Neon. | atualizado no commit seguinte (lobby ganhou uma aba) |
+| 2026-12-02 | (rally, este) | Modo Rally: terra, lama, navegador, parciais, penalidades; circuito Estrada do Vale. | atualizado no commit seguinte (lobby ganhou uma aba) |
 | 2026-11-13 | (Fase 0) | Fase 0: spec `v2-mostwanted.md`, ADRs 0011–0013 (propostos), 10 ideias de rodadas e drift. Guia trazido de `docs/autodash-v2-spec` para o branch `feat/autodash-v2-mostwanted`. | não alterado |

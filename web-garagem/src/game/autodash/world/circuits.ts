@@ -49,6 +49,10 @@ export interface CircuitDef {
   marcos?: { tipo: "tunnel" | "bridge"; em: string }[]
   /** Marcas dos trechos que são zona de drift (pontos em dobro, pintados de rosa). */
   zonas?: string[]
+  /** Marcas dos trechos de lama do rally (aderência mínima). */
+  lamas?: string[]
+  /** Tempo-base (s) de cada trecho NOMEADO, na ordem: estourar soma penalidade no rally. */
+  par?: number[]
   trechos: TrechoDef[]
   ramais: RamalDef[]
 }
@@ -236,6 +240,40 @@ CIRCUITS.push({
   ramais: [],
 })
 
+// Circuito do modo RALLY: estrada de terra com lama e curvas de todo grau. A
+// referência e os tempos-base são do piloto automático dos testes (rally.cenario).
+CIRCUITS.push({
+  id: "estrada-do-vale",
+  nome: "Estrada do Vale",
+  bioma: "serra",
+  referencia: 28.5, // etapa do piloto automático: 28,8 s (leva o bronze; ouro e prata pedem linha melhor)
+  // tempo-base de cada trecho nomeado: o do piloto automático + 12% de folga
+  par: [5.0, 3.0, 4.4, 1.65, 2.65, 3.3, 1.9, 2.15, 2.2, 1.55, 2.55],
+  descricao: "Terra e cascalho, grampos e três poças de lama. O navegador canta cada curva.",
+  lamas: ["lama-rio", "lama-pasto", "lama-mirante"],
+  trechos: [
+    reta(120, { nome: "Largada do Vale" }),
+    curva(2.4, 100, { nome: "Curva Aberta", dy: 400 }),
+    reta(100),
+    esse(3.2, 60, { nome: "Esses do Cascalho", dy: -300 }),
+    curva(-4.4, 80, { nome: "Fechada do Rio", marca: "lama-rio" }),
+    reta(110, { dy: 400 }),
+    grampo(6.0, 50, { nome: "Cotovelo do Moinho", dy: 600 }),
+    reta(120, { dy: 300 }),
+    curva(2.8, 140, { nome: "Longa do Pasto", marca: "lama-pasto", dy: -400 }),
+    esse(-3.6, 50, { nome: "Esses da Mata" }),
+    reta(100, { dy: -500 }),
+    grampo(-5.6, 56, { nome: "Grampo da Ponte" }),
+    reta(90),
+    curva(3.4, 100, { nome: "Curva do Mirante", marca: "lama-mirante", dy: 300 }),
+    esse(4.0, 40, { nome: "Tesoura" }),
+    reta(120, { dy: -300 }),
+    curva(-2.6, 120, { nome: "Saída do Vale" }),
+    reta(110),
+  ],
+  ramais: [],
+})
+
 // A pista da corrida viaja DENTRO da seed (ADR 0014): seed % 8 == 0 é a pista
 // procedural; 1..N escolhe o circuito fixo N. Sala online e bots usam a mesma
 // regra, então todo mundo da sala vê a mesma pista sem mudar o banco.
@@ -273,6 +311,7 @@ export interface CircuitoMontado {
   ramais: Ramal[]
   trechos: TrechoInfo[]   // só os que têm nome
   zonas: { ini: number; fim: number }[]  // zonas de drift
+  lamas: { ini: number; fim: number }[]  // trechos de lama do rally
 }
 
 /** Monta os segmentos, os ramais e os nomes dos trechos. Função pura, sem sorteio. */
@@ -320,7 +359,12 @@ export function montarCircuito(def: CircuitDef): CircuitoMontado {
     if (!m) throw new Error(`circuito ${def.id}: zona de drift aponta para a marca inexistente "${nome}"`)
     return { ini: m.ini, fim: m.fim }
   })
-  return { segments, ramais, trechos, obras, zonas }
+  const lamas = (def.lamas ?? []).map((nome) => {
+    const m = marcas.get(nome)
+    if (!m) throw new Error(`circuito ${def.id}: lama aponta para a marca inexistente "${nome}"`)
+    return { ini: m.ini, fim: m.fim }
+  })
+  return { segments, ramais, trechos, obras, zonas, lamas }
 }
 
 /** Erros de autoria de um circuito (lista vazia = válido). Usado no teste unitário. */

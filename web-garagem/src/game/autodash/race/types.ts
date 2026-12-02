@@ -9,10 +9,10 @@
 export type RacePhase = "lobby" | "countdown" | "racing" | "finished"
 
 /** O que decide a prova (Fases 15 e 16). Online é sempre "voltas". */
-export type Regra = "voltas" | "tempo" | "eliminacao" | "sprint" | "drift"
+export type Regra = "voltas" | "tempo" | "eliminacao" | "sprint" | "drift" | "rally"
 
 /** Provas de piloto sozinho na pista limpa: sem trânsito, powerups nem tempo ruim. */
-export const regraSolo = (r: Regra | undefined) => r === "tempo" || r === "drift"
+export const regraSolo = (r: Regra | undefined) => r === "tempo" || r === "drift" || r === "rally"
 
 /** Sprint de A até B (modes/corridas.ts). */
 export const SPRINT = {

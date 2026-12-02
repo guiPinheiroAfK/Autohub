@@ -43,6 +43,7 @@ import { colidirComBordas } from "../world/bordas"
 import { passoEspectador, assistindo } from "../modes/espectador"
 import { passoContrarrelogio } from "../modes/contrarrelogio"
 import { passoDriftModo } from "../modes/drift"
+import { aderenciaRally, passoRally } from "../modes/rally"
 import { regraSolo } from "../race/types"
 import { passoArrancada, ARRANCADA } from "../modes/arrancada"
 
@@ -167,7 +168,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   // ---------- racing ----------
   // óleo (E15): aderência cai por um instante em cima da mancha; pneu furado
   // pelos pregos (Fase 6) também
-  const grip = spec.grip * tyreOf(spec).grip * climaAtual(eng).grip * aderenciaOleo(eng) * aderenciaPolicia(eng)
+  const grip = spec.grip * tyreOf(spec).grip * climaAtual(eng).grip * aderenciaOleo(eng) * aderenciaPolicia(eng) * aderenciaRally(eng)
   const playerZ = eng.position + PLAYER_Z
   const seg = segAt(eng, playerZ)
   // ramal (atalho) neste ponto da pista, se houver (ADR 0014). Sem ramais: null.
@@ -387,6 +388,7 @@ export function update(eng: AutoDashEngine, dt: number) {
     }
     passoContrarrelogio(eng, dt) // fantasma e voltas (só no contrarrelógio)
     passoDriftModo(eng, dt)      // zona e corrente (só no modo drift)
+    passoRally(eng, dt)          // relógio, parciais e navegador (só no rally)
   }
 
   atualizarRoteiro(eng, dt, playerZ) // roteiro de playtest [P] [3] (world/roteiro-teste.ts)
@@ -425,7 +427,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   // relógio e clima (ADR 0013): o clima só vira na janela de ticks
   tickTempo(eng, dt)
 
-  if (!arrancada && !eng.contrarrelogio && !eng.driftModo) updateTraffic(eng, dt, playerZ, false)
+  if (!arrancada && !eng.contrarrelogio && !eng.driftModo && !eng.rally) updateTraffic(eng, dt, playerZ, false)
   updateZones(eng, dt, playerZ)
   atualizarObras(eng, dt, playerZ)              // E4: trânsito sai do lado fechado
   atualizarComboio(eng, dt, playerZ, eng.rngEv) // E6: a fresta anda

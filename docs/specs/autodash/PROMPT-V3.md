@@ -172,8 +172,9 @@ Bloco A = fases 9–10, bloco B = 11–12, bloco C = 13–15, bloco D = 16–19.
       (Serpente Neon, `modes/drift.ts`; no GUIA é a Fase 18.)
 
 ### Fase 18: rally
-- [ ] Trechos de terra com aderência variável, navegador cantando a curva
+- [x] Trechos de terra com aderência variável, navegador cantando a curva
       ("direita 4"), parciais, penalidade de tempo, sem reset.
+      (Estrada do Vale, `modes/rally.ts`; no GUIA é a Fase 19.)
 
 ### Fase 19: hub e rolê
 - [ ] Daikoku / Mirante como lugar de menu: carros expostos (builds dos usuários só

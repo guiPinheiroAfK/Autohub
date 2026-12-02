@@ -44,6 +44,7 @@ import { type Arrancada } from "./modes/arrancada"
 import { type ModoId } from "./modes/registro"
 import { type Contrarrelogio } from "./modes/contrarrelogio"
 import { type DriftModo } from "./modes/drift"
+import { type Rally } from "./modes/rally"
 import { renderArrancada } from "./render/arrancada"
 
 // AutoDash — engine pseudo-3D (estilo NFS de PSP) em Canvas 2D puro.
@@ -305,6 +306,7 @@ export class AutoDashEngine {
   modoCorrida: ModoId = "voltas" // modo escolhido no lobby (modes/registro.ts)
   arrancada: Arrancada | null = null // arrancada em andamento (modes/arrancada.ts); roda em mode "race" sem sessão
   contrarrelogio: Contrarrelogio | null = null // volta contra o fantasma (modes/contrarrelogio.ts)
+  rally: Rally | null = null // etapa de rally em andamento (modes/rally.ts)
   driftModo: DriftModo | null = null // placar do modo drift (modes/drift.ts)
   arrancadaMetros = 402
   arrancadaNivel = 1

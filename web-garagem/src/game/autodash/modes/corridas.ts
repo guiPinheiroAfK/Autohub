@@ -8,6 +8,7 @@ import { CIRCUITS } from "../world/circuits"
 import { startRace } from "./race"
 import { novoContrarrelogio, TEMPO } from "./contrarrelogio"
 import { novoDrift, PISTA_DRIFT } from "./drift"
+import { novoRally, PISTA_RALLY } from "./rally"
 
 function preparar(eng: AutoDashEngine) {
   eng.audio.ui()
@@ -38,6 +39,16 @@ export function correrDrift(eng: AutoDashEngine) {
   eng.race = RaceSession.soloComBots(piloto(eng), eng.raceVoltas, 0, ritmo(eng), pista)
   eng.race.regra = "drift"
   eng.driftModo = novoDrift(PISTA_DRIFT, eng.cfg.carIdx, eng.race.cfg.voltas)
+  startRace(eng, eng.race.cfg.seed)
+}
+
+/** Rally: uma etapa cronometrada na Estrada do Vale, de terra, sozinho. */
+export function correrRally(eng: AutoDashEngine) {
+  preparar(eng)
+  const pista = CIRCUITS.findIndex((c) => c.id === PISTA_RALLY) + 1
+  eng.race = RaceSession.soloComBots(piloto(eng), 1, 0, ritmo(eng), pista)
+  eng.race.regra = "rally"
+  eng.rally = novoRally(PISTA_RALLY, eng.cfg.carIdx)
   startRace(eng, eng.race.cfg.seed)
 }
 

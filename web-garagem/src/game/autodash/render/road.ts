@@ -35,6 +35,7 @@ import { segDaChegada, ARRANCADA } from "../modes/arrancada"
 import { assistindo } from "../modes/espectador"
 import { posicaoDoFantasma } from "../modes/contrarrelogio"
 import { emZonaDeDrift } from "../modes/drift"
+import { emLama } from "../modes/rally"
 import { ENFEITE_DE_GENTE, PLATEIA, plateiaDaCorrida, reacaoDaGente, assustou, distanciaComRecuo, grupoNaRua, horaDe, type Reacao } from "../world/pessoas"
 import { dayFrac } from "../world/clock"
 
@@ -67,11 +68,14 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   // chão base com profundidade (abaixo do horizonte)
   degradeVertical(ctx, "chao", H * 0.5, H, [[0, shade("#0c6b3c", amb * 0.85)], [1, shade("#0f8a4c", amb)]], -10, H * 0.5, W + 20, H * 0.5 + 10)
 
-  const roadL = shade("#66666d", amb), roadD = shade("#616167", amb)
+  // rally: estrada de terra (e poças de lama mais escuras)
+  const terra = !!eng.rally
+  const roadL = shade(terra ? "#9a7a4e" : "#66666d", amb), roadD = shade(terra ? "#917247" : "#616167", amb)
+  const lamaL = shade("#4d3924", amb), lamaD = shade("#45331f", amb)
   // corrida: zebra roxa+branca; solo: vermelha+branca de sempre
-  const rumbA = shade(eng.mode === "race" ? "#7c3aed" : "#e0342f", amb), rumbB = shade("#f1f5f9", amb)
+  const rumbA = shade(terra ? "#6b4f2d" : eng.mode === "race" ? "#7c3aed" : "#e0342f", amb), rumbB = shade(terra ? "#c4a470" : "#f1f5f9", amb)
   const rumbZona = shade("#ff2e88", amb)
-  const laneC = shade("#f8fafc", amb)
+  const laneC = shade(terra ? "#b59a6c" : "#f8fafc", amb) // na terra, a faixa é só um sulco claro
 
   let x = 0
   let dx = -(eng.segments[baseIdx].curve * basePct)
@@ -331,8 +335,8 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
         poly(ctx, sx1 - sw1 * 1.11, ry1, sx1 - sw1 * 0.97, ry1, sx2 - sw2 * 0.97, ry2, sx2 - sw2 * 1.11, ry2)
         poly(ctx, sx1 + sw1 * 0.97, ry1, sx1 + sw1 * 1.11, ry1, sx2 + sw2 * 1.11, ry2, sx2 + sw2 * 0.97, ry2)
       }
-      // asfalto
-      ctx.fillStyle = alt ? roadL : roadD
+      // asfalto (ou terra; lama do rally por cima)
+      ctx.fillStyle = eng.rally && emLama(eng.rally.lamas, idx) ? (alt ? lamaL : lamaD) : alt ? roadL : roadD
       poly(ctx, sx1 - sw1, ry1, sx1 + sw1, ry1, sx2 + sw2, ry2, sx2 - sw2, ry2)
       // bifurcação da mão dupla: braço de asfalto divergindo à esquerda
       const rampF1 = wrongwayRamp.get(idx)

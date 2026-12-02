@@ -36,6 +36,7 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
   if (!corrida) eng.arrancada = null
   if (regra !== "tempo") eng.contrarrelogio = null
   if (regra !== "drift") eng.driftModo = null
+  if (regra !== "rally") eng.rally = null
   if (eng.arrancada) montarPistaArrancada(eng)
   // teste de motor: pista vazia (sem trânsito, eventos, polícia nem powerups)
   if (eng.testeMotor) { eng.obstacles = []; eng.zones = []; eng.roadSigns = []; eng.eventTimer = 1e9 }
