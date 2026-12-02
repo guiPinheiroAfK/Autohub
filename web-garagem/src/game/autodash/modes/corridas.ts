@@ -8,6 +8,7 @@ import { CIRCUITS } from "../world/circuits"
 import { startRace } from "./race"
 import { novoContrarrelogio, TEMPO } from "./contrarrelogio"
 import { novoDrift, PISTA_DRIFT } from "./drift"
+import { ROLE } from "./role"
 import { novoRally, PISTA_RALLY } from "./rally"
 
 function preparar(eng: AutoDashEngine) {
@@ -49,6 +50,14 @@ export function correrRally(eng: AutoDashEngine) {
   eng.race = RaceSession.soloComBots(piloto(eng), 1, 0, ritmo(eng), pista)
   eng.race.regra = "rally"
   eng.rally = novoRally(PISTA_RALLY, eng.cfg.carIdx)
+  startRace(eng, eng.race.cfg.seed)
+}
+
+/** Rolê: cruzeiro na pista escolhida, sem trânsito, pontos nem fim; [V] abre o modo foto. */
+export function correrRole(eng: AutoDashEngine) {
+  preparar(eng)
+  eng.race = RaceSession.soloComBots(piloto(eng), ROLE.voltas, 0, ritmo(eng), Math.max(1, eng.racePista))
+  eng.race.regra = "role"
   startRace(eng, eng.race.cfg.seed)
 }
 

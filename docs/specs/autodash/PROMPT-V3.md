@@ -179,7 +179,9 @@ Bloco A = fases 9–10, bloco B = 11–12, bloco C = 13–15, bloco D = 16–19.
 ### Fase 19: hub e rolê
 - [ ] Daikoku / Mirante como lugar de menu: carros expostos (builds dos usuários só
       quando houver API para isso), escolha de modo andando pelo pátio.
-- [ ] Modo cruzeiro sem pontuação, com câmera livre para foto.
+- [x] Modo cruzeiro sem pontuação, com câmera livre para foto.
+      (Rolê, `modes/role.ts`: [V] abre o modo foto, [ENTER] salva PNG; câmera só lateral e
+      até 350 de altura, sem inclinação.) O pátio andável com carros expostos segue pendente.
 
 ## 5. Como trabalhar
 

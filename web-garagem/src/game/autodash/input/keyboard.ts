@@ -14,6 +14,7 @@ import { mudarPista } from "../render/menus/race"
 import { abrirCodigoSala } from "../modes/race"
 import { duelRematch } from "../modes/duel"
 import { duelJoin } from "../modes/duel"
+import { abrirFoto, fecharFoto, salvarFoto } from "../modes/role"
 import { AutoDashEngine, H } from "../engine"
 import { saveConfig, CARS, PAINTS, STRIPES, NEONS, WHEELS, WINGS } from "../data"
 import { shiftUp, shiftDown } from "../physics/gearbox"
@@ -186,6 +187,7 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
         if (k === "enter") { startRace(eng); break }
         if (k === "escape") { abrirRaceLobby(eng); break }
       }
+      if (k === "v") { abrirFoto(eng); break }
       if (k === "escape" || k === "p") {
         if (eng.mode === "duel") {
           eng.floaters.push({ text: "sem pause no duelo! 😅", color: "#f472b6", y: H * 0.4, life: 1.2, big: false })
@@ -211,6 +213,11 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
       if (eng.testePolicia && eng.state === "racing" && /^[0-5]$/.test(k)) definirEstrelas(eng, Number(k))
       break
     case "paused":
+      if (eng.foto) {
+        if (k === "enter" || k === "c") salvarFoto(eng)
+        else if (k === "v" || k === "escape" || k === "p") fecharFoto(eng)
+        break
+      }
       if (k === "escape" || k === "p" || k === "enter") eng.state = "racing"
       // [P] e depois [3]: roteiro de playtest (eventos, regiões, serra, túnel, duelo)
       if (k === "3" && eng.mode === "solo") { alternarRoteiro(eng); eng.state = "racing" }

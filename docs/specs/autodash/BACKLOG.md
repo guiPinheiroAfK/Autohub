@@ -48,7 +48,7 @@ Marcas: 🎮 precisa de você jogando · 🤔 precisa de uma decisão sua · tam
 
 ## 3. Mais longe
 
-- **Hub / rolê** (G): pátio onde se escolhe o modo andando; carros expostos.
+- **Hub / rolê** (G): pátio onde se escolhe o modo andando; carros expostos. (O cruzeiro com modo foto já existe: ROLÊ. Falta o pátio e a câmera com inclinação/órbita.)
 - **Builds reais do Autohub no jogo** (G) 🤔: o carro da sua garagem aparece e corre.
 - **Tempo e arrancada online** (G): hoje locais; arrancada pede reação sincronizada.
 - **Modo foto / cruzeiro** (M).

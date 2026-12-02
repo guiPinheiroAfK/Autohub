@@ -45,6 +45,8 @@ import { type ModoId } from "./modes/registro"
 import { type Contrarrelogio } from "./modes/contrarrelogio"
 import { type DriftModo } from "./modes/drift"
 import { type Rally } from "./modes/rally"
+import { type Foto } from "./modes/role"
+import { renderFotoHud } from "./render/role"
 import { renderArrancada } from "./render/arrancada"
 
 // AutoDash — engine pseudo-3D (estilo NFS de PSP) em Canvas 2D puro.
@@ -306,6 +308,7 @@ export class AutoDashEngine {
   modoCorrida: ModoId = "voltas" // modo escolhido no lobby (modes/registro.ts)
   arrancada: Arrancada | null = null // arrancada em andamento (modes/arrancada.ts); roda em mode "race" sem sessão
   contrarrelogio: Contrarrelogio | null = null // volta contra o fantasma (modes/contrarrelogio.ts)
+  foto: Foto | null = null // câmera livre do rolê (modes/role.ts)
   rally: Rally | null = null // etapa de rally em andamento (modes/rally.ts)
   driftModo: DriftModo | null = null // placar do modo drift (modes/drift.ts)
   arrancadaMetros = 402
@@ -504,7 +507,7 @@ export class AutoDashEngine {
         renderSemaphore(this)
         break
       case "racing": renderHud(this); if (this.mode === "race") renderRaceHud(this); break
-      case "paused": renderHud(this); renderPause(this); break
+      case "paused": if (this.foto) renderFotoHud(this); else { renderHud(this); renderPause(this) } break
       case "gameover": renderGameOver(this); break
       case "nameentry": renderNameEntry(this); break
       case "duellobby": renderDuelLobby(this); break

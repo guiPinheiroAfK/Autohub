@@ -10,12 +10,19 @@ import { wrapDz } from "../traffic/spawner"
 import { renderTougeMundo, renderTougeFumaca } from "./tougeFx"
 import { assistindo, alvoDoEspectador } from "../modes/espectador"
 import { regraSolo } from "../race/types"
+import { deslocamentoDoCarro } from "../modes/role"
 
 export function renderPlayer(eng: AutoDashEngine, amb: number) {
   if (eng.state === "menu" || eng.state === "garage") return
   const ctx = eng.ctx
   // assistindo um rival (corrida terminada): o carro em primeiro plano é o dele
   if (assistindo(eng)) { renderAssistido(eng, amb); return }
+  if (eng.foto) { const d = deslocamentoDoCarro(eng.foto); ctx.save(); ctx.translate(d.dx, d.dy); try { desenharJogador(eng, amb) } finally { ctx.restore() } return }
+  desenharJogador(eng, amb)
+}
+
+function desenharJogador(eng: AutoDashEngine, amb: number) {
+  const ctx = eng.ctx
   const spec = CARS[eng.cfg.carIdx]
   const custom = eng.cfg.customs[eng.cfg.carIdx]
   const steer = clamp(eng.steerVel * 1.1, -1, 1)

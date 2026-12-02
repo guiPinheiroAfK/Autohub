@@ -6,9 +6,9 @@
 import { type AutoDashEngine } from "../engine"
 import { correrComBots } from "./race"
 import { correrArrancada } from "./arrancada"
-import { correrContrarrelogio, correrDrift, correrRally, correrEliminacao, correrSprint } from "./corridas"
+import { correrContrarrelogio, correrDrift, correrRally, correrRole, correrEliminacao, correrSprint } from "./corridas"
 
-export type ModoId = "voltas" | "tempo" | "eliminacao" | "sprint" | "arrancada" | "drift" | "rally"
+export type ModoId = "voltas" | "tempo" | "eliminacao" | "sprint" | "arrancada" | "drift" | "rally" | "role"
 
 export interface ModoDeCorrida {
   id: ModoId
@@ -30,6 +30,7 @@ export const MODOS: ModoDeCorrida[] = [
   { id: "arrancada", nome: "ARRANCADA", resumo: "reta, um rival e a troca na hora certa", botao: "🚦 ARRANCAR  [ENTER]", online: false, voltas: false, bots: false, pista: false, iniciar: (eng) => correrArrancada(eng) },
   { id: "drift", nome: "DRIFT", resumo: "só curva: encadeie drifts com [Shift] e vire o placar", botao: "🔥 DERRAPAR  [ENTER]", online: false, voltas: true, bots: false, pista: false, iniciar: (eng) => correrDrift(eng) },
   { id: "rally", nome: "RALLY", resumo: "uma etapa de terra e lama, o navegador canta a curva", botao: "🏔 LARGAR A ETAPA  [ENTER]", online: false, voltas: false, bots: false, pista: false, iniciar: (eng) => correrRally(eng) },
+  { id: "role", nome: "ROLÊ", resumo: "cruzeiro sem pontos nem relógio · [V] vira modo foto", botao: "🌃 DAR UM ROLÊ  [ENTER]", online: false, voltas: false, bots: false, pista: true, iniciar: (eng) => correrRole(eng) },
 ]
 
 export const modoById = (id: ModoId) => MODOS.find((m) => m.id === id) ?? MODOS[0]

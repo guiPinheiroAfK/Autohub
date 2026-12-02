@@ -58,8 +58,8 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   const pPct = (playerZ % SEG_LEN) / SEG_LEN
   const playerY = pSeg.y1 + (pSeg.y2 - pSeg.y1) * pPct
   // em cima do elevado do viaduto a câmera sobe junto (Fase 8.6)
-  const camY = playerY + CAM_HEIGHT + eng.elevJogador
-  const camX = eng.playerX * ROAD_WIDTH
+  const camY = playerY + CAM_HEIGHT + eng.elevJogador + (eng.foto?.h ?? 0)
+  const camX = eng.playerX * ROAD_WIDTH + (eng.foto?.x ?? 0)
   // FOV dinâmico (render/fov.ts): profundidade da lente e avanço da câmera que
   // mantêm o chão do jogador no mesmo ponto. Parado ou com câmera fixa, é
   // exatamente CAM_DEPTH e avanço 0 (o desenho de antes).

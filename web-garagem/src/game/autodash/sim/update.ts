@@ -16,6 +16,7 @@ import { powerCurve, giroVisto } from "../physics/rpm"
 import { steerK, tyreOf } from "../physics/traction"
 import { passoLongitudinal } from "./longitudinal"
 import { passoCamera } from "../render/camera"
+import { passoFoto } from "../modes/role"
 import { updateEventSpawner } from "../world/events"
 import { atualizarRoteiro } from "../world/roteiro-teste"
 import { updateZones } from "../world/zones"
@@ -58,6 +59,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   const mf = motorDe(eng)
   eng.audio.setTurbo(mf.turbo, mf.corte)
   eng.somT += dt // relógio do som (limitador batendo, lenta irregular)
+  passoFoto(eng, dt)
   passoCamera(eng, dt) // trauma, ruído e rampa do nitro da câmera
 
   duelNet(eng, dt)
@@ -427,7 +429,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   // relógio e clima (ADR 0013): o clima só vira na janela de ticks
   tickTempo(eng, dt)
 
-  if (!arrancada && !eng.contrarrelogio && !eng.driftModo && !eng.rally) updateTraffic(eng, dt, playerZ, false)
+  if (!arrancada && !eng.contrarrelogio && !eng.driftModo && !eng.rally && eng.race?.regra !== "role") updateTraffic(eng, dt, playerZ, false)
   updateZones(eng, dt, playerZ)
   atualizarObras(eng, dt, playerZ)              // E4: trânsito sai do lado fechado
   atualizarComboio(eng, dt, playerZ, eng.rngEv) // E6: a fresta anda

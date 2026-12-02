@@ -37,7 +37,7 @@ export function renderRaceLobby(eng: AutoDashEngine) {
   const drag = modo.id === "arrancada"
   // abas com todos os modos à vista; [T] alterna
   MODOS.forEach((m, i) => {
-    pill(eng, m.nome, W / 2 - (MODOS.length * 124 - 4) / 2 + i * 124, 96, 120, () => { eng.modoCorrida = m.id; eng.audio.ui() }, { h: 30, font: 13, primary: m.id === modo.id })
+    pill(eng, m.nome, W / 2 - (MODOS.length * 116 - 4) / 2 + i * 116, 96, 112, () => { eng.modoCorrida = m.id; eng.audio.ui() }, { h: 30, font: 13, primary: m.id === modo.id })
   })
   ctx.textAlign = "center"
   ctx.font = "15px 'Space Grotesk', 'Segoe UI', sans-serif"
@@ -48,7 +48,7 @@ export function renderRaceLobby(eng: AutoDashEngine) {
   ctx.fillStyle = "rgba(248,250,252,0.85)"
   ctx.font = "bold 16px 'Space Grotesk', 'Segoe UI', sans-serif"
   const linha1 = drag ? `DISTÂNCIA: ${eng.arrancadaMetros} m` : modo.voltas ? `VOLTAS: ${eng.raceVoltas}${modo.id === "tempo" ? " + aquecimento" : ""}`
-    : modo.id === "rally" ? "ETAPA: 1 PERCURSO DE TERRA" : modo.id === "eliminacao" ? `RODADAS: ${eng.raceBots} (uma por rival)` : "PERCURSO: ~3 km, sem volta"
+    : modo.id === "role" ? "SEM PONTOS, SEM RELÓGIO" : modo.id === "rally" ? "ETAPA: 1 PERCURSO DE TERRA" : modo.id === "eliminacao" ? `RODADAS: ${eng.raceBots} (uma por rival)` : "PERCURSO: ~3 km, sem volta"
   ctx.fillText(linha1, W / 2, 196)
   ctx.textAlign = "left"
   const mudaLinha1 = (d: -1 | 1) => {
@@ -69,7 +69,7 @@ export function renderRaceLobby(eng: AutoDashEngine) {
   const recordeDrift = modo.id === "drift" ? lerRecordeDrift(PISTA_DRIFT, eng.cfg.carIdx, eng.raceVoltas) : 0
   const fantasma = modo.id === "tempo" ? lerFantasma(CIRCUITS[Math.max(1, eng.racePista) - 1].id, eng.cfg.carIdx) : null
   ctx.fillText(drag ? `RIVAL: ${NIVEIS[eng.arrancadaNivel].nome}` : modo.bots ? `ADVERSÁRIOS (BOTS): ${eng.raceBots}`
-    : modo.id === "rally" ? (melhorRally ? `MELHOR ETAPA: ${formatarRally(melhorRally)}` : "SEM TEMPO AINDA")
+    : modo.id === "role" ? "[V] NA PISTA: MODO FOTO" : modo.id === "rally" ? (melhorRally ? `MELHOR ETAPA: ${formatarRally(melhorRally)}` : "SEM TEMPO AINDA")
     : modo.id === "drift" ? (recordeDrift ? `RECORDE: ${recordeDrift.toLocaleString("pt-BR")}` : "SEM RECORDE AINDA")
     : fantasma ? `FANTASMA: ${formatarVolta(fantasma.tempo)}` : "SEM FANTASMA AINDA", W / 2, 244)
   ctx.textAlign = "left"
