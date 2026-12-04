@@ -10,6 +10,8 @@ ficar, muda o modelo antes de qualquer migração.
 
 **Rodada 2 (04/12, depois do primeiro playtest):** o dono achou a direção ruim. Ver
 [o que mudou](#rodada-2-o-que-o-playtest-achou-e-o-que-mudou) no fim.
+**Rodada 3 (04/12):** "melhorou, mas as curvas não obedecem e o carro não parece ter
+inércia". Ver [rodada 3](#rodada-3-direção-assistida-e-inércia-na-tela).
 
 ## Como jogar
 
@@ -31,7 +33,7 @@ existe por essa URL; o menu do AutoDash não leva até ela.
 | Enter | recomeça do grid |
 | C | troca a câmera (3) |
 | G | liga/desliga o fantasma |
-| T / B / K | controle de tração (e de estabilidade) / ABS / ajuda de contraesterço |
+| T / B / K | controle de tração (e de estabilidade) / ABS / direção assistida |
 | M | liga/desliga o som |
 | F | mostra fps e ms por quadro |
 | H | esconde a ajuda · Esc ou P pausa |
@@ -165,3 +167,39 @@ desenha a marcha e a barra de giro (conferido lendo os pixels do canvas: o print
 painel corta o pé da página). **Não verificado:** o som (o navegador de teste não toca
 áudio para ninguém ouvir) e, de novo, se ficou bom de dirigir. O visual não mudou nesta
 rodada.
+
+## Rodada 3: direção assistida e inércia na tela
+
+**"As curvas não obedecem."** Medido segurando A a 120 km/h: a tecla levava as rodas a
+12° em 0,3 s, o pneu da frente passava do pico (15° de deriva contra 8,6°) e o giro ia a
+38°/s, caía a 9°/s e só então ficava em 26°/s. O carro mergulhava, quase endireitava e
+depois virava.
+
+Mudança (`controle.ts`): com a direção assistida (K, ligada de início) a tecla pede
+*quanto virar*, não um ângulo de roda. A direção calcula o ângulo que dá esse giro,
+partindo de para onde o eixo da frente está andando, e nunca passa do pico do pneu.
+Agora o giro sobe liso e fica em 21°/s (1,24 g, o máximo do pneu), com o pneu da frente
+em 6°. A 60 km/h, 45°/s estável. O mesmo cálculo contraesterça sozinho numa
+derrapagem e endireita o carro com a tecla solta. Com o freio de mão puxado a ajuda se
+afasta e volta ao soltar (é como se começa um drift). Com K desligado a tecla vira as
+rodas direto, como antes. A física do carro não mudou: os tempos dos pilotos são os da
+rodada 2.
+
+**"Não parece ter inércia."** A física tinha, a tela não mostrava: o carro era um
+bloco colado no chão e a câmera quase presa nele. Agora (`render3d.ts`, só desenho):
+
+- a carroceria fica sobre uma suspensão de mola: rola 4° por g para fora da curva,
+  mergulha 2,2° por g na freada e agacha na aceleração, passando um pouco do ponto;
+- as rodas giram com a velocidade (um raio claro mostra o giro) e as da frente esterçam;
+- a câmera sente a aceleração: acelerando fica até 1,2 m mais para trás, freando
+  chega perto, e na curva escorrega até 0,9 m para fora; o rumo dela atrasa mais
+  (4,5/s, era 6/s), então o carro gira dentro do quadro.
+
+Teste novo em `sensacao.test.ts`: a 120 km/h o giro chega a 80% do final em 0,4 s,
+não passa 30% do final e não cai abaixo de 85% depois do pico, com o pneu da frente no
+pico e não além.
+
+Verificado: 18 testes da V4, a suíte inteira (428), build e lint; no navegador, segurando
+A dentro da Curva do Lago a 92 km/h o carro faz a curva no meio da pista a 1,12 g, a
+carroceria inclina 4,5° e o HUD aparece inteiro (marcha, giro, luzes). **Não
+verificado:** se agora obedece na mão de quem joga, e o som.

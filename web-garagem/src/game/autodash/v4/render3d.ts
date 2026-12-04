@@ -75,8 +75,17 @@ function placa(texto: string): Mesh {
   return m
 }
 
+/** Suspensão só de desenho: quanto a carroceria inclina por g e a mola que a leva até lá. */
+const SUSPENSAO = { rolagemPorG: 4 * Math.PI / 180, arfagemPorG: 2.2 * Math.PI / 180, mola: 11, amortece: 0.45 }
+
+/**
+ * Carro de caixas. A carroceria fica num grupo próprio (`chassi`), que inclina sobre
+ * as rodas; cada roda tem um pivô que esterça e, dentro, a roda que gira (com um raio
+ * claro para dar para ver o giro).
+ */
 export function montarCarro(def: CarroDef, fantasma = false): Group {
   const g = new Group()
+  const chassi = new Group(); g.add(chassi)
   const mat = (cor: number): Material => fantasma
     ? new MeshBasicMaterial({ color: COR.fantasma, transparent: true, opacity: 0.32, depthWrite: false })
     : new MeshLambertMaterial({ color: cor })
@@ -84,16 +93,21 @@ export function montarCarro(def: CarroDef, fantasma = false): Group {
   const corpo = new Mesh(new BoxGeometry(L, 0.5, W), mat(COR.carro)); corpo.position.y = 0.45
   const cabine = new Mesh(new BoxGeometry(L * 0.45, 0.42, W * 0.86), mat(COR.vidro)); cabine.position.set(-L * 0.08, 0.9, 0)
   const asa = new Mesh(new BoxGeometry(0.35, 0.06, W * 0.95), mat(COR.vidro)); asa.position.set(-L * 0.46, 0.95, 0)
-  g.add(corpo, cabine, asa)
+  chassi.add(corpo, cabine, asa)
   const roda = new CylinderGeometry(0.34, 0.34, 0.28, 14); roda.rotateX(Math.PI / 2)
-  const rodas: Mesh[] = []
+  const raio = new BoxGeometry(0.5, 0.08, 0.3)
+  const pivos: Group[] = [], rodas: Mesh[] = []
   for (const [x, z] of [[def.a, -W / 2], [def.a, W / 2], [-def.b, -W / 2], [-def.b, W / 2]]) {
-    const r = new Mesh(roda, mat(COR.roda)); r.position.set(x, 0.34, z); g.add(r); rodas.push(r)
+    const pv = new Group(); pv.position.set(x, 0.34, z); g.add(pv); pivos.push(pv)
+    const r = new Mesh(roda, mat(COR.roda)); pv.add(r); rodas.push(r)
+    if (!fantasma) r.add(new Mesh(raio, mat(0x9ca3af)))
   }
   g.userData.rodas = rodas
+  g.userData.pivos = pivos
+  g.userData.chassi = chassi
   if (!fantasma) {
     const luz = new MeshBasicMaterial({ color: 0x550000 })
-    for (const z of [-W * 0.32, W * 0.32]) { const l = new Mesh(new BoxGeometry(0.05, 0.14, 0.4), luz); l.position.set(-L / 2 - 0.01, 0.52, z); g.add(l) }
+    for (const z of [-W * 0.32, W * 0.32]) { const l = new Mesh(new BoxGeometry(0.05, 0.14, 0.4), luz); l.position.set(-L / 2 - 0.01, 0.52, z); chassi.add(l) }
     g.userData.luzFreio = luz
   }
   return g
@@ -112,6 +126,10 @@ export class Cena3D {
   private ultimaRoda: ({ x: number; y: number } | null)[] = [null, null]
   private camRumo = 0
   private camPos = new Vector3()
+  // estado da suspensão de desenho (ângulo e rapidez) e das acelerações suavizadas da câmera
+  private rol = 0; private rolV = 0; private arf = 0; private arfV = 0
+  private axS = 0; private ayS = 0
+  private giroRoda = 0
   modoCamera = 0 // 0 atrás, 1 capô, 2 longe
   escala = 1     // resolução interna (cai sozinha se o quadro pesar)
   private pista: Pista
@@ -238,8 +256,24 @@ export class Cena3D {
     const g = this.carro
     g.position.set(c.x, 0, -c.y)
     g.rotation.y = c.psi
-    const rodas = g.userData.rodas as Mesh[]
-    rodas[0].rotation.y = rodas[1].rotation.y = c.delta
+    const h = Math.min(dt, 1 / 30)
+    // rodas: as da frente esterçam, todas giram com a velocidade
+    const pivos = g.userData.pivos as Group[], rodas = g.userData.rodas as Mesh[]
+    pivos[0].rotation.y = pivos[1].rotation.y = c.delta
+    this.giroRoda -= (c.vx / 0.34) * h
+    for (const r of rodas) r.rotation.z = this.giroRoda
+    // carroceria: rola para fora da curva e mergulha na freada, numa mola que passa um
+    // pouco do ponto (é aí que a inércia aparece). Esquerda da física é -z no Three.
+    const ch = g.userData.chassi as Group
+    const mola = (ang: number, vel: number, alvo: number) => {
+      const w = SUSPENSAO.mola, acel = w * w * (alvo - ang) - 2 * SUSPENSAO.amortece * w * vel
+      vel += acel * h
+      return [ang + vel * h, vel]
+    }
+    ;[this.rol, this.rolV] = mola(this.rol, this.rolV, Math.max(-1.6, Math.min(1.6, c.ay / 9.81)) * SUSPENSAO.rolagemPorG)
+    ;[this.arf, this.arfV] = mola(this.arf, this.arfV, Math.max(-1.6, Math.min(1.6, c.ax / 9.81)) * SUSPENSAO.arfagemPorG)
+    ch.rotation.x = this.rol
+    ch.rotation.z = this.arf
     ;(g.userData.luzFreio as MeshBasicMaterial).color.setHex(freando ? 0xff2222 : 0x550000)
     this.fantasma.visible = !!fantasma
     if (fantasma) { this.fantasma.position.set(fantasma.x, 0.01, -fantasma.y); this.fantasma.rotation.y = fantasma.psi }
@@ -250,10 +284,17 @@ export class Cena3D {
     const alvoRumo = c.psi + (v > 3 ? deriva(c) * 0.55 : 0)
     let d = alvoRumo - this.camRumo
     d = Math.atan2(Math.sin(d), Math.cos(d))
-    this.camRumo += d * Math.min(1, dt * 6)
-    const [atras, alto, frente] = [[6.4, 2.3, 5], [-0.6, 1.15, 30], [13, 5.5, 4]][this.modoCamera]
+    this.camRumo += d * Math.min(1, dt * 4.5)
+    const [atrasBase, alto, frente] = [[6.4, 2.3, 5], [-0.6, 1.15, 30], [13, 5.5, 4]][this.modoCamera]
+    // a câmera sente o carro: acelerando fica para trás, freando chega perto, e na
+    // curva escorrega para fora
+    this.axS += (c.ax - this.axS) * Math.min(1, h * 3)
+    this.ayS += (c.ay - this.ayS) * Math.min(1, h * 3)
+    const solta = this.modoCamera === 1 ? 0 : 1
+    const atras = atrasBase + solta * Math.max(-1.2, Math.min(1.2, this.axS * 0.12))
     const cx = Math.cos(this.camRumo), cy = Math.sin(this.camRumo)
-    const alvo = new Vector3(c.x - cx * atras, alto, -(c.y - cy * atras))
+    const fora = -solta * Math.max(-0.9, Math.min(0.9, this.ayS * 0.07)) // para o lado de fora da curva
+    const alvo = new Vector3(c.x - cx * atras - cy * fora, alto, -(c.y - cy * atras + cx * fora))
     if (this.modoCamera === 1) { const cp = Math.cos(c.psi), sp = Math.sin(c.psi); alvo.set(c.x - cp * atras, alto, -(c.y - sp * atras)) }
     this.camPos.lerp(alvo, this.modoCamera === 1 ? 1 : Math.min(1, dt * 12))
     if (this.camPos.lengthSq() === 0) this.camPos.copy(alvo)

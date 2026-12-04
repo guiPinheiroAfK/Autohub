@@ -96,13 +96,13 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   // ajudas: acesas quando cortaram neste quadro
   const luz = (nome: string, on: boolean, agindo: boolean, px: number) => {
     x.fillStyle = !on ? "rgba(100,100,100,.6)" : agindo ? "#facc15" : "rgba(34,197,94,.85)"
-    x.fillRect(px, 492, 54, 22)
+    x.fillRect(px, 492, 66, 22)
     x.fillStyle = "#111"; x.textAlign = "center"; x.font = "bold 12px system-ui"
-    x.fillText(nome, px + 27, 507)
+    x.fillText(nome, px + 33, 507)
   }
   luz("TC", e.ajudas.tc, c.ajudou && !freando, 24)
-  luz("ABS", e.ajudas.abs, c.ajudou && freando, 82)
-  luz("CONTRA", e.ajudas.contra, false, 140)
+  luz("ABS", e.ajudas.abs, c.ajudou && freando, 94)
+  luz("DIREÇÃO", e.ajudas.contra, false, 164)
 
   // motivo do erro, grande, por 2,5 s
   const ultimo = w.eventos[w.eventos.length - 1]
@@ -116,8 +116,8 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma", "T tração · B ABS · K contraesterço · M som · F fps · H esconde isto · Esc pausa"]
-    linhas.forEach((l, i) => x.fillText(l, 220, 470 + i * 16))
+    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma", "T tração · B ABS · K direção assistida · M som · F fps · H esconde isto · Esc pausa"]
+    linhas.forEach((l, i) => x.fillText(l, 246, 470 + i * 16))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 140) }
   if (e.pausado) {
