@@ -1,7 +1,8 @@
 // AutoDash V4 — o mundo do protótipo: carro na pista, muro, grama, cronômetro,
 // fantasma e o motivo de cada erro. Sem desenho: roda igual no teste e no jogo.
-import { type Carro, type CarroDef, type Comando, ASFALTO, GRAMA, HZ, deriva, novoCarro, passoCarro, velocidade } from "./carro"
+import { type Ar, type Carro, type CarroDef, type Comando, ASFALTO, GRAMA, HZ, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { type Pista, type Projecao, projetar } from "./pista"
+import { type VentoDef, ventoEm } from "./vento"
 
 export const FANTASMA_HZ = 20
 
@@ -47,6 +48,10 @@ export interface Mundo {
   recorde: boolean
   /** Maior velocidade de batida no muro (m/s) desde que o som e a câmera leram (eles zeram). */
   impacto: number
+  /** Vento (null = ar parado, como nos testes de critério). */
+  vento: VentoDef | null
+  /** Vento neste passo (m/s no plano da pista). */
+  ar: Ar
 }
 
 const novoFantasma = (): Fantasma => ({ tempo: 0, x: [], y: [], psi: [], s: [] })
@@ -62,7 +67,7 @@ export function novoMundo(pista: Pista, def: CarroDef, fantasma: Fantasma | null
   return {
     pista, carro, t: 0, proj: projetar(pista, carro.x, carro.y),
     voltaIni: null, voltas: [], invalida: false, melhor: fantasma?.tempo ?? null, ultima: null, ultimaValida: false,
-    gravando: novoFantasma(), fantasma, naGrama: false, eventos: [], alarme: 0, recorde: false, impacto: 0,
+    gravando: novoFantasma(), fantasma, naGrama: false, eventos: [], alarme: 0, recorde: false, impacto: 0, vento: null, ar: { x: 0, y: 0 },
   }
 }
 
@@ -88,7 +93,8 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   const lado = Math.abs(w.proj.lado)
   // grama: o carro inteiro fora do asfalto
   const grama = lado > p.meia + c.def.largura / 2
-  passoCarro(c, cmd, grama ? GRAMA : ASFALTO, dt)
+  if (w.vento) w.ar = ventoEm(w.vento, w.t)
+  passoCarro(c, cmd, grama ? GRAMA : ASFALTO, dt, w.vento ? w.ar : null)
   w.t += dt
   if (w.alarme > 0) w.alarme -= dt
   w.proj = projetar(p, c.x, c.y, w.proj.i)

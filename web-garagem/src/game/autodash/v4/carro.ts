@@ -116,10 +116,25 @@ export function estercoMax(def: CarroDef, v: number): number {
 
 const RAPIDEZ_VOLANTE = 2.6 // rad/s das rodas
 
+/**
+ * Vento de lado: área lateral vezes coeficiente (m²) e onde a força age, à frente do
+ * centro de massa (m). O carro de lado empurra mais ar que de frente, e o centro de
+ * pressão à frente faz o vento de través virar o nariz para longe dele.
+ */
+export const VENTO_LATERAL = { cya: 2.4, xcp: 0.25 }
+
+/** Vento no mundo (m/s, x e y do plano da pista): para onde o ar anda. */
+export interface Ar { x: number; y: number }
+
 /** Avança o carro um passo de 1/HZ s. */
-export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ) {
+export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ, vento: Ar | null = null) {
   const d = c.def, m = d.massa, L = d.a + d.b
   const vel = Math.hypot(c.vx, c.vy)       // rapidez, para onde for (de lado também)
+  // ar contra o carro, no corpo: a velocidade do carro menos a do vento. Sem vento é a
+  // própria velocidade (a física fica igual à de antes do vento).
+  const cps = Math.cos(c.psi), sps = Math.sin(c.psi)
+  const wx = vento ? vento.x * cps + vento.y * sps : 0, wy = vento ? -vento.x * sps + vento.y * cps : 0
+  const ux = c.vx - wx, uy = c.vy - wy, ar = Math.hypot(ux, uy)
   const frente = c.vx >= 0 ? 1 : -1        // andando de ré (rodou): o volante age ao contrário
   // caixa de direção: as rodas vão até o alvo numa rapidez fixa. Contra a derrapagem
   // (volante para o lado da deriva) o limite cresce com o ângulo: dá para segurar a traseira.
@@ -131,7 +146,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ)
   // carga por eixo, com a aceleração do passo anterior
   const mu = d.mu * sup.mu
   const transf = m * c.ax * d.altura / L
-  const aero = 0.5 * RHO * d.cla * vel * vel
+  const aero = 0.5 * RHO * d.cla * ar * ar
   const fzF = Math.max(0.1 * m * G, m * G * d.b / L - transf + aero * d.aeroFrente)
   const fzR = Math.max(0.1 * m * G, m * G * d.a / L + transf + aero * (1 - d.aeroFrente))
   const capF = mu * fzF, capR = mu * d.equilibrio * fzR
@@ -191,10 +206,13 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ)
   c.usoR = eR.sat ? 1.1 : Math.hypot(eR.fx, fyR) / Math.max(capR, 1)
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
-  const resist = 0.5 * RHO * d.cda * vel * vel + m * sup.rolamento
-  const fx = eR.fx + eF.fx * cosD - fyF * sinD - (vel > 0.01 ? resist * c.vx / vel : 0)
-  const fy = fyR + fyF * cosD + eF.fx * sinD - (vel > 0.01 ? resist * c.vy / vel : 0)
-  const mz = d.a * (fyF * cosD + eF.fx * sinD) - d.b * fyR
+  // arrasto pelo ar relativo; rolamento pela velocidade no chão
+  const arrasto = 0.5 * RHO * d.cda * ar, rola = m * sup.rolamento
+  // vento de través: só a parte do vento (sem vento é zero)
+  const lateral = 0.5 * RHO * (VENTO_LATERAL.cya - d.cda) * wy * Math.abs(wy)
+  const fx = eR.fx + eF.fx * cosD - fyF * sinD - arrasto * ux - (vel > 0.01 ? rola * c.vx / vel : 0)
+  const fy = fyR + fyF * cosD + eF.fx * sinD - arrasto * uy + lateral - (vel > 0.01 ? rola * c.vy / vel : 0)
+  const mz = d.a * (fyF * cosD + eF.fx * sinD) - d.b * fyR + VENTO_LATERAL.xcp * lateral
 
   c.ax = fx / m
   c.ay = fy / m
