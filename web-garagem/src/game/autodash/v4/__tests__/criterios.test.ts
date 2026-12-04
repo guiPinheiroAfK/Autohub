@@ -88,7 +88,7 @@ describe("critérios do PROMPT-V4", () => {
 
 describe("deriva é estado físico", () => {
   // em curva a 90 km/h, um puxão de 0,2 s no freio de mão solta a traseira
-  function derrapar(depois: (b: number) => { volante: number; gas: number }) {
+  function derrapar(depois: (b: number) => { volante: number; gas: number; tc?: boolean }) {
     const c = novoCarro(carro); c.vx = 25
     for (let i = 0; i < 2 * HZ; i++) passoCarro(c, { volante: 0.5, gas: 0.3, freio: 0, mao: false }, ASFALTO)
     for (let i = 0; i < 0.2 * HZ; i++) passoCarro(c, { volante: 0.8, gas: 0, freio: 0, mao: true }, ASFALTO)
@@ -102,10 +102,10 @@ describe("deriva é estado físico", () => {
     return { inicio, max, fim: deriva(c), v: velocidade(c) * 3.6 }
   }
 
-  it("seguir virando com pé no fundo roda o carro", () => {
-    const r = derrapar(() => ({ volante: 0.8, gas: 1 }))
+  it("sem controle de tração, seguir virando com pé no fundo roda o carro", () => {
+    const r = derrapar(() => ({ volante: 0.8, gas: 1, tc: false }))
     expect(Math.abs(r.inicio)).toBeGreaterThan(0.1)
-    expect(r.max).toBeGreaterThan(Math.PI / 2)
+    expect(r.max).toBeGreaterThan(1.2) // o mesmo limite de "rodou" do motivo() em mundo.ts
   })
 
   it("contraesterçar e dosar o gás salva, sem perder o embalo", () => {
@@ -113,6 +113,26 @@ describe("deriva é estado físico", () => {
     expect(r.max).toBeLessThan(0.6)
     expect(Math.abs(r.fim)).toBeLessThan(0.05)
     expect(r.v).toBeGreaterThan(90)
+  })
+
+  it("com todas as ajudas, segurar o freio de mão demais roda; um toque só solta a traseira", () => {
+    const puxar = (dur: number) => {
+      const c = novoCarro(carro); c.vx = 80 / 3.6
+      const ct = novoControle()
+      let max = 0
+      for (let i = 0; i < 3.5 * HZ; i++) {
+        const t = i / HZ
+        const teclas = { esq: t < 0.2 + dur, dir: false, gas: t > 0.2 + dur, freio: false, mao: t > 0.2 && t < 0.2 + dur }
+        passoCarro(c, lerTeclas(ct, teclas, c, AJUDAS_PADRAO, 1 / HZ), ASFALTO)
+        max = Math.max(max, Math.abs(deriva(c)))
+      }
+      return { max, fim: Math.abs(deriva(c)) }
+    }
+    const toque = puxar(0.2), longo = puxar(0.7)
+    expect(toque.max).toBeGreaterThan(0.15)       // a traseira sai
+    expect(toque.max).toBeLessThan(0.6)           // e a ajuda segura
+    expect(toque.fim).toBeLessThan(0.05)
+    expect(longo.max).toBeGreaterThan(Math.PI / 2) // segurou demais: rodou
   })
 
   it("no teclado, soltar a direção deixa a ajuda de contraesterço segurar", () => {

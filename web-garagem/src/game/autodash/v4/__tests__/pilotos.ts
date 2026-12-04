@@ -1,4 +1,5 @@
 // Pilotos automáticos da V4, só para os testes: medem se pilotar bem vale tempo.
+import { forcaMaxMotor } from "../motor"
 import { type CarroDef, type Comando, G, HZ, deriva, estercoMax, velocidade } from "../carro"
 import { type Pista, PASSO, pontoLateral } from "../pista"
 import { type Mundo, novoMundo, passoMundo, resgatar } from "../mundo"
@@ -60,7 +61,7 @@ export function perfil(t: Trajeto, def: CarroDef, opt: { fator?: number; freada?
     for (let j = 0; j < N; j++) { // acelerando
       const i = (j + 1) % N, a = j
       const sobra = Math.sqrt(Math.max(0, aMax * aMax - lateral(v[a], a) ** 2))
-      const motor = Math.min(def.forcaMax, def.potencia / Math.max(v[a], 1)) / def.massa - 0.6 * def.cda * v[a] * v[a] / def.massa
+      const motor = forcaMaxMotor(def.motor, v[a]) / def.massa - 0.6 * def.cda * v[a] * v[a] / def.massa
       v[i] = Math.min(v[i], Math.sqrt(v[a] * v[a] + 2 * PASSO * Math.max(0, Math.min(sobra, motor))))
     }
     for (let j = N - 1; j >= 0; j--) { // freando de trás para frente

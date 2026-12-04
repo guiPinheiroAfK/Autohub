@@ -6,6 +6,8 @@
 // acelerar e força para virar disputam a mesma aderência. A carga muda de eixo
 // com a aceleração. Linha, ponto de freada e deriva saem daqui, sem regra especial.
 
+import { type Cambio, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor } from "./motor"
+
 export const G = 9.81
 export const HZ = 240 // passos de física por segundo (fixo: tempo e fantasma não dependem da máquina)
 
@@ -19,8 +21,7 @@ export interface CarroDef {
   altura: number     // m do centro de massa (transferência de carga)
   mu: number         // aderência de pico do pneu no asfalto
   equilibrio: number // aderência de trás ÷ da frente (> 1 sai de frente: mais fácil de segurar)
-  potencia: number   // W na roda
-  forcaMax: number   // N de tração máxima do motor (marchas baixas)
+  motor: MotorDef    // curva de torque e marchas (motor.ts)
   cda: number        // m² (arrasto = ½·ρ·CdA·v²)
   freio: number      // força máxima de freio em g
   freioFrente: number // fração do freio na dianteira
@@ -29,12 +30,16 @@ export interface CarroDef {
   comprimento: number
 }
 
-/** O carro do protótipo: tração traseira, ~250 km/h, um pouco nervoso de propósito. */
+/**
+ * O carro do protótipo: tração traseira, ~270 km/h, pneu de pista.
+ * Playtest de 04/12: saía de traseira só de tirar o pé e freava pouco. A traseira
+ * ganhou margem (equilíbrio 1,22, centro de massa mais baixo) e o freio, força.
+ */
 export const CARRO_TESTE: CarroDef = {
   id: "proto-gt", nome: "PROTÓTIPO GT",
-  massa: 1350, inercia: 1900, a: 1.15, b: 1.45, altura: 0.48,
-  mu: 1.2, equilibrio: 1.12, potencia: 270_000, forcaMax: 13_000, cda: 0.78,
-  freio: 1.3, freioFrente: 0.7, esterco: 0.55,
+  massa: 1350, inercia: 1900, a: 1.15, b: 1.45, altura: 0.40,
+  mu: 1.35, equilibrio: 1.22, motor: MOTOR_TESTE, cda: 0.78,
+  freio: 1.5, freioFrente: 0.68, esterco: 0.55,
   largura: 1.9, comprimento: 4.4,
 }
 
@@ -55,7 +60,7 @@ export interface Comando {
   volante: number   // -1..1 (> 0 à esquerda), fração do maior ângulo nesta velocidade
   gas: number       // 0..1
   freio: number     // 0..1
-  mao: boolean      // freio de mão (trava a traseira)
+  mao: boolean      // freio de mão (solta a traseira; não trava de vez)
   /** Ajudas (padrão ligadas): o controle de tração e o ABS cortam o pedido no que o pneu aguenta. */
   tc?: boolean
   abs?: boolean
@@ -73,10 +78,11 @@ export interface Carro {
   travouF: boolean; patinouR: boolean
   fyF: number; fyR: number          // força lateral do passo anterior (as ajudas leem)
   ajudou: boolean                   // TC ou ABS cortou neste passo (luz no HUD)
+  cambio: Cambio
 }
 
 export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
-  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false }
+  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio() }
 }
 
 export const velocidade = (c: Carro) => Math.hypot(c.vx, c.vy)
@@ -117,20 +123,31 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ)
   // pedidos longitudinais por eixo (N, > 0 empurra para frente do carro)
   const anda = Math.abs(c.vx) > 0.3
   const freio = anda ? cmd.freio * d.freio * m * G * Math.sign(c.vx) : 0 // freio segura para onde o carro anda
-  const motor = cmd.gas > 0
-    ? cmd.gas * Math.min(d.forcaMax, d.potencia / Math.max(Math.abs(c.vx), 1))
-    : anda ? -(200 + 8 * Math.abs(c.vx)) * Math.sign(c.vx) : 0 // sem pé: freio-motor
+  // motor e câmbio (sem gás o motor segura: freio-motor)
+  const motor = passoMotor(d.motor, c.cambio, c.vx, cmd.freio > 0 ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15)
   let pedeF = -freio * d.freioFrente
-  let pedeR = -freio * (1 - d.freioFrente) + (cmd.freio > 0 && motor > 0 ? 0 : motor)
-  if (cmd.mao && anda) pedeR = -capR * 1.5 * Math.sign(c.vx) // trava a traseira
-  // ajudas: o pedido para no que sobra do círculo de atrito com a curva do passo anterior
+  let pedeR = -freio * (1 - d.freioFrente) + motor
+  // freio de mão: freia a traseira e tira 40% da aderência de lado dela, sem travar
+  // de vez. Um toque solta a traseira; segurar muito roda (playtest: travar roda sempre).
+  let maoLat = 1
+  if (cmd.mao && anda) { pedeR = Math.min(pedeR, 0) - 0.3 * capR * Math.sign(c.vx); maoLat = 0.6 }
+  // ajudas: o pedido para no que sobra do círculo de atrito com a curva
   c.ajudou = false
   const sobra = (cap: number, fy: number) => 0.97 * Math.sqrt(Math.max(0, cap * cap - fy * fy))
-  if (cmd.tc !== false && pedeR > 0 && pedeR > sobra(capR, c.fyR)) { pedeR = sobra(capR, c.fyR); c.ajudou = true }
+  if (cmd.tc !== false && pedeR > 0) {
+    if (pedeR > sobra(capR, c.fyR)) { pedeR = sobra(capR, c.fyR); c.ajudou = true }
+    // controle de estabilidade: traseira saindo além de ~5°, o motor corta para segurar
+    const b = Math.abs(beta)
+    if (b > 0.09 && Math.abs(c.vx) > 3) { pedeR *= Math.max(0.1, 1 - (b - 0.09) * 6); c.ajudou = true }
+  }
   if (cmd.abs !== false && !cmd.mao && cmd.freio > 0) {
-    if (Math.abs(pedeF) > sobra(capF, c.fyF)) { pedeF = Math.sign(pedeF) * sobra(capF, c.fyF); c.ajudou = true }
+    // o ABS guarda aderência para a curva na medida do volante: dá para frear virando
+    // (playtest: freando, o carro não virava, porque o freio usava o pneu inteiro)
+    const guarda = (cap: number, fy: number) => Math.max(Math.abs(fy), cap * 0.7 * Math.abs(vol))
+    if (Math.abs(pedeF) > sobra(capF, guarda(capF, c.fyF))) { pedeF = Math.sign(pedeF) * sobra(capF, guarda(capF, c.fyF)); c.ajudou = true }
     // atrás o ABS corta antes (como o repartidor de freio): a traseira nunca trava e o carro não roda freando
-    if (Math.abs(pedeR) > 0.8 * sobra(capR, c.fyR)) { pedeR = Math.sign(pedeR) * 0.8 * sobra(capR, c.fyR); c.ajudou = true }
+    const sR = 0.8 * sobra(capR, guarda(capR, c.fyR))
+    if (Math.abs(pedeR) > sR) { pedeR = Math.sign(pedeR) * sR; c.ajudou = true }
   }
 
   // círculo de atrito: o que vai para o freio ou o motor sai do que sobra para virar
@@ -149,7 +166,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ)
     c.alfaF = Math.atan2(c.vy + d.a * c.r, vxa) - c.delta * frente
     c.alfaR = Math.atan2(c.vy - d.b * c.r, vxa)
     fyF = -eF.lat * formaPneu(c.alfaF)
-    fyR = -eR.lat * formaPneu(c.alfaR)
+    fyR = -eR.lat * maoLat * formaPneu(c.alfaR)
   } else { c.alfaF = 0; c.alfaR = 0 }
   c.fyF = fyF; c.fyR = fyR
   c.usoF = eF.sat ? 1.1 : Math.hypot(eF.fx, fyF) / Math.max(capF, 1)
