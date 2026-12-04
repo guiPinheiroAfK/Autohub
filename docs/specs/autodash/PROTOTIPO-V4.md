@@ -512,3 +512,36 @@ Medido no navegador (painel visível): desenho ~1,1 ms por quadro na Serra (52 c
 e ~1,2 ms no Autódromo; conferi de cima e da cabine a brita, o rio, a passarela, o
 mirante e o pórtico com as luzes. **Não verificado:** se a brita no Gancho é castigo
 justo ou demais, e se o fim de tarde atrapalha enxergar os pontos de freada.
+
+### O vídeo do Roblox (GT3 em pista longa, 04/12)
+
+O dono mandou ~5 min de gameplay de um jogo de GT3 no Roblox para mostrar a direção que
+ele quer, com destaque para o câmbio sequencial. O que o vídeo mostra e o que foi feito:
+
+- **Câmera que segue o rumo, não o nariz** (commit 38caaa0): lá a câmera vem atrasada
+  atrás da direção em que o carro anda, então na curva o carro aparece girado uns 20–25°,
+  de lado, com as rodas da frente esterçadas à vista. Aqui a câmera segue `psi + deriva`
+  com atraso de 1,5/s (`EMOCAO.segueRumo`). Medido pelo piloto automático: o carro
+  aparecia girado 6–16° nas curvas, agora 12–33° (Grampo 33°, Curva do Lago 22°,
+  Curvão 14°).
+- **Câmbio sequencial (`motor.ts`, `Cambio.manual`):** E sobe e Q reduz (no controle, RB
+  e LB); a primeira troca liga o modo, e Z volta ao automático. A escolha fica salva em
+  `autodash_v4_cambio`. Uma marcha por toque, a troca leva 60% do tempo da automática, e
+  o carro fica na marcha até o corte, como no vídeo. A redução que passaria do corte é
+  recusada (folga de 250 rpm), e o HUD mostra "GIRO ALTO: NÃO REDUZ" debaixo da marcha.
+  Embaixo da marcha o HUD também diz "SEQUENCIAL · E/Q" ou "AUTOMÁTICO". O freio de mão
+  no controle passou para o A. A física do automático não mudou, então as chaves de
+  recorde seguem as mesmas. Testes em `sequencial.test.ts`.
+- **Chama no escapamento na redução:** um cone laranja aditivo em cada cano, que pisca
+  0,15 s quando a marcha cai em movimento.
+- **Já existia:** a barra de giro que fica vermelha antes da troca, as luzes de TC/ABS e
+  as barras de uso dos pneus (frente/trás), que mudam de verde para laranja e vermelho
+  como lá.
+- **Não copiado:** os quatro pneus separados. A física mede o uso por eixo, não por
+  roda; inventar quatro números seria mentir no HUD. Também não foi mexido em nada para
+  facilitar andar de lado.
+
+Verificado no navegador: E ligou o sequencial e subiu para 2ª. A 160 km/h em 4ª, Q foi
+recusado com o aviso. A chama aparece atrás dos canos na redução e some sozinha. Suíte
+completa verde (481). **Não verificado:** se a direção ficou menos "estranha" com a
+câmera nova e o sequencial; isso só o dono diz jogando.

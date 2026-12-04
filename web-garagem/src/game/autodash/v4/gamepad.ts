@@ -3,12 +3,13 @@
 // No teclado todo comando é 0 ou 1 e a rampa adivinha a dose; com o analógico e os
 // gatilhos o jogador dosa volante, gás e freio de verdade. Mapeamento "standard" do
 // navegador (Xbox, PlayStation e a maioria dos genéricos):
-//   analógico esquerdo: volante · RT/R2: gás · LT/L2: freio · A/✕ ou RB/R1: freio de mão
+//   analógico esquerdo: volante · RT/R2: gás · LT/L2: freio · A/✕: freio de mão
+//   RB/R1 sobe marcha · LB/L1 reduz (liga o câmbio sequencial)
 //   Start/Options: pausa · Y/△: volta para a pista · X/□: câmera · Back/Share: recomeça
 
 export interface Analogico { volante: number; gas: number; freio: number; mao: boolean }
 
-export type AcaoPad = "pausa" | "resgate" | "camera" | "recomeca"
+export type AcaoPad = "pausa" | "resgate" | "camera" | "recomeca" | "sobe" | "reduz"
 
 export const PAD = {
   zonaMorta: 0.08,   // analógico parado nunca está em zero
@@ -16,7 +17,7 @@ export const PAD = {
   gatilho: 0.04,     // gatilho solto às vezes fica em 0,01–0,03
 }
 
-const BOTAO_ACAO: Record<number, AcaoPad> = { 9: "pausa", 3: "resgate", 2: "camera", 8: "recomeca" }
+const BOTAO_ACAO: Record<number, AcaoPad> = { 9: "pausa", 3: "resgate", 2: "camera", 8: "recomeca", 5: "sobe", 4: "reduz" }
 
 /** Leitura de um eixo com zona morta, reescalado para começar do zero depois dela. */
 export function eixo(v: number, zona = PAD.zonaMorta): number {
@@ -30,7 +31,7 @@ export function converter(eixos: readonly number[], botoes: readonly { value: nu
   const x = eixo(eixos[0] ?? 0)
   const volante = -Math.sign(x) * Math.pow(Math.abs(x), PAD.curva) // analógico para a esquerda é x < 0
   const g = (i: number) => { const v = botoes[i]?.value ?? 0; return v > PAD.gatilho ? v : 0 }
-  return { volante, gas: g(7), freio: g(6), mao: !!(botoes[0]?.pressed || botoes[5]?.pressed) }
+  return { volante, gas: g(7), freio: g(6), mao: !!botoes[0]?.pressed }
 }
 
 /** Lê o primeiro controle conectado e as ações apertadas agora (só a borda de descida). */

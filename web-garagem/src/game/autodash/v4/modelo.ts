@@ -6,7 +6,7 @@
 // rodas com aro e raios, e uma sombra macia no chão. A pintura é escolhida pelo jogador
 // (PINTURAS) e muda sem remontar o carro.
 import {
-  BoxGeometry, CanvasTexture, CylinderGeometry, ExtrudeGeometry, Group, type Material, Mesh, MeshBasicMaterial,
+  AdditiveBlending, BoxGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, type Material, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, MeshPhongMaterial, PlaneGeometry, Shape,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
@@ -62,7 +62,7 @@ function sombra(L: number, W: number): Mesh {
 /**
  * Monta o carro. A carroceria fica num grupo próprio (`chassi`), que inclina sobre as
  * rodas; cada roda tem um pivô que esterça e, dentro, a roda que gira.
- * `userData`: rodas, pivos, chassi, luzFreio (material), pintura (materiais da cor).
+ * `userData`: rodas, pivos, chassi, luzFreio (material), chamas (escapamento), pintura (materiais da cor).
  */
 export function montarCarro(def: CarroDef, fantasma = false, pintura = 0): Group {
   const g = new Group()
@@ -106,11 +106,16 @@ export function montarCarro(def: CarroDef, fantasma = false, pintura = 0): Group
     const farol = new MeshBasicMaterial({ color: COR.farol })
     const luz = new MeshBasicMaterial({ color: 0x550000 })
     const cano = new CylinderGeometry(0.06, 0.06, 0.2, 10); cano.rotateZ(Math.PI / 2)
+    // chama do escapamento: cone laranja aditivo, escondido; pisca na redução
+    const fogo = new ConeGeometry(0.09, 0.55, 8, 1, true); fogo.rotateZ(Math.PI / 2); fogo.translate(-0.27, 0, 0)
+    const matFogo = new MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false })
+    const chamas: Mesh[] = []
     for (const z of [-Wc * 0.36, Wc * 0.36]) {
       const f = new Mesh(new BoxGeometry(0.06, 0.1, 0.4), farol); f.position.set(frente - 0.08, 0.55, z); f.rotation.z = 0.6
       const l = new Mesh(new BoxGeometry(0.04, 0.1, 0.5), luz); l.position.set(tras - 0.005, 0.7, z)
       const e = new Mesh(cano, fosco(0x8a8f96)); e.position.set(tras - 0.02, 0.36, z * 0.55)
-      chassi.add(f, l, e)
+      const ch = new Mesh(fogo, matFogo); ch.position.set(tras - 0.1, 0.36, z * 0.55); ch.visible = false; chamas.push(ch)
+      chassi.add(f, l, e, ch)
     }
     // faixa de luz entre as lanternas, como nos esportivos de hoje
     const barra = new Mesh(new BoxGeometry(0.03, 0.03, Wc * 0.4), luz); barra.position.set(tras - 0.005, 0.7, 0); chassi.add(barra)
@@ -118,6 +123,7 @@ export function montarCarro(def: CarroDef, fantasma = false, pintura = 0): Group
     for (const z of [-Wc * 0.55, Wc * 0.55]) { const r = new Mesh(new BoxGeometry(0.16, 0.1, 0.14), detalhe); r.position.set(desloca + L * 0.06, 0.98, z); chassi.add(r) }
     chassi.add(faixa, lamina, saia, difusor)
     g.userData.luzFreio = luz
+    g.userData.chamas = chamas
     g.add(sombra(L, W))
   }
 

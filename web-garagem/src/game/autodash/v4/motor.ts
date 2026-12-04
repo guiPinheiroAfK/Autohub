@@ -3,6 +3,9 @@
 // Antes a força vinha de "potência ÷ velocidade": sem marcha, sem giro, cara de carro
 // elétrico. Agora o motor tem curva de torque, as marchas multiplicam essa força, o
 // câmbio troca sozinho (com um corte curto na troca) e o giro alimenta o som e o HUD.
+// Ou, no sequencial (pedido do dono depois do vídeo de referência), quem troca é o
+// jogador: uma marcha por vez, troca mais curta, e a redução que passaria do corte é
+// recusada (proteção de motor, como nos carros de corrida).
 
 export interface MotorDef {
   curva: readonly (readonly [number, number])[] // [rpm, N·m] do motor
@@ -30,9 +33,17 @@ export interface Cambio {
   trocando: number  // s que faltam da troca
   desde: number     // s desde a última troca (evita trocar de novo logo em seguida)
   cortou: boolean   // bateu no limitador neste passo (som)
+  manual: boolean   // sequencial: só troca quando o jogador pede
+  pedido: number    // +1 sobe, -1 reduz, 0 nada (o próximo passo atende)
+  recusou: number   // s mostrando que a redução foi recusada (giro alto demais)
 }
 
-export const novoCambio = (): Cambio => ({ marcha: 1, rpm: MOTOR_TESTE.rpmLenta, trocando: 0, desde: 1, cortou: false })
+/** Troca do sequencial: mais curta que a do automático. */
+export const TROCA_SEQUENCIAL = 0.6 // fração de `troca`
+/** A redução só entra se o giro na marcha de baixo ficar até aqui acima do corte. */
+export const FOLGA_REDUCAO = 250
+
+export const novoCambio = (manual = false): Cambio => ({ marcha: 1, rpm: MOTOR_TESTE.rpmLenta, trocando: 0, desde: 1, cortou: false, manual, pedido: 0, recusou: 0 })
 
 const RAD = 60 / (2 * Math.PI)
 
@@ -77,8 +88,17 @@ export function forcaMaxMotor(m: MotorDef, v: number): number {
 export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt: number, segura = false): number {
   const v = Math.abs(vx)
   cb.desde += dt
+  if (cb.recusou > 0) cb.recusou = Math.max(0, cb.recusou - dt)
   if (cb.trocando > 0) cb.trocando = Math.max(0, cb.trocando - dt)
-  else if (cb.desde > 0.35 && !segura) { // `segura`: carro de lado, o câmbio não troca no meio da derrapagem
+  else if (cb.manual) {
+    if (cb.pedido !== 0) {
+      const g = cb.marcha + cb.pedido
+      if (g >= 1 && g <= m.marchas.length) {
+        if (cb.pedido < 0 && giro(m, g, v, 0) > m.rpmCorte + FOLGA_REDUCAO) cb.recusou = 0.6
+        else { cb.marcha = g; cb.trocando = m.troca * TROCA_SEQUENCIAL; cb.desde = 0 }
+      }
+    }
+  } else if (cb.desde > 0.35 && !segura) { // `segura`: carro de lado, o câmbio não troca no meio da derrapagem
     let melhor = cb.marcha, fMelhor = -1
     for (let g = 1; g <= m.marchas.length; g++) {
       if (giro(m, g, v, 1) > (g < cb.marcha ? m.rpmReduz : m.rpmSobe)) continue
@@ -90,6 +110,7 @@ export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt:
       cb.marcha = melhor; cb.trocando = m.troca; cb.desde = 0
     }
   }
+  cb.pedido = 0
   const alvo = giro(m, cb.marcha, v, gas)
   // na troca o giro acompanha a roda; parado com gás, sobe devagar (embreagem)
   cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * (cb.trocando > 0 ? 25 : 18))

@@ -45,6 +45,11 @@ function lerPista() {
   try { const id = localStorage.getItem(CHAVE_PISTA); return PISTAS.find((p) => p.id === id) ?? PISTAS[0] } catch { return PISTAS[0] }
 }
 
+const CHAVE_CAMBIO = "autodash_v4_cambio"
+function lerSequencial(): boolean {
+  try { return localStorage.getItem(CHAVE_CAMBIO) === "sequencial" } catch { return false }
+}
+
 const CHAVE_RIVAIS = "autodash_v4_rivais"
 function lerRivaisLigados(): boolean {
   try { return localStorage.getItem(CHAVE_RIVAIS) !== "0" } catch { return true }
@@ -93,6 +98,7 @@ export class JogoV4 {
   largada: Largada | null = novaLargada()
   private leitorPad = new LeitorPad()
   private rivaisLigados = lerRivaisLigados()
+  private sequencial = lerSequencial()
   rivais: Rival[] = []
   private pad: Analogico | null = null
   private readonly onKey: (e: KeyboardEvent) => void
@@ -138,7 +144,7 @@ export class JogoV4 {
     const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
-    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X" }
+    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
     if (k === "escape" || k === "p") this.pausado = !this.pausado
     else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
@@ -161,6 +167,9 @@ export class JogoV4 {
       this.aviso = { titulo: this.rivaisLigados ? "Rivais na pista" : "Pista livre", linha: "O liga e desliga (recomeça a volta)", t: performance.now() }
     }
     else if (k === "x") this.trocarPista()
+    else if (k === "e") this.trocarMarcha(1)
+    else if (k === "q") this.trocarMarcha(-1)
+    else if (k === "z" && this.sequencial) this.usarSequencial(false)
     else if (k === "i") this.mostrarTeclas = !this.mostrarTeclas
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
   }
@@ -175,6 +184,8 @@ export class JogoV4 {
       else if (a === "resgate") { resgatar(this.mundo); this.paradoT = 0 }
       else if (a === "camera") this.cena.modoCamera = (this.cena.modoCamera + 1) % 3
       else if (a === "recomeca") this.recomecar()
+      else if (a === "sobe") this.trocarMarcha(1)
+      else if (a === "reduz") this.trocarMarcha(-1)
     }
   }
 
@@ -227,10 +238,27 @@ export class JogoV4 {
     this.aviso = { titulo: def.nome, linha: `${(this.pista.comprimento / 1000).toFixed(2).replace(".", ",")} km · X troca de pista`, t: performance.now() }
   }
 
+  /** E/Q (ou RB/LB): pede uma marcha; o primeiro pedido liga o sequencial. */
+  private trocarMarcha(d: 1 | -1) {
+    if (!this.sequencial) this.usarSequencial(true)
+    this.mundo.carro.cambio.pedido = d
+  }
+
+  /** Sequencial (o jogador troca) ou automático. Fica salvo para a próxima visita. */
+  private usarSequencial(sim: boolean) {
+    this.sequencial = sim
+    this.mundo.carro.cambio.manual = sim
+    try { localStorage.setItem(CHAVE_CAMBIO, sim ? "sequencial" : "automatico") } catch { /* só nesta visita */ }
+    this.aviso = sim
+      ? { titulo: "Câmbio sequencial", linha: "E sobe · Q reduz (RB/LB no controle) · Z volta ao automático", t: performance.now() }
+      : { titulo: "Câmbio automático", linha: "E ou Q liga o sequencial de novo", t: performance.now() }
+  }
+
   /** Mundo novo com o vento do jogo (os testes de critério correm sem vento). */
   private novo(fantasma: Fantasma | null): Mundo {
     const w = novoMundo(this.pista, this.def, fantasma)
     w.vento = VENTO_PADRAO
+    w.carro.cambio.manual = this.sequencial
     return w
   }
 

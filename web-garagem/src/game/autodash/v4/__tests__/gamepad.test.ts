@@ -24,7 +24,7 @@ describe("gamepad", () => {
   })
   it("A ou RB puxam o freio de mão", () => {
     expect(converter([0, 0], botoes({ 0: 1 })).mao).toBe(true)
-    expect(converter([0, 0], botoes({ 5: 1 })).mao).toBe(true)
+    expect(converter([0, 0], botoes({ 5: 1 })).mao).toBe(false) // RB agora sobe marcha
     expect(converter([0, 0], botoes()).mao).toBe(false)
   })
 })

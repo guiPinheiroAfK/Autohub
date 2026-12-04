@@ -222,6 +222,7 @@ export class Cena3D {
   private rol = 0; private rolV = 0; private arf = 0; private arfV = 0
   private axS = 0; private ayS = 0
   private giroRoda = 0
+  private marchaAntes = 1; private chama = 0 // estouro do escapamento na redução (s restantes)
   modoCamera = 0 // 0 atrás, 1 capô, 2 longe
   escala = 1     // resolução interna (cai sozinha se o quadro pesar)
   private pista: Pista
@@ -555,6 +556,15 @@ export class Cena3D {
     ch.rotation.x = this.rol
     ch.rotation.z = this.arf
     ;(g.userData.luzFreio as MeshBasicMaterial).color.setHex(freando ? 0xff2222 : 0x550000)
+    // escapamento estoura quando reduz com giro (como no vídeo de referência): uns 0,15 s, tremendo
+    const marcha = c.cambio.marcha
+    if (marcha < this.marchaAntes && velocidade(c) > 8) this.chama = 0.15
+    this.marchaAntes = marcha
+    this.chama = Math.max(0, this.chama - h)
+    for (const m of (g.userData.chamas as Mesh[] | undefined) ?? []) {
+      m.visible = this.chama > 0
+      if (m.visible) m.scale.set(0.6 + Math.random() * 0.8, 1, 1)
+    }
     this.fantasma.visible = !!fantasma
     if (fantasma) { this.fantasma.position.set(fantasma.x, 0.01, -fantasma.y); this.fantasma.rotation.y = fantasma.psi }
     this.marcar(c)

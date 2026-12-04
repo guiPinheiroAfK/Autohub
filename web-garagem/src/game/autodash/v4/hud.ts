@@ -306,6 +306,10 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   // marcha e giro: barra vermelha perto do corte
   const cb = c.cambio, mt = c.def.motor
   x.font = "bold 26px system-ui"; x.fillText(`${cb.marcha}ª`, L - 36, 452)
+  // sequencial: o modo embaixo da barra, e a redução recusada pisca em vermelho
+  x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 ? "#ef4444" : "rgba(229,231,235,.8)"
+  x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.manual ? "SEQUENCIAL · E/Q" : "AUTOMÁTICO", L - 86, 464)
+  x.fillStyle = "#fff"
   x.shadowBlur = 0
   const bw = 150, bx = L - 236, by = 438
   x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(bx, by, bw, 12)
@@ -389,7 +393,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · V pintura · X pista · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A/RB freio de mão · Y volta à pista · X câmera · Start pausa"]
+    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · V pintura · X pista · E/Q marchas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A freio de mão · RB/LB marchas · Y volta à pista · X câmera · Start pausa"]
     linhas.forEach((l, i) => x.fillText(l, 246, 462 + i * 16))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }
