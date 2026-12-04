@@ -12,6 +12,8 @@ ficar, muda o modelo antes de qualquer migração.
 [o que mudou](#rodada-2-o-que-o-playtest-achou-e-o-que-mudou) no fim.
 **Rodada 3 (04/12):** "melhorou, mas as curvas não obedecem e o carro não parece ter
 inércia". Ver [rodada 3](#rodada-3-direção-assistida-e-inércia-na-tela).
+**Rodada 4 (04/12):** o dono gravou a tela com o painel de teclas. Ver
+[rodada 4](#rodada-4-o-que-o-vídeo-mostrou).
 
 ## Como jogar
 
@@ -35,6 +37,7 @@ existe por essa URL; o menu do AutoDash não leva até ela.
 | G | liga/desliga o fantasma |
 | T / B / K | controle de tração (e de estabilidade) / ABS / direção assistida |
 | M | liga/desliga o som |
+| L | linha de corrida na pista (verde: dá para ir; amarelo: frear logo; vermelho: frear já) |
 | I | painel de teclas: as teclas apertadas e o que foi ao carro (volante pedido, ângulo da roda, gás, freio). Ligado de início, para gravar a tela no playtest |
 | F | mostra fps e ms por quadro |
 | H | esconde a ajuda · Esc ou P pausa |
@@ -204,3 +207,35 @@ Verificado: 18 testes da V4, a suíte inteira (428), build e lint; no navegador,
 A dentro da Curva do Lago a 92 km/h o carro faz a curva no meio da pista a 1,12 g, a
 carroceria inclina 4,5° e o HUD aparece inteiro (marcha, giro, luzes). **Não
 verificado:** se agora obedece na mão de quem joga, e o som.
+
+## Rodada 4: o que o vídeo mostrou
+
+Vídeo de 100 s com o painel de teclas (I), olhado quadro a quadro (1 por segundo, e
+quadros cheios nos momentos de erro). Sem narração no áudio.
+
+O que se via: em toda curva lenta o carro chegava com quase o dobro da velocidade que
+o pneu aguenta. Grampo a ~95 km/h (máximo ~58), Chicane a 145 (máximo ~74), Caracol a
+119 (máximo ~85). No Curvão, onde a velocidade importa menos, 165–170 km/h, no limite.
+Aos 0:26–0:28 o dono freou na placa de 150, soltou a 133 km/h achando que bastava e
+entrou no Grampo a ~95. Nesse ponto o painel mostrava volante todo para a esquerda e
+**roda a 2°**: a direção assistida punha a roda no máximo que o pneu dava, que não
+bastava. Na tela isso parecia "o volante não obedece".
+
+Causas e mudanças:
+
+- **Não dava para sentir a velocidade:** chão e asfalto eram cor lisa, nada passava
+  pelo carro. Agora há texturas geradas num canvas (grão e manchas no asfalto, faixas de
+  corte e tufos na grama, filtragem anisotrópica). O asfalto também ficou mais claro: a
+  cor do material multiplicava a das faixas e saía quase preto.
+- **Não havia referência de freada além das placas:** agora uma linha de corrida pintada
+  na pista (`linha.ts`, a mesma dos pilotos dos testes, que saiu de `__tests__`). A cor
+  de cada metro à frente vem da freada que falta para chegar à velocidade daquele trecho,
+  em fração do que o pneu dá: até 55% verde, até 85% amarelo, acima vermelho. A 188 km/h e
+  141 m do Grampo, o trecho da curva já fica amarelo. L esconde.
+- **Defeito, 1:36:** frear com S e Shift juntos travava a roda da frente com o ABS
+  ligado. O freio de mão desligava o ABS das quatro rodas; agora só o de trás. Teste novo,
+  que falha na versão anterior.
+
+Medido: quadro com texturas e linha em 1,1 ms de mediana (1,7 ms no p95) a 1280×720; a
+linha custa ~125 ms uma vez, ao carregar. 429 testes, build e lint passam. **Não
+verificado:** se a linha e as texturas resolvem na mão de quem joga.

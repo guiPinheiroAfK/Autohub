@@ -6,9 +6,10 @@ import {
   AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight,
   InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera,
-  PlaneGeometry, Scene, Vector3, WebGLRenderer, type Material,
+  PlaneGeometry, RepeatWrapping, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
 } from "three"
-import { type Carro, type CarroDef, deriva, velocidade } from "./carro"
+import { type Carro, type CarroDef, G, deriva, velocidade } from "./carro"
+import { linhaDeCorrida, perfil } from "./linha"
 import { type Pista, pontoLateral } from "./pista"
 
 const COR = {
@@ -19,7 +20,7 @@ const COR = {
 
 /** Faixa de triângulos ao longo da pista, entre dois afastamentos laterais. */
 function faixa(p: Pista, de: number, ate: number, altura: number, filtro?: (i: number) => boolean, cor?: (i: number) => number) {
-  const pos: number[] = [], cores: number[] = [], idx: number[] = []
+  const pos: number[] = [], cores: number[] = [], idx: number[] = [], uv: number[] = []
   const c = new Color()
   let v = 0
   for (let i = 0; i < p.n; i++) {
@@ -27,6 +28,8 @@ function faixa(p: Pista, de: number, ate: number, altura: number, filtro?: (i: n
     const j = (i + 1) % p.n
     const a = pontoLateral(p, i, de), b = pontoLateral(p, i, ate), a2 = pontoLateral(p, j, de), b2 = pontoLateral(p, j, ate)
     pos.push(a.x, altura, -a.y, b.x, altura, -b.y, a2.x, altura, -a2.y, b2.x, altura, -b2.y)
+    // em metros: a textura do asfalto repete a cada TEX_ASFALTO m (ver o material)
+    uv.push(de, i, ate, i, de, i + 1, ate, i + 1)
     c.setHex(cor ? cor(i) : 0xffffff)
     for (let k = 0; k < 4; k++) cores.push(c.r, c.g, c.b)
     idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
@@ -35,10 +38,59 @@ function faixa(p: Pista, de: number, ate: number, altura: number, filtro?: (i: n
   const g = new BufferGeometry()
   g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
   g.setAttribute("color", new BufferAttribute(new Float32Array(cores), 3))
+  g.setAttribute("uv", new BufferAttribute(new Float32Array(uv), 2))
   g.setIndex(idx)
   g.computeVertexNormals()
   return g
 }
+
+/**
+ * Texturas geradas num canvas (sem arquivo). Sem elas o chão era cor lisa e nada
+ * passava pelo carro: 130 km/h parecia devagar e quem jogava chegava nas curvas
+ * lentas com o dobro da velocidade (vídeo do playtest de 04/12).
+ */
+function textura(tam: number, pintar: (x: CanvasRenderingContext2D, aleatorio: () => number) => void, repete: number): CanvasTexture {
+  const cv = document.createElement("canvas")
+  cv.width = cv.height = tam
+  const x = cv.getContext("2d")!
+  let semente = 12345
+  const aleatorio = () => ((semente = (semente * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
+  pintar(x, aleatorio)
+  const t = new CanvasTexture(cv)
+  t.wrapS = t.wrapT = RepeatWrapping
+  t.repeat.set(repete, repete)
+  t.colorSpace = SRGBColorSpace
+  return t
+}
+
+const TEX_ASFALTO = 6 // m por repetição
+
+/** Asfalto: grão miúdo e manchas, claro (a cor das faixas da pista multiplica por cima). */
+const texAsfalto = () => textura(256, (x, a) => {
+  x.fillStyle = "#d8d8d8"; x.fillRect(0, 0, 256, 256)
+  for (let k = 0; k < 40; k++) { // manchas largas
+    const g = 190 + a() * 50 | 0
+    x.fillStyle = `rgba(${g},${g},${g},.35)`; x.beginPath(); x.arc(a() * 256, a() * 256, 10 + a() * 40, 0, 7); x.fill()
+  }
+  for (let k = 0; k < 9000; k++) { // grão
+    const g = 130 + a() * 125 | 0
+    x.fillStyle = `rgb(${g},${g},${g})`; x.fillRect(a() * 256, a() * 256, 1 + (a() > 0.8 ? 1 : 0), 1)
+  }
+}, 1 / TEX_ASFALTO)
+
+/** Grama: faixas de corte e tufos em duas escalas. */
+const texGrama = () => textura(512, (x, a) => {
+  for (let f = 0; f < 4; f++) { x.fillStyle = f % 2 ? "#4c8a3a" : "#5a9a44"; x.fillRect(0, f * 128, 512, 128) }
+  for (let k = 0; k < 60; k++) {
+    x.fillStyle = a() > 0.5 ? "rgba(40,90,30,.18)" : "rgba(120,170,80,.16)"
+    x.beginPath(); x.arc(a() * 512, a() * 512, 15 + a() * 60, 0, 7); x.fill()
+  }
+  for (let k = 0; k < 14000; k++) {
+    const v = a()
+    x.fillStyle = v > 0.5 ? `rgba(30,${80 + v * 60 | 0},25,.5)` : `rgba(140,${180 + v * 40 | 0},90,.35)`
+    x.fillRect(a() * 512, a() * 512, 1, 2)
+  }
+}, 6000 / 24)
 
 /** Parede vertical ao longo de um afastamento lateral. */
 function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number) {
@@ -115,6 +167,14 @@ export function montarCarro(def: CarroDef, fantasma = false): Group {
 
 const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
 
+/**
+ * Linha de corrida pintada na pista. A cor diz o que fazer agora, pela velocidade
+ * de quem joga: verde dá para ir, amarelo é frear logo, vermelho é frear já (a freada
+ * que falta para chegar à velocidade daquele trecho passa do que o pneu dá). Some
+ * atrás do carro e esmaece longe.
+ */
+const LINHA = { largura: 1.3, alcance: 380, some: 260, freadaBoa: 0.55, freadaLimite: 0.85 }
+
 export class Cena3D {
   readonly renderer: WebGLRenderer
   readonly scene = new Scene()
@@ -123,6 +183,10 @@ export class Cena3D {
   private fantasma: Group
   private marcas: BufferGeometry
   private marcaIdx = 0
+  private linhaCor!: BufferAttribute
+  private linhaVel!: Float64Array // m/s alvo em cada metro da linha
+  private linhaMesh!: Mesh
+  linhaVisivel = true
   private ultimaRoda: ({ x: number; y: number } | null)[] = [null, null]
   private camRumo = 0
   private camPos = new Vector3()
@@ -145,12 +209,15 @@ export class Cena3D {
     const sol = new DirectionalLight(0xffffff, 1.6); sol.position.set(300, 500, 200); s.add(sol)
 
     // chão, asfalto, linhas, zebras, muro
-    const chao = new Mesh(new PlaneGeometry(6000, 6000), new MeshLambertMaterial({ color: COR.grama }))
+    const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
+    const grama = texGrama(); grama.anisotropy = aniso
+    const chao = new Mesh(new PlaneGeometry(6000, 6000), new MeshLambertMaterial({ map: grama }))
     chao.rotation.x = -Math.PI / 2; chao.position.y = -0.03
     s.add(chao)
     const vc = (m: MeshLambertMaterial | MeshBasicMaterial) => { m.vertexColors = true; return m }
     const m = pista.meia
-    s.add(new Mesh(faixa(pista, -m, m, 0, undefined, (i) => (Math.floor(i / 6) % 2 ? 0x5c5f65 : 0x575a60)), vc(new MeshLambertMaterial({ color: COR.asfalto }))))
+    const asfalto = texAsfalto(); asfalto.anisotropy = aniso
+    s.add(new Mesh(faixa(pista, -m, m, 0, undefined, (i) => (Math.floor(i / 6) % 2 ? 0x6e7177 : 0x686b71)), vc(new MeshLambertMaterial({ map: asfalto }))))
     for (const lado of [-1, 1]) {
       s.add(new Mesh(faixa(pista, lado * (m - 0.35), lado * (m - 0.15), 0.01), new MeshBasicMaterial({ color: COR.linha })))
       // zebra nas curvas: por dentro e por fora, 3 m de cada cor
@@ -188,9 +255,55 @@ export class Cena3D {
     mm.frustumCulled = false
     s.add(mm)
 
+    this.montarLinha(def)
+
     this.fantasma = montarCarro(def, true); this.fantasma.visible = false
     this.carro = montarCarro(def)
     s.add(this.fantasma, this.carro)
+  }
+
+  private montarLinha(def: CarroDef) {
+    const p = this.pista, t = linhaDeCorrida(p), N = p.n
+    this.linhaVel = perfil(t, def)
+    const pos = new Float32Array(N * 2 * 3), idx: number[] = []
+    for (let i = 0; i < N; i++) {
+      const a = (i - 1 + N) % N, b = (i + 1) % N
+      const dx = t.x[b] - t.x[a], dy = t.y[b] - t.y[a], l = Math.hypot(dx, dy) || 1
+      const ox = -dy / l * LINHA.largura / 2, oy = dx / l * LINHA.largura / 2
+      pos.set([t.x[i] + ox, 0.035, -(t.y[i] + oy), t.x[i] - ox, 0.035, -(t.y[i] - oy)], i * 6)
+      const j = (i + 1) % N
+      idx.push(2 * i, 2 * j, 2 * i + 1, 2 * j, 2 * j + 1, 2 * i + 1)
+    }
+    const g = new BufferGeometry()
+    g.setAttribute("position", new BufferAttribute(pos, 3))
+    this.linhaCor = new BufferAttribute(new Float32Array(N * 2 * 4), 4)
+    this.linhaCor.setUsage(DynamicDrawUsage)
+    g.setAttribute("color", this.linhaCor)
+    g.setIndex(idx)
+    this.linhaMesh = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }))
+    this.linhaMesh.frustumCulled = false
+    this.scene.add(this.linhaMesh)
+  }
+
+  /** Pinta a linha à frente do carro (índice `i` da pista) pela velocidade atual. */
+  private pintarLinha(c: Carro, i: number) {
+    this.linhaMesh.visible = this.linhaVisivel
+    if (!this.linhaVisivel) return
+    const N = this.pista.n, cor = this.linhaCor.array as Float32Array, v = velocidade(c)
+    const aMax = c.def.mu * G
+    cor.fill(0)
+    for (let d = 2; d < LINHA.alcance; d++) {
+      const j = (i + d) % N, vt = this.linhaVel[j]
+      // freada que falta para chegar a `vt` em `d` metros, em fração do que o pneu dá
+      const precisa = v > vt ? (v * v - vt * vt) / (2 * d) / aMax : 0
+      let r: number, gg: number, b: number
+      if (precisa < LINHA.freadaBoa) { const f = precisa / LINHA.freadaBoa; r = 0.2 + 0.75 * f; gg = 0.85; b = 0.3 * (1 - f) }
+      else if (precisa < LINHA.freadaLimite) { r = 0.98; gg = 0.8 - 0.5 * (precisa - LINHA.freadaBoa) / (LINHA.freadaLimite - LINHA.freadaBoa); b = 0.1 }
+      else { r = 0.95; gg = 0.15; b = 0.12 }
+      const alfa = (d < 8 ? d / 8 : 1) * (d > LINHA.some ? 1 - (d - LINHA.some) / (LINHA.alcance - LINHA.some) : 1) * 0.75
+      cor.set([r, gg, b, alfa, r, gg, b, alfa], j * 8)
+    }
+    this.linhaCor.needsUpdate = true
   }
 
   private arvores(s: Scene) {
@@ -252,7 +365,8 @@ export class Cena3D {
   }
 
   /** Desenha um quadro. `fantasma` é a pose do fantasma, ou null. */
-  desenhar(c: Carro, freando: boolean, fantasma: { x: number; y: number; psi: number } | null, dt: number) {
+  desenhar(c: Carro, freando: boolean, fantasma: { x: number; y: number; psi: number } | null, dt: number, i = 0) {
+    this.pintarLinha(c, i)
     const g = this.carro
     g.position.set(c.x, 0, -c.y)
     g.rotation.y = c.psi

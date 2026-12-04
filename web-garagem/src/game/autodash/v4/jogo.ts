@@ -83,7 +83,7 @@ export class JogoV4 {
     const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
-    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", i: "I" }
+    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", i: "I", l: "L" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
     // o navegador só deixa tocar som depois de um gesto: o motor nasce na primeira tecla
     if (!this.som) { try { this.som = new SomMotor() } catch { /* sem Web Audio: segue mudo */ } }
@@ -99,6 +99,7 @@ export class JogoV4 {
     else if (k === "f") this.mostrarFps = !this.mostrarFps
     else if (k === "m") this.som?.alternar()
     else if (k === "i") this.mostrarTeclas = !this.mostrarTeclas
+    else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
   }
 
   private recomecar() {
@@ -127,7 +128,7 @@ export class JogoV4 {
     const t0 = performance.now()
     const w = this.mundo, tv = tempoDaVolta(w)
     const pose = this.fantasmaLigado && w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
-    this.cena.desenhar(w.carro, this.freando, pose, dt)
+    this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
     // sugere o [R] quando o carro está parado fora do traçado
     desenharHud(this.hud, hc.width, hc.height, w, {
