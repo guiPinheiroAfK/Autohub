@@ -40,6 +40,7 @@ existe por essa URL; o menu do AutoDash não leva até ela.
 | N | troca o motor (só o som: V8 plano, 6 em linha, boxer 6, V10, V12, 4 em linha). Fica salvo |
 | V | troca a pintura do carro (8). Fica salva |
 | Controle | analógico esquerdo: volante · RT/R2 gás · LT/L2 freio · A/✕ ou RB/R1 freio de mão · Y/△ volta à pista · X/□ câmera · Start pausa · Back recomeça |
+| O | liga/desliga os rivais (recomeça a volta). Fica salvo |
 | J | telemetria: velocidade por metro da volta atual contra a melhor, gás e freio, e o tempo perdido até ali |
 | L | linha de corrida na pista (verde: dá para ir; amarelo: frear logo; vermelho: frear já) |
 | I | painel de teclas: as teclas apertadas e o que foi ao carro (volante pedido, ângulo da roda, gás, freio). Ligado de início, para gravar a tela no playtest |
@@ -398,3 +399,29 @@ som (se o navegador aceitar o botão como gesto) e acende a luz CONTROLE no HUD.
 com um controle simulado na página: analógico a 60% para a esquerda dá volante 0,40 (e
 ângulo assistido de 0,22 rad nos primeiros metros), RT no fundo leva a 129 km/h em 5 s,
 Start pausa e despausa. **Não verificado com um controle de verdade.**
+
+### Rivais na pista
+
+Terceiro item do estudo. Três carros (`rivais.ts`) guiados pelo piloto automático, que
+saiu de `__tests__/pilotos.ts` para `piloto.ts` (os testes importam de lá, sem mudança).
+Cada um segue a linha de corrida a uma fração da aderência: ROCHA 86%, VIDAL 83%, KATO
+80%, todos abaixo dos 88% que passam limpos com vento. Nascem 160 m, 520 m e 1000 m à
+frente do jogador, já andando. Mesma física e mesmo vento do jogador; se rodarem ou
+ficarem presos por 2,5 s, voltam para a linha sozinhos.
+
+- **Colisão carro a carro:** cada carro é dois círculos de 1 m (frente e trás). O
+  encontro mais fundo separa os dois e troca um impulso no ponto de contato, com giro:
+  toque de lado na traseira roda o outro. Batida por trás conserva o momento (teste).
+  Batida em rival não invalida a volta; faz o tranco de câmera e o baque do som.
+- **Na tela:** carro com a pintura e o nome em cima, pontos coloridos no mapa e, acima da
+  marcha, o mais perto à frente (até 400 m) e atrás (até 150 m), amarelo e vermelho quando
+  colados.
+- **No som:** o rival mais perto (até 120 m) ronca num motor sintetizado simples, mais
+  alto e mais aberto quanto mais perto, no lado certo do estéreo e com Doppler (o tom
+  sobe chegando e desce indo embora).
+- **O** liga e desliga (salvo no navegador) e recomeça a volta.
+
+Medido: nos testes, os três dão quase três voltas em 160 s com vento sem nenhum resgate.
+No navegador, a física dos três junto com a do jogador custa ~18 µs por passo (4 ms por
+segundo de jogo). 462 testes passam, build e lint limpos. **Não verificado:** se disputar
+com eles é divertido, e se 80–86% é rápido o bastante para dar trabalho.

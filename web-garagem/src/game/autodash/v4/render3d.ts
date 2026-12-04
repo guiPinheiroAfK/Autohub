@@ -6,7 +6,7 @@ import {
   AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight,
   InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera,
-  PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
+  PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Sprite, SpriteMaterial, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
 } from "three"
 import { type Carro, type CarroDef, aderencia, deriva, velocidade } from "./carro"
 import { linhaDeCorrida, perfil } from "./linha"
@@ -197,11 +197,14 @@ export class Cena3D {
   escala = 1     // resolução interna (cai sozinha se o quadro pesar)
   private pista: Pista
   private ceu: Mesh
+  private def: CarroDef
+  private rivais: Group[] = []
   private bandeiras: Mesh[]
   private ar = { x: 0, y: 0 }
 
   constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, pintura = 0) {
     this.pista = pista
+    this.def = def
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     const s = this.scene
@@ -415,6 +418,35 @@ export class Cena3D {
     if (impacto > 1) this.tranco = Math.min(1, this.tranco + impacto / 10)
   }
 
+  /** Monta (ou desmonta, com lista vazia) os carros dos rivais, com o nome em cima. */
+  montarRivais(quais: { nome: string; pintura: number }[]) {
+    for (const g of this.rivais) { this.scene.remove(g); g.traverse((o) => { const m = o as Mesh; m.geometry?.dispose() }) }
+    this.rivais = quais.map((q) => {
+      const g = montarCarro(this.def, false, q.pintura)
+      g.add(etiqueta(q.nome))
+      this.scene.add(g)
+      return g
+    })
+  }
+
+  /** Posição dos rivais neste quadro (rodas esterçam e giram; luz de freio pela desaceleração). */
+  desenharRivais(cs: Carro[], dt: number) {
+    const h = Math.min(dt, 1 / 30)
+    cs.forEach((c, k) => {
+      const g = this.rivais[k]
+      if (!g) return
+      g.position.set(c.x, 0, -c.y); g.rotation.y = c.psi
+      const pivos = g.userData.pivos as Group[], rodas = g.userData.rodas as Mesh[]
+      pivos[0].rotation.y = pivos[1].rotation.y = Math.max(-0.6, Math.min(0.6, c.delta * EMOCAO.rodaDesenho))
+      g.userData.giro = (g.userData.giro ?? 0) - (c.vx / 0.34) * h
+      for (const r of rodas) r.rotation.z = g.userData.giro
+      const ch = g.userData.chassi as Group
+      ch.rotation.x = Math.max(-1.6, Math.min(1.6, c.ay / 9.81)) * SUSPENSAO.rolagemPorG
+      ch.rotation.z = Math.max(-1.6, Math.min(1.6, c.ax / 9.81)) * SUSPENSAO.arfagemPorG
+      ;(g.userData.luzFreio as MeshBasicMaterial).color.setHex(c.ax < -3 ? 0xff2222 : 0x550000)
+    })
+  }
+
   /** Troca a pintura do carro (V no jogo). */
   pintura(i: number) { pintar(this.carro, i) }
 
@@ -512,6 +544,18 @@ export class Cena3D {
     })
     this.renderer.dispose()
   }
+}
+
+/** Nome do rival flutuando sobre o carro. */
+function etiqueta(nome: string): Sprite {
+  const cv = document.createElement("canvas"); cv.width = 256; cv.height = 64
+  const x = cv.getContext("2d")!
+  x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(28, 8, 200, 48)
+  x.fillStyle = "#fff"; x.font = "bold 34px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"
+  x.fillText(nome, 128, 34)
+  const sp = new Sprite(new SpriteMaterial({ map: new CanvasTexture(cv), depthWrite: false, transparent: true }))
+  sp.scale.set(2.6, 0.65, 1); sp.position.y = 2.1
+  return sp
 }
 
 function quadriculado(): CanvasTexture {

@@ -104,26 +104,13 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   w.naGrama = grama
   if (Math.abs(deriva(c)) > 1.2 && velocidade(c) > 5) anunciar(w, "rodou")
 
-  // muro: segura o carro, tira a velocidade de quem bate e devolve um pouco para dentro
-  const lim = p.muro - c.def.largura / 2
-  if (Math.abs(w.proj.lado) > lim) {
-    const sg = Math.sign(w.proj.lado), h = w.proj.rumo
-    const nx = -Math.sin(h) * sg, ny = Math.cos(h) * sg // normal para fora
-    const ex = Math.abs(w.proj.lado) - lim
-    c.x -= nx * ex; c.y -= ny * ex
-    const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
-    let gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
-    const vn = gx * nx + gy * ny
-    if (vn > 0) {
-      gx -= vn * 1.3 * nx; gy -= vn * 1.3 * ny // quica um pouco
-      gx *= 0.75; gy *= 0.75                   // e raspa
-      c.vx = gx * cp + gy * sp; c.vy = -gx * sp + gy * cp
-      c.r *= 0.4
-      w.impacto = Math.max(w.impacto, vn)
-      anunciar(w, "muro")
-      if (w.voltaIni !== null) w.invalida = true
-    }
-    w.proj = projetar(p, c.x, c.y, w.proj.i)
+  // muro
+  const bateu = segurarNoMuro(p, c, w.proj)
+  if (bateu.proj) w.proj = bateu.proj
+  if (bateu.vn > 0) {
+    w.impacto = Math.max(w.impacto, bateu.vn)
+    anunciar(w, "muro")
+    if (w.voltaIni !== null) w.invalida = true
   }
 
   // linha de chegada: s volta do fim para o começo andando para a frente
@@ -157,6 +144,30 @@ export function passoMundo(w: Mundo, cmd: Comando) {
     const s = w.proj.s > p.comprimento / 2 && tv < 3 ? 0 : w.proj.s
     while (g.x.length <= tv * FANTASMA_HZ) { g.x.push(c.x); g.y.push(c.y); g.psi.push(c.psi); g.s.push(s) }
   }
+}
+
+/**
+ * Muro: segura o carro, tira a velocidade de quem bate e devolve um pouco para dentro.
+ * Devolve a velocidade de batida (m/s, 0 se só encostou ou nem chegou) e a projeção
+ * nova quando o carro foi empurrado de volta (null se não tocou no muro).
+ */
+export function segurarNoMuro(p: Pista, c: Carro, proj: Projecao): { vn: number; proj: Projecao | null } {
+  const lim = p.muro - c.def.largura / 2
+  if (Math.abs(proj.lado) <= lim) return { vn: 0, proj: null }
+  const sg = Math.sign(proj.lado), h = proj.rumo
+  const nx = -Math.sin(h) * sg, ny = Math.cos(h) * sg // normal para fora
+  const ex = Math.abs(proj.lado) - lim
+  c.x -= nx * ex; c.y -= ny * ex
+  const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+  let gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
+  const vn = gx * nx + gy * ny
+  if (vn > 0) {
+    gx -= vn * 1.3 * nx; gy -= vn * 1.3 * ny // quica um pouco
+    gx *= 0.75; gy *= 0.75                   // e raspa
+    c.vx = gx * cp + gy * sp; c.vy = -gx * sp + gy * cp
+    c.r *= 0.4
+  }
+  return { vn: Math.max(0, vn), proj: projetar(p, c.x, c.y, proj.i) }
 }
 
 export const RESGATE = { parado: 1.5, kmh: 5 } // s quase parado longe da linha antes do jogo oferecer [R]

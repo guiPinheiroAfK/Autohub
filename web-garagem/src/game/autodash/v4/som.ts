@@ -35,7 +35,7 @@ export interface Ambiente {
 }
 
 /** Volumes de cada camada (0..1 no mestre). */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, troca: 0.35, pipoco: 0.4 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, troca: 0.35, pipoco: 0.4, rival: 0.18 }
 
 /** Curva de saturação (tanh): dá o "rasgado" do motor em vez de um zumbido limpo. */
 function curvaSaturacao(forca: number): Float32Array<ArrayBuffer> {
@@ -67,6 +67,11 @@ export class SomMotor {
   private gasAntes = 0
   private pipocos = 0
   private bus: AudioBus | null = null
+  // rival mais perto: um motor sintetizado simples, com distância, lado e Doppler
+  private rivalOsc: OscillatorNode[] = []
+  private rivalFiltro: BiquadFilterNode
+  private rivalGanho: GainNode
+  private rivalPan: StereoPannerNode
   mudo = false
 
   constructor(motor: MotorV4 = MOTORES_V4[0]) {
@@ -124,6 +129,17 @@ export class SomMotor {
     const zf = ctx.createBiquadFilter(); zf.type = "lowpass"; zf.frequency.value = 260
     this.ganhoZebra = ctx.createGain(); this.ganhoZebra.gain.value = 0
     this.zebraOsc.connect(zf).connect(this.ganhoZebra).connect(this.mestre); this.zebraOsc.start()
+
+    // rival: dois osciladores, passa-baixa, volume pela distância e lado no estéreo
+    this.rivalFiltro = ctx.createBiquadFilter(); this.rivalFiltro.type = "lowpass"; this.rivalFiltro.frequency.value = 900
+    this.rivalGanho = ctx.createGain(); this.rivalGanho.gain.value = 0
+    this.rivalPan = ctx.createStereoPanner()
+    for (const [tipo, g] of [["sawtooth", 0.5], ["square", 0.35]] as const) {
+      const o = ctx.createOscillator(); o.type = tipo
+      const og = ctx.createGain(); og.gain.value = g
+      o.connect(og).connect(this.rivalFiltro); o.start(); this.rivalOsc.push(o)
+    }
+    this.rivalFiltro.connect(this.rivalGanho).connect(this.rivalPan).connect(this.mestre)
 
     // grama: ruído grave raspando
     const gf = ctx.createBiquadFilter(); gf.type = "lowpass"; gf.frequency.value = 380
@@ -205,6 +221,22 @@ export class SomMotor {
     if (tipo === "melhor") this.bus.levelUp()
     else if (tipo === "roxo") this.bus.pickup()
     else this.bus.score()
+  }
+
+  /**
+   * O rival mais perto: giro do motor dele, distância (m), velocidade com que se aproxima
+   * (m/s, > 0 chegando: o tom sobe, Doppler) e lado (-1 esquerda .. 1 direita). Null cala.
+   */
+  rival(r: { rpm: number; dist: number; aproxima: number; lado: number } | null) {
+    const t = this.ctx.currentTime
+    if (!r || this.mudo) { this.rivalGanho.gain.setTargetAtTime(0, t, 0.1); return }
+    const doppler = 343 / Math.max(200, 343 - r.aproxima)
+    const f = (r.rpm / 30) * doppler
+    this.rivalOsc[0].frequency.setTargetAtTime(f, t, 0.03); this.rivalOsc[1].frequency.setTargetAtTime(f / 2, t, 0.03)
+    const perto = 1 / (1 + (r.dist / 12) ** 2)
+    this.rivalGanho.gain.setTargetAtTime(MIXAGEM.rival * perto, t, 0.05)
+    this.rivalFiltro.frequency.setTargetAtTime(500 + 1800 * perto, t, 0.05)
+    this.rivalPan.pan.setTargetAtTime(Math.max(-1, Math.min(1, r.lado)) * 0.8, t, 0.05)
   }
 
   alternar() { this.mudo = !this.mudo; this.bus?.setMuted(this.mudo) }

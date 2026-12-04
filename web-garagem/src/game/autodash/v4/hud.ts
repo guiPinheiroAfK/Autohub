@@ -31,6 +31,9 @@ export interface EstadoHud {
   fimVolta: { tempo: number; valida: boolean; melhor: boolean; medalha: Medalha | null } | null
   /** Controle (gamepad) conectado e usado nesta sessão. */
   controle: boolean
+  /** Rivais no mapa (posição e cor) e o mais perto à frente e atrás. */
+  rivais: { x: number; y: number; cor: number }[]
+  vizinhos: { frente: { nome: string; m: number } | null; tras: { nome: string; m: number } | null } | null
 }
 
 const COR_MEDALHA: Record<Medalha, string> = { ouro: "#facc15", prata: "#d1d5db", bronze: "#d97706" }
@@ -153,7 +156,7 @@ function barraPneu(x: CanvasRenderingContext2D, px: number, py: number, rotulo: 
   x.fillText(rotulo, px + w / 2, py + h + 14)
 }
 
-function minimapa(x: CanvasRenderingContext2D, p: Pista, c: Carro, fx: number | null, fy: number | null, cx: number, cy: number, tam: number) {
+function minimapa(x: CanvasRenderingContext2D, p: Pista, c: Carro, fx: number | null, fy: number | null, cx: number, cy: number, tam: number, rivais: EstadoHud["rivais"] = []) {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
   for (let i = 0; i < p.n; i += 8) { minX = Math.min(minX, p.x[i]); maxX = Math.max(maxX, p.x[i]); minY = Math.min(minY, p.y[i]); maxY = Math.max(maxY, p.y[i]) }
   const k = tam / Math.max(maxX - minX, maxY - minY)
@@ -163,6 +166,10 @@ function minimapa(x: CanvasRenderingContext2D, p: Pista, c: Carro, fx: number | 
   for (let i = 0; i <= p.n; i += 4) { const j = i % p.n; const X = ox + p.x[j] * k, Y = oy - p.y[j] * k; if (i) x.lineTo(X, Y); else x.moveTo(X, Y) }
   x.stroke()
   if (fx !== null && fy !== null) { x.fillStyle = "#7dd3fc"; x.beginPath(); x.arc(ox + fx * k, oy - fy * k, 4, 0, 7); x.fill() }
+  for (const r of rivais) {
+    x.fillStyle = `#${r.cor.toString(16).padStart(6, "0")}`; x.strokeStyle = "#111"; x.lineWidth = 1
+    x.beginPath(); x.arc(ox + r.x * k, oy - r.y * k, 3.5, 0, 7); x.fill(); x.stroke()
+  }
   x.fillStyle = "#f43f5e"; x.beginPath(); x.arc(ox + c.x * k, oy - c.y * k, 5, 0, 7); x.fill()
 }
 
@@ -344,13 +351,21 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.shadowBlur = 6
   }
 
-  minimapa(x, w.pista, c, fantasma?.x ?? null, fantasma?.y ?? null, L - 90, 90, 140)
+  minimapa(x, w.pista, c, fantasma?.x ?? null, fantasma?.y ?? null, L - 90, 90, 140, e.rivais)
+  if (e.vizinhos) {
+    // o rival mais perto à frente e atrás, acima da marcha
+    x.save(); x.shadowBlur = 0; x.textAlign = "right"; x.font = "bold 13px system-ui"
+    const { frente, tras } = e.vizinhos
+    if (frente && frente.m < 400) { x.fillStyle = frente.m < 30 ? "#facc15" : "#e5e7eb"; x.fillText(`▲ ${frente.nome} ${Math.round(frente.m)} m`, L - 36, 404) }
+    if (tras && tras.m < 150) { x.fillStyle = tras.m < 20 ? "#f87171" : "#cbd5e1"; x.fillText(`▼ ${tras.nome} ${Math.round(tras.m)} m`, L - 36, 422) }
+    x.restore()
+  }
   if (e.teclas) { x.shadowBlur = 0; painelTeclas(x, 24, 250, c, e.teclas) }
   if (e.telemetria) graficoTelemetria(x, L / 2 - 230, 56, 460, 90, e.telemetria, w.pista.comprimento) // no alto: embaixo cobria o carro
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · V pintura · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A/RB freio de mão · Y volta à pista · X câmera · Start pausa"]
+    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · V pintura · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A/RB freio de mão · Y volta à pista · X câmera · Start pausa"]
     linhas.forEach((l, i) => x.fillText(l, 246, 462 + i * 16))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }

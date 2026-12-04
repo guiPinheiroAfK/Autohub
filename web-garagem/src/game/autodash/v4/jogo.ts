@@ -4,9 +4,10 @@ import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerTeclas, novoControle } from
 import { type Analogico, LeitorPad } from "./gamepad"
 import { desenharHud } from "./hud"
 import { type Medalha, ganhou } from "./medalhas"
+import { PINTURAS } from "./modelo"
+import { type Rival, colidir, novosRivais, passoRivais } from "./rivais"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PISTA_TESTE, montarPista } from "./pista"
-import { PINTURAS } from "./modelo"
 import { Cena3D } from "./render3d"
 import { MOTORES_V4, type MotorV4, SomMotor, descreverMotor } from "./som"
 import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
@@ -36,6 +37,11 @@ function lerMotor(): MotorV4 {
 const CHAVE_PINTURA = "autodash_v4_pintura"
 function lerPintura(): number {
   try { const n = Number(localStorage.getItem(CHAVE_PINTURA)); return Number.isInteger(n) && n >= 0 && n < PINTURAS.length ? n : 0 } catch { return 0 }
+}
+
+const CHAVE_RIVAIS = "autodash_v4_rivais"
+function lerRivaisLigados(): boolean {
+  try { return localStorage.getItem(CHAVE_RIVAIS) !== "0" } catch { return true }
 }
 
 const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltando do fundo)
@@ -78,6 +84,8 @@ export class JogoV4 {
   autopiloto: ((w: Mundo) => Comando) | null = null
   private fimVolta: { tempo: number; valida: boolean; melhor: boolean; medalha: Medalha | null; t: number } | null = null
   private leitorPad = new LeitorPad()
+  private rivaisLigados = lerRivaisLigados()
+  rivais: Rival[] = []
   private pad: Analogico | null = null
   private readonly onKey: (e: KeyboardEvent) => void
   private readonly onResize: () => void
@@ -96,6 +104,7 @@ export class JogoV4 {
     this.setores = novosSetores(this.pista.comprimento)
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
     this.cena = new Cena3D(gl, this.pista, this.def, this.pintura)
+    this.criarRivais()
     this.hud = hud.getContext("2d")!
     this.onKey = (e) => this.tecla(e)
     this.onResize = () => this.ajustar()
@@ -123,7 +132,7 @@ export class JogoV4 {
     const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
-    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J" }
+    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
     if (k === "escape" || k === "p") this.pausado = !this.pausado
     else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
@@ -139,6 +148,12 @@ export class JogoV4 {
     else if (k === "n") this.trocarMotor()
     else if (k === "v") this.trocarPintura()
     else if (k === "j") this.mostrarTelemetria = !this.mostrarTelemetria
+    else if (k === "o") {
+      this.rivaisLigados = !this.rivaisLigados
+      try { localStorage.setItem(CHAVE_RIVAIS, this.rivaisLigados ? "1" : "0") } catch { /* só nesta visita */ }
+      this.recomecar()
+      this.aviso = { titulo: this.rivaisLigados ? "Rivais na pista" : "Pista livre", linha: "O liga e desliga (recomeça a volta)", t: performance.now() }
+    }
     else if (k === "i") this.mostrarTeclas = !this.mostrarTeclas
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
   }
@@ -180,7 +195,14 @@ export class JogoV4 {
     return w
   }
 
+  /** Rivais do zero (O liga e desliga; recomeçar também os põe de volta no lugar). */
+  private criarRivais() {
+    this.rivais = this.rivaisLigados ? novosRivais(this.pista, this.def) : []
+    this.cena.montarRivais(this.rivais.map((r) => ({ nome: r.nome, pintura: r.pintura })))
+  }
+
   private recomecar() {
+    this.criarRivais()
     descartarVolta(this.telemetria)
     zerarVolta(this.setores)
     this.fimVolta = null
@@ -199,6 +221,7 @@ export class JogoV4 {
       this.cmd = cmd
       const w = this.mundo, antes = w.voltaIni, sAntes = w.proj.s, melhorAntes = w.melhor
       passoMundo(w, cmd)
+      if (this.rivais.length) this.passoRivais(dt)
       if (w.voltaIni !== antes) this.cruzouLinha(antes !== null, melhorAntes)
       else if (passoSetores(this.setores, sAntes, w.proj.s, w.t, w.invalida)?.cor === "roxo") this.som?.aviso("roxo")
       if (w.voltaIni !== null) {
@@ -212,6 +235,45 @@ export class JogoV4 {
         try { localStorage.setItem(this.chave, JSON.stringify(this.mundo.fantasma)) } catch { /* sem armazenamento: vale só nesta visita */ }
       }
     }
+  }
+
+  /** Rivais andam e batem: entre eles e com o jogador (a batida não invalida a volta). */
+  private passoRivais(dt: number) {
+    const w = this.mundo, rs = this.rivais
+    passoRivais(rs, this.pista, w.vento ? w.ar : null, dt)
+    for (let a = 0; a < rs.length; a++) {
+      const vn = colidir(w.carro, rs[a].carro)
+      if (vn > 0) { w.impacto = Math.max(w.impacto, vn); rs[a].impacto = Math.max(rs[a].impacto, vn) }
+      for (let b = a + 1; b < rs.length; b++) colidir(rs[a].carro, rs[b].carro)
+    }
+  }
+
+  /** O rival mais perto, à frente e atrás na pista (metros ao longo da volta). */
+  private vizinhos() {
+    const w = this.mundo, L = this.pista.comprimento
+    let frente: { nome: string; m: number } | null = null, tras: { nome: string; m: number } | null = null
+    for (const r of this.rivais) {
+      const ds = (r.proj.s - w.proj.s + L) % L
+      if (ds < L / 2) { if (!frente || ds < frente.m) frente = { nome: r.nome, m: ds } }
+      else if (!tras || L - ds < tras.m) tras = { nome: r.nome, m: L - ds }
+    }
+    return { frente, tras }
+  }
+
+  /** O ronco do rival mais perto: distância, quanto se aproxima e de que lado está. */
+  private somDoRival() {
+    const c = this.mundo.carro
+    let melhor: Rival | null = null, d2 = Infinity
+    for (const r of this.rivais) { const d = (r.carro.x - c.x) ** 2 + (r.carro.y - c.y) ** 2; if (d < d2) { d2 = d; melhor = r } }
+    if (!melhor || d2 > 120 * 120) return null
+    const r = melhor.carro, d = Math.sqrt(d2) || 1
+    const ux = (r.x - c.x) / d, uy = (r.y - c.y) / d
+    const vel = (k: typeof c) => ({ x: k.vx * Math.cos(k.psi) - k.vy * Math.sin(k.psi), y: k.vx * Math.sin(k.psi) + k.vy * Math.cos(k.psi) })
+    const vr = vel(r), vc = vel(c)
+    const aproxima = -((vr.x - vc.x) * ux + (vr.y - vc.y) * uy)
+    // lado: de que lado do meu carro (direita > 0)
+    const lado = -(-Math.sin(c.psi) * ux + Math.cos(c.psi) * uy)
+    return { rpm: r.cambio.rpm, dist: d, aproxima, lado }
   }
 
   /**
@@ -237,6 +299,7 @@ export class JogoV4 {
     const t0 = performance.now()
     const w = this.mundo, tv = tempoDaVolta(w)
     const pose = this.fantasmaLigado && w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
+    this.cena.desenharRivais(this.rivais.map((r) => r.carro), dt)
     this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
     // sugere o [R] quando o carro está parado fora do traçado
@@ -251,6 +314,8 @@ export class JogoV4 {
       telemetria: this.mostrarTelemetria ? this.telemetria : null,
       setores: this.setores,
       controle: this.leitorPad.ativo && this.pad !== null,
+      rivais: this.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
+      vizinhos: this.rivais.length ? this.vizinhos() : null,
       fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 ? this.fimVolta : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
     }, this.freando, pose)
@@ -275,6 +340,8 @@ export class JogoV4 {
     const c = w.carro, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
     const ar = Math.hypot(c.vx * cp - c.vy * sp - w.ar.x, c.vx * sp + c.vy * cp - w.ar.y)
     this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, impacto: w.impacto, ar })
+    this.som?.rival(this.somDoRival())
+    for (const r of this.rivais) r.impacto = 0
     this.cena.sentir(chao.zebra, chao.grama, w.impacto, w.ar)
     w.impacto = 0
     const ms = this.desenhar(dt)
