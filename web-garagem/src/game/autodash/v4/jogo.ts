@@ -1,5 +1,5 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
-import { CARRO_TESTE, HZ, velocidade } from "./carro"
+import { CARRO_TESTE, type Comando, HZ, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerTeclas, novoControle } from "./controle"
 import { desenharHud } from "./hud"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
@@ -42,6 +42,9 @@ export class JogoV4 {
   private custo: number[] = []
   private freando = false
   private gas = 0
+  private cmd: Comando | null = null           // último comando mandado ao carro (painel de teclas)
+  private acao: { nome: string; t: number } | null = null // última tecla de ação, pisca no painel
+  private mostrarTeclas = true
   private som: SomMotor | null = null
   private chave: string
   private readonly onKey: (e: KeyboardEvent) => void
@@ -80,6 +83,8 @@ export class JogoV4 {
     const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
+    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", i: "I" }
+    if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
     // o navegador só deixa tocar som depois de um gesto: o motor nasce na primeira tecla
     if (!this.som) { try { this.som = new SomMotor() } catch { /* sem Web Audio: segue mudo */ } }
     if (k === "escape" || k === "p") this.pausado = !this.pausado
@@ -93,6 +98,7 @@ export class JogoV4 {
     else if (k === "h") this.mostrarAjuda = !this.mostrarAjuda
     else if (k === "f") this.mostrarFps = !this.mostrarFps
     else if (k === "m") this.som?.alternar()
+    else if (k === "i") this.mostrarTeclas = !this.mostrarTeclas
   }
 
   private recomecar() {
@@ -108,6 +114,7 @@ export class JogoV4 {
       const cmd = lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt)
       this.freando = cmd.freio > 0.05
       this.gas = cmd.gas
+      this.cmd = cmd
       passoMundo(this.mundo, cmd)
       if (this.mundo.recorde && this.mundo.fantasma) {
         try { localStorage.setItem(this.chave, JSON.stringify(this.mundo.fantasma)) } catch { /* sem armazenamento: vale só nesta visita */ }
@@ -127,6 +134,10 @@ export class JogoV4 {
       ajudas: this.ajudas, fantasmaLigado: this.fantasmaLigado, pausado: this.pausado,
       ajuda: this.mostrarAjuda || this.paradoT > RESGATE.parado,
       fps: this.mostrarFps ? 1000 / media(this.quadros) : null, msPorQuadro: media(this.custo),
+      teclas: this.mostrarTeclas ? {
+        apertadas: this.teclas, cmd: this.cmd,
+        acao: this.acao && performance.now() - this.acao.t < 800 ? this.acao.nome : null,
+      } : null,
     }, this.freando, pose)
     return performance.now() - t0
   }

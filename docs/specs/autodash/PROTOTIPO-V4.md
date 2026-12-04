@@ -35,6 +35,7 @@ existe por essa URL; o menu do AutoDash não leva até ela.
 | G | liga/desliga o fantasma |
 | T / B / K | controle de tração (e de estabilidade) / ABS / direção assistida |
 | M | liga/desliga o som |
+| I | painel de teclas: as teclas apertadas e o que foi ao carro (volante pedido, ângulo da roda, gás, freio). Ligado de início, para gravar a tela no playtest |
 | F | mostra fps e ms por quadro |
 | H | esconde a ajuda · Esc ou P pausa |
 

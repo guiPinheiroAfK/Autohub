@@ -1,6 +1,7 @@
 // AutoDash V4 — HUD num canvas 2D por cima do 3D: tempo, delta, pneus, ajudas e o motivo do erro.
 import { type Carro, deriva, velocidade } from "./carro"
-import { type Ajudas } from "./controle"
+import { type Comando } from "./carro"
+import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ERRO, deltaFantasma, tempoDaVolta } from "./mundo"
 import { type Pista } from "./pista"
 
@@ -16,6 +17,50 @@ export interface EstadoHud {
   ajuda: boolean       // mostrar os comandos
   fps: number | null   // null = escondido
   msPorQuadro: number
+  /** Painel de teclas (para gravar a tela e ver mão e resposta juntas); null = escondido. */
+  teclas: { apertadas: Teclas; cmd: Comando | null; acao: string | null } | null
+}
+
+/**
+ * Painel de teclas: as que têm ação, acesas quando apertadas, e o que o jogo mandou
+ * de fato ao carro (volante pedido, ângulo real da roda, gás e freio depois das rampas).
+ */
+function painelTeclas(x: CanvasRenderingContext2D, px: number, py: number, c: Carro, p: NonNullable<EstadoHud["teclas"]>) {
+  const t = p.apertadas, q = 34, e = 4
+  const tecla = (rot: string, sub: string, cx: number, cy: number, w: number, on: boolean) => {
+    x.fillStyle = on ? "#facc15" : "rgba(0,0,0,.5)"; x.fillRect(cx, cy, w, q)
+    x.strokeStyle = on ? "#fde68a" : "rgba(255,255,255,.35)"; x.lineWidth = 1.5; x.strokeRect(cx + 0.5, cy + 0.5, w - 1, q - 1)
+    x.fillStyle = on ? "#111" : "#e5e7eb"; x.textAlign = "center"
+    x.font = "bold 14px system-ui"; x.fillText(rot, cx + w / 2, cy + 17)
+    x.font = "10px system-ui"; x.fillText(sub, cx + w / 2, cy + 29)
+  }
+  tecla("W ↑", "gás", px + q + e, py, q, t.gas)
+  tecla("A ←", "esq.", px, py + q + e, q, t.esq)
+  tecla("S ↓", "freio", px + q + e, py + q + e, q, t.freio)
+  tecla("D →", "dir.", px + 2 * (q + e), py + q + e, q, t.dir)
+  tecla("SHIFT / ESPAÇO", "freio de mão", px, py + 2 * (q + e), 3 * q + 2 * e, t.mao)
+  if (p.acao) tecla(p.acao, "apertou", px + q + e, py - q - e, q + 18, true)
+
+  // barras: volante pedido e roda de verdade (centro = reto, cheio à esquerda = esquerda)
+  const bx = px + 3 * (q + e) + 10, bw = 120
+  const centrada = (rot: string, v: number, y: number, cor: string) => {
+    x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(bx, y, bw, 12)
+    const f = Math.max(-1, Math.min(1, v)), meio = bx + bw / 2
+    x.fillStyle = cor; x.fillRect(f > 0 ? meio - f * bw / 2 : meio, y + 2, Math.abs(f) * bw / 2, 8)
+    x.fillStyle = "rgba(255,255,255,.6)"; x.fillRect(meio - 0.5, y, 1, 12)
+    x.fillStyle = "#e5e7eb"; x.textAlign = "left"; x.font = "11px system-ui"; x.fillText(rot, bx + bw + 6, y + 10)
+  }
+  const cheia = (rot: string, v: number, y: number, cor: string) => {
+    x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(bx, y, bw, 12)
+    x.fillStyle = cor; x.fillRect(bx + 2, y + 2, (bw - 4) * Math.max(0, Math.min(1, v)), 8)
+    x.fillStyle = "#e5e7eb"; x.textAlign = "left"; x.font = "11px system-ui"; x.fillText(rot, bx + bw + 6, y + 10)
+  }
+  const cmd = p.cmd
+  // a barra é desenhada com a esquerda do jogador à esquerda da tela
+  centrada("volante", -(cmd?.volante ?? 0), py + 4, "#93c5fd")
+  centrada(`roda ${Math.round(Math.abs(c.delta) * 180 / Math.PI)}°`, -c.delta / c.def.esterco, py + 24, "#c4b5fd")
+  cheia("gás", cmd?.gas ?? 0, py + 48, "#4ade80")
+  cheia("freio", cmd?.freio ?? 0, py + 68, "#f87171")
 }
 
 /** Barra de uso do pneu: verde até 85%, amarelo no limite, vermelho saturado. */
@@ -113,10 +158,11 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   }
 
   minimapa(x, w.pista, c, fantasma?.x ?? null, fantasma?.y ?? null, L - 90, 90, 140)
+  if (e.teclas) { x.shadowBlur = 0; painelTeclas(x, 24, 250, c, e.teclas) }
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma", "T tração · B ABS · K direção assistida · M som · F fps · H esconde isto · Esc pausa"]
+    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma", "T tração · B ABS · K direção assistida · M som · I teclas · F fps · H esconde isto · Esc pausa"]
     linhas.forEach((l, i) => x.fillText(l, 246, 470 + i * 16))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 140) }
