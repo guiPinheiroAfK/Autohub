@@ -199,6 +199,14 @@ export class SomMotor {
     this.gasAntes = a.gas
   }
 
+  /** Sinal curto de cronometragem: setor recorde, melhor volta, volta fechada. */
+  aviso(tipo: "roxo" | "melhor" | "volta") {
+    if (this.mudo || !this.bus) return
+    if (tipo === "melhor") this.bus.levelUp()
+    else if (tipo === "roxo") this.bus.pickup()
+    else this.bus.score()
+  }
+
   alternar() { this.mudo = !this.mudo; this.bus?.setMuted(this.mudo) }
 
   /** Troca o motor (só o som; a física é a mesma). */

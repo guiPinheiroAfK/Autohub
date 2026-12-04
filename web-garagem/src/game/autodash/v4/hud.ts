@@ -4,6 +4,7 @@ import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ERRO, deltaFantasma, tempoDaVolta } from "./mundo"
 import { type Pista } from "./pista"
+import { type CorSetor, N_SETORES, type Setores } from "./setores"
 import { PASSO_TELEMETRIA, type Telemetria, type Volta, perdaPorTrecho } from "./telemetria"
 
 export const formatar = (s: number | null) =>
@@ -24,6 +25,51 @@ export interface EstadoHud {
   aviso: { titulo: string; linha: string } | null
   /** Gráfico da telemetria (J); null = escondido. */
   telemetria: Telemetria | null
+  setores: Setores
+  /** Volta que acabou de fechar, para o letreiro grande (null = nada a mostrar). */
+  fimVolta: { tempo: number; valida: boolean; melhor: boolean } | null
+}
+
+const COR_SETOR: Record<CorSetor, string> = { roxo: "#c084fc", verde: "#4ade80", amarelo: "#facc15", invalido: "#9ca3af" }
+
+/** Três caixinhas dos setores da volta em andamento, coloridas quando fecham. */
+function caixasSetores(x: CanvasRenderingContext2D, px: number, py: number, st: Setores) {
+  x.save(); x.shadowBlur = 0; x.font = "bold 11px ui-monospace, monospace"; x.textAlign = "center"
+  for (let k = 0; k < N_SETORES; k++) {
+    const t = st.tempos[k], bx = px + k * 60
+    const c = st.cores[k], cor = c ? COR_SETOR[c] : "rgba(255,255,255,.18)"
+    x.fillStyle = k === st.atual && st.inicio !== null ? "rgba(255,255,255,.28)" : "rgba(0,0,0,.45)"
+    x.fillRect(bx, py, 56, 18)
+    x.fillStyle = cor; x.fillRect(bx, py + 15, 56, 3)
+    x.fillStyle = "#fff"; x.fillText(t !== null ? t.toFixed(2) : `S${k + 1}`, bx + 28, py + 12)
+  }
+  x.restore()
+}
+
+/** Letreiro do setor que acabou de fechar: tempo, diferença e a cor. */
+function letreiroSetor(x: CanvasRenderingContext2D, L: number, st: Setores, agora: number) {
+  const u = st.ultimo
+  if (!u || agora - u.t > 2.5) return
+  x.save(); x.shadowBlur = 0; x.textAlign = "center"
+  x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 130, 198, 260, 34)
+  x.fillStyle = COR_SETOR[u.cor]; x.fillRect(L / 2 - 130, 198, 6, 34)
+  x.font = "bold 20px ui-monospace, monospace"; x.fillStyle = "#fff"
+  const delta = u.delta === null ? "" : `  ${u.delta <= 0 ? "−" : "+"}${Math.abs(u.delta).toFixed(3)}`
+  x.fillText(`S${u.setor + 1}  ${u.tempo.toFixed(3)}`, L / 2 - 30, 222)
+  x.fillStyle = COR_SETOR[u.cor]; x.font = "bold 16px ui-monospace, monospace"
+  x.fillText(delta || (u.cor === "roxo" ? "  RECORDE" : ""), L / 2 + 80, 221)
+  x.restore()
+}
+
+/** Letreiro grande do fim de volta. */
+function letreiroVolta(x: CanvasRenderingContext2D, L: number, f: NonNullable<EstadoHud["fimVolta"]>) {
+  x.save(); x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 10; x.textAlign = "center"
+  x.font = "bold 44px ui-monospace, monospace"; x.fillStyle = f.valida ? "#fff" : "#f87171"
+  x.fillText(formatar(f.tempo), L / 2, 290)
+  x.font = "bold 20px system-ui"
+  x.fillStyle = f.melhor ? COR_SETOR.roxo : f.valida ? "#e5e7eb" : "#f87171"
+  x.fillText(f.melhor ? "MELHOR VOLTA!" : f.valida ? "VOLTA" : "NÃO VALEU", L / 2, 318)
+  x.restore()
 }
 
 /**
@@ -221,6 +267,9 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.fillStyle = w.ultima !== null && !w.ultimaValida ? "#f87171" : "#e5e7eb"
   x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
   if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (4 rodas fora ou batida)", 24, 110) }
+  caixasSetores(x, 24, 118, e.setores)
+  letreiroSetor(x, L, e.setores, w.t)
+  if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
   const d = e.fantasmaLigado ? deltaFantasma(w) : null
   if (d !== null) {
     x.textAlign = "center"; x.font = "bold 26px ui-monospace, monospace"
@@ -274,7 +323,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · V pintura · J telemetria · I teclas · F fps · H esconde isto · Esc pausa"]
     linhas.forEach((l, i) => x.fillText(l, 246, 470 + i * 16))
   }
-  if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 140) }
+  if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 160) }
   if (e.pausado) {
     x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(0, 0, L, 540)
     x.textAlign = "center"; x.fillStyle = "#fff"; x.font = "bold 40px system-ui"; x.fillText("PAUSA", L / 2, 270)

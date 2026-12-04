@@ -1,7 +1,10 @@
 // Vento: o ar relativo muda a reta, o de través empurra, e sem vento nada muda.
 import { describe, expect, it } from "vitest"
 import { type Ar, ASFALTO, CARRO_TESTE, type Comando, HZ, novoCarro, passoCarro } from "../carro"
+import { novoMundo, passoMundo } from "../mundo"
+import { PISTA_TESTE, montarPista } from "../pista"
 import { VENTO_PADRAO, ventoEm } from "../vento"
+import { comandar, linhaDeCorrida, perfil } from "./pilotos"
 
 const reto: Comando = { volante: 0, angulo: 0, gas: 1, freio: 0, mao: false }
 
@@ -44,5 +47,19 @@ describe("vento", () => {
     expect(min).toBeGreaterThanOrEqual(0)
     expect(max - min).toBeGreaterThan(VENTO_PADRAO.rajada) // varia de verdade
     expect(ventoEm(VENTO_PADRAO, 42.5)).toEqual(ventoEm(VENTO_PADRAO, 42.5))
+  })
+
+  it("com o vento do jogo, a linha de corrida (88% da aderência) fecha voltas limpas", () => {
+    const p = montarPista(PISTA_TESTE), t = linhaDeCorrida(p), v = perfil(t, CARRO_TESTE, { fator: 0.88 })
+    const w = novoMundo(p, CARRO_TESTE); w.vento = VENTO_PADRAO
+    const pil = { trajeto: t, alvo: (_: unknown, i: number) => v[i] }
+    let linhas = 0, voltas = 0, invalidas = 0
+    for (let q = 0; q < 400 * HZ && voltas < 4; q++) {
+      const antes = w.voltaIni
+      passoMundo(w, comandar(w, pil))
+      if (w.voltaIni !== antes && ++linhas >= 2) { voltas++; if (!w.ultimaValida) invalidas++ }
+    }
+    expect(voltas).toBe(4)
+    expect(invalidas).toBe(0)
   })
 })

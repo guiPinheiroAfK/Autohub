@@ -354,6 +354,21 @@ tempo a atual perdeu ou ganhou até ali. Cada volta fechada deixa uma linha no c
 (`[V4] volta 49.812 s · melhor · frente, muro`): é o registro da sessão, para o
 próximo playtest dizer onde errou sem precisar de vídeo. Teste próprio.
 
+**Setores (`setores.ts`):** a volta tem três setores de mesmo comprimento (~610 m). Ao
+fechar cada um, o tempo aparece no meio da tela com a diferença para o mesmo setor da
+melhor volta e uma cor: roxo é o melhor da sessão, verde é melhor que o da melhor volta,
+amarelo é mais lento, cinza não vale (volta inválida). Três caixinhas no alto à esquerda
+guardam as cores da volta em andamento. No fim da volta, o tempo grande no meio da tela
+("MELHOR VOLTA!" em roxo, ou "NÃO VALEU"). Setor roxo e melhor volta tocam um sinal curto
+(os do AudioBus antigo). É a notícia boa ou ruim a cada ~16 s, em vez de só no fim.
+
+**A linha de corrida ficou mais conservadora por causa do vento:** com o vento do jogo,
+o piloto automático seguindo a linha a 92% da aderência (o que passava limpo sem vento)
+escapou de frente no Curvão em toda volta, sempre com vento a favor: na curva rápida a
+asa pesa mais, e vento a favor tira carga dela. A 90% e a 89% ainda escapava às vezes;
+a 88% fez 8 voltas limpas. A linha agora pinta pela velocidade de 88% (`LINHA.fator`),
+com teste. Seguindo a linha certinho a volta fica em ~50,3 s; quem pilota bem anda acima.
+
 **Verificado:** 444 testes (437 passam, 7 pulados) com o jogo fechado; com o jogo aberto
 no navegador ao mesmo tempo, quatro testes pesados do AutoDash antigo estouram o tempo
 por falta de CPU e passam sozinhos. Na tela (1280×720): carro, cenário, bandeiras,

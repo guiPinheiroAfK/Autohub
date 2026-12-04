@@ -162,7 +162,10 @@ const EMOCAO = {
  */
 // vermelho a 60% da freada possível: sobra margem para o tempo de reação (no vídeo da
 // rodada 5, com o vermelho a 85%, quem freava no vermelho ainda entrava rápido)
-const LINHA = { largura: 1.3, alcance: 380, some: 260, freadaBoa: 0.35, freadaLimite: 0.6 }
+// `fator`: fração da aderência na velocidade de cada trecho. 0,92 sem vento passava limpo;
+// com o vento do jogo o piloto dos testes a 92% (e até a 89%) escapava de frente no
+// Curvão com vento a favor (a asa perde carga). A 88% fez 8 voltas limpas.
+const LINHA = { largura: 1.3, alcance: 380, some: 260, freadaBoa: 0.35, freadaLimite: 0.6, fator: 0.88 }
 
 export class Cena3D {
   readonly renderer: WebGLRenderer
@@ -266,7 +269,7 @@ export class Cena3D {
 
   private montarLinha(def: CarroDef) {
     const p = this.pista, t = linhaDeCorrida(p), N = p.n
-    this.linhaVel = perfil(t, def)
+    this.linhaVel = perfil(t, def, { fator: LINHA.fator })
     const pos = new Float32Array(N * 2 * 3), idx: number[] = []
     for (let i = 0; i < N; i++) {
       const a = (i - 1 + N) % N, b = (i + 1) % N

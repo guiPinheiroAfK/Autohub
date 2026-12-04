@@ -7,6 +7,7 @@ import { PISTA_TESTE, montarPista } from "./pista"
 import { PINTURAS } from "./modelo"
 import { Cena3D } from "./render3d"
 import { MOTORES_V4, type MotorV4, SomMotor, descreverMotor } from "./som"
+import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
 import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
 import { VENTO_PADRAO } from "./vento"
 
@@ -70,6 +71,10 @@ export class JogoV4 {
   /** Telemetria da volta atual, da última e da melhor (J mostra o gráfico). */
   telemetria: Telemetria
   private mostrarTelemetria = false
+  private setores: Setores
+  /** Só para medir no dev server: um piloto que substitui o teclado (null = teclado). */
+  autopiloto: ((w: Mundo) => Comando) | null = null
+  private fimVolta: { tempo: number; valida: boolean; melhor: boolean; t: number } | null = null
   private readonly onKey: (e: KeyboardEvent) => void
   private readonly onResize: () => void
   private readonly gl: HTMLCanvasElement
@@ -84,6 +89,7 @@ export class JogoV4 {
     let salva = null
     try { salva = lerVolta(localStorage.getItem(this.chaveTel)) } catch { /* sem armazenamento */ }
     this.telemetria = novaTelemetria(salva)
+    this.setores = novosSetores(this.pista.comprimento)
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
     this.cena = new Cena3D(gl, this.pista, this.def, this.pintura)
     this.hud = hud.getContext("2d")!
@@ -159,6 +165,8 @@ export class JogoV4 {
 
   private recomecar() {
     descartarVolta(this.telemetria)
+    zerarVolta(this.setores)
+    this.fimVolta = null
     this.mundo = this.novo(this.mundo.fantasma)
     this.ct = novoControle()
     this.cena.limparMarcas()
@@ -168,16 +176,20 @@ export class JogoV4 {
   passos(n: number) {
     const dt = 1 / HZ
     for (let i = 0; i < n; i++) {
-      const cmd = lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt)
+      const cmd = this.autopiloto ? this.autopiloto(this.mundo) : lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt)
       this.freando = cmd.freio > 0.05
       this.gas = cmd.gas
       this.cmd = cmd
-      const w = this.mundo, antes = w.voltaIni
+      const w = this.mundo, antes = w.voltaIni, sAntes = w.proj.s
       passoMundo(w, cmd)
       if (w.voltaIni !== antes) this.cruzouLinha(antes !== null)
+      else if (passoSetores(this.setores, sAntes, w.proj.s, w.t, w.invalida)?.cor === "roxo") this.som?.aviso("roxo")
       if (w.voltaIni !== null) {
         const c = w.carro
-        gravar(this.telemetria, { s: w.proj.s, kmh: velocidade(c) * 3.6, gas: cmd.gas, freio: cmd.freio, marcha: c.cambio.marcha, derivaGraus: Math.abs(deriva(c)) * 180 / Math.PI })
+        // logo depois da linha a projeção ainda pode cair no fim da volta (como no fantasma):
+        // sem isto o primeiro passo gravava o metro ~1800 e a volta inteira era ignorada
+        const tv = w.t - w.voltaIni, sv = w.proj.s > this.pista.comprimento / 2 && tv < 3 ? 0 : w.proj.s
+        gravar(this.telemetria, { s: sv, kmh: velocidade(c) * 3.6, gas: cmd.gas, freio: cmd.freio, marcha: c.cambio.marcha, derivaGraus: Math.abs(deriva(c)) * 180 / Math.PI })
       }
       if (this.mundo.recorde && this.mundo.fantasma) {
         try { localStorage.setItem(this.chave, JSON.stringify(this.mundo.fantasma)) } catch { /* sem armazenamento: vale só nesta visita */ }
@@ -191,7 +203,10 @@ export class JogoV4 {
    */
   private cruzouLinha(fechou: boolean) {
     const w = this.mundo
+    const sv = cruzarLinha(this.setores, w.voltaIni!, fechou ? w.ultima : null, w.ultimaValida)
     if (!fechou || w.ultima === null) { descartarVolta(this.telemetria); return }
+    this.fimVolta = { tempo: w.ultima, valida: w.ultimaValida, melhor: sv.melhor, t: w.t }
+    this.som?.aviso(sv.melhor ? "melhor" : sv.setor?.cor === "roxo" ? "roxo" : "volta")
     const recorde = fecharVolta(this.telemetria, w.ultima, w.ultimaValida)
     if (recorde) { try { localStorage.setItem(this.chaveTel, JSON.stringify(this.telemetria.melhor)) } catch { /* só nesta visita */ } }
     const desde = w.t - w.ultima
@@ -216,6 +231,8 @@ export class JogoV4 {
         acao: this.acao && performance.now() - this.acao.t < 800 ? this.acao.nome : null,
       } : null,
       telemetria: this.mostrarTelemetria ? this.telemetria : null,
+      setores: this.setores,
+      fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 ? this.fimVolta : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
     }, this.freando, pose)
     return performance.now() - t0
