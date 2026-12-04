@@ -1,6 +1,8 @@
 # ADR 0016 — AutoDash V4: pista real, física nova e desenho em 3D
 
-**Status:** Rascunho. Aguardando a escolha do dono (etapa 2 do `PROMPT-V4-ENGENHARIA.md`).
+**Status:** Opção B escolhida pelo dono em 2026-12-04 para o protótipo
+([`PROTOTIPO-V4.md`](../specs/autodash/PROTOTIPO-V4.md)). A migração só começa se o
+protótipo for aprovado no playtest (etapa 3 do `PROMPT-V4-ENGENHARIA.md`).
 Se a opção B for aceita, este ADR substitui o 0007 **para os modos de circuito**.
 
 ## Contexto

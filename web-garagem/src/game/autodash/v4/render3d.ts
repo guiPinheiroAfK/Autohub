@@ -1,0 +1,289 @@
+// AutoDash V4 — desenho 3D (Three.js, ADR 0016). Só lê o mundo; não muda a física.
+//
+// Eixos: a física é um plano (x, y) com y para a esquerda. No Three o "para cima"
+// é y, então o ponto (x, y) vira (x, 0, -y) e a direção psi vira rotation.y = psi.
+import {
+  AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry,
+  CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight,
+  InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera,
+  PlaneGeometry, Scene, Vector3, WebGLRenderer, type Material,
+} from "three"
+import { type Carro, type CarroDef, deriva, velocidade } from "./carro"
+import { type Pista, pontoLateral } from "./pista"
+
+const COR = {
+  ceu: 0x9cc8ea, grama: 0x4f8a3c, asfalto: 0x5a5d63, linha: 0xf1f1f1, zebraA: 0xd92b2b, zebraB: 0xf4f4f4,
+  muro: 0xd8d8d8, muroFaixa: 0x1d4ed8, carro: 0xe11d48, vidro: 0x1f2937, roda: 0x111111, fantasma: 0x7dd3fc,
+  tronco: 0x6b4423, copa: 0x2f6b2f, placa: 0xfacc15, marca: 0x111111,
+}
+
+/** Faixa de triângulos ao longo da pista, entre dois afastamentos laterais. */
+function faixa(p: Pista, de: number, ate: number, altura: number, filtro?: (i: number) => boolean, cor?: (i: number) => number) {
+  const pos: number[] = [], cores: number[] = [], idx: number[] = []
+  const c = new Color()
+  let v = 0
+  for (let i = 0; i < p.n; i++) {
+    if (filtro && !filtro(i) && !filtro((i + 1) % p.n)) continue
+    const j = (i + 1) % p.n
+    const a = pontoLateral(p, i, de), b = pontoLateral(p, i, ate), a2 = pontoLateral(p, j, de), b2 = pontoLateral(p, j, ate)
+    pos.push(a.x, altura, -a.y, b.x, altura, -b.y, a2.x, altura, -a2.y, b2.x, altura, -b2.y)
+    c.setHex(cor ? cor(i) : 0xffffff)
+    for (let k = 0; k < 4; k++) cores.push(c.r, c.g, c.b)
+    idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
+    v += 4
+  }
+  const g = new BufferGeometry()
+  g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
+  g.setAttribute("color", new BufferAttribute(new Float32Array(cores), 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
+}
+
+/** Parede vertical ao longo de um afastamento lateral. */
+function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number) {
+  const pos: number[] = [], cores: number[] = [], idx: number[] = []
+  const c = new Color()
+  let v = 0
+  for (let i = 0; i < p.n; i += 2) {
+    const j = (i + 2) % p.n
+    const a = pontoLateral(p, i, lado), b = pontoLateral(p, j, lado)
+    pos.push(a.x, 0, -a.y, a.x, alt, -a.y, b.x, 0, -b.y, b.x, alt, -b.y)
+    c.setHex(cor(i))
+    for (let k = 0; k < 4; k++) cores.push(c.r, c.g, c.b)
+    idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
+    v += 4
+  }
+  const g = new BufferGeometry()
+  g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
+  g.setAttribute("color", new BufferAttribute(new Float32Array(cores), 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
+}
+
+/** Placa de distância (150, 100, 50) antes de uma curva. */
+function placa(texto: string): Mesh {
+  const cv = document.createElement("canvas")
+  cv.width = 128; cv.height = 96
+  const x = cv.getContext("2d")!
+  x.fillStyle = "#fff"; x.fillRect(0, 0, 128, 96)
+  x.strokeStyle = "#111"; x.lineWidth = 8; x.strokeRect(4, 4, 120, 88)
+  x.fillStyle = "#111"; x.font = "bold 56px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"
+  x.fillText(texto, 64, 52)
+  const m = new Mesh(new PlaneGeometry(1.6, 1.2), new MeshBasicMaterial({ map: new CanvasTexture(cv), side: DoubleSide }))
+  return m
+}
+
+export function montarCarro(def: CarroDef, fantasma = false): Group {
+  const g = new Group()
+  const mat = (cor: number): Material => fantasma
+    ? new MeshBasicMaterial({ color: COR.fantasma, transparent: true, opacity: 0.32, depthWrite: false })
+    : new MeshLambertMaterial({ color: cor })
+  const W = def.largura, L = def.comprimento
+  const corpo = new Mesh(new BoxGeometry(L, 0.5, W), mat(COR.carro)); corpo.position.y = 0.45
+  const cabine = new Mesh(new BoxGeometry(L * 0.45, 0.42, W * 0.86), mat(COR.vidro)); cabine.position.set(-L * 0.08, 0.9, 0)
+  const asa = new Mesh(new BoxGeometry(0.35, 0.06, W * 0.95), mat(COR.vidro)); asa.position.set(-L * 0.46, 0.95, 0)
+  g.add(corpo, cabine, asa)
+  const roda = new CylinderGeometry(0.34, 0.34, 0.28, 14); roda.rotateX(Math.PI / 2)
+  const rodas: Mesh[] = []
+  for (const [x, z] of [[def.a, -W / 2], [def.a, W / 2], [-def.b, -W / 2], [-def.b, W / 2]]) {
+    const r = new Mesh(roda, mat(COR.roda)); r.position.set(x, 0.34, z); g.add(r); rodas.push(r)
+  }
+  g.userData.rodas = rodas
+  if (!fantasma) {
+    const luz = new MeshBasicMaterial({ color: 0x550000 })
+    for (const z of [-W * 0.32, W * 0.32]) { const l = new Mesh(new BoxGeometry(0.05, 0.14, 0.4), luz); l.position.set(-L / 2 - 0.01, 0.52, z); g.add(l) }
+    g.userData.luzFreio = luz
+  }
+  return g
+}
+
+const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
+
+export class Cena3D {
+  readonly renderer: WebGLRenderer
+  readonly scene = new Scene()
+  readonly camera = new PerspectiveCamera(62, 16 / 9, 0.3, 2500)
+  private carro: Group
+  private fantasma: Group
+  private marcas: BufferGeometry
+  private marcaIdx = 0
+  private ultimaRoda: ({ x: number; y: number } | null)[] = [null, null]
+  private camRumo = 0
+  private camPos = new Vector3()
+  modoCamera = 0 // 0 atrás, 1 capô, 2 longe
+  escala = 1     // resolução interna (cai sozinha se o quadro pesar)
+  private pista: Pista
+
+  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef) {
+    this.pista = pista
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+    const s = this.scene
+    s.background = new Color(COR.ceu)
+    s.fog = new Fog(COR.ceu, 250, 1400)
+    s.add(new HemisphereLight(0xdcefff, 0x3c5a2a, 1.6), new AmbientLight(0xffffff, 0.35))
+    const sol = new DirectionalLight(0xffffff, 1.6); sol.position.set(300, 500, 200); s.add(sol)
+
+    // chão, asfalto, linhas, zebras, muro
+    const chao = new Mesh(new PlaneGeometry(6000, 6000), new MeshLambertMaterial({ color: COR.grama }))
+    chao.rotation.x = -Math.PI / 2; chao.position.y = -0.03
+    s.add(chao)
+    const vc = (m: MeshLambertMaterial | MeshBasicMaterial) => { m.vertexColors = true; return m }
+    const m = pista.meia
+    s.add(new Mesh(faixa(pista, -m, m, 0, undefined, (i) => (Math.floor(i / 6) % 2 ? 0x5c5f65 : 0x575a60)), vc(new MeshLambertMaterial({ color: COR.asfalto }))))
+    for (const lado of [-1, 1]) {
+      s.add(new Mesh(faixa(pista, lado * (m - 0.35), lado * (m - 0.15), 0.01), new MeshBasicMaterial({ color: COR.linha })))
+      // zebra nas curvas: por dentro e por fora, 3 m de cada cor
+      const naCurva = (i: number) => Math.abs(pista.k[i]) > 1 / 400
+      s.add(new Mesh(faixa(pista, lado * m, lado * (m + 1.1), 0.015, naCurva, (i) => (Math.floor(i / 3) % 2 ? COR.zebraA : COR.zebraB)), vc(new MeshLambertMaterial())))
+      s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? COR.muro : COR.muroFaixa)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
+    }
+    // largada: quadriculado
+    const larg = new Mesh(new PlaneGeometry(2.4, pista.def.largura), new MeshBasicMaterial({ map: quadriculado() }))
+    larg.rotation.set(-Math.PI / 2, 0, pista.rumo[0]) // deitada, atravessando a pista
+    larg.position.set(pista.x[0], 0.02, -pista.y[0])
+    s.add(larg)
+    // placas de freada por fora de cada curva fechada
+    for (const c of pista.curvas) {
+      if (c.raio > 120 || c.nome.endsWith("(saída)")) continue
+      for (const d of [150, 100, 50]) {
+        const i = (c.ini - d + pista.n) % pista.n
+        const q = pontoLateral(pista, i, -c.lado * (m + 2.2))
+        const pl = placa(String(d))
+        pl.position.set(q.x, 1.2, -q.y)
+        pl.rotation.y = pista.rumo[i] - Math.PI / 2 // de frente para quem chega
+        s.add(pl)
+      }
+    }
+    this.arvores(s)
+
+    // marcas de pneu (anel de quadriláteros, preenchido conforme o carro escorrega)
+    this.marcas = new BufferGeometry()
+    const pos = new Float32Array(MARCAS * 4 * 3)
+    this.marcas.setAttribute("position", new BufferAttribute(pos, 3).setUsage(DynamicDrawUsage))
+    const idx: number[] = []
+    for (let q = 0; q < MARCAS; q++) idx.push(q * 4, q * 4 + 2, q * 4 + 1, q * 4 + 1, q * 4 + 2, q * 4 + 3)
+    this.marcas.setIndex(idx)
+    const mm = new Mesh(this.marcas, new MeshBasicMaterial({ color: COR.marca, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
+    mm.frustumCulled = false
+    s.add(mm)
+
+    this.fantasma = montarCarro(def, true); this.fantasma.visible = false
+    this.carro = montarCarro(def)
+    s.add(this.fantasma, this.carro)
+  }
+
+  private arvores(s: Scene) {
+    const p = this.pista, N = 260
+    const tronco = new InstancedMesh(new CylinderGeometry(0.25, 0.35, 2.2, 6), new MeshLambertMaterial({ color: COR.tronco }), N)
+    const copa = new InstancedMesh(new ConeGeometry(2.2, 6, 7), new MeshLambertMaterial({ color: COR.copa }), N)
+    const o = new Object3D()
+    let k = 0, semente = 7
+    const rnd = () => ((semente = (semente * 16807) % 2147483647) / 2147483647)
+    for (let t = 0; t < N * 4 && k < N; t++) {
+      const i = Math.floor(rnd() * p.n), lado = (rnd() < 0.5 ? -1 : 1) * (p.muro + 6 + rnd() * 60)
+      const q = pontoLateral(p, i, lado)
+      // não plantar em cima de outro trecho da pista
+      let livre = true
+      for (let j = 0; j < p.n && livre; j += 4) if ((p.x[j] - q.x) ** 2 + (p.y[j] - q.y) ** 2 < (p.muro + 4) ** 2) livre = false
+      if (!livre) continue
+      const esc = 0.8 + rnd() * 0.6
+      o.position.set(q.x, 1.1 * esc, -q.y); o.scale.setScalar(esc); o.updateMatrix(); tronco.setMatrixAt(k, o.matrix)
+      o.position.y = 4.8 * esc; o.updateMatrix(); copa.setMatrixAt(k, o.matrix)
+      k++
+    }
+    tronco.count = copa.count = k
+    s.add(tronco, copa)
+  }
+
+  tamanho(w: number, h: number) {
+    this.renderer.setSize(w, h, false)
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5) * this.escala)
+    this.camera.aspect = w / h
+    this.camera.updateProjectionMatrix()
+  }
+
+  private marcar(c: Carro) {
+    const forte = c.usoR > 0.97 || c.patinouR || c.travouF || Math.abs(deriva(c)) > 0.1
+    const pos = this.marcas.getAttribute("position") as BufferAttribute
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+    const W = c.def.largura / 2 - 0.15
+    for (let k = 0; k < 2; k++) {
+      const lado = k ? W : -W
+      const x = c.x - cp * c.def.b - sp * lado, y = c.y - sp * c.def.b + cp * lado
+      const ant = this.ultimaRoda[k]
+      if (!forte || velocidade(c) < 3) { this.ultimaRoda[k] = null; continue }
+      if (ant && (x - ant.x) ** 2 + (y - ant.y) ** 2 < 0.5) continue
+      if (ant) {
+        const dx = x - ant.x, dy = y - ant.y, l = Math.hypot(dx, dy) || 1
+        const nx = -dy / l * 0.12, ny = dx / l * 0.12
+        const q = this.marcaIdx++ % MARCAS, a = pos.array as Float32Array, o = q * 12
+        a.set([ant.x + nx, 0.02, -(ant.y + ny), ant.x - nx, 0.02, -(ant.y - ny), x + nx, 0.02, -(y + ny), x - nx, 0.02, -(y - ny)], o)
+        pos.needsUpdate = true
+      }
+      this.ultimaRoda[k] = { x, y }
+    }
+  }
+
+  limparMarcas() {
+    ;(this.marcas.getAttribute("position").array as Float32Array).fill(0)
+    this.marcas.getAttribute("position").needsUpdate = true
+    this.ultimaRoda = [null, null]
+  }
+
+  /** Desenha um quadro. `fantasma` é a pose do fantasma, ou null. */
+  desenhar(c: Carro, freando: boolean, fantasma: { x: number; y: number; psi: number } | null, dt: number) {
+    const g = this.carro
+    g.position.set(c.x, 0, -c.y)
+    g.rotation.y = c.psi
+    const rodas = g.userData.rodas as Mesh[]
+    rodas[0].rotation.y = rodas[1].rotation.y = c.delta
+    ;(g.userData.luzFreio as MeshBasicMaterial).color.setHex(freando ? 0xff2222 : 0x550000)
+    this.fantasma.visible = !!fantasma
+    if (fantasma) { this.fantasma.position.set(fantasma.x, 0.01, -fantasma.y); this.fantasma.rotation.y = fantasma.psi }
+    this.marcar(c)
+
+    // câmera: segue a direção do carro puxada para onde ele anda (a deriva aparece)
+    const v = velocidade(c)
+    const alvoRumo = c.psi + (v > 3 ? deriva(c) * 0.55 : 0)
+    let d = alvoRumo - this.camRumo
+    d = Math.atan2(Math.sin(d), Math.cos(d))
+    this.camRumo += d * Math.min(1, dt * 6)
+    const [atras, alto, frente] = [[6.4, 2.3, 5], [-0.6, 1.15, 30], [13, 5.5, 4]][this.modoCamera]
+    const cx = Math.cos(this.camRumo), cy = Math.sin(this.camRumo)
+    const alvo = new Vector3(c.x - cx * atras, alto, -(c.y - cy * atras))
+    if (this.modoCamera === 1) { const cp = Math.cos(c.psi), sp = Math.sin(c.psi); alvo.set(c.x - cp * atras, alto, -(c.y - sp * atras)) }
+    this.camPos.lerp(alvo, this.modoCamera === 1 ? 1 : Math.min(1, dt * 12))
+    if (this.camPos.lengthSq() === 0) this.camPos.copy(alvo)
+    this.camera.position.copy(this.camPos)
+    const olhaRumo = this.modoCamera === 1 ? c.psi : this.camRumo
+    this.camera.lookAt(c.x + Math.cos(olhaRumo) * frente, this.modoCamera === 1 ? 1.0 : 0.9, -(c.y + Math.sin(olhaRumo) * frente))
+    const fov = 60 + Math.min(10, v * 0.12)
+    if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  destruir() {
+    this.scene.traverse((o) => {
+      const m = o as Mesh
+      m.geometry?.dispose()
+      const mat = m.material as Material | Material[] | undefined
+      for (const x of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+        ;(x as MeshBasicMaterial).map?.dispose()
+        x.dispose()
+      }
+    })
+    this.renderer.dispose()
+  }
+}
+
+function quadriculado(): CanvasTexture {
+  const cv = document.createElement("canvas")
+  cv.width = 64; cv.height = 256
+  const x = cv.getContext("2d")!
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 8; j++) { x.fillStyle = (i + j) % 2 ? "#111" : "#fff"; x.fillRect(i * 32, j * 32, 32, 32) }
+  return new CanvasTexture(cv)
+}
+

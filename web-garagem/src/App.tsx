@@ -30,6 +30,7 @@ const LojaPage          = lazy(() => import("@/pages/LojaPage"))
 const PitchPage         = lazy(() => import("@/pages/PitchPage"))
 const InfoPage          = lazy(() => import("@/pages/InfoPage"))
 const AutoDashPage      = lazy(() => import("@/pages/AutoDashPage"))
+const AutoDashV4Page    = lazy(() => import("@/pages/AutoDashV4Page"))
 
 const Spinner = () => (
     <div className="flex min-h-[60vh] items-center justify-center">
@@ -69,6 +70,7 @@ export default function App() {
               <Route path="/info" element={<S><InfoPage /></S>} />
               {/* Minigame — tela cheia imersiva, sem header/nav */}
               <Route path="/autodash" element={<S><AutoDashPage /></S>} />
+              <Route path="/autodash/v4" element={<S><AutoDashV4Page /></S>} />
               <Route path="/convite" element={<Layout />}>
                 <Route index element={<S><ConvitePage /></S>} />
               </Route>

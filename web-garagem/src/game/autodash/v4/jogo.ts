@@ -1,0 +1,164 @@
+// AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
+import { CARRO_TESTE, HZ, velocidade } from "./carro"
+import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerTeclas, novoControle } from "./controle"
+import { desenharHud } from "./hud"
+import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
+import { PISTA_TESTE, montarPista } from "./pista"
+import { Cena3D } from "./render3d"
+
+// chaves novas: nada dos recordes e fantasmas da física antiga vale aqui
+const chaveFantasma = (pista: string, carro: string) => `autodash_v4_fantasma:${pista}:${carro}`
+
+function lerFantasmaSalvo(k: string): Fantasma | null {
+  try {
+    const f = JSON.parse(localStorage.getItem(k) ?? "null") as Fantasma | null
+    return f && f.tempo > 0 && Array.isArray(f.x) && f.x.length > 10 && f.x.length === f.s?.length ? f : null
+  } catch { return null }
+}
+
+const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltando do fundo)
+
+export class JogoV4 {
+  private pista = montarPista(PISTA_TESTE)
+  private def = CARRO_TESTE
+  private mundo: Mundo
+  private cena: Cena3D
+  private hud: CanvasRenderingContext2D
+  private ct = novoControle()
+  private teclas: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false }
+  private ajudas: Ajudas = { ...AJUDAS_PADRAO }
+  private fantasmaLigado = true
+  private pausado = false
+  private mostrarAjuda = true
+  private mostrarFps = false
+  private raf = 0
+  private ultimoT = 0
+  private sobra = 0
+  private paradoT = 0
+  private quadros: number[] = []
+  private custo: number[] = []
+  private freando = false
+  private chave: string
+  private readonly onKey: (e: KeyboardEvent) => void
+  private readonly onResize: () => void
+  private readonly gl: HTMLCanvasElement
+  private readonly caixa: HTMLElement
+
+  // campos explícitos: `erasableSyntaxOnly` proíbe propriedades no construtor
+  constructor(gl: HTMLCanvasElement, hud: HTMLCanvasElement, caixa: HTMLElement) {
+    this.gl = gl
+    this.caixa = caixa
+    this.chave = chaveFantasma(this.pista.def.id, this.def.id)
+    this.mundo = novoMundo(this.pista, this.def, lerFantasmaSalvo(this.chave))
+    this.cena = new Cena3D(gl, this.pista, this.def)
+    this.hud = hud.getContext("2d")!
+    this.onKey = (e) => this.tecla(e)
+    this.onResize = () => this.ajustar()
+    addEventListener("keydown", this.onKey)
+    addEventListener("keyup", this.onKey)
+    addEventListener("resize", this.onResize)
+    this.ajustar()
+    this.raf = requestAnimationFrame((t) => this.quadro(t))
+  }
+
+  private ajustar() {
+    const r = this.caixa.getBoundingClientRect()
+    const w = Math.max(320, Math.round(r.width)), h = Math.max(180, Math.round(r.height))
+    this.cena.tamanho(w, h)
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const hc = this.hud.canvas
+    hc.width = Math.round(w * dpr); hc.height = Math.round(h * dpr)
+  }
+
+  private tecla(e: KeyboardEvent) {
+    const desce = e.type === "keydown", k = e.key.toLowerCase()
+    const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
+    if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
+    if (!desce || e.repeat) return
+    if (k === "escape" || k === "p") this.pausado = !this.pausado
+    else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
+    else if (k === "enter") this.recomecar()
+    else if (k === "c") this.cena.modoCamera = (this.cena.modoCamera + 1) % 3
+    else if (k === "g") this.fantasmaLigado = !this.fantasmaLigado
+    else if (k === "t") this.ajudas.tc = !this.ajudas.tc
+    else if (k === "b") this.ajudas.abs = !this.ajudas.abs
+    else if (k === "k") this.ajudas.contra = !this.ajudas.contra
+    else if (k === "h") this.mostrarAjuda = !this.mostrarAjuda
+    else if (k === "f") this.mostrarFps = !this.mostrarFps
+  }
+
+  private recomecar() {
+    this.mundo = novoMundo(this.pista, this.def, this.mundo.fantasma)
+    this.ct = novoControle()
+    this.cena.limparMarcas()
+  }
+
+  /** Avança a física `n` passos (usado pelo laço e pelas medidas). */
+  passos(n: number) {
+    const dt = 1 / HZ
+    for (let i = 0; i < n; i++) {
+      const cmd = lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt)
+      this.freando = cmd.freio > 0.05
+      passoMundo(this.mundo, cmd)
+      if (this.mundo.recorde && this.mundo.fantasma) {
+        try { localStorage.setItem(this.chave, JSON.stringify(this.mundo.fantasma)) } catch { /* sem armazenamento: vale só nesta visita */ }
+      }
+    }
+  }
+
+  /** Desenha o quadro atual (3D + HUD). Devolve os ms gastos. */
+  desenhar(dt: number): number {
+    const t0 = performance.now()
+    const w = this.mundo, tv = tempoDaVolta(w)
+    const pose = this.fantasmaLigado && w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
+    this.cena.desenhar(w.carro, this.freando, pose, dt)
+    const hc = this.hud.canvas
+    // sugere o [R] quando o carro está parado fora do traçado
+    desenharHud(this.hud, hc.width, hc.height, w, {
+      ajudas: this.ajudas, fantasmaLigado: this.fantasmaLigado, pausado: this.pausado,
+      ajuda: this.mostrarAjuda || this.paradoT > RESGATE.parado,
+      fps: this.mostrarFps ? 1000 / media(this.quadros) : null, msPorQuadro: media(this.custo),
+    }, this.freando, pose)
+    return performance.now() - t0
+  }
+
+  private quadro(t: number) {
+    if (this.raf === -1) return
+    const dt = this.ultimoT ? Math.min(0.25, (t - this.ultimoT) / 1000) : 1 / 60
+    this.ultimoT = t
+    if (!this.pausado) {
+      this.sobra += dt * HZ
+      const n = Math.min(MAX_PASSOS, Math.floor(this.sobra))
+      this.sobra -= n
+      if (this.sobra > MAX_PASSOS) this.sobra = 0
+      this.passos(n)
+      const v = velocidade(this.mundo.carro)
+      this.paradoT = v * 3.6 < RESGATE.kmh && Math.abs(this.mundo.proj.lado) > this.pista.meia ? this.paradoT + dt : 0
+    }
+    const ms = this.desenhar(dt)
+    guardar(this.quadros, dt * 1000); guardar(this.custo, ms)
+    // resolução que se ajusta: quadro caro por muito tempo baixa a escala interna
+    if (this.custo.length === 60) {
+      const m = media(this.custo)
+      if (m > 14 && this.cena.escala > 0.6) { this.cena.escala -= 0.1; this.ajustar() }
+      else if (m < 7 && this.cena.escala < 1) { this.cena.escala = Math.min(1, this.cena.escala + 0.1); this.ajustar() }
+      this.custo.length = 0
+    }
+    this.raf = requestAnimationFrame((tt) => this.quadro(tt))
+  }
+
+  destruir() {
+    cancelAnimationFrame(this.raf)
+    this.raf = -1
+    removeEventListener("keydown", this.onKey)
+    removeEventListener("keyup", this.onKey)
+    removeEventListener("resize", this.onResize)
+    this.cena.destruir()
+  }
+
+  /** Só para medir no console do dev server. */
+  get estado() { return { mundo: this.mundo, cena: this.cena, gl: this.gl } }
+}
+
+function guardar(l: number[], v: number) { l.push(v); if (l.length > 60) l.shift() }
+const media = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0)

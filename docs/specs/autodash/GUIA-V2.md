@@ -711,3 +711,4 @@ combo por cadeia ainda.
 | 2026-12-01 | (drift, este) | Modo Drift: corrente, zonas, medalhas, circuito Serpente Neon. | atualizado no commit seguinte (lobby ganhou uma aba) |
 | 2026-12-02 | (rally, este) | Modo Rally: terra, lama, navegador, parciais, penalidades; circuito Estrada do Vale. | atualizado no commit seguinte (lobby ganhou uma aba) |
 | 2026-11-13 | (Fase 0) | Fase 0: spec `v2-mostwanted.md`, ADRs 0011–0013 (propostos), 10 ideias de rodadas e drift. Guia trazido de `docs/autodash-v2-spec` para o branch `feat/autodash-v2-mostwanted`. | não alterado |
+| 2026-12-04 | (V4, este) | Protótipo da V4 em `/autodash/v4` (ADR 0016, opção B): pista de teste, física nova e Three.js, isolado do jogo atual. Ver `PROTOTIPO-V4.md`. | não alterado |
