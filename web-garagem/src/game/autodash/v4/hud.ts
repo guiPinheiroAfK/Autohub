@@ -55,6 +55,15 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 6
   x.fillText(String(Math.round(velocidade(c) * 3.6)), L - 36, 510)
   x.font = "bold 14px system-ui"; x.fillText("km/h", L - 36, 526)
+  // marcha e giro: barra vermelha perto do corte
+  const cb = c.cambio, mt = c.def.motor
+  x.font = "bold 26px system-ui"; x.fillText(`${cb.marcha}ª`, L - 36, 452)
+  x.shadowBlur = 0
+  const bw = 150, bx = L - 236, by = 438
+  x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(bx, by, bw, 12)
+  x.fillStyle = cb.rpm > mt.rpmSobe - 300 ? "#ef4444" : cb.rpm > mt.rpmSobe - 1500 ? "#facc15" : "#e5e7eb"
+  x.fillRect(bx + 2, by + 2, (bw - 4) * Math.min(1, cb.rpm / mt.rpmCorte), 8)
+  x.shadowBlur = 6
 
   // tempo da volta, última, melhor, delta
   x.textAlign = "left"
@@ -107,7 +116,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma", "T tração · B ABS · K contraesterço · F fps · H esconde isto · Esc pausa"]
+    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma", "T tração · B ABS · K contraesterço · M som · F fps · H esconde isto · Esc pausa"]
     linhas.forEach((l, i) => x.fillText(l, 220, 470 + i * 16))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 140) }

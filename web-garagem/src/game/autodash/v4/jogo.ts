@@ -5,9 +5,12 @@ import { desenharHud } from "./hud"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PISTA_TESTE, montarPista } from "./pista"
 import { Cena3D } from "./render3d"
+import { SomMotor } from "./som"
 
-// chaves novas: nada dos recordes e fantasmas da física antiga vale aqui
-const chaveFantasma = (pista: string, carro: string) => `autodash_v4_fantasma:${pista}:${carro}`
+// chaves novas: nada dos recordes e fantasmas da física antiga vale aqui. O número
+// da física sobe quando ela muda (2: marchas e ajustes do playtest de 04/12).
+const FISICA = 2
+const chaveFantasma = (pista: string, carro: string) => `autodash_v4_fantasma:f${FISICA}:${pista}:${carro}`
 
 function lerFantasmaSalvo(k: string): Fantasma | null {
   try {
@@ -38,6 +41,8 @@ export class JogoV4 {
   private quadros: number[] = []
   private custo: number[] = []
   private freando = false
+  private gas = 0
+  private som: SomMotor | null = null
   private chave: string
   private readonly onKey: (e: KeyboardEvent) => void
   private readonly onResize: () => void
@@ -75,6 +80,8 @@ export class JogoV4 {
     const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
+    // o navegador só deixa tocar som depois de um gesto: o motor nasce na primeira tecla
+    if (!this.som) { try { this.som = new SomMotor() } catch { /* sem Web Audio: segue mudo */ } }
     if (k === "escape" || k === "p") this.pausado = !this.pausado
     else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
     else if (k === "enter") this.recomecar()
@@ -85,6 +92,7 @@ export class JogoV4 {
     else if (k === "k") this.ajudas.contra = !this.ajudas.contra
     else if (k === "h") this.mostrarAjuda = !this.mostrarAjuda
     else if (k === "f") this.mostrarFps = !this.mostrarFps
+    else if (k === "m") this.som?.alternar()
   }
 
   private recomecar() {
@@ -99,6 +107,7 @@ export class JogoV4 {
     for (let i = 0; i < n; i++) {
       const cmd = lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt)
       this.freando = cmd.freio > 0.05
+      this.gas = cmd.gas
       passoMundo(this.mundo, cmd)
       if (this.mundo.recorde && this.mundo.fantasma) {
         try { localStorage.setItem(this.chave, JSON.stringify(this.mundo.fantasma)) } catch { /* sem armazenamento: vale só nesta visita */ }
@@ -135,6 +144,7 @@ export class JogoV4 {
       const v = velocidade(this.mundo.carro)
       this.paradoT = v * 3.6 < RESGATE.kmh && Math.abs(this.mundo.proj.lado) > this.pista.meia ? this.paradoT + dt : 0
     }
+    this.som?.atualizar(this.mundo.carro, this.pausado ? 0 : this.gas)
     const ms = this.desenhar(dt)
     guardar(this.quadros, dt * 1000); guardar(this.custo, ms)
     // resolução que se ajusta: quadro caro por muito tempo baixa a escala interna
@@ -154,6 +164,7 @@ export class JogoV4 {
     removeEventListener("keyup", this.onKey)
     removeEventListener("resize", this.onResize)
     this.cena.destruir()
+    this.som?.fechar()
   }
 
   /** Só para medir no console do dev server. */

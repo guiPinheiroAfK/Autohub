@@ -8,6 +8,9 @@ numa rota própria: nada do jogo atual mudou.
 **Falta a parte que só o dono pode fazer: jogar e dizer se ficou divertido.** Se não
 ficar, muda o modelo antes de qualquer migração.
 
+**Rodada 2 (04/12, depois do primeiro playtest):** o dono achou a direção ruim. Ver
+[o que mudou](#rodada-2-o-que-o-playtest-achou-e-o-que-mudou) no fim.
+
 ## Como jogar
 
 ```
@@ -28,12 +31,13 @@ existe por essa URL; o menu do AutoDash não leva até ela.
 | Enter | recomeça do grid |
 | C | troca a câmera (3) |
 | G | liga/desliga o fantasma |
-| T / B / K | controle de tração / ABS / ajuda de contraesterço |
+| T / B / K | controle de tração (e de estabilidade) / ABS / ajuda de contraesterço |
+| M | liga/desliga o som |
 | F | mostra fps e ms por quadro |
 | H | esconde a ajuda · Esc ou P pausa |
 
 O fantasma é a melhor volta válida, salva no navegador em
-`autodash_v4_fantasma:proto-1:<carro>` (chave nova: recordes e fantasmas da física antiga
+`autodash_v4_fantasma:f2:proto-1:<carro>` (o `f2` é a versão da física; chave nova: recordes e fantasmas da física antiga
 não valem aqui). O delta no alto, no meio, é contra ele: verde ganhando, vermelho perdendo.
 
 ## A pista (`v4/pista.ts`)
@@ -121,3 +125,43 @@ Não verificado:
 Se ficar divertido: migração em fases, como no ADR 0016 (só os modos de circuito; o solo
 segue no pseudo-3D). Se não ficar: mexer no modelo (pneu, rampas do teclado, ajudas,
 pista) e voltar a esta etapa.
+
+## Rodada 2: o que o playtest achou e o que mudou
+
+O dono jogou a rodada 1 (144 fps cravados, câmera ok) e achou a direção ruim: "o carro
+não vira, escorrega, sai de traseira fácil, não vira quando freia, freia pouco, freio de
+mão forte demais, quase impossível de fazer drift, contraesterço e tração não se
+sentem, acelera como elétrico sem marchas". Medido no teclado, na física da rodada 1:
+
+| Queixa | Rodada 1 | Rodada 2 | Causa e mudança |
+|---|---|---|---|
+| Não vira freando | 14° de giro em 1,5 s (100 km/h, freio + volante) | 29° | o ABS usava o pneu da frente inteiro no freio; agora guarda aderência na medida do volante |
+| Sai de traseira | tirar o pé a 150 km/h em curva: 26° de lado | 11° no pico, volta sozinho | margem da traseira pequena; equilíbrio 1,12 → 1,22, centro de massa 0,48 → 0,40 m, e o controle de tração agora também corta o motor quando a traseira passa de ~5° |
+| Freia pouco | 100 a 0 em 35,5 m | 31,3 m | freio 1,3 → 1,5 g e pneu 1,2 → 1,35 de aderência |
+| Freio de mão | 0,4 s a 80 km/h = rodou (180°) | 0,2 s: 15–21°; 0,4 s: 65–74° e volta; 0,7 s: roda | travava a traseira; agora freia 30% e tira 40% da aderência de lado |
+| Contraesterço não se sente | só agia com as teclas soltas | age também com a tecla apertada, além de 3,5° de deriva, e gira o volante rápido | ninguém solta a tecla no meio da curva |
+| Elétrico sem marchas | força = potência ÷ velocidade | motor com curva de torque, 6 marchas automáticas, corte de 0,12 s na troca, giro e marcha no HUD, som | `motor.ts` |
+| Sem som | não havia som nenhum | motor pelo giro, pneu cantando no limite, limitador (`som.ts`) | Web Audio, sem arquivo |
+
+Os casos acima viraram testes (`__tests__/sensacao.test.ts`). Com todas as ajudas, ainda
+dá para errar: segurar o freio de mão demais roda o carro (teste). Sem controle de
+tração (T), pé no fundo virando roda.
+
+Números novos dos pilotos automáticos:
+
+| Piloto | Volta |
+|---|---|
+| Linha de corrida | **52,24 s** |
+| Linha a 88% | 52,71 s |
+| Meio a 88% | 53,84 s, e sai da pista duas vezes |
+| Nunca frear | 64,76 s, todas inválidas |
+
+Freada: 6 → 55,03 s · 8 → 53,68 · 10 → 52,81 · 12 → 52,28 · **13 → 52,05** · 14 → 52,56 ·
+16 → 54,43 e inválida. 0 a 100 km/h em ~3,6 s; final 278 km/h.
+
+Verificado na rodada 2: os 17 testes da V4 e a suíte inteira (427), build, lint; no
+navegador a página abre sem erro, troca marchas (154 km/h em 4ª depois de 7 s) e o HUD
+desenha a marcha e a barra de giro (conferido lendo os pixels do canvas: o print do
+painel corta o pé da página). **Não verificado:** o som (o navegador de teste não toca
+áudio para ninguém ouvir) e, de novo, se ficou bom de dirigir. O visual não mudou nesta
+rodada.
