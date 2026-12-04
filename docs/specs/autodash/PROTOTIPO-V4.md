@@ -37,13 +37,14 @@ existe por essa URL; o menu do AutoDash não leva até ela.
 | G | liga/desliga o fantasma |
 | T / B / K | controle de tração (e de estabilidade) / ABS / direção assistida |
 | M | liga/desliga o som |
+| N | troca o motor (só o som: V8 plano, 6 em linha, boxer 6, V10, V12, 4 em linha). Fica salvo |
 | L | linha de corrida na pista (verde: dá para ir; amarelo: frear logo; vermelho: frear já) |
 | I | painel de teclas: as teclas apertadas e o que foi ao carro (volante pedido, ângulo da roda, gás, freio). Ligado de início, para gravar a tela no playtest |
 | F | mostra fps e ms por quadro |
 | H | esconde a ajuda · Esc ou P pausa |
 
 O fantasma é a melhor volta válida, salva no navegador em
-`autodash_v4_fantasma:f2:proto-1:<carro>` (o `f2` é a versão da física; chave nova: recordes e fantasmas da física antiga
+`autodash_v4_fantasma:f3:proto-1:<carro>` (o `f3` é a versão da física; chave nova: recordes e fantasmas da física antiga
 não valem aqui). O delta no alto, no meio, é contra ele: verde ganhando, vermelho perdendo.
 
 ## A pista (`v4/pista.ts`)
@@ -239,3 +240,60 @@ Causas e mudanças:
 Medido: quadro com texturas e linha em 1,1 ms de mediana (1,7 ms no p95) a 1280×720; a
 linha custa ~125 ms uma vez, ao carregar. 429 testes, build e lint passam. **Não
 verificado:** se a linha e as texturas resolvem na mão de quem joga.
+
+## Rodada 5: "o volante parece que não vira", "a emoção não existe", "não ouvi o som"
+
+Segundo vídeo com o painel de teclas. Melhorou, mas o painel ainda mostrava a roda
+entre 1° e 6° em curva rápida com o volante todo virado: não era a direção, era o
+teto de aderência de um carro de rua (mu 1,35, sem asa). O pneu da frente não dava mais
+força lateral, então a direção assistida não tinha para onde virar a roda.
+
+Mudanças na física (`carro.ts`, física 3, chave nova do fantasma `f3`):
+
+- **Asa:** força para baixo `½·ρ·ClA·v²` com ClA 2,2 m² (42% na frente). A 200 km/h
+  soma ~0,45 g de aderência; parado, nada. `aderencia(def, v)` é a única conta de "quanto
+  o pneu dá", usada pela física, pela direção assistida, pela linha e pelos pilotos.
+- **Pneu e freio:** mu 1,35 → 1,5 e freio máximo 1,5 g → 2,0 g (o ABS segura no que o
+  pneu dá). Equilíbrio de freio 68% na frente.
+- **Linha de corrida mais cedo:** amarelo a 35% da freada possível, vermelho a 60% (era
+  55% e 85%). No vídeo, quem freava ao ver o vermelho ainda entrava rápido: o tempo de
+  reação come a margem.
+
+Medido com os pilotos automáticos: boa linha 49,62 s; linha a 88% 50,19 s; pelo meio a
+88% 51,40 s (2 voltas inválidas); sem frear nunca 63,03 s (2 inválidas). Varredura do
+freio: melhor a 16 m/s² (49,37 s), 8 m/s² dá 51,72 s, 20 ou mais sai da pista. Pilotar
+bem continua valendo tempo.
+
+**Som (o defeito):** o som só nascia nas teclas de ação (R, Enter, C...). As de pilotar
+(W/A/S/D) retornavam antes dessa linha, então quem só pilotava nunca ouvia nada. Agora
+nasce em qualquer tecla.
+
+**Som (o motor):** a V4 sintetizava um zumbido próprio, mas o projeto já tinha um motor
+de som pronto no AutoDash antigo (`audio.ts`): modelo físico por pulsos num AudioWorklet
+misturado com gravações reais em `public/autodash/som/` (créditos em `CREDITOS.md`). A V4
+agora usa essa classe sem mudar nada nela (a trilha synthwave fica desligada). Motor de
+início: V8 de virabrequim plano (gravação da Ferrari F136, 990–8860 rpm, cobre o corte
+de 7600). N troca entre seis perfis; o nome e o crédito aparecem no alto da tela. Os
+osciladores da V4 ficam de reserva para navegador sem Web Audio completo.
+
+Por cima do motor, camadas da V4 (`som.ts`): pneu cantando (dois passa-bandas, mais alto
+e mais agudo com a deriva), vento que cresce com o quadrado da velocidade, ronco da
+zebra na frequência dos blocos, grama raspando, baque na batida (pela velocidade de
+impacto, que `mundo.ts` agora guarda), tudo por um compressor. Onde cada roda pisa vem
+de `piso()` em `mundo.ts` (zebra só nas curvas, igual ao desenho), com teste.
+
+**Emoção na tela** (`render3d.ts`, `EMOCAO`, só desenho):
+
+- câmera treme um pouco com a velocidade, bem mais na zebra e na grama, e dá um tranco
+  na batida;
+- campo de visão abre até +18° com a velocidade (era +10°);
+- fumaça sai das rodas de trás quando o pneu escorrega, patina ou trava;
+- a câmera segue a direção do carro mais devagar (4,5 → 3,2/s) e inclina um pouco na
+  curva: o carro gira na tela quando vira, em vez de ficar sempre reto no meio;
+- as rodas da frente aparecem viradas 1,8× o ângulo real. Com a direção assistida o
+  ângulo certo em alta é pequeno e sumia na tela.
+
+Medido: no navegador, a tecla W cria o som (contexto "running"), o banco da F136 carrega
+no worklet, sai sinal (RMS 0,07 no mestre a ~5000 rpm), N carrega o RB26 e mostra o
+aviso. Quadro com fumaça cheia em 0,7 ms de mediana (0,6 ms sem). Console sem erros.
+**Não verificado:** se soa bem e se a emoção apareceu: isso é com quem joga.

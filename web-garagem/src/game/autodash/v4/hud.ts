@@ -19,6 +19,8 @@ export interface EstadoHud {
   msPorQuadro: number
   /** Painel de teclas (para gravar a tela e ver mão e resposta juntas); null = escondido. */
   teclas: { apertadas: Teclas; cmd: Comando | null; acao: string | null } | null
+  /** Aviso curto no alto da tela (ex.: motor trocado), já com o tempo de vida resolvido. */
+  aviso: { titulo: string; linha: string } | null
 }
 
 /**
@@ -157,12 +159,20 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillStyle = "#fbbf24"; x.fillText(TEXTO_ERRO[ultimo.erro], L / 2, 178)
   }
 
+  if (e.aviso) {
+    x.textAlign = "center"; x.shadowBlur = 0
+    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 260, 92, 520, 48)
+    x.fillStyle = "#fff"; x.font = "bold 18px system-ui"; x.fillText(e.aviso.titulo, L / 2, 113)
+    x.fillStyle = "rgba(255,255,255,.75)"; x.font = "12px system-ui"; x.fillText(e.aviso.linha, L / 2, 131)
+    x.shadowBlur = 6
+  }
+
   minimapa(x, w.pista, c, fantasma?.x ?? null, fantasma?.y ?? null, L - 90, 90, 140)
   if (e.teclas) { x.shadowBlur = 0; painelTeclas(x, 24, 250, c, e.teclas) }
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · I teclas · F fps · H esconde isto · Esc pausa"]
+    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · I teclas · F fps · H esconde isto · Esc pausa"]
     linhas.forEach((l, i) => x.fillText(l, 246, 470 + i * 16))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 140) }

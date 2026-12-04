@@ -6,7 +6,7 @@ import {
   AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight,
   InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera,
-  PlaneGeometry, RepeatWrapping, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
+  PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
 } from "three"
 import { type Carro, type CarroDef, aderencia, deriva, velocidade } from "./carro"
 import { linhaDeCorrida, perfil } from "./linha"
@@ -168,6 +168,25 @@ export function montarCarro(def: CarroDef, fantasma = false): Group {
 const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
 
 /**
+ * Emoção (rodada 5: "a emoção ainda não existe"). Só desenho: nada disto mexe na física.
+ * - tremor: a câmera vibra com a velocidade, muito mais na zebra e na grama, e leva
+ *   um tranco na batida;
+ * - campo de visão abre com a velocidade (a pista "corre" mais nas bordas);
+ * - fumaça sai das rodas de trás quando o pneu escorrega ou patina;
+ * - a câmera segue a direção do carro mais devagar, para o carro girar na tela quando
+ *   se vira (antes ele ficava sempre reto no meio e a curva parecia não acontecer);
+ * - as rodas da frente aparecem viradas `rodaDesenho` vezes o ângulo real, porque com
+ *   a direção assistida o ângulo certo é pequeno (2° a 6° em alta) e some na tela.
+ */
+const EMOCAO = {
+  tremorVel: 0.006, tremorZebra: 0.09, tremorGrama: 0.13, tremorBatida: 0.05, // m
+  fovBase: 60, fovPorKmh: 0.07, fovMax: 18,
+  segueRumo: 3.2, inclina: 0.035, // rad de rolagem da câmera por g lateral
+  rodaDesenho: 1.8,
+  fumaca: 220, fumacaVida: 1.6, fumacaTam: 2.4,
+}
+
+/**
  * Linha de corrida pintada na pista. A cor diz o que fazer agora, pela velocidade
  * de quem joga: verde dá para ir, amarelo é frear logo, vermelho é frear já (a freada
  * que falta para chegar à velocidade daquele trecho passa do que o pneu dá). Some
@@ -189,6 +208,13 @@ export class Cena3D {
   private linhaVel!: Float64Array // m/s alvo em cada metro da linha
   private linhaMesh!: Mesh
   linhaVisivel = true
+  // emoção: o chão sob as rodas e a batida do quadro (vêm do jogo, em sentir())
+  private zebra = 0; private grama = 0; private tranco = 0; private tempo = 0
+  private fumaca!: Points
+  private fumacaVida = new Float32Array(EMOCAO.fumaca)
+  private fumacaVel = new Float32Array(EMOCAO.fumaca * 3)
+  private fumacaIdx = 0
+  private fumacaSobra = 0
   private ultimaRoda: ({ x: number; y: number } | null)[] = [null, null]
   private camRumo = 0
   private camPos = new Vector3()
@@ -258,6 +284,7 @@ export class Cena3D {
     s.add(mm)
 
     this.montarLinha(def)
+    this.montarFumaca(s)
 
     this.fantasma = montarCarro(def, true); this.fantasma.visible = false
     this.carro = montarCarro(def)
@@ -360,6 +387,57 @@ export class Cena3D {
     }
   }
 
+  private montarFumaca(s: Scene) {
+    const g = new BufferGeometry(), n = EMOCAO.fumaca
+    g.setAttribute("position", new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage))
+    g.setAttribute("color", new BufferAttribute(new Float32Array(n * 4), 4).setUsage(DynamicDrawUsage))
+    const cv = document.createElement("canvas"); cv.width = cv.height = 64
+    const x = cv.getContext("2d")!, gr = x.createRadialGradient(32, 32, 0, 32, 32, 32)
+    gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.5, "rgba(255,255,255,0.5)"); gr.addColorStop(1, "rgba(255,255,255,0)")
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64)
+    const mat = new PointsMaterial({ size: EMOCAO.fumacaTam, map: new CanvasTexture(cv), vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true })
+    this.fumaca = new Points(g, mat)
+    this.fumaca.frustumCulled = false
+    s.add(this.fumaca)
+  }
+
+  /** Fumaça das rodas de trás: nasce quando o pneu escorrega, sobe, espalha e some. */
+  private soltarFumaca(c: Carro, h: number) {
+    const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
+    const cor = this.fumaca.geometry.getAttribute("color") as BufferAttribute
+    const P = pos.array as Float32Array, C = cor.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
+    const v = velocidade(c), b = Math.abs(deriva(c))
+    const forca = v < 3 ? 0 : Math.min(1, Math.max(0, b - 0.07) * 5 + (c.patinouR ? 0.7 : 0) + (c.travouF ? 0.4 : 0)) * (this.grama > 0.9 ? 0.3 : 1)
+    this.fumacaSobra += forca * 90 * h // partículas por segundo no máximo
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi), W = c.def.largura / 2 - 0.15
+    while (this.fumacaSobra >= 1) {
+      this.fumacaSobra--
+      const q = this.fumacaIdx++ % n, lado = this.fumacaIdx % 2 ? W : -W
+      const x = c.x - cp * c.def.b - sp * lado, y = c.y - sp * c.def.b + cp * lado
+      P[q * 3] = x; P[q * 3 + 1] = 0.3; P[q * 3 + 2] = -y
+      // herda um pouco do carro e espalha
+      const gx = (c.vx * cp - c.vy * sp) * 0.15, gy = (c.vx * sp + c.vy * cp) * 0.15
+      V[q * 3] = gx + (Math.random() - 0.5) * 2; V[q * 3 + 1] = 0.8 + Math.random() * 0.8; V[q * 3 + 2] = -gy + (Math.random() - 0.5) * 2
+      this.fumacaVida[q] = EMOCAO.fumacaVida
+    }
+    for (let q = 0; q < n; q++) {
+      const vida = this.fumacaVida[q]
+      if (vida <= 0) { C[q * 4 + 3] = 0; continue }
+      this.fumacaVida[q] = vida - h
+      P[q * 3] += V[q * 3] * h; P[q * 3 + 1] += V[q * 3 + 1] * h; P[q * 3 + 2] += V[q * 3 + 2] * h
+      V[q * 3] *= 1 - 1.5 * h; V[q * 3 + 2] *= 1 - 1.5 * h
+      const u = vida / EMOCAO.fumacaVida
+      C[q * 4] = C[q * 4 + 1] = C[q * 4 + 2] = 0.85; C[q * 4 + 3] = 0.55 * u * u
+    }
+    pos.needsUpdate = true; cor.needsUpdate = true
+  }
+
+  /** O que o jogo conta do chão e da batida neste quadro (só para o desenho). */
+  sentir(zebra: number, grama: number, impacto: number) {
+    this.zebra = zebra; this.grama = grama
+    if (impacto > 1) this.tranco = Math.min(1, this.tranco + impacto / 10)
+  }
+
   limparMarcas() {
     ;(this.marcas.getAttribute("position").array as Float32Array).fill(0)
     this.marcas.getAttribute("position").needsUpdate = true
@@ -375,7 +453,7 @@ export class Cena3D {
     const h = Math.min(dt, 1 / 30)
     // rodas: as da frente esterçam, todas giram com a velocidade
     const pivos = g.userData.pivos as Group[], rodas = g.userData.rodas as Mesh[]
-    pivos[0].rotation.y = pivos[1].rotation.y = c.delta
+    pivos[0].rotation.y = pivos[1].rotation.y = Math.max(-0.6, Math.min(0.6, c.delta * EMOCAO.rodaDesenho))
     this.giroRoda -= (c.vx / 0.34) * h
     for (const r of rodas) r.rotation.z = this.giroRoda
     // carroceria: rola para fora da curva e mergulha na freada, numa mola que passa um
@@ -394,13 +472,14 @@ export class Cena3D {
     this.fantasma.visible = !!fantasma
     if (fantasma) { this.fantasma.position.set(fantasma.x, 0.01, -fantasma.y); this.fantasma.rotation.y = fantasma.psi }
     this.marcar(c)
+    this.soltarFumaca(c, h)
 
     // câmera: segue a direção do carro puxada para onde ele anda (a deriva aparece)
     const v = velocidade(c)
     const alvoRumo = c.psi + (v > 3 ? deriva(c) * 0.55 : 0)
     let d = alvoRumo - this.camRumo
     d = Math.atan2(Math.sin(d), Math.cos(d))
-    this.camRumo += d * Math.min(1, dt * 4.5)
+    this.camRumo += d * Math.min(1, dt * EMOCAO.segueRumo)
     const [atrasBase, alto, frente] = [[6.4, 2.3, 5], [-0.6, 1.15, 30], [13, 5.5, 4]][this.modoCamera]
     // a câmera sente o carro: acelerando fica para trás, freando chega perto, e na
     // curva escorrega para fora
@@ -415,9 +494,19 @@ export class Cena3D {
     this.camPos.lerp(alvo, this.modoCamera === 1 ? 1 : Math.min(1, dt * 12))
     if (this.camPos.lengthSq() === 0) this.camPos.copy(alvo)
     this.camera.position.copy(this.camPos)
+    // tremor: um pouco com a velocidade, muito na zebra e na grama, e o tranco da batida
+    this.tempo += h
+    this.tranco = Math.max(0, this.tranco - h * 3)
+    const kmh = v * 3.6, rapido = Math.min(1, kmh / 120)
+    const amp = EMOCAO.tremorVel * kmh / 100 + rapido * (EMOCAO.tremorZebra * this.zebra + EMOCAO.tremorGrama * this.grama) + EMOCAO.tremorBatida * this.tranco * 6
+    const t = this.tempo
+    this.camera.position.y += amp * (Math.sin(t * 61) * 0.6 + Math.sin(t * 37.3) * 0.4)
+    this.camera.position.x += amp * 0.5 * Math.sin(t * 47.1)
     const olhaRumo = this.modoCamera === 1 ? c.psi : this.camRumo
     this.camera.lookAt(c.x + Math.cos(olhaRumo) * frente, this.modoCamera === 1 ? 1.0 : 0.9, -(c.y + Math.sin(olhaRumo) * frente))
-    const fov = 60 + Math.min(10, v * 0.12)
+    // a câmera deita um pouco para dentro da curva
+    this.camera.rotateZ(Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
+    const fov = EMOCAO.fovBase + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh)
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
     this.renderer.render(this.scene, this.camera)
   }

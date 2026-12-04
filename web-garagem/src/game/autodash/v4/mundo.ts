@@ -45,6 +45,8 @@ export interface Mundo {
   alarme: number           // s até poder anunciar outro erro
   /** Volta mais rápida mudou neste passo (para salvar o fantasma). */
   recorde: boolean
+  /** Maior velocidade de batida no muro (m/s) desde que o som e a câmera leram (eles zeram). */
+  impacto: number
 }
 
 const novoFantasma = (): Fantasma => ({ tempo: 0, x: [], y: [], psi: [], s: [] })
@@ -60,7 +62,7 @@ export function novoMundo(pista: Pista, def: CarroDef, fantasma: Fantasma | null
   return {
     pista, carro, t: 0, proj: projetar(pista, carro.x, carro.y),
     voltaIni: null, voltas: [], invalida: false, melhor: fantasma?.tempo ?? null, ultima: null, ultimaValida: false,
-    gravando: novoFantasma(), fantasma, naGrama: false, eventos: [], alarme: 0, recorde: false,
+    gravando: novoFantasma(), fantasma, naGrama: false, eventos: [], alarme: 0, recorde: false, impacto: 0,
   }
 }
 
@@ -111,6 +113,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
       gx *= 0.75; gy *= 0.75                   // e raspa
       c.vx = gx * cp + gy * sp; c.vy = -gx * sp + gy * cp
       c.r *= 0.4
+      w.impacto = Math.max(w.impacto, vn)
       anunciar(w, "muro")
       if (w.voltaIni !== null) w.invalida = true
     }
@@ -160,6 +163,22 @@ export function resgatar(w: Mundo) {
   w.proj = projetar(p, c.x, c.y, i)
   if (w.voltaIni !== null) w.invalida = true
   w.naGrama = false
+}
+
+/** Largura da zebra para fora do asfalto (m), só nas curvas, igual ao desenho. */
+export const ZEBRA = { largura: 1.1, curvatura: 1 / 400 }
+
+/**
+ * Onde as rodas pisam (0..1 de cada lado do carro): zebra ou grama. Só o som e a
+ * câmera usam; a física segue com asfalto ou grama inteira.
+ */
+export function piso(w: Mundo): { zebra: number; grama: number } {
+  const p = w.pista, l = Math.abs(w.proj.lado), m = w.carro.def.largura / 2
+  const fora = l + m // roda de fora
+  const naCurva = Math.abs(p.k[w.proj.i]) > ZEBRA.curvatura
+  const zebra = naCurva && fora > p.meia && l - m < p.meia + ZEBRA.largura ? 1 : 0
+  const grama = fora > p.meia + (naCurva ? ZEBRA.largura : 0) ? (l - m > p.meia ? 1 : 0.5) : 0
+  return { zebra, grama }
 }
 
 /** Tempo da volta em andamento (null antes da primeira linha). */

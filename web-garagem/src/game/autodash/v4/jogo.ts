@@ -2,10 +2,10 @@
 import { CARRO_TESTE, type Comando, HZ, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerTeclas, novoControle } from "./controle"
 import { desenharHud } from "./hud"
-import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
+import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PISTA_TESTE, montarPista } from "./pista"
 import { Cena3D } from "./render3d"
-import { SomMotor } from "./som"
+import { MOTORES_V4, type MotorV4, SomMotor, descreverMotor } from "./som"
 
 // chaves novas: nada dos recordes e fantasmas da física antiga vale aqui. O número
 // da física sobe quando ela muda (2: marchas e ajustes do playtest de 04/12;
@@ -18,6 +18,12 @@ function lerFantasmaSalvo(k: string): Fantasma | null {
     const f = JSON.parse(localStorage.getItem(k) ?? "null") as Fantasma | null
     return f && f.tempo > 0 && Array.isArray(f.x) && f.x.length > 10 && f.x.length === f.s?.length ? f : null
   } catch { return null }
+}
+
+const CHAVE_MOTOR = "autodash_v4_motor"
+function lerMotor(): MotorV4 {
+  try { const m = localStorage.getItem(CHAVE_MOTOR); if (m && (MOTORES_V4 as readonly string[]).includes(m)) return m as MotorV4 } catch { /* sem armazenamento */ }
+  return MOTORES_V4[0]
 }
 
 const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltando do fundo)
@@ -47,6 +53,8 @@ export class JogoV4 {
   private acao: { nome: string; t: number } | null = null // última tecla de ação, pisca no painel
   private mostrarTeclas = true
   private som: SomMotor | null = null
+  private motor: MotorV4 = lerMotor()
+  private aviso: { titulo: string; linha: string; t: number } | null = null
   private chave: string
   private readonly onKey: (e: KeyboardEvent) => void
   private readonly onResize: () => void
@@ -81,13 +89,14 @@ export class JogoV4 {
 
   private tecla(e: KeyboardEvent) {
     const desce = e.type === "keydown", k = e.key.toLowerCase()
+    // o navegador só deixa tocar som depois de um gesto: o motor nasce na primeira tecla,
+    // qualquer uma (antes só nas de ação, e quem só pilotava nunca ouvia nada)
+    if (desce && !this.som) { try { this.som = new SomMotor(this.motor) } catch { /* sem Web Audio: segue mudo */ } }
     const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
-    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", i: "I", l: "L" }
+    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", i: "I", l: "L" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
-    // o navegador só deixa tocar som depois de um gesto: o motor nasce na primeira tecla
-    if (!this.som) { try { this.som = new SomMotor() } catch { /* sem Web Audio: segue mudo */ } }
     if (k === "escape" || k === "p") this.pausado = !this.pausado
     else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
     else if (k === "enter") this.recomecar()
@@ -99,8 +108,18 @@ export class JogoV4 {
     else if (k === "h") this.mostrarAjuda = !this.mostrarAjuda
     else if (k === "f") this.mostrarFps = !this.mostrarFps
     else if (k === "m") this.som?.alternar()
+    else if (k === "n") this.trocarMotor()
     else if (k === "i") this.mostrarTeclas = !this.mostrarTeclas
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
+  }
+
+  /** N: próximo motor (só o som). Fica salvo para a próxima visita. */
+  private trocarMotor() {
+    this.motor = MOTORES_V4[(MOTORES_V4.indexOf(this.motor) + 1) % MOTORES_V4.length]
+    try { localStorage.setItem(CHAVE_MOTOR, this.motor) } catch { /* vale só nesta visita */ }
+    this.som?.trocarMotor(this.motor)
+    const d = descreverMotor(this.motor)
+    this.aviso = { titulo: `Motor: ${d.nome}`, linha: d.credito, t: performance.now() }
   }
 
   private recomecar() {
@@ -140,6 +159,7 @@ export class JogoV4 {
         apertadas: this.teclas, cmd: this.cmd,
         acao: this.acao && performance.now() - this.acao.t < 800 ? this.acao.nome : null,
       } : null,
+      aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
     }, this.freando, pose)
     return performance.now() - t0
   }
@@ -157,7 +177,10 @@ export class JogoV4 {
       const v = velocidade(this.mundo.carro)
       this.paradoT = v * 3.6 < RESGATE.kmh && Math.abs(this.mundo.proj.lado) > this.pista.meia ? this.paradoT + dt : 0
     }
-    this.som?.atualizar(this.mundo.carro, this.pausado ? 0 : this.gas)
+    const w = this.mundo, chao = piso(w)
+    this.som?.atualizar(w.carro, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, impacto: w.impacto })
+    this.cena.sentir(chao.zebra, chao.grama, w.impacto)
+    w.impacto = 0
     const ms = this.desenhar(dt)
     guardar(this.quadros, dt * 1000); guardar(this.custo, ms)
     // resolução que se ajusta: quadro caro por muito tempo baixa a escala interna
