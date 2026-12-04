@@ -21,7 +21,7 @@ const COR = {
 }
 
 /** Faixa de triângulos ao longo da pista, entre dois afastamentos laterais. */
-function faixa(p: Pista, de: number, ate: number, altura: number, filtro?: (i: number) => boolean, cor?: (i: number) => number) {
+export function faixa(p: Pista, de: number, ate: number, altura: number, filtro?: (i: number) => boolean, cor?: (i: number) => number) {
   const pos: number[] = [], cores: number[] = [], idx: number[] = [], uv: number[] = []
   const c = new Color()
   let v = 0
@@ -34,7 +34,10 @@ function faixa(p: Pista, de: number, ate: number, altura: number, filtro?: (i: n
     uv.push(de, i, ate, i, de, i + 1, ate, i + 1)
     c.setHex(cor ? cor(i) : 0xffffff)
     for (let k = 0; k < 4; k++) cores.push(c.r, c.g, c.b)
-    idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
+    // a face aponta para cima com `de` < `ate`; do lado direito (afastamentos negativos,
+    // de > ate) a ordem inverte, senão a faixa fica de costas e some (linha e zebra da direita)
+    if (ate > de) idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
+    else idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2)
     v += 4
   }
   const g = new BufferGeometry()
