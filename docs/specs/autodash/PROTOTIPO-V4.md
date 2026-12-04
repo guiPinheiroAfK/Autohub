@@ -483,3 +483,32 @@ cada Enter cansa (é fácil encurtar em `LARGADA`).
 "O jogo já está divertido, porém a direção ainda está estranha." Ele vai gravar uma
 gameplay de Roblox para mostrar o que espera. Não mexi na direção sem essa referência:
 mudar às cegas arrisca desfazer o que já ficou bom.
+
+### Serra com cara de circuito de verdade (pedido: sensação "profissional")
+
+- **Brita (física):** caixa de brita por fora do Gancho, da Chicane do Mirante e da Curva
+  da Ponte, de 25 m antes da curva a 45 m depois (`PistaDef.britas`, `pista.brita`). Na
+  brita o pneu segura menos que na grama e as rodas afundam (`BRITA`: mu 0,45, ~0,75 g
+  sem frear): de 120 km/h o carro para em menos de 70 m, menos da metade da grama. Quem
+  passa reto na freada do Gancho para antes do muro, perde tempo e a volta não vale.
+  Levanta poeira bege e raspa mais alto no som. Rivais usam o mesmo chão. O Autódromo de
+  Teste não tem brita, então a física dele não mudou (teste); a chave do fantasma segue
+  `f4` porque só muda o que acontece fora da pista, onde a volta já não vale.
+- **Fim de tarde na montanha (`AMBIENTES.serra` em `cenario.ts`):** sol baixo e quente,
+  céu alaranjado no horizonte, serras recortadas mais altas e mais perto, neblina quente,
+  mais que o dobro de pinheiros (620), nuvens rosadas. O Autódromo de Teste segue no dia
+  claro.
+- **Lugares com nome:** o rio corre por fora da Reta do Rio e desce para longe da pista
+  nas duas pontas; uma passarela com a faixa "CIRCUITO DA SERRA" cruza a pista na reta
+  antes da Curva da Ponte; o morro do Mirante, com a torre e a bandeira, fica por fora
+  da chicane; pedras grandes por fora da Curvona.
+- **Pórtico de largada (as duas pistas):** viga sobre a linha com o nome da pista e as
+  cinco luzes, que acendem junto com o semáforo do HUD.
+- **Defeito antigo corrigido:** as faixas do chão do lado direito da pista (linha branca
+  da borda, zebras e brita) ficavam de costas para a câmera e não eram desenhadas desde a
+  primeira versão. Agora aparecem dos dois lados (`faixa.test.ts`).
+
+Medido no navegador (painel visível): desenho ~1,1 ms por quadro na Serra (52 chamadas)
+e ~1,2 ms no Autódromo; conferi de cima e da cabine a brita, o rio, a passarela, o
+mirante e o pórtico com as luzes. **Não verificado:** se a brita no Gancho é castigo
+justo ou demais, e se o fim de tarde atrapalha enxergar os pontos de freada.

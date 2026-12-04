@@ -1,6 +1,6 @@
 // AutoDash V4 — o mundo do protótipo: carro na pista, muro, grama, cronômetro,
 // fantasma e o motivo de cada erro. Sem desenho: roda igual no teste e no jogo.
-import { type Ar, type Carro, type CarroDef, type Comando, ASFALTO, GRAMA, HZ, deriva, novoCarro, passoCarro, velocidade } from "./carro"
+import { type Ar, type Carro, type CarroDef, type Comando, ASFALTO, BRITA, GRAMA, HZ, type Superficie, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { type Pista, type Projecao, projetar } from "./pista"
 import { type VentoDef, ventoEm } from "./vento"
 
@@ -94,7 +94,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   // grama: o carro inteiro fora do asfalto
   const grama = lado > p.meia + c.def.largura / 2
   if (w.vento) w.ar = ventoEm(w.vento, w.t)
-  passoCarro(c, cmd, grama ? GRAMA : ASFALTO, dt, w.vento ? w.ar : null)
+  passoCarro(c, cmd, superficie(p, w.proj, grama), dt, w.vento ? w.ar : null)
   w.t += dt
   if (w.alarme > 0) w.alarme -= dt
   w.proj = projetar(p, c.x, c.y, w.proj.i)
@@ -182,6 +182,13 @@ export function resgatar(w: Mundo) {
   w.naGrama = false
 }
 
+/** O chão sob o carro: asfalto, ou fora dele grama ou brita (do lado da caixa). */
+export function superficie(p: Pista, proj: Projecao, fora: boolean): Superficie {
+  if (!fora) return ASFALTO
+  const b = p.brita[proj.i]
+  return b !== 0 && Math.sign(proj.lado) === b ? BRITA : GRAMA
+}
+
 /** Largura da zebra para fora do asfalto (m), só nas curvas, igual ao desenho. */
 export const ZEBRA = { largura: 1.1, curvatura: 1 / 400 }
 
@@ -189,13 +196,14 @@ export const ZEBRA = { largura: 1.1, curvatura: 1 / 400 }
  * Onde as rodas pisam (0..1 de cada lado do carro): zebra ou grama. Só o som e a
  * câmera usam; a física segue com asfalto ou grama inteira.
  */
-export function piso(w: Mundo): { zebra: number; grama: number } {
+export function piso(w: Mundo): { zebra: number; grama: number; brita: number } {
   const p = w.pista, l = Math.abs(w.proj.lado), m = w.carro.def.largura / 2
   const fora = l + m // roda de fora
   const naCurva = Math.abs(p.k[w.proj.i]) > ZEBRA.curvatura
   const zebra = naCurva && fora > p.meia && l - m < p.meia + ZEBRA.largura ? 1 : 0
   const grama = fora > p.meia + (naCurva ? ZEBRA.largura : 0) ? (l - m > p.meia ? 1 : 0.5) : 0
-  return { zebra, grama }
+  const b = p.brita[w.proj.i], noLado = b !== 0 && Math.sign(w.proj.lado) === b
+  return { zebra, grama: noLado ? 0 : grama, brita: noLado ? grama : 0 }
 }
 
 /** Tempo da volta em andamento (null antes da primeira linha). */

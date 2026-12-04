@@ -11,6 +11,38 @@ import { type Pista, pontoLateral } from "./pista"
 
 export const CEU = { zenite: 0x4f8fd6, horizonte: 0xcfe4f4, morro: 0x7f9fae, morroLonge: 0xa9c2cf }
 
+/**
+ * Clima e paisagem de cada pista. O dia claro é o do Autódromo de Teste; a Serra é fim
+ * de tarde na montanha: sol baixo e quente, céu alaranjado no horizonte, serras
+ * recortadas perto da pista e mata de pinheiros. Só desenho.
+ */
+export interface Ambiente {
+  zenite: number; horizonte: number; morro: number; morroLonge: number
+  alturaMorro: [number, number]   // perto, longe (m)
+  distanciaMorro: [number, number] // além do raio da pista (m)
+  aspero: number                   // 0 morro redondo, 1 serra recortada
+  sol: { cor: number; forca: number; pos: [number, number, number] }
+  ceuLuz: number; chaoLuz: number; hemisferio: number; ambiente: number
+  neblina: [number, number]
+  arvores: number; copa: number; nuvem: number; nuvens: number
+}
+
+export const AMBIENTES: Record<"dia" | "serra", Ambiente> = {
+  dia: {
+    ...CEU, alturaMorro: [140, 230], distanciaMorro: [600, 900], aspero: 0,
+    sol: { cor: 0xffffff, forca: 1.6, pos: [300, 500, 200] }, ceuLuz: 0xdcefff, chaoLuz: 0x3c5a2a, hemisferio: 1.6, ambiente: 0.35,
+    neblina: [300, 1400], arvores: 260, copa: 0x2f6b2f, nuvem: 0xffffff, nuvens: 14,
+  },
+  serra: {
+    zenite: 0x35558f, horizonte: 0xf3c592, morro: 0x4a6158, morroLonge: 0x8f8aa3,
+    alturaMorro: [190, 420], distanciaMorro: [380, 800], aspero: 0.75,
+    sol: { cor: 0xffd29e, forca: 2.1, pos: [-420, 170, 260] }, ceuLuz: 0xffe0bd, chaoLuz: 0x31452a, hemisferio: 1.25, ambiente: 0.28,
+    neblina: [260, 1300], arvores: 620, copa: 0x24502e, nuvem: 0xffe4cf, nuvens: 9,
+  },
+}
+
+export const ambienteDe = (p: Pista): Ambiente => AMBIENTES[p.def.ambiente ?? "dia"]
+
 /** Gerador com semente: o cenário sai igual em toda visita. */
 function sorteio(semente: number) {
   let s = semente
@@ -31,10 +63,10 @@ function livre(p: Pista, x: number, y: number, folga: number) {
 }
 
 /** Céu: esfera por dentro com degradê do horizonte ao zênite. */
-function ceu(raio: number): Mesh {
+function ceu(raio: number, amb: Ambiente): Mesh {
   const g = new SphereGeometry(raio, 32, 16)
   const pos = g.getAttribute("position"), cores = new Float32Array(pos.count * 3)
-  const a = new Color(CEU.horizonte), b = new Color(CEU.zenite), c = new Color()
+  const a = new Color(amb.horizonte), b = new Color(amb.zenite), c = new Color()
   for (let i = 0; i < pos.count; i++) {
     const h = Math.max(0, pos.getY(i) / raio)
     c.copy(a).lerp(b, Math.pow(h, 0.6))
@@ -45,11 +77,15 @@ function ceu(raio: number): Mesh {
 }
 
 /** Anel de morros baixos no horizonte, em duas camadas (a de trás mais clara). */
-function morros(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number): Mesh {
-  const rnd = sorteio(semente), N = 96
+function morros(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero = 0): Mesh {
+  const rnd = sorteio(semente), N = aspero > 0 ? 180 : 96
   const alturas = Array.from({ length: N }, () => rnd())
-  // suaviza: morro, não serra
-  const h = alturas.map((_, i) => (alturas[(i + N - 1) % N] + 2 * alturas[i] + alturas[(i + 1) % N]) / 4)
+  // suaviza: morro; com `aspero`, mistura picos (serra)
+  const h = alturas.map((_, i) => {
+    const suave = (alturas[(i + N - 1) % N] + 2 * alturas[i] + alturas[(i + 1) % N]) / 4
+    const onda = 0.5 + 0.5 * Math.sin((i / N) * Math.PI * 2 * 5 + semente) // cadeias de montanha
+    return suave * (1 - aspero) + aspero * (0.55 * onda + 0.45 * Math.pow(alturas[i], 1.6))
+  })
   const pos: number[] = [], idx: number[] = []
   for (let i = 0; i <= N; i++) {
     const t = (i / N) * Math.PI * 2, k = i % N
@@ -64,12 +100,12 @@ function morros(cx: number, cy: number, raio: number, cor: number, alt: number, 
 }
 
 /** Nuvens: bolas brancas achatadas, em grupos. */
-function nuvens(cx: number, cy: number, raio: number): InstancedMesh {
+function nuvens(cx: number, cy: number, raio: number, amb: Ambiente): InstancedMesh {
   const rnd = sorteio(91), N = 70
-  const m = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true, opacity: 0.92 }), N)
+  const m = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshBasicMaterial({ color: amb.nuvem, fog: false, transparent: true, opacity: 0.92 }), N)
   const o = new Object3D()
   let k = 0
-  for (let n = 0; n < 14; n++) {
+  for (let n = 0; n < amb.nuvens; n++) {
     const t = rnd() * Math.PI * 2, d = raio * (0.6 + rnd() * 1.4), y = 260 + rnd() * 160
     const x = cx + Math.cos(t) * d, z = -(cy + Math.sin(t) * d)
     for (let q = 0; q < 5 && k < N; q++, k++) {
@@ -147,12 +183,18 @@ function outdoor(texto: string, fundo: string, cor: string): Mesh {
 const MARCAS = [["AUTOHUB", "#111827", "#facc15"], ["AUTODASH", "#d11a2a", "#ffffff"], ["V4", "#1d4ed8", "#ffffff"], ["GARAGEM", "#f8fafc", "#111827"]] as const
 
 /** Monta tudo em volta da pista. Devolve o que precisa acompanhar a câmera (céu). */
-export function montarCenario(s: Scene, p: Pista): { ceu: Mesh; bandeiras: Mesh[] } {
-  const { cx, cy, raio } = caixa(p)
-  const ceuM = ceu(2200); ceuM.renderOrder = -1
+export function montarCenario(s: Scene, p: Pista): { ceu: Mesh; bandeiras: Mesh[]; evitar: (x: number, y: number) => boolean } {
+  const { cx, cy, raio } = caixa(p), amb = ambienteDe(p)
+  const ceuM = ceu(2200, amb); ceuM.renderOrder = -1
   s.add(ceuM)
-  s.add(morros(cx, cy, Math.max(1500, raio + 900), CEU.morroLonge, 230, 3), morros(cx, cy, Math.max(1100, raio + 600), CEU.morro, 140, 11))
-  s.add(nuvens(cx, cy, raio + 600))
+  const [dPerto, dLonge] = amb.distanciaMorro, [hPerto, hLonge] = amb.alturaMorro
+  s.add(
+    morros(cx, cy, Math.max(1500, raio + dLonge), amb.morroLonge, hLonge, 3, amb.aspero),
+    morros(cx, cy, Math.max(amb.aspero ? 800 : 1100, raio + dPerto), amb.morro, hPerto, 11, amb.aspero * 0.6),
+  )
+  s.add(nuvens(cx, cy, raio + 600, amb))
+  const evitar: ((x: number, y: number) => boolean)[] = []
+  if (p.def.ambiente === "serra") evitar.push(...serra(s, p))
 
   // reta dos boxes: arquibancada de um lado, boxes do outro (onde houver espaço)
   const rumo = p.rumo[0]
@@ -215,5 +257,160 @@ export function montarCenario(s: Scene, p: Pista): { ceu: Mesh; bandeiras: Mesh[
     const b = new Mesh(pano, new MeshLambertMaterial({ color: cores[k], side: DoubleSide })); b.position.set(q.x, 7.3, -q.y)
     s.add(m, b); bandeiras.push(b)
   }
-  return { ceu: ceuM, bandeiras }
+  return { ceu: ceuM, bandeiras, evitar: (x, y) => evitar.some((f) => f(x, y)) }
+}
+
+/** Lado de fora do circuito (a volta gira para a esquerda: o de dentro é a esquerda). */
+function fora(p: Pista) { return p.def.pecas.reduce((s, q) => s + (q.tipo === "arco" ? q.graus : 0), 0) > 0 ? -1 : 1 }
+
+/** Textura de faixas com ruído, para água e pedra. */
+function texRuido(base: string, claro: string, escuro: string, semente: number, riscos = false): CanvasTexture {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 128
+  const x = cv.getContext("2d")!, rnd = sorteio(semente)
+  x.fillStyle = base; x.fillRect(0, 0, 128, 128)
+  for (let k = 0; k < 900; k++) {
+    x.fillStyle = rnd() > 0.5 ? claro : escuro
+    if (riscos) x.fillRect(rnd() * 128, rnd() * 128, 1, 6 + rnd() * 18) // ao longo da correnteza (v)
+    else x.fillRect(rnd() * 128, rnd() * 128, 2, 2)
+  }
+  const t = new CanvasTexture(cv); t.wrapS = t.wrapT = RepeatWrapping
+  return t
+}
+
+/**
+ * O que só a Serra tem: o rio ao lado da Reta do Rio, a passarela sobre a pista antes
+ * da Curva da Ponte, o morro do mirante na chicane e pedras grandes por fora da
+ * Curvona. Devolve as áreas onde não se planta árvore.
+ */
+function serra(s: Scene, p: Pista): ((x: number, y: number) => boolean)[] {
+  const evitar: ((x: number, y: number) => boolean)[] = []
+  const ladoFora = fora(p)
+
+  // rio: acompanha a Reta do Rio por fora, começando antes e terminando depois dela
+  const reta = p.retas.find((r) => r.nome === "Reta do Rio")
+  if (reta) {
+    // o leito: o meio de uma faixa por fora da reta, e nas pontas segue reto para longe
+    const meio = p.muro + 26, leito: { x: number; y: number }[] = []
+    for (let i = reta.ini - 120; i <= reta.fim + 50; i += 4) {
+      const q = pontoLateral(p, (i + p.n) % p.n, ladoFora * meio)
+      if (livre(p, q.x, q.y, p.muro + 18)) leito.push(q)
+    }
+    const pontos = estender(p, leito, 900)
+    s.add(
+      new Mesh(fita(pontos, 26, 0.01), new MeshLambertMaterial({ color: 0x9c8f72, side: DoubleSide })),
+      new Mesh(fita(pontos, 20, 0.05), new MeshLambertMaterial({ map: texRuido("#1f5a7d", "#4f8fb4", "#164560", 41, true), side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, emissive: 0x0b2a3d })),
+    )
+    evitar.push((x, y) => pontos.some((q) => (q.x - x) ** 2 + (q.y - y) ** 2 < 16 ** 2))
+  }
+
+  // passarela sobre a pista, na reta antes da Curva da Ponte
+  const ponte = p.curvas.find((c) => c.nome === "Curva da Ponte")
+  if (ponte) s.add(passarela(p, (ponte.ini - 30 + p.n) % p.n))
+
+  // morro do mirante, por fora da chicane, com a torre em cima
+  const ch = p.curvas.find((c) => c.nome === "Chicane do Mirante")
+  if (ch) {
+    const i = (ch.ini + ch.fim) >> 1, q = pontoLateral(p, i, ladoFora * (p.muro + 60))
+    if (livre(p, q.x, q.y, p.muro + 50)) {
+      const morro = new Mesh(new IcosahedronGeometry(1, 2), new MeshLambertMaterial({ color: 0x6f6a5c, flatShading: true }))
+      morro.scale.set(42, 30, 36); morro.position.set(q.x, -4, -q.y); morro.rotation.y = 0.6
+      const torre = mirante(); torre.position.set(q.x, 24, -q.y)
+      s.add(morro, torre)
+      evitar.push((x, y) => (q.x - x) ** 2 + (q.y - y) ** 2 < 46 ** 2)
+    }
+  }
+
+  // pedras grandes por fora da Curvona
+  const cv = p.curvas.find((c) => c.nome === "Curvona")
+  if (cv) {
+    const rnd = sorteio(77), N = 26
+    const pedras = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshLambertMaterial({ color: 0x7d776b, flatShading: true }), N)
+    const o = new Object3D()
+    let k = 0
+    for (let t = 0; t < N * 3 && k < N; t++) {
+      const i = cv.ini + Math.floor(rnd() * (cv.fim - cv.ini)), q = pontoLateral(p, i, -cv.lado * (p.muro + 6 + rnd() * 40))
+      if (!livre(p, q.x, q.y, p.muro + 4)) continue
+      const e = 2 + rnd() * 5
+      o.position.set(q.x, e * 0.3, -q.y); o.scale.set(e * (1 + rnd()), e, e * (1 + rnd())); o.rotation.set(rnd(), rnd() * 6, rnd())
+      o.updateMatrix(); pedras.setMatrixAt(k++, o.matrix)
+    }
+    pedras.count = k
+    s.add(pedras)
+  }
+  return evitar
+}
+
+/** Estica as duas pontas de uma linha na direção em que já iam, enquanto longe da pista. */
+function estender(p: Pista, l: { x: number; y: number }[], ate: number) {
+  if (l.length < 2) return l
+  const { cx, cy } = caixa(p)
+  const ponta = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, x = b.x, y = b.y
+    dx /= d; dy /= d
+    const novos: { x: number; y: number }[] = []
+    for (let m = 0; m < ate; m += 12) {
+      // vai virando para longe do circuito, como um rio que desce da serra
+      const ox = x - cx, oy = y - cy, od = Math.hypot(ox, oy) || 1
+      dx += 0.12 * ox / od; dy += 0.12 * oy / od; d = Math.hypot(dx, dy); dx /= d; dy /= d
+      x += dx * 12; y += dy * 12
+      if (!livre(p, x, y, p.muro + 18)) break
+      novos.push({ x, y })
+    }
+    return novos
+  }
+  const antes = ponta(l[1], l[0]).reverse(), depois = ponta(l[l.length - 2], l[l.length - 1])
+  return [...antes, ...l, ...depois]
+}
+
+/** Fita de largura `larg` ao longo de uma linha (rio e margens). */
+function fita(l: { x: number; y: number }[], larg: number, y: number): BufferGeometry {
+  const pos: number[] = [], idx: number[] = [], uv: number[] = []
+  let s = 0
+  for (let k = 0; k < l.length; k++) {
+    const a = l[Math.max(0, k - 1)], b = l[Math.min(l.length - 1, k + 1)]
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1
+    const ox = -dy / d * larg / 2, oy = dx / d * larg / 2
+    if (k) s += Math.hypot(l[k].x - l[k - 1].x, l[k].y - l[k - 1].y)
+    pos.push(l[k].x + ox, y, -(l[k].y + oy), l[k].x - ox, y, -(l[k].y - oy))
+    uv.push(0, s / 8, 2, s / 8)
+    if (k) { const n = k * 2; idx.push(n - 2, n, n - 1, n - 1, n, n + 1) }
+  }
+  const g = new BufferGeometry()
+  g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
+  g.setAttribute("uv", new BufferAttribute(new Float32Array(uv), 2))
+  g.setIndex(idx); g.computeVertexNormals()
+  return g
+}
+
+/** Passarela de pedestres atravessando a pista, com faixa de patrocínio dos dois lados. */
+function passarela(p: Pista, i: number): Group {
+  const g = new Group(), vao = 2 * p.muro + 4
+  const metal = new MeshLambertMaterial({ color: 0x9ca3af }), escuro = new MeshLambertMaterial({ color: 0x374151 })
+  const pilares = mergeGeometries([-1, 1].map((l) => new BoxGeometry(1.2, 7, 1.2).translate(0, 3.5, l * (vao / 2))))!
+  const deck = new BoxGeometry(3, 1.1, vao + 1.2).translate(0, 7.4, 0)
+  const corrimao = mergeGeometries([-1, 1].map((l) => new BoxGeometry(0.12, 1.1, vao + 1.2).translate(l * 1.45, 8.5, 0)))!
+  g.add(new Mesh(pilares, escuro), new Mesh(deck, metal), new Mesh(corrimao, escuro))
+  for (const l of [-1, 1]) {
+    const faixa = outdoor("CIRCUITO DA SERRA", "#111827", "#f59e0b")
+    faixa.scale.set(vao / 10.4, 0.55, 1)
+    faixa.position.set(l * 1.52, 7.4, 0); faixa.rotation.y = l * Math.PI / 2 // cada face lida de quem vem por ela
+    g.add(faixa)
+  }
+  const q = { x: p.x[i], y: p.y[i] }
+  g.position.set(q.x, 0, -q.y)
+  g.rotation.y = p.rumo[i]
+  return g
+}
+
+/** Torre do mirante: base de pedra, cabine com telhado e bandeira. */
+function mirante(): Group {
+  const g = new Group()
+  const pedra = new MeshLambertMaterial({ color: 0x8a8378 }), madeira = new MeshLambertMaterial({ color: 0x7a4f2a }), telha = new MeshLambertMaterial({ color: 0x9b2c2c })
+  g.add(new Mesh(new CylinderGeometry(3, 3.6, 8, 8).translate(0, 4, 0), pedra))
+  g.add(new Mesh(new BoxGeometry(6, 3, 6).translate(0, 9.5, 0), madeira))
+  g.add(new Mesh(new CylinderGeometry(0, 5.2, 3, 4).rotateY(Math.PI / 4).translate(0, 12.5, 0), telha))
+  g.add(new Mesh(new CylinderGeometry(0.08, 0.08, 6).translate(0, 16, 0), new MeshLambertMaterial({ color: 0xd1d5db })))
+  const b = new Mesh(new PlaneGeometry(2, 1.2).translate(1, 0, 0), new MeshLambertMaterial({ color: 0xfacc15, side: DoubleSide })); b.position.set(0, 18.3, 0)
+  g.add(b)
+  return g
 }

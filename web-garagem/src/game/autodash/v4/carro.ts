@@ -57,6 +57,8 @@ export interface Superficie { mu: number; rolamento: number } // rolamento em m/
 
 export const ASFALTO: Superficie = { mu: 1, rolamento: 0.12 }
 export const GRAMA: Superficie = { mu: 0.55, rolamento: 1.6 }
+/** Caixa de brita: segura pouco e afunda as rodas; para o carro em poucas dezenas de metros. */
+export const BRITA: Superficie = { mu: 0.45, rolamento: 7.5 } // ~0,75 g sem frear
 
 export interface Comando {
   volante: number   // -1..1 (> 0 à esquerda), fração do maior ângulo nesta velocidade

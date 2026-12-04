@@ -3,14 +3,15 @@
 // Eixos: a física é um plano (x, y) com y para a esquerda. No Three o "para cima"
 // é y, então o ponto (x, y) vira (x, 0, -y) e a direção psi vira rotation.y = psi.
 import {
-  AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry,
+  AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight,
   InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera,
   PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Sprite, SpriteMaterial, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
 } from "three"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { type Carro, type CarroDef, aderencia, deriva, velocidade } from "./carro"
 import { linhaDeCorrida, perfil } from "./linha"
-import { CEU, montarCenario } from "./cenario"
+import { ambienteDe, montarCenario } from "./cenario"
 import { montarCarro, pintar } from "./modelo"
 import { type Pista, pontoLateral } from "./pista"
 
@@ -69,6 +70,26 @@ function textura(tam: number, pintar: (x: CanvasRenderingContext2D, aleatorio: (
 }
 
 const TEX_ASFALTO = 6 // m por repetição
+
+/** Brita: pedrinhas bege e cinza (a faixa usa uv em metros). */
+const texBrita = () => textura(256, (x, a) => {
+  x.fillStyle = "#d6c08f"; x.fillRect(0, 0, 256, 256)
+  for (let k = 0; k < 9000; k++) {
+    const g = a()
+    x.fillStyle = g > 0.66 ? "#f0e2bf" : g > 0.33 ? "#a88f64" : "#c4ab7c"
+    x.beginPath(); x.arc(a() * 256, a() * 256, 0.8 + a() * 1.8, 0, 7); x.fill()
+  }
+}, 1 / 4)
+
+/** Faixa de texto (nome da pista no pórtico). */
+function rotulo(texto: string): Mesh {
+  const cv = document.createElement("canvas"); cv.width = 512; cv.height = 96
+  const x = cv.getContext("2d")!
+  x.fillStyle = "#111827"; x.fillRect(0, 0, 512, 96)
+  x.fillStyle = "#f8fafc"; x.font = "bold 52px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"
+  x.fillText(texto, 256, 50, 490)
+  return new Mesh(new PlaneGeometry(10, 1.9), new MeshBasicMaterial({ map: new CanvasTexture(cv), side: DoubleSide }))
+}
 
 /** Asfalto: grão miúdo e manchas, claro (a cor das faixas da pista multiplica por cima). */
 const texAsfalto = () => textura(256, (x, a) => {
@@ -186,6 +207,8 @@ export class Cena3D {
   private zebra = 0; private grama = 0; private tranco = 0; private tempo = 0
   private fumaca!: Points
   private fumacaVida = new Float32Array(EMOCAO.fumaca)
+  private fumacaTom = new Float32Array(EMOCAO.fumaca * 3) // cinza da fumaça ou bege da poeira de brita
+  private brita = 0
   private fumacaVel = new Float32Array(EMOCAO.fumaca * 3)
   private fumacaIdx = 0
   private fumacaSobra = 0
@@ -204,17 +227,18 @@ export class Cena3D {
   private rivais: Group[] = []
   private bandeiras: Mesh[]
   private ar = { x: 0, y: 0 }
+  private luzes: MeshBasicMaterial[] = []
 
   constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, pintura = 0) {
     this.pista = pista
     this.def = def
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
-    const s = this.scene
-    s.background = new Color(CEU.horizonte)
-    s.fog = new Fog(CEU.horizonte, 300, 1400)
-    s.add(new HemisphereLight(0xdcefff, 0x3c5a2a, 1.6), new AmbientLight(0xffffff, 0.35))
-    const sol = new DirectionalLight(0xffffff, 1.6); sol.position.set(300, 500, 200); s.add(sol)
+    const s = this.scene, amb = ambienteDe(pista)
+    s.background = new Color(amb.horizonte)
+    s.fog = new Fog(amb.horizonte, amb.neblina[0], amb.neblina[1])
+    s.add(new HemisphereLight(amb.ceuLuz, amb.chaoLuz, amb.hemisferio), new AmbientLight(0xffffff, amb.ambiente))
+    const sol = new DirectionalLight(amb.sol.cor, amb.sol.forca); sol.position.set(...amb.sol.pos); s.add(sol)
 
     // chão, asfalto, linhas, zebras, muro
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
@@ -231,6 +255,11 @@ export class Cena3D {
       // zebra nas curvas: por dentro e por fora, 3 m de cada cor
       const naCurva = (i: number) => Math.abs(pista.k[i]) > 1 / 400
       s.add(new Mesh(faixa(pista, lado * m, lado * (m + 1.1), 0.015, naCurva, (i) => (Math.floor(i / 3) % 2 ? COR.zebraA : COR.zebraB)), vc(new MeshLambertMaterial())))
+      // caixa de brita por fora das curvas que a pista pede, do fim da zebra até o muro
+      if (pista.brita.some((b) => b === lado)) {
+        const brita = texBrita(); brita.anisotropy = aniso
+        s.add(new Mesh(faixa(pista, lado * (m + 1.1), lado * (pista.muro - 0.2), 0.012, (i) => pista.brita[i] === lado), new MeshLambertMaterial({ map: brita })))
+      }
       s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? COR.muro : COR.muroFaixa)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     }
     // largada: quadriculado
@@ -250,9 +279,10 @@ export class Cena3D {
         s.add(pl)
       }
     }
-    this.arvores(s)
     const cen = montarCenario(s, pista)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
+    this.arvores(s, amb.arvores, amb.copa, cen.evitar, pista.def.ambiente === "serra" ? 110 : 60)
+    this.portico(s)
 
     // marcas de pneu (anel de quadriláteros, preenchido conforme o carro escorrega)
     this.marcas = new BufferGeometry()
@@ -317,16 +347,17 @@ export class Cena3D {
     this.linhaCor.needsUpdate = true
   }
 
-  private arvores(s: Scene) {
-    const p = this.pista, N = 260
+  private arvores(s: Scene, N: number, corCopa: number, evitar: (x: number, y: number) => boolean, alcance: number) {
+    const p = this.pista
     const tronco = new InstancedMesh(new CylinderGeometry(0.25, 0.35, 2.2, 6), new MeshLambertMaterial({ color: COR.tronco }), N)
-    const copa = new InstancedMesh(new ConeGeometry(2.2, 6, 7), new MeshLambertMaterial({ color: COR.copa }), N)
+    const copa = new InstancedMesh(new ConeGeometry(2.2, 6, 7), new MeshLambertMaterial({ color: corCopa }), N)
     const o = new Object3D()
     let k = 0, semente = 7
     const rnd = () => ((semente = (semente * 16807) % 2147483647) / 2147483647)
     for (let t = 0; t < N * 4 && k < N; t++) {
-      const i = Math.floor(rnd() * p.n), lado = (rnd() < 0.5 ? -1 : 1) * (p.muro + 6 + rnd() * 60)
+      const i = Math.floor(rnd() * p.n), lado = (rnd() < 0.5 ? -1 : 1) * (p.muro + 6 + rnd() * alcance)
       const q = pontoLateral(p, i, lado)
+      if (evitar(q.x, q.y)) continue
       // não plantar em cima de outro trecho da pista
       let livre = true
       for (let j = 0; j < p.n && livre; j += 4) if ((p.x[j] - q.x) ** 2 + (p.y[j] - q.y) ** 2 < (p.muro + 4) ** 2) livre = false
@@ -338,6 +369,40 @@ export class Cena3D {
     }
     tronco.count = copa.count = k
     s.add(tronco, copa)
+  }
+
+  /** Pórtico da largada sobre a linha: viga com o nome da pista e as cinco luzes. */
+  private portico(s: Scene) {
+    const p = this.pista, vao = 2 * p.muro + 2, g = new Group()
+    const escuro = new MeshLambertMaterial({ color: 0x1f2937 })
+    g.add(new Mesh(mergeGeometries([
+      ...[-1, 1].map((l) => new BoxGeometry(0.8, 8.4, 0.8).translate(0, 4.2, l * vao / 2)),
+      new BoxGeometry(1, 1.2, vao + 0.8).translate(0, 8.4, 0),
+    ])!, escuro))
+    const nome = rotulo(p.def.nome.toUpperCase())
+    nome.scale.set(Math.min(vao * 0.6, 14) / 10, 0.6, 1)
+    nome.position.set(-0.52, 8.4, 0); nome.rotation.y = -Math.PI / 2 // de frente para quem chega
+    g.add(nome)
+    // as luzes ficam abaixo da viga, viradas para o grid
+    this.luzes = []
+    for (let k = 0; k < 5; k++) {
+      const caixa = new Mesh(new BoxGeometry(0.5, 1.3, 1.1), escuro)
+      const z = (k - 2) * 1.35
+      caixa.position.set(0, 7.1, z)
+      const m = new MeshBasicMaterial({ color: 0x2a0a0a })
+      const luz = new Mesh(new CircleGeometry(0.44, 18), m)
+      luz.position.set(-0.26, 7.1, z); luz.rotation.y = -Math.PI / 2
+      g.add(caixa, luz)
+      this.luzes.push(m)
+    }
+    g.position.set(p.x[0], 0, -p.y[0])
+    g.rotation.y = p.rumo[0]
+    s.add(g)
+  }
+
+  /** Acende as luzes do pórtico (0..5) junto com o semáforo do HUD. */
+  luzesLargada(acesas: number) {
+    this.luzes.forEach((m, k) => m.color.setHex(k < acesas ? 0xff2a1a : 0x2a0a0a))
   }
 
   tamanho(w: number, h: number) {
@@ -389,7 +454,8 @@ export class Cena3D {
     const cor = this.fumaca.geometry.getAttribute("color") as BufferAttribute
     const P = pos.array as Float32Array, C = cor.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
     const v = velocidade(c), b = Math.abs(deriva(c))
-    const forca = v < 3 ? 0 : Math.min(1, Math.max(0, b - 0.07) * 5 + (c.patinouR ? 0.7 : 0) + (c.travouF ? 0.4 : 0)) * (this.grama > 0.9 ? 0.3 : 1)
+    const forca = v < 3 ? 0 : Math.min(1, Math.max(0, b - 0.07) * 5 + (c.patinouR ? 0.7 : 0) + (c.travouF ? 0.4 : 0)) * (this.grama > 0.9 && !this.brita ? 0.3 : 1)
+      + (this.brita > 0.4 && v > 3 ? Math.min(1, v / 15) : 0) // brita levanta poeira mesmo sem escorregar
     this.fumacaSobra += forca * 90 * h // partículas por segundo no máximo
     const cp = Math.cos(c.psi), sp = Math.sin(c.psi), W = c.def.largura / 2 - 0.15
     while (this.fumacaSobra >= 1) {
@@ -401,6 +467,8 @@ export class Cena3D {
       const gx = (c.vx * cp - c.vy * sp) * 0.15, gy = (c.vx * sp + c.vy * cp) * 0.15
       V[q * 3] = gx + (Math.random() - 0.5) * 2; V[q * 3 + 1] = 0.8 + Math.random() * 0.8; V[q * 3 + 2] = -gy + (Math.random() - 0.5) * 2
       this.fumacaVida[q] = EMOCAO.fumacaVida
+      const tom = this.brita > 0.4 ? [0.8, 0.7, 0.54] : [0.85, 0.85, 0.85]
+      this.fumacaTom.set(tom, q * 3)
     }
     for (let q = 0; q < n; q++) {
       const vida = this.fumacaVida[q]
@@ -409,14 +477,14 @@ export class Cena3D {
       P[q * 3] += V[q * 3] * h; P[q * 3 + 1] += V[q * 3 + 1] * h; P[q * 3 + 2] += V[q * 3 + 2] * h
       V[q * 3] *= 1 - 1.5 * h; V[q * 3 + 2] *= 1 - 1.5 * h
       const u = vida / EMOCAO.fumacaVida
-      C[q * 4] = C[q * 4 + 1] = C[q * 4 + 2] = 0.85; C[q * 4 + 3] = 0.55 * u * u
+      C[q * 4] = this.fumacaTom[q * 3]; C[q * 4 + 1] = this.fumacaTom[q * 3 + 1]; C[q * 4 + 2] = this.fumacaTom[q * 3 + 2]; C[q * 4 + 3] = 0.55 * u * u
     }
     pos.needsUpdate = true; cor.needsUpdate = true
   }
 
   /** O que o jogo conta do chão e da batida neste quadro (só para o desenho). */
-  sentir(zebra: number, grama: number, impacto: number, ar?: { x: number; y: number }) {
-    this.zebra = zebra; this.grama = grama
+  sentir(zebra: number, grama: number, impacto: number, ar?: { x: number; y: number }, brita = 0) {
+    this.zebra = zebra; this.grama = grama; this.brita = brita
     if (ar) this.ar = ar
     if (impacto > 1) this.tranco = Math.min(1, this.tranco + impacto / 10)
   }

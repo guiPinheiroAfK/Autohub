@@ -6,6 +6,7 @@
 // A linha é amostrada a cada PASSO metros; física, cronômetro e desenho leem as amostras.
 
 export const PASSO = 1 // m entre amostras
+const BRITA_ANTES = 25, BRITA_DEPOIS = 45 // m de caixa de brita antes e depois da curva
 
 export type Peca =
   | { tipo: "reta"; m: number; livre?: boolean; nome?: string }
@@ -17,9 +18,14 @@ export interface PistaDef {
   largura: number      // m de asfalto
   grama: number        // m de grama de cada lado até o muro
   pecas: Peca[]
+  /** Curvas com caixa de brita por fora (onde quem erra a freada vai parar). */
+  britas?: string[]
+  /** Clima e cenário (`cenario.ts`); sem ele, o dia claro do Autódromo de Teste. */
+  ambiente?: "dia" | "serra"
 }
 
 export interface Curva { nome: string; ini: number; fim: number; raio: number; lado: 1 | -1 }
+export interface Trecho { nome: string; ini: number; fim: number } // reta com nome, em amostras
 
 export interface Pista {
   def: PistaDef
@@ -29,6 +35,8 @@ export interface Pista {
   rumo: Float64Array   // direção da linha central (rad)
   k: Float64Array      // curvatura com sinal (1/m, > 0 à esquerda)
   curvas: Curva[]      // em ordem, com o índice da amostra de entrada e de saída
+  retas: Trecho[]      // as retas com nome (o cenário usa)
+  brita: Int8Array     // lado da caixa de brita em cada amostra (+1 esquerda, -1 direita, 0 sem)
   meia: number         // meia-largura do asfalto
   muro: number         // distância lateral do muro
 }
@@ -68,6 +76,8 @@ export const PISTA_SERRA: PistaDef = {
   nome: "Circuito da Serra",
   largura: 12,
   grama: 9,
+  britas: ["Gancho", "Chicane do Mirante", "Curva da Ponte"],
+  ambiente: "serra",
   pecas: [
     { tipo: "reta", m: 0, livre: true, nome: "Reta Principal" },
     { tipo: "arco", raio: 18, graus: 120, nome: "Gancho" },
@@ -148,10 +158,21 @@ export function montarPista(def: PistaDef): Pista {
     if (ant && !peca.nome && ant.fim === i - 1 && ant.lado === Math.sign(peca.graus)) { ant.fim = fim; ant.raio = Math.min(ant.raio, peca.raio); continue }
     curvas.push({ nome: peca.nome ?? `${ant?.nome ?? "Curva"} (saída)`, ini: i, fim, raio: peca.raio, lado: Math.sign(peca.graus) as 1 | -1 })
   }
+  const retas: Trecho[] = []
+  r.marcas.forEach(({ i, peca }, j) => {
+    if (peca.tipo === "reta" && peca.nome) retas.push({ nome: peca.nome, ini: i, fim: (j + 1 < r.marcas.length ? r.marcas[j + 1].i : n) - 1 })
+  })
+  // brita por fora da curva, da freada até bem depois da saída (quem passa reto ou abre demais)
+  const brita = new Int8Array(n)
+  for (const nome of def.britas ?? []) {
+    const c = curvas.find((q) => q.nome === nome)
+    if (!c) throw new Error(`pista ${def.id}: brita numa curva que não existe (${nome})`)
+    for (let i = c.ini - BRITA_ANTES; i <= c.fim + BRITA_DEPOIS; i++) brita[(i + n) % n] = -c.lado
+  }
   return {
     def, n, comprimento: n * PASSO === 0 ? 0 : r.xs.reduce((s, _, k) => s + Math.hypot(r.xs[(k + 1) % n] - r.xs[k], r.ys[(k + 1) % n] - r.ys[k]), 0),
     x: Float64Array.from(r.xs), y: Float64Array.from(r.ys), rumo: Float64Array.from(r.rumos), k: Float64Array.from(r.ks),
-    curvas, meia: def.largura / 2, muro: def.largura / 2 + def.grama,
+    curvas, retas, brita, meia: def.largura / 2, muro: def.largura / 2 + def.grama,
   }
 }
 

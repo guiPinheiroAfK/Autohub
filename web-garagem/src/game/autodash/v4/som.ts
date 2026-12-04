@@ -30,6 +30,8 @@ export function descreverMotor(id: MotorV4): { nome: string; credito: string } {
 /** O que o mundo diz ao som em cada quadro, além do carro. */
 export interface Ambiente {
   gas: number; zebra: number; grama: number; impacto: number
+  /** Rodas na brita (0..1): o raspar da grama, mais alto e mais áspero. */
+  brita?: number
   /** Ar contra o carro (m/s): a velocidade mais o vento. Sem isso, a velocidade. */
   ar?: number
 }
@@ -197,7 +199,7 @@ export class SomMotor {
     // zebra (blocos de 3 m: duas batidas por bloco) e grama
     set(this.zebraOsc.frequency, Math.max(6, Math.min(70, v / 1.5)), 0.03)
     set(this.ganhoZebra.gain, mudo * MIXAGEM.zebra * a.zebra * Math.min(1, v / 12), 0.03)
-    set(this.ganhoGrama.gain, mudo * MIXAGEM.grama * a.grama * Math.min(1, v / 10), 0.05)
+    set(this.ganhoGrama.gain, mudo * MIXAGEM.grama * Math.min(1.8, a.grama + 1.8 * (a.brita ?? 0)) * Math.min(1, v / 10), 0.05)
 
     // golpes
     if (a.impacto > 1) {

@@ -359,6 +359,7 @@ export class JogoV4 {
     const t0 = performance.now()
     const w = this.mundo, tv = tempoDaVolta(w)
     const pose = this.fantasmaLigado && w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
+    this.cena.luzesLargada(this.largada && !this.largada.apagou ? this.largada.acesas : 0)
     this.cena.desenharRivais(this.rivais.map((r) => r.carro), dt)
     this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
@@ -400,10 +401,10 @@ export class JogoV4 {
     const w = this.mundo, chao = piso(w)
     const c = w.carro, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
     const ar = Math.hypot(c.vx * cp - c.vy * sp - w.ar.x, c.vx * sp + c.vy * cp - w.ar.y)
-    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, impacto: w.impacto, ar })
+    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, ar })
     this.som?.rival(this.somDoRival())
     for (const r of this.rivais) r.impacto = 0
-    this.cena.sentir(chao.zebra, chao.grama, w.impacto, w.ar)
+    this.cena.sentir(chao.zebra, chao.grama + chao.brita, w.impacto, w.ar, chao.brita)
     w.impacto = 0
     const ms = this.desenhar(dt)
     guardar(this.quadros, dt * 1000); guardar(this.custo, ms)

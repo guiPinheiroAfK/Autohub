@@ -17,7 +17,7 @@ function em(i: number, lado: number) {
 
 describe("piso", () => {
   it("no meio do asfalto não há zebra nem grama", () => {
-    expect(em(curva, 0)).toEqual({ zebra: 0, grama: 0 })
+    expect(em(curva, 0)).toEqual({ zebra: 0, grama: 0, brita: 0 })
   })
   it("roda de fora na zebra da curva", () => {
     expect(em(curva, p.meia + 0.3 - meiaCarro).zebra).toBe(1)
