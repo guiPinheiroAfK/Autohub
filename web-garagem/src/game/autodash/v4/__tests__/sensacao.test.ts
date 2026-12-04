@@ -40,6 +40,27 @@ describe("sensação (playtest de 04/12)", () => {
     expect(r.betaMax).toBeLessThan(0.25)
   })
 
+  it("obedece o volante: a 120 km/h o giro sobe e fica, sem mergulhar e endireitar (rodada 2)", () => {
+    const c = em(120), ct = novoControle()
+    const giros: number[] = []
+    let derivaFrente = 0
+    for (let i = 0; i < 1.5 * HZ; i++) {
+      const cmd = lerTeclas(ct, T({ esq: true }), c, AJUDAS_PADRAO, 1 / HZ)
+      cmd.gas = velocidade(c) < 120 / 3.6 ? 0.6 : 0
+      passoCarro(c, cmd, ASFALTO)
+      giros.push(c.r)
+      if (i > 0.4 * HZ) derivaFrente = Math.max(derivaFrente, Math.abs(c.alfaF))
+    }
+    const final = giros[giros.length - 1]
+    const pico = Math.max(...giros)
+    const depoisDoPico = Math.min(...giros.slice(giros.indexOf(pico)))
+    expect(final).toBeGreaterThan(0.3)                 // ~1,2 g a 120 km/h
+    expect(pico / final).toBeLessThan(1.3)              // sem passar muito do ponto...
+    expect(depoisDoPico / final).toBeGreaterThan(0.85)  // ...e sem cair depois (era 38 → 9 → 26 °/s)
+    expect(derivaFrente).toBeLessThan(0.15 * 1.1)       // pneu da frente no pico, não além
+    expect(giros[Math.round(0.4 * HZ)] / final).toBeGreaterThan(0.8) // e responde rápido
+  })
+
   it("tem marchas: sobe até a 6ª, não fica na 1ª acima de 75 km/h, e 0 a 100 em 3 a 5 s", () => {
     const c = novoCarro(CARRO_TESTE), ct = novoControle()
     let t = 0, t100 = 0

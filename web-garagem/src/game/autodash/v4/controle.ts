@@ -2,23 +2,29 @@
 //
 // Tecla é liga/desliga, e o modelo de pneu pede dosagem. Por isso:
 //  - volante, gás e freio sobem em rampa: um toque curto é meio comando;
-//  - a ajuda de contraesterço aponta as rodas para onde o carro está indo: sem
-//    tecla, segura uma derrapagem pequena sozinha; com a tecla apertada, tira
-//    volante na medida em que a traseira sai (no playtest de 04/12 ela só agia com
-//    as teclas soltas, e ninguém solta a tecla no meio da curva);
-//  - controle de tração e ABS ficam no carro (carro.ts), ligados por padrão.
-import { type Carro, type Comando, deriva } from "./carro"
+//  - com a direção assistida (K, ligada de início) a tecla pede "quanto virar", não
+//    um ângulo de roda: a direção põe as rodas no ângulo que dá esse giro, sem
+//    nunca passar do pico de aderência do pneu da frente. Isso também contraesterça
+//    sozinho numa derrapagem e endireita o carro com as teclas soltas. Com o freio
+//    de mão puxado ela se afasta (a direção fica direta) e volta a segurar ao soltar:
+//    é assim que se começa um drift;
+//  - sem a ajuda, a tecla vira as rodas direto (o ângulo máximo cai com a velocidade).
+//
+// Playtest de 04/12 (rodada 2): "as curvas não obedecem". Medido: a 120 km/h a tecla
+// levava as rodas a 12° em 0,3 s, o pneu da frente passava do pico (15° de deriva
+// contra 8,6°) e o giro ia a 38°/s, caía a 9°/s e voltava a 26°/s: o carro mergulhava,
+// quase endireitava e só então fazia a curva.
+import { type Carro, type Comando, G, PNEU, velocidade } from "./carro"
 
 export const RAMPA = {
-  volanteSobe: 3.2,   // 1/s com a tecla apertada
+  volanteSobe: 3.5,   // 1/s com a tecla apertada
   volanteVolta: 6,    // 1/s soltando
   gasSobe: 6, gasDesce: 10,
   freioSobe: 7, freioDesce: 12,
-  contra: 2.2,        // volante por rad de deriva na ajuda de contraesterço
-  contraTecla: 2.6,   // o mesmo com a tecla apertada, além da folga abaixo
-  contraRapidez: 9,   // 1/s: a ajuda gira o volante para o contraesterço bem mais rápido que a tecla
-  folga: 0.06,        // rad de deriva que a ajuda deixa passar com a tecla (o carro precisa escorregar um pouco para virar)
 }
+
+/** Direção assistida: o quanto corrige o erro de giro (rad de deriva do pneu por rad/s). */
+export const ASSISTIDA = { ganho: 0.6, margemGrip: 0.95, manobra: 4 }
 
 export interface Ajudas { tc: boolean; abs: boolean; contra: boolean }
 export const AJUDAS_PADRAO: Ajudas = { tc: true, abs: true, contra: true }
@@ -30,23 +36,38 @@ export const novoControle = (): Controle => ({ volante: 0, gas: 0, freio: 0 })
 
 const rampa = (v: number, alvo: number, sobe: number, desce: number, dt: number) =>
   v < alvo ? Math.min(alvo, v + sobe * dt) : Math.max(alvo, v - desce * dt)
+const limitar = (v: number, l: number) => Math.max(-l, Math.min(l, v))
+
+/**
+ * Ângulo das rodas para o pedido `pedido` (-1..1, > 0 à esquerda): o pedido vira um
+ * giro alvo (fração do giro máximo que o pneu permite nesta velocidade), e a roda vai
+ * para a direção em que o eixo da frente anda mais a deriva de pneu que dá esse giro,
+ * presa ao pico. Com a traseira saindo o giro passa do alvo e a roda vira para fora.
+ */
+export function anguloAssistido(c: Carro, pedido: number): number {
+  const d = c.def, L = d.a + d.b, v = velocidade(c)
+  if (v < ASSISTIDA.manobra || c.vx <= 0) return pedido * d.esterco // manobrando ou de ré: direto
+  const rMax = Math.min(v * Math.tan(d.esterco) / L, d.mu * G * ASSISTIDA.margemGrip / v)
+  const rAlvo = pedido * rMax
+  const eixoFrente = Math.atan2(c.vy + d.a * c.r, c.vx) // para onde anda o eixo da frente, no corpo
+  // deriva de regime para a força lateral dessa curva (inverso da curva do pneu)...
+  const fracao = Math.min(0.98, Math.abs(rAlvo) * v / (d.mu * G))
+  const regime = Math.sign(rAlvo) * Math.tan(Math.asin(fracao) / PNEU.C) / PNEU.B
+  // ...mais a correção pelo erro de giro, sem passar do pico
+  const deriva = limitar(regime + ASSISTIDA.ganho * (rAlvo - c.r), PNEU.picoRad)
+  return limitar(eixoFrente + deriva, d.esterco)
+}
 
 /** Um passo: teclas → comando do carro. `ct` guarda as rampas entre os passos. */
 export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt: number): Comando {
   const dir = (t.esq ? 1 : 0) - (t.dir ? 1 : 0) // > 0 à esquerda
-  let alvo = dir
-  const b = deriva(carro)
-  if (aj.contra) {
-    if (dir === 0) alvo = b * RAMPA.contra
-    else if (Math.abs(b) > RAMPA.folga) alvo = dir + Math.sign(b) * (Math.abs(b) - RAMPA.folga) * RAMPA.contraTecla
-    alvo = Math.max(-1, Math.min(1, alvo))
-  }
-  const voltando = Math.abs(alvo) < Math.abs(ct.volante) || Math.sign(alvo) !== Math.sign(ct.volante)
-  // a ajuda pedindo contraesterço (alvo para o lado da deriva) gira rápido
-  const contraesterco = aj.contra && Math.abs(b) > RAMPA.folga && Math.sign(alvo) === Math.sign(b) && alvo !== ct.volante
-  const vel = contraesterco ? RAMPA.contraRapidez : voltando ? RAMPA.volanteVolta : RAMPA.volanteSobe
-  ct.volante = rampa(ct.volante, alvo, vel, vel, dt)
+  const voltando = Math.abs(dir) < Math.abs(ct.volante) || Math.sign(dir) !== Math.sign(ct.volante)
+  const vel = voltando ? RAMPA.volanteVolta : RAMPA.volanteSobe
+  ct.volante = rampa(ct.volante, dir, vel, vel, dt)
   ct.gas = rampa(ct.gas, t.gas ? 1 : 0, RAMPA.gasSobe, RAMPA.gasDesce, dt)
   ct.freio = rampa(ct.freio, t.freio ? 1 : 0, RAMPA.freioSobe, RAMPA.freioDesce, dt)
-  return { volante: ct.volante, gas: ct.freio > 0.05 ? 0 : ct.gas, freio: ct.freio, mao: t.mao, tc: aj.tc, abs: aj.abs }
+  return {
+    volante: ct.volante, angulo: aj.contra && !t.mao ? anguloAssistido(carro, ct.volante) : undefined,
+    gas: ct.freio > 0.05 ? 0 : ct.gas, freio: ct.freio, mao: t.mao, tc: aj.tc, abs: aj.abs,
+  }
 }

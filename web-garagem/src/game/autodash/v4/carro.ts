@@ -58,6 +58,7 @@ export const GRAMA: Superficie = { mu: 0.55, rolamento: 1.6 }
 
 export interface Comando {
   volante: number   // -1..1 (> 0 à esquerda), fração do maior ângulo nesta velocidade
+  angulo?: number   // rad das rodas pedido direto (direção assistida, controle.ts); manda sobre `volante`
   gas: number       // 0..1
   freio: number     // 0..1
   mao: boolean      // freio de mão (solta a traseira; não trava de vez)
@@ -72,6 +73,7 @@ export interface Carro {
   vx: number; vy: number; r: number
   delta: number     // ângulo real das rodas
   ax: number        // aceleração de frente do passo anterior (carga)
+  ay: number        // aceleração de lado (desenho: rolagem da carroceria)
   // leitura para o desenho, o HUD e o motivo do erro
   alfaF: number; alfaR: number      // deriva dos pneus (rad)
   usoF: number; usoR: number        // fração da aderência usada (> 1 = saturado)
@@ -82,7 +84,7 @@ export interface Carro {
 }
 
 export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
-  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio() }
+  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio() }
 }
 
 export const velocidade = (c: Carro) => Math.hypot(c.vx, c.vy)
@@ -110,7 +112,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ)
   // (volante para o lado da deriva) o limite cresce com o ângulo: dá para segurar a traseira.
   const vol = Math.max(-1, Math.min(1, cmd.volante)), beta = deriva(c)
   const contra = vol !== 0 && Math.sign(vol) === Math.sign(beta) ? Math.min(1.2, Math.abs(beta)) * 1.2 : 0
-  const alvo = vol * Math.min(d.esterco, estercoMax(d, vel) + contra)
+  const alvo = cmd.angulo !== undefined ? Math.max(-d.esterco, Math.min(d.esterco, cmd.angulo)) : vol * Math.min(d.esterco, estercoMax(d, vel) + contra)
   c.delta += Math.max(-RAPIDEZ_VOLANTE * dt, Math.min(RAPIDEZ_VOLANTE * dt, alvo - c.delta))
 
   // carga por eixo, com a aceleração do passo anterior
@@ -179,6 +181,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ)
   const mz = d.a * (fyF * cosD + eF.fx * sinD) - d.b * fyR
 
   c.ax = fx / m
+  c.ay = fy / m
   const vxAntes = c.vx
   c.vx += (fx / m + c.vy * c.r) * dt
   c.vy += (fy / m - c.vx * c.r) * dt
