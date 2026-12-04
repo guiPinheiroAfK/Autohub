@@ -58,6 +58,42 @@ export const PISTA_TESTE: PistaDef = {
   ],
 }
 
+/**
+ * A segunda pista: rápida, de reta longa. A Reta Principal (~600 m) acaba num gancho
+ * fechado (freada do máximo ao mínimo), a diagonal tem uma chicane no meio, a Curvona é
+ * de pé embaixo se a linha for boa, e os esses e a dupla pedem ritmo para voltar.
+ */
+export const PISTA_SERRA: PistaDef = {
+  id: "serra",
+  nome: "Circuito da Serra",
+  largura: 12,
+  grama: 9,
+  pecas: [
+    { tipo: "reta", m: 0, livre: true, nome: "Reta Principal" },
+    { tipo: "arco", raio: 18, graus: 120, nome: "Gancho" },
+    { tipo: "reta", m: 170 },
+    { tipo: "arco", raio: 30, graus: -45, nome: "Chicane do Mirante" },
+    { tipo: "reta", m: 12 },
+    { tipo: "arco", raio: 30, graus: 45 },
+    { tipo: "reta", m: 170 },
+    { tipo: "arco", raio: 220, graus: 100, nome: "Curvona" },
+    { tipo: "arco", raio: 45, graus: -40, nome: "Esquina" },
+    { tipo: "reta", m: 60 },
+    { tipo: "arco", raio: 60, graus: 90, nome: "Curva da Ponte" },
+    { tipo: "reta", m: 40 },
+    { tipo: "arco", raio: 140, graus: -30, nome: "Esses" },
+    { tipo: "arco", raio: 140, graus: 30 },
+    { tipo: "reta", m: 0, livre: true, nome: "Reta do Rio" },
+    { tipo: "arco", raio: 70, graus: 50, nome: "Dupla" },
+    { tipo: "reta", m: 30 },
+    { tipo: "arco", raio: 70, graus: 40 },
+    { tipo: "reta", m: 80 }, // o grid fica numa reta (o carro nasce 40 m antes da linha)
+  ],
+}
+
+/** As pistas do protótipo, na ordem da tecla X. */
+export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA]
+
 /** Percorre as peças com as retas livres em `livres` metros. Devolve as amostras e o erro de fechamento. */
 function percorrer(def: PistaDef, livres: number[]) {
   const xs: number[] = [], ys: number[] = [], rumos: number[] = [], ks: number[] = []

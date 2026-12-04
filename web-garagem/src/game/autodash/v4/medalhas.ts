@@ -9,6 +9,8 @@ export type Medalha = "ouro" | "prata" | "bronze"
 
 export const MEDALHAS: Record<string, Record<Medalha, number>> = {
   "proto-1": { ouro: 49.8, prata: 51.0, bronze: 53.0 },
+  // Serra: a linha a 88% fecha em 53,5 s com vento; a 92%, em 52,9 s
+  serra: { ouro: 53.0, prata: 54.2, bronze: 56.3 },
 }
 
 const ORDEM: Medalha[] = ["bronze", "prata", "ouro"]

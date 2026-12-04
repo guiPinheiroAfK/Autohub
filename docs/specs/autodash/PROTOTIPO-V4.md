@@ -39,6 +39,7 @@ existe por essa URL; o menu do AutoDash não leva até ela.
 | M | liga/desliga o som |
 | N | troca o motor (só o som: V8 plano, 6 em linha, boxer 6, V10, V12, 4 em linha). Fica salvo |
 | V | troca a pintura do carro (8). Fica salva |
+| X | troca a pista (Autódromo de Teste, Circuito da Serra). Cada uma tem fantasma, telemetria e medalhas. Fica salva |
 | Controle | analógico esquerdo: volante · RT/R2 gás · LT/L2 freio · A/✕ ou RB/R1 freio de mão · Y/△ volta à pista · X/□ câmera · Start pausa · Back recomeça |
 | O | liga/desliga os rivais (recomeça a volta). Fica salvo |
 | J | telemetria: velocidade por metro da volta atual contra a melhor, gás e freio, e o tempo perdido até ali |
@@ -48,7 +49,7 @@ existe por essa URL; o menu do AutoDash não leva até ela.
 | H | esconde a ajuda · Esc ou P pausa |
 
 O fantasma é a melhor volta válida, salva no navegador em
-`autodash_v4_fantasma:f4:proto-1:<carro>` (o `f4` é a versão da física; chave nova: recordes e fantasmas da física antiga
+`autodash_v4_fantasma:f4:<pista>:<carro>` (o `f4` é a versão da física; chave nova: recordes e fantasmas da física antiga
 não valem aqui). O delta no alto, no meio, é contra ele: verde ganhando, vermelho perdendo.
 
 ## A pista (`v4/pista.ts`)
@@ -425,3 +426,36 @@ Medido: nos testes, os três dão quase três voltas em 160 s com vento sem nenh
 No navegador, a física dos três junto com a do jogador custa ~18 µs por passo (4 ms por
 segundo de jogo). 462 testes passam, build e lint limpos. **Não verificado:** se disputar
 com eles é divertido, e se 80–86% é rápido o bastante para dar trabalho.
+
+### Segunda pista: Circuito da Serra
+
+Quinto item do estudo ("uma pista só cansa"). **X** troca de pista; a escolhida fica
+salva (`autodash_v4_pista`), e fantasma, telemetria e medalhas são de cada pista (a chave
+já tinha o id da pista). A cena 3D é montada de novo na troca, porque o cenário sai do
+traçado; câmera e linha pintada continuam como estavam.
+
+"Circuito da Serra" (`serra`), 2.013 m, 12 m de largura. É o contrário do Autódromo de
+Teste: rápido, de reta longa, em vez de travado.
+
+| Curva | Raio | O que pede |
+|---|---|---|
+| Gancho | 18 m, 120° | fim da Reta Principal (~500 m): frear do máximo ao mínimo, a maior freada do jogo |
+| Chicane do Mirante | 30 m, 45° + 45° | no meio da diagonal; quem não alinha perde a saída da reta |
+| Curvona | 220 m, 100° | longa e de pé embaixo se a linha for boa |
+| Esquina | 45 m, −40° | aperta logo depois da Curvona: frear ainda virando |
+| Curva da Ponte | 60 m, 90° | a curva de freada clássica |
+| Esses | 140 m, −30° + 30° | rápidos, troca de lado sem tirar o pé |
+| Dupla | 70 m, 50° + 40° | duas metades com 30 m de reta: o ritmo da saída vale a Reta Principal |
+
+O traçado foi desenhado com um script que fecha a volta e mede a menor distância entre
+trechos (mais que dois muros e um respiro: 62 m contra 36 m pedidos). A primeira versão
+terminava num arco e o carro nascia na grama; agora termina numa reta de 80 m.
+
+Medido (pilotos automáticos, voltas lançadas): a linha a 80% fecha em 54,98 s, a 88% em
+53,54 s, a 92% em 52,93 s; com vento, 54,94 / 53,51 / 52,90 s, todas limpas. Medalhas:
+bronze 56,3 s, prata 54,2 s, ouro 53,0 s, na mesma lógica do Autódromo (a linha pintada
+fica entre prata e bronze; ouro pede andar acima dela). No navegador a troca não deu
+erro e o desenho custa o mesmo nas duas pistas. `pistas.test.ts` cobre, para toda pista
+da lista: volta fechada, sem trecho encostando em outro, grid no asfalto, medalhas em
+ordem e a linha a 88% com vento limpa entre bronze e ouro. **Não verificado:** se a
+pista é boa de pilotar, e se o gancho no fim de uma reta de 500 m é emoção ou só freada.

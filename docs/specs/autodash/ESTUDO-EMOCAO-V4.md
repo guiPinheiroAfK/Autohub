@@ -74,7 +74,7 @@ Cada item diz o custo (de esforço, porque infra é sempre zero) e como saber se
    tensão, e o lançamento (patinar ou não) já é um pequeno desafio. O jogo antigo tem os
    sons de semáforo no AudioBus.
 
-5. **Mais pistas (médio).** Uma pista só cansa. O gerador de pista (`pista.ts`, peças
+5. **Mais pistas (médio). Feito: Circuito da Serra, tecla X.** Uma pista só cansa. O gerador de pista (`pista.ts`, peças
    de reta e arco) monta outras com pouco código; o difícil é o desenho delas ser bom.
 
 6. **Clima e hora do dia (médio).** Chuva tira aderência e muda a linha; pôr do sol muda

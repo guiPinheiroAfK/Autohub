@@ -7,7 +7,7 @@ import { type Medalha, ganhou } from "./medalhas"
 import { PINTURAS } from "./modelo"
 import { type Rival, colidir, novosRivais, passoRivais } from "./rivais"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
-import { PISTA_TESTE, montarPista } from "./pista"
+import { PISTAS, montarPista } from "./pista"
 import { Cena3D } from "./render3d"
 import { MOTORES_V4, type MotorV4, SomMotor, descreverMotor } from "./som"
 import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
@@ -39,6 +39,11 @@ function lerPintura(): number {
   try { const n = Number(localStorage.getItem(CHAVE_PINTURA)); return Number.isInteger(n) && n >= 0 && n < PINTURAS.length ? n : 0 } catch { return 0 }
 }
 
+const CHAVE_PISTA = "autodash_v4_pista"
+function lerPista() {
+  try { const id = localStorage.getItem(CHAVE_PISTA); return PISTAS.find((p) => p.id === id) ?? PISTAS[0] } catch { return PISTAS[0] }
+}
+
 const CHAVE_RIVAIS = "autodash_v4_rivais"
 function lerRivaisLigados(): boolean {
   try { return localStorage.getItem(CHAVE_RIVAIS) !== "0" } catch { return true }
@@ -47,7 +52,7 @@ function lerRivaisLigados(): boolean {
 const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltando do fundo)
 
 export class JogoV4 {
-  private pista = montarPista(PISTA_TESTE)
+  private pista = montarPista(lerPista())
   private def = CARRO_TESTE
   private mundo: Mundo
   private cena: Cena3D
@@ -98,9 +103,7 @@ export class JogoV4 {
     this.caixa = caixa
     this.chave = chaveFantasma(this.pista.def.id, this.def.id)
     this.chaveTel = chaveTelemetria(this.pista.def.id, this.def.id)
-    let salva = null
-    try { salva = lerVolta(localStorage.getItem(this.chaveTel)) } catch { /* sem armazenamento */ }
-    this.telemetria = novaTelemetria(salva)
+    this.telemetria = this.lerTelemetria()
     this.setores = novosSetores(this.pista.comprimento)
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
     this.cena = new Cena3D(gl, this.pista, this.def, this.pintura)
@@ -132,7 +135,7 @@ export class JogoV4 {
     const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
-    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O" }
+    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
     if (k === "escape" || k === "p") this.pausado = !this.pausado
     else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
@@ -154,6 +157,7 @@ export class JogoV4 {
       this.recomecar()
       this.aviso = { titulo: this.rivaisLigados ? "Rivais na pista" : "Pista livre", linha: "O liga e desliga (recomeça a volta)", t: performance.now() }
     }
+    else if (k === "x") this.trocarPista()
     else if (k === "i") this.mostrarTeclas = !this.mostrarTeclas
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
   }
@@ -186,6 +190,37 @@ export class JogoV4 {
     try { localStorage.setItem(CHAVE_PINTURA, String(this.pintura)) } catch { /* vale só nesta visita */ }
     this.cena.pintura(this.pintura)
     this.aviso = { titulo: `Pintura: ${PINTURAS[this.pintura].nome}`, linha: "V troca", t: performance.now() }
+  }
+
+  private lerTelemetria(): Telemetria {
+    let salva = null
+    try { salva = lerVolta(localStorage.getItem(this.chaveTel)) } catch { /* sem armazenamento */ }
+    return novaTelemetria(salva)
+  }
+
+  /**
+   * X: próxima pista. Cada pista tem o seu fantasma, telemetria e medalhas; a cena 3D é
+   * montada de novo (o cenário depende do traçado). Fica salva para a próxima visita.
+   */
+  private trocarPista() {
+    const i = PISTAS.findIndex((p) => p.id === this.pista.def.id)
+    const def = PISTAS[(i + 1) % PISTAS.length]
+    try { localStorage.setItem(CHAVE_PISTA, def.id) } catch { /* vale só nesta visita */ }
+    this.pista = montarPista(def)
+    this.chave = chaveFantasma(def.id, this.def.id)
+    this.chaveTel = chaveTelemetria(def.id, this.def.id)
+    this.telemetria = this.lerTelemetria()
+    this.setores = novosSetores(this.pista.comprimento)
+    const { modoCamera, linhaVisivel } = this.cena
+    this.cena.destruir()
+    this.cena = new Cena3D(this.gl, this.pista, this.def, this.pintura)
+    this.cena.modoCamera = modoCamera; this.cena.linhaVisivel = linhaVisivel
+    this.ajustar()
+    this.mundo = this.novo(lerFantasmaSalvo(this.chave))
+    this.fimVolta = null
+    this.ct = novoControle()
+    this.criarRivais()
+    this.aviso = { titulo: def.nome, linha: `${(this.pista.comprimento / 1000).toFixed(2).replace(".", ",")} km · X troca de pista`, t: performance.now() }
   }
 
   /** Mundo novo com o vento do jogo (os testes de critério correm sem vento). */
@@ -291,7 +326,7 @@ export class JogoV4 {
     if (recorde) { try { localStorage.setItem(this.chaveTel, JSON.stringify(this.telemetria.melhor)) } catch { /* só nesta visita */ } }
     const desde = w.t - w.ultima
     const erros = w.eventos.filter((e) => e.t >= desde).map((e) => e.erro)
-    console.info(`[V4] volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
+    console.info(`[V4] ${this.pista.def.id} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
   }
 
   /** Desenha o quadro atual (3D + HUD). Devolve os ms gastos. */
