@@ -8,7 +8,7 @@ import {
   InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera,
   PlaneGeometry, RepeatWrapping, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
 } from "three"
-import { type Carro, type CarroDef, G, deriva, velocidade } from "./carro"
+import { type Carro, type CarroDef, aderencia, deriva, velocidade } from "./carro"
 import { linhaDeCorrida, perfil } from "./linha"
 import { type Pista, pontoLateral } from "./pista"
 
@@ -173,7 +173,9 @@ const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
  * que falta para chegar à velocidade daquele trecho passa do que o pneu dá). Some
  * atrás do carro e esmaece longe.
  */
-const LINHA = { largura: 1.3, alcance: 380, some: 260, freadaBoa: 0.55, freadaLimite: 0.85 }
+// vermelho a 60% da freada possível: sobra margem para o tempo de reação (no vídeo da
+// rodada 5, com o vermelho a 85%, quem freava no vermelho ainda entrava rápido)
+const LINHA = { largura: 1.3, alcance: 380, some: 260, freadaBoa: 0.35, freadaLimite: 0.6 }
 
 export class Cena3D {
   readonly renderer: WebGLRenderer
@@ -290,7 +292,7 @@ export class Cena3D {
     this.linhaMesh.visible = this.linhaVisivel
     if (!this.linhaVisivel) return
     const N = this.pista.n, cor = this.linhaCor.array as Float32Array, v = velocidade(c)
-    const aMax = c.def.mu * G
+    const aMax = aderencia(c.def, v)
     cor.fill(0)
     for (let d = 2; d < LINHA.alcance; d++) {
       const j = (i + d) % N, vt = this.linhaVel[j]

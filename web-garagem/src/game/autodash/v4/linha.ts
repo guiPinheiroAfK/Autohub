@@ -1,7 +1,7 @@
 // AutoDash V4 — linha de corrida e velocidade alvo em cada metro da pista.
 // Os pilotos automáticos dos testes correm nela, e o jogo a desenha na pista com a
 // cor da freada (render3d.ts), para quem joga ver onde frear.
-import { type CarroDef, G } from "./carro"
+import { type CarroDef, aderencia } from "./carro"
 import { forcaMaxMotor } from "./motor"
 import { type Pista, PASSO, pontoLateral } from "./pista"
 
@@ -53,20 +53,28 @@ export function curvatura(t: Trajeto, i: number, k = 3): number {
  * na reta, que cai junto com o que a curva já usa). `freada` mexe só no ponto de freada.
  */
 export function perfil(t: Trajeto, def: CarroDef, opt: { fator?: number; freada?: number } = {}): Float64Array {
-  const N = t.x.length, fator = opt.fator ?? 0.92, aMax = def.mu * G * fator
+  const N = t.x.length, fator = opt.fator ?? 0.92
+  const aMaxEm = (vv: number) => aderencia(def, vv) * fator // a asa dá mais aderência quanto mais rápido
   const v = new Float64Array(N)
   const k = new Float64Array(N)
-  for (let i = 0; i < N; i++) { k[i] = Math.abs(curvatura(t, i)); v[i] = Math.min(95, Math.sqrt(aMax / Math.max(k[i], 1e-6))) }
+  for (let i = 0; i < N; i++) {
+    k[i] = Math.abs(curvatura(t, i))
+    let vv = Math.sqrt(aMaxEm(0) / Math.max(k[i], 1e-6))
+    for (let it = 0; it < 6; it++) vv = Math.min(95, Math.sqrt(aMaxEm(vv) / Math.max(k[i], 1e-6)))
+    v[i] = vv
+  }
   const lateral = (vv: number, i: number) => vv * vv * k[i]
   for (let volta = 0; volta < 2; volta++) {
     for (let j = 0; j < N; j++) { // acelerando
       const i = (j + 1) % N, a = j
+      const aMax = aMaxEm(v[a])
       const sobra = Math.sqrt(Math.max(0, aMax * aMax - lateral(v[a], a) ** 2))
       const motor = forcaMaxMotor(def.motor, v[a]) / def.massa - 0.6 * def.cda * v[a] * v[a] / def.massa
       v[i] = Math.min(v[i], Math.sqrt(v[a] * v[a] + 2 * PASSO * Math.max(0, Math.min(sobra, motor))))
     }
     for (let j = N - 1; j >= 0; j--) { // freando de trás para frente
       const i = j, b = (j + 1) % N
+      const aMax = aMaxEm(v[b])
       const sobra = Math.sqrt(Math.max(0, aMax * aMax - lateral(v[b], b) ** 2))
       // `freada` acima do que o pneu dá = freia tarde demais (a curva não deixa)
       const desacel = opt.freada === undefined ? sobra : opt.freada * (sobra / aMax)

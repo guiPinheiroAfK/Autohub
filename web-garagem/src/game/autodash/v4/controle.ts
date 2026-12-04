@@ -14,7 +14,7 @@
 // levava as rodas a 12° em 0,3 s, o pneu da frente passava do pico (15° de deriva
 // contra 8,6°) e o giro ia a 38°/s, caía a 9°/s e voltava a 26°/s: o carro mergulhava,
 // quase endireitava e só então fazia a curva.
-import { type Carro, type Comando, G, PNEU, velocidade } from "./carro"
+import { type Carro, type Comando, PNEU, aderencia, velocidade } from "./carro"
 
 export const RAMPA = {
   volanteSobe: 3.5,   // 1/s com a tecla apertada
@@ -47,11 +47,12 @@ const limitar = (v: number, l: number) => Math.max(-l, Math.min(l, v))
 export function anguloAssistido(c: Carro, pedido: number): number {
   const d = c.def, L = d.a + d.b, v = velocidade(c)
   if (v < ASSISTIDA.manobra || c.vx <= 0) return pedido * d.esterco // manobrando ou de ré: direto
-  const rMax = Math.min(v * Math.tan(d.esterco) / L, d.mu * G * ASSISTIDA.margemGrip / v)
+  const aMax = aderencia(d, v)
+  const rMax = Math.min(v * Math.tan(d.esterco) / L, aMax * ASSISTIDA.margemGrip / v)
   const rAlvo = pedido * rMax
   const eixoFrente = Math.atan2(c.vy + d.a * c.r, c.vx) // para onde anda o eixo da frente, no corpo
   // deriva de regime para a força lateral dessa curva (inverso da curva do pneu)...
-  const fracao = Math.min(0.98, Math.abs(rAlvo) * v / (d.mu * G))
+  const fracao = Math.min(0.98, Math.abs(rAlvo) * v / aMax)
   const regime = Math.sign(rAlvo) * Math.tan(Math.asin(fracao) / PNEU.C) / PNEU.B
   // ...mais a correção pelo erro de giro, sem passar do pico
   const deriva = limitar(regime + ASSISTIDA.ganho * (rAlvo - c.r), PNEU.picoRad)

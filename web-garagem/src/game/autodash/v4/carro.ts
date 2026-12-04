@@ -23,6 +23,8 @@ export interface CarroDef {
   equilibrio: number // aderência de trás ÷ da frente (> 1 sai de frente: mais fácil de segurar)
   motor: MotorDef    // curva de torque e marchas (motor.ts)
   cda: number        // m² (arrasto = ½·ρ·CdA·v²)
+  cla: number        // m² (pressão aerodinâmica = ½·ρ·ClA·v², empurra o carro no chão)
+  aeroFrente: number // fração da pressão aerodinâmica no eixo da frente
   freio: number      // força máxima de freio em g
   freioFrente: number // fração do freio na dianteira
   esterco: number    // rad, maior ângulo do volante parado
@@ -38,8 +40,8 @@ export interface CarroDef {
 export const CARRO_TESTE: CarroDef = {
   id: "proto-gt", nome: "PROTÓTIPO GT",
   massa: 1350, inercia: 1900, a: 1.15, b: 1.45, altura: 0.40,
-  mu: 1.35, equilibrio: 1.22, motor: MOTOR_TESTE, cda: 0.78,
-  freio: 1.5, freioFrente: 0.68, esterco: 0.55,
+  mu: 1.5, equilibrio: 1.22, motor: MOTOR_TESTE, cda: 0.85, cla: 2.2, aeroFrente: 0.42,
+  freio: 2.0, freioFrente: 0.68, esterco: 0.55,
   largura: 1.9, comprimento: 4.4,
 }
 
@@ -91,6 +93,17 @@ export const velocidade = (c: Carro) => Math.hypot(c.vx, c.vy)
 /** Ângulo entre para onde o carro aponta e para onde ele vai (rad, > 0 = a traseira saiu para a direita). */
 export const deriva = (c: Carro) => (Math.hypot(c.vx, c.vy) > 1 ? Math.atan2(c.vy, c.vx) : 0)
 
+const RHO = 1.2 // kg/m³
+
+/**
+ * Aceleração máxima que o pneu dá (m/s²) a `v` m/s: aderência vezes o peso mais a
+ * pressão aerodinâmica. Playtest de 04/12 (rodada 5): com 1,24 g de carro de rua o
+ * volante "não virava" a 140 km/h (raio mínimo de 124 m). Carro de pista tem asa: a
+ * 100 km/h ganha ~9% de carga, a 200 km/h ~37%; vira e freia mais quanto mais rápido.
+ */
+export const aderencia = (def: CarroDef, v: number) =>
+  def.mu * G * (1 + 0.5 * RHO * def.cla * v * v / (def.massa * G))
+
 /**
  * Maior ângulo das rodas nesta velocidade: em baixa, o batente; em alta, o que
  * leva o pneu dianteiro um pouco além do pico numa curva no limite. Com o volante
@@ -98,7 +111,7 @@ export const deriva = (c: Carro) => (Math.hypot(c.vx, c.vy) > 1 ? Math.atan2(c.v
  */
 export function estercoMax(def: CarroDef, v: number): number {
   const L = def.a + def.b
-  return Math.min(def.esterco, PNEU.picoRad * 1.2 + L * def.mu * G / Math.max(v * v, 1))
+  return Math.min(def.esterco, PNEU.picoRad * 1.2 + L * aderencia(def, v) / Math.max(v * v, 1))
 }
 
 const RAPIDEZ_VOLANTE = 2.6 // rad/s das rodas
@@ -118,8 +131,9 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ)
   // carga por eixo, com a aceleração do passo anterior
   const mu = d.mu * sup.mu
   const transf = m * c.ax * d.altura / L
-  const fzF = Math.max(0.1 * m * G, m * G * d.b / L - transf)
-  const fzR = Math.max(0.1 * m * G, m * G * d.a / L + transf)
+  const aero = 0.5 * RHO * d.cla * vel * vel
+  const fzF = Math.max(0.1 * m * G, m * G * d.b / L - transf + aero * d.aeroFrente)
+  const fzR = Math.max(0.1 * m * G, m * G * d.a / L + transf + aero * (1 - d.aeroFrente))
   const capF = mu * fzF, capR = mu * d.equilibrio * fzR
 
   // pedidos longitudinais por eixo (N, > 0 empurra para frente do carro)
@@ -177,7 +191,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ)
   c.usoR = eR.sat ? 1.1 : Math.hypot(eR.fx, fyR) / Math.max(capR, 1)
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
-  const resist = 0.5 * 1.2 * d.cda * vel * vel + m * sup.rolamento
+  const resist = 0.5 * RHO * d.cda * vel * vel + m * sup.rolamento
   const fx = eR.fx + eF.fx * cosD - fyF * sinD - (vel > 0.01 ? resist * c.vx / vel : 0)
   const fy = fyR + fyF * cosD + eF.fx * sinD - (vel > 0.01 ? resist * c.vy / vel : 0)
   const mz = d.a * (fyF * cosD + eF.fx * sinD) - d.b * fyR

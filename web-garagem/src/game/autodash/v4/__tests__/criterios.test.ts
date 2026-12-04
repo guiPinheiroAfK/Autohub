@@ -54,7 +54,8 @@ describe("critérios do PROMPT-V4", () => {
   })
 
   it("o ponto de freada vale tempo: cedo perde, tarde sai da pista, o melhor fica no meio", () => {
-    const freadas = [6, 8, 10, 11, 12, 14, 16]
+    // com a asa (rodada 5) o carro freia mais: a faixa varrida subiu junto
+    const freadas = [8, 11, 14, 16, 18, 20, 22]
     const tempos = freadas.map((f) => correr(pista, carro, comPerfil(linha, { freada: f })))
     const t = tempos.map((r) => r.melhor + r.invalidas * 100) // volta que não vale não conta
     const melhor = t.indexOf(Math.min(...t))
@@ -88,8 +89,8 @@ describe("critérios do PROMPT-V4", () => {
 
 describe("deriva é estado físico", () => {
   // em curva a 90 km/h, um puxão de 0,2 s no freio de mão solta a traseira
-  function derrapar(depois: (b: number) => { volante: number; gas: number; tc?: boolean }) {
-    const c = novoCarro(carro); c.vx = 25
+  function derrapar(depois: (b: number) => { volante: number; gas: number; tc?: boolean }, vx = 25) {
+    const c = novoCarro(carro); c.vx = vx
     for (let i = 0; i < 2 * HZ; i++) passoCarro(c, { volante: 0.5, gas: 0.3, freio: 0, mao: false }, ASFALTO)
     for (let i = 0; i < 0.2 * HZ; i++) passoCarro(c, { volante: 0.8, gas: 0, freio: 0, mao: true }, ASFALTO)
     const inicio = deriva(c)
@@ -102,10 +103,13 @@ describe("deriva é estado físico", () => {
     return { inicio, max, fim: deriva(c), v: velocidade(c) * 3.6 }
   }
 
-  it("sem controle de tração, seguir virando com pé no fundo roda o carro", () => {
-    const r = derrapar(() => ({ volante: 0.8, gas: 1, tc: false }))
-    expect(Math.abs(r.inicio)).toBeGreaterThan(0.1)
-    expect(r.max).toBeGreaterThan(1.2) // o mesmo limite de "rodou" do motivo() em mundo.ts
+  it("sem controle de tração, numa curva lenta, pé no fundo roda o carro e gás dosado segura", () => {
+    // a 50 km/h (2ª marcha, torque alto); com a asa, a 90 km/h o motor já não solta a traseira
+    const fundo = derrapar(() => ({ volante: 0.8, gas: 1, tc: false }), 50 / 3.6)
+    expect(Math.abs(fundo.inicio)).toBeGreaterThan(0.05)
+    expect(fundo.max).toBeGreaterThan(1.2) // o mesmo limite de "rodou" do motivo() em mundo.ts
+    const dosado = derrapar(() => ({ volante: 0.8, gas: 0.6, tc: false }), 50 / 3.6)
+    expect(dosado.max).toBeLessThan(0.6)
   })
 
   it("contraesterçar e dosar o gás salva, sem perder o embalo", () => {

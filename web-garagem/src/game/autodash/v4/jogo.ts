@@ -8,8 +8,9 @@ import { Cena3D } from "./render3d"
 import { SomMotor } from "./som"
 
 // chaves novas: nada dos recordes e fantasmas da física antiga vale aqui. O número
-// da física sobe quando ela muda (2: marchas e ajustes do playtest de 04/12).
-const FISICA = 2
+// da física sobe quando ela muda (2: marchas e ajustes do playtest de 04/12;
+// 3: asa e mais aderência, rodada 5).
+const FISICA = 3
 const chaveFantasma = (pista: string, carro: string) => `autodash_v4_fantasma:f${FISICA}:${pista}:${carro}`
 
 function lerFantasmaSalvo(k: string): Fantasma | null {
