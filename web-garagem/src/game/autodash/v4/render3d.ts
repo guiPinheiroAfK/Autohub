@@ -173,7 +173,10 @@ const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
 const EMOCAO = {
   tremorVel: 0.006, tremorZebra: 0.09, tremorGrama: 0.13, tremorBatida: 0.05, // m
   fovBase: 60, fovPorKmh: 0.07, fovMax: 18,
-  segueRumo: 3.2, inclina: 0.035, // rad de rolagem da câmera por g lateral
+  // a câmera mira para onde o carro anda (não para onde ele aponta) e gira devagar:
+  // na curva o carro aparece virado para dentro, de lado, com as rodas esterçadas
+  // (vídeo de referência do dono, Roblox GT3: ~20–25° na tela; a V4 mostrava 6–16°)
+  segueRumo: 1.5, segueDeriva: 1, inclina: 0.035, // rad de rolagem da câmera por g lateral
   rodaDesenho: 1.8,
   fumaca: 220, fumacaVida: 1.6, fumacaTam: 2.4,
 }
@@ -559,10 +562,11 @@ export class Cena3D {
 
     // câmera: segue a direção do carro puxada para onde ele anda (a deriva aparece)
     const v = velocidade(c)
-    const alvoRumo = c.psi + (v > 3 ? deriva(c) * 0.55 : 0)
+    const alvoRumo = c.psi + (v > 3 ? deriva(c) * EMOCAO.segueDeriva : 0)
     let d = alvoRumo - this.camRumo
     d = Math.atan2(Math.sin(d), Math.cos(d))
-    this.camRumo += d * Math.min(1, dt * EMOCAO.segueRumo)
+    // parado ou devagar a câmera volta logo para trás do carro (manobra, resgate)
+    this.camRumo += d * Math.min(1, dt * (EMOCAO.segueRumo + Math.max(0, 6 - v) * 0.5))
     const [atrasBase, alto, frente] = [[6.4, 2.3, 5], [-0.6, 1.15, 30], [13, 5.5, 4]][this.modoCamera]
     // a câmera sente o carro: acelerando fica para trás, freando chega perto, e na
     // curva escorrega para fora
