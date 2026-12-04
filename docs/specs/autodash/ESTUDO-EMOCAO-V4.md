@@ -70,7 +70,7 @@ Cada item diz o custo (de esforço, porque infra é sempre zero) e como saber se
    de colisão carro a carro simples e de largada. *Saber se valeu:* o dono comenta das
    disputas, não só do carro.
 
-4. **Largada com semáforo (barato).** Cinco luzes, apagou e vai. Começa a volta com
+4. **Largada com semáforo (barato). Feito.** Cinco luzes, apagou e vai. Começa a volta com
    tensão, e o lançamento (patinar ou não) já é um pequeno desafio. O jogo antigo tem os
    sons de semáforo no AudioBus.
 

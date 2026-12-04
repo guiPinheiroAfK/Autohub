@@ -459,3 +459,27 @@ erro e o desenho custa o mesmo nas duas pistas. `pistas.test.ts` cobre, para tod
 da lista: volta fechada, sem trecho encostando em outro, grid no asfalto, medalhas em
 ordem e a linha a 88% com vento limpa entre bronze e ouro. **Não verificado:** se a
 pista é boa de pilotar, e se o gancho no fim de uma reta de 500 m é emoção ou só freada.
+
+### Largada com semáforo
+
+Quarto item do estudo. A cada começo (abrir o jogo, Enter, trocar de pista) cinco luzes
+acendem no meio da tela, uma a cada 0,6 s, e apagam todas juntas depois de mais 0,3 a
+1,4 s sorteados: não dá para decorar. Enquanto acesas, o carro fica preso no freio e os
+rivais esperam; o gás pode ser apertado (o lançamento com o gás no fundo e sem tração
+patina, o que já é o pequeno desafio da largada). Apagou: "VAI!", e depois o tempo de
+reação, do apagar até o gás começar a subir (no teclado a rampa leva ~0,25 s até a
+metade, então a reação conta desde 10% de gás). Até 0,3 s é "LARGADA PERFEITA", com o
+som de lançamento perfeito do AudioBus; as luzes usam os sons de semáforo dele. A reação
+vai para o console (`[V4] largada: reação ...`). O cronômetro da volta continua
+começando na linha, 40 m depois do grid: a largada não mexe em tempos nem fantasmas.
+
+Medido no navegador: o carro fica parado nas luzes (x muda 0,01 m) e a reação sai certa
+(apertar 0,2 s depois de apagar dá 0,28 s). `largada.test.ts` cobre a sequência das
+luzes, a janela sorteada e a medida de reação. **Não verificado:** se a espera de ~4 s a
+cada Enter cansa (é fácil encurtar em `LARGADA`).
+
+### Retorno do dono (04/12, sem vídeo)
+
+"O jogo já está divertido, porém a direção ainda está estranha." Ele vai gravar uma
+gameplay de Roblox para mostrar o que espera. Não mexi na direção sem essa referência:
+mudar às cegas arrisca desfazer o que já ficou bom.

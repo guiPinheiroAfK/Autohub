@@ -5,6 +5,7 @@ import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ERRO, deltaFantasma, tempoDaVolta } from "./mundo"
 import { type Pista } from "./pista"
 import { type Medalha, metas } from "./medalhas"
+import { LARGADA, type Largada } from "./largada"
 import { type CorSetor, N_SETORES, type Setores } from "./setores"
 import { PASSO_TELEMETRIA, type Telemetria, type Volta, perdaPorTrecho } from "./telemetria"
 
@@ -33,6 +34,7 @@ export interface EstadoHud {
   controle: boolean
   /** Rivais no mapa (posição e cor) e o mais perto à frente e atrás. */
   rivais: { x: number; y: number; cor: number }[]
+  largada: Largada | null
   vizinhos: { frente: { nome: string; m: number } | null; tras: { nome: string; m: number } | null } | null
 }
 
@@ -89,6 +91,27 @@ function letreiroSetor(x: CanvasRenderingContext2D, L: number, st: Setores, agor
 }
 
 /** Letreiro grande do fim de volta. */
+/** Semáforo: cinco luzes vermelhas; apagadas, "VAI!" até reagir, e depois o tempo de reação. */
+function semaforo(x: CanvasRenderingContext2D, L: number, l: Largada) {
+  const y = 244, r = 15, passo = 40, x0 = L / 2 - (passo * (LARGADA.luzes - 1)) / 2
+  x.fillStyle = "rgba(0,0,0,.7)"; x.fillRect(L / 2 - 112, y - 26, 224, 52)
+  if (!l.apagou) {
+    for (let i = 0; i < LARGADA.luzes; i++) {
+      x.beginPath(); x.arc(x0 + i * passo, y, r, 0, Math.PI * 2)
+      x.fillStyle = i < l.acesas ? "#ef4444" : "#3f3f46"; x.fill()
+    }
+    return
+  }
+  x.textAlign = "center"
+  if (l.reacao === null) { x.fillStyle = "#22c55e"; x.font = "bold 30px system-ui"; x.fillText("VAI!", L / 2, y + 11) }
+  else {
+    const boa = l.reacao <= LARGADA.boa
+    x.fillStyle = boa ? "#22c55e" : "#fff"; x.font = "bold 15px system-ui"
+    x.fillText(boa ? "LARGADA PERFEITA" : "REAÇÃO", L / 2, y - 4)
+    x.font = "bold 16px ui-monospace, monospace"; x.fillText(`${l.reacao.toFixed(3).replace(".", ",")} s`, L / 2, y + 16)
+  }
+}
+
 function letreiroVolta(x: CanvasRenderingContext2D, L: number, f: NonNullable<EstadoHud["fimVolta"]>) {
   x.save(); x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 10; x.textAlign = "center"
   x.font = "bold 44px ui-monospace, monospace"; x.fillStyle = f.valida ? "#fff" : "#f87171"
@@ -306,6 +329,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   linhaMedalhas(x, 24, 154, w.pista.def.id, w.melhor)
   letreiroSetor(x, L, e.setores, w.t)
   if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
+  if (e.largada) semaforo(x, L, e.largada)
   const d = e.fantasmaLigado ? deltaFantasma(w) : null
   if (d !== null) {
     x.textAlign = "center"; x.font = "bold 26px ui-monospace, monospace"

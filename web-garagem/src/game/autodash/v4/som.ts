@@ -239,6 +239,14 @@ export class SomMotor {
     this.rivalPan.pan.setTargetAtTime(Math.max(-1, Math.min(1, r.lado)) * 0.8, t, 0.05)
   }
 
+  /** Semáforo da largada: cada luz, o apagar e a largada perfeita (sons do AudioBus). */
+  semaforo(tipo: "luz" | "vai" | "perfeita") {
+    if (this.mudo || !this.bus) return
+    if (tipo === "luz") this.bus.semaphoreRed()
+    else if (tipo === "vai") this.bus.semaphoreGreen()
+    else this.bus.perfectLaunch()
+  }
+
   alternar() { this.mudo = !this.mudo; this.bus?.setMuted(this.mudo) }
 
   /** Troca o motor (só o som; a física é a mesma). */

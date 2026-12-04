@@ -3,6 +3,7 @@ import { CARRO_TESTE, type Comando, HZ, deriva, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerTeclas, novoControle } from "./controle"
 import { type Analogico, LeitorPad } from "./gamepad"
 import { desenharHud } from "./hud"
+import { type Largada, novaLargada, passoLargada, presa } from "./largada"
 import { type Medalha, ganhou } from "./medalhas"
 import { PINTURAS } from "./modelo"
 import { type Rival, colidir, novosRivais, passoRivais } from "./rivais"
@@ -88,6 +89,8 @@ export class JogoV4 {
   /** Só para medir no dev server: um piloto que substitui o teclado (null = teclado). */
   autopiloto: ((w: Mundo) => Comando) | null = null
   private fimVolta: { tempo: number; valida: boolean; melhor: boolean; medalha: Medalha | null; t: number } | null = null
+  /** Semáforo da largada (null depois que já mostrou a reação). */
+  largada: Largada | null = novaLargada()
   private leitorPad = new LeitorPad()
   private rivaisLigados = lerRivaisLigados()
   rivais: Rival[] = []
@@ -219,6 +222,7 @@ export class JogoV4 {
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
     this.fimVolta = null
     this.ct = novoControle()
+    this.largada = novaLargada()
     this.criarRivais()
     this.aviso = { titulo: def.nome, linha: `${(this.pista.comprimento / 1000).toFixed(2).replace(".", ",")} km · X troca de pista`, t: performance.now() }
   }
@@ -243,6 +247,7 @@ export class JogoV4 {
     this.fimVolta = null
     this.mundo = this.novo(this.mundo.fantasma)
     this.ct = novoControle()
+    this.largada = novaLargada()
     this.cena.limparMarcas()
   }
 
@@ -250,13 +255,15 @@ export class JogoV4 {
   passos(n: number) {
     const dt = 1 / HZ
     for (let i = 0; i < n; i++) {
-      const cmd = this.autopiloto ? this.autopiloto(this.mundo) : lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt, this.pad)
+      let cmd = this.autopiloto ? this.autopiloto(this.mundo) : lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt, this.pad)
+      const segura = this.passoLargada(dt, cmd.gas)
+      if (segura) cmd = { ...cmd, freio: 1 } // preso no freio até as luzes apagarem (o gás só ronca)
       this.freando = cmd.freio > 0.05
       this.gas = cmd.gas
       this.cmd = cmd
       const w = this.mundo, antes = w.voltaIni, sAntes = w.proj.s, melhorAntes = w.melhor
       passoMundo(w, cmd)
-      if (this.rivais.length) this.passoRivais(dt)
+      if (this.rivais.length && !segura) this.passoRivais(dt)
       if (w.voltaIni !== antes) this.cruzouLinha(antes !== null, melhorAntes)
       else if (passoSetores(this.setores, sAntes, w.proj.s, w.t, w.invalida)?.cor === "roxo") this.som?.aviso("roxo")
       if (w.voltaIni !== null) {
@@ -281,6 +288,24 @@ export class JogoV4 {
       if (vn > 0) { w.impacto = Math.max(w.impacto, vn); rs[a].impacto = Math.max(rs[a].impacto, vn) }
       for (let b = a + 1; b < rs.length; b++) colidir(rs[a].carro, rs[b].carro)
     }
+  }
+
+  /** Semáforo: avança, toca os sons e diz se o carro ainda fica preso. */
+  private passoLargada(dt: number, gas: number): boolean {
+    const l = this.largada
+    if (!l) return false
+    for (const e of passoLargada(l, dt, gas)) {
+      if (e.tipo === "luz") this.som?.semaforo("luz")
+      else if (e.tipo === "apagou") this.som?.semaforo("vai")
+      else {
+        if (e.perfeita) this.som?.semaforo("perfeita")
+        console.info(`[V4] largada: reação ${e.reacao.toFixed(3)} s${e.perfeita ? " (perfeita)" : ""}`)
+      }
+    }
+    // o letreiro some 2,5 s depois da reação (ou 8 s depois de apagar, se ninguém acelerou)
+    const desde = l.apagouEm === null ? 0 : l.t - l.apagouEm
+    if ((l.reacao !== null && desde - l.reacao > 2.5) || desde > 8) this.largada = null
+    return presa(l)
   }
 
   /** O rival mais perto, à frente e atrás na pista (metros ao longo da volta). */
@@ -353,6 +378,7 @@ export class JogoV4 {
       vizinhos: this.rivais.length ? this.vizinhos() : null,
       fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 ? this.fimVolta : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
+      largada: this.largada,
     }, this.freando, pose)
     return performance.now() - t0
   }
