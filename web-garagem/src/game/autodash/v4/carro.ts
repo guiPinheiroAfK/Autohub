@@ -142,14 +142,16 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ)
     const b = Math.abs(beta)
     if (b > 0.09 && Math.abs(c.vx) > 3) { pedeR *= Math.max(0.1, 1 - (b - 0.09) * 6); c.ajudou = true }
   }
-  if (cmd.abs !== false && !cmd.mao && cmd.freio > 0) {
+  if (cmd.abs !== false && cmd.freio > 0) {
     // o ABS guarda aderência para a curva na medida do volante: dá para frear virando
     // (playtest: freando, o carro não virava, porque o freio usava o pneu inteiro)
     const guarda = (cap: number, fy: number) => Math.max(Math.abs(fy), cap * 0.7 * Math.abs(vol))
     if (Math.abs(pedeF) > sobra(capF, guarda(capF, c.fyF))) { pedeF = Math.sign(pedeF) * sobra(capF, guarda(capF, c.fyF)); c.ajudou = true }
-    // atrás o ABS corta antes (como o repartidor de freio): a traseira nunca trava e o carro não roda freando
+    // atrás o ABS corta antes (como o repartidor de freio): a traseira nunca trava e o
+    // carro não roda freando. Com o freio de mão puxado, a traseira fica com ele (o freio
+    // de mão não desliga o ABS da frente: no playtest a frente travava com Shift e S juntos)
     const sR = 0.8 * sobra(capR, guarda(capR, c.fyR))
-    if (Math.abs(pedeR) > sR) { pedeR = Math.sign(pedeR) * sR; c.ajudou = true }
+    if (!cmd.mao && Math.abs(pedeR) > sR) { pedeR = Math.sign(pedeR) * sR; c.ajudou = true }
   }
 
   // círculo de atrito: o que vai para o freio ou o motor sai do que sobra para virar

@@ -61,6 +61,16 @@ describe("sensação (playtest de 04/12)", () => {
     expect(giros[Math.round(0.4 * HZ)] / final).toBeGreaterThan(0.8) // e responde rápido
   })
 
+  it("freio de mão junto com o freio não trava a frente quando o ABS está ligado (vídeo do playtest, 1:36)", () => {
+    const c = em(60), ct = novoControle()
+    let travou = false
+    for (let i = 0; i < 1 * HZ; i++) {
+      passoCarro(c, lerTeclas(ct, T({ esq: true, freio: true, mao: true }), c, AJUDAS_PADRAO, 1 / HZ), ASFALTO)
+      travou ||= c.travouF
+    }
+    expect(travou).toBe(false)
+  })
+
   it("tem marchas: sobe até a 6ª, não fica na 1ª acima de 75 km/h, e 0 a 100 em 3 a 5 s", () => {
     const c = novoCarro(CARRO_TESTE), ct = novoControle()
     let t = 0, t100 = 0
