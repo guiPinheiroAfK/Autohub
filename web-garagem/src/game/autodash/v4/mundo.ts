@@ -1,0 +1,188 @@
+// AutoDash V4 — o mundo do protótipo: carro na pista, muro, grama, cronômetro,
+// fantasma e o motivo de cada erro. Sem desenho: roda igual no teste e no jogo.
+import { type Carro, type CarroDef, type Comando, ASFALTO, GRAMA, HZ, deriva, novoCarro, passoCarro, velocidade } from "./carro"
+import { type Pista, type Projecao, projetar } from "./pista"
+
+export const FANTASMA_HZ = 20
+
+export interface Fantasma { tempo: number; x: number[]; y: number[]; psi: number[]; s: number[] }
+
+export type Erro =
+  | "frente" // entrou rápido demais: a frente não virou
+  | "travou" // freou forte em curva: a roda da frente travou
+  | "traseira" // a traseira escapou
+  | "rodou"
+  | "muro"
+
+export const TEXTO_ERRO: Record<Erro, string> = {
+  frente: "ENTROU RÁPIDO DEMAIS: A FRENTE NÃO VIROU",
+  travou: "FREOU FORTE NA CURVA: A RODA DA FRENTE TRAVOU",
+  traseira: "A TRASEIRA ESCAPOU",
+  rodou: "RODOU",
+  muro: "BATEU NO MURO",
+}
+
+export interface Evento { t: number; erro: Erro; s: number }
+
+export interface Mundo {
+  pista: Pista
+  carro: Carro
+  t: number                // s de simulação
+  proj: Projecao
+  // cronômetro
+  voltaIni: number | null  // t em que a volta atual começou (null antes de cruzar a linha)
+  voltas: number[]         // tempos válidos
+  invalida: boolean        // saiu dos limites nesta volta
+  melhor: number | null
+  ultima: number | null
+  ultimaValida: boolean
+  // fantasma
+  gravando: Fantasma
+  fantasma: Fantasma | null
+  // leitura do erro
+  naGrama: boolean
+  eventos: Evento[]
+  alarme: number           // s até poder anunciar outro erro
+  /** Volta mais rápida mudou neste passo (para salvar o fantasma). */
+  recorde: boolean
+}
+
+const novoFantasma = (): Fantasma => ({ tempo: 0, x: [], y: [], psi: [], s: [] })
+
+/**
+ * O carro nasce parado `atras` metros antes da linha de chegada, alinhado com a
+ * reta dos boxes (no prolongamento dela, não no arco da curva anterior: nascer
+ * no rumo do arco apontava o carro uns 7° para fora da reta).
+ */
+export function novoMundo(pista: Pista, def: CarroDef, fantasma: Fantasma | null = null, atras = 40): Mundo {
+  const r = pista.rumo[0]
+  const carro = novoCarro(def, pista.x[0] - Math.cos(r) * atras, pista.y[0] - Math.sin(r) * atras, r)
+  return {
+    pista, carro, t: 0, proj: projetar(pista, carro.x, carro.y),
+    voltaIni: null, voltas: [], invalida: false, melhor: fantasma?.tempo ?? null, ultima: null, ultimaValida: false,
+    gravando: novoFantasma(), fantasma, naGrama: false, eventos: [], alarme: 0, recorde: false,
+  }
+}
+
+/** Por que o carro saiu: lido do estado dos pneus no instante da saída. */
+export function motivo(c: Carro): Erro {
+  if (Math.abs(deriva(c)) > 1.2) return "rodou"
+  if (c.travouF) return "travou"
+  if (Math.abs(deriva(c)) > 0.2 || (c.usoR >= 1 && c.usoR > c.usoF)) return "traseira"
+  return "frente"
+}
+
+function anunciar(w: Mundo, erro: Erro) {
+  if (w.alarme > 0) return
+  w.eventos.push({ t: w.t, erro, s: w.proj.s })
+  w.alarme = 1.5
+}
+
+/** Avança um passo de física (1/HZ s). */
+export function passoMundo(w: Mundo, cmd: Comando) {
+  const dt = 1 / HZ, p = w.pista, c = w.carro
+  w.recorde = false
+  const sAntes = w.proj.s
+  const lado = Math.abs(w.proj.lado)
+  // grama: o carro inteiro fora do asfalto
+  const grama = lado > p.meia + c.def.largura / 2
+  passoCarro(c, cmd, grama ? GRAMA : ASFALTO, dt)
+  w.t += dt
+  if (w.alarme > 0) w.alarme -= dt
+  w.proj = projetar(p, c.x, c.y, w.proj.i)
+
+  // limite da pista: as quatro rodas fora invalidam a volta, e o motivo aparece na tela
+  if (grama && !w.naGrama) { if (w.voltaIni !== null) w.invalida = true; anunciar(w, motivo(c)) }
+  w.naGrama = grama
+  if (Math.abs(deriva(c)) > 1.2 && velocidade(c) > 5) anunciar(w, "rodou")
+
+  // muro: segura o carro, tira a velocidade de quem bate e devolve um pouco para dentro
+  const lim = p.muro - c.def.largura / 2
+  if (Math.abs(w.proj.lado) > lim) {
+    const sg = Math.sign(w.proj.lado), h = w.proj.rumo
+    const nx = -Math.sin(h) * sg, ny = Math.cos(h) * sg // normal para fora
+    const ex = Math.abs(w.proj.lado) - lim
+    c.x -= nx * ex; c.y -= ny * ex
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+    let gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
+    const vn = gx * nx + gy * ny
+    if (vn > 0) {
+      gx -= vn * 1.3 * nx; gy -= vn * 1.3 * ny // quica um pouco
+      gx *= 0.75; gy *= 0.75                   // e raspa
+      c.vx = gx * cp + gy * sp; c.vy = -gx * sp + gy * cp
+      c.r *= 0.4
+      anunciar(w, "muro")
+      if (w.voltaIni !== null) w.invalida = true
+    }
+    w.proj = projetar(p, c.x, c.y, w.proj.i)
+  }
+
+  // linha de chegada: s volta do fim para o começo andando para a frente
+  const cruzou = sAntes > p.comprimento - 60 && w.proj.s < 60
+  if (cruzou) {
+    // instante exato do cruzamento, pela fração do passo
+    const falta = p.comprimento - sAntes, andou = falta + w.proj.s
+    const tLinha = w.t - dt * (andou > 0 ? w.proj.s / andou : 0)
+    if (w.voltaIni !== null) {
+      const tempo = tLinha - w.voltaIni
+      w.ultima = tempo
+      w.ultimaValida = !w.invalida
+      if (!w.invalida) {
+        w.voltas.push(tempo)
+        if (w.melhor === null || tempo < w.melhor) {
+          w.melhor = tempo
+          w.fantasma = { ...w.gravando, tempo }
+          w.recorde = true
+        }
+      }
+    }
+    w.voltaIni = tLinha
+    w.invalida = false
+    w.gravando = novoFantasma()
+  }
+
+  // grava o fantasma a FANTASMA_HZ
+  if (w.voltaIni !== null) {
+    const tv = w.t - w.voltaIni, g = w.gravando
+    // logo depois da linha a projeção ainda pode cair no fim da volta: conta como 0
+    const s = w.proj.s > p.comprimento / 2 && tv < 3 ? 0 : w.proj.s
+    while (g.x.length <= tv * FANTASMA_HZ) { g.x.push(c.x); g.y.push(c.y); g.psi.push(c.psi); g.s.push(s) }
+  }
+}
+
+export const RESGATE = { parado: 1.5, kmh: 5 } // s quase parado longe da linha antes do jogo oferecer [R]
+
+/** [R]: devolve o carro parado ao meio da pista, de frente. A volta não vale. */
+export function resgatar(w: Mundo) {
+  const p = w.pista, i = (w.proj.i + 8) % p.n, c = w.carro
+  c.x = p.x[i]; c.y = p.y[i]; c.psi = p.rumo[i]
+  c.vx = 0; c.vy = 0; c.r = 0; c.delta = 0; c.ax = 0
+  w.proj = projetar(p, c.x, c.y, i)
+  if (w.voltaIni !== null) w.invalida = true
+  w.naGrama = false
+}
+
+/** Tempo da volta em andamento (null antes da primeira linha). */
+export const tempoDaVolta = (w: Mundo) => (w.voltaIni === null ? null : w.t - w.voltaIni)
+
+/** Posição do fantasma no instante `t` da volta, ou null fora dela. */
+export function poseDoFantasma(f: Fantasma, t: number) {
+  const k = t * FANTASMA_HZ, a = Math.floor(k)
+  if (a < 0 || a >= f.x.length - 1) return null
+  const u = k - a
+  let dp = f.psi[a + 1] - f.psi[a]
+  dp = Math.atan2(Math.sin(dp), Math.cos(dp))
+  return { x: f.x[a] + (f.x[a + 1] - f.x[a]) * u, y: f.y[a] + (f.y[a + 1] - f.y[a]) * u, psi: f.psi[a] + dp * u }
+}
+
+/** Diferença para o fantasma no mesmo ponto da pista (s, > 0 = você está atrás). */
+export function deltaFantasma(w: Mundo): number | null {
+  const f = w.fantasma, tv = tempoDaVolta(w)
+  if (!f || tv === null || tv < 1) return null
+  const s = w.proj.s
+  // primeira amostra do fantasma que passou do seu ponto
+  let lo = 0, hi = f.s.length - 1
+  if (hi < 1 || f.s[hi] < s) return null
+  while (lo < hi) { const m = (lo + hi) >> 1; if (f.s[m] < s) lo = m + 1; else hi = m }
+  return tv - lo / FANTASMA_HZ
+}

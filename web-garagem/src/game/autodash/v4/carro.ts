@@ -1,0 +1,180 @@
+// AutoDash V4 — física do carro em planta (ADR 0016). Unidades SI.
+//
+// Modelo de bicicleta: o carro tem posição, direção (psi), velocidade de frente
+// (vx) e de lado (vy) no próprio corpo, e giro (r). Cada eixo tem um pneu com pico
+// e queda (Pacejka simplificado) e um círculo de atrito: força para frear ou
+// acelerar e força para virar disputam a mesma aderência. A carga muda de eixo
+// com a aceleração. Linha, ponto de freada e deriva saem daqui, sem regra especial.
+
+export const G = 9.81
+export const HZ = 240 // passos de física por segundo (fixo: tempo e fantasma não dependem da máquina)
+
+export interface CarroDef {
+  id: string
+  nome: string
+  massa: number      // kg
+  inercia: number    // kg·m² no eixo vertical
+  a: number          // m do centro de massa ao eixo dianteiro
+  b: number          // m do centro de massa ao eixo traseiro
+  altura: number     // m do centro de massa (transferência de carga)
+  mu: number         // aderência de pico do pneu no asfalto
+  equilibrio: number // aderência de trás ÷ da frente (> 1 sai de frente: mais fácil de segurar)
+  potencia: number   // W na roda
+  forcaMax: number   // N de tração máxima do motor (marchas baixas)
+  cda: number        // m² (arrasto = ½·ρ·CdA·v²)
+  freio: number      // força máxima de freio em g
+  freioFrente: number // fração do freio na dianteira
+  esterco: number    // rad, maior ângulo do volante parado
+  largura: number    // m (desenho e muro)
+  comprimento: number
+}
+
+/** O carro do protótipo: tração traseira, ~250 km/h, um pouco nervoso de propósito. */
+export const CARRO_TESTE: CarroDef = {
+  id: "proto-gt", nome: "PROTÓTIPO GT",
+  massa: 1350, inercia: 1900, a: 1.15, b: 1.45, altura: 0.48,
+  mu: 1.2, equilibrio: 1.12, potencia: 270_000, forcaMax: 13_000, cda: 0.78,
+  freio: 1.3, freioFrente: 0.7, esterco: 0.55,
+  largura: 1.9, comprimento: 4.4,
+}
+
+// Pneu: pico em ~0,15 rad e queda até ~60% da força com o pneu de lado.
+export const PNEU = { B: 10, C: 1.6, picoRad: 1.5 / 10 }
+/** Força lateral normalizada (0..1 no pico) pelo ângulo de deriva do pneu. */
+export const formaPneu = (alfa: number) => Math.sin(PNEU.C * Math.atan(PNEU.B * alfa))
+
+/** Eixo saturado (roda travando ou patinando): a força cai e quase não sobra para virar. */
+const SATURADO = { longitudinal: 0.9, lateral: 0.35 }
+
+export interface Superficie { mu: number; rolamento: number } // rolamento em m/s²
+
+export const ASFALTO: Superficie = { mu: 1, rolamento: 0.12 }
+export const GRAMA: Superficie = { mu: 0.55, rolamento: 1.6 }
+
+export interface Comando {
+  volante: number   // -1..1 (> 0 à esquerda), fração do maior ângulo nesta velocidade
+  gas: number       // 0..1
+  freio: number     // 0..1
+  mao: boolean      // freio de mão (trava a traseira)
+  /** Ajudas (padrão ligadas): o controle de tração e o ABS cortam o pedido no que o pneu aguenta. */
+  tc?: boolean
+  abs?: boolean
+}
+
+export interface Carro {
+  def: CarroDef
+  x: number; y: number; psi: number
+  vx: number; vy: number; r: number
+  delta: number     // ângulo real das rodas
+  ax: number        // aceleração de frente do passo anterior (carga)
+  // leitura para o desenho, o HUD e o motivo do erro
+  alfaF: number; alfaR: number      // deriva dos pneus (rad)
+  usoF: number; usoR: number        // fração da aderência usada (> 1 = saturado)
+  travouF: boolean; patinouR: boolean
+  fyF: number; fyR: number          // força lateral do passo anterior (as ajudas leem)
+  ajudou: boolean                   // TC ou ABS cortou neste passo (luz no HUD)
+}
+
+export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
+  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false }
+}
+
+export const velocidade = (c: Carro) => Math.hypot(c.vx, c.vy)
+/** Ângulo entre para onde o carro aponta e para onde ele vai (rad, > 0 = a traseira saiu para a direita). */
+export const deriva = (c: Carro) => (Math.hypot(c.vx, c.vy) > 1 ? Math.atan2(c.vy, c.vx) : 0)
+
+/**
+ * Maior ângulo das rodas nesta velocidade: em baixa, o batente; em alta, o que
+ * leva o pneu dianteiro um pouco além do pico numa curva no limite. Com o volante
+ * no fundo o carro faz a curva mais fechada que o pneu aguenta, e não mais.
+ */
+export function estercoMax(def: CarroDef, v: number): number {
+  const L = def.a + def.b
+  return Math.min(def.esterco, PNEU.picoRad * 1.2 + L * def.mu * G / Math.max(v * v, 1))
+}
+
+const RAPIDEZ_VOLANTE = 2.6 // rad/s das rodas
+
+/** Avança o carro um passo de 1/HZ s. */
+export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ) {
+  const d = c.def, m = d.massa, L = d.a + d.b
+  const vel = Math.hypot(c.vx, c.vy)       // rapidez, para onde for (de lado também)
+  const frente = c.vx >= 0 ? 1 : -1        // andando de ré (rodou): o volante age ao contrário
+  // caixa de direção: as rodas vão até o alvo numa rapidez fixa. Contra a derrapagem
+  // (volante para o lado da deriva) o limite cresce com o ângulo: dá para segurar a traseira.
+  const vol = Math.max(-1, Math.min(1, cmd.volante)), beta = deriva(c)
+  const contra = vol !== 0 && Math.sign(vol) === Math.sign(beta) ? Math.min(1.2, Math.abs(beta)) * 1.2 : 0
+  const alvo = vol * Math.min(d.esterco, estercoMax(d, vel) + contra)
+  c.delta += Math.max(-RAPIDEZ_VOLANTE * dt, Math.min(RAPIDEZ_VOLANTE * dt, alvo - c.delta))
+
+  // carga por eixo, com a aceleração do passo anterior
+  const mu = d.mu * sup.mu
+  const transf = m * c.ax * d.altura / L
+  const fzF = Math.max(0.1 * m * G, m * G * d.b / L - transf)
+  const fzR = Math.max(0.1 * m * G, m * G * d.a / L + transf)
+  const capF = mu * fzF, capR = mu * d.equilibrio * fzR
+
+  // pedidos longitudinais por eixo (N, > 0 empurra para frente do carro)
+  const anda = Math.abs(c.vx) > 0.3
+  const freio = anda ? cmd.freio * d.freio * m * G * Math.sign(c.vx) : 0 // freio segura para onde o carro anda
+  const motor = cmd.gas > 0
+    ? cmd.gas * Math.min(d.forcaMax, d.potencia / Math.max(Math.abs(c.vx), 1))
+    : anda ? -(200 + 8 * Math.abs(c.vx)) * Math.sign(c.vx) : 0 // sem pé: freio-motor
+  let pedeF = -freio * d.freioFrente
+  let pedeR = -freio * (1 - d.freioFrente) + (cmd.freio > 0 && motor > 0 ? 0 : motor)
+  if (cmd.mao && anda) pedeR = -capR * 1.5 * Math.sign(c.vx) // trava a traseira
+  // ajudas: o pedido para no que sobra do círculo de atrito com a curva do passo anterior
+  c.ajudou = false
+  const sobra = (cap: number, fy: number) => 0.97 * Math.sqrt(Math.max(0, cap * cap - fy * fy))
+  if (cmd.tc !== false && pedeR > 0 && pedeR > sobra(capR, c.fyR)) { pedeR = sobra(capR, c.fyR); c.ajudou = true }
+  if (cmd.abs !== false && !cmd.mao && cmd.freio > 0) {
+    if (Math.abs(pedeF) > sobra(capF, c.fyF)) { pedeF = Math.sign(pedeF) * sobra(capF, c.fyF); c.ajudou = true }
+    // atrás o ABS corta antes (como o repartidor de freio): a traseira nunca trava e o carro não roda freando
+    if (Math.abs(pedeR) > 0.8 * sobra(capR, c.fyR)) { pedeR = Math.sign(pedeR) * 0.8 * sobra(capR, c.fyR); c.ajudou = true }
+  }
+
+  // círculo de atrito: o que vai para o freio ou o motor sai do que sobra para virar
+  const eixo = (pede: number, cap: number) => {
+    if (Math.abs(pede) <= cap) return { fx: pede, lat: Math.sqrt(cap * cap - pede * pede), sat: false }
+    return { fx: Math.sign(pede) * cap * SATURADO.longitudinal, lat: cap * SATURADO.lateral, sat: true }
+  }
+  const eF = eixo(pedeF, capF), eR = eixo(pedeR, capR)
+  c.travouF = eF.sat && cmd.freio > 0
+  c.patinouR = eR.sat
+
+  // deriva de cada pneu: velocidade de lado da roda contra a de frente (vale de ré também)
+  let fyF = 0, fyR = 0
+  if (vel > 1.5) {
+    const vxa = Math.max(Math.abs(c.vx), 0.5)
+    c.alfaF = Math.atan2(c.vy + d.a * c.r, vxa) - c.delta * frente
+    c.alfaR = Math.atan2(c.vy - d.b * c.r, vxa)
+    fyF = -eF.lat * formaPneu(c.alfaF)
+    fyR = -eR.lat * formaPneu(c.alfaR)
+  } else { c.alfaF = 0; c.alfaR = 0 }
+  c.fyF = fyF; c.fyR = fyR
+  c.usoF = eF.sat ? 1.1 : Math.hypot(eF.fx, fyF) / Math.max(capF, 1)
+  c.usoR = eR.sat ? 1.1 : Math.hypot(eR.fx, fyR) / Math.max(capR, 1)
+
+  const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
+  const resist = 0.5 * 1.2 * d.cda * vel * vel + m * sup.rolamento
+  const fx = eR.fx + eF.fx * cosD - fyF * sinD - (vel > 0.01 ? resist * c.vx / vel : 0)
+  const fy = fyR + fyF * cosD + eF.fx * sinD - (vel > 0.01 ? resist * c.vy / vel : 0)
+  const mz = d.a * (fyF * cosD + eF.fx * sinD) - d.b * fyR
+
+  c.ax = fx / m
+  const vxAntes = c.vx
+  c.vx += (fx / m + c.vy * c.r) * dt
+  c.vy += (fy / m - c.vx * c.r) * dt
+  c.r += (mz / d.inercia) * dt
+  // o freio e o atrito param o carro, nunca o põem para andar para o outro lado
+  if (cmd.gas === 0 && Math.sign(c.vx) !== Math.sign(vxAntes) && vxAntes !== 0) c.vx = 0
+  if (vel <= 1.5) {
+    // quase parado: sem deriva, o carro só segue as rodas (o pneu não tem como agir)
+    c.r = c.vx * Math.tan(c.delta) / L
+    c.vy *= 0.9
+  }
+  c.psi += c.r * dt
+  const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+  c.x += (c.vx * cp - c.vy * sp) * dt
+  c.y += (c.vx * sp + c.vy * cp) * dt
+}
