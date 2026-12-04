@@ -4,6 +4,7 @@ import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ERRO, deltaFantasma, tempoDaVolta } from "./mundo"
 import { type Pista } from "./pista"
+import { type Medalha, metas } from "./medalhas"
 import { type CorSetor, N_SETORES, type Setores } from "./setores"
 import { PASSO_TELEMETRIA, type Telemetria, type Volta, perdaPorTrecho } from "./telemetria"
 
@@ -27,7 +28,30 @@ export interface EstadoHud {
   telemetria: Telemetria | null
   setores: Setores
   /** Volta que acabou de fechar, para o letreiro grande (null = nada a mostrar). */
-  fimVolta: { tempo: number; valida: boolean; melhor: boolean } | null
+  fimVolta: { tempo: number; valida: boolean; melhor: boolean; medalha: Medalha | null } | null
+  /** Controle (gamepad) conectado e usado nesta sessão. */
+  controle: boolean
+}
+
+const COR_MEDALHA: Record<Medalha, string> = { ouro: "#facc15", prata: "#d1d5db", bronze: "#d97706" }
+const NOME_MEDALHA: Record<Medalha, string> = { ouro: "OURO", prata: "PRATA", bronze: "BRONZE" }
+
+/** Medalha que já tem e a próxima meta, com quanto falta. */
+function linhaMedalhas(x: CanvasRenderingContext2D, px: number, py: number, pista: string, melhor: number | null) {
+  const m = metas(pista, melhor)
+  if (!m.proxima && !m.tem) return
+  x.save(); x.shadowBlur = 0; x.textAlign = "left"; x.font = "bold 12px ui-monospace, monospace"
+  let cx = px
+  if (m.tem) {
+    x.fillStyle = COR_MEDALHA[m.tem]; x.beginPath(); x.arc(cx + 7, py - 4, 7, 0, 7); x.fill()
+    cx += 20
+  }
+  x.fillStyle = "#e5e7eb"
+  if (m.proxima && m.alvo !== null) {
+    const falta = m.falta !== null ? ` · faltam ${m.falta.toFixed(2)}` : ""
+    x.fillText(`META ${NOME_MEDALHA[m.proxima]} ${formatar(m.alvo)}${falta}`, cx, py)
+  } else if (m.tem) x.fillText(`${NOME_MEDALHA[m.tem]}!`, cx, py)
+  x.restore()
 }
 
 const COR_SETOR: Record<CorSetor, string> = { roxo: "#c084fc", verde: "#4ade80", amarelo: "#facc15", invalido: "#9ca3af" }
@@ -69,6 +93,10 @@ function letreiroVolta(x: CanvasRenderingContext2D, L: number, f: NonNullable<Es
   x.font = "bold 20px system-ui"
   x.fillStyle = f.melhor ? COR_SETOR.roxo : f.valida ? "#e5e7eb" : "#f87171"
   x.fillText(f.melhor ? "MELHOR VOLTA!" : f.valida ? "VOLTA" : "NÃO VALEU", L / 2, 318)
+  if (f.medalha) {
+    x.fillStyle = COR_MEDALHA[f.medalha]; x.font = "bold 24px system-ui"
+    x.fillText(`MEDALHA DE ${NOME_MEDALHA[f.medalha]}!`, L / 2, 350)
+  }
   x.restore()
 }
 
@@ -268,6 +296,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
   if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (4 rodas fora ou batida)", 24, 110) }
   caixasSetores(x, 24, 118, e.setores)
+  linhaMedalhas(x, 24, 154, w.pista.def.id, w.melhor)
   letreiroSetor(x, L, e.setores, w.t)
   if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
   const d = e.fantasmaLigado ? deltaFantasma(w) : null
@@ -296,6 +325,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   luz("TC", e.ajudas.tc, c.ajudou && !freando, 24)
   luz("ABS", e.ajudas.abs, c.ajudou && freando, 94)
   luz("DIREÇÃO", e.ajudas.contra, false, 164)
+  if (e.controle) luz("CONTROLE", true, false, 234)
   if (w.vento) indicadorVento(x, L - 90, 190, w)
 
   // motivo do erro, grande, por 2,5 s
@@ -320,10 +350,10 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · V pintura · J telemetria · I teclas · F fps · H esconde isto · Esc pausa"]
-    linhas.forEach((l, i) => x.fillText(l, 246, 470 + i * 16))
+    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · V pintura · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A/RB freio de mão · Y volta à pista · X câmera · Start pausa"]
+    linhas.forEach((l, i) => x.fillText(l, 246, 462 + i * 16))
   }
-  if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 160) }
+  if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }
   if (e.pausado) {
     x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(0, 0, L, 540)
     x.textAlign = "center"; x.fillStyle = "#fff"; x.font = "bold 40px system-ui"; x.fillText("PAUSA", L / 2, 270)

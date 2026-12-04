@@ -15,6 +15,7 @@
 // contra 8,6°) e o giro ia a 38°/s, caía a 9°/s e voltava a 26°/s: o carro mergulhava,
 // quase endireitava e só então fazia a curva.
 import { type Carro, type Comando, PNEU, aderencia, velocidade } from "./carro"
+import type { Analogico } from "./gamepad"
 
 export const RAMPA = {
   volanteSobe: 3.5,   // 1/s com a tecla apertada
@@ -59,16 +60,22 @@ export function anguloAssistido(c: Carro, pedido: number): number {
   return limitar(eixoFrente + deriva, d.esterco)
 }
 
-/** Um passo: teclas → comando do carro. `ct` guarda as rampas entre os passos. */
-export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt: number): Comando {
+/**
+ * Um passo: teclas (e o controle, se houver) → comando do carro. `ct` guarda as rampas
+ * entre os passos. O controle já é proporcional, então passa sem rampa; tecla de
+ * direção apertada manda no volante, e gás e freio valem o maior dos dois.
+ */
+export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt: number, pad: Analogico | null = null): Comando {
   const dir = (t.esq ? 1 : 0) - (t.dir ? 1 : 0) // > 0 à esquerda
   const voltando = Math.abs(dir) < Math.abs(ct.volante) || Math.sign(dir) !== Math.sign(ct.volante)
   const vel = voltando ? RAMPA.volanteVolta : RAMPA.volanteSobe
-  ct.volante = rampa(ct.volante, dir, vel, vel, dt)
+  ct.volante = dir === 0 && pad && pad.volante !== 0 ? pad.volante : rampa(ct.volante, dir, vel, vel, dt)
   ct.gas = rampa(ct.gas, t.gas ? 1 : 0, RAMPA.gasSobe, RAMPA.gasDesce, dt)
   ct.freio = rampa(ct.freio, t.freio ? 1 : 0, RAMPA.freioSobe, RAMPA.freioDesce, dt)
+  const gas = Math.max(ct.gas, pad?.gas ?? 0), freio = Math.max(ct.freio, pad?.freio ?? 0)
+  const mao = t.mao || !!pad?.mao
   return {
-    volante: ct.volante, angulo: aj.contra && !t.mao ? anguloAssistido(carro, ct.volante) : undefined,
-    gas: ct.freio > 0.05 ? 0 : ct.gas, freio: ct.freio, mao: t.mao, tc: aj.tc, abs: aj.abs,
+    volante: ct.volante, angulo: aj.contra && !mao ? anguloAssistido(carro, ct.volante) : undefined,
+    gas: freio > 0.05 ? 0 : gas, freio, mao, tc: aj.tc, abs: aj.abs,
   }
 }

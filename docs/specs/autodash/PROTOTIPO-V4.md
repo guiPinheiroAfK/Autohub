@@ -39,6 +39,7 @@ existe por essa URL; o menu do AutoDash não leva até ela.
 | M | liga/desliga o som |
 | N | troca o motor (só o som: V8 plano, 6 em linha, boxer 6, V10, V12, 4 em linha). Fica salvo |
 | V | troca a pintura do carro (8). Fica salva |
+| Controle | analógico esquerdo: volante · RT/R2 gás · LT/L2 freio · A/✕ ou RB/R1 freio de mão · Y/△ volta à pista · X/□ câmera · Start pausa · Back recomeça |
 | J | telemetria: velocidade por metro da volta atual contra a melhor, gás e freio, e o tempo perdido até ali |
 | L | linha de corrida na pista (verde: dá para ir; amarelo: frear logo; vermelho: frear já) |
 | I | painel de teclas: as teclas apertadas e o que foi ao carro (volante pedido, ângulo da roda, gás, freio). Ligado de início, para gravar a tela no playtest |
@@ -375,3 +376,25 @@ por falta de CPU e passam sozinhos. Na tela (1280×720): carro, cenário, bandei
 indicador de vento ("VENTO 21 km/h CONTRA") e gráfico aparecem, sem erros no console.
 
 **Não verificado:** se o vento se sente ao volante e se o carro novo e o cenário agradam.
+
+### Medalhas e controle (rodada 6, continuação)
+
+Os dois primeiros itens do `ESTUDO-EMOCAO-V4.md`, por serem baratos e de efeito grande.
+
+**Medalhas (`medalhas.ts`):** bronze 53,0 s, prata 51,0 s, ouro 49,8 s no Autódromo de
+Teste. Os tempos vêm dos pilotos automáticos com vento: seguir a linha pintada certinho
+dá ~50,3 s (prata); ouro pede andar acima da linha. No HUD, abaixo dos setores, a
+medalha que já tem e a próxima meta com quanto falta ("META OURO 49,800 · faltam 0,48").
+Ganhar medalha nova mostra "MEDALHA DE PRATA!" no letreiro do fim de volta e toca o
+sinal de recorde. A medalha sai do melhor tempo, que já fica salvo junto do fantasma.
+Conferido com o piloto automático: bronze na volta de saída do grid (52,27 s), prata na
+lançada (50,28 s).
+
+**Controle (`gamepad.ts`):** Gamepad API do navegador, sem dependência. Analógico com
+zona morta de 8% e curva (expoente 1,6: mais fino perto do centro), gatilhos de 0 a 1
+direto no gás e no freio, sem a rampa do teclado. Tecla de direção apertada manda no
+volante; gás e freio valem o maior dos dois; dá para misturar. O controle também liga o
+som (se o navegador aceitar o botão como gesto) e acende a luz CONTROLE no HUD. Conferido
+com um controle simulado na página: analógico a 60% para a esquerda dá volante 0,40 (e
+ângulo assistido de 0,22 rad nos primeiros metros), RT no fundo leva a 129 km/h em 5 s,
+Start pausa e despausa. **Não verificado com um controle de verdade.**

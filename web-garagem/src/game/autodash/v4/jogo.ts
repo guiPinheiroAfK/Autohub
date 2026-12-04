@@ -1,7 +1,9 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
 import { CARRO_TESTE, type Comando, HZ, deriva, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerTeclas, novoControle } from "./controle"
+import { type Analogico, LeitorPad } from "./gamepad"
 import { desenharHud } from "./hud"
+import { type Medalha, ganhou } from "./medalhas"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PISTA_TESTE, montarPista } from "./pista"
 import { PINTURAS } from "./modelo"
@@ -74,7 +76,9 @@ export class JogoV4 {
   private setores: Setores
   /** Só para medir no dev server: um piloto que substitui o teclado (null = teclado). */
   autopiloto: ((w: Mundo) => Comando) | null = null
-  private fimVolta: { tempo: number; valida: boolean; melhor: boolean; t: number } | null = null
+  private fimVolta: { tempo: number; valida: boolean; melhor: boolean; medalha: Medalha | null; t: number } | null = null
+  private leitorPad = new LeitorPad()
+  private pad: Analogico | null = null
   private readonly onKey: (e: KeyboardEvent) => void
   private readonly onResize: () => void
   private readonly gl: HTMLCanvasElement
@@ -139,6 +143,19 @@ export class JogoV4 {
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
   }
 
+  /** Controle: comando analógico do quadro e os botões de ação (pausa, resgate...). */
+  private lerPad() {
+    const { cmd, acoes } = this.leitorPad.ler()
+    this.pad = cmd
+    if (this.leitorPad.ativo && !this.som) { try { this.som = new SomMotor(this.motor) } catch { /* sem Web Audio */ } }
+    for (const a of acoes) {
+      if (a === "pausa") this.pausado = !this.pausado
+      else if (a === "resgate") { resgatar(this.mundo); this.paradoT = 0 }
+      else if (a === "camera") this.cena.modoCamera = (this.cena.modoCamera + 1) % 3
+      else if (a === "recomeca") this.recomecar()
+    }
+  }
+
   /** N: próximo motor (só o som). Fica salvo para a próxima visita. */
   private trocarMotor() {
     this.motor = MOTORES_V4[(MOTORES_V4.indexOf(this.motor) + 1) % MOTORES_V4.length]
@@ -176,13 +193,13 @@ export class JogoV4 {
   passos(n: number) {
     const dt = 1 / HZ
     for (let i = 0; i < n; i++) {
-      const cmd = this.autopiloto ? this.autopiloto(this.mundo) : lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt)
+      const cmd = this.autopiloto ? this.autopiloto(this.mundo) : lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt, this.pad)
       this.freando = cmd.freio > 0.05
       this.gas = cmd.gas
       this.cmd = cmd
-      const w = this.mundo, antes = w.voltaIni, sAntes = w.proj.s
+      const w = this.mundo, antes = w.voltaIni, sAntes = w.proj.s, melhorAntes = w.melhor
       passoMundo(w, cmd)
-      if (w.voltaIni !== antes) this.cruzouLinha(antes !== null)
+      if (w.voltaIni !== antes) this.cruzouLinha(antes !== null, melhorAntes)
       else if (passoSetores(this.setores, sAntes, w.proj.s, w.t, w.invalida)?.cor === "roxo") this.som?.aviso("roxo")
       if (w.voltaIni !== null) {
         const c = w.carro
@@ -201,12 +218,13 @@ export class JogoV4 {
    * Passou pela linha: fecha a volta da telemetria (a primeira, saindo do grid, só
    * começa a gravar) e deixa uma linha no console, o registro da sessão.
    */
-  private cruzouLinha(fechou: boolean) {
+  private cruzouLinha(fechou: boolean, melhorAntes: number | null) {
     const w = this.mundo
     const sv = cruzarLinha(this.setores, w.voltaIni!, fechou ? w.ultima : null, w.ultimaValida)
     if (!fechou || w.ultima === null) { descartarVolta(this.telemetria); return }
-    this.fimVolta = { tempo: w.ultima, valida: w.ultimaValida, melhor: sv.melhor, t: w.t }
-    this.som?.aviso(sv.melhor ? "melhor" : sv.setor?.cor === "roxo" ? "roxo" : "volta")
+    const medalha = w.ultimaValida ? ganhou(this.pista.def.id, melhorAntes, w.ultima) : null
+    this.fimVolta = { tempo: w.ultima, valida: w.ultimaValida, melhor: sv.melhor, medalha, t: w.t }
+    this.som?.aviso(medalha || sv.melhor ? "melhor" : sv.setor?.cor === "roxo" ? "roxo" : "volta")
     const recorde = fecharVolta(this.telemetria, w.ultima, w.ultimaValida)
     if (recorde) { try { localStorage.setItem(this.chaveTel, JSON.stringify(this.telemetria.melhor)) } catch { /* só nesta visita */ } }
     const desde = w.t - w.ultima
@@ -232,6 +250,7 @@ export class JogoV4 {
       } : null,
       telemetria: this.mostrarTelemetria ? this.telemetria : null,
       setores: this.setores,
+      controle: this.leitorPad.ativo && this.pad !== null,
       fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 ? this.fimVolta : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
     }, this.freando, pose)
@@ -242,6 +261,7 @@ export class JogoV4 {
     if (this.raf === -1) return
     const dt = this.ultimoT ? Math.min(0.25, (t - this.ultimoT) / 1000) : 1 / 60
     this.ultimoT = t
+    this.lerPad()
     if (!this.pausado) {
       this.sobra += dt * HZ
       const n = Math.min(MAX_PASSOS, Math.floor(this.sobra))
