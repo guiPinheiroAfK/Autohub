@@ -28,7 +28,11 @@ export function descreverMotor(id: MotorV4): { nome: string; credito: string } {
 }
 
 /** O que o mundo diz ao som em cada quadro, além do carro. */
-export interface Ambiente { gas: number; zebra: number; grama: number; impacto: number }
+export interface Ambiente {
+  gas: number; zebra: number; grama: number; impacto: number
+  /** Ar contra o carro (m/s): a velocidade mais o vento. Sem isso, a velocidade. */
+  ar?: number
+}
 
 /** Volumes de cada camada (0..1 no mestre). */
 export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, troca: 0.35, pipoco: 0.4 }
@@ -169,8 +173,8 @@ export class SomMotor {
     set(this.ganhoPneu.gain, mudo * MIXAGEM.pneu * canta * (a.grama > 0.9 ? 0.2 : 1), 0.04)
     set(this.pneuBanda.frequency, 950 + Math.min(600, b * 1500), 0.05)
 
-    // vento
-    const kmh = v * 3.6
+    // vento: pelo ar relativo (vento contra assobia mais)
+    const kmh = (a.ar ?? v) * 3.6
     set(this.ventoFiltro.frequency, 250 + kmh * 9, 0.1)
     set(this.ganhoVento.gain, mudo * MIXAGEM.vento * Math.min(1, (kmh / 220) ** 2), 0.1)
 

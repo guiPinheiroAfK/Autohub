@@ -38,13 +38,15 @@ existe por essa URL; o menu do AutoDash não leva até ela.
 | T / B / K | controle de tração (e de estabilidade) / ABS / direção assistida |
 | M | liga/desliga o som |
 | N | troca o motor (só o som: V8 plano, 6 em linha, boxer 6, V10, V12, 4 em linha). Fica salvo |
+| V | troca a pintura do carro (8). Fica salva |
+| J | telemetria: velocidade por metro da volta atual contra a melhor, gás e freio, e o tempo perdido até ali |
 | L | linha de corrida na pista (verde: dá para ir; amarelo: frear logo; vermelho: frear já) |
 | I | painel de teclas: as teclas apertadas e o que foi ao carro (volante pedido, ângulo da roda, gás, freio). Ligado de início, para gravar a tela no playtest |
 | F | mostra fps e ms por quadro |
 | H | esconde a ajuda · Esc ou P pausa |
 
 O fantasma é a melhor volta válida, salva no navegador em
-`autodash_v4_fantasma:f3:proto-1:<carro>` (o `f3` é a versão da física; chave nova: recordes e fantasmas da física antiga
+`autodash_v4_fantasma:f4:proto-1:<carro>` (o `f4` é a versão da física; chave nova: recordes e fantasmas da física antiga
 não valem aqui). O delta no alto, no meio, é contra ele: verde ganhando, vermelho perdendo.
 
 ## A pista (`v4/pista.ts`)
@@ -297,3 +299,64 @@ Medido: no navegador, a tecla W cria o som (contexto "running"), o banco da F136
 no worklet, sai sinal (RMS 0,07 no mestre a ~5000 rpm), N carrega o RB26 e mostra o
 aviso. Quadro com fumaça cheia em 0,7 ms de mediana (0,6 ms sem). Console sem erros.
 **Não verificado:** se soa bem e se a emoção apareceu: isso é com quem joga.
+
+## Rodada 6: carro, cenário e vento (sem playtest)
+
+O dono saiu e pediu para seguir com o que não depende de testar na mão: física, vento,
+sensação de velocidade, cenário, estética, customização, otimização. Nada desta rodada
+foi jogado por ele; o que está aqui foi medido por código e visto em captura de tela.
+
+**Carro (`modelo.ts`):** saiu o caixote. A carroceria é um perfil lateral de cupê
+extrudado com chanfro, mais estreita que as rodas, com para-lamas em arco por cima
+delas (é o que dá forma ao carro visto de trás, que é como se joga). Cabine de vidro,
+asa sobre suportes, saia e difusor, faróis, lanternas com faixa de luz (acendem na
+freada), escapamentos, retrovisores, rodas com aro e raios numa geometria só, e uma
+sombra macia no chão. **V** troca a pintura entre oito (`PINTURAS`), salva no navegador.
+
+**Cenário (`cenario.ts`):** céu em degradê (esfera que acompanha a câmera), dois anéis
+de morros no horizonte (o de trás mais claro), nuvens, arquibancada com torcida e
+cobertura de um lado da reta e prédio dos boxes do outro, pneus empilhados por fora das
+curvas fechadas, placas de patrocínio (só marcas da casa) nas retas e quatro bandeiras
+na reta que apontam e esticam com o vento. Tudo sorteado com semente: sai igual sempre.
+
+**Otimização:** o cenário levou o quadro de ~0,6 para 2,7 ms e 125 chamadas de desenho.
+Juntando peças do mesmo material numa geometria (raios das rodas, degraus e colunas da
+arquibancada, postes das placas) caiu para 75 chamadas e 2,0 ms de mediana (CPU, com o
+HUD). Folga grande para os 16 ms de 60 fps; os 144 fps do monitor do dono pedem 6,9 ms.
+
+**Vento (`vento.ts`, física 4, chave `f4`):** brisa de 18 km/h com rajadas até ~32 km/h.
+As rajadas são uma soma de senos no tempo da simulação, não sorteio: a mesma volta no
+mesmo instante pega o mesmo vento. No carro (`carro.ts`):
+
+- o arrasto e a asa usam o ar relativo (velocidade menos vento): vento contra tira
+  velocidade de reta e dá mais carga na curva; a favor, o contrário;
+- vento de través empurra de lado (área lateral 2,4 m²) com o centro de pressão 0,25 m à
+  frente do centro de massa: o nariz vira a favor do vento;
+- sem vento (e é assim nos testes de critério e nos pilotos) a conta é idêntica à
+  anterior: teste novo confere bit a bit.
+
+Medido nos testes (`vento.test.ts`): 8 m/s contra ou a favor mudam a velocidade depois
+de 30 s de reta em mais de 1 m/s para cada lado; 10 m/s de través a 100 km/h deslocam o
+carro entre 5 cm e 50 cm em 3 s (empurrão, não parede). No HUD, abaixo do mapa, uma seta
+mostra para onde o ar vai visto do carro, a força e se é contra, a favor ou de lado. O
+assobio do vento no som segue o ar relativo.
+
+**Sensação de velocidade (`hud.ts`):** acima de 120 km/h aparecem traços nas bordas da
+tela, correndo para fora a partir do horizonte, e uma vinheta escura nos cantos; os dois
+crescem até 260 km/h. Ficam fora do meio da tela, onde está o carro.
+
+**Telemetria (`telemetria.ts`):** grava a cada 5 m da volta a velocidade, o gás, o
+freio, a marcha e a deriva. Por distância, não por tempo: duas voltas se comparam no
+mesmo ponto da pista. A melhor volta válida fica salva no navegador
+(`autodash_v4_telemetria:f4:...`), ao lado do fantasma. **J** mostra o gráfico no alto:
+velocidade da atual (branco) contra a melhor (azul), gás e freio da atual, e quanto
+tempo a atual perdeu ou ganhou até ali. Cada volta fechada deixa uma linha no console
+(`[V4] volta 49.812 s · melhor · frente, muro`): é o registro da sessão, para o
+próximo playtest dizer onde errou sem precisar de vídeo. Teste próprio.
+
+**Verificado:** 444 testes (437 passam, 7 pulados) com o jogo fechado; com o jogo aberto
+no navegador ao mesmo tempo, quatro testes pesados do AutoDash antigo estouram o tempo
+por falta de CPU e passam sozinhos. Na tela (1280×720): carro, cenário, bandeiras,
+indicador de vento ("VENTO 21 km/h CONTRA") e gráfico aparecem, sem erros no console.
+
+**Não verificado:** se o vento se sente ao volante e se o carro novo e o cenário agradam.

@@ -1,17 +1,21 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
-import { CARRO_TESTE, type Comando, HZ, velocidade } from "./carro"
+import { CARRO_TESTE, type Comando, HZ, deriva, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerTeclas, novoControle } from "./controle"
 import { desenharHud } from "./hud"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PISTA_TESTE, montarPista } from "./pista"
+import { PINTURAS } from "./modelo"
 import { Cena3D } from "./render3d"
 import { MOTORES_V4, type MotorV4, SomMotor, descreverMotor } from "./som"
+import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
+import { VENTO_PADRAO } from "./vento"
 
 // chaves novas: nada dos recordes e fantasmas da física antiga vale aqui. O número
 // da física sobe quando ela muda (2: marchas e ajustes do playtest de 04/12;
-// 3: asa e mais aderência, rodada 5).
-const FISICA = 3
+// 3: asa e mais aderência, rodada 5; 4: vento).
+const FISICA = 4
 const chaveFantasma = (pista: string, carro: string) => `autodash_v4_fantasma:f${FISICA}:${pista}:${carro}`
+const chaveTelemetria = (pista: string, carro: string) => `autodash_v4_telemetria:f${FISICA}:${pista}:${carro}`
 
 function lerFantasmaSalvo(k: string): Fantasma | null {
   try {
@@ -24,6 +28,11 @@ const CHAVE_MOTOR = "autodash_v4_motor"
 function lerMotor(): MotorV4 {
   try { const m = localStorage.getItem(CHAVE_MOTOR); if (m && (MOTORES_V4 as readonly string[]).includes(m)) return m as MotorV4 } catch { /* sem armazenamento */ }
   return MOTORES_V4[0]
+}
+
+const CHAVE_PINTURA = "autodash_v4_pintura"
+function lerPintura(): number {
+  try { const n = Number(localStorage.getItem(CHAVE_PINTURA)); return Number.isInteger(n) && n >= 0 && n < PINTURAS.length ? n : 0 } catch { return 0 }
 }
 
 const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltando do fundo)
@@ -54,8 +63,13 @@ export class JogoV4 {
   private mostrarTeclas = true
   private som: SomMotor | null = null
   private motor: MotorV4 = lerMotor()
+  private pintura = lerPintura()
   private aviso: { titulo: string; linha: string; t: number } | null = null
   private chave: string
+  private chaveTel: string
+  /** Telemetria da volta atual, da última e da melhor (J mostra o gráfico). */
+  telemetria: Telemetria
+  private mostrarTelemetria = false
   private readonly onKey: (e: KeyboardEvent) => void
   private readonly onResize: () => void
   private readonly gl: HTMLCanvasElement
@@ -66,8 +80,12 @@ export class JogoV4 {
     this.gl = gl
     this.caixa = caixa
     this.chave = chaveFantasma(this.pista.def.id, this.def.id)
-    this.mundo = novoMundo(this.pista, this.def, lerFantasmaSalvo(this.chave))
-    this.cena = new Cena3D(gl, this.pista, this.def)
+    this.chaveTel = chaveTelemetria(this.pista.def.id, this.def.id)
+    let salva = null
+    try { salva = lerVolta(localStorage.getItem(this.chaveTel)) } catch { /* sem armazenamento */ }
+    this.telemetria = novaTelemetria(salva)
+    this.mundo = this.novo(lerFantasmaSalvo(this.chave))
+    this.cena = new Cena3D(gl, this.pista, this.def, this.pintura)
     this.hud = hud.getContext("2d")!
     this.onKey = (e) => this.tecla(e)
     this.onResize = () => this.ajustar()
@@ -95,7 +113,7 @@ export class JogoV4 {
     const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
-    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", i: "I", l: "L" }
+    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
     if (k === "escape" || k === "p") this.pausado = !this.pausado
     else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
@@ -109,6 +127,8 @@ export class JogoV4 {
     else if (k === "f") this.mostrarFps = !this.mostrarFps
     else if (k === "m") this.som?.alternar()
     else if (k === "n") this.trocarMotor()
+    else if (k === "v") this.trocarPintura()
+    else if (k === "j") this.mostrarTelemetria = !this.mostrarTelemetria
     else if (k === "i") this.mostrarTeclas = !this.mostrarTeclas
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
   }
@@ -122,8 +142,24 @@ export class JogoV4 {
     this.aviso = { titulo: `Motor: ${d.nome}`, linha: d.credito, t: performance.now() }
   }
 
+  /** V: próxima pintura. Fica salva para a próxima visita. */
+  private trocarPintura() {
+    this.pintura = (this.pintura + 1) % PINTURAS.length
+    try { localStorage.setItem(CHAVE_PINTURA, String(this.pintura)) } catch { /* vale só nesta visita */ }
+    this.cena.pintura(this.pintura)
+    this.aviso = { titulo: `Pintura: ${PINTURAS[this.pintura].nome}`, linha: "V troca", t: performance.now() }
+  }
+
+  /** Mundo novo com o vento do jogo (os testes de critério correm sem vento). */
+  private novo(fantasma: Fantasma | null): Mundo {
+    const w = novoMundo(this.pista, this.def, fantasma)
+    w.vento = VENTO_PADRAO
+    return w
+  }
+
   private recomecar() {
-    this.mundo = novoMundo(this.pista, this.def, this.mundo.fantasma)
+    descartarVolta(this.telemetria)
+    this.mundo = this.novo(this.mundo.fantasma)
     this.ct = novoControle()
     this.cena.limparMarcas()
   }
@@ -136,11 +172,31 @@ export class JogoV4 {
       this.freando = cmd.freio > 0.05
       this.gas = cmd.gas
       this.cmd = cmd
-      passoMundo(this.mundo, cmd)
+      const w = this.mundo, antes = w.voltaIni
+      passoMundo(w, cmd)
+      if (w.voltaIni !== antes) this.cruzouLinha(antes !== null)
+      if (w.voltaIni !== null) {
+        const c = w.carro
+        gravar(this.telemetria, { s: w.proj.s, kmh: velocidade(c) * 3.6, gas: cmd.gas, freio: cmd.freio, marcha: c.cambio.marcha, derivaGraus: Math.abs(deriva(c)) * 180 / Math.PI })
+      }
       if (this.mundo.recorde && this.mundo.fantasma) {
         try { localStorage.setItem(this.chave, JSON.stringify(this.mundo.fantasma)) } catch { /* sem armazenamento: vale só nesta visita */ }
       }
     }
+  }
+
+  /**
+   * Passou pela linha: fecha a volta da telemetria (a primeira, saindo do grid, só
+   * começa a gravar) e deixa uma linha no console, o registro da sessão.
+   */
+  private cruzouLinha(fechou: boolean) {
+    const w = this.mundo
+    if (!fechou || w.ultima === null) { descartarVolta(this.telemetria); return }
+    const recorde = fecharVolta(this.telemetria, w.ultima, w.ultimaValida)
+    if (recorde) { try { localStorage.setItem(this.chaveTel, JSON.stringify(this.telemetria.melhor)) } catch { /* só nesta visita */ } }
+    const desde = w.t - w.ultima
+    const erros = w.eventos.filter((e) => e.t >= desde).map((e) => e.erro)
+    console.info(`[V4] volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
   }
 
   /** Desenha o quadro atual (3D + HUD). Devolve os ms gastos. */
@@ -159,6 +215,7 @@ export class JogoV4 {
         apertadas: this.teclas, cmd: this.cmd,
         acao: this.acao && performance.now() - this.acao.t < 800 ? this.acao.nome : null,
       } : null,
+      telemetria: this.mostrarTelemetria ? this.telemetria : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
     }, this.freando, pose)
     return performance.now() - t0
@@ -178,8 +235,10 @@ export class JogoV4 {
       this.paradoT = v * 3.6 < RESGATE.kmh && Math.abs(this.mundo.proj.lado) > this.pista.meia ? this.paradoT + dt : 0
     }
     const w = this.mundo, chao = piso(w)
-    this.som?.atualizar(w.carro, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, impacto: w.impacto })
-    this.cena.sentir(chao.zebra, chao.grama, w.impacto)
+    const c = w.carro, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+    const ar = Math.hypot(c.vx * cp - c.vy * sp - w.ar.x, c.vx * sp + c.vy * cp - w.ar.y)
+    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, impacto: w.impacto, ar })
+    this.cena.sentir(chao.zebra, chao.grama, w.impacto, w.ar)
     w.impacto = 0
     const ms = this.desenhar(dt)
     guardar(this.quadros, dt * 1000); guardar(this.custo, ms)

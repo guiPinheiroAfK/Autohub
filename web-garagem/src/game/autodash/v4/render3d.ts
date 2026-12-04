@@ -3,18 +3,20 @@
 // Eixos: a física é um plano (x, y) com y para a esquerda. No Three o "para cima"
 // é y, então o ponto (x, y) vira (x, 0, -y) e a direção psi vira rotation.y = psi.
 import {
-  AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry,
+  AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight,
   InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera,
   PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
 } from "three"
 import { type Carro, type CarroDef, aderencia, deriva, velocidade } from "./carro"
 import { linhaDeCorrida, perfil } from "./linha"
+import { CEU, montarCenario } from "./cenario"
+import { montarCarro, pintar } from "./modelo"
 import { type Pista, pontoLateral } from "./pista"
 
 const COR = {
-  ceu: 0x9cc8ea, grama: 0x4f8a3c, asfalto: 0x5a5d63, linha: 0xf1f1f1, zebraA: 0xd92b2b, zebraB: 0xf4f4f4,
-  muro: 0xd8d8d8, muroFaixa: 0x1d4ed8, carro: 0xe11d48, vidro: 0x1f2937, roda: 0x111111, fantasma: 0x7dd3fc,
+  grama: 0x4f8a3c, asfalto: 0x5a5d63, linha: 0xf1f1f1, zebraA: 0xd92b2b, zebraB: 0xf4f4f4,
+  muro: 0xd8d8d8, muroFaixa: 0x1d4ed8,
   tronco: 0x6b4423, copa: 0x2f6b2f, placa: 0xfacc15, marca: 0x111111,
 }
 
@@ -130,40 +132,6 @@ function placa(texto: string): Mesh {
 /** Suspensão só de desenho: quanto a carroceria inclina por g e a mola que a leva até lá. */
 const SUSPENSAO = { rolagemPorG: 4 * Math.PI / 180, arfagemPorG: 2.2 * Math.PI / 180, mola: 11, amortece: 0.45 }
 
-/**
- * Carro de caixas. A carroceria fica num grupo próprio (`chassi`), que inclina sobre
- * as rodas; cada roda tem um pivô que esterça e, dentro, a roda que gira (com um raio
- * claro para dar para ver o giro).
- */
-export function montarCarro(def: CarroDef, fantasma = false): Group {
-  const g = new Group()
-  const chassi = new Group(); g.add(chassi)
-  const mat = (cor: number): Material => fantasma
-    ? new MeshBasicMaterial({ color: COR.fantasma, transparent: true, opacity: 0.32, depthWrite: false })
-    : new MeshLambertMaterial({ color: cor })
-  const W = def.largura, L = def.comprimento
-  const corpo = new Mesh(new BoxGeometry(L, 0.5, W), mat(COR.carro)); corpo.position.y = 0.45
-  const cabine = new Mesh(new BoxGeometry(L * 0.45, 0.42, W * 0.86), mat(COR.vidro)); cabine.position.set(-L * 0.08, 0.9, 0)
-  const asa = new Mesh(new BoxGeometry(0.35, 0.06, W * 0.95), mat(COR.vidro)); asa.position.set(-L * 0.46, 0.95, 0)
-  chassi.add(corpo, cabine, asa)
-  const roda = new CylinderGeometry(0.34, 0.34, 0.28, 14); roda.rotateX(Math.PI / 2)
-  const raio = new BoxGeometry(0.5, 0.08, 0.3)
-  const pivos: Group[] = [], rodas: Mesh[] = []
-  for (const [x, z] of [[def.a, -W / 2], [def.a, W / 2], [-def.b, -W / 2], [-def.b, W / 2]]) {
-    const pv = new Group(); pv.position.set(x, 0.34, z); g.add(pv); pivos.push(pv)
-    const r = new Mesh(roda, mat(COR.roda)); pv.add(r); rodas.push(r)
-    if (!fantasma) r.add(new Mesh(raio, mat(0x9ca3af)))
-  }
-  g.userData.rodas = rodas
-  g.userData.pivos = pivos
-  g.userData.chassi = chassi
-  if (!fantasma) {
-    const luz = new MeshBasicMaterial({ color: 0x550000 })
-    for (const z of [-W * 0.32, W * 0.32]) { const l = new Mesh(new BoxGeometry(0.05, 0.14, 0.4), luz); l.position.set(-L / 2 - 0.01, 0.52, z); chassi.add(l) }
-    g.userData.luzFreio = luz
-  }
-  return g
-}
 
 const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
 
@@ -225,14 +193,17 @@ export class Cena3D {
   modoCamera = 0 // 0 atrás, 1 capô, 2 longe
   escala = 1     // resolução interna (cai sozinha se o quadro pesar)
   private pista: Pista
+  private ceu: Mesh
+  private bandeiras: Mesh[]
+  private ar = { x: 0, y: 0 }
 
-  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef) {
+  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, pintura = 0) {
     this.pista = pista
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     const s = this.scene
-    s.background = new Color(COR.ceu)
-    s.fog = new Fog(COR.ceu, 250, 1400)
+    s.background = new Color(CEU.horizonte)
+    s.fog = new Fog(CEU.horizonte, 300, 1400)
     s.add(new HemisphereLight(0xdcefff, 0x3c5a2a, 1.6), new AmbientLight(0xffffff, 0.35))
     const sol = new DirectionalLight(0xffffff, 1.6); sol.position.set(300, 500, 200); s.add(sol)
 
@@ -271,6 +242,8 @@ export class Cena3D {
       }
     }
     this.arvores(s)
+    const cen = montarCenario(s, pista)
+    this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
 
     // marcas de pneu (anel de quadriláteros, preenchido conforme o carro escorrega)
     this.marcas = new BufferGeometry()
@@ -287,7 +260,7 @@ export class Cena3D {
     this.montarFumaca(s)
 
     this.fantasma = montarCarro(def, true); this.fantasma.visible = false
-    this.carro = montarCarro(def)
+    this.carro = montarCarro(def, false, pintura)
     s.add(this.fantasma, this.carro)
   }
 
@@ -433,10 +406,14 @@ export class Cena3D {
   }
 
   /** O que o jogo conta do chão e da batida neste quadro (só para o desenho). */
-  sentir(zebra: number, grama: number, impacto: number) {
+  sentir(zebra: number, grama: number, impacto: number, ar?: { x: number; y: number }) {
     this.zebra = zebra; this.grama = grama
+    if (ar) this.ar = ar
     if (impacto > 1) this.tranco = Math.min(1, this.tranco + impacto / 10)
   }
+
+  /** Troca a pintura do carro (V no jogo). */
+  pintura(i: number) { pintar(this.carro, i) }
 
   limparMarcas() {
     ;(this.marcas.getAttribute("position").array as Float32Array).fill(0)
@@ -508,6 +485,15 @@ export class Cena3D {
     this.camera.rotateZ(Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
     const fov = EMOCAO.fovBase + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh)
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
+    // bandeiras: apontam para onde o ar vai, esticam com a força e tremulam
+    const fa = Math.hypot(this.ar.x, this.ar.y), ang = Math.atan2(this.ar.y, this.ar.x)
+    this.bandeiras.forEach((b, k) => {
+      b.rotation.y = ang + 0.12 * Math.sin(this.tempo * (3 + fa * 0.6) + k)
+      b.rotation.x = 0.25 * Math.sin(this.tempo * (5 + fa) + k * 2)
+      b.scale.set(0.35 + 0.65 * Math.min(1, fa / 8), 1, 1)
+      b.rotation.z = -(1 - Math.min(1, fa / 6)) * 1.1 // vento fraco: o pano cai
+    })
+    this.ceu.position.copy(this.camera.position) // o céu acompanha: nunca se chega perto dele
     this.renderer.render(this.scene, this.camera)
   }
 

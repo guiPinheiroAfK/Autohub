@@ -4,6 +4,7 @@ import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ERRO, deltaFantasma, tempoDaVolta } from "./mundo"
 import { type Pista } from "./pista"
+import { PASSO_TELEMETRIA, type Telemetria, type Volta, perdaPorTrecho } from "./telemetria"
 
 export const formatar = (s: number | null) =>
   s === null || !isFinite(s) ? "—:——,———" : `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, "0").replace(".", ",")}`
@@ -21,6 +22,8 @@ export interface EstadoHud {
   teclas: { apertadas: Teclas; cmd: Comando | null; acao: string | null } | null
   /** Aviso curto no alto da tela (ex.: motor trocado), já com o tempo de vida resolvido. */
   aviso: { titulo: string; linha: string } | null
+  /** Gráfico da telemetria (J); null = escondido. */
+  telemetria: Telemetria | null
 }
 
 /**
@@ -89,6 +92,99 @@ function minimapa(x: CanvasRenderingContext2D, p: Pista, c: Carro, fx: number | 
   x.fillStyle = "#f43f5e"; x.beginPath(); x.arc(ox + c.x * k, oy - c.y * k, 5, 0, 7); x.fill()
 }
 
+/**
+ * Gráfico da telemetria: velocidade por metro da volta atual (branco) contra a melhor
+ * (azul), gás (verde) e freio (vermelho) da atual embaixo, e quanto tempo a atual
+ * perdeu ou ganhou até aqui. A referência é a melhor volta, ou a última se não houver.
+ */
+function graficoTelemetria(x: CanvasRenderingContext2D, px: number, py: number, lw: number, lh: number, t: Telemetria, comprimento: number) {
+  const ref: Volta | null = t.melhor ?? t.ultima
+  const n = Math.ceil(comprimento / PASSO_TELEMETRIA)
+  x.save(); x.shadowBlur = 0
+  x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(px, py, lw, lh)
+  const hv = lh - 34, base = py + 6 + hv
+  const X = (i: number) => px + 6 + (i / n) * (lw - 12)
+  const Y = (kmh: number) => base - Math.min(1, kmh / 280) * hv
+  const curva = (v: number[], cor: string, ate = v.length) => {
+    x.strokeStyle = cor; x.lineWidth = 1.5; x.beginPath()
+    for (let i = 0; i < ate; i++) {
+      if (i) x.lineTo(X(i), Y(v[i]))
+      else x.moveTo(X(i), Y(v[i]))
+    }
+    x.stroke()
+  }
+  if (ref) curva(ref.v, "rgba(125,211,252,.9)")
+  const a = t.atual
+  curva(a.v, "#fff")
+  // gás e freio da volta atual
+  for (let i = 0; i < a.v.length; i++) {
+    if (a.gas[i] > 0.05) { x.fillStyle = `rgba(74,222,128,${0.3 + 0.6 * a.gas[i]})`; x.fillRect(X(i), py + lh - 24, 2, 8) }
+    if (a.freio[i] > 0.05) { x.fillStyle = `rgba(248,113,113,${0.3 + 0.6 * a.freio[i]})`; x.fillRect(X(i), py + lh - 14, 2, 8) }
+  }
+  x.font = "bold 11px system-ui"; x.textAlign = "left"
+  x.fillStyle = "#fff"; x.fillText("ATUAL", px + 8, py + 16)
+  x.fillStyle = "rgba(125,211,252,.95)"; x.fillText(ref === t.melhor && ref ? "MELHOR" : ref ? "ÚLTIMA" : "sem referência", px + 52, py + 16)
+  if (ref && a.v.length > 1) {
+    const p = perdaPorTrecho(a, ref), d = p[Math.min(p.length, a.v.length) - 1] ?? 0
+    x.textAlign = "right"; x.fillStyle = d > 0 ? "#f87171" : "#4ade80"
+    x.fillText(`${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(2)} s até aqui`, px + lw - 8, py + 16)
+  }
+  x.restore()
+}
+
+/** Linhas de velocidade: começam aos 120 km/h e ficam mais fortes até ~260. */
+export const VELOCIDADE_TELA = { de: 120, ate: 260, tracos: 26 }
+
+/**
+ * Traços nas bordas da tela que correm para fora a partir do ponto de fuga, mais
+ * densos e longos com a velocidade, e uma vinheta escura nos cantos. Só desenho: dá a
+ * sensação de velocidade que a câmera sozinha não dava (playtest: "a emoção não existe").
+ */
+function linhasVelocidade(x: CanvasRenderingContext2D, L: number, kmh: number, t: number) {
+  const u = Math.min(1, Math.max(0, (kmh - VELOCIDADE_TELA.de) / (VELOCIDADE_TELA.ate - VELOCIDADE_TELA.de)))
+  if (u <= 0) return
+  const cx = L / 2, cy = 250 // ponto de fuga, mais ou menos no horizonte
+  x.save(); x.shadowBlur = 0
+  // vinheta
+  const g = x.createRadialGradient(cx, 270, 200, cx, 270, Math.max(L, 540) * 0.75)
+  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, `rgba(0,0,0,${0.35 * u})`)
+  x.fillStyle = g; x.fillRect(0, 0, L, 540)
+  // traços: cada um nasce num ângulo fixo e escorre para fora, em ciclo
+  x.strokeStyle = `rgba(255,255,255,${0.1 + 0.25 * u})`; x.lineCap = "round"
+  for (let k = 0; k < VELOCIDADE_TELA.tracos; k++) {
+    const ang = k * 2.39996 // ângulo áureo: espalha sem padrão
+    const fase = (t * (1.2 + 2.5 * u) + k * 0.37) % 1
+    const r0 = 260 + fase * 380, r1 = r0 + 30 + 90 * u
+    const ca = Math.cos(ang), sa = Math.sin(ang) * 0.62 // tela larga: achata em y
+    x.lineWidth = 1 + 1.5 * u * fase
+    x.beginPath(); x.moveTo(cx + ca * r0, cy + sa * r0); x.lineTo(cx + ca * r1, cy + sa * r1); x.stroke()
+  }
+  x.restore()
+}
+
+/**
+ * Vento: seta para onde o ar anda, vista do carro (para cima é a frente), força e se
+ * é contra, a favor ou de lado. Vento contra na reta tira velocidade e na freada ajuda.
+ */
+function indicadorVento(x: CanvasRenderingContext2D, cx: number, cy: number, w: Mundo) {
+  const c = w.carro, f = Math.hypot(w.ar.x, w.ar.y)
+  const rel = Math.atan2(w.ar.y, w.ar.x) - c.psi
+  const sx = -Math.sin(rel), sy = -Math.cos(rel) // corpo → tela: frente para cima, esquerda para a esquerda
+  x.save(); x.shadowBlur = 0
+  x.fillStyle = "rgba(0,0,0,.4)"; x.beginPath(); x.arc(cx, cy, 22, 0, 7); x.fill()
+  x.strokeStyle = "#e0f2fe"; x.fillStyle = "#e0f2fe"; x.lineWidth = 3
+  const k = 8 + Math.min(1, f / 9) * 9
+  x.beginPath(); x.moveTo(cx - sx * k, cy - sy * k); x.lineTo(cx + sx * k, cy + sy * k); x.stroke()
+  const ax = cx + sx * (k + 5), ay = cy + sy * (k + 5), px = -sy, py = sx
+  x.beginPath(); x.moveTo(ax, ay); x.lineTo(ax - sx * 8 + px * 5, ay - sy * 8 + py * 5); x.lineTo(ax - sx * 8 - px * 5, ay - sy * 8 - py * 5); x.closePath(); x.fill()
+  const frente = Math.cos(rel)
+  const tipo = frente < -0.5 ? "CONTRA" : frente > 0.5 ? "A FAVOR" : "DE LADO"
+  x.textAlign = "center"; x.font = "bold 11px system-ui"; x.fillStyle = "#e0f2fe"
+  x.fillText(`VENTO ${Math.round(f * 3.6)} km/h`, cx, cy + 36)
+  x.fillStyle = "rgba(224,242,254,.75)"; x.fillText(tipo, cx, cy + 49)
+  x.restore()
+}
+
 export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w: Mundo, e: EstadoHud, freando: boolean, fantasma: { x: number; y: number } | null) {
   const c = w.carro, s = H / 540 // tudo desenhado em 960×540 e escalado
   x.clearRect(0, 0, W, H)
@@ -96,6 +192,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.scale(s, s)
   const L = W / s
   x.textBaseline = "alphabetic"
+  linhasVelocidade(x, L, velocidade(c) * 3.6, w.t)
 
   // velocidade
   x.textAlign = "right"; x.fillStyle = "#fff"; x.font = "bold 54px system-ui"
@@ -150,6 +247,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   luz("TC", e.ajudas.tc, c.ajudou && !freando, 24)
   luz("ABS", e.ajudas.abs, c.ajudou && freando, 94)
   luz("DIREÇÃO", e.ajudas.contra, false, 164)
+  if (w.vento) indicadorVento(x, L - 90, 190, w)
 
   // motivo do erro, grande, por 2,5 s
   const ultimo = w.eventos[w.eventos.length - 1]
@@ -169,10 +267,11 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   minimapa(x, w.pista, c, fantasma?.x ?? null, fantasma?.y ?? null, L - 90, 90, 140)
   if (e.teclas) { x.shadowBlur = 0; painelTeclas(x, 24, 250, c, e.teclas) }
+  if (e.telemetria) graficoTelemetria(x, L / 2 - 230, 56, 460, 90, e.telemetria, w.pista.comprimento) // no alto: embaixo cobria o carro
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · I teclas · F fps · H esconde isto · Esc pausa"]
+    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · V pintura · J telemetria · I teclas · F fps · H esconde isto · Esc pausa"]
     linhas.forEach((l, i) => x.fillText(l, 246, 470 + i * 16))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 140) }
