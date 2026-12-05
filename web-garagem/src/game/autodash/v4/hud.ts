@@ -1,5 +1,5 @@
 // AutoDash V4 — HUD num canvas 2D por cima do 3D: tempo, delta, pneus, ajudas e o motivo do erro.
-import { type Carro, deriva, fracaoDoLimite, velocidade } from "./carro"
+import { type Carro, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ERRO, deltaFantasma, tempoDaVolta } from "./mundo"
@@ -349,7 +349,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   barraPneu(x, 24, 420, "F", c.usoF)
   barraPneu(x, 48, 420, "T", c.usoR)
   x.textAlign = "left"; x.font = "bold 13px system-ui"
-  const b = deriva(c)
+  const b = escorrega(c)
   x.fillStyle = Math.abs(b) > 0.12 ? "#fb923c" : "#cbd5e1"
   x.fillText(`DERIVA ${Math.round(Math.abs(b) * 180 / Math.PI)}°`, 76, 440)
   x.fillStyle = freando ? "#f87171" : "#cbd5e1"; x.fillText(freando ? "FREIO" : "", 76, 458)
@@ -396,7 +396,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · V pintura · X pista · U acerto · E/Q ou roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A freio de mão · RB/LB marchas · Y volta à pista · X câmera · Start pausa"]
+    const linhas = ["W/↑ acelera · S/↓ freia (parado, segure para a ré) · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · V pintura · X pista · U acerto · E/Q ou roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A freio de mão · RB/LB marchas · Y volta à pista · X câmera · Start pausa"]
     linhas.forEach((l, i) => x.fillText(l, 246, 462 + i * 16))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }

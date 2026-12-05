@@ -105,6 +105,8 @@ export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
 export const velocidade = (c: Carro) => Math.hypot(c.vx, c.vy)
 /** Ângulo entre para onde o carro aponta e para onde ele vai (rad, > 0 = a traseira saiu para a direita). */
 export const deriva = (c: Carro) => (Math.hypot(c.vx, c.vy) > 1 ? Math.atan2(c.vy, c.vx) : 0)
+/** Deriva de quem vê (HUD, som, fumaça, câmera): de ré, andar de costas não é escorregar. */
+export const escorrega = (c: Carro) => (c.cambio.re && c.vx < 0 && Math.hypot(c.vx, c.vy) > 1 ? Math.atan2(-c.vy, -c.vx) : deriva(c))
 
 const RHO = 1.2 // kg/m³
 

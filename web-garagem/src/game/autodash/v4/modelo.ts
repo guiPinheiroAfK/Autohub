@@ -7,7 +7,7 @@
 // (PINTURAS) e muda sem remontar o carro.
 import {
   AdditiveBlending, BoxGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, type Material, Mesh, MeshBasicMaterial,
-  MeshLambertMaterial, MeshPhongMaterial, PlaneGeometry, Shape,
+  MeshLambertMaterial, MeshPhongMaterial, PlaneGeometry, Shape, TorusGeometry, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { CarroDef } from "./carro"
@@ -62,7 +62,7 @@ function sombra(L: number, W: number): Mesh {
 /**
  * Monta o carro. A carroceria fica num grupo próprio (`chassi`), que inclina sobre as
  * rodas; cada roda tem um pivô que esterça e, dentro, a roda que gira.
- * `userData`: rodas, pivos, chassi, luzFreio (material), chamas (escapamento), pintura (materiais da cor).
+ * `userData`: rodas, pivos, chassi, carroceria, luzFreio (material), chamas (escapamento), pintura (materiais da cor).
  */
 export function montarCarro(def: CarroDef, fantasma = false, pintura = 0): Group {
   const g = new Group()
@@ -120,7 +120,7 @@ export function montarCarro(def: CarroDef, fantasma = false, pintura = 0): Group
     // faixa de luz entre as lanternas, como nos esportivos de hoje
     const barra = new Mesh(new BoxGeometry(0.03, 0.03, Wc * 0.4), luz); barra.position.set(tras - 0.005, 0.7, 0); chassi.add(barra)
     // retrovisores
-    for (const z of [-Wc * 0.55, Wc * 0.55]) { const r = new Mesh(new BoxGeometry(0.16, 0.1, 0.14), detalhe); r.position.set(desloca + L * 0.06, 0.98, z); chassi.add(r) }
+    for (const z of [-Wc * 0.55, Wc * 0.55]) { const r = new Mesh(new BoxGeometry(0.16, 0.1, 0.14), detalhe); r.position.set(desloca + L * 0.06, 0.98, z); r.userData.retrovisor = true; chassi.add(r) }
     chassi.add(faixa, lamina, saia, difusor)
     g.userData.luzFreio = luz
     g.userData.chamas = chamas
@@ -144,6 +144,7 @@ export function montarCarro(def: CarroDef, fantasma = false, pintura = 0): Group
   g.userData.rodas = rodas
   g.userData.pivos = pivos
   g.userData.chassi = chassi
+  g.userData.carroceria = chassi.children.filter((o) => !o.userData.retrovisor && !((g.userData.chamas ?? []) as Mesh[]).includes(o as Mesh)) // some na câmera de dentro (tapava o painel)
   g.userData.pintura = { tinta, detalhe }
   return g
 }
@@ -154,4 +155,43 @@ export function pintar(g: Group, pintura: number) {
   if (!p || !("specular" in p.tinta)) return // fantasma: não tem pintura
   const pt = PINTURAS[pintura % PINTURAS.length]
   p.tinta.color.setHex(pt.corpo); p.detalhe.color.setHex(pt.detalhe)
+}
+
+/**
+ * Cockpit (câmera de dentro, pedido do dono em 05/12): painel, volante que gira com as
+ * rodas, colunas do para-brisa, teto e portas, em volta do banco do motorista (à
+ * esquerda). Vai dentro do `chassi`, então rola, mergulha e sobe a rampa com o carro.
+ * Com a câmera aqui a carroceria e a cabine somem (de dentro, a lataria tapava o
+ * painel); só os retrovisores continuam.
+ * `userData`: volante (grupo que gira em x), olho (posição do olho no chassi).
+ */
+export function montarCockpit(def: CarroDef): Group {
+  const g = new Group()
+  const L = def.comprimento, Wc = def.largura * 0.84
+  const desloca = (def.a - def.b) / 2
+  const xPara = desloca + 0.12 * L, xTopo = desloca - 0.02 * L, xTras = desloca - 0.3 * L // base e topo do para-brisa, fim do teto
+  const olho = new Vector3(desloca - 0.12 * L, 1.04, -0.32) // esquerda da física é -z
+  const escuro = new MeshLambertMaterial({ color: 0x2a2c31 }), forro = new MeshLambertMaterial({ color: 0x3a3c41 }), preto = new MeshLambertMaterial({ color: 0x0c0c0e })
+  const caixa = (w: number, h: number, d: number, m: Material, x: number, y: number, z: number) => { const b = new Mesh(new BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b }
+  // painel: do para-brisa até perto do volante, com uma aba sobre os mostradores
+  // (vai até o assoalho: de dentro, a carroceria por baixo não aparece)
+  caixa(0.55, 0.42, Wc * 0.96, escuro, xPara - 0.3, 0.61, 0)
+  caixa(0.16, 0.05, 0.4, escuro, olho.x + 0.64, 0.845, olho.z)
+  caixa(xPara - xTras, 0.04, Wc * 0.92, escuro, (xPara + xTras) / 2, 0.42, 0)
+  // teto e colunas do para-brisa
+  caixa(xTopo - xTras, 0.04, Wc * 0.86, forro, (xTopo + xTras) / 2, 1.21, 0)
+  const dx = xTopo - xPara, dy = 1.21 - 0.8, comp = Math.hypot(dx, dy)
+  for (const z of [-Wc * 0.43, Wc * 0.43]) { const c = caixa(comp, 0.07, 0.09, escuro, (xPara + xTopo) / 2, 1.005, z); c.rotation.z = Math.atan2(dy, dx) }
+  // portas: o friso da janela, à altura do cotovelo
+  for (const z of [-Wc * 0.46, Wc * 0.46]) caixa(xPara - xTras, 0.46, 0.06, forro, (xPara + xTras) / 2, 0.63, z)
+  // volante: aro e três raios, inclinado para o motorista
+  const volante = new Group(), aro = new Mesh(new TorusGeometry(0.17, 0.024, 8, 28), preto)
+  aro.rotation.y = Math.PI / 2
+  volante.add(aro)
+  for (const ang of [0, Math.PI / 2, -Math.PI / 2]) { const r = new Mesh(new BoxGeometry(0.02, 0.17, 0.04), preto); r.rotation.x = ang; r.position.set(0, -Math.cos(ang) * 0.085, -Math.sin(ang) * 0.085); volante.add(r) }
+  const marca = new Mesh(new BoxGeometry(0.03, 0.05, 0.03), new MeshLambertMaterial({ color: 0xf2c014 })); marca.position.set(0, 0.17, 0); volante.add(marca) // faixa do meio-dia: mostra o giro
+  const coluna = new Group(); coluna.position.set(olho.x + 0.5, 0.9, olho.z); coluna.rotation.z = -0.45 // o rosto do volante olha para o motorista, um pouco para cima; coluna.add(volante); g.add(coluna)
+  g.userData.volante = volante
+  g.userData.olho = olho
+  return g
 }

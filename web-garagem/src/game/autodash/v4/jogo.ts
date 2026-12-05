@@ -74,8 +74,9 @@ const arredondar = (_k: string, v: unknown) => (typeof v === "number" ? Math.rou
 
 /** Câmera escolhida (C): o dono prefere a do capô, então ela fica salva. */
 const CHAVE_CAMERA = "autodash_v4_camera"
+const CHAVE_RETROVISOR = "autodash_v4_retrovisor"
 function lerCamera(): number {
-  try { const n = Number(localStorage.getItem(CHAVE_CAMERA)); return n === 1 || n === 2 ? n : 0 } catch { return 0 }
+  try { const n = Number(localStorage.getItem(CHAVE_CAMERA)); return n >= 1 && n <= 3 ? n : 0 } catch { return 0 }
 }
 
 /**
@@ -169,6 +170,7 @@ export class JogoV4 {
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
     this.cena = new Cena3D(gl, this.pista, this.def, this.pintura)
     this.cena.modoCamera = lerCamera()
+    try { this.cena.retrovisorLigado = localStorage.getItem(CHAVE_RETROVISOR) !== "0" } catch { /* liga */ }
     this.criarRivais()
     this.hud = hud.getContext("2d")!
     this.onKey = (e) => this.tecla(e)
@@ -202,8 +204,10 @@ export class JogoV4 {
     if (desce && !this.som) { try { this.som = new SomMotor(this.motor) } catch { /* sem Web Audio: segue mudo */ } }
     const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
+    // Tab segurado: olha para trás (vê o carro de frente); solta, volta
+    if (k === "tab") { this.cena.olharTras = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
-    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y" }
+    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y", "1": "1" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
     if (k === "escape" || k === "p") this.pausado = !this.pausado
     else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
@@ -233,6 +237,10 @@ export class JogoV4 {
     else if (k === "z" && this.sequencial) this.usarSequencial(false)
     else if (k === "i") this.mostrarTeclas = !this.mostrarTeclas
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
+    else if (k === "1") {
+      this.cena.retrovisorLigado = !this.cena.retrovisorLigado
+      try { localStorage.setItem(CHAVE_RETROVISOR, this.cena.retrovisorLigado ? "1" : "0") } catch { /* só nesta visita */ }
+    }
   }
 
   /** Controle: comando analógico do quadro e os botões de ação (pausa, resgate...). */
@@ -286,9 +294,10 @@ export class JogoV4 {
     this.aviso = { titulo: def.nome, linha: `${(this.pista.comprimento / 1000).toFixed(2).replace(".", ",")} km · X troca de pista`, t: performance.now() }
   }
 
-  /** C: próxima câmera (atrás, capô, longe). Fica salva para a próxima visita. */
+  /** C: próxima câmera (atrás, capô, longe, dentro). Fica salva para a próxima visita. */
   private trocarCamera() {
-    this.cena.modoCamera = (this.cena.modoCamera + 1) % 3
+    this.cena.modoCamera = (this.cena.modoCamera + 1) % 4
+    this.aviso = { titulo: `Câmera: ${["atrás", "capô", "longe", "dentro do carro"][this.cena.modoCamera]}`, linha: "C troca · Tab segurado olha para trás · 1 retrovisor", t: performance.now() }
     try { localStorage.setItem(CHAVE_CAMERA, String(this.cena.modoCamera)) } catch { /* só nesta visita */ }
   }
 
@@ -298,10 +307,10 @@ export class JogoV4 {
     this.chaveTel = chaveTelemetria(this.pista.def.id, this.def.id)
     this.telemetria = this.lerTelemetria()
     this.setores = novosSetores(this.pista.comprimento)
-    const { modoCamera, linhaVisivel } = this.cena
+    const { modoCamera, linhaVisivel, retrovisorLigado } = this.cena
     this.cena.destruir()
     this.cena = new Cena3D(this.gl, this.pista, this.def, this.pintura)
-    this.cena.modoCamera = modoCamera; this.cena.linhaVisivel = linhaVisivel
+    this.cena.modoCamera = modoCamera; this.cena.linhaVisivel = linhaVisivel; this.cena.retrovisorLigado = retrovisorLigado
     this.ajustar()
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
     this.fimVolta = null

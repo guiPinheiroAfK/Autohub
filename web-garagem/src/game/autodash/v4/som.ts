@@ -15,7 +15,7 @@
 // de reserva para quando ela não sobe (sem Web Audio completo).
 import { AudioBus } from "../audio"
 import { CREDITO_GRAVACAO, ENGINE_PROFILES, GRAVACAO_DO_PERFIL } from "../sound/profiles"
-import { type Carro, deriva, velocidade } from "./carro"
+import { type Carro, escorrega, velocidade } from "./carro"
 
 /** Motores que a V4 oferece (perfis do som antigo que cobrem o giro do carro de teste). */
 export const MOTORES_V4 = ["v8-plano", "i6-corrida", "boxer6", "v10", "v12", "i4"] as const
@@ -186,7 +186,7 @@ export class SomMotor {
     set(this.ganhoAdm.gain, proprio * mudo * MIXAGEM.admissao * carga * (cb.rpm / 7600), 0.03)
 
     // pneu: canta perto do limite, grita de lado
-    const lim = Math.max(c.usoF, c.usoR), b = Math.abs(deriva(c))
+    const lim = Math.max(c.usoF, c.usoR), b = Math.abs(escorrega(c))
     const canta = v < 4 ? 0 : Math.min(1, Math.max(0, (lim - 0.9) * 4) + Math.max(0, b - 0.06) * 4 + (c.travouF ? 0.6 : 0))
     set(this.ganhoPneu.gain, mudo * MIXAGEM.pneu * canta * (a.grama > 0.9 ? 0.2 : 1), 0.04)
     set(this.pneuBanda.frequency, 950 + Math.min(600, b * 1500), 0.05)

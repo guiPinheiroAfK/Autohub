@@ -6,14 +6,14 @@
 import {
   AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight,
-  InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera,
-  PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Sprite, SpriteMaterial, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
+  Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion,
+  PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Sprite, SpriteMaterial, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Material,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { type Carro, type CarroDef, G, aderencia, deriva, fracaoDoLimite, velocidade } from "./carro"
+import { type Carro, type CarroDef, G, aderencia, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { linhaDeCorrida, perfil } from "./linha"
 import { ambienteDe, leitoDoRio, montarCenario } from "./cenario"
-import { montarCarro, pintar } from "./modelo"
+import { montarCarro, montarCockpit, pintar } from "./modelo"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { type Terreno, montarTerreno } from "./terreno"
 
@@ -186,6 +186,20 @@ const rodaNaTela = (c: Carro) => Math.max(-0.6, Math.min(0.6, fracaoDoLimite(c) 
  * abre mais o campo de visão e vira a "cabeça" para dentro da curva, como o piloto olha
  * a tangência: o giro do carro em `cabeca` s, no máximo `cabecaMax` rad.
  */
+/**
+ * Câmeras de dentro e de fora (05/12, pedido do dono): `dentro` é o banco do motorista
+ * (modo 3, vai junto com o chassi: rola, mergulha e sobe a rampa); `tras` é segurar Tab,
+ * na frente do carro olhando para ele; `re` liga sozinha com a ré, alta, na frente,
+ * mirando atrás do carro. O retrovisor desenha o que fica atrás numa faixa no alto da
+ * tela (fração da largura), com ângulo aberto para mostrar os lados.
+ */
+const VISTA = {
+  dentro: { fov: 66, olhaBaixo: 0.05, tremor: 0.5 },
+  tras: { dist: 6, alto: 1.5, mira: 0, miraAlto: 0.7, fov: 62 },
+  re: { dist: 6.5, alto: 3.6, mira: -7, miraAlto: 0.3, fov: 62 },
+  retrovisor: { largura: 0.3, topo: 0.012, fov: 18, aspecto: 4, px: 512, alto: 1.15, borda: 3 },
+}
+
 const CAPO = { alto: 1.4, olhaM: 38, olhaY: 0.45, fovExtra: 8, cabeca: 0.35, cabecaMax: 0.3, segue: 4, rampa: 0.5 }
 
 const EMOCAO = {
@@ -242,7 +256,16 @@ export class Cena3D {
   private axS = 0; private ayS = 0
   private giroRoda = 0
   private marchaAntes = 1; private chama = 0 // estouro do escapamento na redução (s restantes)
-  modoCamera = 0 // 0 atrás, 1 capô, 2 longe
+  modoCamera = 0 // 0 atrás, 1 capô, 2 longe, 3 dentro
+  olharTras = false // Tab segurado: vê o carro de frente
+  retrovisorLigado = true
+  private cockpit: Group
+  private retro = new PerspectiveCamera(VISTA.retrovisor.fov, VISTA.retrovisor.aspecto, 0.3, 900)
+  private retroAlvo = new WebGLRenderTarget(VISTA.retrovisor.px, VISTA.retrovisor.px / VISTA.retrovisor.aspecto)
+  private retroCena = new Scene()
+  private retroCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  private tela = new Vector2()
+  private q = new Quaternion(); private qv = new Quaternion(); private eu = new Euler()
   escala = 1     // resolução interna (cai sozinha se o quadro pesar)
   private pista: Pista
   private ceu: Mesh
@@ -334,6 +357,16 @@ export class Cena3D {
 
     this.fantasma = montarCarro(def, true); this.fantasma.visible = false
     this.carro = montarCarro(def, false, pintura)
+    this.cockpit = montarCockpit(def); this.cockpit.visible = false
+    ;(this.carro.userData.chassi as Group).add(this.cockpit)
+    // retrovisor: a imagem de trás num quadro preto, espelhada (o que está à esquerda fica à esquerda)
+    this.retroAlvo.texture.colorSpace = SRGBColorSpace
+    this.retroAlvo.texture.repeat.x = -1; this.retroAlvo.texture.offset.x = 1
+    const bordaRetro = new Mesh(new PlaneGeometry(2, 2), new MeshBasicMaterial({ color: 0x0b0b0c }))
+    const espelho = new Mesh(new PlaneGeometry(2, 2), new MeshBasicMaterial({ map: this.retroAlvo.texture })); espelho.position.z = -0.1
+    bordaRetro.position.z = -0.5
+    this.retroCena.add(bordaRetro, espelho)
+    this.retroCena.userData.espelho = espelho
     s.add(this.fantasma, this.carro)
   }
 
@@ -451,7 +484,7 @@ export class Cena3D {
 
   private marcar(c: Carro, i: number) {
     const z = this.pista.z[i] + 0.02
-    const forte = c.usoR > 0.97 || c.patinouR || c.travouF || Math.abs(deriva(c)) > 0.1
+    const forte = c.usoR > 0.97 || c.patinouR || c.travouF || Math.abs(escorrega(c)) > 0.1
     const pos = this.marcas.getAttribute("position") as BufferAttribute
     const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
     const W = c.def.largura / 2 - 0.15
@@ -491,7 +524,7 @@ export class Cena3D {
     const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
     const cor = this.fumaca.geometry.getAttribute("color") as BufferAttribute
     const P = pos.array as Float32Array, C = cor.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
-    const v = velocidade(c), b = Math.abs(deriva(c))
+    const v = velocidade(c), b = Math.abs(escorrega(c))
     const forca = v < 3 ? 0 : Math.min(1, Math.max(0, b - 0.07) * 5 + (c.patinouR ? 0.7 : 0) + (c.travouF ? 0.4 : 0)) * (this.grama > 0.9 && !this.brita ? 0.3 : 1)
       + (this.brita > 0.4 && v > 3 ? Math.min(1, v / 15) : 0) // brita levanta poeira mesmo sem escorregar
     this.fumacaSobra += forca * 90 * h // partículas por segundo no máximo
@@ -620,17 +653,19 @@ export class Cena3D {
 
     // câmera: segue a direção do carro puxada para onde ele anda (a deriva aparece)
     const v = velocidade(c)
-    const alvoRumo = c.psi + (v > 3 ? deriva(c) * EMOCAO.segueDeriva : 0)
+    const alvoRumo = c.psi + (v > 3 ? escorrega(c) * EMOCAO.segueDeriva : 0)
     let d = alvoRumo - this.camRumo
     d = Math.atan2(Math.sin(d), Math.cos(d))
     // parado ou devagar a câmera volta logo para trás do carro (manobra, resgate)
     this.camRumo += d * Math.min(1, dt * (EMOCAO.segueRumo + Math.max(0, 6 - v) * 0.5))
-    const [atrasBase, alto, frente] = [[6.4, 2.3, 5], [-0.6, CAPO.alto, CAPO.olhaM], [13, 5.5, 4]][this.modoCamera]
+    const dentro = this.modoCamera === 3, capo = this.modoCamera === 1 || dentro
+    const vista = this.olharTras ? VISTA.tras : c.cambio.re ? VISTA.re : null
+    const [atrasBase, alto, frente] = [[6.4, 2.3, 5], [-0.6, CAPO.alto, CAPO.olhaM], [13, 5.5, 4]][dentro ? 1 : this.modoCamera]
     // a câmera sente o carro: acelerando fica para trás, freando chega perto, e na
     // curva escorrega para fora
     this.axS += (c.ax - this.axS) * Math.min(1, h * 3)
     this.ayS += (c.ay - this.ayS) * Math.min(1, h * 3)
-    const solta = this.modoCamera === 1 ? 0 : 1
+    const solta = capo ? 0 : 1
     const atras = atrasBase + solta * Math.max(-1.2, Math.min(1.2, this.axS * 0.12))
     const cx = Math.cos(this.camRumo), cy = Math.sin(this.camRumo)
     const fora = -solta * Math.max(-0.9, Math.min(0.9, this.ayS * 0.07)) // para o lado de fora da curva
@@ -638,11 +673,11 @@ export class Cena3D {
     // a rampa, então a pista à frente aparece subindo ou despencando. A do capô inclina
     // com o carro pela metade (a cabeça do piloto compensa um pouco)
     const zDe = (m: number) => p.z[(i + Math.round(m / PASSO) + p.n * 4) % p.n]
-    const zCam = this.modoCamera === 1 ? p.z[i] - p.inclina[i] * atras : p.z[i]
-    const zOlha = this.modoCamera === 1 ? p.z[i] + (zDe(frente) - p.z[i]) * CAPO.rampa : p.z[i]
+    const zCam = capo ? p.z[i] - p.inclina[i] * atras : p.z[i]
+    const zOlha = capo ? p.z[i] + (zDe(frente) - p.z[i]) * CAPO.rampa : p.z[i]
     const alvo = new Vector3(c.x - cx * atras - cy * fora, alto + zCam, -(c.y - cy * atras + cx * fora))
-    if (this.modoCamera === 1) { const cp = Math.cos(c.psi), sp = Math.sin(c.psi); alvo.set(c.x - cp * atras, alto + zCam, -(c.y - sp * atras)) }
-    this.camPos.lerp(alvo, this.modoCamera === 1 ? 1 : Math.min(1, dt * 12))
+    if (capo) { const cp = Math.cos(c.psi), sp = Math.sin(c.psi); alvo.set(c.x - cp * atras, alto + zCam, -(c.y - sp * atras)) }
+    this.camPos.lerp(alvo, capo ? 1 : Math.min(1, dt * 12))
     if (this.camPos.lengthSq() === 0) this.camPos.copy(alvo)
     this.camera.position.copy(this.camPos)
     // tremor: um pouco com a velocidade, muito na zebra e na grama, e o tranco da batida
@@ -653,13 +688,34 @@ export class Cena3D {
     const t = this.tempo
     this.camera.position.y += amp * (Math.sin(t * 61) * 0.6 + Math.sin(t * 37.3) * 0.4)
     this.camera.position.x += amp * 0.5 * Math.sin(t * 47.1)
-    const alvoOlhar = this.modoCamera === 1 ? Math.max(-CAPO.cabecaMax, Math.min(CAPO.cabecaMax, c.r * CAPO.cabeca)) : 0
+    const alvoOlhar = capo ? Math.max(-CAPO.cabecaMax, Math.min(CAPO.cabecaMax, c.r * CAPO.cabeca)) : 0
     this.olhar += (alvoOlhar - this.olhar) * Math.min(1, h * CAPO.segue)
-    const olhaRumo = this.modoCamera === 1 ? c.psi + this.olhar : this.camRumo
-    this.camera.lookAt(c.x + Math.cos(olhaRumo) * frente, (this.modoCamera === 1 ? CAPO.olhaY : 0.9) + zOlha, -(c.y + Math.sin(olhaRumo) * frente))
+    const olhaRumo = capo ? c.psi + this.olhar : this.camRumo
+    this.camera.lookAt(c.x + Math.cos(olhaRumo) * frente, (capo ? CAPO.olhaY : 0.9) + zOlha, -(c.y + Math.sin(olhaRumo) * frente))
     // a câmera deita um pouco para dentro da curva
     this.camera.rotateZ(Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
-    const fov = EMOCAO.fovBase + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) + (this.modoCamera === 1 ? CAPO.fovExtra : 0)
+    let fov = EMOCAO.fovBase + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) + (capo ? CAPO.fovExtra : 0)
+    this.cockpit.visible = dentro && !vista
+    for (const m of g.userData.carroceria as Mesh[]) m.visible = !this.cockpit.visible
+    if (vista) {
+      // olhar para trás (Tab) e ré: na frente do carro, mirando nele ou atrás dele
+      const cp = Math.cos(c.psi), sp = Math.sin(c.psi), z0 = p.z[i]
+      this.camPos.set(c.x + cp * vista.dist, z0 + vista.alto, -(c.y + sp * vista.dist))
+      this.camera.position.copy(this.camPos)
+      this.camera.lookAt(c.x + cp * vista.mira, z0 + vista.miraAlto, -(c.y + sp * vista.mira))
+      fov = vista.fov
+    } else if (dentro) {
+      // no banco: o olho anda com o chassi (rolagem, mergulho, rampa) e a cabeça vira para a tangência
+      g.updateMatrixWorld(true)
+      this.camera.position.copy(this.cockpit.userData.olho as Vector3).applyMatrix4(ch.matrixWorld)
+      this.camPos.copy(this.camera.position)
+      this.camera.position.y += VISTA.dentro.tremor * amp * (Math.sin(t * 61) * 0.6 + Math.sin(t * 37.3) * 0.4)
+      ch.getWorldQuaternion(this.q)
+      this.camera.quaternion.copy(this.q).multiply(this.qv.setFromEuler(this.eu.set(0, -Math.PI / 2 + this.olhar, 0)))
+      this.camera.rotateX(-VISTA.dentro.olhaBaixo)
+      ;(this.cockpit.userData.volante as Group).rotation.x = -rodaNaTela(c) * 4.5
+      fov = VISTA.dentro.fov + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) * 0.6
+    }
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
     // bandeiras: apontam para onde o ar vai, esticam com a força e tremulam
     const fa = Math.hypot(this.ar.x, this.ar.y), ang = Math.atan2(this.ar.y, this.ar.x)
@@ -671,6 +727,38 @@ export class Cena3D {
     })
     this.ceu.position.copy(this.camera.position) // o céu acompanha: nunca se chega perto dele
     this.renderer.render(this.scene, this.camera)
+    if (this.retrovisorLigado && !vista) this.desenharRetrovisor(c, i)
+  }
+
+  /**
+   * Retrovisor: uma câmera no teto olhando para trás desenha numa textura pequena, e a
+   * textura vai espelhada num quadro no alto da tela. O próprio carro some nessa vista
+   * (senão a asa e o teto tapavam tudo).
+   */
+  private desenharRetrovisor(c: Carro, i: number) {
+    const R = VISTA.retrovisor, r = this.renderer, p = this.pista
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi), z0 = p.z[i]
+    this.retro.position.set(c.x - cp * 0.3, z0 + R.alto, -(c.y - sp * 0.3))
+    // mira 40 m atrás, na altura da pista de lá (na descida o espelho não olha para o céu)
+    const j = (i - Math.round(40 / PASSO) + p.n * 4) % p.n
+    this.retro.lookAt(c.x - cp * 40, p.z[j] + 0.8, -(c.y - sp * 40))
+    this.carro.visible = false
+    r.setRenderTarget(this.retroAlvo)
+    r.render(this.scene, this.retro)
+    r.setRenderTarget(null)
+    this.carro.visible = true
+    // o quadro: centrado no alto, `largura` da tela, na proporção do espelho
+    const tela = r.getSize(this.tela)
+    const w = Math.round(tela.x * R.largura), h = Math.round(w / R.aspecto)
+    const x = Math.round((tela.x - w) / 2), y = Math.round(tela.y * (1 - R.topo)) - h
+    ;(this.retroCena.userData.espelho as Mesh).scale.set(1 - (2 * R.borda) / w, 1 - (2 * R.borda) / h, 1)
+    const auto = r.autoClear
+    r.autoClear = false
+    r.setViewport(x, y, w, h)
+    r.clearDepth()
+    r.render(this.retroCena, this.retroCam)
+    r.setViewport(0, 0, tela.x, tela.y)
+    r.autoClear = auto
   }
 
   destruir() {
@@ -683,6 +771,7 @@ export class Cena3D {
         x.dispose()
       }
     })
+    this.retroAlvo.dispose()
     this.renderer.dispose()
   }
 }
