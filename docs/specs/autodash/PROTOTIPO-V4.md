@@ -918,3 +918,97 @@ perfil mudaram; a física do carro não (`FISICA` segue 7).
 **Não verificado:** no navegador (o jogo com os níveis da tecla O e as medalhas dos três
 carros no HUD); se os rivais páreo e difíceis são divertidos e se as medalhas novas têm a
 dificuldade certa. Isso é do dono.
+
+### Rivais que disputam e batida entre carros (05/12, linhas C2 e C3 da V5)
+
+Passos 5 e 6 do estudo 08 (C2) e passo 3 do estudo 09 (C3). O piloto e as medalhas da C1
+não mudaram.
+
+- **Mente do rival (`disputa.ts`, C2):** decide a 20 Hz (a cada 12 passos de física) e
+  muda o deslocamento lateral devagar (≤ 2 m/s; 0,6 m/s dentro da curva). Regras:
+  - **Seguir:** teto de velocidade `√(v_frente² + 2·6·folga)`, que cai com a distância.
+    Nunca bate por trás na reta (teste).
+  - **Atacar:** só na reta com curva a menos de 300 m, só quando está segurado, com lado
+    travado até a saída da curva. Quem está por dentro é dono da curva; por fora, perde
+    velocidade.
+  - **Lado a lado:** nunca vai para cima de quem está emparelhado e mantém 2,4 m.
+  - **Defender:** no máximo um movimento por reta, só com agressão ≥ 0,5.
+  - **Ceder:** dá passagem a quem está uma volta à frente.
+  - **Resgate seguro:** volta à pista só com o trecho de trás livre.
+  - **Spotter no HUD:** "CARRO À ESQUERDA / À DIREITA" com uma barra na borda.
+- **Personalidade (C2):** 3 parâmetros por rival (constância, erro, agressão) mais o ritmo
+  da C1. ROCHA ataca e defende, VIDAL é constante, KATO erra.
+  - **Erros:** frear tarde, gás cedo ou zebra, sorteados por volta a partir de uma
+    semente fixa por corrida (`hashSemente(pista, carro, nº da corrida)`). Com
+    `localStorage.autodash_v4_semente`, a semente é fixa.
+  - **Pressão:** com alguém a menos de 1 s atrás, a chance de errar dobra.
+  - **Determinismo:** sem `Math.random` e sem relógio. Nada olha para a distância do
+    jogador (sem elástico; teste).
+  - **Grade:** largam em fila dupla logo à frente do jogador, o mais rápido atrás.
+- **Carro × carro (`rivais.ts` `contato`/`colisoes`, C3):**
+  - **Forma e impulso:** cada carro é a caixa de largura × comprimento do `CarroDef`
+    (eixos separadores; antes eram dois círculos, com 0,4 m de buraco na cintura). A
+    separação pesa pela massa. Restituição 0,2, atrito de Coulomb μ 0,2, metade do giro de
+    um corpo livre, com teto de 2,5 rad/s.
+  - **Evento:** cada contato é um evento só (separados por 0,15 s para contar de novo),
+    com tipo: raspão < 2 m/s, toque 2–6, batida > 6.
+  - **Efeitos:** o jogador recebe o mesmo impacto do muro (som, tranco, vibração) e
+    faíscas no ponto de contato quando não está no muro. O rival tocado (toque ou
+    batida) fica cauteloso por 2 s.
+  - **Volta:** encostar num rival não invalida a volta; só o muro e a grama invalidam
+    (teste).
+
+Medido no navegador: Chrome headless, dev server 5174, Serra, CARCARÁ, 3 rivais páreo,
+3 voltas pelo `__v4` com o jogador no piloto automático a 92%. Os contatos e as batidas
+por trás na reta são contados de fora, pela caixa de cada carro.
+
+| | Toques entre rivais | Por trás na reta | Mais fundo | Grama / muro / resgate / preso | Trocas de posição |
+|---|---|---|---|---|---|
+| Antes (C1), largada espalhada | 0 | 0 | 0 | 0 / 0 / 0 / 0 | 0 |
+| Antes (C1), mesma grade da C2 | 8 | 3 | 0,73 m | 1 / 0 / 0 / 0 | 1 |
+| Depois C2 (sementes 1, 2, 3) | 1, 2, 0 | 0 | 0,40 m | 0 / 0 / 0 / 0 | 1 em cada |
+| Depois C2+C3 (sementes 1, 2, 3) | 1, 2, 0 | 0 | 0 | 0 / 0 / 0 / 0 | 1 em cada |
+
+Física por quadro, A/B intercalado com 3 rivais (3 rodadas de 8 s; as rodadas variam
+±0,3 ms com a máquina):
+
+| Comparação | Antes | Depois |
+|---|---|---|
+| C1 × C2 | 0,178 ms | 0,177 ms |
+| C2 × C3 | 0,100 ms | 0,103 ms |
+
+O quadro inteiro (com o desenho) não piorou.
+
+- **Testes:**
+  - `disputa.test.ts` (15):
+    - **Regras:** seguir sem bater, lado a lado sem fechar, uma defesa por reta,
+      resgate seguro, spotter, sem elástico.
+    - **Erros do KATO:** 8 em 10 voltas, cada um custa de 0,28 a 2,37 s.
+    - **Constância:** desvio das voltas limpas, VIDAL 0,10 s e KATO 0,53 s.
+    - **Pressão:** mais erros com alguém a 0,8 s atrás.
+    - **Corrida de 3 voltas na Serra, sementes 1 a 4:** ninguém preso, sem resgate, sem
+      muro, sem batida por trás na reta, ao menos 4 trocas de posição somadas.
+    - **Determinismo:** a mesma semente dá o mesmo rastro.
+    - **Autódromo:** ninguém preso.
+  - `batida-carros.test.ts` (9):
+    - **Forma do `CarroDef`:** a caixa encosta pela largura, pelo comprimento e pela
+      cintura.
+    - **Física do impulso:** separação pela massa, momento linear conservado, tipo do
+      contato.
+    - **Penetração:** no máximo 0,1 m em T a 60 km/h e lado a lado fechando a 3 m/s.
+    - **Toque traseiro:** a 170 contra 150 km/h, ninguém deriva mais de 10°.
+    - **Raspão a 8°:** tira um pouco dos dois e não lança ninguém.
+    - **Evento:** 2 s encostado é um evento só.
+    - **Volta:** continua válida com toque de rival.
+
+**Limites:**
+- **Ultrapassagens:** os rivais têm o mesmo carro e diferenças de ritmo de ~1%, então
+  passam pouco, só por erro ou pela curva por dentro. Na Serra houve 1 troca firme por
+  corrida no navegador. No Autódromo, só 1 semente em 4 teve troca.
+- **Custo dos erros:** o estudo pedia 0,5–3 s por erro; medido, de 0,28 a 2,37 s.
+
+**Não verificado:**
+- **Com o dono pilotando:** o jogador nunca encostou nos rivais nas medições, porque
+  os rivais desviam dele.
+- **Na tela:** o spotter e as faíscas do toque não foram vistos.
+- **Diversão:** se a disputa é divertida. Isso é do dono.
