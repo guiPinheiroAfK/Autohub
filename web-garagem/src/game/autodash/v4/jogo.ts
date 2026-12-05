@@ -10,12 +10,13 @@ import { desenharHud } from "./hud"
 import { type Largada, novaLargada, passoLargada, presa } from "./largada"
 import { type Medalha, ganhou } from "./medalhas"
 import { PINTURAS } from "./modelo"
-import { ID_CARRO_PADRAO, lerVisual, salvarVisual } from "./visual"
+import { lerVisual, salvarVisual } from "./visual"
 import { type Rival, colidir, novosRivais, passoRivais } from "./rivais"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, montarPista } from "./pista"
 import { Cena3D } from "./render3d"
-import { MOTORES_V4, type MotorV4, SomMotor, descreverMotor } from "./som"
+import { SomMotor, descreverMotor } from "./som"
+import { CARROS, CARRO_PADRAO, type CarroV4 } from "./carros"
 import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
 import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
 import { VENTO_PADRAO } from "./vento"
@@ -36,11 +37,14 @@ function lerFantasmaSalvo(k: string): Fantasma | null {
   } catch { return null }
 }
 
-const CHAVE_MOTOR = "autodash_v4_motor"
-function lerMotor(): MotorV4 {
-  try { const m = localStorage.getItem(CHAVE_MOTOR); if (m && (MOTORES_V4 as readonly string[]).includes(m)) return m as MotorV4 } catch { /* sem armazenamento */ }
-  return MOTORES_V4[0]
+// carro escolhido (carros.ts): física e som juntos. A chave antiga do motor (só o som,
+// autodash_v4_motor) não vale mais: o som agora vem do carro.
+const CHAVE_CARRO = "autodash_v4_carro"
+function lerCarro(): CarroV4 {
+  try { const id = localStorage.getItem(CHAVE_CARRO); return CARROS.find((c) => c.id === id) ?? CARRO_PADRAO } catch { return CARRO_PADRAO }
 }
+/** A física do carro: o CARCARÁ usa o acerto do laboratório (U); os outros, a própria. */
+const defDe = (carro: CarroV4, acerto: Acerto) => (carro === CARRO_PADRAO ? acerto.def : carro.def)
 
 const CHAVE_PISTA = "autodash_v4_pista"
 function lerPista() {
@@ -105,7 +109,8 @@ const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltan
 export class JogoV4 {
   private pista = montarPista(lerPista())
   private acerto = lerAcerto()
-  private def = this.acerto.def
+  private carro = lerCarro()
+  private def = defDe(this.carro, this.acerto)
   private mundo: Mundo
   private cena: Cena3D
   private hud: CanvasRenderingContext2D
@@ -134,9 +139,8 @@ export class JogoV4 {
   private acao: { nome: string; t: number } | null = null // última tecla de ação, pisca no painel
   private mostrarTeclas = true
   private som: SomMotor | null = null
-  private motor: MotorV4 = lerMotor()
   /** Receita do desenho do carro atual (visual.ts), salva por carro; a pintura (V) mora nela. */
-  private get visual() { return lerVisual(ID_CARRO_PADRAO) }
+  private get visual() { return lerVisual(this.carro.id) }
   private aviso: { titulo: string; linha: string; t: number } | null = null
   private chave: string
   private chaveTel: string
@@ -211,7 +215,7 @@ export class JogoV4 {
     const desce = e.type === "keydown", k = e.key.toLowerCase()
     // o navegador só deixa tocar som depois de um gesto: o motor nasce na primeira tecla,
     // qualquer uma (antes só nas de ação, e quem só pilotava nunca ouvia nada)
-    if (desce && !this.som) { try { this.som = new SomMotor(this.motor) } catch { /* sem Web Audio: segue mudo */ } }
+    if (desce && !this.som) { try { this.som = new SomMotor(this.carro.motor) } catch { /* sem Web Audio: segue mudo */ } }
     const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
     // Tab segurado: olha para trás (vê o carro de frente); solta, volta
@@ -230,7 +234,7 @@ export class JogoV4 {
     else if (k === "h") this.mostrarAjuda = !this.mostrarAjuda
     else if (k === "f") this.mostrarFps = !this.mostrarFps
     else if (k === "m") this.som?.alternar()
-    else if (k === "n") this.trocarMotor()
+    else if (k === "n") this.trocarCarro()
     else if (k === "v") this.trocarPintura()
     else if (k === "j") this.mostrarTelemetria = !this.mostrarTelemetria
     else if (k === "o") {
@@ -257,7 +261,7 @@ export class JogoV4 {
   private lerPad() {
     const { cmd, acoes } = this.leitorPad.ler()
     this.pad = cmd
-    if (this.leitorPad.ativo && !this.som) { try { this.som = new SomMotor(this.motor) } catch { /* sem Web Audio */ } }
+    if (this.leitorPad.ativo && !this.som) { try { this.som = new SomMotor(this.carro.motor) } catch { /* sem Web Audio */ } }
     for (const a of acoes) {
       if (a === "pausa") this.pausado = !this.pausado
       else if (a === "resgate") { resgatar(this.mundo); this.paradoT = 0 }
@@ -268,20 +272,30 @@ export class JogoV4 {
     }
   }
 
-  /** N: próximo motor (só o som). Fica salvo para a próxima visita. */
-  private trocarMotor() {
-    this.motor = MOTORES_V4[(MOTORES_V4.indexOf(this.motor) + 1) % MOTORES_V4.length]
-    try { localStorage.setItem(CHAVE_MOTOR, this.motor) } catch { /* vale só nesta visita */ }
-    this.som?.trocarMotor(this.motor)
-    const d = descreverMotor(this.motor)
-    this.aviso = { titulo: `Motor: ${d.nome}`, linha: d.credito, t: performance.now() }
+  /**
+   * N: próximo carro (carros.ts): troca a física e o som juntos. Cada carro tem recordes e
+   * fantasma próprios; recomeça do grid. Fica salvo para a próxima visita. As medalhas são
+   * do carro padrão (CARCARÁ); as dos outros esperam o piloto novo (decisão C3).
+   */
+  private trocarCarro() {
+    this.carro = CARROS[(CARROS.indexOf(this.carro) + 1) % CARROS.length]
+    this.def = defDe(this.carro, this.acerto)
+    try { localStorage.setItem(CHAVE_CARRO, this.carro.id) } catch { /* vale só nesta visita */ }
+    this.som?.trocarMotor(this.carro.motor)
+    this.remontar()
+    const padrao = this.carro === CARRO_PADRAO, d = descreverMotor(this.carro.motor)
+    this.aviso = { titulo: `Carro: ${this.carro.nome}`, linha: `${this.carro.resumo} · ${padrao ? "N troca" : "sem medalhas: são do CARCARÁ"}`, t: performance.now() }
+    console.info(`[V4] carro ${this.carro.nome} (${this.def.id}) · motor ${d.nome}${d.credito ? ` (${d.credito})` : ""}${padrao ? "" : " · as medalhas são do carro padrão, o CARCARÁ"}`)
   }
+
+  /** Nome do que está na pista para os registros: o acerto, no CARCARÁ; o carro, nos outros. */
+  private get idAcerto() { return this.carro === CARRO_PADRAO ? this.acerto.id : this.carro.id }
 
   /** V: próxima pintura. Fica salva para a próxima visita. */
   private trocarPintura() {
     const v = this.visual
     v.pintura = (v.pintura + 1) % PINTURAS.length
-    salvarVisual(ID_CARRO_PADRAO, v)
+    salvarVisual(this.carro.id, v)
     this.cena.pintura(v.pintura)
     this.aviso = { titulo: `Pintura: ${PINTURAS[v.pintura].nome}`, linha: "V troca", t: performance.now() }
   }
@@ -338,6 +352,7 @@ export class JogoV4 {
    * fantasma próprios; recomeça do grid. Fica salvo para a próxima visita.
    */
   private trocarAcerto() {
+    if (this.carro !== CARRO_PADRAO) { this.aviso = { titulo: "Acertos são do CARCARÁ", linha: "N troca de carro", t: performance.now() }; return }
     this.acerto = ACERTOS[(ACERTOS.indexOf(this.acerto) + 1) % ACERTOS.length]
     this.def = this.acerto.def
     try { localStorage.setItem(CHAVE_ACERTO, this.acerto.id) } catch { /* só nesta visita */ }
@@ -498,7 +513,7 @@ export class JogoV4 {
     const w = this.mundo
     const sv = cruzarLinha(this.setores, w.voltaIni!, fechou ? w.ultima : null, w.ultimaValida)
     if (!fechou || w.ultima === null) { descartarVolta(this.telemetria); return }
-    const medalha = w.ultimaValida ? ganhou(this.pista.def.id, melhorAntes, w.ultima) : null
+    const medalha = w.ultimaValida && this.carro === CARRO_PADRAO ? ganhou(this.pista.def.id, melhorAntes, w.ultima) : null
     this.fimVolta = { tempo: w.ultima, valida: w.ultimaValida, melhor: sv.melhor, medalha, t: w.t }
     this.som?.aviso(medalha || sv.melhor ? "melhor" : sv.setor?.cor === "roxo" ? "roxo" : "volta")
     const refEng = this.telemetria.melhor // a melhor antes desta volta: a régua do engenheiro
@@ -508,20 +523,20 @@ export class JogoV4 {
     const desde = w.t - w.ultima
     const erros = w.eventos.filter((e) => e.t >= desde).map((e) => e.erro)
     this.voltasSessao.push({
-      pista: this.pista.def.id, acerto: this.acerto.id, quando: new Date().toISOString(), sequencial: this.sequencial, ajudas: { ...this.ajudas },
+      pista: this.pista.def.id, acerto: this.idAcerto, quando: new Date().toISOString(), sequencial: this.sequencial, ajudas: { ...this.ajudas },
       erros: w.eventos.filter((e) => e.t >= desde).map((e) => ({ s: Math.round(e.s), erro: e.erro })), volta: this.telemetria.ultima,
     })
     if (this.voltasSessao.length > MAX_VOLTAS) this.voltasSessao.splice(0, this.voltasSessao.length - MAX_VOLTAS)
     try { localStorage.setItem(CHAVE_VOLTAS, JSON.stringify(this.voltasSessao, arredondar)) } catch { /* cheio: fica só nesta visita */ }
     const ult = this.telemetria.ultima
     this.historico.push({
-      quando: new Date().toISOString(), sessao: this.sessao, ordem: ++this.ordem, pista: this.pista.def.id, acerto: this.acerto.id,
+      quando: new Date().toISOString(), sessao: this.sessao, ordem: ++this.ordem, pista: this.pista.def.id, acerto: this.idAcerto,
       tempo: Math.round(w.ultima * 1000) / 1000, valida: w.ultimaValida, grama: (ult?.chao ?? []).filter((x) => x >= 2).length * 5,
       avisos: erros.length, sequencial: this.sequencial, camera: this.cena.modoCamera,
     })
     if (this.historico.length > MAX_HISTORICO) this.historico.splice(0, this.historico.length - MAX_HISTORICO)
     try { localStorage.setItem(CHAVE_HISTORICO, JSON.stringify(this.historico)) } catch { /* cheio: fica só nesta visita */ }
-    console.info(`[V4] ${this.pista.def.id} ${this.acerto.id} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
+    console.info(`[V4] ${this.pista.def.id} ${this.idAcerto} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
   }
 
   /**
@@ -566,7 +581,8 @@ export class JogoV4 {
       engenheiro: this.dicaEng && w.t - this.dicaEng.t < 6 ? this.dicaEng : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
       largada: this.largada,
-      acerto: this.acerto.nome,
+      acerto: this.carro === CARRO_PADRAO ? `${this.carro.nome} · ${this.acerto.nome} · N/U` : `${this.carro.nome} · N · medalhas do CARCARÁ`,
+      medalhas: this.carro === CARRO_PADRAO,
     }, this.freando, pose)
     return performance.now() - t0
   }

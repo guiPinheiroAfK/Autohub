@@ -99,7 +99,7 @@ export interface Carro {
 }
 
 export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
-  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio() }
+  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta) }
 }
 
 export const velocidade = (c: Carro) => Math.hypot(c.vx, c.vy)

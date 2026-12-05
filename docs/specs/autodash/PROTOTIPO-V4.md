@@ -37,7 +37,7 @@ existe por essa URL; o menu do AutoDash não leva até ela.
 | G | liga/desliga o fantasma |
 | T / B / K | controle de tração (e de estabilidade) / ABS / direção assistida |
 | M | liga/desliga o som |
-| N | troca o motor (só o som: V8 plano, 6 em linha, boxer 6, V10, V12, 4 em linha). Fica salvo |
+| N | troca o **carro** (CARCARÁ, TORMENTA, ZÊNITE): física e som juntos, recomeça do grid. Fica salvo. Medalhas só no CARCARÁ |
 | V | troca a pintura do carro (8). Fica salva |
 | X | troca a pista (Autódromo de Teste, Circuito da Serra). Cada uma tem fantasma, telemetria e medalhas. Fica salva |
 | Controle | analógico esquerdo: volante · RT/R2 gás · LT/L2 freio · A/✕ ou RB/R1 freio de mão · Y/△ volta à pista · X/□ câmera · Start pausa · Back recomeça |
@@ -776,3 +776,68 @@ para trás e uma Serra mais longa onde dê para passar de 250 km/h (o recorde de
   antiga o retrovisor custava ~1–1,7 ms a mais. Suíte, lint e build verdes.
   **Não verificado:** se a câmera de dentro e o retrovisor ficaram bons de usar pilotando,
   e se a Serra longa é divertida — isso é do dono.
+
+### Três carros: N troca o carro (05/12, linha B2 da consolidação V5)
+
+Estudo `estudos-v5/07-veiculos.md`, passos 1 e 2. Novo `v4/carros.ts` com a lista `CARROS`
+(id, nome, resumo, motor sonoro, `CarroDef`). Os três são de tração traseira e só mudam
+números: nenhuma física nova, nenhum carro antigo mexido, por isso `FISICA` segue 7.
+
+- **CARCARÁ** (boxer 6): é o acerto padrão (`ACERTO_PADRAO.def`), mesmo objeto e mesmo id
+  `proto-gt-traseira-aderente`. Recordes, fantasmas e medalhas de hoje seguem valendo.
+- **TORMENTA** (V8 plano, 611 cv, id `tormenta-1`) e **ZÊNITE** (V12, 920 kg, muita asa,
+  id `zenite-1`): os números do esboço medido (`anexos/07-carros-esboco.ts`), com o acerto
+  abaixo. `largura` e `comprimento` estão no `CarroDef` de cada um (decisão C2); o desenho
+  ainda é o cupê de hoje, nas proporções do carro (silhueta própria é depois).
+
+**Decisão das teclas (o dono confirma jogando):**
+
+- **N troca o carro** e com ele a física e o som. O som solto do carro saiu: a chave antiga
+  `autodash_v4_motor` não é mais lida; a nova é `autodash_v4_carro`.
+- **U segue sendo o laboratório de acertos, só no CARCARÁ.** Nos outros carros U avisa
+  "Acertos são do CARCARÁ". O HUD mostra `CARCARÁ · MOTOR ATRÁS + ADERÊNCIA · N/U`.
+- **Medalhas só no CARCARÁ** (decisão C3: as dos outros carros esperam o piloto novo, fase
+  C). Nos outros a meta de medalha some do HUD, nenhuma medalha é dada, o HUD mostra
+  `· MEDALHAS DO CARCARÁ`, e o console diz que as medalhas são do carro padrão.
+- Os registros de volta (Y e o histórico) guardam o acerto no CARCARÁ e o id do carro nos
+  outros. O câmbio nasce na lenta do motor do carro (`novoCambio`; a do CARCARÁ é a mesma).
+
+**Acerto da TORMENTA e da ZÊNITE.** Na Serra de 3,5 km o esboço fazia volta inválida a 92%
+(no estudo, com a Serra de 2 km, também a 84%). Medido trecho a trecho com o piloto:
+
+- TORMENTA chegava à freada da descida (s ≈ 1080 m) **20 km/h acima** do alvo: mais rápida
+  na reta, pedia mais desaceleração que o freio de 2,0 g dava, e rodava (46° de deriva).
+  **Freio 2,0 → 2,3 g.** O 100→0 não mudou (23,8 m: ali quem limita é o pneu).
+- Depois ela saía de frente na curva rápida de s ≈ 2170 m, abrindo 2 m além do CARCARÁ: a
+  asa estava mais atrás (40% na frente) que o peso (46%), e em alta a frente saturava antes.
+  **Asa na frente 0,40 → 0,48.**
+- ZÊNITE saía de frente na curva rápida da crista (s ≈ 3430 m) a 92%, pelo mesmo motivo
+  (asa 44%, peso 46%, com 4,0 m² de asa). **Asa na frente 0,44 → 0,46.**
+
+**Medido** (física a 240 Hz, sem vento, piloto na linha de corrida, melhor de duas voltas
+lançadas; todas válidas de 80 a 92%; a 94% TORMENTA e ZÊNITE saem num ponto e o CARCARÁ
+roda, ou seja, a folga dos três é parecida):
+
+| | CARCARÁ | TORMENTA | ZÊNITE |
+|---|---|---|---|
+| Serra 84% / 92% (s) | 69,78 / 68,14 | 65,05 / 63,60 | 59,83 / 58,43 |
+| Autódromo 84% / 92% (s) | 44,21 / 43,24 | 41,89 / 40,90 | 38,85 / 37,87 |
+| Uso médio do pneu frente / trás, Serra 92% | 0,32 / 0,41 | 0,37 / 0,49 | 0,33 / 0,45 |
+| Deriva máxima / média na volta, Serra 92% (°) | 13,0 / 1,05 | 6,6 / 1,01 | 4,6 / 0,75 |
+| Deriva no Gancho, 130 → 60 km/h (°) | 10,1 | 5,0 | 3,5 |
+| Deriva freando e virando a 100 km/h (°) | 4,7 | 3,6 | 7,0 |
+| 0–100 / 0–200 (s) | 3,34 / 11,62 | 2,63 / 7,66 | 2,33 / 5,93 |
+| Máxima (km/h) | 278 | 315 | 299 |
+| 100→0 (m) | 23,7 | 23,8 | 22,4 |
+| Raio a 60 / 100 / 160 km/h (m) | 16 / 43 / 95 | 16 / 43 / 96 | 16 / 39 / 80 |
+
+O CARCARÁ é o que mais mexe a traseira; a TORMENTA anda no trilho e ganha na reta; a ZÊNITE
+ganha na curva rápida e na freada e fica ~10 s à frente do CARCARÁ na Serra. O teste
+`carros.test.ts` guarda isso (ritmo, caráter, voltas limpas a 84 e 92%, freadas, o corte
+de cada motor dentro da faixa gravada).
+
+**Verificado no navegador (5174):** N passa por TORMENTA (física `tormenta-1`, som
+`v8-plano`), ZÊNITE (`zenite-1`, `v12`, motor nasce a 1500 rpm) e volta ao CARCARÁ
+(`boxer6`); U no ZÊNITE só avisa; sem erro no console. **Não verificado:** se os carros
+novos são divertidos e se a ZÊNITE é rápida demais para o teclado e a câmera (se for,
+baixar a asa: `cla` 3,8 e `mu` 1,7); não ouvi os motores com estas curvas. Isso é do dono.

@@ -37,8 +37,10 @@ export interface EstadoHud {
   /** Rivais no mapa (posição e cor) e o mais perto à frente e atrás. */
   rivais: { x: number; y: number; cor: number }[]
   largada: Largada | null
-  /** Nome do acerto do laboratório (U troca). */
+  /** Carro e acerto do laboratório (N e U trocam), já escritos para a tela. */
   acerto?: string
+  /** As metas de medalha valem para este carro? (só o padrão tem medalhas por ora) */
+  medalhas?: boolean
   vizinhos: { frente: { nome: string; m: number } | null; tras: { nome: string; m: number } | null } | null
 }
 
@@ -323,7 +325,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   // sequencial: o modo embaixo da barra, e a redução recusada pisca em vermelho
   x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 ? "#ef4444" : "rgba(229,231,235,.8)"
   x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.manual ? "SEQUENCIAL · E/Q/RODA" : "AUTOMÁTICO", L - 86, 464)
-  if (e.acerto) x.fillText(`ACERTO: ${e.acerto.toUpperCase()} · U`, L - 86, 430) // em cima da barra de giro
+  if (e.acerto) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
   x.fillStyle = "#fff"
   x.shadowBlur = 0
   const bw = 150, bx = L - 236, by = 438
@@ -345,7 +347,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
   if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (4 rodas fora ou batida)", 24, 110) }
   caixasSetores(x, 24, 118, e.setores)
-  linhaMedalhas(x, 24, 154, w.pista.def.id, w.melhor)
+  if (e.medalhas !== false) linhaMedalhas(x, 24, 154, w.pista.def.id, w.melhor)
   letreiroSetor(x, L, e.setores, w.t)
   if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
   if (e.engenheiro) letreiroEngenheiro(x, L, e.engenheiro)
@@ -409,7 +411,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia (parado, segure para a ré) · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N motor · V pintura · X pista · U acerto · E/Q ou roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A freio de mão · RB/LB marchas · Y volta à pista · X câmera · Start pausa"]
+    const linhas = ["W/↑ acelera · S/↓ freia (parado, segure para a ré) · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · E/Q ou roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A freio de mão · RB/LB marchas · Y volta à pista · X câmera · Start pausa"]
     linhas.forEach((l, i) => x.fillText(l, 246, 462 + i * 16))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }

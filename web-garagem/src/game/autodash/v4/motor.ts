@@ -51,7 +51,8 @@ export const TROCA_SEQUENCIAL = 0.6 // fração de `troca`
 /** A redução só entra se o giro na marcha de baixo ficar até aqui acima do corte. */
 export const FOLGA_REDUCAO = 250
 
-export const novoCambio = (manual = false): Cambio => ({ marcha: 1, rpm: MOTOR_TESTE.rpmLenta, trocando: 0, desde: 1, cortou: false, manual, pedido: 0, recusou: 0, re: false })
+/** Câmbio novo em 1ª, com o motor na lenta (a de cada carro; sem dizer, a do motor de teste). */
+export const novoCambio = (manual = false, lenta = MOTOR_TESTE.rpmLenta): Cambio => ({ marcha: 1, rpm: lenta, trocando: 0, desde: 1, cortou: false, manual, pedido: 0, recusou: 0, re: false })
 
 /** Redução da ré: a da 1ª esticada para cortar a `RE.kmh`. */
 const reducaoRe = (m: MotorDef) => (m.rpmCorte / RAD) * m.raioRoda / (RE.kmh / 3.6)
