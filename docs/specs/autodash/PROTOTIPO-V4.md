@@ -609,3 +609,23 @@ Verificado no navegador: U passa pelos três (chaves `f5:proto-1:proto-gt-trasei
 pela proteção de giro. Y sem volta avisa "Nenhuma volta ainda". Suíte completa verde
 (506). **Não verificado:** o download do arquivo com voltas de verdade, e qual acerto é
 o certo: isso é do dono.
+
+### Rodada de voltas para análise (04/12)
+
+O dono gostou do **Aderência alta** e perguntou do motor atrás. Entrou um quarto acerto,
+**Motor atrás + aderência** (42% na frente, equilíbrio 1,1, pneu 1,8, círculo na
+assistida), que passa nas mesmas queixas do `acertos.test.ts`.
+
+O arquivo do Y agora traz, a cada 5 m: tempo desde a linha, distância do centro da
+pista (a rota), piso (asfalto, zebra, grama, brita), além do que já trazia. Traz também,
+por volta, os avisos com o metro onde aconteceram, o câmbio e as ajudas.
+
+`__tests__/analisar-voltas.test.ts` lê o arquivo e escreve um relatório em markdown.
+Por pista e acerto, compara cada volta e cada curva com o piloto automático no mesmo
+acerto (92%, com vento): tempo no trecho, ponto de freada, velocidade de entrada,
+mínima e saída, volante, roda contra o limite, uso de frente e trás, deriva, roda na
+grama e posição na tangência. Também diz o que aconteceu em cada curva: saiu de
+frente, freou cedo ou tarde, entrou rápido demais, saiu lento. No fim aponta onde mais
+perdeu. Conferido com voltas do piloto a 78–84% salvas no mesmo formato.
+
+    VOLTAS=arquivo.json SAIDA=relatorio.md npx vitest run analisar-voltas

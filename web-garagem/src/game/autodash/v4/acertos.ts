@@ -27,4 +27,10 @@ export const ACERTOS: Acerto[] = [
     resumo: "pneu mais grudento: fecha ~10% mais a curva; freando vira um pouco menos",
     def: { ...CARRO_TESTE, id: "proto-gt-aderente", mu: 1.8, circuloNaAssistida: true },
   },
+  {
+    // os dois juntos: o dono gostou da aderência alta e perguntou do motor atrás
+    id: "traseira-aderente", nome: "Motor atrás + aderência",
+    resumo: "pneu grudento com o peso atrás: fecha a curva e o nariz entra",
+    def: { ...CARRO_TESTE, id: "proto-gt-traseira-aderente", a: 1.5, b: 1.1, equilibrio: 1.1, mu: 1.8, circuloNaAssistida: true },
+  },
 ]

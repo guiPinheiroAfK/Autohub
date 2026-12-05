@@ -109,7 +109,7 @@ export class JogoV4 {
   rivais: Rival[] = []
   private roda = novaRodaMarcha()
   /** Voltas fechadas nesta visita, com o que a mão fez (Y baixa um arquivo para estudar). */
-  private voltasSessao: { pista: string; acerto: string; volta: Telemetria["ultima"] }[] = []
+  private voltasSessao: { pista: string; acerto: string; sequencial: boolean; ajudas: Ajudas; erros: { s: number; erro: string }[]; volta: Telemetria["ultima"] }[] = []
   private pad: Analogico | null = null
   private readonly onKey: (e: KeyboardEvent) => void
   private readonly onResize: () => void
@@ -274,6 +274,12 @@ export class JogoV4 {
     this.aviso = { titulo: `Acerto: ${this.acerto.nome}`, linha: `${this.acerto.resumo} · U troca`, t: performance.now() }
   }
 
+  /** Onde as rodas estão agora, para a telemetria: 0 asfalto, 1 zebra, 2 grama, 3 brita. */
+  private chao(): number {
+    const p = piso(this.mundo)
+    return p.brita > 0 ? 3 : p.grama > 0 ? 2 : p.zebra > 0 ? 1 : 0
+  }
+
   /** Y: baixa um arquivo com as voltas desta visita (o que a mão e o pneu fizeram), para estudar. */
   private baixarVoltas() {
     if (!this.voltasSessao.length) { this.aviso = { titulo: "Nenhuma volta ainda", linha: "Feche uma volta e aperte Y de novo", t: performance.now() }; return }
@@ -347,7 +353,7 @@ export class JogoV4 {
         // logo depois da linha a projeção ainda pode cair no fim da volta (como no fantasma):
         // sem isto o primeiro passo gravava o metro ~1800 e a volta inteira era ignorada
         const tv = w.t - w.voltaIni, sv = w.proj.s > this.pista.comprimento / 2 && tv < 3 ? 0 : w.proj.s
-        gravar(this.telemetria, { s: sv, kmh: velocidade(c) * 3.6, gas: cmd.gas, freio: cmd.freio, marcha: c.cambio.marcha, derivaGraus: Math.abs(deriva(c)) * 180 / Math.PI, volante: cmd.volante, roda: fracaoDoLimite(c), usoF: c.usoF, usoR: c.usoR })
+        gravar(this.telemetria, { s: sv, kmh: velocidade(c) * 3.6, gas: cmd.gas, freio: cmd.freio, marcha: c.cambio.marcha, derivaGraus: Math.abs(deriva(c)) * 180 / Math.PI, volante: cmd.volante, roda: fracaoDoLimite(c), usoF: c.usoF, usoR: c.usoR, t: tv, lado: w.proj.lado, chao: this.chao() })
       }
       if (this.mundo.recorde && this.mundo.fantasma) {
         try { localStorage.setItem(this.chave, JSON.stringify(this.mundo.fantasma)) } catch { /* sem armazenamento: vale só nesta visita */ }
@@ -424,10 +430,13 @@ export class JogoV4 {
     this.fimVolta = { tempo: w.ultima, valida: w.ultimaValida, melhor: sv.melhor, medalha, t: w.t }
     this.som?.aviso(medalha || sv.melhor ? "melhor" : sv.setor?.cor === "roxo" ? "roxo" : "volta")
     const recorde = fecharVolta(this.telemetria, w.ultima, w.ultimaValida)
-    this.voltasSessao.push({ pista: this.pista.def.id, acerto: this.acerto.id, volta: this.telemetria.ultima })
     if (recorde) { try { localStorage.setItem(this.chaveTel, JSON.stringify(this.telemetria.melhor)) } catch { /* só nesta visita */ } }
     const desde = w.t - w.ultima
     const erros = w.eventos.filter((e) => e.t >= desde).map((e) => e.erro)
+    this.voltasSessao.push({
+      pista: this.pista.def.id, acerto: this.acerto.id, sequencial: this.sequencial, ajudas: { ...this.ajudas },
+      erros: w.eventos.filter((e) => e.t >= desde).map((e) => ({ s: Math.round(e.s), erro: e.erro })), volta: this.telemetria.ultima,
+    })
     console.info(`[V4] ${this.pista.def.id} ${this.acerto.id} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
   }
 
