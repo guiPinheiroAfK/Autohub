@@ -63,6 +63,31 @@ export function linhaDeCorrida(p: Pista, margem = 1.8): Trajeto {
   return { x, y, n, ...relevoDe(p) }
 }
 
+const linhas = new WeakMap<Pista, Trajeto>()
+const perfis = new WeakMap<Trajeto, WeakMap<CarroDef, Map<number, Float64Array>>>()
+
+/**
+ * A linha de corrida da pista (margem padrão), calculada uma vez por pista: recomeçar
+ * chamava `linhaDeCorrida` de novo e travava ~100 ms. É compartilhada (rivais e desenho):
+ * não mexer nos arrays.
+ */
+export function linhaGuardada(p: Pista): Trajeto {
+  let t = linhas.get(p)
+  if (!t) { t = linhaDeCorrida(p); linhas.set(p, t) }
+  return t
+}
+
+/** `perfil` guardado por trajeto, carro e fator (só sem `freada`). Compartilhado também. */
+export function perfilGuardado(t: Trajeto, def: CarroDef, fator: number): Float64Array {
+  let porDef = perfis.get(t)
+  if (!porDef) { porDef = new WeakMap(); perfis.set(t, porDef) }
+  let porFator = porDef.get(def)
+  if (!porFator) { porFator = new Map(); porDef.set(def, porFator) }
+  let v = porFator.get(fator)
+  if (!v) { v = perfil(t, def, { fator }); porFator.set(fator, v) }
+  return v
+}
+
 /** Curvatura do trajeto (1/m) pelos três pontos em volta. */
 export function curvatura(t: Trajeto, i: number, k = 3): number {
   const N = t.x.length, a = (i - k + N) % N, c = (i + k) % N

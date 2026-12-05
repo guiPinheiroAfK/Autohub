@@ -12,7 +12,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type CarroDef, G, aderencia, escorrega, fracaoDoLimite, velocidade } from "./carro"
-import { linhaDeCorrida, perfil } from "./linha"
+import { linhaGuardada, perfilGuardado } from "./linha"
 import { ambienteDe, leitoDoRio, montarCenario } from "./cenario"
 import { montarCarro, montarCockpit, pintar } from "./modelo"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
@@ -383,8 +383,8 @@ export class Cena3D {
   }
 
   private montarLinha(def: CarroDef) {
-    const p = this.pista, t = linhaDeCorrida(p), N = p.n
-    this.linhaVel = perfil(t, def, { fator: LINHA.fator })
+    const p = this.pista, t = linhaGuardada(p), N = p.n
+    this.linhaVel = perfilGuardado(t, def, LINHA.fator)
     const pos = new Float32Array(N * 2 * 3), idx: number[] = []
     for (let i = 0; i < N; i++) {
       const a = (i - 1 + N) % N, b = (i + 1) % N
@@ -423,7 +423,9 @@ export class Cena3D {
       else if (precisa < LINHA.freadaLimite) { r = 0.98; gg = 0.8 - 0.5 * (precisa - LINHA.freadaBoa) / (LINHA.freadaLimite - LINHA.freadaBoa); b = 0.1 }
       else { r = 0.95; gg = 0.15; b = 0.12 }
       const alfa = (d < 8 ? d / 8 : 1) * (d > LINHA.some ? 1 - (d - LINHA.some) / (LINHA.alcance - LINHA.some) : 1) * 0.75
-      cor.set([r, gg, b, alfa, r, gg, b, alfa], j * 8)
+      // sem array novo por metro (era ~20% do lixo por quadro)
+      const o = j * 8
+      cor[o] = cor[o + 4] = r; cor[o + 1] = cor[o + 5] = gg; cor[o + 2] = cor[o + 6] = b; cor[o + 3] = cor[o + 7] = alfa
     }
     this.linhaCor.needsUpdate = true
   }
@@ -626,7 +628,8 @@ export class Cena3D {
 
   /** Monta (ou desmonta, com lista vazia) os carros dos rivais, com o nome em cima. */
   montarRivais(quais: { nome: string; pintura: number }[]) {
-    for (const g of this.rivais) { this.scene.remove(g); g.traverse((o) => { const m = o as Mesh; m.geometry?.dispose() }) }
+    // cada carro tem os próprios materiais e texturas (modelo.ts), então solta tudo
+    for (const g of this.rivais) { this.scene.remove(g); soltar(g) }
     this.rivais = quais.map((q) => {
       const g = montarCarro(this.def, false, q.pintura)
       g.add(etiqueta(q.nome))
@@ -827,18 +830,23 @@ export class Cena3D {
   }
 
   destruir() {
-    this.scene.traverse((o) => {
-      const m = o as Mesh
-      m.geometry?.dispose()
-      const mat = m.material as Material | Material[] | undefined
-      for (const x of Array.isArray(mat) ? mat : mat ? [mat] : []) {
-        ;(x as MeshBasicMaterial).map?.dispose()
-        x.dispose()
-      }
-    })
+    soltar(this.scene)
     this.retroAlvo.dispose()
     this.renderer.dispose()
   }
+}
+
+/** Solta geometria, material e textura de tudo o que está pendurado em `raiz`. */
+function soltar(raiz: Object3D) {
+  raiz.traverse((o) => {
+    const m = o as Mesh
+    m.geometry?.dispose()
+    const mat = m.material as Material | Material[] | undefined
+    for (const x of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+      ;(x as MeshBasicMaterial).map?.dispose()
+      x.dispose()
+    }
+  })
 }
 
 /** Nome do rival flutuando sobre o carro. */

@@ -10,7 +10,7 @@
 // encontros separa os dois e troca um impulso. O impulso fora do centro faz girar: um
 // toque de lado na traseira roda o outro, como na vida.
 import { type Ar, type Carro, type CarroDef, deriva, novoCarro, passoCarro, velocidade } from "./carro"
-import { linhaDeCorrida, perfil } from "./linha"
+import { linhaGuardada, perfilGuardado } from "./linha"
 import { segurarNoMuro } from "./bordas"
 import { chaoDaPista, superficie } from "./mundo"
 import { type Piloto, comandar } from "./piloto"
@@ -37,9 +37,9 @@ export const RIVAIS = [
 export const CONTATO = { raio: 1.0, braco: 1.2, quica: 0.25, resgate: 2.5 }
 
 export function novosRivais(p: Pista, def: CarroDef, quais = RIVAIS): Rival[] {
-  const t = linhaDeCorrida(p)
+  const t = linhaGuardada(p) // uma vez por pista: recomeçar não recalcula
   return quais.map((q) => {
-    const v = perfil(t, def, { fator: q.fator })
+    const v = perfilGuardado(t, def, q.fator)
     const i = Math.round(q.adiante / PASSO) % p.n
     const carro = novoCarro(def, t.x[i], t.y[i], p.rumo[i])
     carro.vx = v[i] * 0.8 // já andando: largada lançada
