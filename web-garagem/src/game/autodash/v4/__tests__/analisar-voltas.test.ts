@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { describe, it } from "vitest"
 import { ACERTOS } from "../acertos"
+import { CARROS, CARRO_PADRAO } from "../carros"
 import { type Medida, type Trecho, diagnostico, medir } from "../engenheiro"
 import { type CarroDef, HZ, deriva, fracaoDoLimite, velocidade } from "../carro"
 import { novoMundo, passoMundo, piso } from "../mundo"
@@ -47,6 +48,18 @@ export function voltaDoPiloto(p: Pista, def: CarroDef, fator: number): Volta {
   throw new Error("o piloto não fechou a volta")
 }
 
+/**
+ * O carro da volta. O campo `acerto` do registro guarda o acerto do laboratório (U) quando
+ * o carro é o CARCARÁ, e o id do carro (`tormenta`, `zenite`) quando é outro (jogo.ts,
+ * `idAcerto`). Agrupar e simular pelo id: cada carro com a sua física e o seu nome.
+ */
+function carroDe(id: string): { nome: string; def: CarroDef } | null {
+  const c = CARROS.find((q) => q.id === id)
+  if (c) return { nome: c.nome, def: c.def }
+  const a = ACERTOS.find((q) => q.id === id)
+  return a ? { nome: `${CARRO_PADRAO.nome} · ${a.nome}`, def: a.def } : null
+}
+
 const f1 = (x: number) => x.toFixed(1).replace(".", ",")
 const f2 = (x: number) => x.toFixed(2).replace(".", ",")
 const sinal = (x: number, f = f1) => (x > 0 ? "+" : "") + f(x)
@@ -59,10 +72,10 @@ describe.skipIf(!process.env.VOLTAS)("analisar voltas do dono", () => {
     const out: string[] = [`# Voltas do dono — ${dados.salvoEm ?? ""}`, ""]
     const grupos = new Map<string, Registro[]>()
     for (const r of dados.voltas) if (r.volta?.t) grupos.set(`${r.pista}|${r.acerto}`, [...(grupos.get(`${r.pista}|${r.acerto}`) ?? []), r])
-    const resumo: string[] = ["| Pista | Acerto | Voltas | Válidas | Melhor | Média | Desvio | Piloto 88% / 92% | Roda na grama/brita (m/volta) | Saiu de frente (m/volta) |", "|---|---|---|---|---|---|---|---|---|---|"]
+    const resumo: string[] = ["| Pista | Carro | Voltas | Válidas | Melhor | Média | Desvio | Piloto 88% / 92% | Roda na grama/brita (m/volta) | Saiu de frente (m/volta) |", "|---|---|---|---|---|---|---|---|---|---|"]
     for (const [chave, regs] of grupos) {
       const [pid, aid] = chave.split("|")
-      const pd = PISTAS.find((q) => q.id === pid), ac = ACERTOS.find((q) => q.id === aid)
+      const pd = PISTAS.find((q) => q.id === pid), ac = carroDe(aid)
       if (!pd || !ac) continue
       const p = montarPista(pd)
       const ref = voltaDoPiloto(p, ac.def, 0.92), ref88 = voltaDoPiloto(p, ac.def, 0.88)
@@ -103,18 +116,18 @@ describe.skipIf(!process.env.VOLTAS)("analisar voltas do dono", () => {
     const hist = dados.historico ?? []
     if (hist.length) {
       out.push("## Histórico geral (todas as visitas)", "", "Para separar \"o acerto é melhor\" de \"já treinei nele\": voltas de cada acerto na ordem em que foram feitas.", "")
-      out.push("| Pista | Acerto | Voltas | Válidas | Melhor válida | Média das 3 primeiras | Média das 3 últimas | Grama média (m) |", "|---|---|---|---|---|---|---|---|")
+      out.push("| Pista | Carro | Voltas | Válidas | Melhor válida | Média das 3 primeiras | Média das 3 últimas | Grama média (m) |", "|---|---|---|---|---|---|---|---|")
       const porChave = new Map<string, Resumo[]>()
       for (const h of hist) porChave.set(`${h.pista}|${h.acerto}`, [...(porChave.get(`${h.pista}|${h.acerto}`) ?? []), h])
       for (const [k, l] of porChave) {
         const [pi, ai] = k.split("|"), val = l.filter((h) => h.valida).map((h) => h.tempo)
         const ts = l.map((h) => h.tempo)
-        out.push(`| ${PISTAS.find((q) => q.id === pi)?.nome ?? pi} | ${ACERTOS.find((q) => q.id === ai)?.nome ?? ai} | ${l.length} | ${val.length} | ${val.length ? f2(Math.min(...val)) : "—"} | ${f2(media(ts.slice(0, 3)))} | ${f2(media(ts.slice(-3)))} | ${Math.round(media(l.map((h) => h.grama)))} |`)
+        out.push(`| ${PISTAS.find((q) => q.id === pi)?.nome ?? pi} | ${carroDe(ai)?.nome ?? ai} | ${l.length} | ${val.length} | ${val.length ? f2(Math.min(...val)) : "—"} | ${f2(media(ts.slice(0, 3)))} | ${f2(media(ts.slice(-3)))} | ${Math.round(media(l.map((h) => h.grama)))} |`)
       }
       out.push("", "Ordem das visitas:", "")
       for (const ses of [...new Set(hist.map((h) => h.sessao))]) {
         const l = hist.filter((h) => h.sessao === ses)
-        out.push(`- ${ses.slice(0, 16).replace("T", " ")}: ${l.map((h) => `${ACERTOS.find((q) => q.id === h.acerto)?.nome ?? h.acerto} ${f2(h.tempo)}${h.valida ? "" : "*"}`).join(" → ")}`)
+        out.push(`- ${ses.slice(0, 16).replace("T", " ")}: ${l.map((h) => `${carroDe(h.acerto)?.nome ?? h.acerto} ${f2(h.tempo)}${h.valida ? "" : "*"}`).join(" → ")}`)
       }
       out.push("", "Voltas marcadas com * não valeram.", "")
     }
