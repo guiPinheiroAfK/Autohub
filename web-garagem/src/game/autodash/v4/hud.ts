@@ -42,6 +42,8 @@ export interface EstadoHud {
   /** Id do carro (carros.ts): as medalhas são por pista e por carro. */
   carro: string
   vizinhos: { frente: { nome: string; m: number } | null; tras: { nome: string; m: number } | null } | null
+  /** Spotter: um rival emparelhado de um lado (disputa.ts). */
+  spotter?: "esquerda" | "direita" | null
 }
 
 const COR_MEDALHA: Record<Medalha, string> = { ouro: "#facc15", prata: "#d1d5db", bronze: "#d97706" }
@@ -404,6 +406,18 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     const { frente, tras } = e.vizinhos
     if (frente && frente.m < 400) { x.fillStyle = frente.m < 30 ? "#facc15" : "#e5e7eb"; x.fillText(`▲ ${frente.nome} ${Math.round(frente.m)} m`, L - 36, 404) }
     if (tras && tras.m < 150) { x.fillStyle = tras.m < 20 ? "#f87171" : "#cbd5e1"; x.fillText(`▼ ${tras.nome} ${Math.round(tras.m)} m`, L - 36, 422) }
+    x.restore()
+  }
+  if (e.spotter) {
+    // "carro à esquerda / à direita": uma faixa na borda daquele lado, no meio da altura
+    x.save(); x.shadowBlur = 0
+    const esq = e.spotter === "esquerda", bx = esq ? 0 : L - 14
+    const g = x.createLinearGradient(esq ? 0 : L, 0, esq ? 14 : L - 14, 0)
+    g.addColorStop(0, "rgba(250,204,21,.85)"); g.addColorStop(1, "rgba(250,204,21,0)")
+    x.fillStyle = g; x.fillRect(bx, 170, 14, 200)
+    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(esq ? 20 : L - 196, 256, 176, 28)
+    x.fillStyle = "#facc15"; x.font = "bold 14px system-ui"; x.textAlign = esq ? "left" : "right"
+    x.fillText(esq ? "◀ CARRO À ESQUERDA" : "CARRO À DIREITA ▶", esq ? 30 : L - 30, 275)
     x.restore()
   }
   if (e.teclas) { x.shadowBlur = 0; painelTeclas(x, 24, 250, c, e.teclas) }

@@ -1,0 +1,613 @@
+// AutoDash V4 — disputa: o rival enxerga quem está perto e decide o que fazer.
+//
+// Estudo 08-npcs.md, passos 5 e 6 (linha C2 da consolidação V5). Até aqui os rivais seguiam
+// a linha sozinhos: batiam por trás de quem ia mais devagar e nunca disputavam. Agora:
+//
+// - **Percepção a 20 Hz** (a cada 12 passos de física, contados pelo relógio da física,
+//   nunca pelo do computador): quem está até 60 m à frente e 20 m atrás, de que lado e
+//   a que velocidade. A física e o `comandar` continuam a 240 Hz.
+// - **Regras**, como os robôs do TORCS: *seguir* (o carro da frente na mesma faixa limita a
+//   velocidade pela distância de frenagem), *atacar* (mais rápido e preso atrás: muda de
+//   faixa pelo lado de dentro da próxima curva, se couber), *lado a lado* (nunca fecha
+//   quem está emparelhado; quem precisa abre), *defender* (um movimento por reta, antes da
+//   freada), *ceder* (o retardatário abre para o líder) e *resgate seguro* (só volta à
+//   pista sem ninguém chegando atrás).
+// - **Deslocamento lateral suave**: o rival segue a linha de corrida deslocada `desloc`
+//   metros, que muda a no máximo 2 m/s; por dentro da curva a velocidade alvo cai com o
+//   raio menor (e o freio já começa antes, porque o alvo olha a curva adiante).
+// - **Personalidade** (passo 6): quatro números por rival. `ritmo` é o fator do perfil
+//   (ritmo.ts o tira do tempo pedido); `constancia` sorteia, a cada volta, um desvio do
+//   ritmo em cada curva; `erro` é a chance de um erro por volta (frear tarde, gás cedo ou
+//   pegar zebra demais: um pedido errado ao piloto, e a física faz o resto); `agressao`
+//   diz de quão longe ele ataca, quanto espaço deixa ao lado e se defende.
+// - **Erro sob pressão**: com um carro a menos de 1 s atrás, a chance de erro dobra. É a
+//   única coisa que muda com quem está perto, e só com quem está perto (< 60 m). Nada aqui
+//   olha para onde o jogador está longe: sem rubber band.
+//
+// Tudo é sorteado por uma semente (por corrida e por rival), sem Math.random nem relógio do
+// computador: a mesma semente dá a mesma corrida, o que o online (frente 6) vai precisar.
+import { type Carro, G, velocidade } from "./carro"
+import { K_CURVA, type Trajeto, curvatura } from "./linha"
+import type { Pilotado, Piloto } from "./piloto"
+import type { Pista } from "./pista"
+
+/** Os números da disputa (estudo 08, "Regras propostas"; ajustados nos testes de disputa). */
+export const DISPUTA = {
+  decide: 12,          // passos de física entre duas decisões (240/12 = 20 Hz)
+  frente: 60,          // m à frente que ele enxerga
+  tras: 20,            // m atrás
+  faixa: 2.2,          // |Δlado| abaixo disto: mesma faixa (segue em vez de passar ao lado)
+  folga: 3,            // m entre para-choques que ele mantém seguindo
+  freada: 6,           // m/s² que ele supõe para frear atrás de alguém (sobra sobre o pneu)
+  ataque: 25,          // m: de quão perto ele ataca (× 0,6 + 0,8·agressão)
+  ataqueMax: 10,       // s: um ataque que não dá em nada desiste
+  preso: 0.3,          // m/s: mais rápido que o da frente por isto (no ritmo dele) já é "preso atrás"
+  foraDaLinha: 0.5,    // quanto andar fora da linha fecha a curva: v·√(1 − k·|desl|·|κ|)
+  porFora: 2,          // ... e emparelhado por fora (a faixa que sobra é estreita): k maior
+  apertado: 1.5,       // m de deslocamento que quem vai por fora perde, no mínimo
+  curvaPerto: 300,     // m: a próxima curva decide qual é o lado de dentro
+  margem0: 3.1,        // m entre os centros, de lado, para emparelhar (agressão 0)
+  margem1: 2.8,        //   ... e com agressão 1
+  deslocMax: 3.5,      // m de deslocamento da linha para atacar
+  vLado: 2,            // m/s de lado ao mudar de faixa (na reta)
+  vVolta: 1,           // m/s voltando para a linha
+  vCurva: 0.6,         // m/s de lado, no máximo, dentro da curva (mudar de faixa na curva roda o carro)
+  vAfasta: 4,          // m/s de lado ao abrir para quem está emparelhado
+  separa: 2.4,         // m entre os centros, de lado, com alguém emparelhado
+  emparelha: 1.5,      // m além do comprimento: sobreposição
+  defende: 15,         // m: carro atrás que faz defender
+  defesaMov: 1.8,      // m do movimento de defesa
+  cede: 30,            // m: o retardatário abre para o líder
+  livre: 40,           // m livres atrás para o resgate pôr o carro de volta
+  pressao: 1,          // s: carro atrás a menos disto dobra a chance de erro
+  cautela: 2,          // s sem atacar depois de um toque
+  retaK: 1 / 250,      // |κ| abaixo disto é reta
+  curvaK: 1 / 150,     // |κ| acima disto é curva (zera as defesas da reta)
+  borda: 0.8,          // m entre a roda e a borda do asfalto, no máximo (a linha deixa 0,85)
+}
+
+/** A personalidade (estudo 08, passo 6). O `ritmo` é o fator do rival (Rival.fator). */
+export interface Jeito {
+  /** Desvio do ritmo por curva, sorteado por volta (fração: 0,003 = 0,3%). */
+  constancia: number
+  /** Chance de um erro por volta (0..1); dobra sob pressão. */
+  erro: number
+  /** 0..1: gap para atacar, espaço que deixa ao lado e se defende (≥ 0,5). */
+  agressao: number
+}
+
+export type Estado = "livre" | "segue" | "ataca" | "lado" | "defende" | "cede"
+export type TipoErro = "freiaTarde" | "gasCedo" | "zebra"
+
+/** Quem está na pista: rivais e o jogador (qualquer coisa com carro e projeção). */
+export type Corredor = Pilotado
+
+interface Curva { ini: number; apice: number; fim: number; sinal: number }
+
+/** O plano de erro desta volta (sorteado na linha) e se ele aconteceu. */
+interface PlanoErro { curva: number; tipo: TipoErro; u: number; mais: number; decidido: boolean; ativo: boolean }
+
+/** O que o rival pensa: estado, deslocamento, quem ele segue, o sorteio da volta. */
+export interface Mente {
+  jeito: Jeito
+  estado: Estado
+  /** m da linha de corrida (> 0 à esquerda) que ele segue agora e para onde vai. */
+  desloc: number
+  deslocAlvo: number
+  /** Lado do ataque em curso (+1 esquerda, −1 direita, 0 nenhum), quem ele ataca e desde quando (passo). */
+  ladoAtaque: number
+  atacado: Corredor | null
+  ataqueIni: number
+  /** Amostra até onde vale o ataque (a saída da curva onde ele tenta passar). */
+  ataqueAte: number
+  /** Até onde (m do centro da pista) ele vai, pela largura do carro. */
+  lim: number
+  /** Emparelhado por fora da curva que vem: a curva é de quem está por dentro. */
+  porFora: boolean
+  frente: Corredor | null
+  perto: Corredor[]
+  defesas: number
+  cautela: number
+  pressao: boolean
+  /** Teto de velocidade de quem ele segue neste passo (m/s; Infinity sem ninguém). */
+  teto: number
+  /** Para o teto adiante: o espaço até o da frente (m), a velocidade dele e onde ele estava. */
+  gap: number
+  vF: number
+  iTeto: number
+  passo: number
+  volta: number
+  ultS: number
+  /** Multiplicador do ritmo em cada curva nesta volta (constância). */
+  mult: Float64Array
+  erro: PlanoErro
+  /** Erros que aconteceram (para medir). */
+  erros: number
+  semente: number
+  // fixos por pista e fator
+  trajeto: Trajeto
+  v: Float64Array
+  kap: Float64Array
+  curvas: Curva[]
+  prox: Int32Array
+  fator: number
+  /** O piloto que o `comandar` recebe (alvo com personalidade, erro, faixa e teto). */
+  piloto: Piloto
+  /** O carro visto pelo piloto: a projeção com o deslocamento já descontado. */
+  vista: Pilotado
+}
+
+// ---------- sorteio com semente (mulberry32), sem Math.random ----------
+
+/** Um número de 32 bits a partir de texto e números (FNV-1a). */
+export function hashSemente(...partes: (string | number)[]): number {
+  let h = 2166136261
+  for (const c of partes.join("|")) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) }
+  return h >>> 0
+}
+
+function sortear(m: Mente): number {
+  let t = (m.semente = (m.semente + 0x6d2b79f5) >>> 0)
+  t = Math.imul(t ^ (t >>> 15), t | 1)
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+
+// ---------- o que é fixo por trajeto e perfil (guardado) ----------
+
+const kapGuardado = new WeakMap<Trajeto, Float64Array>()
+function curvaturas(t: Trajeto): Float64Array {
+  let k = kapGuardado.get(t)
+  if (!k) {
+    k = new Float64Array(t.x.length)
+    for (let i = 0; i < k.length; i++) k[i] = curvatura(t, i, K_CURVA)
+    kapGuardado.set(t, k)
+  }
+  return k
+}
+
+const curvasGuardadas = new WeakMap<Float64Array, { curvas: Curva[]; prox: Int32Array }>()
+/**
+ * As curvas pelo perfil: cada mínimo de velocidade com freada antes (a velocidade cai ao
+ * menos 8% nos 200 m anteriores). `ini` é onde a freada começa, `fim` onde ele volta a
+ * não acelerar mais (ou 150 m depois). `prox[i]` é a curva que vem a seguir de i.
+ */
+function curvasDoPerfil(v: Float64Array, kap: Float64Array) {
+  let g = curvasGuardadas.get(v)
+  if (g) return g
+  const N = v.length, at = (i: number) => v[((i % N) + N) % N]
+  const curvas: Curva[] = []
+  for (let i = 0; i < N; i++) {
+    let minimo = true
+    for (let o = -40; o <= 40 && minimo; o++) if (o !== 0 && (at(i + o) < v[i] || (at(i + o) === v[i] && o < 0))) minimo = false
+    if (!minimo) continue
+    let topo = 0
+    for (let o = 1; o <= 200; o++) topo = Math.max(topo, at(i - o))
+    if (topo < v[i] * 1.08) continue
+    let ini = i
+    while (i - ini < 400 && at(ini - 1) > at(ini)) ini--
+    let fim = i
+    while (fim - i < 150 && at(fim + 1) > at(fim)) fim++
+    curvas.push({ ini: ((ini % N) + N) % N, apice: i, fim: fim % N, sinal: Math.sign(kap[i]) || 1 })
+  }
+  const prox = new Int32Array(N)
+  // prox[i] = a curva de menor fim ≥ i (depois da última, a de menor fim da volta seguinte)
+  let primeira = 0
+  for (let k = 1; k < curvas.length; k++) if (curvas[k].fim < curvas[primeira].fim) primeira = k
+  for (let i = 0; i < N; i++) {
+    let melhor = -1
+    for (let k = 0; k < curvas.length; k++) if (curvas[k].fim >= i && (melhor < 0 || curvas[k].fim < curvas[melhor].fim)) melhor = k
+    prox[i] = melhor < 0 ? primeira : melhor
+  }
+  g = { curvas, prox }
+  curvasGuardadas.set(v, g)
+  return g
+}
+
+/** k está no trecho [a, b] da volta (com a volta passando pelo zero)? */
+const noTrecho = (k: number, a: number, b: number) => (a <= b ? k >= a && k <= b : k >= a || k <= b)
+
+/** Diferença de s (b − a) na volta, entre −L/2 e L/2. */
+export function difS(d: number, L: number) {
+  d %= L
+  if (d > L / 2) d -= L
+  if (d < -L / 2) d += L
+  return d
+}
+
+/** Velocidade ao longo da pista (m/s). */
+function vAoLongo(o: Corredor) {
+  const c = o.carro, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+  const gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
+  return gx * Math.cos(o.proj.rumo) + gy * Math.sin(o.proj.rumo)
+}
+
+// distância total de cada carro na corrida (voltas · L + s), para saber quem está uma volta à frente
+const percorrido = new WeakMap<Carro, { s: number; total: number }>()
+function totalDe(o: Corredor, L: number) {
+  let e = percorrido.get(o.carro)
+  if (!e) { e = { s: o.proj.s, total: o.proj.s > L / 2 ? o.proj.s - L : o.proj.s }; percorrido.set(o.carro, e) }
+  e.total += difS(o.proj.s - e.s, L); e.s = o.proj.s
+  return e.total
+}
+
+// ---------- criar ----------
+
+/**
+ * A mente de um rival. `v` é o perfil no fator dele, `semente` a da corrida misturada com o
+ * nome (hashSemente), `desloc` onde ele larga em relação à linha.
+ */
+export function novaMente(t: Trajeto, v: Float64Array, fator: number, jeito: Jeito, semente: number, carro: Carro, desloc = 0): Mente {
+  const kap = curvaturas(t), { curvas, prox } = curvasDoPerfil(v, kap)
+  const m: Mente = {
+    jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, porFora: false, frente: null, perto: [], defesas: 0, cautela: 0, pressao: false,
+    teto: Infinity, gap: 0, vF: 0, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1),
+    erro: { curva: -1, tipo: "freiaTarde", u: 1, mais: 1, decidido: true, ativo: false }, erros: 0, semente: semente >>> 0,
+    trajeto: t, v, kap, curvas, prox, fator,
+    piloto: { trajeto: t, alvo: () => 0 },
+    vista: { carro, proj: { i: 0, s: 0, lado: 0, rumo: 0 } },
+  }
+  m.piloto.alvo = (_w, k) => alvoDaMente(m, k)
+  novaVolta(m)
+  return m
+}
+
+/** Sorteio de cada volta: o desvio por curva (constância) e o plano de erro. */
+function novaVolta(m: Mente) {
+  const J = m.jeito, teto = 1 / Math.max(m.fator, 0.5) // nunca acima de 100% do pneu
+  for (let k = 0; k < m.mult.length; k++) {
+    // uniforme com desvio padrão `constancia`
+    const u = (sortear(m) * 2 - 1) * Math.sqrt(3)
+    m.mult[k] = Math.min(teto, 1 + J.constancia * u)
+  }
+  // sempre os mesmos quatro sorteios: a sequência não depende do que aconteceu
+  const u = sortear(m), qual = sortear(m), tipo = sortear(m), forca = sortear(m)
+  const n = m.curvas.length
+  m.erro = {
+    curva: n ? Math.min(n - 1, Math.floor(qual * n)) : -1,
+    tipo: tipo < 0.45 ? "freiaTarde" : tipo < 0.8 ? "gasCedo" : "zebra",
+    // o pedido errado passa do limite do próprio carro (o perfil a 100%), não só do ritmo
+    // dele: a 94% um "+8%" mal chegava ao limite e o erro não custava nada
+    u, mais: (0.99 + 0.03 * forca) / Math.sqrt(Math.min(1, m.fator)), decidido: n === 0, ativo: false,
+  }
+}
+
+// ---------- a velocidade alvo ----------
+
+/**
+ * Os trechos de cada erro, em metros a partir da tangência da curva: onde ele pede demais
+ * (`mais`: até o limite do próprio carro, ou seja, além do ritmo dele) e onde ele corrige
+ * (`corrige`: depois da tangência, alivia por `segura` s para segurar o carro que
+ * alargou). A correção é o que dá ao erro um custo crível e parecido (0,5–3 s): sem ela,
+ * pedir demais ou não custava nada ou rodava o carro. Ela fica fora da tangência porque
+ * frear no meio de uma curva rápida roda o carro.
+ */
+export const ERROS: Record<TipoErro, { mais: [number, number]; corrige: number; segura: number; alivia: number }> = {
+  freiaTarde: { mais: [-60, -10], corrige: 5, segura: 3.5, alivia: 0.8 },
+  gasCedo: { mais: [-10, 40], corrige: 40, segura: 3.5, alivia: 0.8 },
+  zebra: { mais: [-40, 10], corrige: 10, segura: 3.5, alivia: 0.8 },
+}
+
+function alvoBase(m: Mente, k: number): number {
+  let v = m.v[k] * m.mult[m.prox[k]]
+  const e = m.erro
+  if (e.ativo && e.curva >= 0) {
+    const c = m.curvas[e.curva], N = m.v.length, E = ERROS[e.tipo]
+    if (noTrecho(k, (c.apice + E.mais[0] + N) % N, (c.apice + E.mais[1] + N) % N)) v *= e.tipo === "zebra" ? 1 + (e.mais - 1) / 2 : e.mais
+    else {
+      // a correção em rampa (um degrau no alvo freava forte com o carro de lado e rodava)
+      const a = (c.apice + E.corrige) % N, len = E.segura * m.v[c.apice]
+      const x = ((((k - a) % N) + N) % N) / len
+      if (x <= 1) v *= 1 - (1 - E.alivia) * Math.min(1, x / 0.3, (1 - x) / 0.3)
+    }
+  }
+  return v
+}
+
+/** Lado (m, > 0 à esquerda) que ele quer na amostra k, dentro do asfalto. */
+function ladoAlvo(m: Mente, k: number, desloc: number, lim: number) {
+  return Math.max(-lim, Math.min(lim, m.trajeto.n[k] + desloc))
+}
+
+/**
+ * Velocidade alvo na amostra k: o perfil com a personalidade e o erro; fora da linha, o
+ * raio menor por dentro da curva (com a freada já antes, olhando 60 m adiante); e o teto
+ * de quem ele segue.
+ */
+export function alvoDaMente(m: Mente, k: number): number {
+  let v = alvoBase(m, k)
+  if (Math.abs(m.desloc) > 0.3 || m.porFora) {
+    // fora da linha a faixa que sobra é mais estreita e a curva fica mais fechada: perde
+    // velocidade quem anda deslocado de verdade (pouco). Emparelhado, a curva é de quem está
+    // por dentro (regra das pistas): quem ficou por fora não usa a tangência e perde mais.
+    const N = m.v.length, a = 0.6 * G * Math.min(1, m.fator), t = m.trajeto, D = DISPUTA
+    for (let j = 0; j <= 60; j += 3) {
+      const q = (k + j) % N, kap = Math.abs(m.kap[q])
+      if (kap < D.retaK) continue
+      let fora = Math.abs(ladoAlvo(m, q, m.desloc, m.lim) - t.n[q]), kk = D.foraDaLinha
+      if (m.porFora) { fora = Math.max(fora, D.apertado); kk = D.porFora }
+      if (fora < 0.3) continue
+      const vq = alvoBase(m, q) * Math.sqrt(Math.max(0.3, 1 - kk * fora * kap))
+      v = Math.min(v, Math.sqrt(vq * vq + 2 * a * j))
+    }
+  }
+  if (m.teto === Infinity) return v
+  // o teto adiante: lá ele vai estar mais perto do outro (que anda vF enquanto ele anda v),
+  // então o teto cai com a distância e o piloto já vê a freada que precisa
+  const N = m.v.length, dist = ((k - m.iTeto) % N + N) % N
+  const vv = Math.max(m.teto, 1), fecha = Math.max(0, 1 - m.vF / vv)
+  const gap = m.gap - dist * fecha
+  return Math.min(v, gap > 0 ? Math.sqrt(m.vF * m.vF + 2 * DISPUTA.freada * gap) : Math.max(0, m.vF - 2))
+}
+
+// ---------- decidir (20 Hz) ----------
+
+/** Lado de dentro da próxima curva (+1 esquerda, −1 direita), ou 0 sem curva perto. */
+function ladoDeDentro(m: Mente, i: number): number {
+  const N = m.v.length
+  for (let j = 0; j < DISPUTA.curvaPerto; j += 4) {
+    const k = m.kap[(i + j) % N]
+    if (Math.abs(k) > DISPUTA.curvaK) return Math.sign(k)
+  }
+  return 0
+}
+
+/** A saída (amostra) da próxima curva do perfil depois de i, mais 30 m. */
+function fimDaProxima(m: Mente, i: number): number {
+  const N = m.v.length
+  for (let j = 0; j < 400; j += 2) {
+    const k = (i + j) % N
+    if (Math.abs(m.kap[k]) > DISPUTA.curvaK) {
+      // anda até a curvatura cair de novo
+      let f = k
+      while (Math.abs(m.kap[f % N]) > DISPUTA.retaK && f - k < 600) f++
+      return (f + 30) % N
+    }
+  }
+  return (i + 200) % N
+}
+
+/** Lado de dentro da curva em que ele está ou que chega nos próximos 60 m (0 na reta). */
+function curvaJa(m: Mente, i: number): number {
+  const N = m.v.length
+  for (let j = 0; j < 60; j += 3) {
+    const k = m.kap[(i + j) % N]
+    if (Math.abs(k) > DISPUTA.curvaK) return Math.sign(k)
+  }
+  return 0
+}
+
+/**
+ * Percepção e regras: quem está perto, quem ele segue, se ataca, defende ou cede.
+ * Roda a cada `DISPUTA.decide` passos de física.
+ */
+export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: Pista) {
+  const D = DISPUTA, L = p.comprimento, t = m.trajeto, N = t.x.length, i = eu.proj.i
+  const v = velocidade(eu.carro), hw = eu.carro.def.largura / 2, lim = p.meia - hw - D.borda
+  const comp = eu.carro.def.comprimento, J = m.jeito
+  m.lim = lim
+  const meuTotal = totalDe(eu, L)
+  m.perto.length = 0
+  let frente: Corredor | null = null, dsFrente = Infinity
+  let atras: Corredor | null = null, dsAtras = Infinity, lider: Corredor | null = null
+  m.pressao = false
+  for (const o of todos) {
+    if (o === eu) continue
+    const ds = difS(o.proj.s - eu.proj.s, L)
+    const total = totalDe(o, L)
+    // pressão: alguém a menos de 1 s atrás (pode estar além da janela de 20 m)
+    if (ds < 0 && -ds / Math.max(v, 5) < D.pressao) m.pressao = true
+    if (ds > D.frente || ds < -D.tras) continue
+    m.perto.push(o)
+    if (ds > 0) {
+      // mesma faixa: perto de onde ele está ou de onde ele quer estar
+      const meu = ladoAlvo(m, o.proj.i, m.desloc, lim)
+      const mesma = Math.min(Math.abs(o.proj.lado - meu), Math.abs(o.proj.lado - eu.proj.lado)) < D.faixa
+      if (mesma && ds < dsFrente) { frente = o; dsFrente = ds }
+    } else {
+      if (-ds < dsAtras) { atras = o; dsAtras = -ds }
+      if (total - meuTotal > L / 2 && -ds < D.cede) lider = o
+    }
+  }
+  m.frente = frente
+  const kAqui = Math.abs(m.kap[i])
+  if (kAqui > D.curvaK) m.defesas = 0
+
+  // ceder: o líder chegando atrás, uma volta à frente (bandeira azul) — abre para o outro lado
+  if (lider) {
+    const lado = Math.sign(eu.proj.lado - lider.proj.lado) || -ladoDeDentro(m, i) || 1
+    m.deslocAlvo = Math.max(-D.deslocMax, Math.min(D.deslocMax, lider.proj.lado + lado * 3 - t.n[i]))
+    m.estado = "cede"; m.ladoAtaque = 0; m.atacado = null
+    return
+  }
+
+  // atacar: preso atrás de alguém mais lento, perto, e cabe ao lado dele. Começado, o
+  // ataque segue do mesmo lado até passar, ficar para trás ou dar `ataqueMax` s.
+  const alcance = D.ataque * (0.6 + 0.8 * J.agressao)
+  const margem = D.margem0 + (D.margem1 - D.margem0) * J.agressao
+  const lugar = (o: Corredor, s: number) => Math.max(-D.deslocMax, Math.min(D.deslocMax, o.proj.lado - t.n[o.proj.i] + s * margem))
+  if (m.atacado) {
+    const o = m.atacado, ds = difS(o.proj.s - eu.proj.s, L)
+    const depois = difS((m.ataqueAte - i) * (L / N), L) < 0 // passou da saída da curva do ataque
+    const junto = Math.abs(ds) < comp + D.emparelha
+    if (ds < -(comp + D.emparelha) || ds > alcance * 1.5 || m.cautela > 0 || (m.passo - m.ataqueIni) / 240 > D.ataqueMax ||
+      !m.perto.includes(o) || (depois && !junto)) {
+      m.atacado = null; m.ladoAtaque = 0
+    } else {
+      // na reta acompanha o outro; na curva mantém a faixa
+      if (kAqui < D.curvaK) m.deslocAlvo = lugar(o, m.ladoAtaque)
+      m.estado = "ataca"
+      return
+    }
+  }
+  // começa só na reta, com a próxima curva perto: é nela que ele tenta passar
+  const dentro = kAqui < D.curvaK ? ladoDeDentro(m, i) : 0
+  if (frente && dsFrente < alcance && m.cautela <= 0 && dentro !== 0) {
+    const vF = vAoLongo(frente)
+    const segurado = alvoBase(m, frente.proj.i) > vF + D.preso || m.teto < alvoBase(m, i) - 0.5
+    if (segurado && v > vF - 2) {
+      for (const s of [dentro, -dentro]) {
+        const alvo = lugar(frente, s)
+        // cabe? (dentro do asfalto onde o outro está, e longe dele o bastante)
+        if (Math.abs(ladoAlvo(m, frente.proj.i, alvo, m.lim) - frente.proj.lado) < D.faixa) continue
+        if (fecha(m, eu, s, L, comp)) continue
+        m.deslocAlvo = alvo; m.ladoAtaque = s; m.atacado = frente; m.ataqueIni = m.passo; m.estado = "ataca"
+        m.ataqueAte = fimDaProxima(m, i)
+        return
+      }
+    }
+  }
+
+  // defender: alguém chegando atrás numa reta, antes da freada; um movimento só
+  if (m.estado === "defende" && kAqui < D.curvaK) return // segura o movimento até a curva
+  const podeDefender = J.agressao >= 0.5 ? 1 : 0
+  if (atras && dsAtras < D.defende && vAoLongo(atras) > v + 0.5 && m.defesas < podeDefender && kAqui < D.retaK) {
+    const semFreada = alvoBase(m, (i + 60) % N) > 0.95 * v
+    const dentro = ladoDeDentro(m, i)
+    if (semFreada && dentro !== 0 && !fecha(m, eu, dentro, L, comp)) {
+      m.deslocAlvo = dentro * D.defesaMov; m.defesas++; m.estado = "defende"
+      return
+    }
+  }
+  m.deslocAlvo = 0 // nada a fazer: volta para a linha, devagar
+  m.estado = frente ? "segue" : "livre"
+}
+
+/** Mudar para o lado `s` fecharia alguém emparelhado desse lado? */
+function fecha(m: Mente, eu: Corredor, s: number, L: number, comp: number) {
+  for (const o of m.perto) {
+    if (Math.abs(difS(o.proj.s - eu.proj.s, L)) > comp + DISPUTA.emparelha) continue
+    if (Math.sign(o.proj.lado - eu.proj.lado) === s) return true
+  }
+  return false
+}
+
+// ---------- conduzir (240 Hz) ----------
+
+/**
+ * Um passo: decide a cada 12, move o deslocamento suave (sem fechar quem está emparelhado),
+ * calcula o teto de quem ele segue e devolve o carro visto pelo piloto. Também sorteia a
+ * volta nova ao passar pela linha e liga o erro planejado ao chegar na curva dele.
+ */
+export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: Pista, dt: number, fase = 0): Pilotado {
+  const D = DISPUTA, L = p.comprimento, t = m.trajeto, N = t.x.length, i = eu.proj.i
+  const c = eu.carro, hw = c.def.largura / 2, comp = c.def.comprimento, lim = p.meia - hw - D.borda
+
+  // volta nova (passou pela linha andando para a frente)
+  if (m.ultS > L - 60 && eu.proj.s < 60) { m.volta++; novaVolta(m) }
+  m.ultS = eu.proj.s
+  // o erro desta volta: decide ao chegar na freada da curva dele (sob pressão, chance dobrada)
+  const e = m.erro
+  if (!e.decidido && noTrecho(i, (m.curvas[e.curva].apice + ERROS[e.tipo].mais[0] - 20 + N) % N, m.curvas[e.curva].apice)) {
+    e.decidido = true
+    e.ativo = e.u < m.jeito.erro * (m.pressao ? 2 : 1)
+    if (e.ativo) m.erros++
+  }
+  if (e.ativo) {
+    const cv = m.curvas[e.curva], E = ERROS[e.tipo]
+    if (!noTrecho(i, (cv.apice + E.mais[0] - 20 + N) % N, Math.round(cv.apice + E.corrige + E.segura * m.v[cv.apice]) % N)) e.ativo = false
+  }
+
+  if ((m.passo++ + fase) % D.decide === 0) decidir(m, eu, todos, p)
+  if (m.cautela > 0) m.cautela -= dt
+
+  // deslocamento: vai para o alvo devagar (mais o erro de zebra, se for a hora dele)
+  let alvo = m.deslocAlvo
+  if (e.ativo && e.tipo === "zebra") {
+    const cv = m.curvas[e.curva]
+    if (noTrecho(i, (cv.apice - 30 + N) % N, (cv.apice + 15) % N)) alvo += 1.2 * cv.sinal
+  }
+  // o deslocamento cabe na pista adiante? onde a linha vai para a borda, ele encolhe antes
+  // (cortar o alvo na borda faz uma quina, e o carro que vinha de lado passa direto)
+  const cabe = cabeAdiante(m, i, alvo, lim, velocidade(c))
+  if (Math.abs(cabe) < Math.abs(alvo)) alvo = cabe
+  const naCurva = Math.abs(m.kap[i]) > D.curvaK
+  const encolhe = Math.abs(cabe) < Math.abs(m.desloc) && Math.sign(cabe - m.desloc) === -Math.sign(m.desloc)
+  const vel = encolhe ? D.vLado : Math.min(naCurva ? D.vCurva : Infinity, Math.abs(alvo) > Math.abs(m.desloc) ? D.vLado : D.vVolta)
+  m.desloc += Math.max(-vel * dt, Math.min(vel * dt, alvo - m.desloc))
+
+  // lado a lado: nunca na direção de quem está emparelhado; se faltar espaço, abre
+  let lado = ladoAlvo(m, i, m.desloc, lim)
+  m.estado = m.estado === "lado" ? "segue" : m.estado
+  m.porFora = false
+  for (const o of m.perto) {
+    if (Math.abs(difS(o.proj.s - eu.proj.s, L)) > comp + D.emparelha) continue
+    const s = Math.sign(eu.proj.lado - o.proj.lado) || 1
+    if (Math.abs(eu.proj.lado - o.proj.lado) < 4.5 && s === -curvaJa(m, i)) m.porFora = true
+    const minimo = o.proj.lado + s * D.separa
+    if (s * (lado - minimo) < 0) {
+      // o mínimo do lado dele; anda para lá no máximo vAfasta (e nunca no sentido do outro)
+      const quer = minimo - t.n[i]
+      const passo = D.vAfasta * dt
+      const novo = s > 0 ? Math.max(m.desloc, Math.min(quer, m.desloc + passo)) : Math.min(m.desloc, Math.max(quer, m.desloc - passo))
+      m.desloc = novo
+      lado = ladoAlvo(m, i, m.desloc, lim)
+      if (m.estado === "segue" || m.estado === "livre") m.estado = "lado"
+    }
+  }
+  // o deslocamento não passa da borda (senão ele "enrola" além do asfalto)
+  m.desloc = lado - t.n[i]
+
+  // seguir: a velocidade que ainda deixa frear atrás de quem vai na frente na mesma faixa
+  m.teto = Infinity
+  const f = m.frente
+  if (f) {
+    const ds = difS(f.proj.s - eu.proj.s, L)
+    const mesma = Math.min(Math.abs(f.proj.lado - lado), Math.abs(f.proj.lado - eu.proj.lado)) < D.faixa
+    if (ds > 0 && mesma) {
+      // os dois podem estar freando: ele precisa parar no espaço que sobra além de onde o
+      // outro para (√(vF² + 2·a·gap), não vF + √(2·a·gap), que supõe o outro sem frear)
+      m.gap = ds - comp - D.folga; m.vF = Math.max(0, vAoLongo(f)); m.iTeto = i
+      m.teto = m.gap > 0 ? Math.sqrt(m.vF * m.vF + 2 * D.freada * m.gap) : Math.max(0, m.vF - 2)
+    }
+  }
+
+  const vp = m.vista.proj
+  vp.i = i; vp.s = eu.proj.s; vp.rumo = eu.proj.rumo
+  vp.lado = eu.proj.lado - (lado - t.n[i]) // o piloto mira a linha: desloca o carro ao contrário
+  return m.vista
+}
+
+/**
+ * O maior deslocamento (com o sinal de `d`) que ainda cabe no asfalto nos próximos
+ * ~1,6 s: onde a linha de corrida encosta na borda do lado do deslocamento, não sobra nada.
+ */
+function cabeAdiante(m: Mente, i: number, d: number, lim: number, v: number): number {
+  if (Math.abs(d) < 0.05) return d
+  const N = m.v.length, n = m.trajeto.n, sg = Math.sign(d), ate = Math.max(40, 1.6 * v)
+  let max = Math.abs(d)
+  for (let j = 0; j <= ate; j += 4) max = Math.min(max, Math.max(0, lim - sg * n[(i + j) % N]))
+  return sg * max
+}
+
+/** Ninguém chegando atrás (até `DISPUTA.livre` m) do ponto i da volta: o resgate pode pôr o carro ali. */
+export function livreAtras(p: Pista, i: number, eu: Carro, todos: readonly Corredor[]): boolean {
+  const s = i * (p.comprimento / p.n)
+  for (const o of todos) {
+    if (o.carro === eu) continue
+    const ds = difS(o.proj.s - s, p.comprimento)
+    if (ds < 8 && ds > -DISPUTA.livre) return false
+  }
+  return true
+}
+
+/** Avisa a mente de um toque (o rival alivia e não ataca por `DISPUTA.cautela` s). */
+export function tocou(m: Mente) { m.cautela = DISPUTA.cautela; m.ladoAtaque = 0; m.atacado = null }
+
+// ---------- spotter ----------
+
+/**
+ * "Carro à esquerda / à direita": algum carro emparelhado com `c` (sobreposto no
+ * comprimento e perto de lado). O mais perto manda.
+ */
+export function spotter(c: Carro, outros: readonly Carro[]): "esquerda" | "direita" | null {
+  const cp = Math.cos(c.psi), sp = Math.sin(c.psi), comp = c.def.comprimento
+  let melhor: "esquerda" | "direita" | null = null, perto = Infinity
+  for (const o of outros) {
+    const dx = o.x - c.x, dy = o.y - c.y
+    const frente = dx * cp + dy * sp, lado = -dx * sp + dy * cp // > 0 à esquerda
+    if (Math.abs(frente) > comp + 0.5 || Math.abs(lado) > 4.5 || Math.abs(lado) < 0.8) continue
+    if (Math.abs(lado) < perto) { perto = Math.abs(lado); melhor = lado > 0 ? "esquerda" : "direita" }
+  }
+  return melhor
+}

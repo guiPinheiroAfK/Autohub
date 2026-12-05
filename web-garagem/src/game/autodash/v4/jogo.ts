@@ -13,6 +13,7 @@ import { NIVEIS, NOME_NIVEL, type Nivel, fatorPara, temposDosRivais } from "./ri
 import { PINTURAS } from "./modelo"
 import { lerVisual, salvarVisual } from "./visual"
 import { RIVAIS, type Rival, colidir, novosRivais, passoRivais } from "./rivais"
+import { hashSemente, spotter } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, montarPista } from "./pista"
 import { Cena3D } from "./render3d"
@@ -109,6 +110,12 @@ function lerNivelRivais(): Nivel | null {
   } catch { return "tranquilos" }
 }
 
+/** Só para medir no dev server: semente fixa dos rivais (sem ela, cada corrida tem a sua). */
+const CHAVE_SEMENTE = "autodash_v4_semente"
+function lerSemente(): number | null {
+  try { const v = localStorage.getItem(CHAVE_SEMENTE); return v === null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v) } catch { return null }
+}
+
 const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltando do fundo)
 
 export class JogoV4 {
@@ -165,6 +172,13 @@ export class JogoV4 {
   private nivelRivais = lerNivelRivais()
   private sequencial = lerSequencial()
   rivais: Rival[] = []
+  /**
+   * Semente da corrida dos rivais (disputa.ts): a mesma semente dá a mesma corrida. Cada
+   * corrida (recomeçar, O, N, X) sorteia a sua pelo número da corrida; `semente` fixa uma
+   * (dev server: chave autodash_v4_semente).
+   */
+  semente: number | null = lerSemente()
+  private corridas = 0
   private roda = novaRodaMarcha()
   /** Voltas fechadas (desta visita e das anteriores, guardadas no navegador); Y baixa um arquivo para estudar. */
   private voltasSessao: RegistroVolta[] = lerVoltasGuardadas()
@@ -421,7 +435,8 @@ export class JogoV4 {
     const quais = nivel && naTabela
       ? temposDosRivais(nivel, ref, RIVAIS.length).map((T, k) => ({ ...RIVAIS[k], fator: fatorPara(pista, carro, T) ?? RIVAIS[k].fator }))
       : RIVAIS
-    this.rivais = nivel ? novosRivais(this.pista, this.def, quais) : []
+    const semente = this.semente ?? hashSemente(pista, carro, ++this.corridas)
+    this.rivais = nivel ? novosRivais(this.pista, this.def, quais, semente) : []
     this.cena.montarRivais(this.rivais.map((r) => ({ nome: r.nome, pintura: r.pintura })))
   }
 
@@ -468,7 +483,7 @@ export class JogoV4 {
   /** Rivais andam e batem: entre eles e com o jogador (a batida não invalida a volta). */
   private passoRivais(dt: number) {
     const w = this.mundo, rs = this.rivais
-    passoRivais(rs, this.pista, w.vento ? w.ar : null, dt)
+    passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, [w])
     for (let a = 0; a < rs.length; a++) {
       const vn = colidir(w.carro, rs[a].carro)
       if (vn > 0) { w.impacto = Math.max(w.impacto, vn); rs[a].impacto = Math.max(rs[a].impacto, vn) }
@@ -594,6 +609,7 @@ export class JogoV4 {
       controle: this.leitorPad.ativo && this.pad !== null,
       rivais: this.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
       vizinhos: this.rivais.length ? this.vizinhos() : null,
+      spotter: this.rivais.length ? spotter(w.carro, this.rivais.map((r) => r.carro)) : null,
       fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 ? this.fimVolta : null,
       engenheiro: this.dicaEng && w.t - this.dicaEng.t < 6 ? this.dicaEng : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
