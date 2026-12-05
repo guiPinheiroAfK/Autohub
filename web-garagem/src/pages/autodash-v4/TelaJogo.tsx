@@ -1,0 +1,74 @@
+import { useEffect, useRef, useState } from "react"
+import type { EstadoPausa, JogoV4 } from "@/game/autodash/v4/jogo"
+import { Pausa } from "./Pausa"
+
+/**
+ * A corrida: o jogo (e o Three.js) só é baixado aqui, quando alguém aperta CORRER; o
+ * lobby não carrega nada disso. Voltar ao lobby desmonta esta tela e destrói o jogo.
+ */
+export function TelaJogo({ aoVoltar }: { aoVoltar: () => void }) {
+  const caixaRef = useRef<HTMLDivElement>(null)
+  const glRef = useRef<HTMLCanvasElement>(null)
+  const hudRef = useRef<HTMLCanvasElement>(null)
+  const jogoRef = useRef<JogoV4 | null>(null)
+  const [pausa, setPausa] = useState<EstadoPausa | null>(null)
+  const [pronto, setPronto] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+
+  useEffect(() => {
+    let vivo = true
+    const t0 = performance.now()
+    import("@/game/autodash/v4")
+      .then(({ JogoV4 }) => {
+        if (!vivo || !caixaRef.current || !glRef.current || !hudRef.current) return
+        const jogo = new JogoV4(glRef.current, hudRef.current, caixaRef.current, {
+          aoPausar: (p) => setPausa(p ? jogo.estadoPausa : null),
+        })
+        jogoRef.current = jogo
+        if (import.meta.env.DEV) (globalThis as { __v4?: JogoV4 }).__v4 = jogo
+        requestAnimationFrame(() => {
+          if (!vivo) return
+          setPronto(true)
+          console.info(`[V4] do CORRER ao primeiro quadro: ${Math.round(performance.now() - t0)} ms`)
+        })
+      })
+      .catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : String(e)) })
+    return () => {
+      vivo = false
+      jogoRef.current?.destruir()
+      jogoRef.current = null
+      if (import.meta.env.DEV) delete (globalThis as { __v4?: JogoV4 }).__v4
+    }
+  }, [])
+
+  const alternar = (o: "fantasma" | "linha" | "som") => {
+    const j = jogoRef.current!
+    if (o === "fantasma") j.alternarFantasma()
+    else if (o === "linha") j.alternarLinha()
+    else j.alternarSom()
+    return j.estadoPausa
+  }
+
+  return (
+    <div className="fixed inset-0 flex items-center justify-center bg-black">
+      <div ref={caixaRef} className="relative" style={{ aspectRatio: "16 / 9", width: "min(100vw, 177.8vh)" }}>
+        <canvas ref={glRef} className="absolute inset-0 h-full w-full" />
+        <canvas ref={hudRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+        {!pronto && (
+          <div className="absolute inset-0 flex items-center justify-center font-display text-white/70">
+            {erro ? <span>Não deu para abrir o jogo: {erro}</span> : "Montando a pista…"}
+          </div>
+        )}
+      </div>
+      {pausa && (
+        <Pausa
+          estado={pausa}
+          aoContinuar={() => jogoRef.current?.pausar(false)}
+          aoRecomecar={() => jogoRef.current?.recomecarDoGrid()}
+          aoVoltar={aoVoltar}
+          alternar={alternar}
+        />
+      )}
+    </div>
+  )
+}

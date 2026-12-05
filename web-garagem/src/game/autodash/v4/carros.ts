@@ -13,7 +13,7 @@
 import { ACERTO_PADRAO } from "./acertos"
 import { type CarroDef } from "./carro"
 import { MOTOR_TESTE, type MotorDef } from "./motor"
-import { type MotorV4 } from "./som"
+import type { MotorV4 } from "./som" // só o tipo: o lobby lê carros.ts sem baixar o som
 
 export interface CarroV4 {
   id: string

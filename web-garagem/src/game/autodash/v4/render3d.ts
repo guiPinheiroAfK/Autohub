@@ -909,6 +909,17 @@ export class Cena3D {
     this.retroAlvo.dispose()
     this.renderer.dispose()
   }
+
+  /**
+   * Fim do jogo (voltar ao lobby): além de soltar tudo, devolve o contexto WebGL na hora.
+   * Sem isto, cada ida e volta deixa um contexto vivo até a coleta de lixo, e o navegador
+   * avisa "too many active WebGL contexts" depois de uns 16. Trocar de pista ou de carro
+   * usa `destruir`, que mantém o contexto do mesmo canvas.
+   */
+  encerrar() {
+    this.destruir()
+    this.renderer.forceContextLoss()
+  }
 }
 
 /** Solta geometria, material e textura de tudo o que está pendurado em `raiz`. */

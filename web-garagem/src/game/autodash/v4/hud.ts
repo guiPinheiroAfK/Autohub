@@ -430,8 +430,8 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }
   if (e.pausado) {
+    // escurece o quadro congelado; o menu de pausa (HTML, da página) fica por cima
     x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(0, 0, L, 540)
-    x.textAlign = "center"; x.fillStyle = "#fff"; x.font = "bold 40px system-ui"; x.fillText("PAUSA", L / 2, 270)
   }
   x.restore()
 }

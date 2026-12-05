@@ -1,5 +1,5 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
-import { ACERTOS, ACERTO_PADRAO, type Acerto } from "./acertos"
+import { ACERTOS } from "./acertos"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerRoda, lerTeclas, novaRodaMarcha, novoControle } from "./controle"
@@ -9,7 +9,7 @@ import { ESCALA, decidirEscala, novaEscala } from "./escala"
 import { desenharHud } from "./hud"
 import { type Largada, novaLargada, passoLargada, presa } from "./largada"
 import { MEDALHAS, type Medalha, ganhou } from "./medalhas"
-import { NIVEIS, NOME_NIVEL, type Nivel, fatorPara, temposDosRivais } from "./ritmo"
+import { NIVEIS, NOME_NIVEL, fatorPara, temposDosRivais } from "./ritmo"
 import { PINTURAS } from "./modelo"
 import { lerVisual, salvarVisual } from "./visual"
 import { CONTATO, RIVAIS, type Rival, type Toque, colisoes, novosRivais, passoRivais } from "./rivais"
@@ -18,105 +18,33 @@ import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDo
 import { PASSO, PISTAS, montarPista } from "./pista"
 import { Cena3D } from "./render3d"
 import { SomMotor, descreverMotor } from "./som"
-import { CARROS, CARRO_PADRAO, type CarroV4 } from "./carros"
+import { CARROS, CARRO_PADRAO } from "./carros"
 import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
 import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
 import { VENTO_PADRAO } from "./vento"
+import {
+  CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
+  MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
+  gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerSemente,
+  lerSequencial, lerVoltasGuardadas,
+} from "./salvos"
 
-// chaves novas: nada dos recordes e fantasmas da física antiga vale aqui. O número
-// da física sobe quando ela muda (2: marchas e ajustes do playtest de 04/12;
-// 3: asa e mais aderência, rodada 5; 4: vento; 5: pneu e asa de GT3, "falta ângulo";
-// 6: relevo da Serra, rampa e peso na crista e no vale, e a chicane nova;
-// 7: muro pelos quatro cantos, com impulso e atrito, sem prender quem raspa).
-const FISICA = 7
-const chaveFantasma = (pista: string, carro: string) => `autodash_v4_fantasma:f${FISICA}:${pista}:${carro}`
-const chaveTelemetria = (pista: string, carro: string) => `autodash_v4_telemetria:f${FISICA}:${pista}:${carro}`
-
-function lerFantasmaSalvo(k: string): Fantasma | null {
-  try {
-    const f = JSON.parse(localStorage.getItem(k) ?? "null") as Fantasma | null
-    return f && f.tempo > 0 && Array.isArray(f.x) && f.x.length > 10 && f.x.length === f.s?.length ? f : null
-  } catch { return null }
-}
-
-// carro escolhido (carros.ts): física e som juntos. A chave antiga do motor (só o som,
-// autodash_v4_motor) não vale mais: o som agora vem do carro.
-const CHAVE_CARRO = "autodash_v4_carro"
-function lerCarro(): CarroV4 {
-  try { const id = localStorage.getItem(CHAVE_CARRO); return CARROS.find((c) => c.id === id) ?? CARRO_PADRAO } catch { return CARRO_PADRAO }
-}
-/** A física do carro: o CARCARÁ usa o acerto do laboratório (U); os outros, a própria. */
-const defDe = (carro: CarroV4, acerto: Acerto) => (carro === CARRO_PADRAO ? acerto.def : carro.def)
-
-const CHAVE_PISTA = "autodash_v4_pista"
-function lerPista() {
-  try { const salvo = localStorage.getItem(CHAVE_PISTA), id = salvo === "serra" ? "serra-longa" : salvo; return PISTAS.find((p) => p.id === id) ?? PISTAS[0] } catch { return PISTAS[0] }
-}
-
-const CHAVE_CAMBIO = "autodash_v4_cambio"
-function lerSequencial(): boolean {
-  try { return localStorage.getItem(CHAVE_CAMBIO) === "sequencial" } catch { return false }
-}
-
-// chave nova (05/12): o padrão virou o Motor atrás + aderência, escolhido nas voltas
-// do dono; quem tinha outro salvo começa nele e troca com U
-const CHAVE_ACERTO = "autodash_v4_acerto2"
-function lerAcerto(): Acerto {
-  try { const id = localStorage.getItem(CHAVE_ACERTO); return ACERTOS.find((a) => a.id === id) ?? ACERTO_PADRAO } catch { return ACERTO_PADRAO }
-}
-
-/**
- * Voltas guardadas no navegador a cada volta fechada (playtest de 05/12: o dono fez
- * todas as voltas e quase perdeu tudo sem apertar Y). Ficam as últimas `MAX_VOLTAS`;
- * Y baixa todas. Números arredondados para caber no armazenamento.
- */
-const CHAVE_VOLTAS = "autodash_v4_voltas"
-const MAX_VOLTAS = 40
-type RegistroVolta = { pista: string; acerto: string; quando: string; sequencial: boolean; ajudas: Ajudas; erros: { s: number; erro: string }[]; volta: Telemetria["ultima"] }
-function lerVoltasGuardadas(): RegistroVolta[] {
-  try { const l = JSON.parse(localStorage.getItem(CHAVE_VOLTAS) ?? "[]"); return Array.isArray(l) ? l : [] } catch { return [] }
-}
+export type { ResumoVolta }
 const arredondar = (_k: string, v: unknown) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v)
 
-/** Câmera escolhida (C): o dono prefere a do capô, então ela fica salva. */
-const CHAVE_CAMERA = "autodash_v4_camera"
-const CHAVE_RETROVISOR = "autodash_v4_retrovisor"
-function lerCamera(): number {
-  try { const n = Number(localStorage.getItem(CHAVE_CAMERA)); return n >= 1 && n <= 3 ? n : 0 } catch { return 0 }
-}
-
-/**
- * Histórico geral (pedido do dono, 05/12): um resumo de toda volta fechada, de todas as
- * visitas, para ver a curva de aprendizado e não confundir "o acerto é melhor" com "eu
- * já treinei nele". Pequeno (~150 bytes por volta); guarda até `MAX_HISTORICO`.
- */
-const CHAVE_HISTORICO = "autodash_v4_historico"
-const MAX_HISTORICO = 3000
-export interface ResumoVolta {
-  quando: string; sessao: string; ordem: number // ordem: nª volta desta visita
-  pista: string; acerto: string; tempo: number; valida: boolean
-  grama: number; avisos: number; sequencial: boolean; camera: number
-}
-function lerHistorico(): ResumoVolta[] {
-  try { const l = JSON.parse(localStorage.getItem(CHAVE_HISTORICO) ?? "[]"); return Array.isArray(l) ? l : [] } catch { return [] }
-}
-
-const CHAVE_RIVAIS = "autodash_v4_rivais"
-/** Nível dos rivais (ritmo.ts), ou null sem rivais. "1" era o liga antigo: vira tranquilos. */
-function lerNivelRivais(): Nivel | null {
-  try {
-    const v = localStorage.getItem(CHAVE_RIVAIS)
-    return v === "0" ? null : NIVEIS.includes(v as Nivel) ? (v as Nivel) : "tranquilos"
-  } catch { return "tranquilos" }
-}
-
-/** Só para medir no dev server: semente fixa dos rivais (sem ela, cada corrida tem a sua). */
-const CHAVE_SEMENTE = "autodash_v4_semente"
-function lerSemente(): number | null {
-  try { const v = localStorage.getItem(CHAVE_SEMENTE); return v === null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v) } catch { return null }
-}
-
 const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltando do fundo)
+
+/** O que a página fica sabendo do jogo. */
+export interface OpcoesJogo {
+  /** A pausa mudou (Esc, P ou Start). A página mostra ou esconde o menu. */
+  aoPausar?: (pausado: boolean) => void
+}
+
+/** O que o menu de pausa mostra: onde se está correndo e as chaves que ele liga e desliga. */
+export interface EstadoPausa {
+  pista: string; carro: string; acerto: string | null; rivais: string
+  melhor: number | null; fantasma: boolean; linha: boolean; som: boolean
+}
 
 export class JogoV4 {
   private pista = montarPista(lerPista())
@@ -195,11 +123,13 @@ export class JogoV4 {
   private readonly onRoda: (e: WheelEvent) => void
   private readonly gl: HTMLCanvasElement
   private readonly caixa: HTMLElement
+  private readonly opcoes: OpcoesJogo
 
   // campos explícitos: `erasableSyntaxOnly` proíbe propriedades no construtor
-  constructor(gl: HTMLCanvasElement, hud: HTMLCanvasElement, caixa: HTMLElement) {
+  constructor(gl: HTMLCanvasElement, hud: HTMLCanvasElement, caixa: HTMLElement, opcoes: OpcoesJogo = {}) {
     this.gl = gl
     this.caixa = caixa
+    this.opcoes = opcoes
     this.chave = chaveFantasma(this.pista.def.id, this.def.id)
     this.chaveTel = chaveTelemetria(this.pista.def.id, this.def.id)
     this.telemetria = this.lerTelemetria()
@@ -207,7 +137,7 @@ export class JogoV4 {
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
     this.cena = new Cena3D(gl, this.pista, this.def, this.visual)
     this.cena.modoCamera = lerCamera()
-    try { this.cena.retrovisorLigado = localStorage.getItem(CHAVE_RETROVISOR) !== "0" } catch { /* liga */ }
+    this.cena.retrovisorLigado = ler(CHAVE_RETROVISOR) !== "0"
     this.criarRivais()
     this.hud = hud.getContext("2d")!
     this.onKey = (e) => this.tecla(e)
@@ -239,6 +169,12 @@ export class JogoV4 {
     // o navegador só deixa tocar som depois de um gesto: o motor nasce na primeira tecla,
     // qualquer uma (antes só nas de ação, e quem só pilotava nunca ouvia nada)
     if (desce && !this.som) { try { this.som = new SomMotor(this.carro.motor) } catch { /* sem Web Audio: segue mudo */ } }
+    // pausado, o jogo fica surdo: só Esc e P valem, e o resto (setas, espaço, Tab, Enter)
+    // é do menu da página, sem preventDefault
+    if (this.pausado) {
+      if (desce && !e.repeat && (k === "escape" || k === "p")) { e.preventDefault(); this.pausar(false) }
+      return
+    }
     const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
     // Tab segurado: olha para trás (vê o carro de frente); solta, volta
@@ -246,7 +182,7 @@ export class JogoV4 {
     if (!desce || e.repeat) return
     const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y", "1": "1" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
-    if (k === "escape" || k === "p") this.pausado = !this.pausado
+    if (k === "escape" || k === "p") { e.preventDefault(); this.pausar(true) }
     else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
     else if (k === "enter") this.recomecar()
     else if (k === "c") this.trocarCamera()
@@ -264,7 +200,7 @@ export class JogoV4 {
       // pista livre → tranquilos → páreo → difíceis → pista livre
       const i = this.nivelRivais === null ? -1 : NIVEIS.indexOf(this.nivelRivais)
       this.nivelRivais = i + 1 < NIVEIS.length ? NIVEIS[i + 1] : null
-      try { localStorage.setItem(CHAVE_RIVAIS, this.nivelRivais ?? "0") } catch { /* só nesta visita */ }
+      gravarNivelRivais(this.nivelRivais)
       this.recomecar()
       this.aviso = { titulo: this.nivelRivais ? `Rivais ${NOME_NIVEL[this.nivelRivais]}` : "Pista livre", linha: "O troca o nível (recomeça a volta)", t: performance.now() }
     }
@@ -278,7 +214,7 @@ export class JogoV4 {
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
     else if (k === "1") {
       this.cena.retrovisorLigado = !this.cena.retrovisorLigado
-      try { localStorage.setItem(CHAVE_RETROVISOR, this.cena.retrovisorLigado ? "1" : "0") } catch { /* só nesta visita */ }
+      salvar(CHAVE_RETROVISOR, this.cena.retrovisorLigado ? "1" : "0")
     }
   }
 
@@ -288,12 +224,45 @@ export class JogoV4 {
     this.pad = cmd
     if (this.leitorPad.ativo && !this.som) { try { this.som = new SomMotor(this.carro.motor) } catch { /* sem Web Audio */ } }
     for (const a of acoes) {
-      if (a === "pausa") this.pausado = !this.pausado
+      if (a === "pausa") { this.pausar(!this.pausado); continue }
+      if (this.pausado) continue // pausado, só o Start vale
       else if (a === "resgate") { resgatar(this.mundo); this.paradoT = 0 }
       else if (a === "camera") this.trocarCamera()
       else if (a === "recomeca") this.recomecar()
       else if (a === "sobe") this.trocarMarcha(1)
       else if (a === "reduz") this.trocarMarcha(-1)
+    }
+  }
+
+  /**
+   * Pausa ou continua e avisa a página. Ao pausar, solta as teclas presas: quem segurava o
+   * gás e apertou Esc não volta acelerando.
+   */
+  pausar(sim: boolean) {
+    if (sim === this.pausado) return
+    this.pausado = sim
+    if (sim) {
+      for (const k of Object.keys(this.teclas) as (keyof Teclas)[]) this.teclas[k] = false
+      this.cena.olharTras = false
+    } else this.ultimoT = 0 // o tempo parado não vira física
+    this.opcoes.aoPausar?.(sim)
+  }
+
+  /** Menu de pausa: recomeça do grid e continua. */
+  recomecarDoGrid() { this.recomecar(); this.pausar(false) }
+  alternarFantasma() { this.fantasmaLigado = !this.fantasmaLigado }
+  alternarLinha() { this.cena.linhaVisivel = !this.cena.linhaVisivel }
+  /** Liga ou desliga o som (o clique no menu é o gesto que deixa o navegador tocar). */
+  alternarSom() {
+    if (!this.som) { try { this.som = new SomMotor(this.carro.motor) } catch { return } }
+    this.som.alternar()
+  }
+
+  get estadoPausa(): EstadoPausa {
+    return {
+      pista: this.pista.def.nome, carro: this.carro.nome, acerto: this.carro === CARRO_PADRAO ? this.acerto.nome : null,
+      rivais: this.nivelRivais ? `rivais ${NOME_NIVEL[this.nivelRivais]}` : "contra o relógio",
+      melhor: this.mundo.melhor, fantasma: this.fantasmaLigado, linha: this.cena.linhaVisivel, som: this.som ? !this.som.mudo : true,
     }
   }
 
@@ -305,7 +274,7 @@ export class JogoV4 {
   private trocarCarro() {
     this.carro = CARROS[(CARROS.indexOf(this.carro) + 1) % CARROS.length]
     this.def = defDe(this.carro, this.acerto)
-    try { localStorage.setItem(CHAVE_CARRO, this.carro.id) } catch { /* vale só nesta visita */ }
+    salvar(CHAVE_CARRO, this.carro.id)
     this.som?.trocarMotor(this.carro.motor)
     this.remontar()
     const d = descreverMotor(this.carro.motor)
@@ -327,7 +296,7 @@ export class JogoV4 {
 
   private lerTelemetria(): Telemetria {
     let salva = null
-    try { salva = lerVolta(localStorage.getItem(this.chaveTel)) } catch { /* sem armazenamento */ }
+    try { salva = lerVolta(ler(this.chaveTel)) } catch { /* telemetria estragada */ }
     return novaTelemetria(salva)
   }
 
@@ -338,7 +307,7 @@ export class JogoV4 {
   private trocarPista() {
     const i = PISTAS.findIndex((p) => p.id === this.pista.def.id)
     const def = PISTAS[(i + 1) % PISTAS.length]
-    try { localStorage.setItem(CHAVE_PISTA, def.id) } catch { /* vale só nesta visita */ }
+    salvar(CHAVE_PISTA, def.id)
     this.pista = montarPista(def)
     this.remontar()
     this.aviso = { titulo: def.nome, linha: `${(this.pista.comprimento / 1000).toFixed(2).replace(".", ",")} km · X troca de pista`, t: performance.now() }
@@ -347,8 +316,8 @@ export class JogoV4 {
   /** C: próxima câmera (atrás, capô, longe, dentro). Fica salva para a próxima visita. */
   private trocarCamera() {
     this.cena.modoCamera = (this.cena.modoCamera + 1) % 4
-    this.aviso = { titulo: `Câmera: ${["atrás", "capô", "longe", "dentro do carro"][this.cena.modoCamera]}`, linha: "C troca · Tab segurado olha para trás · 1 retrovisor", t: performance.now() }
-    try { localStorage.setItem(CHAVE_CAMERA, String(this.cena.modoCamera)) } catch { /* só nesta visita */ }
+    this.aviso = { titulo: `Câmera: ${CAMERAS[this.cena.modoCamera]}`, linha: "C troca · Tab segurado olha para trás · 1 retrovisor", t: performance.now() }
+    salvar(CHAVE_CAMERA, String(this.cena.modoCamera))
   }
 
   /** Monta tudo de novo para a pista e o acerto atuais (cena, mundo, recordes, largada). */
@@ -380,7 +349,7 @@ export class JogoV4 {
     if (this.carro !== CARRO_PADRAO) { this.aviso = { titulo: "Acertos são do CARCARÁ", linha: "N troca de carro", t: performance.now() }; return }
     this.acerto = ACERTOS[(ACERTOS.indexOf(this.acerto) + 1) % ACERTOS.length]
     this.def = this.acerto.def
-    try { localStorage.setItem(CHAVE_ACERTO, this.acerto.id) } catch { /* só nesta visita */ }
+    salvar(CHAVE_ACERTO, this.acerto.id)
     this.remontar()
     this.aviso = { titulo: `Acerto: ${this.acerto.nome}`, linha: `${this.acerto.resumo} · U troca`, t: performance.now() }
   }
@@ -413,7 +382,7 @@ export class JogoV4 {
   private usarSequencial(sim: boolean) {
     this.sequencial = sim
     this.mundo.carro.cambio.manual = sim
-    try { localStorage.setItem(CHAVE_CAMBIO, sim ? "sequencial" : "automatico") } catch { /* só nesta visita */ }
+    salvar(CHAVE_CAMBIO, sim ? "sequencial" : "automatico")
     this.aviso = sim
       ? { titulo: "Câmbio sequencial", linha: "E sobe · Q reduz (RB/LB no controle) · Z volta ao automático", t: performance.now() }
       : { titulo: "Câmbio automático", linha: "E ou Q liga o sequencial de novo", t: performance.now() }
@@ -480,7 +449,7 @@ export class JogoV4 {
         gravar(this.telemetria, { s: sv, kmh: velocidade(c) * 3.6, gas: cmd.gas, freio: cmd.freio, marcha: c.cambio.marcha, derivaGraus: Math.abs(deriva(c)) * 180 / Math.PI, volante: cmd.volante, roda: fracaoDoLimite(c), usoF: c.usoF, usoR: c.usoR, t: tv, lado: w.proj.lado, chao: this.chao() })
       }
       if (this.mundo.recorde && this.mundo.fantasma) {
-        try { localStorage.setItem(this.chave, JSON.stringify(this.mundo.fantasma)) } catch { /* sem armazenamento: vale só nesta visita */ }
+        salvar(this.chave, JSON.stringify(this.mundo.fantasma))
       }
     }
   }
@@ -568,7 +537,7 @@ export class JogoV4 {
     const refEng = this.telemetria.melhor // a melhor antes desta volta: a régua do engenheiro
     const recorde = fecharVolta(this.telemetria, w.ultima, w.ultimaValida)
     this.falarEngenheiro(refEng)
-    if (recorde) { try { localStorage.setItem(this.chaveTel, JSON.stringify(this.telemetria.melhor)) } catch { /* só nesta visita */ } }
+    if (recorde) { salvar(this.chaveTel, JSON.stringify(this.telemetria.melhor)) }
     const desde = w.t - w.ultima
     const erros = w.eventos.filter((e) => e.t >= desde).map((e) => e.erro)
     this.voltasSessao.push({
@@ -576,7 +545,7 @@ export class JogoV4 {
       erros: w.eventos.filter((e) => e.t >= desde).map((e) => ({ s: Math.round(e.s), erro: e.erro })), volta: this.telemetria.ultima,
     })
     if (this.voltasSessao.length > MAX_VOLTAS) this.voltasSessao.splice(0, this.voltasSessao.length - MAX_VOLTAS)
-    try { localStorage.setItem(CHAVE_VOLTAS, JSON.stringify(this.voltasSessao, arredondar)) } catch { /* cheio: fica só nesta visita */ }
+    salvar(CHAVE_VOLTAS, JSON.stringify(this.voltasSessao, arredondar))
     const ult = this.telemetria.ultima
     this.historico.push({
       quando: new Date().toISOString(), sessao: this.sessao, ordem: ++this.ordem, pista: this.pista.def.id, acerto: this.idAcerto,
@@ -584,7 +553,7 @@ export class JogoV4 {
       avisos: erros.length, sequencial: this.sequencial, camera: this.cena.modoCamera,
     })
     if (this.historico.length > MAX_HISTORICO) this.historico.splice(0, this.historico.length - MAX_HISTORICO)
-    try { localStorage.setItem(CHAVE_HISTORICO, JSON.stringify(this.historico)) } catch { /* cheio: fica só nesta visita */ }
+    salvar(CHAVE_HISTORICO, JSON.stringify(this.historico))
     console.info(`[V4] ${this.pista.def.id} ${this.idAcerto} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
   }
 
@@ -696,8 +665,9 @@ export class JogoV4 {
     removeEventListener("keyup", this.onKey)
     removeEventListener("resize", this.onResize)
     this.caixa.removeEventListener("wheel", this.onRoda)
-    this.cena.destruir()
+    this.cena.encerrar()
     this.som?.fechar()
+    this.som = null
   }
 
   /** Só para medir no console do dev server. */
