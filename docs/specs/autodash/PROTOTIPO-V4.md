@@ -676,3 +676,76 @@ completo, curva por curva, em `relatorios/voltas-2026-12-05.md`.
   acerto e a ordem em que foram feitas), para separar o acerto do treino. O dono
   levantou isso: gostou mais do Aderência alta, que tinha treinado antes. Nas 12 voltas,
   o Atual testado por último, já com treino, ainda foi para a grama por 95 m.
+
+### Serra com relevo, chicane de verdade e piloto que anda (05/12)
+
+Retorno do dono depois de jogar a Serra: gostou, mas faltou subida e descida, e queria
+curvas mais abertas para ultrapassar e se sentir no controle. As voltas dele
+(`relatorios/voltas-2026-12-05.md`) mostraram ainda que a chicane dava para fazer quase
+reta e que o piloto automático estava 4–6 s mais lento que ele.
+
+- **Linha de corrida nova (`linha.ts`):** a antiga era um elástico (cada ponto ia para o
+  meio dos vizinhos), que acha o caminho mais *curto*, não o mais aberto: na Chicane do
+  Mirante e na Esquina ela tinha raio menor que o da própria pista. Agora é a linha de
+  menor curvatura: cada ponto anda de lado até igualar a curvatura à dos vizinhos, do
+  grosso (um ponto a cada 32 m) ao fino (a cada 2 m), a 1,8 m da borda. É a linha
+  pintada da tecla L, a dos rivais e a dos pilotos dos testes. Na Serra de antes, com o
+  acerto padrão, o piloto a 92% caiu de **49,91 para 44,76 s** (o dono fez 43,73,
+  cortando a chicane). Por curva, contra o dono: Esquina 98 → 152 km/h (dono 131–161),
+  Curvona 107 → 156 (dono 161–167), chicane 76 → 114 (dono 127–155).
+- **Chicane do Mirante:** dois arcos de 18 m a 65° com 8 m entre eles (eram 30 m a 45°
+  com 12 m). Medido pela linha de menor curvatura usando a pista inteira até a grama, o
+  carro inteiro fora só na borda: não passa de ~86–90 km/h no limite do pneu (antes
+  130–142). O piloto a 92% passa a 83 km/h.
+- **Curvas mais abertas:** Curva da Ponte 60 → 90 m (uma curva longa de 141 m, para
+  andar lado a lado) e Dupla 70 → 95 m, que solta o carro mais rápido na Reta Principal e
+  dá vácuo até o Gancho. Piloto a 92%: Ponte 110 → 151 km/h, Dupla 162 → 191. A Reta do
+  Rio, que fecha a volta, encolheu de 96 para 29 m (o rio continua ao lado).
+- **Relevo (desenho e física, física 6):** as peças da pista ganharam altura (`alt`, no
+  fim da peça). Entre elas a altura vai em rampa, alisada por três médias móveis de 80 m,
+  e a pista guarda altura, inclinação e curva vertical por metro (`z`, `inclina`, `kv`).
+  A Serra desce 33 m entre o alto e o fundo: a largada fica no alto, e 180 m depois da
+  linha a Reta Principal passa uma lombada e despenca a ~7% para o Gancho, no fundo do
+  vale. Depois sobe para a chicane na crista do Mirante, desce pela Curvona para um vale
+  na Esquina, a Ponte sobe, os Esses têm crista no meio do S, a Reta do Rio fica embaixo
+  e a Dupla sobe até 12% de volta. Rampa máxima 12%; raio vertical mínimo 495 m no vale
+  e 663 m na crista.
+  - *Por que na física também:* só no desenho, a subida seria decoração. Com a física, a
+    freada do Gancho é morro abaixo (mais longa) e a crista dos Esses deixa o carro leve
+    no meio do S. Em `carro.ts`, `Chao` leva a gravidade ao longo do chão (`rampa`) e o
+    peso aparente (`carga = cos θ + v²·kv/g`, de 0,15 a 2,2), que multiplica a carga
+    estática dos eixos e o rolamento; a asa não muda. Parado no freio, o carro não desce
+    o morro. Na pista plana `chaoDaPista` devolve null e a conta é a mesma de antes: o
+    Autódromo de Teste não mudou (testes). A linha (`perfil`) e a cor da freada da
+    linha pintada levam rampa e carga em conta. Medido pelo piloto a 92%: a Esquina, no
+    vale, passa a 162 km/h (152 sem relevo), e a Dupla, na compressão, a 191 (169).
+  - *Desenho:* `terreno.ts` monta uma malha de 8 m que fica na altura exata do trecho
+    mais próximo até um pouco além do muro e, mais longe, faz a média entre os trechos,
+    ganha morros e baixa até o plano do horizonte (o rio cava um vale). Entre o asfalto
+    e o muro há uma faixa de grama na altura da pista, e o muro desce 1 m para dentro do
+    chão: o terreno nunca fura a pista (teste). Asfalto, zebras, brita, muro, linha
+    pintada, placas, pórtico, cenário, árvores, rio, passarela e mirante assentam no
+    chão. Carro, rivais e fantasma ficam na altura da pista e inclinados com ela.
+  - *Câmera:* seguindo a inclinação, a rampa não aparecia na tela. A câmera de trás e a
+    de longe agora andam na altura do carro e miram nele sem inclinar junto com a rampa,
+    então a pista à frente aparece subindo ou despencando. A do capô inclina pela metade
+    (`CAPO.rampa`).
+- **Medalhas (`medalhas.ts`):** valem para o acerto padrão (`ACERTO_PADRAO`, Motor atrás
+  + aderência) e seguem uma regra fixa: ouro = piloto a 92% − 0,2 s, prata = piloto a
+  88% (a linha pintada) + 0,4 s, bronze = piloto a 80% + 1,2 s, todos com vento.
+  Serra: 43,9 / 44,9 / 47,0 (pilotos em 44,10 / 44,52 / 45,80 s). Autódromo: 43,2 /
+  44,2 / 46,1 (43,37 / 43,81 / 44,86 s). Antes eram 51,7 / 52,8 / 54,8 na Serra.
+  `pistas.test` passou a correr com o acerto padrão.
+- **Testes:** `relevo.test.ts` (Autódromo plano e com a física igual, a Serra sobe e desce
+  mais de 30 m sem quina, rampa tira e dá velocidade, parado no freio não desce, vale
+  vira mais e crista menos, terreno não fura a pista). Em `criterios.test` a varredura
+  da freada foi até 24 m/s²: com a linha mais aberta, 22 ainda fica na pista e 24 sai.
+
+Medido no navegador (Serra, piloto automático, 1280×720): o quadro inteiro (física,
+desenho e HUD, esperando a GPU) custa 4,0–4,5 ms na mediana e 5,6 ms no p95, igual ao
+Autódromo (4,7 / 5,6 ms); 60 fps pedem 16,7. O painel estava escondido, então medi o
+custo de cada quadro e não os quadros por segundo. Conferido de trás, do capô e de longe:
+a descida para o Gancho, a subida para o Mirante e o rio no vale. Recordes, fantasmas e
+telemetria antigos não valem mais (chaves `f6`). **Não verificado:** se o relevo e a
+chicane ficaram bons de pilotar, se a lombada da Reta Principal a mais de 250 km/h
+assusta ou diverte, e se as medalhas novas têm a dificuldade certa. Isso é do dono.
