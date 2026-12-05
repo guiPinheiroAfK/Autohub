@@ -44,7 +44,7 @@ function lerPintura(): number {
 
 const CHAVE_PISTA = "autodash_v4_pista"
 function lerPista() {
-  try { const id = localStorage.getItem(CHAVE_PISTA); return PISTAS.find((p) => p.id === id) ?? PISTAS[0] } catch { return PISTAS[0] }
+  try { const salvo = localStorage.getItem(CHAVE_PISTA), id = salvo === "serra" ? "serra-longa" : salvo; return PISTAS.find((p) => p.id === id) ?? PISTAS[0] } catch { return PISTAS[0] }
 }
 
 const CHAVE_CAMBIO = "autodash_v4_cambio"

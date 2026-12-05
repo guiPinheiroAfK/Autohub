@@ -91,21 +91,30 @@ export const PISTA_TESTE: PistaDef = {
  * (vácuo até o Gancho).
  */
 export const PISTA_SERRA: PistaDef = {
-  id: "serra",
+  // id novo com o traçado de 3,5 km (05/12): fantasma, telemetria e recordes da Serra de
+  // 2 km ficam nas chaves antigas e não se misturam com os do traçado novo
+  id: "serra-longa",
   nome: "Circuito da Serra",
   largura: 12,
   grama: 9,
   britas: ["Gancho", "Chicane do Mirante", "Curva da Ponte"],
   ambiente: "serra",
-  // relevo (05/12, "faltou subida e descida"): a largada fica no alto, e 180 m depois da
-  // linha a Reta Principal passa uma lombada e despenca para o Gancho no fundo do vale
-  // (freada morro abaixo, o Gancho aparece lá embaixo); sobe para a chicane na crista do
-  // Mirante, desce pela Curvona para um vale na Esquina, a Ponte sobe, os Esses têm uma
-  // crista no meio do S, a Reta do Rio fica embaixo e a Dupla sobe forte de volta
+  // relevo (05/12, "faltou subida e descida"): a largada fica no alto, e a Reta Principal
+  // desce a um vale, sobe a Lombada e despenca para o Gancho no fundo (freada morro
+  // abaixo, o Gancho aparece lá embaixo); sobe em dois degraus para a chicane na crista do
+  // Mirante, desce pela Curvona para um vale na Esquina, a Reta do Vale ondula, a Ponte
+  // sobe, os Esses têm uma crista no meio do S, a Reta do Rio fica embaixo e a Dupla sobe
+  // forte de volta.
+  // Mais longa (05/12, "só falta ser mais longe", "não consegui passar de 250"): de 2,0
+  // para 3,5 km. A Reta Principal ganhou 500 m (uns 1,1 km da linha ao Gancho, dá para
+  // passar de 250), a subida para a chicane 200 m, e a Esquina abre a Reta do Vale (560 m)
   pecas: [
     { tipo: "reta", m: 180, nome: "Reta Principal", alt: 25 },
+    { tipo: "reta", m: 240, alt: 14 },
+    { tipo: "reta", m: 260, nome: "Lombada", alt: 30 },
     { tipo: "reta", m: 0, livre: true, alt: 3 },
     { tipo: "arco", raio: 18, graus: 120, nome: "Gancho", alt: 0 },
+    { tipo: "reta", m: 200, alt: 5 },
     { tipo: "reta", m: 170, alt: 13 },
     { tipo: "arco", raio: 18, graus: -65, nome: "Chicane do Mirante", alt: 15 },
     { tipo: "reta", m: 8, alt: 15.5 },
@@ -113,7 +122,8 @@ export const PISTA_SERRA: PistaDef = {
     { tipo: "reta", m: 170, alt: 8 },
     { tipo: "arco", raio: 220, graus: 100, nome: "Curvona", alt: -6 },
     { tipo: "arco", raio: 45, graus: -40, nome: "Esquina", alt: -8 },
-    { tipo: "reta", m: 60, alt: -8 },
+    { tipo: "reta", m: 280, nome: "Reta do Vale", alt: 2 },
+    { tipo: "reta", m: 280, alt: -4 },
     { tipo: "arco", raio: 90, graus: 90, nome: "Curva da Ponte", alt: 0 },
     { tipo: "reta", m: 40, alt: 3 },
     { tipo: "arco", raio: 140, graus: -30, nome: "Esses", alt: 8 },

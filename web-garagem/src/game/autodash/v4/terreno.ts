@@ -50,12 +50,14 @@ export function montarTerreno(p: Pista, grama: Texture | null, vales: { x: numbe
   const px: number[] = [], py: number[] = [], pz: number[] = []
   for (let i = 0; i < p.n; i += 4) { px.push(p.x[i]); py.push(p.y[i]); pz.push(p.z[i]) }
   const vx = vales.filter((_, k) => k % 2 === 0)
+  const perto2 = (p.muro + 1.5 * C) ** 2
   for (let gy = 0; gy < ny; gy++) for (let gx = 0; gx < nx; gx++) {
     const x = x0 + gx * C, y = y0 + gy * C
-    let sw = 0, sz = 0, d2min = Infinity, kmin = 0
+    let sw = 0, sz = 0, d2min = Infinity, kmin = 0, zPerto = Infinity
     for (let k = 0; k < px.length; k++) {
       const d2 = (px[k] - x) ** 2 + (py[k] - y) ** 2
       if (d2 < d2min) { d2min = d2; kmin = k }
+      if (d2 < perto2) zPerto = Math.min(zPerto, pz[k])
       const w = 1 / ((d2 + 25) * (d2 + 25))
       sw += w; sz += w * pz[k]
     }
@@ -67,7 +69,11 @@ export function montarTerreno(p: Pista, grama: Texture | null, vales: { x: numbe
     for (const q of vx) { const dv = Math.hypot(q.x - x, q.y - y); if (dv < raioVale * 2) vale = Math.max(vale, 1 - suave(raioVale * 0.6, raioVale * 2, dv)) }
     const morro = T.morro * suave(T.morroIni, T.morroCheio, d) * (0.65 * ruido(x / 140, y / 140) + 0.35 * ruido(x / 45 + 7, y / 45 + 3))
     const chao = perto + morro * (1 - vale) - 3 * vale * suave(T.morroIni - 6, T.morroIni + 10, d)
-    h[gy * nx + gx] = chao + (base - chao) * suave(T.longe[0], T.longe[1], d) - T.abaixo * (1 - suave(0, 6, d))
+    const alt = chao + (base - chao) * suave(T.longe[0], T.longe[1], d) - T.abaixo * (1 - suave(0, 6, d))
+    // a malha é interpolada entre nós a `celula` m: um nó perto do muro que puxa a altura
+    // de outro trecho (na saída do Gancho, a descida que chega mais alta) furava a grama.
+    // Perto da pista, nenhum nó passa da altura mais baixa do asfalto em volta
+    h[gy * nx + gx] = Math.min(alt, zPerto - T.abaixo)
   }
   const altura = (x: number, y: number) => {
     const fx = (x - x0) / C, fy = (y - y0) / C

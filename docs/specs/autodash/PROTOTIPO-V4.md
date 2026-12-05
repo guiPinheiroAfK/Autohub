@@ -749,3 +749,30 @@ a descida para o Gancho, a subida para o Mirante e o rio no vale. Recordes, fant
 telemetria antigos não valem mais (chaves `f6`). **Não verificado:** se o relevo e a
 chicane ficaram bons de pilotar, se a lombada da Reta Principal a mais de 250 km/h
 assusta ou diverte, e se as medalhas novas têm a dificuldade certa. Isso é do dono.
+
+### Ré, câmeras, retrovisor e Serra de 3,5 km (05/12, depois das voltas do dono)
+
+O dono aprovou a pilotagem e pediu: câmera de dentro, ré, câmera de ré, retrovisor, olhar
+para trás e uma Serra mais longa onde dê para passar de 250 km/h (o recorde dele era
+~232–240 km/h no fim da Reta Principal, que tinha ~500 m).
+
+- **Ré:** parado, segurar o freio 0,35 s engata; de ré o freio acelera para trás até
+  42 km/h e o gás freia; parado, o gás volta para a 1ª. No sequencial, reduzir da 1ª
+  parado engata. O HUD mostra R.
+- **Câmeras:** C passa por atrás, capô, longe e **dentro** (banco do motorista, painel,
+  volante que gira, preso ao chassi). Segurar **Tab** mostra o carro de frente; a ré liga
+  uma câmera alta na frente, mirando atrás. O **retrovisor** espelhado fica no alto da
+  tela (tecla 1, salvo). De ré, andar de costas não conta como deriva no HUD nem no som.
+- **Serra de 3,49 km** (era 2,0): a Reta Principal tem ~1,1 km da linha ao Gancho, com
+  um vale e a Lombada antes da descida; a subida para a chicane ganhou 200 m e a Esquina
+  abre a Reta do Vale (560 m). O piloto a 92% chega a **260 km/h** no metro ~975.
+- **Terreno:** na saída do Gancho um nó da malha puxava a altura da descida (mais alta) e
+  a grama subia 0,10 m acima do asfalto no muro. Perto da pista nenhum nó passa da menor
+  altura do asfalto em volta (menos o palmo de sempre); o teste segue com o limite antigo.
+- **Medalhas** (acerto padrão, vento, volta lançada; pilotos 70,68 / 68,94 / 68,15 s):
+  ouro 67,9, prata 69,3, bronze 71,9. A pista mudou de id para `serra-longa`: fantasma,
+  telemetria e recordes da Serra de 2 km não se misturam (a física não mudou: `f6`).
+- **Medido:** quadro na Serra nova 4,8 ms mediana, 5,1 ms p95 (com retrovisor); na Serra
+  antiga o retrovisor custava ~1–1,7 ms a mais. Suíte, lint e build verdes.
+  **Não verificado:** se a câmera de dentro e o retrovisor ficaram bons de usar pilotando,
+  e se a Serra longa é divertida — isso é do dono.
