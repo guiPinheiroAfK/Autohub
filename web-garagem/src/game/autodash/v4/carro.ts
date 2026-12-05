@@ -116,6 +116,20 @@ export function estercoMax(def: CarroDef, v: number): number {
   return Math.min(def.esterco, PNEU.picoRad * 1.2 + L * aderencia(def, v) / Math.max(v * v, 1))
 }
 
+/**
+ * Ângulo de roda de uma curva no limite a `v` m/s (rad): a geometria (L/R) mais uns 35%
+ * do pico de deriva do pneu. É a régua do desenho e do HUD: playtest de 04/12, "o volante
+ * não vira, tá faltando ângulo". A 160 km/h a curva no limite pede só ~4° de roda, que
+ * medidos contra o batente de 31° mal mexiam a barra e a roda na tela.
+ */
+export function anguloNoLimite(def: CarroDef, v: number): number {
+  const L = def.a + def.b
+  return Math.min(def.esterco, PNEU.picoRad * 0.35 + L * aderencia(def, v) / Math.max(v * v, 1))
+}
+
+/** Fração do ângulo da curva no limite em que a roda está (> 1 = além do limite ou contraesterço forte). */
+export const fracaoDoLimite = (c: Carro) => c.delta / anguloNoLimite(c.def, velocidade(c))
+
 const RAPIDEZ_VOLANTE = 2.6 // rad/s das rodas
 
 /**

@@ -1,5 +1,5 @@
 // AutoDash V4 — HUD num canvas 2D por cima do 3D: tempo, delta, pneus, ajudas e o motivo do erro.
-import { type Carro, deriva, velocidade } from "./carro"
+import { type Carro, deriva, fracaoDoLimite, velocidade } from "./carro"
 import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ERRO, deltaFantasma, tempoDaVolta } from "./mundo"
@@ -163,7 +163,7 @@ function painelTeclas(x: CanvasRenderingContext2D, px: number, py: number, c: Ca
   const cmd = p.cmd
   // a barra é desenhada com a esquerda do jogador à esquerda da tela
   centrada("volante", -(cmd?.volante ?? 0), py + 4, "#93c5fd")
-  centrada(`roda ${Math.round(Math.abs(c.delta) * 180 / Math.PI)}°`, -c.delta / c.def.esterco, py + 24, "#c4b5fd")
+  centrada(`roda ${Math.round(Math.abs(c.delta) * 180 / Math.PI)}°`, -fracaoDoLimite(c), py + 24, "#c4b5fd")
   cheia("gás", cmd?.gas ?? 0, py + 48, "#4ade80")
   cheia("freio", cmd?.freio ?? 0, py + 68, "#f87171")
 }

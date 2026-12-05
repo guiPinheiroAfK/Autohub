@@ -9,7 +9,7 @@ import {
   PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Sprite, SpriteMaterial, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { type Carro, type CarroDef, aderencia, deriva, velocidade } from "./carro"
+import { type Carro, type CarroDef, aderencia, deriva, fracaoDoLimite, velocidade } from "./carro"
 import { linhaDeCorrida, perfil } from "./linha"
 import { ambienteDe, montarCenario } from "./cenario"
 import { montarCarro, pintar } from "./modelo"
@@ -167,9 +167,13 @@ const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
  * - fumaça sai das rodas de trás quando o pneu escorrega ou patina;
  * - a câmera segue a direção do carro mais devagar, para o carro girar na tela quando
  *   se vira (antes ele ficava sempre reto no meio e a curva parecia não acontecer);
- * - as rodas da frente aparecem viradas `rodaDesenho` vezes o ângulo real, porque com
- *   a direção assistida o ângulo certo é pequeno (2° a 6° em alta) e some na tela.
+ * - as rodas da frente aparecem viradas pela fração da curva no limite (`rodaNoLimite`
+ *   na curva mais fechada que o pneu aguenta), não pelo ângulo real: com a direção
+ *   assistida o ângulo certo é pequeno (4° a 6° em alta) e some na tela.
  */
+/** Ângulo das rodas da frente no desenho (rad). */
+const rodaNaTela = (c: Carro) => Math.max(-0.6, Math.min(0.6, fracaoDoLimite(c) * EMOCAO.rodaNoLimite))
+
 const EMOCAO = {
   tremorVel: 0.006, tremorZebra: 0.09, tremorGrama: 0.13, tremorBatida: 0.05, // m
   fovBase: 60, fovPorKmh: 0.07, fovMax: 18,
@@ -177,7 +181,7 @@ const EMOCAO = {
   // na curva o carro aparece virado para dentro, de lado, com as rodas esterçadas
   // (vídeo de referência do dono, Roblox GT3: ~20–25° na tela; a V4 mostrava 6–16°)
   segueRumo: 1.5, segueDeriva: 1, inclina: 0.035, // rad de rolagem da câmera por g lateral
-  rodaDesenho: 1.8,
+  rodaNoLimite: 0.45, // rad desenhados com a roda no limite (~26°)
   fumaca: 220, fumacaVida: 1.6, fumacaTam: 2.4,
 }
 
@@ -512,7 +516,7 @@ export class Cena3D {
       if (!g) return
       g.position.set(c.x, 0, -c.y); g.rotation.y = c.psi
       const pivos = g.userData.pivos as Group[], rodas = g.userData.rodas as Mesh[]
-      pivos[0].rotation.y = pivos[1].rotation.y = Math.max(-0.6, Math.min(0.6, c.delta * EMOCAO.rodaDesenho))
+      pivos[0].rotation.y = pivos[1].rotation.y = rodaNaTela(c)
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / 0.34) * h
       for (const r of rodas) r.rotation.z = g.userData.giro
       const ch = g.userData.chassi as Group
@@ -540,7 +544,7 @@ export class Cena3D {
     const h = Math.min(dt, 1 / 30)
     // rodas: as da frente esterçam, todas giram com a velocidade
     const pivos = g.userData.pivos as Group[], rodas = g.userData.rodas as Mesh[]
-    pivos[0].rotation.y = pivos[1].rotation.y = Math.max(-0.6, Math.min(0.6, c.delta * EMOCAO.rodaDesenho))
+    pivos[0].rotation.y = pivos[1].rotation.y = rodaNaTela(c)
     this.giroRoda -= (c.vx / 0.34) * h
     for (const r of rodas) r.rotation.z = this.giroRoda
     // carroceria: rola para fora da curva e mergulha na freada, numa mola que passa um

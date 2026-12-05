@@ -545,3 +545,17 @@ Verificado no navegador: E ligou o sequencial e subiu para 2ª. A 160 km/h em 4�
 recusado com o aviso. A chama aparece atrás dos canos na redução e some sozinha. Suíte
 completa verde (481). **Não verificado:** se a direção ficou menos "estranha" com a
 câmera nova e o sequencial; isso só o dono diz jogando.
+
+### "O volante não vira, tá faltando ângulo" (04/12, depois do sequencial)
+
+Medido com a direção assistida e o volante no fundo: o carro já faz a curva no máximo
+que o pneu aguenta (1,44 g a 60 km/h, 1,64 g a 160 km/h), e deixar a traseira mais solta
+(equilíbrio 1,22 → 1,06) quase não fecha o raio (122,6 → 123,4 m a 160 km/h) e deixa a
+tirada de pé mais nervosa (deriva máx. 7,6° → 24,9° a 60 km/h). O que faltava era na
+tela: em alta a curva no limite pede 4–6° de roda, e tanto a roda desenhada (1,8× o
+real, 7–9°) quanto a barra "roda" do HUD (contra o batente de 31°) mal se mexiam.
+
+Agora as duas medem contra `anguloNoLimite` (geometria L/R + 35% do pico de deriva):
+volante no fundo desenha a roda a 23–27° em qualquer velocidade (antes 34° parado e 7°
+a 200 km/h), e a barra enche quando a curva está no limite. A física não mudou.
+Teste: `roda-na-tela.test.ts`.
