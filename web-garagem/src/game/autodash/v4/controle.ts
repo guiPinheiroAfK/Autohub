@@ -48,7 +48,11 @@ const limitar = (v: number, l: number) => Math.max(-l, Math.min(l, v))
 export function anguloAssistido(c: Carro, pedido: number): number {
   const d = c.def, L = d.a + d.b, v = velocidade(c)
   if (v < ASSISTIDA.manobra || c.vx <= 0) return pedido * d.esterco // manobrando ou de ré: direto
-  const aMax = aderencia(d, v)
+  const aTotal = aderencia(d, v)
+  // freando (ou acelerando) forte, parte do pneu já trabalha de frente: o giro alvo fica
+  // no que sobra do círculo de atrito (no mínimo metade), senão a traseira descarregada
+  // escorrega no fim da freada
+  const aMax = d.circuloNaAssistida ? Math.sqrt(Math.max(0.25 * aTotal * aTotal, aTotal * aTotal - c.ax * c.ax)) : aTotal
   const rMax = Math.min(v * Math.tan(d.esterco) / L, aMax * ASSISTIDA.margemGrip / v)
   const rAlvo = pedido * rMax
   const eixoFrente = Math.atan2(c.vy + d.a * c.r, c.vx) // para onde anda o eixo da frente, no corpo
@@ -78,4 +82,25 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
     volante: ct.volante, angulo: aj.contra && !mao ? anguloAssistido(carro, ct.volante) : undefined,
     gas: freio > 0.05 ? 0 : gas, freio, mao, tc: aj.tc, abs: aj.abs,
   }
+}
+
+/**
+ * Roda do mouse troca marcha (pedido do dono, 04/12): rolar para cima sobe, para baixo
+ * reduz. Mouse de roda manda ~100 por dente; touchpad manda muitos eventos pequenos, por
+ * isso soma até `passo` e espera `intervalo` s entre trocas (um gesto, uma marcha).
+ */
+export const RODA_MARCHA = { passo: 50, intervalo: 0.15, esquece: 0.25 }
+export interface RodaMarcha { acc: number; ultimo: number; ultimaTroca: number }
+export const novaRodaMarcha = (): RodaMarcha => ({ acc: 0, ultimo: -1, ultimaTroca: -1 })
+
+/** `deltaY` e `modo` como no WheelEvent (modo 1 = linhas, 2 = páginas); `t` em s. Devolve 1 (sobe), -1 (reduz) ou 0. */
+export function lerRoda(r: RodaMarcha, deltaY: number, modo: number, t: number): -1 | 0 | 1 {
+  const dy = modo === 1 ? deltaY * 33 : modo === 2 ? deltaY * 400 : deltaY
+  if (t - r.ultimo > RODA_MARCHA.esquece) r.acc = 0
+  r.ultimo = t
+  r.acc += dy
+  if (Math.abs(r.acc) < RODA_MARCHA.passo || (r.ultimaTroca >= 0 && t - r.ultimaTroca < RODA_MARCHA.intervalo)) return 0
+  const d = r.acc < 0 ? 1 : -1
+  r.acc = 0; r.ultimaTroca = t
+  return d
 }

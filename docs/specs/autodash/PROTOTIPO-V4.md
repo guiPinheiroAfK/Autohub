@@ -578,3 +578,34 @@ com a direção assistida, tecla segurada:
   51,6 s).
 
 **Não verificado:** se agora "vira" na mão do dono; recordes antigos não valem mais.
+
+### Laboratório de acertos, gravação da mão e marcha na roda do mouse (04/12)
+
+Depois do [estudo da curva](ESTUDO-CURVA-V4.md) ("não vira direito"):
+
+- **U troca o acerto** (`acertos.ts`), salvo em `autodash_v4_acerto`, cada um com
+  recordes e fantasma próprios (o `id` do carro entra na chave). O nome aparece no HUD,
+  em cima da barra de giro.
+  - **Atual:** 56% do peso na frente, estável, sai de frente no limite.
+  - **Motor atrás:** 42% do peso na frente, equilíbrio 1,1. Mesmo raio, mas a traseira
+    trabalha e no Gancho o nariz entra (~20° contra 6°).
+  - **Aderência alta:** pneu 1,8, fecha a curva ~10% (R160 109 → 98 m). Precisou da
+    direção assistida respeitar o círculo de atrito (`circuloNaAssistida`): freando
+    forte, o giro pedido fica no que sobra do pneu. Sem isso ele rodava 50° numa freada
+    virando; com isso, 4°.
+  - Os três passam nas queixas da `sensacao.test` e fecham a Serra limpos a 88%
+    (`acertos.test.ts`). As medalhas seguem as do Atual.
+- **Telemetria da mão:** cada volta grava também volante, roda (fração do limite) e uso
+  do pneu da frente e de trás, a cada 5 m. **Y** baixa um arquivo com as voltas da
+  visita (pista, acerto e tudo isso) para a pasta Downloads, para estudar onde o carro
+  não fez o que foi pedido.
+- **Roda do mouse troca marcha** (pedido do dono): para cima sobe, para baixo reduz,
+  e liga o sequencial como E/Q. Soma os eventos pequenos do touchpad e espera 0,15 s
+  entre trocas: um gesto, uma marcha (`roda-marcha.test.ts`). A página não rola
+  enquanto se joga.
+
+Verificado no navegador: U passa pelos três (chaves `f5:proto-1:proto-gt-traseira` e
+`...-aderente`). Na roda, para cima subiu para a 2ª, e para baixo a 86 km/h foi recusado
+pela proteção de giro. Y sem volta avisa "Nenhuma volta ainda". Suíte completa verde
+(506). **Não verificado:** o download do arquivo com voltas de verdade, e qual acerto é
+o certo: isso é do dono.

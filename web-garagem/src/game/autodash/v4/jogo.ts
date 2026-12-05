@@ -1,6 +1,7 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
-import { CARRO_TESTE, type Comando, HZ, deriva, velocidade } from "./carro"
-import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerTeclas, novoControle } from "./controle"
+import { ACERTOS, type Acerto } from "./acertos"
+import { type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
+import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerRoda, lerTeclas, novaRodaMarcha, novoControle } from "./controle"
 import { type Analogico, LeitorPad } from "./gamepad"
 import { desenharHud } from "./hud"
 import { type Largada, novaLargada, passoLargada, presa } from "./largada"
@@ -50,6 +51,11 @@ function lerSequencial(): boolean {
   try { return localStorage.getItem(CHAVE_CAMBIO) === "sequencial" } catch { return false }
 }
 
+const CHAVE_ACERTO = "autodash_v4_acerto"
+function lerAcerto(): Acerto {
+  try { const id = localStorage.getItem(CHAVE_ACERTO); return ACERTOS.find((a) => a.id === id) ?? ACERTOS[0] } catch { return ACERTOS[0] }
+}
+
 const CHAVE_RIVAIS = "autodash_v4_rivais"
 function lerRivaisLigados(): boolean {
   try { return localStorage.getItem(CHAVE_RIVAIS) !== "0" } catch { return true }
@@ -59,7 +65,8 @@ const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltan
 
 export class JogoV4 {
   private pista = montarPista(lerPista())
-  private def = CARRO_TESTE
+  private acerto = lerAcerto()
+  private def = this.acerto.def
   private mundo: Mundo
   private cena: Cena3D
   private hud: CanvasRenderingContext2D
@@ -100,9 +107,13 @@ export class JogoV4 {
   private rivaisLigados = lerRivaisLigados()
   private sequencial = lerSequencial()
   rivais: Rival[] = []
+  private roda = novaRodaMarcha()
+  /** Voltas fechadas nesta visita, com o que a mão fez (Y baixa um arquivo para estudar). */
+  private voltasSessao: { pista: string; acerto: string; volta: Telemetria["ultima"] }[] = []
   private pad: Analogico | null = null
   private readonly onKey: (e: KeyboardEvent) => void
   private readonly onResize: () => void
+  private readonly onRoda: (e: WheelEvent) => void
   private readonly gl: HTMLCanvasElement
   private readonly caixa: HTMLElement
 
@@ -120,9 +131,15 @@ export class JogoV4 {
     this.hud = hud.getContext("2d")!
     this.onKey = (e) => this.tecla(e)
     this.onResize = () => this.ajustar()
+    this.onRoda = (e) => {
+      e.preventDefault() // a página não rola enquanto se joga
+      const d = lerRoda(this.roda, e.deltaY, e.deltaMode, performance.now() / 1000)
+      if (d) { this.trocarMarcha(d); this.acao = { nome: d > 0 ? "RODA ↑" : "RODA ↓", t: performance.now() } }
+    }
     addEventListener("keydown", this.onKey)
     addEventListener("keyup", this.onKey)
     addEventListener("resize", this.onResize)
+    this.caixa.addEventListener("wheel", this.onRoda, { passive: false })
     this.ajustar()
     this.raf = requestAnimationFrame((t) => this.quadro(t))
   }
@@ -144,7 +161,7 @@ export class JogoV4 {
     const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
-    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z" }
+    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
     if (k === "escape" || k === "p") this.pausado = !this.pausado
     else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
@@ -167,6 +184,8 @@ export class JogoV4 {
       this.aviso = { titulo: this.rivaisLigados ? "Rivais na pista" : "Pista livre", linha: "O liga e desliga (recomeça a volta)", t: performance.now() }
     }
     else if (k === "x") this.trocarPista()
+    else if (k === "u") this.trocarAcerto()
+    else if (k === "y") this.baixarVoltas()
     else if (k === "e") this.trocarMarcha(1)
     else if (k === "q") this.trocarMarcha(-1)
     else if (k === "z" && this.sequencial) this.usarSequencial(false)
@@ -221,8 +240,14 @@ export class JogoV4 {
     const def = PISTAS[(i + 1) % PISTAS.length]
     try { localStorage.setItem(CHAVE_PISTA, def.id) } catch { /* vale só nesta visita */ }
     this.pista = montarPista(def)
-    this.chave = chaveFantasma(def.id, this.def.id)
-    this.chaveTel = chaveTelemetria(def.id, this.def.id)
+    this.remontar()
+    this.aviso = { titulo: def.nome, linha: `${(this.pista.comprimento / 1000).toFixed(2).replace(".", ",")} km · X troca de pista`, t: performance.now() }
+  }
+
+  /** Monta tudo de novo para a pista e o acerto atuais (cena, mundo, recordes, largada). */
+  private remontar() {
+    this.chave = chaveFantasma(this.pista.def.id, this.def.id)
+    this.chaveTel = chaveTelemetria(this.pista.def.id, this.def.id)
     this.telemetria = this.lerTelemetria()
     this.setores = novosSetores(this.pista.comprimento)
     const { modoCamera, linhaVisivel } = this.cena
@@ -235,7 +260,30 @@ export class JogoV4 {
     this.ct = novoControle()
     this.largada = novaLargada()
     this.criarRivais()
-    this.aviso = { titulo: def.nome, linha: `${(this.pista.comprimento / 1000).toFixed(2).replace(".", ",")} km · X troca de pista`, t: performance.now() }
+  }
+
+  /**
+   * U: próximo acerto do laboratório (ESTUDO-CURVA-V4.md). Cada um tem recordes e
+   * fantasma próprios; recomeça do grid. Fica salvo para a próxima visita.
+   */
+  private trocarAcerto() {
+    this.acerto = ACERTOS[(ACERTOS.indexOf(this.acerto) + 1) % ACERTOS.length]
+    this.def = this.acerto.def
+    try { localStorage.setItem(CHAVE_ACERTO, this.acerto.id) } catch { /* só nesta visita */ }
+    this.remontar()
+    this.aviso = { titulo: `Acerto: ${this.acerto.nome}`, linha: `${this.acerto.resumo} · U troca`, t: performance.now() }
+  }
+
+  /** Y: baixa um arquivo com as voltas desta visita (o que a mão e o pneu fizeram), para estudar. */
+  private baixarVoltas() {
+    if (!this.voltasSessao.length) { this.aviso = { titulo: "Nenhuma volta ainda", linha: "Feche uma volta e aperte Y de novo", t: performance.now() }; return }
+    const dados = { jogo: "autodash-v4", passoMetros: 5, salvoEm: new Date().toISOString(), voltas: this.voltasSessao }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(dados)], { type: "application/json" }))
+    const a = document.createElement("a")
+    a.href = url; a.download = `autodash-voltas-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    this.aviso = { titulo: `${this.voltasSessao.length} volta(s) salvas`, linha: "Arquivo na pasta Downloads", t: performance.now() }
   }
 
   /** E/Q (ou RB/LB): pede uma marcha; o primeiro pedido liga o sequencial. */
@@ -299,7 +347,7 @@ export class JogoV4 {
         // logo depois da linha a projeção ainda pode cair no fim da volta (como no fantasma):
         // sem isto o primeiro passo gravava o metro ~1800 e a volta inteira era ignorada
         const tv = w.t - w.voltaIni, sv = w.proj.s > this.pista.comprimento / 2 && tv < 3 ? 0 : w.proj.s
-        gravar(this.telemetria, { s: sv, kmh: velocidade(c) * 3.6, gas: cmd.gas, freio: cmd.freio, marcha: c.cambio.marcha, derivaGraus: Math.abs(deriva(c)) * 180 / Math.PI })
+        gravar(this.telemetria, { s: sv, kmh: velocidade(c) * 3.6, gas: cmd.gas, freio: cmd.freio, marcha: c.cambio.marcha, derivaGraus: Math.abs(deriva(c)) * 180 / Math.PI, volante: cmd.volante, roda: fracaoDoLimite(c), usoF: c.usoF, usoR: c.usoR })
       }
       if (this.mundo.recorde && this.mundo.fantasma) {
         try { localStorage.setItem(this.chave, JSON.stringify(this.mundo.fantasma)) } catch { /* sem armazenamento: vale só nesta visita */ }
@@ -376,10 +424,11 @@ export class JogoV4 {
     this.fimVolta = { tempo: w.ultima, valida: w.ultimaValida, melhor: sv.melhor, medalha, t: w.t }
     this.som?.aviso(medalha || sv.melhor ? "melhor" : sv.setor?.cor === "roxo" ? "roxo" : "volta")
     const recorde = fecharVolta(this.telemetria, w.ultima, w.ultimaValida)
+    this.voltasSessao.push({ pista: this.pista.def.id, acerto: this.acerto.id, volta: this.telemetria.ultima })
     if (recorde) { try { localStorage.setItem(this.chaveTel, JSON.stringify(this.telemetria.melhor)) } catch { /* só nesta visita */ } }
     const desde = w.t - w.ultima
     const erros = w.eventos.filter((e) => e.t >= desde).map((e) => e.erro)
-    console.info(`[V4] ${this.pista.def.id} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
+    console.info(`[V4] ${this.pista.def.id} ${this.acerto.id} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
   }
 
   /** Desenha o quadro atual (3D + HUD). Devolve os ms gastos. */
@@ -408,6 +457,7 @@ export class JogoV4 {
       fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 ? this.fimVolta : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
       largada: this.largada,
+      acerto: this.acerto.nome,
     }, this.freando, pose)
     return performance.now() - t0
   }
@@ -452,6 +502,7 @@ export class JogoV4 {
     removeEventListener("keydown", this.onKey)
     removeEventListener("keyup", this.onKey)
     removeEventListener("resize", this.onResize)
+    this.caixa.removeEventListener("wheel", this.onRoda)
     this.cena.destruir()
     this.som?.fechar()
   }

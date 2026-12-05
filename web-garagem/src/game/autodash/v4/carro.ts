@@ -28,6 +28,12 @@ export interface CarroDef {
   freio: number      // força máxima de freio em g
   freioFrente: number // fração do freio na dianteira
   esterco: number    // rad, maior ângulo do volante parado
+  /**
+   * Direção assistida respeita o círculo de atrito: freando forte, o giro pedido fica no
+   * que sobra do pneu. Sem isso, com muita aderência o carro roda no fim de uma freada
+   * virando (laboratório de acertos, ESTUDO-CURVA-V4.md).
+   */
+  circuloNaAssistida?: boolean
   largura: number    // m (desenho e muro)
   comprimento: number
 }

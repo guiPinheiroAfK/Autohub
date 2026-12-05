@@ -16,6 +16,11 @@ export interface Volta {
   freio: number[]   // 0..1
   marcha: number[]
   deriva: number[]  // graus, sem sinal
+  // o que a mão pediu e o que o pneu fez (laboratório de acertos; voltas antigas não têm)
+  volante?: number[] // -1..1, > 0 à esquerda
+  roda?: number[]    // fração da curva no limite (1 = no limite)
+  usoF?: number[]    // fração da aderência da frente em uso (> 1 = saturado)
+  usoR?: number[]
 }
 
 export interface Telemetria {
@@ -26,11 +31,11 @@ export interface Telemetria {
   idx: number
 }
 
-const voltaVazia = (): Volta => ({ tempo: 0, valida: true, v: [], gas: [], freio: [], marcha: [], deriva: [] })
+const voltaVazia = (): Volta => ({ tempo: 0, valida: true, v: [], gas: [], freio: [], marcha: [], deriva: [], volante: [], roda: [], usoF: [], usoR: [] })
 
 export const novaTelemetria = (melhor: Volta | null = null): Telemetria => ({ atual: voltaVazia(), ultima: null, melhor, idx: -1 })
 
-export interface Amostra { s: number; kmh: number; gas: number; freio: number; marcha: number; derivaGraus: number }
+export interface Amostra { s: number; kmh: number; gas: number; freio: number; marcha: number; derivaGraus: number; volante?: number; roda?: number; usoF?: number; usoR?: number }
 
 /**
  * Grava o passo em `s` metros da volta. Preenche os buracos (passo de física maior que
@@ -43,6 +48,10 @@ export function gravar(t: Telemetria, a: Amostra) {
   const vt = t.atual
   for (let k = t.idx + 1; k <= i; k++) {
     vt.v[k] = a.kmh; vt.gas[k] = a.gas; vt.freio[k] = a.freio; vt.marcha[k] = a.marcha; vt.deriva[k] = a.derivaGraus
+    if (vt.volante) vt.volante[k] = a.volante ?? 0
+    if (vt.roda) vt.roda[k] = a.roda ?? 0
+    if (vt.usoF) vt.usoF[k] = a.usoF ?? 0
+    if (vt.usoR) vt.usoR[k] = a.usoR ?? 0
   }
   t.idx = i
 }

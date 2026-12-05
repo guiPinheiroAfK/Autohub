@@ -20,6 +20,16 @@ describe("telemetria", () => {
     expect(t.atual.v.length).toBe(4)
   })
 
+  it("grava o que a mão pediu e o que o pneu fez (laboratório de acertos)", () => {
+    const t = novaTelemetria()
+    gravar(t, { ...amostra(0, 100), volante: 0.5, roda: 0.9, usoF: 0.97, usoR: 0.74 })
+    gravar(t, { ...amostra(PASSO_TELEMETRIA, 100), volante: -1, roda: -1.1, usoF: 1.1, usoR: 0.8 })
+    expect(t.atual.volante).toEqual([0.5, -1])
+    expect(t.atual.roda).toEqual([0.9, -1.1])
+    expect(t.atual.usoF).toEqual([0.97, 1.1])
+    expect(t.atual.usoR).toEqual([0.74, 0.8])
+  })
+
   it("a melhor é a volta válida mais rápida; a inválida não conta", () => {
     const t = volta(150)
     expect(fecharVolta(t, 60, true)).toBe(true)

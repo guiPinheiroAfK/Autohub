@@ -135,6 +135,9 @@ aderência 1,6. Quem chega a 90 km/h vai abrir, com qualquer acerto.
    O dono escolhe jogando, porque o melhor caráter não é coisa de medir.
 3. Depois da escolha, consertar o penhasco do fim da freada no acerto escolhido.
 
+Feito em 04/12: os passos 1 e 2 (U troca o acerto, Y baixa as voltas). O conserto do
+passo 3 já entrou no Aderência alta (`circuloNaAssistida`). Ver PROTOTIPO-V4.md.
+
 Fontes externas: [A-Chassis Tune (DevForum)](https://devforum.roblox.com/t/vehicle-a-chassis-tune/1324988),
 [A-Chassis Steering (DevForum)](https://devforum.roblox.com/t/a-chassis-steering/2951099),
 [BeamNG Advanced Steering](https://beamng.com/resources/advanced-steering.24284),
