@@ -3,13 +3,14 @@ import { ACERTOS, ACERTO_PADRAO, type Acerto } from "./acertos"
 import { type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerRoda, lerTeclas, novaRodaMarcha, novoControle } from "./controle"
 import { type Analogico, LeitorPad } from "./gamepad"
+import { dica, trechosDe } from "./engenheiro"
 import { desenharHud } from "./hud"
 import { type Largada, novaLargada, passoLargada, presa } from "./largada"
 import { type Medalha, ganhou } from "./medalhas"
 import { PINTURAS } from "./modelo"
 import { type Rival, colidir, novosRivais, passoRivais } from "./rivais"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
-import { PISTAS, montarPista } from "./pista"
+import { PASSO, PISTAS, montarPista } from "./pista"
 import { Cena3D } from "./render3d"
 import { MOTORES_V4, type MotorV4, SomMotor, descreverMotor } from "./som"
 import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
@@ -141,6 +142,9 @@ export class JogoV4 {
   /** Só para medir no dev server: um piloto que substitui o teclado (null = teclado). */
   autopiloto: ((w: Mundo) => Comando) | null = null
   private fimVolta: { tempo: number; valida: boolean; melhor: boolean; medalha: Medalha | null; t: number } | null = null
+  /** Frase do engenheiro sobre a última volta (fica 6 s) e as chaves das últimas dicas. */
+  private dicaEng: { frase: string; ganhou: boolean; t: number } | null = null
+  private dicasRecentes: string[] = []
   /** Semáforo da largada (null depois que já mostrou a reação). */
   largada: Largada | null = novaLargada()
   private leitorPad = new LeitorPad()
@@ -308,6 +312,7 @@ export class JogoV4 {
     this.chaveTel = chaveTelemetria(this.pista.def.id, this.def.id)
     this.telemetria = this.lerTelemetria()
     this.setores = novosSetores(this.pista.comprimento)
+    this.dicaEng = null; this.dicasRecentes = []
     const { modoCamera, linhaVisivel, retrovisorLigado } = this.cena
     this.cena.destruir()
     this.cena = new Cena3D(this.gl, this.pista, this.def, this.pintura)
@@ -385,6 +390,7 @@ export class JogoV4 {
     descartarVolta(this.telemetria)
     zerarVolta(this.setores)
     this.fimVolta = null
+    this.dicaEng = null
     this.mundo = this.novo(this.mundo.fantasma)
     this.ct = novoControle()
     this.largada = novaLargada()
@@ -487,7 +493,9 @@ export class JogoV4 {
     const medalha = w.ultimaValida ? ganhou(this.pista.def.id, melhorAntes, w.ultima) : null
     this.fimVolta = { tempo: w.ultima, valida: w.ultimaValida, melhor: sv.melhor, medalha, t: w.t }
     this.som?.aviso(medalha || sv.melhor ? "melhor" : sv.setor?.cor === "roxo" ? "roxo" : "volta")
+    const refEng = this.telemetria.melhor // a melhor antes desta volta: a régua do engenheiro
     const recorde = fecharVolta(this.telemetria, w.ultima, w.ultimaValida)
+    this.falarEngenheiro(refEng)
     if (recorde) { try { localStorage.setItem(this.chaveTel, JSON.stringify(this.telemetria.melhor)) } catch { /* só nesta visita */ } }
     const desde = w.t - w.ultima
     const erros = w.eventos.filter((e) => e.t >= desde).map((e) => e.erro)
@@ -506,6 +514,21 @@ export class JogoV4 {
     if (this.historico.length > MAX_HISTORICO) this.historico.splice(0, this.historico.length - MAX_HISTORICO)
     try { localStorage.setItem(CHAVE_HISTORICO, JSON.stringify(this.historico)) } catch { /* cheio: fica só nesta visita */ }
     console.info(`[V4] ${this.pista.def.id} ${this.acerto.id} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
+  }
+
+  /**
+   * O engenheiro compara a volta que fechou com a melhor de antes e deixa uma frase no
+   * HUD. Só voltas válidas e só com uma melhor para comparar; roda uma vez por volta.
+   */
+  private falarEngenheiro(ref: Telemetria["melhor"]) {
+    const ult = this.telemetria.ultima
+    this.dicaEng = null
+    if (!ult || !ult.valida || !ref) return
+    const d = dica(ult, ref, trechosDe(this.pista.curvas, PASSO), this.dicasRecentes)
+    if (!d) return
+    this.dicasRecentes = [...this.dicasRecentes, d.chave].slice(-2)
+    this.dicaEng = { frase: d.frase, ganhou: d.ganhou, t: this.mundo.t }
+    console.info(`[V4] engenheiro: ${d.frase}`)
   }
 
   /** Desenha o quadro atual (3D + HUD). Devolve os ms gastos. */
@@ -532,6 +555,7 @@ export class JogoV4 {
       rivais: this.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
       vizinhos: this.rivais.length ? this.vizinhos() : null,
       fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 ? this.fimVolta : null,
+      engenheiro: this.dicaEng && w.t - this.dicaEng.t < 6 ? this.dicaEng : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
       largada: this.largada,
       acerto: this.acerto.nome,

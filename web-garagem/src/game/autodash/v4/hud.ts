@@ -30,6 +30,8 @@ export interface EstadoHud {
   setores: Setores
   /** Volta que acabou de fechar, para o letreiro grande (null = nada a mostrar). */
   fimVolta: { tempo: number; valida: boolean; melhor: boolean; medalha: Medalha | null } | null
+  /** Frase do engenheiro sobre a volta que fechou (null = nada a dizer). */
+  engenheiro?: { frase: string; ganhou: boolean } | null
   /** Controle (gamepad) conectado e usado nesta sessão. */
   controle: boolean
   /** Rivais no mapa (posição e cor) e o mais perto à frente e atrás. */
@@ -89,6 +91,16 @@ function letreiroSetor(x: CanvasRenderingContext2D, L: number, st: Setores, agor
   x.fillText(`S${u.setor + 1}  ${u.tempo.toFixed(3)}`, L / 2 - 30, 222)
   x.fillStyle = COR_SETOR[u.cor]; x.font = "bold 16px ui-monospace, monospace"
   x.fillText(delta || (u.cor === "roxo" ? "  RECORDE" : ""), L / 2 + 80, 221)
+  x.restore()
+}
+
+/** A frase do engenheiro, embaixo do letreiro da volta, no estilo do setor. */
+function letreiroEngenheiro(x: CanvasRenderingContext2D, L: number, d: NonNullable<EstadoHud["engenheiro"]>) {
+  x.save(); x.shadowBlur = 0; x.textAlign = "center"; x.font = "bold 15px system-ui"
+  const w = Math.min(L - 40, x.measureText(d.frase).width + 40), y = 372
+  x.fillStyle = "rgba(0,0,0,.6)"; x.fillRect(L / 2 - w / 2, y, w, 30)
+  x.fillStyle = d.ganhou ? COR_SETOR.verde : COR_SETOR.amarelo; x.fillRect(L / 2 - w / 2, y, 6, 30)
+  x.fillStyle = "#fff"; x.fillText(d.frase, L / 2 + 3, y + 20, w - 20)
   x.restore()
 }
 
@@ -336,6 +348,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   linhaMedalhas(x, 24, 154, w.pista.def.id, w.melhor)
   letreiroSetor(x, L, e.setores, w.t)
   if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
+  if (e.engenheiro) letreiroEngenheiro(x, L, e.engenheiro)
   if (e.largada) semaforo(x, L, e.largada)
   const d = e.fantasmaLigado ? deltaFantasma(w) : null
   if (d !== null) {
