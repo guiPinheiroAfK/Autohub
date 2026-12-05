@@ -3,42 +3,28 @@
 // Antes era um caixote com uma caixa em cima ("parece jogo do roblox", playtest de
 // 04/12). Agora a carroceria é um perfil lateral de cupê extrudado na largura, com
 // chanfro, cabine de vidro mais estreita, asa sobre suportes, faróis, lanternas,
-// rodas com aro e raios, e uma sombra macia no chão. A pintura é escolhida pelo jogador
-// (PINTURAS) e muda sem remontar o carro.
+// rodas com aro e raios, e uma sombra macia no chão. A forma e a pintura vêm da receita
+// (`VisualCarro`, visual.ts); a pintura muda sem remontar o carro.
+//
+// Chamadas de desenho (estudo 04, passo 4): as peças que não se mexem entre si são
+// juntadas numa malha por material, e as quatro rodas são uma malha instanciada. Eram
+// 30 malhas por carro; agora são 8 no jogador (9 com a chama acesa) e 7 num rival (que
+// junta os retrovisores com o detalhe, porque não tem câmera de dentro). As peças que
+// mudam de cor sozinhas (lanterna na freada) usam cor por vértice.
 import {
-  AdditiveBlending, BoxGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, type Material, Mesh, MeshBasicMaterial,
-  MeshLambertMaterial, MeshPhongMaterial, PlaneGeometry, Shape, TorusGeometry, Vector3,
+  AdditiveBlending, BoxGeometry, type BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group,
+  InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, PlaneGeometry, Shape, TorusGeometry, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { CarroDef } from "./carro"
+import { CORES, type Perfil, PINTURAS, VISUAL_PADRAO, type VisualCarro, formaDe, pinturaDe } from "./visual"
 
-/** Pinturas: cor da carroceria e do detalhe (faixa, asa, retrovisores). */
-export const PINTURAS = [
-  { nome: "Vermelho corsa", corpo: 0xd11a2a, detalhe: 0x111111 },
-  { nome: "Azul pista", corpo: 0x1d5fd6, detalhe: 0xf4f4f4 },
-  { nome: "Amarelo", corpo: 0xf2c014, detalhe: 0x111111 },
-  { nome: "Verde inglês", corpo: 0x0f5a3a, detalhe: 0xe9d9a8 },
-  { nome: "Laranja", corpo: 0xf26b1d, detalhe: 0x1a1a1a },
-  { nome: "Branco", corpo: 0xf0f0f0, detalhe: 0xd11a2a },
-  { nome: "Preto", corpo: 0x161616, detalhe: 0xf2c014 },
-  { nome: "Prata", corpo: 0xa9adb3, detalhe: 0x1d5fd6 },
-] as const
+export { PINTURAS } from "./visual"
 
-const COR = { vidro: 0x14181f, pneu: 0x161616, aro: 0xc9ccd1, farol: 0xfff6d8, fantasma: 0x7dd3fc, plastico: 0x1b1b1b }
+/** Quem é o carro: o jogador tem cockpit (retrovisores à parte); o fantasma é um vulto. */
+export type Papel = "jogador" | "rival" | "fantasma"
 
-/**
- * Perfil lateral (x para a frente, y para cima), em fração do comprimento e em metros
- * de altura. A frente é baixa e em cunha, o teto cai num fastback até a traseira curta.
- */
-const PERFIL_CORPO: readonly [number, number][] = [
-  [0.5, 0.32], [0.5, 0.48], [0.44, 0.6], [0.3, 0.7], [0.12, 0.78], // capô
-  [-0.3, 0.84], [-0.45, 0.86], [-0.5, 0.76], [-0.5, 0.42], [-0.47, 0.3], // traseira
-]
-const PERFIL_CABINE: readonly [number, number][] = [
-  [0.12, 0.78], [-0.02, 1.2], [-0.22, 1.24], [-0.42, 0.88], [-0.3, 0.84],
-]
-
-function extrudar(pontos: readonly [number, number][], L: number, largura: number, chanfro: number) {
+function extrudar(pontos: Perfil, L: number, largura: number, chanfro: number) {
   const s = new Shape()
   pontos.forEach(([x, y], i) => (i ? s.lineTo(x * L, y) : s.moveTo(x * L, y)))
   s.closePath()
@@ -60,93 +46,168 @@ function sombra(L: number, W: number): Mesh {
 }
 
 /**
- * Monta o carro. A carroceria fica num grupo próprio (`chassi`), que inclina sobre as
- * rodas; cada roda tem um pivô que esterça e, dentro, a roda que gira.
- * `userData`: rodas, pivos, chassi, carroceria, luzFreio (material), chamas (escapamento), pintura (materiais da cor).
+ * Uma peça posta no lugar: a geometria já sai com a posição, o giro e a escala aplicados
+ * (sem índice, só posição, normal e uv, e com cor por vértice se `cor` vier), pronta para
+ * juntar com as outras do mesmo material.
  */
-export function montarCarro(def: CarroDef, fantasma = false, pintura = 0): Group {
+function peca(geo: BufferGeometry, pos: [number, number, number], o: { rz?: number; sx?: number; cor?: number } = {}): BufferGeometry {
+  const g = (geo.index ? geo.toNonIndexed() : geo.clone())
+  for (const nome of Object.keys(g.attributes)) if (nome !== "position" && nome !== "normal" && nome !== "uv") g.deleteAttribute(nome)
+  g.clearGroups()
+  const m = new Matrix4().makeRotationZ(o.rz ?? 0).premultiply(new Matrix4().makeTranslation(pos[0], pos[1], pos[2]))
+  if (o.sx !== undefined) m.multiply(new Matrix4().makeScale(o.sx, 1, 1))
+  g.applyMatrix4(m)
+  if (o.cor !== undefined) pintarVertices(g, o.cor)
+  return g
+}
+
+/** Cor por vértice (a cor vai em espaço linear, como a do material). */
+function pintarVertices(g: BufferGeometry, cor: number, ini = 0, fim = g.getAttribute("position").count) {
+  const c = new Color(cor)
+  let a = g.getAttribute("color") as Float32BufferAttribute | undefined
+  if (!a) { a = new Float32BufferAttribute(new Float32Array(g.getAttribute("position").count * 3), 3); g.setAttribute("color", a) }
+  for (let i = ini; i < fim; i++) a.setXYZ(i, c.r, c.g, c.b)
+  a.needsUpdate = true
+}
+
+const juntar = (gs: BufferGeometry[]) => mergeGeometries(gs, false)!
+
+/**
+ * Monta o carro pela receita. A carroceria fica num grupo próprio (`chassi`), que inclina
+ * sobre as rodas; cada roda tem um pivô que esterça e, dentro, a roda que gira (objetos
+ * sem desenho: a malha instanciada das rodas copia a pose deles em `posarRodas`).
+ * `userData`: rodas, pivos, chassi, carroceria, chamas (escapamento), pintura (materiais da
+ * cor), raioRoda, e o que `acenderFreio` usa.
+ */
+export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, papel: Papel = "jogador"): Group {
+  const fantasma = papel === "fantasma"
+  const forma = formaDe(visual), pt = pinturaDe(visual)
   const g = new Group()
   const chassi = new Group(); g.add(chassi)
   const W = def.largura, L = def.comprimento
-  const pt = PINTURAS[pintura % PINTURAS.length]
-  const fant = () => new MeshBasicMaterial({ color: COR.fantasma, transparent: true, opacity: 0.3, depthWrite: false })
+  const fant = () => new MeshBasicMaterial({ color: CORES.fantasma, transparent: true, opacity: 0.3, depthWrite: false })
   const tinta = fantasma ? fant() : new MeshPhongMaterial({ color: pt.corpo, shininess: 90, specular: 0x666666 })
   const detalhe = fantasma ? tinta : new MeshPhongMaterial({ color: pt.detalhe, shininess: 60 })
-  const fosco = (cor: number): Material => (fantasma ? tinta : new MeshLambertMaterial({ color: cor }))
-  const vidro = fantasma ? tinta : new MeshPhongMaterial({ color: COR.vidro, shininess: 120, specular: 0xaaaaaa })
+  const vidro = fantasma ? tinta : new MeshPhongMaterial({ color: CORES.vidro, shininess: 120, specular: 0xaaaaaa })
 
   // centrado no centro de massa: o perfil vai de -L/2 a L/2, um pouco para trás (motor
   // na frente, cabine recuada). A carroceria é mais estreita que as rodas: os
   // para-lamas saltam por cima delas, e é isso que dá forma ao carro visto de trás.
-  const desloca = (def.a - def.b) / 2, CH = 0.08
-  const Wc = W * 0.84
+  const desloca = (def.a - def.b) / 2, CH = forma.chanfro
+  const Wc = W * forma.larguraCorpo
   const frente = desloca + L / 2 + CH, tras = desloca - L / 2 - CH
-  const corpo = new Mesh(extrudar(PERFIL_CORPO, L, Wc, CH), tinta); corpo.position.x = desloca
-  const cabine = new Mesh(extrudar(PERFIL_CABINE, L, Wc * 0.86, 0.06), vidro); cabine.position.x = desloca
-  chassi.add(corpo, cabine)
+  const R = forma.roda.raio, larguraPneu = forma.roda.largura, zRoda = W / 2 - larguraPneu / 2
 
-  // rodas: pneu, aro claro e cinco raios para ver o giro, rente à borda do carro
-  const R = 0.34, larguraPneu = 0.3, zRoda = W / 2 - larguraPneu / 2
-  // para-lamas: meio cilindro na cor do carro sobre cada roda
-  const arco = new CylinderGeometry(R + 0.1, R + 0.1, larguraPneu + 0.08, 16, 1, true, Math.PI / 2, Math.PI) // metade de cima, aberto dos lados
+  // carroceria e para-lamas (meio cilindro na cor do carro sobre cada roda)
+  const pTinta = [peca(extrudar(forma.perfilCorpo, L, Wc, CH), [desloca, 0, 0])]
+  const arco = new CylinderGeometry(R + forma.paraLama.folga, R + forma.paraLama.folga, larguraPneu + 0.08, 16, 1, true, Math.PI / 2, Math.PI) // metade de cima, aberto dos lados
   arco.rotateX(Math.PI / 2)
-  for (const x of [def.a, -def.b]) for (const z of [-zRoda, zRoda]) {
-    const f = new Mesh(arco, tinta); f.position.set(x, R + 0.02, z); f.scale.set(1.15, 1, 1); chassi.add(f)
-  }
-  if (!fantasma) {
+  for (const x of [def.a, -def.b]) for (const z of [-zRoda, zRoda]) pTinta.push(peca(arco, [x, R + 0.02, z], { sx: forma.paraLama.estica }))
+  const cabine = peca(extrudar(forma.perfilCabine, L, Wc * forma.larguraCabine, forma.chanfroCabine), [desloca, 0, 0])
+  if (fantasma) {
+    chassi.add(new Mesh(juntar([...pTinta, cabine]), tinta))
+  } else {
+    chassi.add(new Mesh(juntar(pTinta), tinta), new Mesh(cabine, vidro))
+    const pDetalhe: BufferGeometry[] = [], pFosco: BufferGeometry[] = [], pLuz: BufferGeometry[] = [], pRetro: BufferGeometry[] = []
     // faixa no meio do capô
-    const faixa = new Mesh(new BoxGeometry(L * 0.42, 0.012, 0.32), detalhe); faixa.position.set(desloca + L * 0.22, 0.765, 0); faixa.rotation.z = -0.19
+    const f = forma.faixa
+    if (f) pDetalhe.push(peca(new BoxGeometry(L * f.comprimento, 0.012, f.largura), [desloca + L * f.x, f.y, 0], { rz: f.inclina }))
     // asa: lâmina sobre dois suportes
-    const lamina = new Mesh(new BoxGeometry(0.36, 0.05, W * 0.94), detalhe); lamina.position.set(tras + 0.25, 1.14, 0)
-    for (const z of [-W * 0.26, W * 0.26]) { const s = new Mesh(new BoxGeometry(0.12, 0.3, 0.04), fosco(COR.plastico)); s.position.set(tras + 0.28, 0.98, z); chassi.add(s) }
-    // saia e difusor em plástico escuro
-    const saia = new Mesh(new BoxGeometry(L * 0.96, 0.12, Wc + 0.12), fosco(COR.plastico)); saia.position.set(desloca, 0.3, 0)
-    const difusor = new Mesh(new BoxGeometry(0.3, 0.16, Wc * 0.9), fosco(COR.plastico)); difusor.position.set(tras + 0.1, 0.34, 0)
-    // faróis, lanternas (acendem na freada) e escapamentos, para fora da carroceria
-    const farol = new MeshBasicMaterial({ color: COR.farol })
-    const luz = new MeshBasicMaterial({ color: 0x550000 })
-    const cano = new CylinderGeometry(0.06, 0.06, 0.2, 10); cano.rotateZ(Math.PI / 2)
-    // chama do escapamento: cone laranja aditivo, escondido; pisca na redução
-    const fogo = new ConeGeometry(0.09, 0.55, 8, 1, true); fogo.rotateZ(Math.PI / 2); fogo.translate(-0.27, 0, 0)
-    const matFogo = new MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false })
-    const chamas: Mesh[] = []
-    for (const z of [-Wc * 0.36, Wc * 0.36]) {
-      const f = new Mesh(new BoxGeometry(0.06, 0.1, 0.4), farol); f.position.set(frente - 0.08, 0.55, z); f.rotation.z = 0.6
-      const l = new Mesh(new BoxGeometry(0.04, 0.1, 0.5), luz); l.position.set(tras - 0.005, 0.7, z)
-      const e = new Mesh(cano, fosco(0x8a8f96)); e.position.set(tras - 0.02, 0.36, z * 0.55)
-      const ch = new Mesh(fogo, matFogo); ch.position.set(tras - 0.1, 0.36, z * 0.55); ch.visible = false; chamas.push(ch)
-      chassi.add(f, l, e, ch)
+    const a = forma.asa
+    if (a) {
+      pDetalhe.push(peca(new BoxGeometry(a.corda, 0.05, W * a.envergadura), [tras + a.x, a.y, 0]))
+      const suporte = new BoxGeometry(0.12, 0.3, 0.04)
+      for (const z of [-W * a.suporteZ, W * a.suporteZ]) pFosco.push(peca(suporte, [tras + a.x + 0.03, a.y - 0.16, z], { cor: CORES.plastico }))
     }
-    // faixa de luz entre as lanternas, como nos esportivos de hoje
-    const barra = new Mesh(new BoxGeometry(0.03, 0.03, Wc * 0.4), luz); barra.position.set(tras - 0.005, 0.7, 0); chassi.add(barra)
-    // retrovisores
-    for (const z of [-Wc * 0.55, Wc * 0.55]) { const r = new Mesh(new BoxGeometry(0.16, 0.1, 0.14), detalhe); r.position.set(desloca + L * 0.06, 0.98, z); r.userData.retrovisor = true; chassi.add(r) }
-    chassi.add(faixa, lamina, saia, difusor)
-    g.userData.luzFreio = luz
-    g.userData.chamas = chamas
+    // saia e difusor em plástico escuro
+    if (forma.saia) pFosco.push(peca(new BoxGeometry(L * 0.96, 0.12, Wc + 0.12), [desloca, 0.3, 0], { cor: CORES.plastico }))
+    if (forma.difusor) pFosco.push(peca(new BoxGeometry(0.3, 0.16, Wc * 0.9), [tras + 0.1, 0.34, 0], { cor: CORES.plastico }))
+    // faróis, lanternas (acendem na freada) e escapamentos, para fora da carroceria
+    const cano = new CylinderGeometry(0.06, 0.06, 0.2, 10); cano.rotateZ(Math.PI / 2)
+    const farol = new BoxGeometry(0.06, 0.1, 0.4), lanterna = new BoxGeometry(0.04, 0.1, 0.5)
+    // chama do escapamento: cone laranja aditivo, escondido; pisca na redução. As duas
+    // pontas são uma malha só, com a origem na boca dos canos (a escala em x estica as duas).
+    const fogo = new ConeGeometry(0.09, 0.55, 8, 1, true); fogo.rotateZ(Math.PI / 2); fogo.translate(-0.27, 0, 0)
+    const pChama: BufferGeometry[] = []
+    for (const s of [-1, 1]) {
+      pLuz.push(peca(farol, [frente - 0.08, forma.farol.y, s * Wc * forma.farol.z], { rz: 0.6, cor: CORES.farol }))
+      pFosco.push(peca(cano, [tras - 0.02, forma.escape.y, s * Wc * forma.escape.z], { cor: CORES.escape }))
+      pChama.push(peca(fogo, [0, 0, s * Wc * forma.escape.z]))
+    }
+    // lanternas e a faixa de luz entre elas, como nos esportivos de hoje (no fim da lista:
+    // é o trecho de vértices que acende na freada)
+    const iniLuz = pLuz.reduce((n, x) => n + x.getAttribute("position").count, 0)
+    for (const s of [-1, 1]) pLuz.push(peca(lanterna, [tras - 0.005, forma.lanterna.y, s * Wc * forma.lanterna.z], { cor: CORES.lanterna }))
+    pLuz.push(peca(new BoxGeometry(0.03, 0.03, Wc * forma.lanterna.barra), [tras - 0.005, forma.lanterna.y, 0], { cor: CORES.lanterna }))
+    // retrovisores: à parte no jogador (ficam na câmera de dentro, quando a carroceria some)
+    const retro = new BoxGeometry(0.16, 0.1, 0.14), r = forma.retrovisor
+    for (const s of [-1, 1]) (papel === "jogador" ? pRetro : pDetalhe).push(peca(retro, [desloca + L * r.x, r.y, s * Wc * r.z]))
+
+    const luzes = juntar(pLuz)
+    chassi.add(
+      new Mesh(juntar(pDetalhe), detalhe),
+      new Mesh(juntar(pFosco), new MeshLambertMaterial({ vertexColors: true })),
+      new Mesh(luzes, new MeshBasicMaterial({ vertexColors: true })),
+    )
+    if (pRetro.length) { const m = new Mesh(juntar(pRetro), detalhe); m.userData.retrovisor = true; chassi.add(m) }
+    const chama = new Mesh(juntar(pChama), new MeshBasicMaterial({ color: CORES.chama, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }))
+    chama.position.set(tras - 0.1, forma.escape.y, 0); chama.visible = false
+    chassi.add(chama)
+    g.userData.chamas = [chama]
+    g.userData.luz = { geo: luzes, ini: iniLuz, fim: luzes.getAttribute("position").count, acesa: false }
     g.add(sombra(L, W))
   }
 
+  // rodas: pneu, aro claro e raios para ver o giro, rente à borda do carro. Uma malha
+  // instanciada para as quatro (cor por vértice: pneu escuro, aro claro).
   const pneu = new CylinderGeometry(R, R, larguraPneu, 18); pneu.rotateX(Math.PI / 2)
-  // aro e raios numa geometria só (uma chamada de desenho por roda em vez de seis)
-  const aroCil = new CylinderGeometry(R * 0.68, R * 0.68, larguraPneu + 0.01, 14); aroCil.rotateX(Math.PI / 2)
-  const raios = Array.from({ length: 5 }, (_, k) => new BoxGeometry(R * 1.25, 0.06, larguraPneu + 0.02).rotateZ((k * Math.PI) / 5))
-  const aro = mergeGeometries([aroCil.toNonIndexed(), ...raios.map((r) => r.toNonIndexed())])!
-  const pivos: Group[] = [], rodas: Mesh[] = []
-  const matAro = fosco(COR.aro), matPneu = fosco(COR.pneu)
+  let roda: BufferGeometry
+  if (fantasma) roda = peca(pneu, [0, 0, 0])
+  else {
+    const aroCil = new CylinderGeometry(R * forma.roda.aro, R * forma.roda.aro, larguraPneu + 0.01, 14); aroCil.rotateX(Math.PI / 2)
+    const raios = Array.from({ length: forma.roda.raios }, (_, k) => peca(new BoxGeometry(R * 1.25, 0.06, larguraPneu + 0.02), [0, 0, 0], { rz: (k * Math.PI) / forma.roda.raios, cor: CORES.aro }))
+    roda = juntar([peca(pneu, [0, 0, 0], { cor: CORES.pneu }), peca(aroCil, [0, 0, 0], { cor: CORES.aro }), ...raios])
+  }
+  const malhaRodas = new InstancedMesh(roda, fantasma ? tinta : new MeshLambertMaterial({ vertexColors: true }), 4)
+  g.add(malhaRodas)
+  const pivos: Object3D[] = [], rodas: Object3D[] = []
   for (const [x, z] of [[def.a, -zRoda], [def.a, zRoda], [-def.b, -zRoda], [-def.b, zRoda]]) {
-    const pv = new Group(); pv.position.set(x, R, z); g.add(pv); pivos.push(pv)
-    const r = new Mesh(pneu, matPneu); pv.add(r); rodas.push(r)
-    if (!fantasma) {
-      r.add(new Mesh(aro, matAro))
-    }
+    const pv = new Object3D(); pv.position.set(x, R, z); g.add(pv); pivos.push(pv)
+    const r = new Object3D(); pv.add(r); rodas.push(r)
   }
   g.userData.rodas = rodas
   g.userData.pivos = pivos
+  g.userData.malhaRodas = malhaRodas
+  g.userData.raioRoda = R
   g.userData.chassi = chassi
   g.userData.carroceria = chassi.children.filter((o) => !o.userData.retrovisor && !((g.userData.chamas ?? []) as Mesh[]).includes(o as Mesh)) // some na câmera de dentro (tapava o painel)
   g.userData.pintura = { tinta, detalhe }
+  posarRodas(g, 0, 0)
   return g
+}
+
+const _m = new Matrix4()
+
+/** Esterça as rodas da frente (rad), gira as quatro (rad) e passa a pose para a malha das rodas. */
+export function posarRodas(g: Group, esterco: number, giro: number) {
+  const pivos = g.userData.pivos as Object3D[], rodas = g.userData.rodas as Object3D[], malha = g.userData.malhaRodas as InstancedMesh
+  pivos[0].rotation.y = pivos[1].rotation.y = esterco
+  for (let i = 0; i < 4; i++) {
+    const pv = pivos[i], r = rodas[i]
+    if (i >= 2) pv.rotation.y = 0
+    r.rotation.z = giro
+    pv.updateMatrix(); r.updateMatrix()
+    malha.setMatrixAt(i, _m.multiplyMatrices(pv.matrix, r.matrix))
+  }
+  malha.instanceMatrix.needsUpdate = true
+}
+
+/** Acende ou apaga a luz de freio (só reescreve as cores quando muda). */
+export function acenderFreio(g: Group, acesa: boolean) {
+  const l = g.userData.luz as { geo: BufferGeometry; ini: number; fim: number; acesa: boolean } | undefined
+  if (!l || l.acesa === acesa) return
+  l.acesa = acesa
+  pintarVertices(l.geo, acesa ? CORES.lanternaAcesa : CORES.lanterna, l.ini, l.fim)
 }
 
 /** Troca a pintura de um carro já montado (sem remontar). */

@@ -14,7 +14,8 @@ import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type CarroDef, G, aderencia, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { ambienteDe, leitoDoRio, montarCenario } from "./cenario"
-import { montarCarro, montarCockpit, pintar } from "./modelo"
+import { acenderFreio, montarCarro, montarCockpit, pintar, posarRodas } from "./modelo"
+import { VISUAL_PADRAO, type VisualCarro } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { type Terreno, montarTerreno } from "./terreno"
 
@@ -297,7 +298,7 @@ export class Cena3D {
   private terreno: Terreno
   private dicaFantasma = -1
 
-  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, pintura = 0) {
+  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO) {
     this.pista = pista
     this.def = def
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
@@ -376,8 +377,8 @@ export class Cena3D {
     this.montarFumaca(s)
     this.montarFaiscas(s)
 
-    this.fantasma = montarCarro(def, true); this.fantasma.visible = false
-    this.carro = montarCarro(def, false, pintura)
+    this.fantasma = montarCarro(def, VISUAL_PADRAO, "fantasma"); this.fantasma.visible = false
+    this.carro = montarCarro(def, visual, "jogador")
     this.cockpit = montarCockpit(def); this.cockpit.visible = false
     ;(this.carro.userData.chassi as Group).add(this.cockpit)
     // retrovisor: a imagem de trás num quadro preto, espelhada (o que está à esquerda fica à esquerda)
@@ -655,7 +656,7 @@ export class Cena3D {
     // cada carro tem os próprios materiais e texturas (modelo.ts), então solta tudo
     for (const g of this.rivais) { this.scene.remove(g); soltar(g) }
     this.rivais = quais.map((q) => {
-      const g = montarCarro(this.def, false, q.pintura)
+      const g = montarCarro(this.def, { ...VISUAL_PADRAO, pintura: q.pintura }, "rival")
       g.add(etiqueta(q.nome))
       this.scene.add(g)
       return g
@@ -669,14 +670,12 @@ export class Cena3D {
       const g = this.rivais[k]
       if (!g) return
       this.assentar(g, c.x, c.y, c.psi, is[k] ?? 0)
-      const pivos = g.userData.pivos as Group[], rodas = g.userData.rodas as Mesh[]
-      pivos[0].rotation.y = pivos[1].rotation.y = rodaNaTela(c)
-      g.userData.giro = (g.userData.giro ?? 0) - (c.vx / 0.34) * h
-      for (const r of rodas) r.rotation.z = g.userData.giro
+      g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
+      posarRodas(g, rodaNaTela(c), g.userData.giro)
       const ch = g.userData.chassi as Group
       ch.rotation.x = Math.max(-1.6, Math.min(1.6, c.ay / 9.81)) * SUSPENSAO.rolagemPorG
       ch.rotation.z = Math.max(-1.6, Math.min(1.6, c.ax / 9.81)) * SUSPENSAO.arfagemPorG
-      ;(g.userData.luzFreio as MeshBasicMaterial).color.setHex(c.ax < -3 ? 0xff2222 : 0x550000)
+      acenderFreio(g, c.ax < -3)
     })
   }
 
@@ -707,10 +706,8 @@ export class Cena3D {
     this.assentar(g, c.x, c.y, c.psi, i)
     const h = Math.min(dt, 1 / 30)
     // rodas: as da frente esterçam, todas giram com a velocidade
-    const pivos = g.userData.pivos as Group[], rodas = g.userData.rodas as Mesh[]
-    pivos[0].rotation.y = pivos[1].rotation.y = rodaNaTela(c)
-    this.giroRoda -= (c.vx / 0.34) * h
-    for (const r of rodas) r.rotation.z = this.giroRoda
+    this.giroRoda -= (c.vx / (g.userData.raioRoda as number)) * h
+    posarRodas(g, rodaNaTela(c), this.giroRoda)
     // carroceria: rola para fora da curva e mergulha na freada, numa mola que passa um
     // pouco do ponto (é aí que a inércia aparece). Esquerda da física é -z no Three.
     const ch = g.userData.chassi as Group
@@ -723,7 +720,7 @@ export class Cena3D {
     ;[this.arf, this.arfV] = mola(this.arf, this.arfV, Math.max(-1.6, Math.min(1.6, c.ax / 9.81)) * SUSPENSAO.arfagemPorG)
     ch.rotation.x = this.rol
     ch.rotation.z = this.arf
-    ;(g.userData.luzFreio as MeshBasicMaterial).color.setHex(freando ? 0xff2222 : 0x550000)
+    acenderFreio(g, freando)
     // escapamento estoura quando reduz com giro (como no vídeo de referência): uns 0,15 s, tremendo
     const marcha = c.cambio.marcha
     if (marcha < this.marchaAntes && velocidade(c) > 8) this.chama = 0.15
@@ -876,6 +873,7 @@ export class Cena3D {
 function soltar(raiz: Object3D) {
   raiz.traverse((o) => {
     const m = o as Mesh
+    if ((o as InstancedMesh).isInstancedMesh) (o as InstancedMesh).dispose()
     m.geometry?.dispose()
     const mat = m.material as Material | Material[] | undefined
     for (const x of Array.isArray(mat) ? mat : mat ? [mat] : []) {

@@ -10,6 +10,7 @@ import { desenharHud } from "./hud"
 import { type Largada, novaLargada, passoLargada, presa } from "./largada"
 import { type Medalha, ganhou } from "./medalhas"
 import { PINTURAS } from "./modelo"
+import { ID_CARRO_PADRAO, lerVisual, salvarVisual } from "./visual"
 import { type Rival, colidir, novosRivais, passoRivais } from "./rivais"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, montarPista } from "./pista"
@@ -39,11 +40,6 @@ const CHAVE_MOTOR = "autodash_v4_motor"
 function lerMotor(): MotorV4 {
   try { const m = localStorage.getItem(CHAVE_MOTOR); if (m && (MOTORES_V4 as readonly string[]).includes(m)) return m as MotorV4 } catch { /* sem armazenamento */ }
   return MOTORES_V4[0]
-}
-
-const CHAVE_PINTURA = "autodash_v4_pintura"
-function lerPintura(): number {
-  try { const n = Number(localStorage.getItem(CHAVE_PINTURA)); return Number.isInteger(n) && n >= 0 && n < PINTURAS.length ? n : 0 } catch { return 0 }
 }
 
 const CHAVE_PISTA = "autodash_v4_pista"
@@ -139,7 +135,8 @@ export class JogoV4 {
   private mostrarTeclas = true
   private som: SomMotor | null = null
   private motor: MotorV4 = lerMotor()
-  private pintura = lerPintura()
+  /** Receita do desenho do carro atual (visual.ts), salva por carro; a pintura (V) mora nela. */
+  private get visual() { return lerVisual(ID_CARRO_PADRAO) }
   private aviso: { titulo: string; linha: string; t: number } | null = null
   private chave: string
   private chaveTel: string
@@ -181,7 +178,7 @@ export class JogoV4 {
     this.telemetria = this.lerTelemetria()
     this.setores = novosSetores(this.pista.comprimento)
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
-    this.cena = new Cena3D(gl, this.pista, this.def, this.pintura)
+    this.cena = new Cena3D(gl, this.pista, this.def, this.visual)
     this.cena.modoCamera = lerCamera()
     try { this.cena.retrovisorLigado = localStorage.getItem(CHAVE_RETROVISOR) !== "0" } catch { /* liga */ }
     this.criarRivais()
@@ -282,10 +279,11 @@ export class JogoV4 {
 
   /** V: próxima pintura. Fica salva para a próxima visita. */
   private trocarPintura() {
-    this.pintura = (this.pintura + 1) % PINTURAS.length
-    try { localStorage.setItem(CHAVE_PINTURA, String(this.pintura)) } catch { /* vale só nesta visita */ }
-    this.cena.pintura(this.pintura)
-    this.aviso = { titulo: `Pintura: ${PINTURAS[this.pintura].nome}`, linha: "V troca", t: performance.now() }
+    const v = this.visual
+    v.pintura = (v.pintura + 1) % PINTURAS.length
+    salvarVisual(ID_CARRO_PADRAO, v)
+    this.cena.pintura(v.pintura)
+    this.aviso = { titulo: `Pintura: ${PINTURAS[v.pintura].nome}`, linha: "V troca", t: performance.now() }
   }
 
   private lerTelemetria(): Telemetria {
@@ -323,7 +321,7 @@ export class JogoV4 {
     this.dicaEng = null; this.dicasRecentes = []
     const { modoCamera, linhaVisivel, retrovisorLigado } = this.cena
     this.cena.destruir()
-    this.cena = new Cena3D(this.gl, this.pista, this.def, this.pintura)
+    this.cena = new Cena3D(this.gl, this.pista, this.def, this.visual)
     this.cena.modoCamera = modoCamera; this.cena.linhaVisivel = linhaVisivel; this.cena.retrovisorLigado = retrovisorLigado
     this.cena.escala = this.escala.escala
     this.janelaIntervalo.length = this.janelaCusto.length = 0 // montar a cena pesa: não conta
