@@ -114,8 +114,30 @@ const RHO = 1.2 // kg/m³
  * volante "não virava" a 140 km/h (raio mínimo de 124 m). Carro de pista tem asa: a
  * 100 km/h ganha ~9% de carga, a 200 km/h ~37%; vira e freia mais quanto mais rápido.
  */
-export const aderencia = (def: CarroDef, v: number) =>
-  def.mu * G * (1 + 0.5 * RHO * def.cla * v * v / (def.massa * G))
+export const aderencia = (def: CarroDef, v: number, carga = 1) =>
+  def.mu * G * (carga + 0.5 * RHO * def.cla * v * v / (def.massa * G))
+
+/**
+ * Relevo sob o carro (pista.ts `z`, `inclina`, `kv`). Sem ele o chão é plano e a física
+ * é a mesma de antes do relevo (o Autódromo de Teste).
+ * - `rampa`: gravidade ao longo do chão no plano da pista (m/s², para onde puxa): na
+ *   subida segura o carro, na descida empurra (e a freada fica mais longa);
+ * - `carga`: peso aparente pela curva vertical, 1 no plano. No fundo de um vale o carro
+ *   é esmagado no chão (> 1, mais aderência); na crista fica leve (< 1, menos).
+ */
+export interface Chao { rampaX: number; rampaY: number; carga: number }
+
+/**
+ * O chão na amostra da pista: rampa pela inclinação (dh/ds) na direção da pista e carga
+ * por v²·kv/g (kv = d²h/ds², > 0 no vale), com a velocidade ao longo da pista.
+ */
+export function chaoEm(inclina: number, kv: number, rumo: number, vAoLongo: number): Chao {
+  const sen = inclina / Math.sqrt(1 + inclina * inclina) // seno do ângulo da rampa
+  return {
+    rampaX: -G * sen * Math.cos(rumo), rampaY: -G * sen * Math.sin(rumo),
+    carga: Math.max(0.15, Math.min(2.2, Math.sqrt(1 - sen * sen) + vAoLongo * vAoLongo * kv / G)),
+  }
+}
 
 /**
  * Maior ângulo das rodas nesta velocidade: em baixa, o batente; em alta, o que
@@ -154,7 +176,7 @@ export const VENTO_LATERAL = { cya: 2.4, xcp: 0.25 }
 export interface Ar { x: number; y: number }
 
 /** Avança o carro um passo de 1/HZ s. */
-export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ, vento: Ar | null = null) {
+export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ, vento: Ar | null = null, chao: Chao | null = null) {
   const d = c.def, m = d.massa, L = d.a + d.b
   const vel = Math.hypot(c.vx, c.vy)       // rapidez, para onde for (de lado também)
   // ar contra o carro, no corpo: a velocidade do carro menos a do vento. Sem vento é a
@@ -174,8 +196,10 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const mu = d.mu * sup.mu
   const transf = m * c.ax * d.altura / L
   const aero = 0.5 * RHO * d.cla * ar * ar
-  const fzF = Math.max(0.1 * m * G, m * G * d.b / L - transf + aero * d.aeroFrente)
-  const fzR = Math.max(0.1 * m * G, m * G * d.a / L + transf + aero * (1 - d.aeroFrente))
+  // relevo: o peso que aperta o pneu no chão muda na crista e no vale (a asa não)
+  const peso = m * G * (chao ? chao.carga : 1)
+  const fzF = Math.max(0.1 * m * G, peso * d.b / L - transf + aero * d.aeroFrente)
+  const fzR = Math.max(0.1 * m * G, peso * d.a / L + transf + aero * (1 - d.aeroFrente))
   const capF = mu * fzF, capR = mu * d.equilibrio * fzR
 
   // pedidos longitudinais por eixo (N, > 0 empurra para frente do carro)
@@ -234,11 +258,14 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
   // arrasto pelo ar relativo; rolamento pela velocidade no chão
-  const arrasto = 0.5 * RHO * d.cda * ar, rola = m * sup.rolamento
+  const arrasto = 0.5 * RHO * d.cda * ar, rola = m * sup.rolamento * (chao ? chao.carga : 1)
+  // rampa: a gravidade no plano da pista, no corpo do carro (parado no freio, o freio segura)
+  const rampa = chao && (anda || cmd.freio === 0)
+  const gx = rampa ? m * (chao.rampaX * cps + chao.rampaY * sps) : 0, gy = rampa ? m * (-chao.rampaX * sps + chao.rampaY * cps) : 0
   // vento de través: só a parte do vento (sem vento é zero)
   const lateral = 0.5 * RHO * (VENTO_LATERAL.cya - d.cda) * wy * Math.abs(wy)
-  const fx = eR.fx + eF.fx * cosD - fyF * sinD - arrasto * ux - (vel > 0.01 ? rola * c.vx / vel : 0)
-  const fy = fyR + fyF * cosD + eF.fx * sinD - arrasto * uy + lateral - (vel > 0.01 ? rola * c.vy / vel : 0)
+  const fx = eR.fx + eF.fx * cosD - fyF * sinD - arrasto * ux - (vel > 0.01 ? rola * c.vx / vel : 0) + gx
+  const fy = fyR + fyF * cosD + eF.fx * sinD - arrasto * uy + lateral - (vel > 0.01 ? rola * c.vy / vel : 0) + gy
   const mz = d.a * (fyF * cosD + eF.fx * sinD) - d.b * fyR + VENTO_LATERAL.xcp * lateral
 
   c.ax = fx / m

@@ -12,8 +12,8 @@ export type Medalha = "ouro" | "prata" | "bronze"
 export const MEDALHAS: Record<string, Record<Medalha, number>> = {
   // a 80% / 88% / 92%: 44,86 / 43,81 / 43,37 s
   "proto-1": { ouro: 43.2, prata: 44.2, bronze: 46.1 },
-  // a 80% / 88% / 92%: 46,33 / 45,18 / 44,74 s (chicane fechada, Ponte e Dupla abertas)
-  serra: { ouro: 44.5, prata: 45.6, bronze: 47.5 },
+  // a 80% / 88% / 92%: 45,80 / 44,52 / 44,10 s (chicane fechada, Ponte e Dupla abertas, relevo)
+  serra: { ouro: 43.9, prata: 44.9, bronze: 47.0 },
 }
 
 const ORDEM: Medalha[] = ["bronze", "prata", "ouro"]

@@ -1,6 +1,6 @@
 // AutoDash V4 — o mundo do protótipo: carro na pista, muro, grama, cronômetro,
 // fantasma e o motivo de cada erro. Sem desenho: roda igual no teste e no jogo.
-import { type Ar, type Carro, type CarroDef, type Comando, ASFALTO, BRITA, GRAMA, HZ, type Superficie, deriva, novoCarro, passoCarro, velocidade } from "./carro"
+import { type Ar, type Carro, type CarroDef, type Chao, type Comando, ASFALTO, BRITA, GRAMA, HZ, type Superficie, chaoEm, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { type Pista, type Projecao, projetar } from "./pista"
 import { type VentoDef, ventoEm } from "./vento"
 
@@ -94,7 +94,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   // grama: o carro inteiro fora do asfalto
   const grama = lado > p.meia + c.def.largura / 2
   if (w.vento) w.ar = ventoEm(w.vento, w.t)
-  passoCarro(c, cmd, superficie(p, w.proj, grama), dt, w.vento ? w.ar : null)
+  passoCarro(c, cmd, superficie(p, w.proj, grama), dt, w.vento ? w.ar : null, chaoDaPista(p, w.proj, c))
   w.t += dt
   if (w.alarme > 0) w.alarme -= dt
   w.proj = projetar(p, c.x, c.y, w.proj.i)
@@ -180,6 +180,14 @@ export function resgatar(w: Mundo) {
   w.proj = projetar(p, c.x, c.y, i)
   if (w.voltaIni !== null) w.invalida = true
   w.naGrama = false
+}
+
+/** Relevo sob o carro (null na pista plana: a física fica exatamente a de antes). */
+export function chaoDaPista(p: Pista, proj: Projecao, c: Carro): Chao | null {
+  if (p.plana) return null
+  const i = proj.i, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+  const gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp // velocidade no mundo
+  return chaoEm(p.inclina[i], p.kv[i], p.rumo[i], gx * Math.cos(p.rumo[i]) + gy * Math.sin(p.rumo[i]))
 }
 
 /** O chão sob o carro: asfalto, ou fora dele grama ou brita (do lado da caixa). */

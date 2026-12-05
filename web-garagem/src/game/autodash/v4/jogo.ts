@@ -18,8 +18,9 @@ import { VENTO_PADRAO } from "./vento"
 
 // chaves novas: nada dos recordes e fantasmas da física antiga vale aqui. O número
 // da física sobe quando ela muda (2: marchas e ajustes do playtest de 04/12;
-// 3: asa e mais aderência, rodada 5; 4: vento; 5: pneu e asa de GT3, "falta ângulo").
-const FISICA = 5
+// 3: asa e mais aderência, rodada 5; 4: vento; 5: pneu e asa de GT3, "falta ângulo";
+// 6: relevo da Serra, rampa e peso na crista e no vale, e a chicane nova).
+const FISICA = 6
 const chaveFantasma = (pista: string, carro: string) => `autodash_v4_fantasma:f${FISICA}:${pista}:${carro}`
 const chaveTelemetria = (pista: string, carro: string) => `autodash_v4_telemetria:f${FISICA}:${pista}:${carro}`
 
@@ -503,7 +504,7 @@ export class JogoV4 {
     const w = this.mundo, tv = tempoDaVolta(w)
     const pose = this.fantasmaLigado && w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
     this.cena.luzesLargada(this.largada && !this.largada.apagou ? this.largada.acesas : 0)
-    this.cena.desenharRivais(this.rivais.map((r) => r.carro), dt)
+    this.cena.desenharRivais(this.rivais.map((r) => r.carro), dt, this.rivais.map((r) => r.proj.i))
     this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
     // sugere o [R] quando o carro está parado fora do traçado

@@ -11,7 +11,7 @@
 // toque de lado na traseira roda o outro, como na vida.
 import { type Ar, type Carro, type CarroDef, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { linhaDeCorrida, perfil } from "./linha"
-import { segurarNoMuro, superficie } from "./mundo"
+import { chaoDaPista, segurarNoMuro, superficie } from "./mundo"
 import { type Piloto, comandar } from "./piloto"
 import { PASSO, type Pista, type Projecao, projetar } from "./pista"
 
@@ -63,7 +63,7 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number) {
   for (const r of rs) {
     const c = r.carro
     const grama = Math.abs(r.proj.lado) > p.meia + c.def.largura / 2
-    passoCarro(c, comandar(r, r.piloto), superficie(p, r.proj, grama), dt, ar)
+    passoCarro(c, comandar(r, r.piloto), superficie(p, r.proj, grama), dt, ar, chaoDaPista(p, r.proj, c))
     r.proj = projetar(p, c.x, c.y, r.proj.i)
     const m = segurarNoMuro(p, c, r.proj)
     if (m.proj) r.proj = m.proj

@@ -1,7 +1,8 @@
 // AutoDash V4 — desenho 3D (Three.js, ADR 0016). Só lê o mundo; não muda a física.
 //
 // Eixos: a física é um plano (x, y) com y para a esquerda. No Three o "para cima"
-// é y, então o ponto (x, y) vira (x, 0, -y) e a direção psi vira rotation.y = psi.
+// é y, então o ponto (x, y) vira (x, altura, -y) e a direção psi vira rotation.y = psi.
+// A altura é a da pista (pista.ts `z`, relevo) ou a do terreno (terreno.ts) em volta.
 import {
   AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight,
@@ -9,11 +10,12 @@ import {
   PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Sprite, SpriteMaterial, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Material,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { type Carro, type CarroDef, aderencia, deriva, fracaoDoLimite, velocidade } from "./carro"
+import { type Carro, type CarroDef, G, aderencia, deriva, fracaoDoLimite, velocidade } from "./carro"
 import { linhaDeCorrida, perfil } from "./linha"
-import { ambienteDe, montarCenario } from "./cenario"
+import { ambienteDe, leitoDoRio, montarCenario } from "./cenario"
 import { montarCarro, pintar } from "./modelo"
-import { type Pista, pontoLateral } from "./pista"
+import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
+import { type Terreno, montarTerreno } from "./terreno"
 
 const COR = {
   grama: 0x4f8a3c, asfalto: 0x5a5d63, linha: 0xf1f1f1, zebraA: 0xd92b2b, zebraB: 0xf4f4f4,
@@ -30,7 +32,8 @@ export function faixa(p: Pista, de: number, ate: number, altura: number, filtro?
     if (filtro && !filtro(i) && !filtro((i + 1) % p.n)) continue
     const j = (i + 1) % p.n
     const a = pontoLateral(p, i, de), b = pontoLateral(p, i, ate), a2 = pontoLateral(p, j, de), b2 = pontoLateral(p, j, ate)
-    pos.push(a.x, altura, -a.y, b.x, altura, -b.y, a2.x, altura, -a2.y, b2.x, altura, -b2.y)
+    const h = altura + p.z[i], h2 = altura + p.z[j]
+    pos.push(a.x, h, -a.y, b.x, h, -b.y, a2.x, h2, -a2.y, b2.x, h2, -b2.y)
     // em metros: a textura do asfalto repete a cada TEX_ASFALTO m (ver o material)
     uv.push(de, i, ate, i, de, i + 1, ate, i + 1)
     c.setHex(cor ? cor(i) : 0xffffff)
@@ -126,7 +129,9 @@ function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number)
   for (let i = 0; i < p.n; i += 2) {
     const j = (i + 2) % p.n
     const a = pontoLateral(p, i, lado), b = pontoLateral(p, j, lado)
-    pos.push(a.x, 0, -a.y, a.x, alt, -a.y, b.x, 0, -b.y, b.x, alt, -b.y)
+    const za = p.z[i], zb = p.z[j]
+    // o pé desce um metro para dentro do chão: no morro o terreno não deixa fresta embaixo
+    pos.push(a.x, za - 1, -a.y, a.x, za + alt, -a.y, b.x, zb - 1, -b.y, b.x, zb + alt, -b.y)
     c.setHex(cor(i))
     for (let k = 0; k < 4; k++) cores.push(c.r, c.g, c.b)
     idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
@@ -181,7 +186,7 @@ const rodaNaTela = (c: Carro) => Math.max(-0.6, Math.min(0.6, fracaoDoLimite(c) 
  * abre mais o campo de visão e vira a "cabeça" para dentro da curva, como o piloto olha
  * a tangência: o giro do carro em `cabeca` s, no máximo `cabecaMax` rad.
  */
-const CAPO = { alto: 1.4, olhaM: 38, olhaY: 0.45, fovExtra: 8, cabeca: 0.35, cabecaMax: 0.3, segue: 4 }
+const CAPO = { alto: 1.4, olhaM: 38, olhaY: 0.45, fovExtra: 8, cabeca: 0.35, cabecaMax: 0.3, segue: 4, rampa: 0.5 }
 
 const EMOCAO = {
   tremorVel: 0.006, tremorZebra: 0.09, tremorGrama: 0.13, tremorBatida: 0.05, // m
@@ -228,7 +233,7 @@ export class Cena3D {
   private fumacaVel = new Float32Array(EMOCAO.fumaca * 3)
   private fumacaIdx = 0
   private fumacaSobra = 0
-  private ultimaRoda: ({ x: number; y: number } | null)[] = [null, null]
+  private ultimaRoda: ({ x: number; y: number; z: number } | null)[] = [null, null]
   private camRumo = 0
   private olhar = 0 // câmera do capô: quanto a "cabeça" já virou para dentro da curva (rad)
   private camPos = new Vector3()
@@ -246,6 +251,8 @@ export class Cena3D {
   private bandeiras: Mesh[]
   private ar = { x: 0, y: 0 }
   private luzes: MeshBasicMaterial[] = []
+  private terreno: Terreno
+  private dicaFantasma = -1
 
   constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, pintura = 0) {
     this.pista = pista
@@ -261,9 +268,18 @@ export class Cena3D {
     // chão, asfalto, linhas, zebras, muro
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
     const grama = texGrama(); grama.anisotropy = aniso
+    // com relevo, o terreno em volta acompanha a pista e o plano fica embaixo, no horizonte
+    this.terreno = montarTerreno(pista, grama, pista.def.ambiente === "serra" ? leitoDoRio(pista) : [])
     const chao = new Mesh(new PlaneGeometry(6000, 6000), new MeshLambertMaterial({ map: grama }))
-    chao.rotation.x = -Math.PI / 2; chao.position.y = -0.03
+    chao.rotation.x = -Math.PI / 2; chao.position.y = this.terreno.malha ? this.terreno.base - 0.05 : -0.03
     s.add(chao)
+    if (this.terreno.malha) {
+      s.add(this.terreno.malha)
+      // com relevo, a grama até o muro anda junto com a pista (o terreno, de malha mais
+      // grossa, fica um palmo abaixo e não fura o chão nos grampos)
+      const gramaFaixa = texGrama(); gramaFaixa.anisotropy = aniso; gramaFaixa.repeat.set(1 / 24, 1 / 24)
+      for (const lado of [-1, 1]) s.add(new Mesh(faixa(pista, lado * pista.meia, lado * (pista.muro + 0.3), -0.01), new MeshLambertMaterial({ map: gramaFaixa })))
+    }
     const vc = (m: MeshLambertMaterial | MeshBasicMaterial) => { m.vertexColors = true; return m }
     const m = pista.meia
     const asfalto = texAsfalto(); asfalto.anisotropy = aniso
@@ -283,7 +299,7 @@ export class Cena3D {
     // largada: quadriculado
     const larg = new Mesh(new PlaneGeometry(2.4, pista.def.largura), new MeshBasicMaterial({ map: quadriculado() }))
     larg.rotation.set(-Math.PI / 2, 0, pista.rumo[0]) // deitada, atravessando a pista
-    larg.position.set(pista.x[0], 0.02, -pista.y[0])
+    larg.position.set(pista.x[0], pista.z[0] + 0.02, -pista.y[0])
     s.add(larg)
     // placas de freada por fora de cada curva fechada
     for (const c of pista.curvas) {
@@ -292,12 +308,12 @@ export class Cena3D {
         const i = (c.ini - d + pista.n) % pista.n
         const q = pontoLateral(pista, i, -c.lado * (m + 2.2))
         const pl = placa(String(d))
-        pl.position.set(q.x, 1.2, -q.y)
+        pl.position.set(q.x, pista.z[i] + 1.2, -q.y)
         pl.rotation.y = pista.rumo[i] - Math.PI / 2 // de frente para quem chega
         s.add(pl)
       }
     }
-    const cen = montarCenario(s, pista)
+    const cen = montarCenario(s, pista, this.terreno.altura)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
     this.arvores(s, amb.arvores, amb.copa, cen.evitar, pista.def.ambiente === "serra" ? 110 : 60)
     this.portico(s)
@@ -329,7 +345,8 @@ export class Cena3D {
       const a = (i - 1 + N) % N, b = (i + 1) % N
       const dx = t.x[b] - t.x[a], dy = t.y[b] - t.y[a], l = Math.hypot(dx, dy) || 1
       const ox = -dy / l * LINHA.largura / 2, oy = dx / l * LINHA.largura / 2
-      pos.set([t.x[i] + ox, 0.035, -(t.y[i] + oy), t.x[i] - ox, 0.035, -(t.y[i] - oy)], i * 6)
+      const h = p.z[i] + 0.035
+      pos.set([t.x[i] + ox, h, -(t.y[i] + oy), t.x[i] - ox, h, -(t.y[i] - oy)], i * 6)
       const j = (i + 1) % N
       idx.push(2 * i, 2 * j, 2 * i + 1, 2 * j, 2 * j + 1, 2 * i + 1)
     }
@@ -349,12 +366,13 @@ export class Cena3D {
     this.linhaMesh.visible = this.linhaVisivel
     if (!this.linhaVisivel) return
     const N = this.pista.n, cor = this.linhaCor.array as Float32Array, v = velocidade(c)
-    const aMax = aderencia(c.def, v)
+    const aMax = aderencia(c.def, v), inc = this.pista.inclina
     cor.fill(0)
     for (let d = 2; d < LINHA.alcance; d++) {
       const j = (i + d) % N, vt = this.linhaVel[j]
       // freada que falta para chegar a `vt` em `d` metros, em fração do que o pneu dá
-      const precisa = v > vt ? (v * v - vt * vt) / (2 * d) / aMax : 0
+      // (morro abaixo o pneu freia menos; morro acima, mais)
+      const precisa = v > vt ? (v * v - vt * vt) / (2 * d) / Math.max(1, aMax + G * inc[j]) : 0
       let r: number, gg: number, b: number
       if (precisa < LINHA.freadaBoa) { const f = precisa / LINHA.freadaBoa; r = 0.2 + 0.75 * f; gg = 0.85; b = 0.3 * (1 - f) }
       else if (precisa < LINHA.freadaLimite) { r = 0.98; gg = 0.8 - 0.5 * (precisa - LINHA.freadaBoa) / (LINHA.freadaLimite - LINHA.freadaBoa); b = 0.1 }
@@ -381,8 +399,9 @@ export class Cena3D {
       for (let j = 0; j < p.n && livre; j += 4) if ((p.x[j] - q.x) ** 2 + (p.y[j] - q.y) ** 2 < (p.muro + 4) ** 2) livre = false
       if (!livre) continue
       const esc = 0.8 + rnd() * 0.6
-      o.position.set(q.x, 1.1 * esc, -q.y); o.scale.setScalar(esc); o.updateMatrix(); tronco.setMatrixAt(k, o.matrix)
-      o.position.y = 4.8 * esc; o.updateMatrix(); copa.setMatrixAt(k, o.matrix)
+      const h = this.terreno.altura(q.x, q.y) - 0.3 // um pouco enterrada: no morro o pé não fica no ar
+      o.position.set(q.x, h + 1.1 * esc, -q.y); o.scale.setScalar(esc); o.updateMatrix(); tronco.setMatrixAt(k, o.matrix)
+      o.position.y = h + 4.8 * esc; o.updateMatrix(); copa.setMatrixAt(k, o.matrix)
       k++
     }
     tronco.count = copa.count = k
@@ -413,7 +432,7 @@ export class Cena3D {
       g.add(caixa, luz)
       this.luzes.push(m)
     }
-    g.position.set(p.x[0], 0, -p.y[0])
+    g.position.set(p.x[0], p.z[0], -p.y[0])
     g.rotation.y = p.rumo[0]
     s.add(g)
   }
@@ -430,7 +449,8 @@ export class Cena3D {
     this.camera.updateProjectionMatrix()
   }
 
-  private marcar(c: Carro) {
+  private marcar(c: Carro, i: number) {
+    const z = this.pista.z[i] + 0.02
     const forte = c.usoR > 0.97 || c.patinouR || c.travouF || Math.abs(deriva(c)) > 0.1
     const pos = this.marcas.getAttribute("position") as BufferAttribute
     const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
@@ -445,10 +465,10 @@ export class Cena3D {
         const dx = x - ant.x, dy = y - ant.y, l = Math.hypot(dx, dy) || 1
         const nx = -dy / l * 0.12, ny = dx / l * 0.12
         const q = this.marcaIdx++ % MARCAS, a = pos.array as Float32Array, o = q * 12
-        a.set([ant.x + nx, 0.02, -(ant.y + ny), ant.x - nx, 0.02, -(ant.y - ny), x + nx, 0.02, -(y + ny), x - nx, 0.02, -(y - ny)], o)
+        a.set([ant.x + nx, ant.z, -(ant.y + ny), ant.x - nx, ant.z, -(ant.y - ny), x + nx, z, -(y + ny), x - nx, z, -(y - ny)], o)
         pos.needsUpdate = true
       }
-      this.ultimaRoda[k] = { x, y }
+      this.ultimaRoda[k] = { x, y, z }
     }
   }
 
@@ -467,7 +487,7 @@ export class Cena3D {
   }
 
   /** Fumaça das rodas de trás: nasce quando o pneu escorrega, sobe, espalha e some. */
-  private soltarFumaca(c: Carro, h: number) {
+  private soltarFumaca(c: Carro, h: number, z: number) {
     const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
     const cor = this.fumaca.geometry.getAttribute("color") as BufferAttribute
     const P = pos.array as Float32Array, C = cor.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
@@ -480,7 +500,7 @@ export class Cena3D {
       this.fumacaSobra--
       const q = this.fumacaIdx++ % n, lado = this.fumacaIdx % 2 ? W : -W
       const x = c.x - cp * c.def.b - sp * lado, y = c.y - sp * c.def.b + cp * lado
-      P[q * 3] = x; P[q * 3 + 1] = 0.3; P[q * 3 + 2] = -y
+      P[q * 3] = x; P[q * 3 + 1] = z + 0.3; P[q * 3 + 2] = -y
       // herda um pouco do carro e espalha
       const gx = (c.vx * cp - c.vy * sp) * 0.15, gy = (c.vx * sp + c.vy * cp) * 0.15
       V[q * 3] = gx + (Math.random() - 0.5) * 2; V[q * 3 + 1] = 0.8 + Math.random() * 0.8; V[q * 3 + 2] = -gy + (Math.random() - 0.5) * 2
@@ -519,12 +539,12 @@ export class Cena3D {
   }
 
   /** Posição dos rivais neste quadro (rodas esterçam e giram; luz de freio pela desaceleração). */
-  desenharRivais(cs: Carro[], dt: number) {
+  desenharRivais(cs: Carro[], dt: number, is: number[] = []) {
     const h = Math.min(dt, 1 / 30)
     cs.forEach((c, k) => {
       const g = this.rivais[k]
       if (!g) return
-      g.position.set(c.x, 0, -c.y); g.rotation.y = c.psi
+      this.assentar(g, c.x, c.y, c.psi, is[k] ?? 0)
       const pivos = g.userData.pivos as Group[], rodas = g.userData.rodas as Mesh[]
       pivos[0].rotation.y = pivos[1].rotation.y = rodaNaTela(c)
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / 0.34) * h
@@ -545,12 +565,22 @@ export class Cena3D {
     this.ultimaRoda = [null, null]
   }
 
+  /**
+   * Põe um carro no chão da amostra `i`: na altura da pista e inclinado com ela (arfagem
+   * pela rampa na direção do nariz, rolagem pela rampa de lado quando o carro está torto).
+   */
+  private assentar(g: Group, x: number, y: number, psi: number, i: number) {
+    const p = this.pista, inc = p.inclina[i], d = p.rumo[i] - psi
+    g.rotation.order = "YZX"
+    g.position.set(x, p.z[i], -y)
+    g.rotation.set(Math.atan(inc * Math.sin(d)), psi, Math.atan(inc * Math.cos(d)))
+  }
+
   /** Desenha um quadro. `fantasma` é a pose do fantasma, ou null. */
   desenhar(c: Carro, freando: boolean, fantasma: { x: number; y: number; psi: number } | null, dt: number, i = 0) {
     this.pintarLinha(c, i)
-    const g = this.carro
-    g.position.set(c.x, 0, -c.y)
-    g.rotation.y = c.psi
+    const g = this.carro, p = this.pista
+    this.assentar(g, c.x, c.y, c.psi, i)
     const h = Math.min(dt, 1 / 30)
     // rodas: as da frente esterçam, todas giram com a velocidade
     const pivos = g.userData.pivos as Group[], rodas = g.userData.rodas as Mesh[]
@@ -580,9 +610,13 @@ export class Cena3D {
       if (m.visible) m.scale.set(0.6 + Math.random() * 0.8, 1, 1)
     }
     this.fantasma.visible = !!fantasma
-    if (fantasma) { this.fantasma.position.set(fantasma.x, 0.01, -fantasma.y); this.fantasma.rotation.y = fantasma.psi }
-    this.marcar(c)
-    this.soltarFumaca(c, h)
+    if (fantasma) {
+      this.dicaFantasma = projetar(p, fantasma.x, fantasma.y, this.dicaFantasma).i
+      this.assentar(this.fantasma, fantasma.x, fantasma.y, fantasma.psi, this.dicaFantasma)
+      this.fantasma.position.y += 0.01
+    } else this.dicaFantasma = -1
+    this.marcar(c, i)
+    this.soltarFumaca(c, h, p.z[i])
 
     // câmera: segue a direção do carro puxada para onde ele anda (a deriva aparece)
     const v = velocidade(c)
@@ -600,8 +634,14 @@ export class Cena3D {
     const atras = atrasBase + solta * Math.max(-1.2, Math.min(1.2, this.axS * 0.12))
     const cx = Math.cos(this.camRumo), cy = Math.sin(this.camRumo)
     const fora = -solta * Math.max(-0.9, Math.min(0.9, this.ayS * 0.07)) // para o lado de fora da curva
-    const alvo = new Vector3(c.x - cx * atras - cy * fora, alto, -(c.y - cy * atras + cx * fora))
-    if (this.modoCamera === 1) { const cp = Math.cos(c.psi), sp = Math.sin(c.psi); alvo.set(c.x - cp * atras, alto, -(c.y - sp * atras)) }
+    // relevo: a câmera de trás anda na altura do carro e mira nele sem inclinar junto com
+    // a rampa, então a pista à frente aparece subindo ou despencando. A do capô inclina
+    // com o carro pela metade (a cabeça do piloto compensa um pouco)
+    const zDe = (m: number) => p.z[(i + Math.round(m / PASSO) + p.n * 4) % p.n]
+    const zCam = this.modoCamera === 1 ? p.z[i] - p.inclina[i] * atras : p.z[i]
+    const zOlha = this.modoCamera === 1 ? p.z[i] + (zDe(frente) - p.z[i]) * CAPO.rampa : p.z[i]
+    const alvo = new Vector3(c.x - cx * atras - cy * fora, alto + zCam, -(c.y - cy * atras + cx * fora))
+    if (this.modoCamera === 1) { const cp = Math.cos(c.psi), sp = Math.sin(c.psi); alvo.set(c.x - cp * atras, alto + zCam, -(c.y - sp * atras)) }
     this.camPos.lerp(alvo, this.modoCamera === 1 ? 1 : Math.min(1, dt * 12))
     if (this.camPos.lengthSq() === 0) this.camPos.copy(alvo)
     this.camera.position.copy(this.camPos)
@@ -616,7 +656,7 @@ export class Cena3D {
     const alvoOlhar = this.modoCamera === 1 ? Math.max(-CAPO.cabecaMax, Math.min(CAPO.cabecaMax, c.r * CAPO.cabeca)) : 0
     this.olhar += (alvoOlhar - this.olhar) * Math.min(1, h * CAPO.segue)
     const olhaRumo = this.modoCamera === 1 ? c.psi + this.olhar : this.camRumo
-    this.camera.lookAt(c.x + Math.cos(olhaRumo) * frente, this.modoCamera === 1 ? CAPO.olhaY : 0.9, -(c.y + Math.sin(olhaRumo) * frente))
+    this.camera.lookAt(c.x + Math.cos(olhaRumo) * frente, (this.modoCamera === 1 ? CAPO.olhaY : 0.9) + zOlha, -(c.y + Math.sin(olhaRumo) * frente))
     // a câmera deita um pouco para dentro da curva
     this.camera.rotateZ(Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
     const fov = EMOCAO.fovBase + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) + (this.modoCamera === 1 ? CAPO.fovExtra : 0)

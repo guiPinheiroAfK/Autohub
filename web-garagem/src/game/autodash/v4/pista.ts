@@ -7,10 +7,18 @@
 
 export const PASSO = 1 // m entre amostras
 const BRITA_ANTES = 25, BRITA_DEPOIS = 45 // m de caixa de brita antes e depois da curva
+/**
+ * Relevo: as alturas marcadas nas peças viram uma rampa reta entre as marcas, alisada
+ * por três médias móveis de RELEVO_LISO m (uma curva de sino de ~40 m de cada lado). Uma
+ * troca de 10% de inclinação vira uma crista ou um vale de ~1000 m de raio vertical:
+ * a 170 km/h, ~0,2 g a menos ou a mais de peso.
+ */
+const RELEVO_LISO = 80
 
+/** `alt`: altura (m) no fim da peça; entre as peças marcadas a altura vai em rampa. */
 export type Peca =
-  | { tipo: "reta"; m: number; livre?: boolean; nome?: string }
-  | { tipo: "arco"; raio: number; graus: number; nome?: string } // graus > 0 vira à esquerda
+  | { tipo: "reta"; m: number; livre?: boolean; nome?: string; alt?: number }
+  | { tipo: "arco"; raio: number; graus: number; nome?: string; alt?: number } // graus > 0 vira à esquerda
 
 export interface PistaDef {
   id: string
@@ -39,6 +47,10 @@ export interface Pista {
   brita: Int8Array     // lado da caixa de brita em cada amostra (+1 esquerda, -1 direita, 0 sem)
   meia: number         // meia-largura do asfalto
   muro: number         // distância lateral do muro
+  /** Relevo da linha central: altura (m), inclinação (dh/ds, > 0 subindo) e curva vertical (d²h/ds², > 0 no vale). */
+  z: Float64Array; inclina: Float64Array; kv: Float64Array
+  /** Sem relevo (todas as alturas zero): a física fica a do plano. */
+  plana: boolean
 }
 
 /** O traçado do protótipo: seis curvas de tipos diferentes, cerca de 2 km. */
@@ -85,26 +97,32 @@ export const PISTA_SERRA: PistaDef = {
   grama: 9,
   britas: ["Gancho", "Chicane do Mirante", "Curva da Ponte"],
   ambiente: "serra",
+  // relevo (05/12, "faltou subida e descida"): a largada fica no alto, e 180 m depois da
+  // linha a Reta Principal passa uma lombada e despenca para o Gancho no fundo do vale
+  // (freada morro abaixo, o Gancho aparece lá embaixo); sobe para a chicane na crista do
+  // Mirante, desce pela Curvona para um vale na Esquina, a Ponte sobe, os Esses têm uma
+  // crista no meio do S, a Reta do Rio fica embaixo e a Dupla sobe forte de volta
   pecas: [
-    { tipo: "reta", m: 0, livre: true, nome: "Reta Principal" },
-    { tipo: "arco", raio: 18, graus: 120, nome: "Gancho" },
-    { tipo: "reta", m: 170 },
-    { tipo: "arco", raio: 18, graus: -65, nome: "Chicane do Mirante" },
-    { tipo: "reta", m: 8 },
-    { tipo: "arco", raio: 18, graus: 65 },
-    { tipo: "reta", m: 170 },
-    { tipo: "arco", raio: 220, graus: 100, nome: "Curvona" },
-    { tipo: "arco", raio: 45, graus: -40, nome: "Esquina" },
-    { tipo: "reta", m: 60 },
-    { tipo: "arco", raio: 90, graus: 90, nome: "Curva da Ponte" },
-    { tipo: "reta", m: 40 },
-    { tipo: "arco", raio: 140, graus: -30, nome: "Esses" },
-    { tipo: "arco", raio: 140, graus: 30 },
-    { tipo: "reta", m: 0, livre: true, nome: "Reta do Rio" },
-    { tipo: "arco", raio: 95, graus: 50, nome: "Dupla" },
-    { tipo: "reta", m: 30 },
-    { tipo: "arco", raio: 95, graus: 40 },
-    { tipo: "reta", m: 80 }, // o grid fica numa reta (o carro nasce 40 m antes da linha)
+    { tipo: "reta", m: 180, nome: "Reta Principal", alt: 25 },
+    { tipo: "reta", m: 0, livre: true, alt: 3 },
+    { tipo: "arco", raio: 18, graus: 120, nome: "Gancho", alt: 0 },
+    { tipo: "reta", m: 170, alt: 13 },
+    { tipo: "arco", raio: 18, graus: -65, nome: "Chicane do Mirante", alt: 15 },
+    { tipo: "reta", m: 8, alt: 15.5 },
+    { tipo: "arco", raio: 18, graus: 65, alt: 15 },
+    { tipo: "reta", m: 170, alt: 8 },
+    { tipo: "arco", raio: 220, graus: 100, nome: "Curvona", alt: -6 },
+    { tipo: "arco", raio: 45, graus: -40, nome: "Esquina", alt: -8 },
+    { tipo: "reta", m: 60, alt: -8 },
+    { tipo: "arco", raio: 90, graus: 90, nome: "Curva da Ponte", alt: 0 },
+    { tipo: "reta", m: 40, alt: 3 },
+    { tipo: "arco", raio: 140, graus: -30, nome: "Esses", alt: 8 },
+    { tipo: "arco", raio: 140, graus: 30, alt: 2 },
+    { tipo: "reta", m: 0, livre: true, nome: "Reta do Rio", alt: -3 },
+    { tipo: "arco", raio: 95, graus: 50, nome: "Dupla", alt: 6 },
+    { tipo: "reta", m: 30, alt: 10 },
+    { tipo: "arco", raio: 95, graus: 40, alt: 18 },
+    { tipo: "reta", m: 80, alt: 25 }, // o grid fica numa reta (o carro nasce 40 m antes da linha)
   ],
 }
 
@@ -176,11 +194,45 @@ export function montarPista(def: PistaDef): Pista {
     if (!c) throw new Error(`pista ${def.id}: brita numa curva que não existe (${nome})`)
     for (let i = c.ini - BRITA_ANTES; i <= c.fim + BRITA_DEPOIS; i++) brita[(i + n) % n] = -c.lado
   }
+  const { z, inclina, kv } = relevo(def, r.marcas, n)
   return {
+    z, inclina, kv, plana: !z.some((h) => h !== 0),
     def, n, comprimento: n * PASSO === 0 ? 0 : r.xs.reduce((s, _, k) => s + Math.hypot(r.xs[(k + 1) % n] - r.xs[k], r.ys[(k + 1) % n] - r.ys[k]), 0),
     x: Float64Array.from(r.xs), y: Float64Array.from(r.ys), rumo: Float64Array.from(r.rumos), k: Float64Array.from(r.ks),
     curvas, retas, brita, meia: def.largura / 2, muro: def.largura / 2 + def.grama,
   }
+}
+
+/** Alturas das peças → altura, inclinação e curva vertical em cada amostra (volta fechada). */
+function relevo(def: PistaDef, marcas: { i: number; peca: Peca }[], n: number) {
+  const z = new Float64Array(n), inclina = new Float64Array(n), kv = new Float64Array(n)
+  const nos: { i: number; h: number }[] = []
+  marcas.forEach(({ peca }, j) => { if (peca.alt !== undefined) nos.push({ i: j + 1 < marcas.length ? marcas[j + 1].i : n, h: peca.alt }) })
+  if (!nos.length) return { z, inclina, kv }
+  if (def.pecas[def.pecas.length - 1].alt === undefined) throw new Error(`pista ${def.id}: com relevo, a última peça precisa de altura (é a da linha de chegada)`)
+  // rampa entre as marcas, dando a volta (a última marca é a altura da linha, no índice n ≡ 0)
+  for (let k = 0; k < nos.length; k++) {
+    const a = k === 0 ? { i: nos[nos.length - 1].i - n, h: nos[nos.length - 1].h } : nos[k - 1], b = nos[k]
+    for (let i = Math.max(0, a.i); i < b.i; i++) z[i] = a.h + (b.h - a.h) * (i - a.i) / (b.i - a.i)
+  }
+  // três médias móveis: a rampa vira morro sem quina (a curva vertical fica contínua)
+  const meio = Math.round(RELEVO_LISO / PASSO / 2), tmp = new Float64Array(n)
+  for (let passe = 0; passe < 3; passe++) {
+    let soma = 0
+    for (let o = -meio; o <= meio; o++) soma += z[(o + n) % n]
+    for (let i = 0; i < n; i++) {
+      tmp[i] = soma / (2 * meio + 1)
+      soma += z[(i + meio + 1) % n] - z[(i - meio + n) % n]
+    }
+    z.set(tmp)
+  }
+  const d = 5 // m de cada lado para as derivadas
+  for (let i = 0; i < n; i++) {
+    const a = z[(i - d + n) % n], b = z[(i + d) % n]
+    inclina[i] = (b - a) / (2 * d * PASSO)
+    kv[i] = (b - 2 * z[i] + a) / (d * PASSO) ** 2
+  }
+  return { z, inclina, kv }
 }
 
 export interface Projecao { i: number; s: number; lado: number; rumo: number }
