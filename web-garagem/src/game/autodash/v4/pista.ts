@@ -70,6 +70,13 @@ export const PISTA_TESTE: PistaDef = {
  * A segunda pista: rápida, de reta longa. A Reta Principal (~600 m) acaba num gancho
  * fechado (freada do máximo ao mínimo), a diagonal tem uma chicane no meio, a Curvona é
  * de pé embaixo se a linha for boa, e os esses e a dupla pedem ritmo para voltar.
+ *
+ * Depois das voltas do dono (05/12): a chicane era dois arcos de 30 m a 45°, e com a
+ * largura da pista dava para passar quase reto (127–155 km/h). Agora são dois arcos de
+ * 18 m a 65°: nem usando a pista toda, até a grama, passa de ~90 km/h. A Curva da Ponte
+ * (60 → 90 m) e a Dupla (70 → 95 m) ficaram mais abertas: curvas longas para andar lado
+ * a lado e se sentir no controle, e a Dupla solta o carro mais rápido na Reta Principal
+ * (vácuo até o Gancho).
  */
 export const PISTA_SERRA: PistaDef = {
   id: "serra",
@@ -82,21 +89,21 @@ export const PISTA_SERRA: PistaDef = {
     { tipo: "reta", m: 0, livre: true, nome: "Reta Principal" },
     { tipo: "arco", raio: 18, graus: 120, nome: "Gancho" },
     { tipo: "reta", m: 170 },
-    { tipo: "arco", raio: 30, graus: -45, nome: "Chicane do Mirante" },
-    { tipo: "reta", m: 12 },
-    { tipo: "arco", raio: 30, graus: 45 },
+    { tipo: "arco", raio: 18, graus: -65, nome: "Chicane do Mirante" },
+    { tipo: "reta", m: 8 },
+    { tipo: "arco", raio: 18, graus: 65 },
     { tipo: "reta", m: 170 },
     { tipo: "arco", raio: 220, graus: 100, nome: "Curvona" },
     { tipo: "arco", raio: 45, graus: -40, nome: "Esquina" },
     { tipo: "reta", m: 60 },
-    { tipo: "arco", raio: 60, graus: 90, nome: "Curva da Ponte" },
+    { tipo: "arco", raio: 90, graus: 90, nome: "Curva da Ponte" },
     { tipo: "reta", m: 40 },
     { tipo: "arco", raio: 140, graus: -30, nome: "Esses" },
     { tipo: "arco", raio: 140, graus: 30 },
     { tipo: "reta", m: 0, livre: true, nome: "Reta do Rio" },
-    { tipo: "arco", raio: 70, graus: 50, nome: "Dupla" },
+    { tipo: "arco", raio: 95, graus: 50, nome: "Dupla" },
     { tipo: "reta", m: 30 },
-    { tipo: "arco", raio: 70, graus: 40 },
+    { tipo: "arco", raio: 95, graus: 40 },
     { tipo: "reta", m: 80 }, // o grid fica numa reta (o carro nasce 40 m antes da linha)
   ],
 }
