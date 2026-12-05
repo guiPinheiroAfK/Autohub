@@ -4,14 +4,14 @@
 import { describe, expect, it } from "vitest"
 import { HZ, novoCarro, velocidade } from "../carro"
 import { CARROS } from "../carros"
-import { type Corredor, DISPUTA, difS, livreAtras, spotter } from "../disputa"
+import { type Corredor, DISPUTA, difS, livreAtras, spotter, tocou } from "../disputa"
 import { linhaGuardada, perfilGuardado } from "../linha"
 import { MEDALHAS } from "../medalhas"
 import { novoMundo, passoMundo } from "../mundo"
 import { comandar } from "../piloto"
 import { PISTA_SERRA, PISTA_TESTE, type Pista, montarPista, projetar } from "../pista"
 import { fatorPara, temposDosRivais } from "../ritmo"
-import { RIVAIS, type Rival, type RivalDef, colidir, novosRivais, passoRivais } from "../rivais"
+import { RIVAIS, type Rival, type RivalDef, colidir, colisoes, novosRivais, passoRivais } from "../rivais"
 import { VENTO_PADRAO, ventoEm } from "../vento"
 
 const def = CARROS[0].def
@@ -60,7 +60,8 @@ export function corrida(p: Pista, semente: number, voltas = 3) {
   const pj = { trajeto: t, alvo: (_: unknown, i: number) => vj[i] }
   const L = p.comprimento, total = rs.map(() => 0), ult = rs.map((r) => r.proj.s)
   const ini = rs.map((r) => (r.proj.s > L / 2 ? r.proj.s - L : r.proj.s))
-  const em: Record<string, number> = {}
+  const longe: number[] = [], tipos = { raspao: 0, toque: 0, batida: 0 }
+  let toquesJogador = 0, fundo = 0
   let toquesNpc = 0, porTrasReta = 0, ordem = "", desde = 0, firme = "", trocas = 0, presos = 0
   const parado = rs.map(() => 0)
   const rastro: number[] = []
@@ -68,17 +69,17 @@ export function corrida(p: Pista, semente: number, voltas = 3) {
   for (; q < 400 * HZ; q++) {
     passoMundo(w, comandar(w, pj))
     passoRivais(rs, p, w.ar, 1 / HZ, [w])
-    const cs = [w.carro, ...rs.map((r) => r.carro)], ps = [w.proj, ...rs.map((r) => r.proj)]
-    for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
-      const vn = colidir(cs[a], cs[b]), k = `${a}${b}`
-      if (vn > 0) {
-        if ((em[k] ?? 1) > 0.15 && a > 0) {
-          toquesNpc++
-          const reta = Math.abs(rs[a - 1].mente.kap[ps[a].i]) < 1 / 300
-          if (reta && Math.abs(ps[a].lado - ps[b].lado) < 1.3) porTrasReta++
-        }
-        em[k] = 0
-      } else em[k] = (em[k] ?? 1) + 1 / HZ
+    const ps = [w.proj, ...rs.map((r) => r.proj)]
+    // o mesmo laço do jogo (jogo.ts passoRivais): um evento por contato, o rival tocado fica cauteloso
+    for (const c of colisoes([w.carro, ...rs.map((r) => r.carro)], longe, 1 / HZ)) {
+      fundo = Math.max(fundo, c.fundo)
+      if (!c.novo) continue
+      for (const k of [c.a, c.b]) if (k > 0 && c.tipo !== "raspao") tocou(rs[k - 1].mente)
+      tipos[c.tipo]++
+      if (c.a === 0) { toquesJogador++; continue }
+      toquesNpc++
+      const reta = Math.abs(rs[c.a - 1].mente.kap[ps[c.a].i]) < 1 / 300
+      if (reta && Math.abs(ps[c.a].lado - ps[c.b].lado) < 1.3) porTrasReta++
     }
     rs.forEach((r, k) => {
       let d = r.proj.s - ult[k]; if (d < -L / 2) d += L; if (d > L / 2) d -= L
@@ -93,7 +94,7 @@ export function corrida(p: Pista, semente: number, voltas = 3) {
     if (total.every((d) => d >= voltas * L)) break
   }
   return {
-    segundos: q / HZ, toquesNpc, porTrasReta, trocas, presos, rastro,
+    segundos: q / HZ, toquesNpc, toquesJogador, tipos, fundo, porTrasReta, trocas, presos, rastro,
     resgates: rs.reduce((a, r) => a + r.resgates, 0), muros: rs.reduce((a, r) => a + r.muros, 0), saidas: rs.reduce((a, r) => a + r.saidas, 0),
   }
 }

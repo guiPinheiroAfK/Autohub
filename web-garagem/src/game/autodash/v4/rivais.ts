@@ -10,9 +10,10 @@
 // vizinhos a 20 Hz, segue, ataca, emparelha, defende e cede, tem personalidade e erra de
 // um jeito crível. Largam em fila dupla logo à frente do jogador, os mais rápidos atrás.
 //
-// Colisão carro a carro: cada carro é dois círculos (frente e trás), o mais fundo dos
-// encontros separa os dois e troca um impulso. O impulso fora do centro faz girar: um
-// toque de lado na traseira roda o outro, como na vida.
+// Colisão carro a carro (C3, estudo 09 passo 3): cada carro é a caixa do seu CarroDef. A
+// sobreposição separa os dois pela massa e troca um impulso com atrito; o impulso fora do
+// centro faz girar (um toque de lado na traseira roda o outro). Cada contato é um evento
+// só, com tipo (raspão, toque, batida), e não invalida a volta: só o muro invalida.
 import { type Ar, type Carro, type CarroDef, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { segurarNoMuro } from "./bordas"
@@ -55,8 +56,17 @@ export const RIVAIS: readonly RivalDef[] = [
   { nome: "KATO", fator: 0.8, pintura: 4, adiante: 64, lado: -2.2, jeito: { constancia: 0.015, erro: 0.3, agressao: 0.6 } },
 ]
 
-/** Colisão: raio dos círculos, distância deles ao centro, quanto quica e o resgate. */
-export const CONTATO = { raio: 1.0, braco: 1.2, quica: 0.25, resgate: 2.5 }
+/** Colisão entre carros e resgate. */
+export const CONTATO = {
+  quica: 0.2,     // restituição entre carros (estudo 09: 0,2–0,25)
+  atrito: 0.2,    // μ do impulso de lado sobre o normal
+  giro: 0.5,      // fração do giro que o impulso daria a um corpo livre
+  giroMax: 2.5,   // rad/s: teto do giro que o toque pode dar
+  raspao: 2,      // m/s: abaixo disto o contato é raspão
+  batida: 6,      // m/s: acima disto é batida (entre os dois, toque)
+  solta: 0.15,    // s separados para o próximo contato contar como novo
+  resgate: 2.5,   // s parado ou rodado até o rival voltar à pista
+}
 
 export interface RivalDef { nome: string; fator: number; pintura: number; adiante: number; lado?: number; jeito?: Jeito }
 
@@ -124,6 +134,28 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
   })
 }
 
+// ---------- colisão carro × carro (estudo 09, passo 3) ----------
+
+/** Raspão, toque ou batida, pela velocidade de aproximação (estudo 09): som, câmera e rival. */
+export type TipoContato = "raspao" | "toque" | "batida"
+
+export function tipoDoContato(vn: number): TipoContato {
+  return vn > CONTATO.batida ? "batida" : vn >= CONTATO.raspao ? "toque" : "raspao"
+}
+
+/** Um contato entre dois carros neste passo. A normal aponta de `b` para `a`. */
+export interface Contato {
+  /** Velocidade de aproximação no ponto de contato (m/s), 0 se já se afastavam. */
+  vn: number
+  tipo: TipoContato
+  x: number; y: number
+  nx: number; ny: number
+  /** Velocidade de um contra o outro ao longo do contato (m/s): faísca e som de raspagem. */
+  raspa: number
+  /** Quanto um entrava no outro antes de separar (m). */
+  fundo: number
+}
+
 // velocidade de um ponto do carro, no mundo
 function velPonto(c: Carro, px: number, py: number) {
   const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
@@ -131,44 +163,110 @@ function velPonto(c: Carro, px: number, py: number) {
   return { x: gx - c.r * (py - c.y), y: gy + c.r * (px - c.x) }
 }
 
-// aplica um impulso (N·s, no mundo) num ponto do carro
+// aplica um impulso (N·s, no mundo) num ponto do carro; só `CONTATO.giro` do giro que um
+// corpo livre ganharia (como no muro), com teto, e o teto não freia quem já rodava sozinho
 function empurrar(c: Carro, px: number, py: number, jx: number, jy: number) {
   const m = c.def.massa, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
   // velocidade do centro, no mundo → muda → volta para o corpo
   let gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
   gx += jx / m; gy += jy / m
   c.vx = gx * cp + gy * sp; c.vy = -gx * sp + gy * cp
-  c.r += ((px - c.x) * jy - (py - c.y) * jx) / c.def.inercia
+  const r = c.r + CONTATO.giro * ((px - c.x) * jy - (py - c.y) * jx) / c.def.inercia
+  const teto = Math.max(Math.abs(c.r), CONTATO.giroMax)
+  c.r = Math.max(-teto, Math.min(teto, r))
+}
+
+// a caixa do carro: meio comprimento, meia largura e os eixos (frente e esquerda)
+function caixa(c: Carro) {
+  const ux = Math.cos(c.psi), uy = Math.sin(c.psi)
+  return { x: c.x, y: c.y, hl: c.def.comprimento / 2, hw: c.def.largura / 2, ux, uy, vx: -uy, vy: ux }
+}
+type Caixa = ReturnType<typeof caixa>
+
+const cantosDe = (k: Caixa) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => ({
+  x: k.x + a * k.hl * k.ux + b * k.hw * k.vx, y: k.y + a * k.hl * k.uy + b * k.hw * k.vy,
+}))
+
+const dentro = (k: Caixa, px: number, py: number, folga: number) => {
+  const dx = px - k.x, dy = py - k.y
+  return Math.abs(dx * k.ux + dy * k.uy) <= k.hl + folga && Math.abs(dx * k.vx + dy * k.vy) <= k.hw + folga
 }
 
 /**
- * Colisão entre dois carros. Separa os dois e troca o impulso no ponto de contato.
- * Devolve a velocidade de aproximação no contato (m/s), 0 se não encostaram.
+ * Colisão entre dois carros, cada um a caixa do seu `CarroDef` (largura × comprimento).
+ * Acha o eixo de menor sobreposição (eixos separadores), separa os dois na proporção
+ * inversa da massa e troca um impulso no ponto de contato: normal com `quica` e de lado com
+ * atrito de Coulomb (no máximo `atrito` × o normal). Devolve null se não se tocam.
  */
-export function colidir(a: Carro, b: Carro): number {
-  const R = CONTATO.raio, k = CONTATO.braco
-  const pts = (c: Carro) => [-k, k].map((d) => ({ x: c.x + Math.cos(c.psi) * d, y: c.y + Math.sin(c.psi) * d }))
-  // perto o bastante para ter chance de encostar?
-  if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 > (2 * (R + k)) ** 2) return 0
-  let fundo = 0, nx = 0, ny = 0, cx = 0, cy = 0
-  for (const pa of pts(a)) for (const pb of pts(b)) {
-    const dx = pa.x - pb.x, dy = pa.y - pb.y, d = Math.hypot(dx, dy)
-    const pen = 2 * R - d
-    if (pen > fundo && d > 1e-6) { fundo = pen; nx = dx / d; ny = dy / d; cx = (pa.x + pb.x) / 2; cy = (pa.y + pb.y) / 2 }
+export function contato(a: Carro, b: Carro): Contato | null {
+  const A = caixa(a), B = caixa(b)
+  const alcance = Math.hypot(A.hl, A.hw) + Math.hypot(B.hl, B.hw)
+  let dx = a.x - b.x, dy = a.y - b.y
+  if (dx * dx + dy * dy > alcance * alcance) return null
+  let fundo = Infinity, nx = 0, ny = 0
+  for (const [ex, ey] of [[A.ux, A.uy], [A.vx, A.vy], [B.ux, B.uy], [B.vx, B.vy]]) {
+    const raio = (k: Caixa) => k.hl * Math.abs(ex * k.ux + ey * k.uy) + k.hw * Math.abs(ex * k.vx + ey * k.vy)
+    const d = dx * ex + dy * ey, pen = raio(A) + raio(B) - Math.abs(d)
+    if (pen <= 0) return null // há uma fresta: não se tocam
+    if (pen < fundo - 1e-9) { fundo = pen; const s = d < 0 ? -1 : 1; nx = ex * s; ny = ey * s }
   }
-  if (fundo <= 0) return 0
-  // separa (metade para cada um)
-  a.x += nx * fundo / 2; a.y += ny * fundo / 2
-  b.x -= nx * fundo / 2; b.y -= ny * fundo / 2
+  // ponto de contato: a média dos cantos de um que estão dentro do outro (de lado dá o meio
+  // da parte emparelhada; de bico, o meio do bico); se nenhum estiver, o canto mais fundo
+  const ca = cantosDe(A), cb = cantosDe(B)
+  let cx = 0, cy = 0, n = 0
+  for (const q of ca) if (dentro(B, q.x, q.y, 0.02)) { cx += q.x; cy += q.y; n++ }
+  for (const q of cb) if (dentro(A, q.x, q.y, 0.02)) { cx += q.x; cy += q.y; n++ }
+  if (n) { cx /= n; cy /= n } else {
+    const q = ca.reduce((m, p) => (p.x * nx + p.y * ny < m.x * nx + m.y * ny ? p : m))
+    cx = q.x; cy = q.y
+  }
+  // separa: o mais leve anda mais
+  const ma = a.def.massa, mb = b.def.massa, pa = fundo * mb / (ma + mb), pb = fundo * ma / (ma + mb)
+  a.x += nx * pa; a.y += ny * pa
+  b.x -= nx * pb; b.y -= ny * pb
   // impulso no ponto de contato (n aponta de b para a)
   const va = velPonto(a, cx, cy), vb = velPonto(b, cx, cy)
-  const vn = (va.x - vb.x) * nx + (va.y - vb.y) * ny
-  if (vn >= 0) return 0 // já se afastando
-  const ra = { x: cx - a.x, y: cy - a.y }, rb = { x: cx - b.x, y: cy - b.y }
-  const crA = ra.x * ny - ra.y * nx, crB = rb.x * ny - rb.y * nx
-  const inv = 1 / a.def.massa + 1 / b.def.massa + crA * crA / a.def.inercia + crB * crB / b.def.inercia
-  const j = -(1 + CONTATO.quica) * vn / inv
-  empurrar(a, cx, cy, j * nx, j * ny)
-  empurrar(b, cx, cy, -j * nx, -j * ny)
-  return -vn
+  const rx = va.x - vb.x, ry = va.y - vb.y
+  const tx = -ny, ty = nx
+  const vn = rx * nx + ry * ny, vt = rx * tx + ry * ty
+  if (vn < 0) {
+    dx = cx - a.x; dy = cy - a.y
+    const ex = cx - b.x, ey = cy - b.y
+    const Ia = a.def.inercia, Ib = b.def.inercia
+    const cnA = dx * ny - dy * nx, cnB = ex * ny - ey * nx
+    const ctA = dx * ty - dy * tx, ctB = ex * ty - ey * tx
+    const jn = -(1 + CONTATO.quica) * vn / (1 / ma + 1 / mb + cnA * cnA / Ia + cnB * cnB / Ib)
+    const jt = Math.max(-CONTATO.atrito * jn, Math.min(CONTATO.atrito * jn, -vt / (1 / ma + 1 / mb + ctA * ctA / Ia + ctB * ctB / Ib)))
+    const jx = jn * nx + jt * tx, jy = jn * ny + jt * ty
+    empurrar(a, cx, cy, jx, jy)
+    empurrar(b, cx, cy, -jx, -jy)
+  }
+  const aprox = Math.max(0, -vn)
+  return { vn: aprox, tipo: tipoDoContato(aprox), x: cx, y: cy, nx, ny, raspa: Math.abs(vt), fundo }
+}
+
+/** Colisão entre dois carros. Devolve a velocidade de aproximação (m/s), 0 se não encostaram. */
+export function colidir(a: Carro, b: Carro): number {
+  return contato(a, b)?.vn ?? 0
+}
+
+/** Um contato entre os carros `a` e `b` (índices na lista dada a `colisoes`). */
+export interface Toque extends Contato {
+  a: number; b: number
+  /** Primeiro passo de um contato (estavam longe há `CONTATO.solta` s ou mais): o evento. */
+  novo: boolean
+}
+
+/**
+ * Todos os pares de carros num passo. `longe` guarda, por par, há quanto tempo não se tocam
+ * (comece com []): um contato que dura vários passos é um evento só, como no muro.
+ */
+export function colisoes(cs: readonly Carro[], longe: number[], dt: number): Toque[] {
+  const toques: Toque[] = []
+  for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
+    const k = a * cs.length + b, c = contato(cs[a], cs[b])
+    if (c) { toques.push({ ...c, a, b, novo: (longe[k] ?? Infinity) >= CONTATO.solta }); longe[k] = 0 }
+    else longe[k] = (longe[k] ?? Infinity) + dt
+  }
+  return toques
 }

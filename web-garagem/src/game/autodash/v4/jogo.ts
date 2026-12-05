@@ -12,8 +12,8 @@ import { MEDALHAS, type Medalha, ganhou } from "./medalhas"
 import { NIVEIS, NOME_NIVEL, type Nivel, fatorPara, temposDosRivais } from "./ritmo"
 import { PINTURAS } from "./modelo"
 import { lerVisual, salvarVisual } from "./visual"
-import { RIVAIS, type Rival, colidir, novosRivais, passoRivais } from "./rivais"
-import { hashSemente, spotter } from "./disputa"
+import { CONTATO, RIVAIS, type Rival, type Toque, colisoes, novosRivais, passoRivais } from "./rivais"
+import { hashSemente, spotter, tocou } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, montarPista } from "./pista"
 import { Cena3D } from "./render3d"
@@ -179,6 +179,10 @@ export class JogoV4 {
    */
   semente: number | null = lerSemente()
   private corridas = 0
+  /** Por par de carros, há quanto tempo não se tocam (colisoes, um evento por contato). */
+  private longe: number[] = []
+  /** O contato do jogador com um rival neste passo (faísca e raspagem quando não há muro). */
+  private toqueCarro: Toque | null = null
   private roda = novaRodaMarcha()
   /** Voltas fechadas (desta visita e das anteriores, guardadas no navegador); Y baixa um arquivo para estudar. */
   private voltasSessao: RegistroVolta[] = lerVoltasGuardadas()
@@ -437,6 +441,7 @@ export class JogoV4 {
       : RIVAIS
     const semente = this.semente ?? hashSemente(pista, carro, ++this.corridas)
     this.rivais = nivel ? novosRivais(this.pista, this.def, quais, semente) : []
+    this.longe = []; this.toqueCarro = null
     this.cena.montarRivais(this.rivais.map((r) => ({ nome: r.nome, pintura: r.pintura })))
   }
 
@@ -484,10 +489,22 @@ export class JogoV4 {
   private passoRivais(dt: number) {
     const w = this.mundo, rs = this.rivais
     passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, [w])
-    for (let a = 0; a < rs.length; a++) {
-      const vn = colidir(w.carro, rs[a].carro)
-      if (vn > 0) { w.impacto = Math.max(w.impacto, vn); rs[a].impacto = Math.max(rs[a].impacto, vn) }
-      for (let b = a + 1; b < rs.length; b++) colidir(rs[a].carro, rs[b].carro)
+    this.toqueCarro = null
+    if (!rs.length) return
+    // um evento por contato (ou um toque forte no meio dele), como no muro; o rival tocado
+    // fica cauteloso um instante (disputa.ts)
+    for (const t of colisoes([w.carro, ...rs.map((r) => r.carro)], this.longe, dt)) {
+      const forte = t.novo || t.vn > CONTATO.raspao
+      for (const k of [t.a, t.b]) {
+        if (k === 0) {
+          if (forte) w.impacto = Math.max(w.impacto, t.vn)
+          if (!this.toqueCarro || t.raspa > this.toqueCarro.raspa) this.toqueCarro = t
+        } else {
+          const r = rs[k - 1]
+          if (forte) r.impacto = Math.max(r.impacto, t.vn)
+          if (t.novo && t.tipo !== "raspao") tocou(r.mente)
+        }
+      }
     }
   }
 
@@ -641,8 +658,10 @@ export class JogoV4 {
     this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, raspa: w.raspa, ar })
     this.som?.rival(this.somDoRival())
     for (const r of this.rivais) r.impacto = 0
-    this.cena.sentir(chao.zebra, chao.grama + chao.brita, w.impacto, w.ar, chao.brita, w.raspa, w.contatoMuro)
-    this.leitorPad.vibrar(this.pausado ? 0 : forcaDaBatida(w.impacto), this.pausado ? 0 : w.contatoMuro ? forcaDaRaspa(w.raspa) : 0)
+    // faísca e raspagem: o muro manda; sem muro, o contato com um rival (C3)
+    const toque = w.contatoMuro ?? this.toqueCarro, raspa = w.contatoMuro ? w.raspa : this.toqueCarro?.raspa ?? 0
+    this.cena.sentir(chao.zebra, chao.grama + chao.brita, w.impacto, w.ar, chao.brita, raspa, toque)
+    this.leitorPad.vibrar(this.pausado ? 0 : forcaDaBatida(w.impacto), this.pausado ? 0 : toque ? forcaDaRaspa(raspa) : 0)
     w.impacto = 0
     const ms = this.desenhar(dt)
     guardar(this.quadros, dt * 1000); guardar(this.custo, ms)
