@@ -1,16 +1,19 @@
 // AutoDash V4 — medalhas: tempos-alvo por pista, para a primeira sessão já ter meta.
 //
-// Os tempos vêm dos pilotos automáticos (PROTOTIPO-V4.md), com vento, refeitos com o
-// pneu e a asa de GT3 (física 5): seguir a linha pintada certinho (88% da aderência)
-// fecha o Autódromo em ~49,0 s; a 92%, em ~48,4 s; a 80%, em ~50,1 s. Ouro pede andar
-// acima da linha pintada; bronze é uma volta limpa sem atacar.
+// Os tempos vêm dos pilotos automáticos na linha de corrida, com vento, no acerto padrão
+// (Motor atrás + aderência, `ACERTO_PADRAO`), na volta lançada. A regra: ouro = piloto a
+// 92% da aderência − 0,2 s; prata = piloto a 88% (a linha pintada) + 0,4 s; bronze =
+// piloto a 80% + 1,2 s. Ouro pede andar acima do piloto mais rápido; bronze é uma volta
+// limpa sem atacar. Refeitas em 05/12 com a linha de menor curvatura (linha.ts): o dono
+// tinha feito 43,73 s na Serra com o ouro em 51,7.
 
 export type Medalha = "ouro" | "prata" | "bronze"
 
 export const MEDALHAS: Record<string, Record<Medalha, number>> = {
-  "proto-1": { ouro: 48.6, prata: 49.7, bronze: 51.6 },
-  // Serra: a linha a 88% fecha em 52,1 s com vento; a 92%, em 51,6 s; a 80%, em 53,4 s
-  serra: { ouro: 51.7, prata: 52.8, bronze: 54.8 },
+  // a 80% / 88% / 92%: 44,86 / 43,81 / 43,37 s
+  "proto-1": { ouro: 43.2, prata: 44.2, bronze: 46.1 },
+  // a 80% / 88% / 92%: 46,12 / 45,14 / 44,76 s
+  serra: { ouro: 44.6, prata: 45.5, bronze: 47.3 },
 }
 
 const ORDEM: Medalha[] = ["bronze", "prata", "ouro"]

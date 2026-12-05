@@ -1,5 +1,5 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
-import { ACERTOS, type Acerto } from "./acertos"
+import { ACERTOS, ACERTO_PADRAO, type Acerto } from "./acertos"
 import { type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerRoda, lerTeclas, novaRodaMarcha, novoControle } from "./controle"
 import { type Analogico, LeitorPad } from "./gamepad"
@@ -54,7 +54,6 @@ function lerSequencial(): boolean {
 // chave nova (05/12): o padrão virou o Motor atrás + aderência, escolhido nas voltas
 // do dono; quem tinha outro salvo começa nele e troca com U
 const CHAVE_ACERTO = "autodash_v4_acerto2"
-const ACERTO_PADRAO = ACERTOS.find((a) => a.id === "traseira-aderente")!
 function lerAcerto(): Acerto {
   try { const id = localStorage.getItem(CHAVE_ACERTO); return ACERTOS.find((a) => a.id === id) ?? ACERTO_PADRAO } catch { return ACERTO_PADRAO }
 }

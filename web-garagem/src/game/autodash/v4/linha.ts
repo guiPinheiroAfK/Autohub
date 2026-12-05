@@ -13,24 +13,46 @@ export function centro(p: Pista): Trajeto {
 }
 
 /**
- * Linha de corrida aproximada por elástico: cada ponto anda para o meio dos
- * vizinhos (tira curvatura) e fica preso à pista. Resultado perto da linha de
- * menor curvatura: abre na entrada, toca a tangência e abre na saída.
+ * Linha de corrida de menor curvatura: a que deixa passar mais rápido em cada curva.
+ * Abre na entrada, toca a tangência e abre na saída, e numa sequência de curvas acha o
+ * meio-termo entre elas.
+ *
+ * Até 05/12 era um elástico (cada ponto ia para o meio dos vizinhos), que acha o caminho
+ * mais curto, não o mais aberto: na Chicane do Mirante e na Esquina a linha ficava com
+ * raio menor que o da própria pista, e o piloto a 92% passava a 76 e 98 km/h onde o dono
+ * passou a 127–155 e 131–161 (relatorios/voltas-2026-12-05.md). Agora cada ponto anda de
+ * lado para igualar a curvatura à dos vizinhos (Gauss-Seidel em Σcurvatura²), do grosso
+ * (um ponto a cada 32 m) para o fino (a cada 2 m), preso a `margem` m da borda. O
+ * piloto segue a linha com ~1,5 m de folga para dentro, então 1,8 m de margem deixa o
+ * carro com as rodas no máximo na zebra.
  */
-export function linhaDeCorrida(p: Pista, margem = 1.4): Trajeto {
+export function linhaDeCorrida(p: Pista, margem = 1.8): Trajeto {
   const lim = p.meia - margem, N = p.n
   const n = new Float64Array(N)
-  const ponto = (i: number) => pontoLateral(p, i, n[((i % N) + N) % N])
-  for (const k of [40, 20, 10, 5, 2]) {
-    for (let it = 0; it < 150; it++) {
-      for (let i = 0; i < N; i++) {
-        const a = ponto(i - k), b = ponto(i + k)
-        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2
-        const h = p.rumo[i]
-        // quanto o meio dos vizinhos está à esquerda da linha central neste ponto
-        const alvo = -(mx - p.x[i]) * Math.sin(h) + (my - p.y[i]) * Math.cos(h)
-        n[i] = Math.max(-lim, Math.min(lim, n[i] + (alvo - n[i]) * 0.5))
+  for (const h of [32, 16, 8, 4, 2]) {
+    const M = Math.round(N / h), idx = Int32Array.from({ length: M }, (_, m) => Math.round((m * N) / M) % N)
+    const nn = Float64Array.from(idx, (i) => n[i])
+    const px = new Float64Array(M), py = new Float64Array(M)
+    const pos = (m: number) => { const q = pontoLateral(p, idx[m], nn[m]); px[m] = q.x; py[m] = q.y }
+    for (let m = 0; m < M; m++) pos(m)
+    // d: quanto o ponto está à esquerda do meio dos vizinhos (curvatura ≈ 2d/h²)
+    const d = (m: number) => {
+      const a = (m - 1 + M) % M, b = (m + 1) % M, r = p.rumo[idx[m]]
+      const mx = (px[a] + px[b]) / 2, my = (py[a] + py[b]) / 2
+      return -(px[m] - mx) * Math.sin(r) + (py[m] - my) * Math.cos(r)
+    }
+    for (let it = 0; it < 300; it++) {
+      for (let m = 0; m < M; m++) {
+        // mover o ponto 1 m de lado muda o seu d em 1 m e o dos vizinhos em -1/2 m
+        const passo = -(d(m) - (d((m - 1 + M) % M) + d((m + 1) % M)) / 2) / 1.5
+        nn[m] = Math.max(-lim, Math.min(lim, nn[m] + passo))
+        pos(m)
       }
+    }
+    // de volta para todas as amostras, interpolando
+    for (let m = 0; m < M; m++) {
+      const i0 = idx[m], i1 = m + 1 < M ? idx[m + 1] : N, a = nn[m], b = nn[(m + 1) % M]
+      for (let i = i0; i < i1; i++) n[i] = a + (b - a) * (i - i0) / (i1 - i0)
     }
   }
   const x = new Float64Array(N), y = new Float64Array(N)

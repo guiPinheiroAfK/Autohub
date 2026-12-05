@@ -1,7 +1,8 @@
 // As pistas do protótipo: fecham, não se cruzam, o grid fica no asfalto, e a linha de
 // corrida com o vento do jogo fecha voltas limpas dentro das medalhas.
 import { describe, expect, it } from "vitest"
-import { CARRO_TESTE, HZ } from "../carro"
+import { ACERTO_PADRAO } from "../acertos"
+import { HZ } from "../carro"
 import { MEDALHAS } from "../medalhas"
 import { novoMundo, passoMundo } from "../mundo"
 import { PISTAS, montarPista } from "../pista"
@@ -23,17 +24,18 @@ describe.each(PISTAS.map((d) => [d.id, d] as const))("pista %s", (_id, def) => {
   })
 
   it("o grid fica no asfalto (o carro nasce 40 m antes da linha, no rumo da reta)", () => {
-    const w = novoMundo(p, CARRO_TESTE)
-    expect(Math.abs(w.proj.lado) + CARRO_TESTE.largura / 2).toBeLessThan(p.meia)
+    const w = novoMundo(p, ACERTO_PADRAO.def)
+    expect(Math.abs(w.proj.lado) + ACERTO_PADRAO.def.largura / 2).toBeLessThan(p.meia)
   })
 
-  it("tem medalhas em ordem, e a linha a 88% com vento fecha limpa entre prata e bronze", () => {
+  // as medalhas valem para o acerto padrão (Motor atrás + aderência, 05/12)
+  it("tem medalhas em ordem, e a linha a 88% com vento fecha limpa entre ouro e bronze", () => {
     const m = MEDALHAS[def.id]
     expect(m).toBeDefined()
     expect(m.ouro).toBeLessThan(m.prata)
     expect(m.prata).toBeLessThan(m.bronze)
-    const t = linhaDeCorrida(p), v = perfil(t, CARRO_TESTE, { fator: 0.88 })
-    const w = novoMundo(p, CARRO_TESTE); w.vento = VENTO_PADRAO
+    const t = linhaDeCorrida(p), v = perfil(t, ACERTO_PADRAO.def, { fator: 0.88 })
+    const w = novoMundo(p, ACERTO_PADRAO.def); w.vento = VENTO_PADRAO
     const pil = { trajeto: t, alvo: (_: unknown, i: number) => v[i] }
     const tempos: number[] = []
     let linhas = 0, invalidas = 0

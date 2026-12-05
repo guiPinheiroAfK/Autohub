@@ -56,8 +56,9 @@ describe("critérios do PROMPT-V4", () => {
   })
 
   it("o ponto de freada vale tempo: cedo perde, tarde sai da pista, o melhor fica no meio", () => {
-    // com a asa (rodada 5) o carro freia mais: a faixa varrida subiu junto
-    const freadas = [8, 11, 14, 16, 18, 20, 22]
+    // com a asa (rodada 5) o carro freia mais: a faixa varrida subiu junto. Com a linha de
+    // menor curvatura (05/12) a curva aguenta mais: 22 m/s² ainda fica na pista, 24 sai
+    const freadas = [8, 11, 14, 16, 18, 20, 22, 24]
     const tempos = freadas.map((f) => correr(pista, carro, comPerfil(linha, { freada: f })))
     const t = tempos.map((r) => r.melhor + r.invalidas * 100) // volta que não vale não conta
     const melhor = t.indexOf(Math.min(...t))

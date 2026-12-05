@@ -34,3 +34,6 @@ export const ACERTOS: Acerto[] = [
     def: { ...CARRO_TESTE, id: "proto-gt-traseira-aderente", a: 1.5, b: 1.1, equilibrio: 1.1, mu: 1.8, circuloNaAssistida: true },
   },
 ]
+
+/** O acerto de quem abre o jogo (05/12: o mais rápido e regular nas voltas do dono). As medalhas valem para ele. */
+export const ACERTO_PADRAO = ACERTOS.find((a) => a.id === "traseira-aderente")!
