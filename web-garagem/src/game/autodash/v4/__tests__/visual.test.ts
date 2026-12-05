@@ -9,9 +9,9 @@ import {
   CHAVE_PINTURA_ANTIGA, CHAVE_VISUAL, CORES, CUPE, ID_CARRO_PADRAO, PINTURAS, VISUAL_PADRAO, formaDe, lerVisual, normalizarVisual, salvarVisual,
 } from "../visual"
 
-// a sombra do carro pinta um degradê num canvas: no Node basta um canvas de mentira
+// a sombra do carro pinta as manchas num canvas: no Node basta um canvas de mentira
 beforeAll(() => {
-  const ctx = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {}, fillStyle: "" }
+  const ctx = { createImageData: (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }), putImageData() {} }
   ;(globalThis as { document?: unknown }).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) }
 })
 
@@ -82,7 +82,7 @@ describe("carro montado pela receita", () => {
     const g = montarCarro(CARRO_TESTE, VISUAL_PADRAO, "jogador")
     const apagada = contar(g)
     expect(apagada.chamadas).toBe(8)
-    expect(apagada.triangulos).toBe(1350) // o carro de 30 malhas tinha 1.350 triângulos à vista
+    expect(apagada.triangulos).toBe(1364) // o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais
     for (const m of g.userData.chamas as Mesh[]) m.visible = true
     const acesa = contar(g)
     expect(acesa.chamadas).toBeLessThanOrEqual(15)

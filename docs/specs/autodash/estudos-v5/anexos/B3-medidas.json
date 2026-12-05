@@ -1,0 +1,195 @@
+[
+ {
+  "rotulo": "antes",
+  "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001681) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "quando": "2026-12-05T18:26:39.881Z",
+  "medidas": [
+   {
+    "tela": "1280x720",
+    "pista": "serra-longa",
+    "med": 4.5,
+    "p95": 5.300000011920929,
+    "chamadas": 97,
+    "tris": 340471
+   },
+   {
+    "tela": "1280x720",
+    "pista": "proto-1",
+    "med": 3.800000011920929,
+    "p95": 4.9000000059604645,
+    "chamadas": 94,
+    "tris": 135124
+   },
+   {
+    "tela": "2880x1620",
+    "pista": "serra-longa",
+    "med": 8,
+    "p95": 9.200000017881393,
+    "chamadas": 97,
+    "tris": 340471
+   },
+   {
+    "tela": "2880x1620",
+    "pista": "proto-1",
+    "med": 7,
+    "p95": 8,
+    "chamadas": 94,
+    "tris": 135124
+   }
+  ]
+ },
+ {
+  "rotulo": "depois",
+  "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001681) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "quando": "2026-12-05T18:37:01.878Z",
+  "medidas": [
+   {
+    "tela": "1280x720",
+    "pista": "serra-longa",
+    "med": 4.899999976158142,
+    "p95": 6,
+    "chamadas": 97,
+    "tris": 340527
+   },
+   {
+    "tela": "1280x720",
+    "pista": "proto-1",
+    "med": 4.300000011920929,
+    "p95": 5.600000023841858,
+    "chamadas": 94,
+    "tris": 135180
+   },
+   {
+    "tela": "2880x1620",
+    "pista": "serra-longa",
+    "med": 9,
+    "p95": 10.199999988079071,
+    "chamadas": 97,
+    "tris": 340527
+   },
+   {
+    "tela": "2880x1620",
+    "pista": "proto-1",
+    "med": 8.200000017881393,
+    "p95": 9.900000005960464,
+    "chamadas": 94,
+    "tris": 135180
+   }
+  ]
+ },
+ {
+  "rotulo": "ab1",
+  "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001681) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "quando": "2026-12-05T18:38:00.962Z",
+  "medidas": [
+   {
+    "tela": "1280x720",
+    "pista": "serra-longa",
+    "variante": "mancha",
+    "med": 4.5,
+    "p95": 5.899999976158142,
+    "chamadas": 97,
+    "tris": 340471
+   },
+   {
+    "tela": "1280x720",
+    "pista": "serra-longa",
+    "variante": "nova",
+    "med": 4.5999999940395355,
+    "p95": 5.5999999940395355,
+    "chamadas": 97,
+    "tris": 340527
+   },
+   {
+    "tela": "1280x720",
+    "pista": "serra-longa",
+    "variante": "sem",
+    "med": 4.5,
+    "p95": 5.600000023841858,
+    "chamadas": 93,
+    "tris": 340463
+   },
+   {
+    "tela": "1280x720",
+    "pista": "proto-1",
+    "variante": "mancha",
+    "med": 2.9000000059604645,
+    "p95": 4.600000023841858,
+    "chamadas": 94,
+    "tris": 135124
+   },
+   {
+    "tela": "1280x720",
+    "pista": "proto-1",
+    "variante": "nova",
+    "med": 3,
+    "p95": 4.699999988079071,
+    "chamadas": 94,
+    "tris": 135180
+   },
+   {
+    "tela": "1280x720",
+    "pista": "proto-1",
+    "variante": "sem",
+    "med": 2.7999999821186066,
+    "p95": 4.800000011920929,
+    "chamadas": 90,
+    "tris": 135116
+   },
+   {
+    "tela": "2880x1620",
+    "pista": "serra-longa",
+    "variante": "mancha",
+    "med": 7.600000023841858,
+    "p95": 8.800000011920929,
+    "chamadas": 97,
+    "tris": 340471
+   },
+   {
+    "tela": "2880x1620",
+    "pista": "serra-longa",
+    "variante": "nova",
+    "med": 7.699999988079071,
+    "p95": 8.799999982118607,
+    "chamadas": 97,
+    "tris": 340527
+   },
+   {
+    "tela": "2880x1620",
+    "pista": "serra-longa",
+    "variante": "sem",
+    "med": 7.4000000059604645,
+    "p95": 9,
+    "chamadas": 93,
+    "tris": 340463
+   },
+   {
+    "tela": "2880x1620",
+    "pista": "proto-1",
+    "variante": "mancha",
+    "med": 6.800000011920929,
+    "p95": 7.600000023841858,
+    "chamadas": 94,
+    "tris": 135124
+   },
+   {
+    "tela": "2880x1620",
+    "pista": "proto-1",
+    "variante": "nova",
+    "med": 6.9000000059604645,
+    "p95": 7.800000011920929,
+    "chamadas": 94,
+    "tris": 135180
+   },
+   {
+    "tela": "2880x1620",
+    "pista": "proto-1",
+    "variante": "sem",
+    "med": 6.5,
+    "p95": 7.700000017881393,
+    "chamadas": 90,
+    "tris": 135116
+   }
+  ]
+ }
+]

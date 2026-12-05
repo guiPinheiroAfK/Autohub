@@ -14,7 +14,7 @@ import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type CarroDef, G, aderencia, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { ambienteDe, leitoDoRio, montarCenario } from "./cenario"
-import { acenderFreio, montarCarro, montarCockpit, pintar, posarRodas } from "./modelo"
+import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
 import { VISUAL_PADRAO, type VisualCarro } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { type Terreno, montarTerreno } from "./terreno"
@@ -23,6 +23,21 @@ const COR = {
   grama: 0x4f8a3c, asfalto: 0x5a5d63, linha: 0xf1f1f1, zebraA: 0xd92b2b, zebraB: 0xf4f4f4,
   muro: 0xd8d8d8, muroFaixa: 0x1d4ed8,
   tronco: 0x6b4423, copa: 0x2f6b2f, placa: 0xfacc15, marca: 0x111111,
+}
+
+/**
+ * Altura do chão desenhado (asfalto e faixas até o muro, sem a espessura da zebra) no ponto
+ * (x, y) da física, perto da amostra `dica`. A `faixa` liga a linha lateral de cada
+ * amostra, na altura dela, à da amostra seguinte; por dentro da curva essas linhas se
+ * apertam (a 13 m do centro de um grampo de 20 m, ficam a 35 cm uma da outra), então o
+ * ponto anda `ao / (1 - lado·k)` amostras, não `ao`.
+ */
+export function alturaNaPista(p: Pista, x: number, y: number, dica = -1): number {
+  const { i, lado } = projetar(p, x, y, dica), h = p.rumo[i]
+  const ao = (x - p.x[i]) * Math.cos(h) + (y - p.y[i]) * Math.sin(h)
+  const f = Math.max(-1, Math.min(1, (ao / PASSO) / Math.max(0.05, 1 - lado * p.k[i])))
+  const j = (i + (f >= 0 ? 1 : -1) + p.n) % p.n
+  return p.z[i] + (p.z[j] - p.z[i]) * Math.abs(f)
 }
 
 /** Faixa de triângulos ao longo da pista, entre dois afastamentos laterais. */
@@ -297,6 +312,7 @@ export class Cena3D {
   private luzes: MeshBasicMaterial[] = []
   private terreno: Terreno
   private dicaFantasma = -1
+  private sol: readonly [number, number, number] // posição do sol: a sombra dos carros cai para longe dele
 
   constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO) {
     this.pista = pista
@@ -308,6 +324,7 @@ export class Cena3D {
     s.fog = new Fog(amb.horizonte, amb.neblina[0], amb.neblina[1])
     s.add(new HemisphereLight(amb.ceuLuz, amb.chaoLuz, amb.hemisferio), new AmbientLight(0xffffff, amb.ambiente))
     const sol = new DirectionalLight(amb.sol.cor, amb.sol.forca); sol.position.set(...amb.sol.pos); s.add(sol)
+    this.sol = amb.sol.pos
 
     // chão, asfalto, linhas, zebras, muro
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
@@ -341,8 +358,10 @@ export class Cena3D {
       s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? COR.muro : COR.muroFaixa)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     }
     // largada: quadriculado
-    const larg = new Mesh(new PlaneGeometry(2.4, pista.def.largura), new MeshBasicMaterial({ map: quadriculado() }))
-    larg.rotation.set(-Math.PI / 2, 0, pista.rumo[0]) // deitada, atravessando a pista
+    // deitada, atravessando a pista e inclinada com a rampa (reta, ficava meio enterrada na Serra)
+    const gLarg = new PlaneGeometry(2.4, pista.def.largura).rotateX(-Math.PI / 2).rotateZ(Math.atan(pista.inclina[0]))
+    const larg = new Mesh(gLarg, new MeshBasicMaterial({ map: quadriculado() }))
+    larg.rotation.y = pista.rumo[0]
     larg.position.set(pista.x[0], pista.z[0] + 0.02, -pista.y[0])
     s.add(larg)
     // placas de freada por fora de cada curva fechada
@@ -371,6 +390,7 @@ export class Cena3D {
     this.marcas.setIndex(idx)
     const mm = new Mesh(this.marcas, new MeshBasicMaterial({ color: COR.marca, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
     mm.frustumCulled = false
+    mm.renderOrder = -1 // no chão, antes da sombra dos carros
     s.add(mm)
 
     this.montarLinha(def)
@@ -428,6 +448,7 @@ export class Cena3D {
     g.setIndex(idx)
     this.linhaMesh = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }))
     this.linhaMesh.frustumCulled = false
+    this.linhaMesh.renderOrder = -1 // a sombra dos carros passa por cima da linha (estudo 05)
     this.scene.add(this.linhaMesh)
   }
 
@@ -691,12 +712,29 @@ export class Cena3D {
   /**
    * Põe um carro no chão da amostra `i`: na altura da pista e inclinado com ela (arfagem
    * pela rampa na direção do nariz, rolagem pela rampa de lado quando o carro está torto).
+   * A altura é a do chão desenhado no ponto (antes era a da amostra, em degraus de até
+   * 12 cm por metro na Serra). A sombra assenta vértice a vértice (`alturaNaPista`).
    */
   private assentar(g: Group, x: number, y: number, psi: number, i: number) {
     const p = this.pista, inc = p.inclina[i], d = p.rumo[i] - psi
     g.rotation.order = "YZX"
-    g.position.set(x, p.z[i], -y)
+    g.position.set(x, p.plana ? 0 : alturaNaPista(p, x, y, i), -y)
     g.rotation.set(Math.atan(inc * Math.sin(d)), psi, Math.atan(inc * Math.cos(d)))
+    this.dicaChao = i
+    orientarSombra(g, this.sol, this.chao)
+  }
+  private dicaChao = 0
+  /**
+   * Põe um ponto da sombra (Three) no chão: além do muro ele para no pé do muro (fora, o
+   * terreno é mais baixo e a mancha flutuaria); a altura é a de `alturaNaPista`.
+   */
+  private chao = (v: Vector3) => {
+    const p = this.pista, pr = projetar(p, v.x, -v.z, this.dicaChao), lim = p.muro - 0.05
+    if (Math.abs(pr.lado) > lim) {
+      const puxa = Math.sign(pr.lado) * lim - pr.lado // para a esquerda (física) é (-sen, cos); no Three, (-sen, -cos)
+      v.x -= Math.sin(pr.rumo) * puxa; v.z -= Math.cos(pr.rumo) * puxa
+    }
+    v.y = p.plana ? 0 : alturaNaPista(p, v.x, -v.z, pr.i)
   }
 
   /** Desenha um quadro. `fantasma` é a pose do fantasma, ou null. */

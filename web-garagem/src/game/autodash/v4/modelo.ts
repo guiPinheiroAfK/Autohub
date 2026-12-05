@@ -3,7 +3,8 @@
 // Antes era um caixote com uma caixa em cima ("parece jogo do roblox", playtest de
 // 04/12). Agora a carroceria é um perfil lateral de cupê extrudado na largura, com
 // chanfro, cabine de vidro mais estreita, asa sobre suportes, faróis, lanternas,
-// rodas com aro e raios, e uma sombra macia no chão. A forma e a pintura vêm da receita
+// rodas com aro e raios, e a sombra no chão (contato e projetada pelo sol, estudo 05).
+// A forma e a pintura vêm da receita
 // (`VisualCarro`, visual.ts); a pintura muda sem remontar o carro.
 //
 // Chamadas de desenho (estudo 04, passo 4): as peças que não se mexem entre si são
@@ -12,8 +13,8 @@
 // junta os retrovisores com o detalhe, porque não tem câmera de dentro). As peças que
 // mudam de cor sozinhas (lanterna na freada) usam cor por vértice.
 import {
-  AdditiveBlending, BoxGeometry, type BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group,
-  InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, PlaneGeometry, Shape, TorusGeometry, Vector3,
+  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
+  InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, Shape, Sphere, TorusGeometry, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { CarroDef } from "./carro"
@@ -34,15 +35,142 @@ function extrudar(pontos: Perfil, L: number, largura: number, chanfro: number) {
   return g
 }
 
-/** Sombra macia: gradiente radial num plano deitado logo acima do chão. */
+/**
+ * Sombra do carro (estudo 05, passo 1): duas camadas numa malha só (uma chamada, como a
+ * mancha de antes). Contato: escura e curta, do tamanho do carro. Projetada: mais fraca,
+ * começa no pé do carro e estica para longe do sol. Tamanhos saem de `largura` e
+ * `comprimento` do `CarroDef` (decisão C2). Cada camada é uma grade de 3 × 3 vértices, e
+ * `orientarSombra` põe cada vértice na altura do chão a cada quadro: um plano preso ao
+ * carro entrava até 0,5 m no asfalto no grampo inclinado da Serra, onde a faixa perto do
+ * muro de dentro é quase três vezes mais íngreme que a linha central.
+ * `y`: altura sobre o chão; a zebra fica a 0,015, a linha de corrida a 0,035 (e é
+ * desenhada antes: render3d). `altura` é a de quem projeta (teto do cupê); `alcance`
+ * limita a projetada no sol baixo (na Serra daria 1,15 × 2,9 ≈ 3,3 m). `forca`: alfa no
+ * meio da mancha; a projetada tira só a parte do sol da luz (~31% na Serra, ~40% no dia).
+ */
+export const SOMBRA = {
+  y: 0.045, altura: 1.15, alcance: 2.4,
+  contato: { forca: 0.62, borda: 0.3, comprimento: 1.2, largura: 1.25 },
+  projetada: { forca: 0.3, borda: 0.45, comprimento: 1.1, largura: 1.1 },
+}
+const GRADE = 3 // vértices por lado em cada camada
+const POR_CAMADA = GRADE * GRADE
+
+/**
+ * Para onde a sombra do sol cai, no referencial do carro (x para a frente, z para a
+ * direita do carro, como no Three), e quão longe vai o teto (m). `sol` é a posição da luz
+ * do sol (`Ambiente.sol.pos`, Three: y para cima); `psi` é o rumo do carro (`rotation.y`).
+ */
+export function rumoDaSombra(sol: readonly [number, number, number], psi: number, altura = SOMBRA.altura, alcance = SOMBRA.alcance): { x: number; z: number } {
+  const hz = Math.hypot(sol[0], sol[2])
+  if (hz < 1e-9) return { x: 0, z: 0 } // sol a pino: só o contato
+  const len = Math.min(alcance, (altura * hz) / Math.max(sol[1], 1e-6))
+  const sx = -sol[0] / hz, sz = -sol[2] / hz // no chão, para longe do sol (mundo)
+  const c = Math.cos(psi), s = Math.sin(psi)
+  return { x: (sx * c - sz * s) * len, z: (sx * s + sz * c) * len }
+}
+
+/**
+ * Os quatro cantos (x, z, na ordem dos uv: trás-esq., frente-esq., frente-dir., trás-dir.)
+ * de uma camada: o retângulo L × W com cada canto empurrado por `d` na proporção de
+ * quanto ele está para o lado da sombra. O lado do sol fica no pé do carro; o lado oposto
+ * vai até onde cai o teto. Com `d` zero é o retângulo (o contato).
+ */
+export function cantosDaSombra(L: number, W: number, d: { x: number; z: number }): [number, number][] {
+  const base: [number, number][] = [[-L / 2, -W / 2], [L / 2, -W / 2], [L / 2, W / 2], [-L / 2, W / 2]]
+  const p = base.map(([x, z]) => x * d.x + z * d.z), lo = Math.min(...p), hi = Math.max(...p)
+  return base.map(([x, z], k) => { const t = hi - lo > 1e-9 ? (p[k] - lo) / (hi - lo) : 0; return [x + d.x * t, z + d.z * t] })
+}
+
+/** Retângulo de cantos redondos e borda macia, numa metade do canvas (`x0`: onde ela começa). */
+function manchaNoCanvas(img: ImageData, x0: number, lado: number, forca: number, borda: number) {
+  const nucleo = 1 - borda
+  for (let py = 0; py < lado; py++) for (let px = 0; px < lado; px++) {
+    const qx = Math.max(0, Math.abs(((px + 0.5) / lado) * 2 - 1) - nucleo), qy = Math.max(0, Math.abs(((py + 0.5) / lado) * 2 - 1) - nucleo)
+    const t = Math.min(1, Math.hypot(qx, qy) / borda), a = forca * (1 - t * t * (3 - 2 * t))
+    img.data[(py * img.width + x0 + px) * 4 + 3] = Math.round(a * 255) // preto: só o alfa muda
+  }
+}
+
+/** Grade 3 × 3 dentro dos quatro cantos (planta: x, z no referencial do carro), a partir de `ini`. */
+function gradeNaPlanta(planta: Float32Array, ini: number, c: [number, number][]) {
+  for (let b = 0; b < GRADE; b++) for (let a = 0; a < GRADE; a++) {
+    const u = a / (GRADE - 1), v = b / (GRADE - 1), k = (ini + b * GRADE + a) * 2
+    for (let e = 0; e < 2; e++) planta[k + e] = (c[0][e] * (1 - u) + c[1][e] * u) * (1 - v) + (c[3][e] * (1 - u) + c[2][e] * u) * v
+  }
+}
+
 function sombra(L: number, W: number): Mesh {
-  const cv = document.createElement("canvas"); cv.width = cv.height = 64
-  const x = cv.getContext("2d")!, g = x.createRadialGradient(32, 32, 4, 32, 32, 32)
-  g.addColorStop(0, "rgba(0,0,0,.55)"); g.addColorStop(1, "rgba(0,0,0,0)")
-  x.fillStyle = g; x.fillRect(0, 0, 64, 64)
-  const m = new Mesh(new PlaneGeometry(L * 1.25, W * 1.5), new MeshBasicMaterial({ map: new CanvasTexture(cv), transparent: true, depthWrite: false }))
-  m.rotation.x = -Math.PI / 2; m.position.y = 0.025
+  const lado = 64, cv = document.createElement("canvas"); cv.width = lado * 2; cv.height = lado
+  const ctx = cv.getContext("2d")!, img = ctx.createImageData(lado * 2, lado)
+  const { contato: c, projetada: pr } = SOMBRA
+  manchaNoCanvas(img, 0, lado, c.forca, c.borda)
+  manchaNoCanvas(img, lado, lado, pr.forca, pr.borda)
+  ctx.putImageData(img, 0, 0)
+  // a projetada (metade direita do canvas) primeiro, o contato por cima
+  const n = 2 * POR_CAMADA, uv = new Float32Array(n * 2), planta = new Float32Array(n * 2), idx: number[] = []
+  for (const [camada, u0] of [[0, 0.5], [1, 0]]) {
+    const ini = camada * POR_CAMADA
+    for (let b = 0; b < GRADE; b++) for (let a = 0; a < GRADE; a++) {
+      uv.set([u0 + (a / (GRADE - 1)) * 0.5, b / (GRADE - 1)], (ini + b * GRADE + a) * 2)
+      if (a < GRADE - 1 && b < GRADE - 1) {
+        const v00 = ini + b * GRADE + a, v10 = v00 + 1, v01 = v00 + GRADE, v11 = v01 + 1
+        idx.push(v00, v11, v10, v00, v01, v11) // de frente para cima
+      }
+    }
+  }
+  gradeNaPlanta(planta, 0, cantosDaSombra(L * pr.comprimento, W * pr.largura, { x: 0, z: 0 })) // sem sol até orientarSombra
+  gradeNaPlanta(planta, POR_CAMADA, cantosDaSombra(L * c.comprimento, W * c.largura, { x: 0, z: 0 }))
+  const pos = new Float32Array(n * 3)
+  for (let k = 0; k < n; k++) pos.set([planta[k * 2], SOMBRA.y, planta[k * 2 + 1]], k * 3)
+  const geo = new BufferGeometry()
+  const aPos = new Float32BufferAttribute(pos, 3); aPos.setUsage(DynamicDrawUsage)
+  geo.setAttribute("position", aPos)
+  geo.setAttribute("uv", new Float32BufferAttribute(uv, 2))
+  geo.setIndex(idx)
+  geo.boundingSphere = new Sphere(new Vector3(0, 0, 0), L / 2 + SOMBRA.alcance + 2) // a forma muda: esfera fixa que cabe tudo
+  const m = new Mesh(geo, new MeshBasicMaterial({ map: new CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+  m.userData.tamanho = [L * pr.comprimento, W * pr.largura]
+  m.userData.planta = planta
+  m.userData.rumo = NaN
   return m
+}
+
+const _w = new Vector3(), _inv = new Matrix4()
+
+/**
+ * Sombra no lugar, depois de o carro ser posto (posição e rotação de `g`, filho direto da
+ * cena). Estica a projetada para longe do sol quando o rumo muda e, se vier `chao` (põe no
+ * chão um ponto do mundo Three: acerta `y` e pode puxar x, z, como no pé do muro), assenta
+ * cada vértice `SOMBRA.y` acima dele; sem `chao` a sombra fica no plano do carro. Carro sem
+ * sombra (fantasma): nada.
+ */
+export function orientarSombra(g: Group, sol: readonly [number, number, number], chao: ((v: Vector3) => void) | null = null) {
+  const m = g.userData.sombra as Mesh | undefined
+  if (!m) return
+  const planta = m.userData.planta as Float32Array, psi = g.rotation.y
+  const a = m.geometry.getAttribute("position") as Float32BufferAttribute
+  const virou = !(Math.abs(psi - (m.userData.rumo as number)) < 0.004) // ~0,2° (NaN: nunca orientada)
+  if (virou) {
+    m.userData.rumo = psi
+    const [L, W] = m.userData.tamanho as [number, number]
+    gradeNaPlanta(planta, 0, cantosDaSombra(L, W, rumoDaSombra(sol, psi)))
+  }
+  if (!chao) {
+    if (!virou) return
+    for (let k = 0; k < POR_CAMADA; k++) a.setXYZ(k, planta[k * 2], SOMBRA.y, planta[k * 2 + 1])
+  } else {
+    g.updateMatrix()
+    _inv.copy(g.matrix).invert()
+    for (let k = 0; k < 2 * POR_CAMADA; k++) {
+      _w.set(planta[k * 2], 0, planta[k * 2 + 1]).applyMatrix4(g.matrix)
+      chao(_w)
+      _w.y += SOMBRA.y
+      _w.applyMatrix4(_inv)
+      a.setXYZ(k, _w.x, _w.y, _w.z)
+    }
+  }
+  a.needsUpdate = true
 }
 
 /**
@@ -155,7 +283,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     chassi.add(chama)
     g.userData.chamas = [chama]
     g.userData.luz = { geo: luzes, ini: iniLuz, fim: luzes.getAttribute("position").count, acesa: false }
-    g.add(sombra(L, W))
+    const sb = sombra(L, W); g.add(sb); g.userData.sombra = sb
   }
 
   // rodas: pneu, aro claro e raios para ver o giro, rente à borda do carro. Uma malha
