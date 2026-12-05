@@ -108,7 +108,11 @@ export function normalizarVisual(x: unknown): VisualCarro {
 // ---------- onde fica salvo ----------
 // Um objeto só para todos os carros: { v: 1, carros: { [idCarro]: VisualCarro } }.
 // A chave antiga (só o índice da pintura) é lida uma vez, quando a nova ainda não existe.
-export const CHAVE_VISUAL = "autodash_v4_carro"
+// Até 05/12 a receita ia para "autodash_v4_carro", a mesma chave do carro escolhido
+// (salvos.ts): trocar a pintura apagava o carro, e trocar o carro apagava as pinturas. A
+// chave agora é própria; a receita que estiver na chave dividida ainda é lida uma vez.
+export const CHAVE_VISUAL = "autodash_v4_visual"
+export const CHAVE_VISUAL_DIVIDIDA = "autodash_v4_carro"
 export const CHAVE_PINTURA_ANTIGA = "autodash_v4_pintura"
 
 type Armazem = Pick<Storage, "getItem" | "setItem">
@@ -120,7 +124,7 @@ function armazemPadrao(): Armazem | null {
 
 function lerTudo(a: Armazem): Salvo {
   let bruto: unknown = null
-  try { const t = a.getItem(CHAVE_VISUAL); bruto = t ? JSON.parse(t) : null } catch { bruto = null }
+  try { const t = a.getItem(CHAVE_VISUAL) ?? a.getItem(CHAVE_VISUAL_DIVIDIDA); bruto = t ? JSON.parse(t) : null } catch { bruto = null }
   const carros: Record<string, VisualCarro> = {}
   const c = (bruto as { carros?: unknown } | null)?.carros
   if (c && typeof c === "object") for (const [id, v] of Object.entries(c)) carros[id] = normalizarVisual(v)
