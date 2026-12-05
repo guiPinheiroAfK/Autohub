@@ -10,6 +10,7 @@ import {
   PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Sprite, SpriteMaterial, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Material,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type CarroDef, G, aderencia, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { linhaDeCorrida, perfil } from "./linha"
 import { ambienteDe, leitoDoRio, montarCenario } from "./cenario"
@@ -211,6 +212,8 @@ const EMOCAO = {
   segueRumo: 1.5, segueDeriva: 1, inclina: 0.035, // rad de rolagem da câmera por g lateral
   rodaNoLimite: 0.45, // rad desenhados com a roda no limite (~26°)
   fumaca: 220, fumacaVida: 1.6, fumacaTam: 2.4,
+  // muro: tremor contínuo raspando e faíscas no canto que encosta
+  tremorRaspa: 0.05, faiscas: 96, faiscaVida: 0.35, faiscaTam: 0.3, faiscaPorS: 260,
 }
 
 /**
@@ -247,6 +250,14 @@ export class Cena3D {
   private fumacaVel = new Float32Array(EMOCAO.fumaca * 3)
   private fumacaIdx = 0
   private fumacaSobra = 0
+  private faiscas!: Points
+  private faiscaVida = new Float32Array(EMOCAO.faiscas)
+  private faiscaVel = new Float32Array(EMOCAO.faiscas * 3)
+  private faiscaIdx = 0
+  private faiscaSobra = 0
+  private raspa = 0 // 0..1 raspando no muro neste quadro
+  private batidaNova = 0 // 0..1 da batida ainda não transformada em faísca
+  private contatoMuro: { x: number; y: number } | null = null
   private ultimaRoda: ({ x: number; y: number; z: number } | null)[] = [null, null]
   private camRumo = 0
   private olhar = 0 // câmera do capô: quanto a "cabeça" já virou para dentro da curva (rad)
@@ -354,6 +365,7 @@ export class Cena3D {
 
     this.montarLinha(def)
     this.montarFumaca(s)
+    this.montarFaiscas(s)
 
     this.fantasma = montarCarro(def, true); this.fantasma.visible = false
     this.carro = montarCarro(def, false, pintura)
@@ -519,6 +531,50 @@ export class Cena3D {
     s.add(this.fumaca)
   }
 
+  private montarFaiscas(s: Scene) {
+    const g = new BufferGeometry(), n = EMOCAO.faiscas
+    g.setAttribute("position", new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage))
+    g.setAttribute("color", new BufferAttribute(new Float32Array(n * 4), 4).setUsage(DynamicDrawUsage))
+    const mat = new PointsMaterial({ size: EMOCAO.faiscaTam, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }) // aditivo sumia contra a grama clara
+    this.faiscas = new Points(g, mat)
+    this.faiscas.frustumCulled = false
+    s.add(this.faiscas)
+  }
+
+  /** Faíscas no canto que encosta no muro: um jorro na batida e um fio contínuo raspando. */
+  private soltarFaiscas(c: Carro, h: number, z: number) {
+    const pos = this.faiscas.geometry.getAttribute("position") as BufferAttribute
+    const cor = this.faiscas.geometry.getAttribute("color") as BufferAttribute
+    const P = pos.array as Float32Array, C = cor.array as Float32Array, V = this.faiscaVel, n = EMOCAO.faiscas
+    const k = this.contatoMuro
+    if (k) {
+      this.faiscaSobra += this.raspa * EMOCAO.faiscaPorS * h + (this.batidaNova > 0 ? 8 + 60 * Math.sqrt(this.batidaNova) : 0)
+      const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+      const gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
+      while (this.faiscaSobra >= 1) {
+        this.faiscaSobra--
+        const q = this.faiscaIdx++ % n
+        P[q * 3] = k.x; P[q * 3 + 1] = z + 0.35 + Math.random() * 0.25; P[q * 3 + 2] = -k.y
+        // quase na velocidade do carro (mais devagar elas ficavam atrás da câmera), e
+        // espirram para cima e para os lados
+        const u = 0.75 + Math.random() * 0.2
+        V[q * 3] = gx * u + (Math.random() - 0.5) * 5; V[q * 3 + 1] = 1 + Math.random() * 3.5; V[q * 3 + 2] = -gy * u + (Math.random() - 0.5) * 5
+        this.faiscaVida[q] = EMOCAO.faiscaVida * (0.5 + Math.random() * 0.5)
+      }
+    } else this.faiscaSobra = 0
+    this.batidaNova = 0
+    for (let q = 0; q < n; q++) {
+      const vida = this.faiscaVida[q]
+      if (vida <= 0) { C[q * 4 + 3] = 0; continue }
+      this.faiscaVida[q] = vida - h
+      V[q * 3 + 1] -= G * h
+      P[q * 3] += V[q * 3] * h; P[q * 3 + 1] = Math.max(z + 0.02, P[q * 3 + 1] + V[q * 3 + 1] * h); P[q * 3 + 2] += V[q * 3 + 2] * h
+      const u = Math.max(0, vida / EMOCAO.faiscaVida)
+      C[q * 4] = 1; C[q * 4 + 1] = 0.55 + 0.4 * u; C[q * 4 + 2] = 0.15 + 0.5 * u * u; C[q * 4 + 3] = u
+    }
+    pos.needsUpdate = true; cor.needsUpdate = true
+  }
+
   /** Fumaça das rodas de trás: nasce quando o pneu escorrega, sobe, espalha e some. */
   private soltarFumaca(c: Carro, h: number, z: number) {
     const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
@@ -553,11 +609,19 @@ export class Cena3D {
     pos.needsUpdate = true; cor.needsUpdate = true
   }
 
-  /** O que o jogo conta do chão e da batida neste quadro (só para o desenho). */
-  sentir(zebra: number, grama: number, impacto: number, ar?: { x: number; y: number }, brita = 0) {
+  /**
+   * O que o jogo conta do chão e da batida neste quadro (só para o desenho). `raspa` é a
+   * velocidade ao longo do muro (m/s) e `muro` o ponto onde o carro encosta (faíscas).
+   */
+  sentir(zebra: number, grama: number, impacto: number, ar?: { x: number; y: number }, brita = 0, raspa = 0, muro: { x: number; y: number } | null = null) {
     this.zebra = zebra; this.grama = grama; this.brita = brita
     if (ar) this.ar = ar
-    if (impacto > 1) this.tranco = Math.min(1, this.tranco + impacto / 10)
+    // tranco pelo quadrado da força (até 25 m/s): toque mal mexe, pancada sacode
+    const b = forcaDaBatida(impacto)
+    if (b > 0) this.tranco = Math.min(1, this.tranco + b)
+    this.raspa = muro ? forcaDaRaspa(raspa) : 0
+    this.contatoMuro = muro
+    if (muro) this.batidaNova = Math.max(this.batidaNova, b)
   }
 
   /** Monta (ou desmonta, com lista vazia) os carros dos rivais, com o nome em cima. */
@@ -650,6 +714,7 @@ export class Cena3D {
     } else this.dicaFantasma = -1
     this.marcar(c, i)
     this.soltarFumaca(c, h, p.z[i])
+    this.soltarFaiscas(c, h, p.z[i])
 
     // câmera: segue a direção do carro puxada para onde ele anda (a deriva aparece)
     const v = velocidade(c)
@@ -684,7 +749,7 @@ export class Cena3D {
     this.tempo += h
     this.tranco = Math.max(0, this.tranco - h * 3)
     const kmh = v * 3.6, rapido = Math.min(1, kmh / 120)
-    const amp = EMOCAO.tremorVel * kmh / 100 + rapido * (EMOCAO.tremorZebra * this.zebra + EMOCAO.tremorGrama * this.grama) + EMOCAO.tremorBatida * this.tranco * 6
+    const amp = EMOCAO.tremorVel * kmh / 100 + rapido * (EMOCAO.tremorZebra * this.zebra + EMOCAO.tremorGrama * this.grama) + EMOCAO.tremorBatida * this.tranco * 6 + EMOCAO.tremorRaspa * this.raspa
     const t = this.tempo
     this.camera.position.y += amp * (Math.sin(t * 61) * 0.6 + Math.sin(t * 37.3) * 0.4)
     this.camera.position.x += amp * 0.5 * Math.sin(t * 47.1)

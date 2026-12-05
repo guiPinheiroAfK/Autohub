@@ -3,8 +3,10 @@
 // carro em 0,5 s e o deixava preso por segundos (cada passo de contato tirava 25%).
 // Cenário do estudo: reta do Autódromo de Teste, 150 km/h, gás no fundo, ajudas padrão.
 import { describe, expect, it } from "vitest"
+import { forcaDaBatida, forcaDaRaspa } from "../bordas"
 import { CARRO_TESTE as D, HZ, velocidade } from "../carro"
 import { AJUDAS_PADRAO, lerTeclas, novoControle, type Teclas } from "../controle"
+import { vibracao } from "../gamepad"
 import { type Mundo, novoMundo, passoMundo } from "../mundo"
 import { PISTA_TESTE, montarPista, projetar } from "../pista"
 
@@ -127,5 +129,34 @@ describe("muro: raspar × bater", () => {
     w.proj = projetar(p, c.x, c.y, 10)
     for (let q = 0; q < 3 * HZ; q++) passoMundo(w, lerTeclas(ct, T({ gas: false, freio: true }), c, AJUDAS_PADRAO, 1 / HZ))
     expect(alemDoMuro(w)).toBeLessThan(-1) // o bico já saiu mais de 1 m do muro
+  })
+})
+
+describe("muro: sensação (passo 2)", () => {
+  it("o tranco separa toque de pancada: quadrado até 25 m/s", () => {
+    expect(forcaDaBatida(1)).toBeLessThan(0.01)
+    expect(forcaDaBatida(14)).toBeGreaterThan(0.25)  // 20° a 150 km/h
+    expect(forcaDaBatida(14)).toBeLessThan(0.4)
+    expect(forcaDaBatida(42)).toBe(1)                 // de frente
+    expect(forcaDaBatida(-3)).toBe(0)
+  })
+
+  it("vibração: tranco na batida, zumbido fraco raspando, nada longe do muro", () => {
+    expect(vibracao(0, 0)).toBeNull()
+    const leve = vibracao(forcaDaBatida(3), 0)!, forte = vibracao(forcaDaBatida(30), 0)!
+    expect(forte.forte).toBeGreaterThan(leve.forte)
+    expect(forte.ms).toBeGreaterThan(leve.ms)
+    const zumbido = vibracao(0, forcaDaRaspa(40))!
+    expect(zumbido.forte).toBe(0)
+    expect(zumbido.fraco).toBeLessThanOrEqual(0.6)
+  })
+
+  it("raspando, o mundo diz onde e quão rápido (som e faíscas)", () => {
+    const r = bater(5, T({ esq: true }), 1)
+    expect(r.w.raspa).toBeGreaterThan(20)
+    expect(r.w.contatoMuro).not.toBeNull()
+    const longe = montar(0); passoMundo(longe, lerTeclas(novoControle(), T(), longe.carro, AJUDAS_PADRAO, 1 / HZ))
+    expect(longe.raspa).toBe(0)
+    expect(longe.contatoMuro).toBeNull()
   })
 })

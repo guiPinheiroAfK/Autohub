@@ -40,6 +40,16 @@ export interface ToqueMuro {
   proj: Projecao | null
 }
 
+/**
+ * Força da batida para a sensação (0..1): quadrado da velocidade de batida até 25 m/s.
+ * Separa bem o toque da pancada (antes o tranco saturava em 10 m/s e o som em 12: bater a
+ * 20° e de frente pareciam iguais).
+ */
+export const forcaDaBatida = (vn: number) => Math.min(1, Math.max(0, vn) / 25) ** 2
+
+/** Força da raspagem para a sensação (0..1): velocidade ao longo do muro até 20 m/s. */
+export const forcaDaRaspa = (raspa: number) => Math.min(1, Math.max(0, raspa) / 20)
+
 const SEM_TOQUE: ToqueMuro = { vn: 0, encostou: false, raspa: 0, x: 0, y: 0, nx: 0, ny: 0, proj: null }
 
 const CANTOS = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const

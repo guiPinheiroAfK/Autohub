@@ -34,14 +34,27 @@ export function converter(eixos: readonly number[], botoes: readonly { value: nu
   return { volante, gas: g(7), freio: g(6), mao: !!botoes[0]?.pressed }
 }
 
+/**
+ * Vibração do controle para a batida e a raspagem (null = nada). Batida: um tranco forte
+ * e curto, maior quanto mais forte; raspando: um zumbido fraco contínuo.
+ */
+export function vibracao(batida: number, raspa: number): { forte: number; fraco: number; ms: number } | null {
+  if (batida > 0.002) return { forte: Math.min(1, 0.25 + Math.sqrt(batida)), fraco: Math.min(1, 0.4 + Math.sqrt(batida)), ms: Math.round(90 + 260 * Math.sqrt(batida)) }
+  if (raspa > 0.05) return { forte: 0, fraco: 0.15 + 0.45 * raspa, ms: 120 }
+  return null
+}
+
 /** Lê o primeiro controle conectado e as ações apertadas agora (só a borda de descida). */
 export class LeitorPad {
   private antes: boolean[] = []
+  private pad: Gamepad | null = null
+  private zumbe = 0 // ms (performance.now) em que o zumbido da raspagem acaba
   ativo = false // algum controle mexeu nesta sessão: o HUD mostra que ele vale
 
   ler(): { cmd: Analogico | null; acoes: AcaoPad[] } {
     const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : []
     const p = Array.from(pads).find((g) => g && g.connected)
+    this.pad = p ?? null
     if (!p) return { cmd: null, acoes: [] }
     const cmd = converter(p.axes, p.buttons)
     const acoes: AcaoPad[] = []
@@ -51,5 +64,18 @@ export class LeitorPad {
     })
     if (cmd.volante !== 0 || cmd.gas > 0 || cmd.freio > 0 || cmd.mao) this.ativo = true
     return { cmd, acoes }
+  }
+
+  /**
+   * Vibra o controle (batida 0..1 e raspagem 0..1, de forcaDaBatida e forcaDaRaspa).
+   * Onde o navegador ou o controle não vibram, não faz nada.
+   */
+  vibrar(batida: number, raspa: number) {
+    const v = vibracao(batida, raspa), a = this.pad?.vibrationActuator
+    if (!v || !a) return
+    const agora = performance.now()
+    if (batida <= 0.002 && agora < this.zumbe - 40) return // o zumbido ainda está tocando
+    this.zumbe = agora + v.ms
+    a.playEffect("dual-rumble", { duration: v.ms, strongMagnitude: v.forte, weakMagnitude: v.fraco }).catch(() => { /* controle sem vibração */ })
   }
 }

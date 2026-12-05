@@ -15,6 +15,7 @@
 // de reserva para quando ela não sobe (sem Web Audio completo).
 import { AudioBus } from "../audio"
 import { CREDITO_GRAVACAO, ENGINE_PROFILES, GRAVACAO_DO_PERFIL } from "../sound/profiles"
+import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, escorrega, velocidade } from "./carro"
 
 /** Motores que a V4 oferece (perfis do som antigo que cobrem o giro do carro de teste). */
@@ -32,12 +33,14 @@ export interface Ambiente {
   gas: number; zebra: number; grama: number; impacto: number
   /** Rodas na brita (0..1): o raspar da grama, mais alto e mais áspero. */
   brita?: number
+  /** Raspando no muro (m/s ao longo dele, 0 longe): o chiado do metal. */
+  raspa?: number
   /** Ar contra o carro (m/s): a velocidade mais o vento. Sem isso, a velocidade. */
   ar?: number
 }
 
 /** Volumes de cada camada (0..1 no mestre). */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, troca: 0.35, pipoco: 0.4, rival: 0.18 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, rival: 0.18 }
 
 /** Curva de saturação (tanh): dá o "rasgado" do motor em vez de um zumbido limpo. */
 function curvaSaturacao(forca: number): Float32Array<ArrayBuffer> {
@@ -64,6 +67,8 @@ export class SomMotor {
   private zebraOsc: OscillatorNode
   private ganhoZebra: GainNode
   private ganhoGrama: GainNode
+  private ganhoRaspa: GainNode
+  private raspaBanda: BiquadFilterNode
   // estado para os golpes
   private marchaAntes = 1
   private gasAntes = 0
@@ -147,6 +152,13 @@ export class SomMotor {
     const gf = ctx.createBiquadFilter(); gf.type = "lowpass"; gf.frequency.value = 380
     this.ganhoGrama = ctx.createGain(); this.ganhoGrama.gain.value = 0
     fonteRuido().connect(gf).connect(this.ganhoGrama).connect(this.mestre)
+
+    // raspando no muro: ruído agudo e estreito (metal no concreto), que sobe com a velocidade
+    this.raspaBanda = ctx.createBiquadFilter(); this.raspaBanda.type = "bandpass"; this.raspaBanda.frequency.value = 1800; this.raspaBanda.Q.value = 2.5
+    const rg = ctx.createBiquadFilter(); rg.type = "lowpass"; rg.frequency.value = 520
+    this.ganhoRaspa = ctx.createGain(); this.ganhoRaspa.gain.value = 0
+    const rr = fonteRuido(); rr.connect(this.raspaBanda).connect(this.ganhoRaspa); rr.connect(rg).connect(this.ganhoRaspa)
+    this.ganhoRaspa.connect(this.mestre)
   }
 
   /** Um golpe curto de ruído filtrado (batida, estalo, pipoco). */
@@ -201,9 +213,15 @@ export class SomMotor {
     set(this.ganhoZebra.gain, mudo * MIXAGEM.zebra * a.zebra * Math.min(1, v / 12), 0.03)
     set(this.ganhoGrama.gain, mudo * MIXAGEM.grama * Math.min(1.8, a.grama + 1.8 * (a.brita ?? 0)) * Math.min(1, v / 10), 0.05)
 
-    // golpes
-    if (a.impacto > 1) {
-      this.golpe("lowpass", 500, MIXAGEM.batida * Math.min(1, a.impacto / 12), 0.35, 70)
+    // raspagem no muro: contínua, pela velocidade ao longo dele
+    const raspa = forcaDaRaspa(a.raspa ?? 0)
+    set(this.ganhoRaspa.gain, mudo * MIXAGEM.raspa * Math.sqrt(raspa), 0.03)
+    set(this.raspaBanda.frequency, 1300 + 1700 * raspa, 0.05)
+
+    // golpes: volume pela força da batida até 25 m/s (antes saturava em 12), com um mínimo
+    // para o toque leve ainda soar
+    if (a.impacto > 0.3) {
+      this.golpe("lowpass", 380 + 400 * Math.sqrt(forcaDaBatida(a.impacto)), MIXAGEM.batida * (0.15 + 0.85 * Math.min(1, a.impacto / 25)), 0.2 + 0.3 * Math.min(1, a.impacto / 25), 70)
       if (a.impacto > 6 && !this.mudo) this.bus?.crash()
     }
     if (cb.marcha !== this.marchaAntes) {
