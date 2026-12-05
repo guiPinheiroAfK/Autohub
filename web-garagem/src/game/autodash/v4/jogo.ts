@@ -19,8 +19,9 @@ import { VENTO_PADRAO } from "./vento"
 // chaves novas: nada dos recordes e fantasmas da física antiga vale aqui. O número
 // da física sobe quando ela muda (2: marchas e ajustes do playtest de 04/12;
 // 3: asa e mais aderência, rodada 5; 4: vento; 5: pneu e asa de GT3, "falta ângulo";
-// 6: relevo da Serra, rampa e peso na crista e no vale, e a chicane nova).
-const FISICA = 6
+// 6: relevo da Serra, rampa e peso na crista e no vale, e a chicane nova;
+// 7: muro pelos quatro cantos, com impulso e atrito, sem prender quem raspa).
+const FISICA = 7
 const chaveFantasma = (pista: string, carro: string) => `autodash_v4_fantasma:f${FISICA}:${pista}:${carro}`
 const chaveTelemetria = (pista: string, carro: string) => `autodash_v4_telemetria:f${FISICA}:${pista}:${carro}`
 

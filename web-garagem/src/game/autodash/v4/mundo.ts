@@ -1,5 +1,6 @@
 // AutoDash V4 — o mundo do protótipo: carro na pista, muro, grama, cronômetro,
 // fantasma e o motivo de cada erro. Sem desenho: roda igual no teste e no jogo.
+import { MURO, segurarNoMuro } from "./bordas"
 import { type Ar, type Carro, type CarroDef, type Chao, type Comando, ASFALTO, BRITA, GRAMA, HZ, type Superficie, chaoEm, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { type Pista, type Projecao, projetar } from "./pista"
 import { type VentoDef, ventoEm } from "./vento"
@@ -13,7 +14,8 @@ export type Erro =
   | "travou" // freou forte em curva: a roda da frente travou
   | "traseira" // a traseira escapou
   | "rodou"
-  | "muro"
+  | "muro"   // bateu: o canto chegou ao muro a mais de MURO.bateu m/s
+  | "raspou" // encostou devagar
 
 export const TEXTO_ERRO: Record<Erro, string> = {
   frente: "ENTROU RÁPIDO DEMAIS: A FRENTE NÃO VIROU",
@@ -21,6 +23,7 @@ export const TEXTO_ERRO: Record<Erro, string> = {
   traseira: "A TRASEIRA ESCAPOU",
   rodou: "RODOU",
   muro: "BATEU NO MURO",
+  raspou: "RASPOU NO MURO",
 }
 
 export interface Evento { t: number; erro: Erro; s: number }
@@ -46,8 +49,16 @@ export interface Mundo {
   alarme: number           // s até poder anunciar outro erro
   /** Volta mais rápida mudou neste passo (para salvar o fantasma). */
   recorde: boolean
-  /** Maior velocidade de batida no muro (m/s) desde que o som e a câmera leram (eles zeram). */
+  /** Maior velocidade de batida no muro (m/s) desde que o som e a câmera leram (eles zeram). Um toque novo, não cada passo encostado. */
   impacto: number
+  /** Velocidade de raspagem no muro neste passo (m/s, 0 longe dele): som e faíscas. */
+  raspa: number
+  /** Onde o carro encosta no muro neste passo (null longe dele): faíscas. */
+  contatoMuro: { x: number; y: number; nx: number; ny: number } | null
+  /** Toques no muro desde o começo (um por contato, não por passo). */
+  toquesMuro: number
+  /** s desde o último passo encostado no muro. */
+  semMuro: number
   /** Vento (null = ar parado, como nos testes de critério). */
   vento: VentoDef | null
   /** Vento neste passo (m/s no plano da pista). */
@@ -67,7 +78,7 @@ export function novoMundo(pista: Pista, def: CarroDef, fantasma: Fantasma | null
   return {
     pista, carro, t: 0, proj: projetar(pista, carro.x, carro.y),
     voltaIni: null, voltas: [], invalida: false, melhor: fantasma?.tempo ?? null, ultima: null, ultimaValida: false,
-    gravando: novoFantasma(), fantasma, naGrama: false, eventos: [], alarme: 0, recorde: false, impacto: 0, vento: null, ar: { x: 0, y: 0 },
+    gravando: novoFantasma(), fantasma, naGrama: false, eventos: [], alarme: 0, recorde: false, impacto: 0, raspa: 0, contatoMuro: null, toquesMuro: 0, semMuro: Infinity, vento: null, ar: { x: 0, y: 0 },
   }
 }
 
@@ -79,8 +90,8 @@ export function motivo(c: Carro): Erro {
   return "frente"
 }
 
-function anunciar(w: Mundo, erro: Erro) {
-  if (w.alarme > 0) return
+function anunciar(w: Mundo, erro: Erro, furar = false) {
+  if (w.alarme > 0 && !furar) return
   w.eventos.push({ t: w.t, erro, s: w.proj.s })
   w.alarme = 1.5
 }
@@ -104,14 +115,20 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   w.naGrama = grama
   if (Math.abs(deriva(c)) > 1.2 && velocidade(c) > 5 && !c.cambio.re) anunciar(w, "rodou") // de ré, andar "de costas" é o certo
 
-  // muro
-  const bateu = segurarNoMuro(p, c, w.proj)
-  if (bateu.proj) w.proj = bateu.proj
-  if (bateu.vn > 0) {
-    w.impacto = Math.max(w.impacto, bateu.vn)
-    anunciar(w, "muro")
+  // muro: um toque é um contato novo (longe do muro por MURO.solta antes); encostar invalida
+  const m = segurarNoMuro(p, c, w.proj, dt)
+  if (m.proj) w.proj = m.proj
+  w.raspa = m.encostou ? m.raspa : 0
+  w.contatoMuro = m.encostou ? { x: m.x, y: m.y, nx: m.nx, ny: m.ny } : null
+  if (m.encostou) {
+    if (w.semMuro > MURO.solta) {
+      w.toquesMuro++
+      w.impacto = Math.max(w.impacto, m.vn)
+      anunciar(w, m.vn > MURO.bateu ? "muro" : "raspou", true) // o muro fura a fila: passar pela grama e bater logo depois mostra o muro
+    } else if (m.vn > MURO.bateu) w.impacto = Math.max(w.impacto, m.vn) // virou contra o muro no meio da raspada
+    w.semMuro = 0
     if (w.voltaIni !== null) w.invalida = true
-  }
+  } else w.semMuro += dt
 
   // linha de chegada: s volta do fim para o começo andando para a frente
   const cruzou = sAntes > p.comprimento - 60 && w.proj.s < 60
@@ -144,30 +161,6 @@ export function passoMundo(w: Mundo, cmd: Comando) {
     const s = w.proj.s > p.comprimento / 2 && tv < 3 ? 0 : w.proj.s
     while (g.x.length <= tv * FANTASMA_HZ) { g.x.push(c.x); g.y.push(c.y); g.psi.push(c.psi); g.s.push(s) }
   }
-}
-
-/**
- * Muro: segura o carro, tira a velocidade de quem bate e devolve um pouco para dentro.
- * Devolve a velocidade de batida (m/s, 0 se só encostou ou nem chegou) e a projeção
- * nova quando o carro foi empurrado de volta (null se não tocou no muro).
- */
-export function segurarNoMuro(p: Pista, c: Carro, proj: Projecao): { vn: number; proj: Projecao | null } {
-  const lim = p.muro - c.def.largura / 2
-  if (Math.abs(proj.lado) <= lim) return { vn: 0, proj: null }
-  const sg = Math.sign(proj.lado), h = proj.rumo
-  const nx = -Math.sin(h) * sg, ny = Math.cos(h) * sg // normal para fora
-  const ex = Math.abs(proj.lado) - lim
-  c.x -= nx * ex; c.y -= ny * ex
-  const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
-  let gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
-  const vn = gx * nx + gy * ny
-  if (vn > 0) {
-    gx -= vn * 1.3 * nx; gy -= vn * 1.3 * ny // quica um pouco
-    gx *= 0.75; gy *= 0.75                   // e raspa
-    c.vx = gx * cp + gy * sp; c.vy = -gx * sp + gy * cp
-    c.r *= 0.4
-  }
-  return { vn: Math.max(0, vn), proj: projetar(p, c.x, c.y, proj.i) }
 }
 
 export const RESGATE = { parado: 1.5, kmh: 5 } // s quase parado longe da linha antes do jogo oferecer [R]
