@@ -6,8 +6,8 @@
 // (como no laboratório de acertos, acertos.ts).
 //
 // O CARCARÁ é o acerto padrão de hoje (Motor atrás + aderência), sem mudar um número nem o
-// `id`: os recordes e a sensação já aprovada continuam valendo. As medalhas (medalhas.ts)
-// são dele; os outros carros esperam as medalhas geradas pelo piloto novo (decisão C3).
+// `id`: os recordes e a sensação já aprovada continuam valendo. Cada carro tem medalhas
+// próprias em cada pista, geradas pelo piloto (medalhas.ts e ritmo.ts, pelo `id` daqui).
 // Nomes inventados, sem marca nem modelo copiado. Formas 3D próprias ficam para depois:
 // por ora o desenho só segue `largura`, `comprimento`, `a` e `b`.
 import { ACERTO_PADRAO } from "./acertos"
@@ -94,5 +94,5 @@ export const CARROS: CarroV4[] = [
   },
 ]
 
-/** O carro de quem abre o jogo. As medalhas valem para ele. */
+/** O carro de quem abre o jogo. */
 export const CARRO_PADRAO = CARROS[0]

@@ -70,7 +70,11 @@ describe("critérios do PROMPT-V4", () => {
 
   it("nunca frear perde feio (é o que o jogo antigo premiava com ouro)", () => {
     const r = correr(pista, carro, { trajeto: meio, alvo: () => 999 })
-    expect(r.melhor / bom.melhor).toBeGreaterThan(1.15)
+    // contra o piloto mais rápido: até 05/12 era o de 92% (`bom`); com o piloto da C1 o teto
+    // é o de 100%, que fecha limpo (sem freio, 14,7% contra o de 92% e 16,7% contra este)
+    const teto = correr(pista, carro, comPerfil(linha, { fator: 1 }))
+    expect(teto.invalidas).toBe(0)
+    expect(r.melhor / teto.melhor).toBeGreaterThan(1.15)
     expect(r.invalidas).toBe(r.tempos.length)
   })
 

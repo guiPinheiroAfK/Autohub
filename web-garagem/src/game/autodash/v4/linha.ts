@@ -26,8 +26,8 @@ export function centro(p: Pista): Trajeto {
  * passou a 127–155 e 131–161 (relatorios/voltas-2026-12-05.md). Agora cada ponto anda de
  * lado para igualar a curvatura à dos vizinhos (Gauss-Seidel em Σcurvatura²), do grosso
  * (um ponto a cada 32 m) para o fino (a cada 2 m), preso a `margem` m da borda. O
- * piloto segue a linha com ~1,5 m de folga para dentro, então 1,8 m de margem deixa o
- * carro com as rodas no máximo na zebra.
+ * piloto antigo seguia a linha com ~1,5 m de folga para dentro, e 1,8 m de margem deixava
+ * o carro com as rodas no máximo na zebra; o de hoje (piloto.ts) fica a ~1 m dela.
  */
 export function linhaDeCorrida(p: Pista, margem = 1.8): Trajeto {
   const lim = p.meia - margem, N = p.n
@@ -88,6 +88,22 @@ export function perfilGuardado(t: Trajeto, def: CarroDef, fator: number): Float6
   return v
 }
 
+/**
+ * Meia corda (amostras) da curvatura que o perfil e o piloto usam. Com 3 a linha mostrava
+ * picos a cada poucos metros (a pista e a linha são feitas de pontos), e o perfil freava
+ * por eles: na Esquina da Serra o pneu ficava em 40–90% do limite. Com 8 (corda de 16 m)
+ * a curvatura de um arco continua exata e o ruído some (PROTOTIPO-V4.md, C1).
+ */
+export const K_CURVA = 8
+
+/**
+ * Quanto da aderência a freada do perfil usa. Em linha reta o carro freia ~95% do que o
+ * pneu dá (o ABS de trás corta em 80%; o CARCARÁ a 250 km/h, ~81%), e entrando na curva
+ * menos. Com 100% o piloto chegava rápido demais e rodava na descida para o Gancho; com
+ * 95% o CARCARÁ ainda roda; 85% deixa margem (medido nos três carros e nas duas pistas).
+ */
+export const FREADA = 0.85
+
 /** Curvatura do trajeto (1/m) pelos três pontos em volta. */
 export function curvatura(t: Trajeto, i: number, k = 3): number {
   const N = t.x.length, a = (i - k + N) % N, c = (i + k) % N
@@ -99,8 +115,9 @@ export function curvatura(t: Trajeto, i: number, k = 3): number {
 
 /**
  * Velocidade alvo em cada ponto: o limite da curva (μ·g·fator / κ), e as
- * passagens para frente (aceleração do motor) e para trás (freada de `freada` m/s²
- * na reta, que cai junto com o que a curva já usa). `freada` mexe só no ponto de freada.
+ * passagens para frente (aceleração do motor) e para trás (`FREADA` do que o pneu dá,
+ * ou `freada` m/s² na reta, que cai junto com o que a curva já usa). `freada` mexe só no
+ * ponto de freada. A curvatura é a de corda `K_CURVA`.
  * Com relevo, o pneu segura mais no vale e menos na crista (peso aparente 1 + v²·kv/g),
  * a subida come motor e ajuda a frear, e a descida o contrário.
  */
@@ -114,7 +131,7 @@ export function perfil(t: Trajeto, def: CarroDef, opt: { fator?: number; freada?
   const v = new Float64Array(N)
   const k = new Float64Array(N)
   for (let i = 0; i < N; i++) {
-    k[i] = Math.abs(curvatura(t, i))
+    k[i] = Math.abs(curvatura(t, i, K_CURVA))
     let vv = Math.sqrt(aMaxEm(0, i) / Math.max(k[i], 1e-6))
     for (let it = 0; it < 6; it++) vv = Math.min(95, Math.sqrt(aMaxEm(vv, i) / Math.max(k[i], 1e-6)))
     v[i] = vv
@@ -133,7 +150,7 @@ export function perfil(t: Trajeto, def: CarroDef, opt: { fator?: number; freada?
       const aMax = aMaxEm(v[b], b)
       const sobra = Math.sqrt(Math.max(0, aMax * aMax - lateral(v[b], b) ** 2))
       // `freada` acima do que o pneu dá = freia tarde demais (a curva não deixa)
-      const desacel = opt.freada === undefined ? sobra : opt.freada * (sobra / aMax)
+      const desacel = opt.freada === undefined ? sobra * FREADA : opt.freada * (sobra / aMax)
       v[i] = Math.min(v[i], Math.sqrt(v[b] * v[b] + 2 * PASSO * Math.max(0, desacel + rampa(b))))
     }
   }

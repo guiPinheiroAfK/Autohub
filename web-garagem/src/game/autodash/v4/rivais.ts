@@ -22,11 +22,16 @@ export interface Rival {
   proj: Projecao
   piloto: Piloto
   pintura: number
+  /** Fração da aderência do perfil que ele segue (ritmo.ts converte em tempo de volta). */
+  fator: number
   parado: number   // s quase parado ou rodado (para o resgate)
   impacto: number  // maior batida desde a última leitura (m/s): som e câmera
 }
 
-/** Os rivais do Autódromo de Teste: nome, fração da aderência, pintura, metros adiante. */
+/**
+ * Os rivais: nome, fração da aderência, pintura, metros adiante. O fator aqui é o de quando
+ * não há tabela de ritmo; o jogo pede cada um em tempo de volta (ritmo.ts, tecla O).
+ */
 export const RIVAIS = [
   { nome: "ROCHA", fator: 0.86, pintura: 1, adiante: 160 },
   { nome: "VIDAL", fator: 0.83, pintura: 2, adiante: 520 },
@@ -36,7 +41,9 @@ export const RIVAIS = [
 /** Colisão: raio dos círculos, distância deles ao centro, quanto quica e o resgate. */
 export const CONTATO = { raio: 1.0, braco: 1.2, quica: 0.25, resgate: 2.5 }
 
-export function novosRivais(p: Pista, def: CarroDef, quais = RIVAIS): Rival[] {
+export interface RivalDef { nome: string; fator: number; pintura: number; adiante: number }
+
+export function novosRivais(p: Pista, def: CarroDef, quais: readonly RivalDef[] = RIVAIS): Rival[] {
   const t = linhaGuardada(p) // uma vez por pista: recomeçar não recalcula
   return quais.map((q) => {
     const v = perfilGuardado(t, def, q.fator)
@@ -44,7 +51,7 @@ export function novosRivais(p: Pista, def: CarroDef, quais = RIVAIS): Rival[] {
     const carro = novoCarro(def, t.x[i], t.y[i], p.rumo[i])
     carro.vx = v[i] * 0.8 // já andando: largada lançada
     return {
-      nome: q.nome, carro, proj: projetar(p, carro.x, carro.y, i), pintura: q.pintura, parado: 0, impacto: 0,
+      nome: q.nome, carro, proj: projetar(p, carro.x, carro.y, i), pintura: q.pintura, fator: q.fator, parado: 0, impacto: 0,
       piloto: { trajeto: t, alvo: (_w, k) => v[k] },
     }
   })

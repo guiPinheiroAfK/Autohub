@@ -8,10 +8,11 @@ import { dica, trechosDe } from "./engenheiro"
 import { ESCALA, decidirEscala, novaEscala } from "./escala"
 import { desenharHud } from "./hud"
 import { type Largada, novaLargada, passoLargada, presa } from "./largada"
-import { type Medalha, ganhou } from "./medalhas"
+import { MEDALHAS, type Medalha, ganhou } from "./medalhas"
+import { NIVEIS, NOME_NIVEL, type Nivel, fatorPara, temposDosRivais } from "./ritmo"
 import { PINTURAS } from "./modelo"
 import { lerVisual, salvarVisual } from "./visual"
-import { type Rival, colidir, novosRivais, passoRivais } from "./rivais"
+import { RIVAIS, type Rival, colidir, novosRivais, passoRivais } from "./rivais"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, montarPista } from "./pista"
 import { Cena3D } from "./render3d"
@@ -100,8 +101,12 @@ function lerHistorico(): ResumoVolta[] {
 }
 
 const CHAVE_RIVAIS = "autodash_v4_rivais"
-function lerRivaisLigados(): boolean {
-  try { return localStorage.getItem(CHAVE_RIVAIS) !== "0" } catch { return true }
+/** Nível dos rivais (ritmo.ts), ou null sem rivais. "1" era o liga antigo: vira tranquilos. */
+function lerNivelRivais(): Nivel | null {
+  try {
+    const v = localStorage.getItem(CHAVE_RIVAIS)
+    return v === "0" ? null : NIVEIS.includes(v as Nivel) ? (v as Nivel) : "tranquilos"
+  } catch { return "tranquilos" }
 }
 
 const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltando do fundo)
@@ -157,7 +162,7 @@ export class JogoV4 {
   /** Semáforo da largada (null depois que já mostrou a reação). */
   largada: Largada | null = novaLargada()
   private leitorPad = new LeitorPad()
-  private rivaisLigados = lerRivaisLigados()
+  private nivelRivais = lerNivelRivais()
   private sequencial = lerSequencial()
   rivais: Rival[] = []
   private roda = novaRodaMarcha()
@@ -238,10 +243,12 @@ export class JogoV4 {
     else if (k === "v") this.trocarPintura()
     else if (k === "j") this.mostrarTelemetria = !this.mostrarTelemetria
     else if (k === "o") {
-      this.rivaisLigados = !this.rivaisLigados
-      try { localStorage.setItem(CHAVE_RIVAIS, this.rivaisLigados ? "1" : "0") } catch { /* só nesta visita */ }
+      // pista livre → tranquilos → páreo → difíceis → pista livre
+      const i = this.nivelRivais === null ? -1 : NIVEIS.indexOf(this.nivelRivais)
+      this.nivelRivais = i + 1 < NIVEIS.length ? NIVEIS[i + 1] : null
+      try { localStorage.setItem(CHAVE_RIVAIS, this.nivelRivais ?? "0") } catch { /* só nesta visita */ }
       this.recomecar()
-      this.aviso = { titulo: this.rivaisLigados ? "Rivais na pista" : "Pista livre", linha: "O liga e desliga (recomeça a volta)", t: performance.now() }
+      this.aviso = { titulo: this.nivelRivais ? `Rivais ${NOME_NIVEL[this.nivelRivais]}` : "Pista livre", linha: "O troca o nível (recomeça a volta)", t: performance.now() }
     }
     else if (k === "x") this.trocarPista()
     else if (k === "u") this.trocarAcerto()
@@ -274,8 +281,8 @@ export class JogoV4 {
 
   /**
    * N: próximo carro (carros.ts): troca a física e o som juntos. Cada carro tem recordes e
-   * fantasma próprios; recomeça do grid. Fica salvo para a próxima visita. As medalhas são
-   * do carro padrão (CARCARÁ); as dos outros esperam o piloto novo (decisão C3).
+   * fantasma próprios; recomeça do grid. Fica salvo para a próxima visita. Cada carro tem
+   * as suas medalhas em cada pista (medalhas.ts).
    */
   private trocarCarro() {
     this.carro = CARROS[(CARROS.indexOf(this.carro) + 1) % CARROS.length]
@@ -283,9 +290,9 @@ export class JogoV4 {
     try { localStorage.setItem(CHAVE_CARRO, this.carro.id) } catch { /* vale só nesta visita */ }
     this.som?.trocarMotor(this.carro.motor)
     this.remontar()
-    const padrao = this.carro === CARRO_PADRAO, d = descreverMotor(this.carro.motor)
-    this.aviso = { titulo: `Carro: ${this.carro.nome}`, linha: `${this.carro.resumo} · ${padrao ? "N troca" : "sem medalhas: são do CARCARÁ"}`, t: performance.now() }
-    console.info(`[V4] carro ${this.carro.nome} (${this.def.id}) · motor ${d.nome}${d.credito ? ` (${d.credito})` : ""}${padrao ? "" : " · as medalhas são do carro padrão, o CARCARÁ"}`)
+    const d = descreverMotor(this.carro.motor)
+    this.aviso = { titulo: `Carro: ${this.carro.nome}`, linha: `${this.carro.resumo} · N troca`, t: performance.now() }
+    console.info(`[V4] carro ${this.carro.nome} (${this.def.id}) · motor ${d.nome}${d.credito ? ` (${d.credito})` : ""}`)
   }
 
   /** Nome do que está na pista para os registros: o acerto, no CARCARÁ; o carro, nos outros. */
@@ -402,9 +409,19 @@ export class JogoV4 {
     return w
   }
 
-  /** Rivais do zero (O liga e desliga; recomeçar também os põe de volta no lugar). */
+  /**
+   * Rivais do zero (O troca o nível; recomeçar também os põe de volta no lugar). Cada um é
+   * pedido em tempo de volta contra o recorde do jogador neste carro e pista, ou o ouro se
+   * ainda não houver recorde (ritmo.ts). Sem tabela (acerto do laboratório), o fator fixo.
+   */
   private criarRivais() {
-    this.rivais = this.rivaisLigados ? novosRivais(this.pista, this.def) : []
+    const nivel = this.nivelRivais, pista = this.pista.def.id, carro = this.carro.id
+    const ref = this.mundo.melhor ?? MEDALHAS[pista]?.[carro]?.ouro ?? null
+    const naTabela = this.def === this.carro.def && ref !== null
+    const quais = nivel && naTabela
+      ? temposDosRivais(nivel, ref, RIVAIS.length).map((T, k) => ({ ...RIVAIS[k], fator: fatorPara(pista, carro, T) ?? RIVAIS[k].fator }))
+      : RIVAIS
+    this.rivais = nivel ? novosRivais(this.pista, this.def, quais) : []
     this.cena.montarRivais(this.rivais.map((r) => ({ nome: r.nome, pintura: r.pintura })))
   }
 
@@ -513,7 +530,7 @@ export class JogoV4 {
     const w = this.mundo
     const sv = cruzarLinha(this.setores, w.voltaIni!, fechou ? w.ultima : null, w.ultimaValida)
     if (!fechou || w.ultima === null) { descartarVolta(this.telemetria); return }
-    const medalha = w.ultimaValida && this.carro === CARRO_PADRAO ? ganhou(this.pista.def.id, melhorAntes, w.ultima) : null
+    const medalha = w.ultimaValida ? ganhou(this.pista.def.id, this.carro.id, melhorAntes, w.ultima) : null
     this.fimVolta = { tempo: w.ultima, valida: w.ultimaValida, melhor: sv.melhor, medalha, t: w.t }
     this.som?.aviso(medalha || sv.melhor ? "melhor" : sv.setor?.cor === "roxo" ? "roxo" : "volta")
     const refEng = this.telemetria.melhor // a melhor antes desta volta: a régua do engenheiro
@@ -581,8 +598,8 @@ export class JogoV4 {
       engenheiro: this.dicaEng && w.t - this.dicaEng.t < 6 ? this.dicaEng : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
       largada: this.largada,
-      acerto: this.carro === CARRO_PADRAO ? `${this.carro.nome} · ${this.acerto.nome} · N/U` : `${this.carro.nome} · N · medalhas do CARCARÁ`,
-      medalhas: this.carro === CARRO_PADRAO,
+      acerto: this.carro === CARRO_PADRAO ? `${this.carro.nome} · ${this.acerto.nome} · N/U` : `${this.carro.nome} · N`,
+      carro: this.carro.id,
     }, this.freando, pose)
     return performance.now() - t0
   }

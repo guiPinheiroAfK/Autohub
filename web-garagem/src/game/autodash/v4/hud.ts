@@ -39,8 +39,8 @@ export interface EstadoHud {
   largada: Largada | null
   /** Carro e acerto do laboratório (N e U trocam), já escritos para a tela. */
   acerto?: string
-  /** As metas de medalha valem para este carro? (só o padrão tem medalhas por ora) */
-  medalhas?: boolean
+  /** Id do carro (carros.ts): as medalhas são por pista e por carro. */
+  carro: string
   vizinhos: { frente: { nome: string; m: number } | null; tras: { nome: string; m: number } | null } | null
 }
 
@@ -48,8 +48,8 @@ const COR_MEDALHA: Record<Medalha, string> = { ouro: "#facc15", prata: "#d1d5db"
 const NOME_MEDALHA: Record<Medalha, string> = { ouro: "OURO", prata: "PRATA", bronze: "BRONZE" }
 
 /** Medalha que já tem e a próxima meta, com quanto falta. */
-function linhaMedalhas(x: CanvasRenderingContext2D, px: number, py: number, pista: string, melhor: number | null) {
-  const m = metas(pista, melhor)
+function linhaMedalhas(x: CanvasRenderingContext2D, px: number, py: number, pista: string, carro: string, melhor: number | null) {
+  const m = metas(pista, carro, melhor)
   if (!m.proxima && !m.tem) return
   x.save(); x.shadowBlur = 0; x.textAlign = "left"; x.font = "bold 12px ui-monospace, monospace"
   let cx = px
@@ -347,7 +347,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
   if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (4 rodas fora ou batida)", 24, 110) }
   caixasSetores(x, 24, 118, e.setores)
-  if (e.medalhas !== false) linhaMedalhas(x, 24, 154, w.pista.def.id, w.melhor)
+  linhaMedalhas(x, 24, 154, w.pista.def.id, e.carro, w.melhor)
   letreiroSetor(x, L, e.setores, w.t)
   if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
   if (e.engenheiro) letreiroEngenheiro(x, L, e.engenheiro)

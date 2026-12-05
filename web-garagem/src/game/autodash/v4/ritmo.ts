@@ -1,0 +1,105 @@
+// AutoDash V4 — ritmo: quanto o piloto automático faz de volta em cada fator, por pista e
+// carro, e o tempo que cada rival pede (estudo 08-npcs.md, passo 4; linha C1 da V5).
+//
+// O rival é pedido em **tempo de volta**, não em fração da aderência: a tabela abaixo
+// converte um no outro. Ela é gerada pelo piloto (`tempoDoPiloto`) e conferida no teste
+// `ritmo.test.ts`, que imprime a linha certa se o piloto, a pista ou o carro mudar. As
+// medalhas (medalhas.ts) saem da mesma tabela.
+//
+// Sem rubber band: o tempo pedido sai do nível escolhido e do recorde do jogador antes da
+// corrida; durante a corrida nada do rival olha para onde o jogador está.
+import { type CarroDef, HZ, velocidade } from "./carro"
+import { linhaGuardada, perfil } from "./linha"
+import { novoMundo, passoMundo, resgatar } from "./mundo"
+import { comandar } from "./piloto"
+import { type Pista } from "./pista"
+import { VENTO_PADRAO } from "./vento"
+
+/** Os fatores da tabela (fração da aderência), do mais lento ao mais rápido. */
+export const FATORES = [0.6, 0.7, 0.8, 0.84, 0.88, 0.92, 0.96, 1] as const
+
+/**
+ * Tempo de volta (s) do piloto em cada fator de `FATORES`: pista → id do carro (carros.ts).
+ * Com o vento do jogo, média das duas primeiras voltas lançadas, no acerto de cada carro
+ * (o CARCARÁ no acerto padrão). Gerado em 05/12 pelo piloto da C1.
+ */
+export const RITMO: Record<string, Record<string, readonly number[]>> = {
+  // TABELA_RITMO=1 npx vitest run ritmo imprime estas linhas de novo
+  "serra-longa": {
+    carcara: [74.35, 71.00, 68.07, 67.11, 66.19, 65.35, 64.81, 64.49],
+    tormenta: [70.43, 66.61, 63.95, 62.98, 62.13, 61.30, 60.55, 59.87],
+    zenite: [64.74, 61.23, 58.74, 57.64, 56.67, 55.93, 55.51, 55.16],
+  },
+  "proto-1": {
+    carcara: [48.59, 46.18, 44.55, 44.07, 43.56, 43.05, 42.70, 42.27],
+    tormenta: [46.83, 44.21, 42.35, 41.75, 41.23, 40.78, 40.36, 39.99],
+    zenite: [43.88, 41.18, 39.29, 38.70, 38.19, 37.73, 37.30, 36.92],
+  },
+}
+
+/**
+ * Volta do piloto no `fator`: média das duas primeiras voltas lançadas com o vento do jogo.
+ * Volta inválida ou resgate dá `NaN` (o fator não serve). ~0,1–0,2 s de CPU: só nos testes.
+ */
+export function tempoDoPiloto(p: Pista, def: CarroDef, fator: number): number {
+  const t = linhaGuardada(p), v = perfil(t, def, { fator })
+  const w = novoMundo(p, def); w.vento = VENTO_PADRAO
+  const pil = { trajeto: t, alvo: (_: unknown, i: number) => v[i] }
+  const tempos: number[] = []
+  let linhas = 0, parado = 0
+  for (let q = 0; q < 400 * HZ && tempos.length < 2; q++) {
+    const antes = w.voltaIni
+    passoMundo(w, comandar(w, pil))
+    parado = velocidade(w.carro) < 1.5 ? parado + 1 / HZ : 0
+    if (parado > 1.5) { resgatar(w); return NaN }
+    if (w.voltaIni !== antes && ++linhas >= 3) {
+      if (!w.ultimaValida) return NaN
+      tempos.push(w.ultima!)
+    }
+  }
+  return tempos.length === 2 ? (tempos[0] + tempos[1]) / 2 : NaN
+}
+
+/** Os tempos da tabela para a pista e o carro, ou null se não houver. */
+export function ritmoDe(pista: string, carro: string): readonly number[] | null {
+  return RITMO[pista]?.[carro] ?? null
+}
+
+/**
+ * O fator que faz a volta em `tempo` s (interpolando a tabela). Abaixo do tempo a 100% dá 1
+ * (o piloto não anda mais que isso); acima do tempo a 60% dá 0,6. Sem tabela, null.
+ */
+export function fatorPara(pista: string, carro: string, tempo: number): number | null {
+  const r = ritmoDe(pista, carro)
+  if (!r) return null
+  const n = FATORES.length
+  if (tempo <= r[n - 1]) return FATORES[n - 1]
+  if (tempo >= r[0]) return FATORES[0]
+  for (let k = 0; k < n - 1; k++) {
+    if (tempo <= r[k] && tempo >= r[k + 1]) {
+      const f = FATORES[k] + (FATORES[k + 1] - FATORES[k]) * (r[k] - tempo) / (r[k] - r[k + 1])
+      return Math.round(f * 1000) / 1000 // poucos valores diferentes: o perfil fica guardado por fator
+    }
+  }
+  return null
+}
+
+export type Nivel = "tranquilos" | "pareo" | "dificeis"
+export const NIVEIS: readonly Nivel[] = ["tranquilos", "pareo", "dificeis"]
+export const NOME_NIVEL: Record<Nivel, string> = { tranquilos: "tranquilos", pareo: "páreo", dificeis: "difíceis" }
+
+/**
+ * Quanto o rival mais rápido do grupo fica do tempo de referência (s): tranquilos +2,0,
+ * páreo no próprio tempo (o grupo fica entre ele e +0,8), difíceis −0,5. Os outros vêm
+ * `ESPACO` s atrás um do outro.
+ */
+export const FOLGA: Record<Nivel, number> = { tranquilos: 2, pareo: 0, dificeis: -0.5 }
+export const ESPACO = 0.4
+
+/**
+ * Tempo pedido a cada um dos `n` rivais. A referência é o recorde do jogador naquela pista e
+ * carro, ou o ouro se ele ainda não tiver recorde.
+ */
+export function temposDosRivais(nivel: Nivel, referencia: number, n = 3): number[] {
+  return Array.from({ length: n }, (_, k) => referencia + FOLGA[nivel] + k * ESPACO)
+}

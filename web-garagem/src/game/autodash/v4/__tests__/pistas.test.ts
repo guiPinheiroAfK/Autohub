@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest"
 import { ACERTO_PADRAO } from "../acertos"
 import { HZ } from "../carro"
+import { CARROS } from "../carros"
 import { MEDALHAS } from "../medalhas"
 import { novoMundo, passoMundo } from "../mundo"
 import { PISTAS, montarPista } from "../pista"
@@ -28,10 +29,10 @@ describe.each(PISTAS.map((d) => [d.id, d] as const))("pista %s", (_id, def) => {
     expect(Math.abs(w.proj.lado) + ACERTO_PADRAO.def.largura / 2).toBeLessThan(p.meia)
   })
 
-  // as medalhas valem para o acerto padrão (Motor atrás + aderência, 05/12)
+  // as medalhas são por carro; o CARCARÁ é o acerto padrão (Motor atrás + aderência, 05/12)
   it("tem medalhas em ordem, e a linha a 88% com vento fecha limpa entre ouro e bronze", () => {
-    const m = MEDALHAS[def.id]
-    expect(m).toBeDefined()
+    for (const c of CARROS) expect(MEDALHAS[def.id]?.[c.id]).toBeDefined()
+    const m = MEDALHAS[def.id].carcara
     expect(m.ouro).toBeLessThan(m.prata)
     expect(m.prata).toBeLessThan(m.bronze)
     const t = linhaDeCorrida(p), v = perfil(t, ACERTO_PADRAO.def, { fator: 0.88 })

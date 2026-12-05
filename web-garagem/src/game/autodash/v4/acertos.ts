@@ -35,5 +35,5 @@ export const ACERTOS: Acerto[] = [
   },
 ]
 
-/** O acerto de quem abre o jogo (05/12: o mais rápido e regular nas voltas do dono). As medalhas valem para ele. */
+/** O acerto de quem abre o jogo (05/12: o mais rápido e regular nas voltas do dono). As medalhas do CARCARÁ são as dele. */
 export const ACERTO_PADRAO = ACERTOS.find((a) => a.id === "traseira-aderente")!
