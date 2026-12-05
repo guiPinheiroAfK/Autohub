@@ -1,0 +1,48 @@
+// Rascunho de medição da linha C1 (05/12), guardado como anexo. Para rodar, copiar para
+// web-garagem/src/game/autodash/v4/__tests__/ com .test.ts. Alguns usam o piloto de
+// experimento (comandar2, AJ, perfil com freio) que virou comandar/PILOTO/FREADA.
+// TEMPORÁRIO (sessão C1): volta do dono x piloto novo, por trecho. Não commitar.
+import { readFileSync, writeFileSync } from "node:fs"
+import { describe, it } from "vitest"
+import { HZ, velocidade } from "../carro"
+import { CARROS } from "../carros"
+import { linhaGuardada, perfil } from "../linha"
+import { novoMundo, passoMundo } from "../mundo"
+import * as P from "../piloto"
+import { PISTAS, montarPista } from "../pista"
+import { VENTO_PADRAO } from "../vento"
+describe.skipIf(!process.env.DONO)("dono", () => {
+  it("compara", () => {
+    const [arq, pid, aid, tempo, fs] = process.env.DONO!.split(",")
+    const d = JSON.parse(readFileSync(arq, "utf8"))
+    const reg = d.voltas.find((r: { pista: string; acerto: string; volta: { tempo: number } }) => r.pista === pid && r.acerto === aid && Math.abs(r.volta.tempo - Number(tempo)) < 0.01)
+    const vol = reg.volta
+    const car = CARROS.find((c) => c.id === aid) ?? CARROS[0]
+    const p = montarPista(PISTAS.find((q) => q.id === pid)!), t = linhaGuardada(p)
+    const v = perfil(t, car.def, { fator: Number(fs), freio: Number(process.env.FREIO ?? 0.85) })
+    const w = novoMundo(p, car.def); w.vento = VENTO_PADRAO
+    const pil = { trajeto: t, alvo: (_: unknown, i: number) => v[i] }
+    const ts: number[] = [], vs: number[] = [], ls: number[] = []
+    let linhas = 0
+    for (let q = 0; q < 300 * HZ && linhas < 4; q++) {
+      const antes = w.voltaIni
+      passoMundo(w, (P as any).comandar2(w, pil))
+      if (w.voltaIni !== antes) linhas++
+      if (linhas === 3) { const k = Math.floor(w.proj.s / 5); if (ts[k] === undefined && w.proj.s < p.comprimento - 30) { ts[k] = w.t - w.voltaIni!; vs[k] = velocidade(w.carro) * 3.6; ls[k] = w.proj.lado } }
+    }
+    const out: string[] = [`dono ${vol.tempo} piloto ${w.ultima}`]
+    const marcos = [...p.curvas.map((c) => ({ nome: c.nome, s: c.ini * 1 })), { nome: "fim", s: p.comprimento - 40 }].sort((a, b) => a.s - b.s)
+    let prev = 0, dprev = 0, pprev = 0
+    for (const m of marcos) {
+      const k = Math.floor(m.s / 5)
+      const dt = vol.t[k], pt = ts[k]
+      if (dt === undefined || pt === undefined) continue
+      const vmD = Math.min(...vol.v.slice(Math.floor(prev / 5), k + 1)), vmP = Math.min(...vs.slice(Math.floor(prev / 5), k + 1))
+      const lD = Math.max(...vol.lado.slice(Math.floor(prev / 5), k + 1).map(Math.abs)), lP = Math.max(...ls.slice(Math.floor(prev / 5), k + 1).map(Math.abs))
+      out.push(`ate ${m.nome.padEnd(24)} s=${Math.round(m.s)} trecho dono ${(dt - dprev).toFixed(2)} piloto ${(pt - pprev).toFixed(2)} dif ${((pt - pprev) - (dt - dprev)).toFixed(2)} | vmin ${Math.round(vmD)}/${Math.round(vmP)} | ladoMax ${lD.toFixed(1)}/${lP.toFixed(1)}`)
+      prev = m.s; dprev = dt; pprev = pt
+    }
+    for (let k = Math.floor(Number(process.env.S0 ?? 0) / 5); k < Math.floor(Number(process.env.S1 ?? 0) / 5); k += 4) out.push(`s=${k * 5} v ${Math.round(vol.v[k])}/${Math.round(vs[k])} lado ${vol.lado[k]?.toFixed(1)}/${ls[k]?.toFixed(1)} gas ${vol.gas?.[k]?.toFixed(1)} freio ${vol.freio?.[k]?.toFixed(1)} t ${(vol.t[k]).toFixed(2)}/${ts[k].toFixed(2)}`)
+    writeFileSync(process.env.SAIDA!, out.join("\n"))
+  }, 600000)
+})

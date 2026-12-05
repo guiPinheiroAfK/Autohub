@@ -37,11 +37,11 @@ existe por essa URL; o menu do AutoDash não leva até ela.
 | G | liga/desliga o fantasma |
 | T / B / K | controle de tração (e de estabilidade) / ABS / direção assistida |
 | M | liga/desliga o som |
-| N | troca o **carro** (CARCARÁ, TORMENTA, ZÊNITE): física e som juntos, recomeça do grid. Fica salvo. Medalhas só no CARCARÁ |
+| N | troca o **carro** (CARCARÁ, TORMENTA, ZÊNITE): física e som juntos, recomeça do grid. Fica salvo. Cada carro tem medalhas próprias em cada pista |
 | V | troca a pintura do carro (8). Fica salva |
 | X | troca a pista (Autódromo de Teste, Circuito da Serra). Cada uma tem fantasma, telemetria e medalhas. Fica salva |
 | Controle | analógico esquerdo: volante · RT/R2 gás · LT/L2 freio · A/✕ ou RB/R1 freio de mão · Y/△ volta à pista · X/□ câmera · Start pausa · Back recomeça |
-| O | liga/desliga os rivais (recomeça a volta). Fica salvo |
+| O | rivais: pista livre → tranquilos → páreo → difíceis (recomeça a volta). Fica salvo |
 | J | telemetria: velocidade por metro da volta atual contra a melhor, gás e freio, e o tempo perdido até ali |
 | L | linha de corrida na pista (verde: dá para ir; amarelo: frear logo; vermelho: frear já) |
 | I | painel de teclas: as teclas apertadas e o que foi ao carro (volante pedido, ângulo da roda, gás, freio). Ligado de início, para gravar a tela no playtest |
@@ -841,3 +841,80 @@ de cada motor dentro da faixa gravada).
 (`boxer6`); U no ZÊNITE só avisa; sem erro no console. **Não verificado:** se os carros
 novos são divertidos e se a ZÊNITE é rápida demais para o teclado e a câmera (se for,
 baixar a asa: `cla` 3,8 e `mu` 1,7); não ouvi os motores com estas curvas. Isso é do dono.
+
+### Piloto que chega a 100%, ritmo em tempo e medalhas por carro (05/12, linha C1 da V5)
+
+Estudo `estudos-v5/08-npcs.md`, passos 3 e 4, e `07-veiculos.md`, passo 3. Só o piloto e o
+perfil mudaram; a física do carro não (`FISICA` segue 7).
+
+- **Piloto (`piloto.ts`):** a perseguição pura cortava 4–6 m para dentro da linha e só
+  freava depois de passar do alvo. Agora a direção é feedforward: a curvatura da linha
+  0,1 s adiante, mais a correção do erro de lado e de rumo, vira ângulo de roda pela
+  geometria e pela deriva que o pneu da frente precisa (a curva do pneu invertida). O
+  freio entra com a desaceleração que o perfil pede logo adiante. Como um piloto, solta o
+  freio quando a traseira sai (deriva > 3°) e só acelera o tanto que deixa peso na frente
+  na saída da curva. O erro de traçado caiu para ~1 m. Números em `PILOTO`.
+- **Perfil (`linha.ts`):** duas causas do teto baixo estavam no perfil. (1) A curvatura
+  de 3 pontos via picos a cada poucos metros (a pista é feita de pontos) e o perfil freava
+  por eles: na Esquina da Serra o pneu ficava em 40–90% do limite. Agora a corda é de 16 m
+  (`K_CURVA = 8`). (2) O perfil freava com 100% do pneu, e o carro freia menos (o ABS de
+  trás corta em 80%; reto, ~95%; o CARCARÁ a 250 km/h, ~81%): o piloto chegava rápido e
+  rodava na descida para o Gancho. Agora `FREADA = 0,85` (0,95 ainda roda o CARCARÁ; 0,90
+  passa, mas com pouca margem). A linha pintada usa o mesmo perfil: o ponto de freada
+  pintado ficou mais perto da curva, e mais certo.
+- **Tempos** (vento, média de 2 voltas lançadas, todas válidas e sem resgate; tabela
+  `RITMO` em `ritmo.ts`, conferida em `ritmo.test.ts`):
+
+  | | 60% | 70% | 80% | 84% | 88% | 92% | 96% | 100% |
+  |---|---|---|---|---|---|---|---|---|
+  | Serra · CARCARÁ | 74,35 | 71,00 | 68,07 | 67,11 | 66,19 | 65,35 | 64,81 | 64,49 |
+  | Serra · TORMENTA | 70,43 | 66,61 | 63,95 | 62,98 | 62,13 | 61,30 | 60,55 | 59,87 |
+  | Serra · ZÊNITE | 64,74 | 61,23 | 58,74 | 57,64 | 56,67 | 55,93 | 55,51 | 55,16 |
+  | Autódromo · CARCARÁ | 48,59 | 46,18 | 44,55 | 44,07 | 43,56 | 43,05 | 42,70 | 42,27 |
+  | Autódromo · TORMENTA | 46,83 | 44,21 | 42,35 | 41,75 | 41,23 | 40,78 | 40,36 | 39,99 |
+  | Autódromo · ZÊNITE | 43,88 | 41,18 | 39,29 | 38,70 | 38,19 | 37,73 | 37,30 | 36,92 |
+
+  Antes, na Serra com o CARCARÁ: 70,68 a 80%, 68,15 a 92% (o melhor), 96% mais lento e
+  100% fora da pista. Com 104% o CARCARÁ já sai no Autódromo: 100% é o teto de verdade.
+- **Contra o dono** (`analisar-voltas`, agora agrupado pelo carro): Serra CARCARÁ 64,79
+  (o piloto a 100% faz 64,49; o dono ganha ~1,2 s na Chicane do Mirante, que ele corta, e
+  ~0,9 s da Esquina à Ponte), Autódromo CARCARÁ 42,44 (piloto 42,27), TORMENTA 40,99
+  (piloto 39,99). ZÊNITE 38,93 não valeu e não entrou.
+- **Ritmo em tempo de volta (`ritmo.ts`):** o rival é pedido em segundos e `fatorPara`
+  devolve o fator pela tabela (entre 60% e 100%). Níveis na tecla O: o rival mais rápido
+  fica a +2,0 s (tranquilos), 0 (páreo) ou −0,5 s (difíceis) da referência, e os outros
+  0,4 s atrás um do outro. A referência é o recorde do jogador naquele carro e pista, ou o
+  ouro sem recorde. Pedido abaixo do tempo a 100% fica em 100%. No laboratório de acertos
+  (U) sem tabela os rivais usam os fatores fixos de antes (86/83/80%). Medido: rival
+  pedido a T faz T ± 0,3 s sozinho com vento, do bronze ao teto; o grupo páreo contra os
+  64,79 do dono fica a menos de 1 s dele. Nada do rival olha para o jogador durante a
+  corrida (teste).
+- **Medalhas por carro e pista (`medalhas.ts`, decisão C4):** uma regra só, tirada da
+  tabela de ritmo; pista ou carro novo só ganham a sua linha em `RITMO`. Mesmo critério de
+  antes, com o piloto mais rápido passando a ser o de 100%: ouro = piloto a 100% − 0,2 s,
+  prata = 88% + 0,4 s, bronze = 80% + 1,2 s.
+
+  | | Ouro | Prata | Bronze | Antes |
+  |---|---|---|---|---|
+  | Serra · CARCARÁ | 64,3 | 66,6 | 69,3 | 67,9 / 69,3 / 71,9 (−3,6 / −2,7 / −2,6 s) |
+  | Serra · TORMENTA | 59,7 | 62,5 | 65,2 | — |
+  | Serra · ZÊNITE | 55,0 | 57,1 | 59,9 | — |
+  | Autódromo · CARCARÁ | 42,1 | 44,0 | 45,8 | 43,2 / 44,2 / 46,1 (−1,1 / −0,2 / −0,3 s) |
+  | Autódromo · TORMENTA | 39,8 | 41,6 | 43,6 | — |
+  | Autódromo · ZÊNITE | 36,7 | 38,6 | 40,5 | — |
+
+  Com as voltas do dono: Serra CARCARÁ 64,79 = prata (antes, ouro com 3 s de sobra);
+  Autódromo CARCARÁ 42,44 = prata; TORMENTA 40,99 = prata. O "medalhas só no CARCARÁ" saiu
+  do HUD, do aviso do N e do console.
+- **Testes:** `ritmo.test.ts` (novo). Em `criterios.test` o "nunca frear perde feio"
+  passou a comparar com o piloto mais rápido (o de 100%, que fecha limpo), mesmo limite de
+  15%: contra o de 92% o piloto novo sem freio ficava a 14,7%, porque segura melhor o carro
+  derrapando. Rascunhos de medição em `estudos-v5/anexos/C1-*.test.ts.txt`.
+- **Rivais:** 3 rivais sozinhos por 5 min, nas duas pistas, com o piloto antigo e o novo
+  (nos fatores de antes e em páreo e difíceis): nenhum toque entre eles, no muro ou
+  resgate. Largam espalhados (160, 520 e 1000 m), então quase não se encontram: a disputa
+  de perto é o passo 5 do estudo 08.
+
+**Não verificado:** no navegador (o jogo com os níveis da tecla O e as medalhas dos três
+carros no HUD); se os rivais páreo e difíceis são divertidos e se as medalhas novas têm a
+dificuldade certa. Isso é do dono.
