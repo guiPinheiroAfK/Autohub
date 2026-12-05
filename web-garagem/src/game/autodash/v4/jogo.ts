@@ -51,9 +51,12 @@ function lerSequencial(): boolean {
   try { return localStorage.getItem(CHAVE_CAMBIO) === "sequencial" } catch { return false }
 }
 
-const CHAVE_ACERTO = "autodash_v4_acerto"
+// chave nova (05/12): o padrão virou o Motor atrás + aderência, escolhido nas voltas
+// do dono; quem tinha outro salvo começa nele e troca com U
+const CHAVE_ACERTO = "autodash_v4_acerto2"
+const ACERTO_PADRAO = ACERTOS.find((a) => a.id === "traseira-aderente")!
 function lerAcerto(): Acerto {
-  try { const id = localStorage.getItem(CHAVE_ACERTO); return ACERTOS.find((a) => a.id === id) ?? ACERTOS[0] } catch { return ACERTOS[0] }
+  try { const id = localStorage.getItem(CHAVE_ACERTO); return ACERTOS.find((a) => a.id === id) ?? ACERTO_PADRAO } catch { return ACERTO_PADRAO }
 }
 
 /**
@@ -68,6 +71,28 @@ function lerVoltasGuardadas(): RegistroVolta[] {
   try { const l = JSON.parse(localStorage.getItem(CHAVE_VOLTAS) ?? "[]"); return Array.isArray(l) ? l : [] } catch { return [] }
 }
 const arredondar = (_k: string, v: unknown) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v)
+
+/** Câmera escolhida (C): o dono prefere a do capô, então ela fica salva. */
+const CHAVE_CAMERA = "autodash_v4_camera"
+function lerCamera(): number {
+  try { const n = Number(localStorage.getItem(CHAVE_CAMERA)); return n === 1 || n === 2 ? n : 0 } catch { return 0 }
+}
+
+/**
+ * Histórico geral (pedido do dono, 05/12): um resumo de toda volta fechada, de todas as
+ * visitas, para ver a curva de aprendizado e não confundir "o acerto é melhor" com "eu
+ * já treinei nele". Pequeno (~150 bytes por volta); guarda até `MAX_HISTORICO`.
+ */
+const CHAVE_HISTORICO = "autodash_v4_historico"
+const MAX_HISTORICO = 3000
+export interface ResumoVolta {
+  quando: string; sessao: string; ordem: number // ordem: nª volta desta visita
+  pista: string; acerto: string; tempo: number; valida: boolean
+  grama: number; avisos: number; sequencial: boolean; camera: number
+}
+function lerHistorico(): ResumoVolta[] {
+  try { const l = JSON.parse(localStorage.getItem(CHAVE_HISTORICO) ?? "[]"); return Array.isArray(l) ? l : [] } catch { return [] }
+}
 
 const CHAVE_RIVAIS = "autodash_v4_rivais"
 function lerRivaisLigados(): boolean {
@@ -123,6 +148,9 @@ export class JogoV4 {
   private roda = novaRodaMarcha()
   /** Voltas fechadas (desta visita e das anteriores, guardadas no navegador); Y baixa um arquivo para estudar. */
   private voltasSessao: RegistroVolta[] = lerVoltasGuardadas()
+  private historico: ResumoVolta[] = lerHistorico()
+  private readonly sessao = new Date().toISOString()
+  private ordem = 0
   private pad: Analogico | null = null
   private readonly onKey: (e: KeyboardEvent) => void
   private readonly onResize: () => void
@@ -140,6 +168,7 @@ export class JogoV4 {
     this.setores = novosSetores(this.pista.comprimento)
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
     this.cena = new Cena3D(gl, this.pista, this.def, this.pintura)
+    this.cena.modoCamera = lerCamera()
     this.criarRivais()
     this.hud = hud.getContext("2d")!
     this.onKey = (e) => this.tecla(e)
@@ -179,7 +208,7 @@ export class JogoV4 {
     if (k === "escape" || k === "p") this.pausado = !this.pausado
     else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
     else if (k === "enter") this.recomecar()
-    else if (k === "c") this.cena.modoCamera = (this.cena.modoCamera + 1) % 3
+    else if (k === "c") this.trocarCamera()
     else if (k === "g") this.fantasmaLigado = !this.fantasmaLigado
     else if (k === "t") this.ajudas.tc = !this.ajudas.tc
     else if (k === "b") this.ajudas.abs = !this.ajudas.abs
@@ -214,7 +243,7 @@ export class JogoV4 {
     for (const a of acoes) {
       if (a === "pausa") this.pausado = !this.pausado
       else if (a === "resgate") { resgatar(this.mundo); this.paradoT = 0 }
-      else if (a === "camera") this.cena.modoCamera = (this.cena.modoCamera + 1) % 3
+      else if (a === "camera") this.trocarCamera()
       else if (a === "recomeca") this.recomecar()
       else if (a === "sobe") this.trocarMarcha(1)
       else if (a === "reduz") this.trocarMarcha(-1)
@@ -257,6 +286,12 @@ export class JogoV4 {
     this.aviso = { titulo: def.nome, linha: `${(this.pista.comprimento / 1000).toFixed(2).replace(".", ",")} km · X troca de pista`, t: performance.now() }
   }
 
+  /** C: próxima câmera (atrás, capô, longe). Fica salva para a próxima visita. */
+  private trocarCamera() {
+    this.cena.modoCamera = (this.cena.modoCamera + 1) % 3
+    try { localStorage.setItem(CHAVE_CAMERA, String(this.cena.modoCamera)) } catch { /* só nesta visita */ }
+  }
+
   /** Monta tudo de novo para a pista e o acerto atuais (cena, mundo, recordes, largada). */
   private remontar() {
     this.chave = chaveFantasma(this.pista.def.id, this.def.id)
@@ -296,7 +331,7 @@ export class JogoV4 {
   /** Y: baixa um arquivo com as voltas desta visita (o que a mão e o pneu fizeram), para estudar. */
   private baixarVoltas() {
     if (!this.voltasSessao.length) { this.aviso = { titulo: "Nenhuma volta ainda", linha: "Feche uma volta e aperte Y de novo", t: performance.now() }; return }
-    const dados = { jogo: "autodash-v4", passoMetros: 5, salvoEm: new Date().toISOString(), voltas: this.voltasSessao }
+    const dados = { jogo: "autodash-v4", passoMetros: 5, salvoEm: new Date().toISOString(), voltas: this.voltasSessao, historico: this.historico }
     const url = URL.createObjectURL(new Blob([JSON.stringify(dados, arredondar)], { type: "application/json" }))
     const a = document.createElement("a")
     a.href = url; a.download = `autodash-voltas-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`
@@ -452,6 +487,14 @@ export class JogoV4 {
     })
     if (this.voltasSessao.length > MAX_VOLTAS) this.voltasSessao.splice(0, this.voltasSessao.length - MAX_VOLTAS)
     try { localStorage.setItem(CHAVE_VOLTAS, JSON.stringify(this.voltasSessao, arredondar)) } catch { /* cheio: fica só nesta visita */ }
+    const ult = this.telemetria.ultima
+    this.historico.push({
+      quando: new Date().toISOString(), sessao: this.sessao, ordem: ++this.ordem, pista: this.pista.def.id, acerto: this.acerto.id,
+      tempo: Math.round(w.ultima * 1000) / 1000, valida: w.ultimaValida, grama: (ult?.chao ?? []).filter((x) => x >= 2).length * 5,
+      avisos: erros.length, sequencial: this.sequencial, camera: this.cena.modoCamera,
+    })
+    if (this.historico.length > MAX_HISTORICO) this.historico.splice(0, this.historico.length - MAX_HISTORICO)
+    try { localStorage.setItem(CHAVE_HISTORICO, JSON.stringify(this.historico)) } catch { /* cheio: fica só nesta visita */ }
     console.info(`[V4] ${this.pista.def.id} ${this.acerto.id} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
   }
 

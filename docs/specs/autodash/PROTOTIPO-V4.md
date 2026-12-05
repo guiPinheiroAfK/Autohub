@@ -657,3 +657,22 @@ completo, curva por curva, em `relatorios/voltas-2026-12-05.md`.
   curva curta, e as medalhas (ouro 51,7) ficaram fáceis: o dono fez 43,73.
 - **Voltas guardadas:** cada volta fechada vai para o navegador (`autodash_v4_voltas`,
   as últimas 40, ~21 KB cada) e sobrevive a recarregar a página; Y baixa todas.
+
+### Depois das voltas: padrão, câmera do capô e histórico (05/12)
+
+- **Acerto padrão:** Motor atrás + aderência, que foi o mais rápido e o mais regular nas
+  voltas do dono. A chave nova `autodash_v4_acerto2` faz todo mundo começar nele. Os
+  outros três seguem no U: o dono quer manter os jeitos de dirigir.
+- **Câmera do capô:** o dono controla melhor por ela, mas "não vê a pista à frente".
+  Mudou de 1,15 m olhando reto 30 m à frente para 1,4 m olhando 38 m à frente e um
+  pouco para baixo, com +8° de campo de visão. Na curva a "cabeça" vira para dentro: o
+  giro do carro em 0,35 s, até 0,3 rad (`CAPO` em `render3d.ts`). A câmera escolhida
+  fica salva (`autodash_v4_camera`). Conferido de dentro da Curva da Ponte: a pista que
+  dobra aparece.
+- **Histórico geral:** cada volta fechada deixa um resumo em `autodash_v4_historico`:
+  quando, visita, ordem na visita, pista, acerto, tempo, se valeu, metros na grama,
+  avisos, câmbio e câmera. Fica de todas as visitas, até 3000 voltas, e o Y baixa junto.
+  O relatório ganhou a seção "Histórico geral" (primeiras contra últimas voltas de cada
+  acerto e a ordem em que foram feitas), para separar o acerto do treino. O dono
+  levantou isso: gostou mais do Aderência alta, que tinha treinado antes. Nas 12 voltas,
+  o Atual testado por último, já com treino, ainda foi para a grama por 95 m.

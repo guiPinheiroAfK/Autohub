@@ -174,6 +174,15 @@ const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
 /** Ângulo das rodas da frente no desenho (rad). */
 const rodaNaTela = (c: Carro) => Math.max(-0.6, Math.min(0.6, fracaoDoLimite(c) * EMOCAO.rodaNoLimite))
 
+/**
+ * Câmera do capô (C). O dono controla melhor por ela (05/12), mas "não vê a pista à
+ * frente": antes ficava a 1,15 m olhando reto pelo nariz para 30 m à frente, e na curva
+ * a pista sumia para o lado. Agora fica mais alta, mira um pouco para baixo e mais longe,
+ * abre mais o campo de visão e vira a "cabeça" para dentro da curva, como o piloto olha
+ * a tangência: o giro do carro em `cabeca` s, no máximo `cabecaMax` rad.
+ */
+const CAPO = { alto: 1.4, olhaM: 38, olhaY: 0.45, fovExtra: 8, cabeca: 0.35, cabecaMax: 0.3, segue: 4 }
+
 const EMOCAO = {
   tremorVel: 0.006, tremorZebra: 0.09, tremorGrama: 0.13, tremorBatida: 0.05, // m
   fovBase: 60, fovPorKmh: 0.07, fovMax: 18,
@@ -221,6 +230,7 @@ export class Cena3D {
   private fumacaSobra = 0
   private ultimaRoda: ({ x: number; y: number } | null)[] = [null, null]
   private camRumo = 0
+  private olhar = 0 // câmera do capô: quanto a "cabeça" já virou para dentro da curva (rad)
   private camPos = new Vector3()
   // estado da suspensão de desenho (ângulo e rapidez) e das acelerações suavizadas da câmera
   private rol = 0; private rolV = 0; private arf = 0; private arfV = 0
@@ -581,7 +591,7 @@ export class Cena3D {
     d = Math.atan2(Math.sin(d), Math.cos(d))
     // parado ou devagar a câmera volta logo para trás do carro (manobra, resgate)
     this.camRumo += d * Math.min(1, dt * (EMOCAO.segueRumo + Math.max(0, 6 - v) * 0.5))
-    const [atrasBase, alto, frente] = [[6.4, 2.3, 5], [-0.6, 1.15, 30], [13, 5.5, 4]][this.modoCamera]
+    const [atrasBase, alto, frente] = [[6.4, 2.3, 5], [-0.6, CAPO.alto, CAPO.olhaM], [13, 5.5, 4]][this.modoCamera]
     // a câmera sente o carro: acelerando fica para trás, freando chega perto, e na
     // curva escorrega para fora
     this.axS += (c.ax - this.axS) * Math.min(1, h * 3)
@@ -603,11 +613,13 @@ export class Cena3D {
     const t = this.tempo
     this.camera.position.y += amp * (Math.sin(t * 61) * 0.6 + Math.sin(t * 37.3) * 0.4)
     this.camera.position.x += amp * 0.5 * Math.sin(t * 47.1)
-    const olhaRumo = this.modoCamera === 1 ? c.psi : this.camRumo
-    this.camera.lookAt(c.x + Math.cos(olhaRumo) * frente, this.modoCamera === 1 ? 1.0 : 0.9, -(c.y + Math.sin(olhaRumo) * frente))
+    const alvoOlhar = this.modoCamera === 1 ? Math.max(-CAPO.cabecaMax, Math.min(CAPO.cabecaMax, c.r * CAPO.cabeca)) : 0
+    this.olhar += (alvoOlhar - this.olhar) * Math.min(1, h * CAPO.segue)
+    const olhaRumo = this.modoCamera === 1 ? c.psi + this.olhar : this.camRumo
+    this.camera.lookAt(c.x + Math.cos(olhaRumo) * frente, this.modoCamera === 1 ? CAPO.olhaY : 0.9, -(c.y + Math.sin(olhaRumo) * frente))
     // a câmera deita um pouco para dentro da curva
     this.camera.rotateZ(Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
-    const fov = EMOCAO.fovBase + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh)
+    const fov = EMOCAO.fovBase + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) + (this.modoCamera === 1 ? CAPO.fovExtra : 0)
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
     // bandeiras: apontam para onde o ar vai, esticam com a força e tremulam
     const fa = Math.hypot(this.ar.x, this.ar.y), ang = Math.atan2(this.ar.y, this.ar.x)

@@ -11,6 +11,7 @@ import { type Telemetria, type Volta, PASSO_TELEMETRIA, fecharVolta, gravar, nov
 import { VENTO_PADRAO } from "../vento"
 import { comandar, linhaDeCorrida, perfil } from "./pilotos"
 
+interface Resumo { quando: string; sessao: string; ordem: number; pista: string; acerto: string; tempo: number; valida: boolean; grama: number; avisos: number }
 interface Registro { pista: string; acerto: string; sequencial?: boolean; erros?: { s: number; erro: string }[]; volta: Volta }
 
 /** Volta lançada do piloto automático (`fator` da aderência), gravada como a do jogo. */
@@ -102,7 +103,7 @@ function diagnostico(m: Medida, r: Medida): string[] {
 
 describe.skipIf(!process.env.VOLTAS)("analisar voltas do dono", () => {
   it("escreve o relatório", () => {
-    const dados = JSON.parse(readFileSync(process.env.VOLTAS!, "utf8")) as { voltas: Registro[]; salvoEm?: string }
+    const dados = JSON.parse(readFileSync(process.env.VOLTAS!, "utf8")) as { voltas: Registro[]; salvoEm?: string; historico?: Resumo[] }
     const out: string[] = [`# Voltas do dono — ${dados.salvoEm ?? ""}`, ""]
     const grupos = new Map<string, Registro[]>()
     for (const r of dados.voltas) if (r.volta?.t) grupos.set(`${r.pista}|${r.acerto}`, [...(grupos.get(`${r.pista}|${r.acerto}`) ?? []), r])
@@ -146,6 +147,25 @@ describe.skipIf(!process.env.VOLTAS)("analisar voltas do dono", () => {
       out.push("", `Onde mais perdeu (média por volta): ${perda.slice(0, 3).map((x) => `${x.nome} ${sinal(x.s, f2)} s`).join(" · ")}`, "")
     }
     out.splice(2, 0, "## Resumo", "", ...resumo, "")
+    // histórico geral: treino de cada acerto ao longo das visitas (efeito de aprendizado)
+    const hist = dados.historico ?? []
+    if (hist.length) {
+      out.push("## Histórico geral (todas as visitas)", "", "Para separar \"o acerto é melhor\" de \"já treinei nele\": voltas de cada acerto na ordem em que foram feitas.", "")
+      out.push("| Pista | Acerto | Voltas | Válidas | Melhor válida | Média das 3 primeiras | Média das 3 últimas | Grama média (m) |", "|---|---|---|---|---|---|---|---|")
+      const porChave = new Map<string, Resumo[]>()
+      for (const h of hist) porChave.set(`${h.pista}|${h.acerto}`, [...(porChave.get(`${h.pista}|${h.acerto}`) ?? []), h])
+      for (const [k, l] of porChave) {
+        const [pi, ai] = k.split("|"), val = l.filter((h) => h.valida).map((h) => h.tempo)
+        const ts = l.map((h) => h.tempo)
+        out.push(`| ${PISTAS.find((q) => q.id === pi)?.nome ?? pi} | ${ACERTOS.find((q) => q.id === ai)?.nome ?? ai} | ${l.length} | ${val.length} | ${val.length ? f2(Math.min(...val)) : "—"} | ${f2(media(ts.slice(0, 3)))} | ${f2(media(ts.slice(-3)))} | ${Math.round(media(l.map((h) => h.grama)))} |`)
+      }
+      out.push("", "Ordem das visitas:", "")
+      for (const ses of [...new Set(hist.map((h) => h.sessao))]) {
+        const l = hist.filter((h) => h.sessao === ses)
+        out.push(`- ${ses.slice(0, 16).replace("T", " ")}: ${l.map((h) => `${ACERTOS.find((q) => q.id === h.acerto)?.nome ?? h.acerto} ${f2(h.tempo)}${h.valida ? "" : "*"}`).join(" → ")}`)
+      }
+      out.push("", "Voltas marcadas com * não valeram.", "")
+    }
     writeFileSync(process.env.SAIDA ?? "relatorio-voltas.md", out.join("\n"))
   }, 600000)
 })
