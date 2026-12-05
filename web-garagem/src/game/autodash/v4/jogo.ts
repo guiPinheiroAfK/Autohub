@@ -56,6 +56,19 @@ function lerAcerto(): Acerto {
   try { const id = localStorage.getItem(CHAVE_ACERTO); return ACERTOS.find((a) => a.id === id) ?? ACERTOS[0] } catch { return ACERTOS[0] }
 }
 
+/**
+ * Voltas guardadas no navegador a cada volta fechada (playtest de 05/12: o dono fez
+ * todas as voltas e quase perdeu tudo sem apertar Y). Ficam as últimas `MAX_VOLTAS`;
+ * Y baixa todas. Números arredondados para caber no armazenamento.
+ */
+const CHAVE_VOLTAS = "autodash_v4_voltas"
+const MAX_VOLTAS = 40
+type RegistroVolta = { pista: string; acerto: string; quando: string; sequencial: boolean; ajudas: Ajudas; erros: { s: number; erro: string }[]; volta: Telemetria["ultima"] }
+function lerVoltasGuardadas(): RegistroVolta[] {
+  try { const l = JSON.parse(localStorage.getItem(CHAVE_VOLTAS) ?? "[]"); return Array.isArray(l) ? l : [] } catch { return [] }
+}
+const arredondar = (_k: string, v: unknown) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v)
+
 const CHAVE_RIVAIS = "autodash_v4_rivais"
 function lerRivaisLigados(): boolean {
   try { return localStorage.getItem(CHAVE_RIVAIS) !== "0" } catch { return true }
@@ -108,8 +121,8 @@ export class JogoV4 {
   private sequencial = lerSequencial()
   rivais: Rival[] = []
   private roda = novaRodaMarcha()
-  /** Voltas fechadas nesta visita, com o que a mão fez (Y baixa um arquivo para estudar). */
-  private voltasSessao: { pista: string; acerto: string; sequencial: boolean; ajudas: Ajudas; erros: { s: number; erro: string }[]; volta: Telemetria["ultima"] }[] = []
+  /** Voltas fechadas (desta visita e das anteriores, guardadas no navegador); Y baixa um arquivo para estudar. */
+  private voltasSessao: RegistroVolta[] = lerVoltasGuardadas()
   private pad: Analogico | null = null
   private readonly onKey: (e: KeyboardEvent) => void
   private readonly onResize: () => void
@@ -284,12 +297,12 @@ export class JogoV4 {
   private baixarVoltas() {
     if (!this.voltasSessao.length) { this.aviso = { titulo: "Nenhuma volta ainda", linha: "Feche uma volta e aperte Y de novo", t: performance.now() }; return }
     const dados = { jogo: "autodash-v4", passoMetros: 5, salvoEm: new Date().toISOString(), voltas: this.voltasSessao }
-    const url = URL.createObjectURL(new Blob([JSON.stringify(dados)], { type: "application/json" }))
+    const url = URL.createObjectURL(new Blob([JSON.stringify(dados, arredondar)], { type: "application/json" }))
     const a = document.createElement("a")
     a.href = url; a.download = `autodash-voltas-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    this.aviso = { titulo: `${this.voltasSessao.length} volta(s) salvas`, linha: "Arquivo na pasta Downloads", t: performance.now() }
+    this.aviso = { titulo: `${this.voltasSessao.length} volta(s) salvas`, linha: "Arquivo na pasta Downloads (as voltas seguem guardadas aqui)", t: performance.now() }
   }
 
   /** E/Q (ou RB/LB): pede uma marcha; o primeiro pedido liga o sequencial. */
@@ -434,9 +447,11 @@ export class JogoV4 {
     const desde = w.t - w.ultima
     const erros = w.eventos.filter((e) => e.t >= desde).map((e) => e.erro)
     this.voltasSessao.push({
-      pista: this.pista.def.id, acerto: this.acerto.id, sequencial: this.sequencial, ajudas: { ...this.ajudas },
+      pista: this.pista.def.id, acerto: this.acerto.id, quando: new Date().toISOString(), sequencial: this.sequencial, ajudas: { ...this.ajudas },
       erros: w.eventos.filter((e) => e.t >= desde).map((e) => ({ s: Math.round(e.s), erro: e.erro })), volta: this.telemetria.ultima,
     })
+    if (this.voltasSessao.length > MAX_VOLTAS) this.voltasSessao.splice(0, this.voltasSessao.length - MAX_VOLTAS)
+    try { localStorage.setItem(CHAVE_VOLTAS, JSON.stringify(this.voltasSessao, arredondar)) } catch { /* cheio: fica só nesta visita */ }
     console.info(`[V4] ${this.pista.def.id} ${this.acerto.id} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
   }
 

@@ -629,3 +629,31 @@ frente, freou cedo ou tarde, entrou rápido demais, saiu lento. No fim aponta on
 perdeu. Conferido com voltas do piloto a 78–84% salvas no mesmo formato.
 
     VOLTAS=arquivo.json SAIDA=relatorio.md npx vitest run analisar-voltas
+
+### As 12 voltas do dono na Serra (05/12)
+
+Arquivo do Y com 12 voltas, todas no sequencial e com as ajudas ligadas. Relatório
+completo, curva por curva, em `relatorios/voltas-2026-12-05.md`.
+
+| Acerto | Voltas | Válidas | Melhor | Desvio | Roda na grama por volta |
+|---|---|---|---|---|---|
+| Atual | 4 | 0 | 47,84 | 2,17 s | 75–135 m |
+| Motor atrás | 2 | 0 | 48,26 | 1,93 s | 100–115 m |
+| Aderência alta | 3 | 2 | 46,47 | 1,26 s | 0 nas válidas |
+| Motor atrás + aderência | 3 | 2 | **43,73** | **1,03 s** | 0 nas válidas |
+
+- **"Não vira" medido:** com pneu 1,6 o dono abre a curva e põe roda na grama em quase
+  toda volta, e nenhuma volta vale. Com 1,8 as voltas valem, e com o peso atrás ainda
+  ficam mais rápidas e mais regulares. O dado concorda com o que ele sentiu.
+- **Como ele dirige:** no teclado, em toques. Volante no fundo ~28% do tempo, parcial
+  ~29%, solto ~42%, e 50–70 liga-desliga por volta. Em toda curva o volante bate 100%.
+  Com a assistida, volante no fundo põe a frente no pico, por isso o relatório marca
+  "frente no limite e traseira folgada" em quase toda curva. Com o peso atrás a traseira
+  trabalha mais (0,90–1,00 contra 0,80–0,94).
+- **O piloto automático está lento demais:** o dono foi 4–6 s mais rápido que ele a 92%.
+  Passou na Chicane do Mirante a 127–155 km/h, contra 76–85 do piloto, porque ela quase
+  dá para fazer reta com a largura da pista. Na Esquina fez mínima de 131–148 km/h,
+  contra 98. A linha de corrida (e a linha pintada, tecla L) é conservadora demais em
+  curva curta, e as medalhas (ouro 51,7) ficaram fáceis: o dono fez 43,73.
+- **Voltas guardadas:** cada volta fechada vai para o navegador (`autodash_v4_voltas`,
+  as últimas 40, ~21 KB cada) e sobrevive a recarregar a página; Y baixa todas.
