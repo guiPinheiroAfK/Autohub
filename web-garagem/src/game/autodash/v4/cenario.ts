@@ -7,14 +7,20 @@ import {
   InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, RepeatWrapping, type Scene, SphereGeometry,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { type Pista, pontoLateral } from "./pista"
+import { type NomeAmbiente, type Pista, pontoLateral } from "./pista"
 
 export const CEU = { zenite: 0x4f8fd6, horizonte: 0xcfe4f4, morro: 0x7f9fae, morroLonge: 0xa9c2cf }
+
+/** Altura do chão no ponto (x, y) (terreno.ts); sem relevo, zero. */
+export type Altura = (x: number, y: number) => number
 
 /**
  * Clima e paisagem de cada pista. O dia claro é o do Autódromo de Teste; a Serra é fim
  * de tarde na montanha: sol baixo e quente, céu alaranjado no horizonte, serras
  * recortadas perto da pista e mata de pinheiros. Só desenho.
+ *
+ * Tudo o que muda de uma pista para outra mora aqui (estudo 01-cenarios.md, passo 1):
+ * quem desenha lê o ambiente e não pergunta o nome da pista.
  */
 export interface Ambiente {
   zenite: number; horizonte: number; morro: number; morroLonge: number
@@ -25,19 +31,29 @@ export interface Ambiente {
   ceuLuz: number; chaoLuz: number; hemisferio: number; ambiente: number
   neblina: [number, number]
   arvores: number; copa: number; nuvem: number; nuvens: number
+  /** Textura do chão em volta da pista (o plano, a faixa até o muro e o terreno). */
+  chao: "grama"
+  /** Até quantos metros além do muro (+6) as árvores são plantadas. */
+  alcanceArvores: number
+  /** Pontos onde o terreno desce em vez de subir (o leito do rio da Serra). */
+  vales?: (p: Pista) => { x: number; y: number }[]
+  /** Peças que só este ambiente tem. Devolve as áreas onde não se planta árvore. */
+  extras?: (s: Scene, p: Pista, alt: Altura) => ((x: number, y: number) => boolean)[]
 }
 
-export const AMBIENTES: Record<"dia" | "serra", Ambiente> = {
+export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
   dia: {
     ...CEU, alturaMorro: [140, 230], distanciaMorro: [600, 900], aspero: 0,
     sol: { cor: 0xffffff, forca: 1.6, pos: [300, 500, 200] }, ceuLuz: 0xdcefff, chaoLuz: 0x3c5a2a, hemisferio: 1.6, ambiente: 0.35,
     neblina: [300, 1400], arvores: 260, copa: 0x2f6b2f, nuvem: 0xffffff, nuvens: 14,
+    chao: "grama", alcanceArvores: 60,
   },
   serra: {
     zenite: 0x35558f, horizonte: 0xf3c592, morro: 0x4a6158, morroLonge: 0x8f8aa3,
     alturaMorro: [190, 420], distanciaMorro: [380, 800], aspero: 0.75,
     sol: { cor: 0xffd29e, forca: 2.1, pos: [-420, 170, 260] }, ceuLuz: 0xffe0bd, chaoLuz: 0x31452a, hemisferio: 1.25, ambiente: 0.28,
     neblina: [260, 1300], arvores: 620, copa: 0x24502e, nuvem: 0xffe4cf, nuvens: 9,
+    chao: "grama", alcanceArvores: 110, vales: leitoDoRio, extras: serra,
   },
 }
 
@@ -182,9 +198,6 @@ function outdoor(texto: string, fundo: string, cor: string): Mesh {
 
 const MARCAS = [["AUTOHUB", "#111827", "#facc15"], ["AUTODASH", "#d11a2a", "#ffffff"], ["V4", "#1d4ed8", "#ffffff"], ["GARAGEM", "#f8fafc", "#111827"]] as const
 
-/** Altura do chão no ponto (x, y) (terreno.ts); sem relevo, zero. */
-type Altura = (x: number, y: number) => number
-
 /**
  * Monta tudo em volta da pista. Devolve o que precisa acompanhar a câmera (céu).
  * `alt` assenta cada coisa no chão (com relevo a pista sobe e desce).
@@ -200,7 +213,7 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0): { ceu:
   )
   s.add(nuvens(cx, cy, raio + 600, amb))
   const evitar: ((x: number, y: number) => boolean)[] = []
-  if (p.def.ambiente === "serra") evitar.push(...serra(s, p, alt))
+  if (amb.extras) evitar.push(...amb.extras(s, p, alt))
 
   // reta dos boxes: arquibancada de um lado, boxes do outro (onde houver espaço)
   const rumo = p.rumo[0]

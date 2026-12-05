@@ -29,8 +29,11 @@ export interface PistaDef {
   /** Curvas com caixa de brita por fora (onde quem erra a freada vai parar). */
   britas?: string[]
   /** Clima e cenário (`cenario.ts`); sem ele, o dia claro do Autódromo de Teste. */
-  ambiente?: "dia" | "serra"
+  ambiente?: NomeAmbiente
 }
+
+/** Os ambientes que existem (o desenho de cada um fica em `cenario.ts`, AMBIENTES). */
+export type NomeAmbiente = "dia" | "serra"
 
 export interface Curva { nome: string; ini: number; fim: number; raio: number; lado: 1 | -1 }
 export interface Trecho { nome: string; ini: number; fim: number } // reta com nome, em amostras

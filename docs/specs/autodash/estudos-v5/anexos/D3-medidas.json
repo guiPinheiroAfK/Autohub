@@ -1,0 +1,185 @@
+[
+ {
+  "quando": "2026-12-05T21:54:12.468Z",
+  "modo": "prints",
+  "rotulo": "antes",
+  "chamadas": {
+   "autodromo-atras": 74,
+   "autodromo-capo": 63,
+   "autodromo-curva": 59,
+   "autodromo-lago": 57,
+   "serra-atras": 89,
+   "serra-capo": 74,
+   "serra-subida": 83,
+   "serra-rio": 94,
+   "serra-ponte": 69,
+   "serra-mirante": 85,
+   "serra-curvona": 80
+  },
+  "erros": []
+ },
+ {
+  "quando": "2026-12-05T21:54:23.747Z",
+  "modo": "prints",
+  "rotulo": "antes2",
+  "chamadas": {
+   "autodromo-atras": 74,
+   "autodromo-capo": 63,
+   "autodromo-curva": 59,
+   "autodromo-lago": 57,
+   "serra-atras": 89,
+   "serra-capo": 74,
+   "serra-subida": 83,
+   "serra-rio": 94,
+   "serra-ponte": 69,
+   "serra-mirante": 85,
+   "serra-curvona": 80
+  },
+  "erros": []
+ },
+ {
+  "quando": "2026-12-05T21:54:27.786Z",
+  "modo": "comparar",
+  "a": "C:\\Users\\guiva\\AppData\\Local\\Temp\\claude\\s\\992314047515\\scratchpad\\antes",
+  "b": "C:\\Users\\guiva\\AppData\\Local\\Temp\\claude\\s\\992314047515\\scratchpad\\antes2",
+  "res": {
+   "autodromo-atras.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "autodromo-capo.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "autodromo-curva.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "autodromo-lago.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-atras.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-capo.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-curvona.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-mirante.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-ponte.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-rio.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-subida.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   }
+  }
+ },
+ {
+  "quando": "2026-12-05T21:55:33.267Z",
+  "modo": "prints",
+  "rotulo": "depois",
+  "chamadas": {
+   "autodromo-atras": 74,
+   "autodromo-capo": 63,
+   "autodromo-curva": 59,
+   "autodromo-lago": 57,
+   "serra-atras": 89,
+   "serra-capo": 74,
+   "serra-subida": 83,
+   "serra-rio": 94,
+   "serra-ponte": 69,
+   "serra-mirante": 85,
+   "serra-curvona": 80
+  },
+  "erros": []
+ },
+ {
+  "quando": "2026-12-05T21:55:37.667Z",
+  "modo": "comparar",
+  "a": "C:\\Users\\guiva\\AppData\\Local\\Temp\\claude\\s\\992314047515\\scratchpad\\antes",
+  "b": "C:\\Users\\guiva\\AppData\\Local\\Temp\\claude\\s\\992314047515\\scratchpad\\depois",
+  "res": {
+   "autodromo-atras.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "autodromo-capo.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "autodromo-curva.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "autodromo-lago.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-atras.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-capo.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-curvona.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-mirante.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-ponte.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-rio.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-subida.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   }
+  }
+ }
+]

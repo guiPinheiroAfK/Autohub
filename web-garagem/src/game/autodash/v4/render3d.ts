@@ -13,7 +13,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type CarroDef, G, aderencia, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
-import { ambienteDe, leitoDoRio, montarCenario } from "./cenario"
+import { type Ambiente, ambienteDe, montarCenario } from "./cenario"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
 import { VISUAL_PADRAO, type VisualCarro } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
@@ -137,6 +137,9 @@ const texGrama = () => textura(512, (x, a) => {
     x.fillRect(a() * 512, a() * 512, 1, 2)
   }
 }, 6000 / 24)
+
+/** Textura do chão de cada ambiente (cenario.ts `Ambiente.chao`). */
+const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGrama }
 
 /** Parede vertical ao longo de um afastamento lateral. */
 function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number) {
@@ -328,9 +331,10 @@ export class Cena3D {
 
     // chão, asfalto, linhas, zebras, muro
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
-    const grama = texGrama(); grama.anisotropy = aniso
+    const texChao = TEX_CHAO[amb.chao]
+    const grama = texChao(); grama.anisotropy = aniso
     // com relevo, o terreno em volta acompanha a pista e o plano fica embaixo, no horizonte
-    this.terreno = montarTerreno(pista, grama, pista.def.ambiente === "serra" ? leitoDoRio(pista) : [])
+    this.terreno = montarTerreno(pista, grama, amb.vales?.(pista) ?? [])
     const chao = new Mesh(new PlaneGeometry(6000, 6000), new MeshLambertMaterial({ map: grama }))
     chao.rotation.x = -Math.PI / 2; chao.position.y = this.terreno.malha ? this.terreno.base - 0.05 : -0.03
     s.add(chao)
@@ -338,7 +342,7 @@ export class Cena3D {
       s.add(this.terreno.malha)
       // com relevo, a grama até o muro anda junto com a pista (o terreno, de malha mais
       // grossa, fica um palmo abaixo e não fura o chão nos grampos)
-      const gramaFaixa = texGrama(); gramaFaixa.anisotropy = aniso; gramaFaixa.repeat.set(1 / 24, 1 / 24)
+      const gramaFaixa = texChao(); gramaFaixa.anisotropy = aniso; gramaFaixa.repeat.set(1 / 24, 1 / 24)
       for (const lado of [-1, 1]) s.add(new Mesh(faixa(pista, lado * pista.meia, lado * (pista.muro + 0.3), -0.01), new MeshLambertMaterial({ map: gramaFaixa })))
     }
     const vc = (m: MeshLambertMaterial | MeshBasicMaterial) => { m.vertexColors = true; return m }
@@ -378,7 +382,7 @@ export class Cena3D {
     }
     const cen = montarCenario(s, pista, this.terreno.altura)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
-    this.arvores(s, amb.arvores, amb.copa, cen.evitar, pista.def.ambiente === "serra" ? 110 : 60)
+    this.arvores(s, amb.arvores, amb.copa, cen.evitar, amb.alcanceArvores)
     this.portico(s)
 
     // marcas de pneu (anel de quadriláteros, preenchido conforme o carro escorrega)
