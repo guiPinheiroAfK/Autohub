@@ -1,0 +1,28 @@
+// Frente 8 — medição do piloto automático (05/12/2026). Para rodar: copie para uma pasta vazia como medir.test.ts e
+// rode  <web-garagem>/node_modules/.bin/vitest run --root . --silent=false --reporter=verbose
+// (os imports usam o caminho absoluto de v4/). Os números estão em 08-npcs.md, "O que já temos".
+import { it } from "vitest"
+const B = "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/"
+it("mede2", async () => {
+  const { correr, linhaDeCorrida, perfil } = await import(B + "__tests__/pilotos.ts")
+  const { PISTAS, montarPista, pontoLateral } = await import(B + "pista.ts")
+  const { ACERTO_PADRAO } = await import(B + "acertos.ts")
+  const p = montarPista(PISTAS[1]), def = ACERTO_PADRAO.def, t = linhaDeCorrida(p)
+  const run = (tr: any, f: number, freada?: number) => {
+    const v = perfil(tr, def, { fator: f, freada })
+    const r = correr(p, def, { trajeto: tr, alvo: (_: unknown, i: number) => v[i] }, 2)
+    return `${r.tempos.map((x: number) => x.toFixed(2)).join("/")} inv=${r.invalidas} [${r.erros.slice(0,3).join(";")}]`
+  }
+  for (const f of [0.96, 1.0]) for (const fr of [12, 16]) console.log(`f=${f} freada=${fr}: ${run(t, f, fr)}`)
+  // alvo calculado a 100% mas executado com margem: curva a f, reta a 1.0 (maior velocidade)
+  // linha deslocada para fora/dentro (disputa lado a lado): 2,5 m de deslocamento constante
+  for (const off of [-2.5, 2.5]) {
+    const lim = p.meia - 1.0
+    const n = Float64Array.from(t.n, (x: number) => Math.max(-lim, Math.min(lim, x + off)))
+    const x = new Float64Array(p.n), y = new Float64Array(p.n)
+    for (let i = 0; i < p.n; i++) { const q = pontoLateral(p, i, n[i]); x[i] = q.x; y[i] = q.y }
+    console.log(`linha deslocada ${off} m, 0.88: ${run({ ...t, x, y, n }, 0.88)}`)
+  }
+  console.log(`linha normal 0.88: ${run(t, 0.88)}`)
+  console.log(`meia=${p.meia} comprimento=${p.comprimento} curvas=${p.curvas.map((c: any) => c.nome).join(",")}`)
+}, 600000)
