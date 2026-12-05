@@ -387,7 +387,7 @@ export class JogoV4 {
     for (let i = 0; i < n; i++) {
       let cmd = this.autopiloto ? this.autopiloto(this.mundo) : lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt, this.pad)
       const segura = this.passoLargada(dt, cmd.gas)
-      if (segura) cmd = { ...cmd, freio: 1 } // preso no freio até as luzes apagarem (o gás só ronca)
+      if (segura) { cmd = { ...cmd, freio: 1 }; this.mundo.carro.cambio.re = false } // preso no freio até as luzes apagarem (o gás só ronca); a ré não engata no grid
       this.freando = cmd.freio > 0.05
       this.gas = cmd.gas
       this.cmd = cmd

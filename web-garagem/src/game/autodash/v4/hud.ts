@@ -307,7 +307,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.font = "bold 14px system-ui"; x.fillText("km/h", L - 36, 526)
   // marcha e giro: barra vermelha perto do corte
   const cb = c.cambio, mt = c.def.motor
-  x.font = "bold 26px system-ui"; x.fillText(`${cb.marcha}ª`, L - 36, 452)
+  x.font = "bold 26px system-ui"; x.fillText(cb.re ? "R" : `${cb.marcha}ª`, L - 36, 452)
   // sequencial: o modo embaixo da barra, e a redução recusada pisca em vermelho
   x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 ? "#ef4444" : "rgba(229,231,235,.8)"
   x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.manual ? "SEQUENCIAL · E/Q/RODA" : "AUTOMÁTICO", L - 86, 464)

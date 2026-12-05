@@ -216,7 +216,8 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // ajudas: o pedido para no que sobra do círculo de atrito com a curva
   c.ajudou = false
   const sobra = (cap: number, fy: number) => 0.97 * Math.sqrt(Math.max(0, cap * cap - fy * fy))
-  if (cmd.tc !== false && pedeR > 0) {
+  // (de ré não: andando para trás o carro está "a 180°" e o freio de trás empurra para a frente)
+  if (cmd.tc !== false && pedeR > 0 && !c.cambio.re) {
     if (pedeR > sobra(capR, c.fyR)) { pedeR = sobra(capR, c.fyR); c.ajudou = true }
     // controle de estabilidade: traseira saindo além de ~5°, o motor corta para segurar
     const b = Math.abs(beta)

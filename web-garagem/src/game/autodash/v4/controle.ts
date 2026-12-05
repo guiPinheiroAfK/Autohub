@@ -15,6 +15,7 @@
 // contra 8,6°) e o giro ia a 38°/s, caía a 9°/s e voltava a 26°/s: o carro mergulhava,
 // quase endireitava e só então fazia a curva.
 import { type Carro, type Comando, PNEU, aderencia, velocidade } from "./carro"
+import { RE } from "./motor"
 import type { Analogico } from "./gamepad"
 
 export const RAMPA = {
@@ -32,8 +33,8 @@ export const AJUDAS_PADRAO: Ajudas = { tc: true, abs: true, contra: true }
 
 export interface Teclas { esq: boolean; dir: boolean; gas: boolean; freio: boolean; mao: boolean }
 
-export interface Controle { volante: number; gas: number; freio: number }
-export const novoControle = (): Controle => ({ volante: 0, gas: 0, freio: 0 })
+export interface Controle { volante: number; gas: number; freio: number; paradoNoFreio: number }
+export const novoControle = (): Controle => ({ volante: 0, gas: 0, freio: 0, paradoNoFreio: 0 })
 
 const rampa = (v: number, alvo: number, sobe: number, desce: number, dt: number) =>
   v < alvo ? Math.min(alvo, v + sobe * dt) : Math.max(alvo, v - desce * dt)
@@ -76,8 +77,16 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
   ct.volante = dir === 0 && pad && pad.volante !== 0 ? pad.volante : rampa(ct.volante, dir, vel, vel, dt)
   ct.gas = rampa(ct.gas, t.gas ? 1 : 0, RAMPA.gasSobe, RAMPA.gasDesce, dt)
   ct.freio = rampa(ct.freio, t.freio ? 1 : 0, RAMPA.freioSobe, RAMPA.freioDesce, dt)
-  const gas = Math.max(ct.gas, pad?.gas ?? 0), freio = Math.max(ct.freio, pad?.freio ?? 0)
+  let gas = Math.max(ct.gas, pad?.gas ?? 0), freio = Math.max(ct.freio, pad?.freio ?? 0)
   const mao = t.mao || !!pad?.mao
+  // marcha ré: parado, segurar o freio engata; engatada, o freio vira o gás para trás e o
+  // gás vira freio, e o gás com o carro parado volta para a 1ª
+  const cb = carro.cambio, parado = velocidade(carro) < RE.parado
+  if (!cb.re) {
+    ct.paradoNoFreio = parado && freio > 0.5 && gas < 0.05 ? ct.paradoNoFreio + dt : 0
+    if (ct.paradoNoFreio > RE.engata) { cb.re = true; cb.marcha = 1; ct.paradoNoFreio = 0 }
+  } else if (parado && gas > 0.3 && freio < 0.05) { cb.re = false; cb.marcha = 1 }
+  if (cb.re) [gas, freio] = [freio, gas]
   return {
     volante: ct.volante, angulo: aj.contra && !mao ? anguloAssistido(carro, ct.volante) : undefined,
     gas: freio > 0.05 ? 0 : gas, freio, mao, tc: aj.tc, abs: aj.abs,

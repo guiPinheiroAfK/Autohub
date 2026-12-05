@@ -36,19 +36,46 @@ export interface Cambio {
   manual: boolean   // sequencial: só troca quando o jogador pede
   pedido: number    // +1 sobe, -1 reduz, 0 nada (o próximo passo atende)
   recusou: number   // s mostrando que a redução foi recusada (giro alto demais)
+  /** Marcha ré engatada (o gás empurra para trás, até `RE.kmh`). */
+  re: boolean
 }
+
+/**
+ * Marcha ré (pedido do dono, 05/12): parado, segurar o freio engata (controle.ts) ou, no
+ * sequencial, reduzir da 1ª. A relação é a da 1ª, mais curta: corta a `kmh`.
+ */
+export const RE = { kmh: 42, engata: 0.35 /* s parado segurando o freio */, parado: 0.8 /* m/s */ }
 
 /** Troca do sequencial: mais curta que a do automático. */
 export const TROCA_SEQUENCIAL = 0.6 // fração de `troca`
 /** A redução só entra se o giro na marcha de baixo ficar até aqui acima do corte. */
 export const FOLGA_REDUCAO = 250
 
-export const novoCambio = (manual = false): Cambio => ({ marcha: 1, rpm: MOTOR_TESTE.rpmLenta, trocando: 0, desde: 1, cortou: false, manual, pedido: 0, recusou: 0 })
+export const novoCambio = (manual = false): Cambio => ({ marcha: 1, rpm: MOTOR_TESTE.rpmLenta, trocando: 0, desde: 1, cortou: false, manual, pedido: 0, recusou: 0, re: false })
+
+/** Redução da ré: a da 1ª esticada para cortar a `RE.kmh`. */
+const reducaoRe = (m: MotorDef) => (m.rpmCorte / RAD) * m.raioRoda / (RE.kmh / 3.6)
 
 const RAD = 60 / (2 * Math.PI)
 
 /** Redução total da marcha `g` (1..n): giro do motor ÷ giro da roda. */
 export const reducao = (m: MotorDef, g: number) => (m.rpmCorte / RAD) * m.raioRoda / (m.marchas[g - 1] / 3.6)
+
+/** O motor na ré: o gás empurra para trás, com corte em `RE.kmh`. */
+function passoRe(m: MotorDef, cb: Cambio, vx: number, gas: number, dt: number): number {
+  cb.marcha = 1; cb.pedido = 0
+  if (cb.trocando > 0) cb.trocando = Math.max(0, cb.trocando - dt)
+  const k = reducaoRe(m) / m.raioRoda * m.rendimento
+  const alvo = Math.max(m.rpmLenta + (gas > 0 && Math.abs(vx) < 2 ? 2000 * gas : 0), Math.abs(vx) / m.raioRoda * reducaoRe(m) * RAD)
+  cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * 18)
+  cb.cortou = false
+  if (cb.trocando > 0) return 0
+  if (gas > 0) {
+    if (cb.rpm >= m.rpmCorte) { cb.cortou = true; return 0 }
+    return -gas * torque(m, cb.rpm) * k
+  }
+  return Math.abs(vx) < 0.3 ? 0 : -m.freioMotor * (cb.rpm / m.rpmCorte) * k * Math.sign(vx)
+}
 
 export function torque(m: MotorDef, rpm: number): number {
   const c = m.curva
@@ -89,6 +116,12 @@ export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt:
   const v = Math.abs(vx)
   cb.desde += dt
   if (cb.recusou > 0) cb.recusou = Math.max(0, cb.recusou - dt)
+  // sequencial: da 1ª para baixo, parado, engata a ré; da ré para cima, a 1ª
+  if (cb.manual && cb.pedido !== 0 && cb.trocando === 0) {
+    if (cb.re && cb.pedido > 0) { cb.re = false; cb.marcha = 1; cb.pedido = 0; cb.trocando = m.troca * TROCA_SEQUENCIAL }
+    else if (!cb.re && cb.pedido < 0 && cb.marcha === 1 && v < RE.parado) { cb.re = true; cb.pedido = 0; cb.trocando = m.troca * TROCA_SEQUENCIAL }
+  }
+  if (cb.re) return passoRe(m, cb, vx, gas, dt)
   if (cb.trocando > 0) cb.trocando = Math.max(0, cb.trocando - dt)
   else if (cb.manual) {
     if (cb.pedido !== 0) {

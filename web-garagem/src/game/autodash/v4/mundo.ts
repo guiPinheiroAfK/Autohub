@@ -102,7 +102,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   // limite da pista: as quatro rodas fora invalidam a volta, e o motivo aparece na tela
   if (grama && !w.naGrama) { if (w.voltaIni !== null) w.invalida = true; anunciar(w, motivo(c)) }
   w.naGrama = grama
-  if (Math.abs(deriva(c)) > 1.2 && velocidade(c) > 5) anunciar(w, "rodou")
+  if (Math.abs(deriva(c)) > 1.2 && velocidade(c) > 5 && !c.cambio.re) anunciar(w, "rodou") // de ré, andar "de costas" é o certo
 
   // muro
   const bateu = segurarNoMuro(p, c, w.proj)
@@ -177,6 +177,7 @@ export function resgatar(w: Mundo) {
   const p = w.pista, i = (w.proj.i + 8) % p.n, c = w.carro
   c.x = p.x[i]; c.y = p.y[i]; c.psi = p.rumo[i]
   c.vx = 0; c.vy = 0; c.r = 0; c.delta = 0; c.ax = 0
+  c.cambio.re = false
   w.proj = projetar(p, c.x, c.y, i)
   if (w.voltaIni !== null) w.invalida = true
   w.naGrama = false
