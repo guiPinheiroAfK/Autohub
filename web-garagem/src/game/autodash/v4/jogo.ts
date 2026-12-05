@@ -5,6 +5,7 @@ import { type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerRoda, lerTeclas, novaRodaMarcha, novoControle } from "./controle"
 import { type Analogico, LeitorPad } from "./gamepad"
 import { dica, trechosDe } from "./engenheiro"
+import { ESCALA, decidirEscala, novaEscala } from "./escala"
 import { desenharHud } from "./hud"
 import { type Largada, novaLargada, passoLargada, presa } from "./largada"
 import { type Medalha, ganhou } from "./medalhas"
@@ -125,6 +126,12 @@ export class JogoV4 {
   private paradoT = 0
   private quadros: number[] = []
   private custo: number[] = []
+  // escala automática (escala.ts): uma janela de intervalos entre quadros e de `custo`;
+  // vale para a visita toda (troca de pista e de acerto não volta a 1)
+  private janelaIntervalo: number[] = []
+  private janelaCusto: number[] = []
+  private escala = novaEscala()
+  private retroAuto = true // o automático ainda pode desligar o retrovisor (uma vez só)
   private freando = false
   private gas = 0
   private cmd: Comando | null = null           // último comando mandado ao carro (painel de teclas)
@@ -318,6 +325,8 @@ export class JogoV4 {
     this.cena.destruir()
     this.cena = new Cena3D(this.gl, this.pista, this.def, this.pintura)
     this.cena.modoCamera = modoCamera; this.cena.linhaVisivel = linhaVisivel; this.cena.retrovisorLigado = retrovisorLigado
+    this.cena.escala = this.escala.escala
+    this.janelaIntervalo.length = this.janelaCusto.length = 0 // montar a cena pesa: não conta
     this.ajustar()
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
     this.fimVolta = null
@@ -566,7 +575,8 @@ export class JogoV4 {
 
   private quadro(t: number) {
     if (this.raf === -1) return
-    const dt = this.ultimoT ? Math.min(0.25, (t - this.ultimoT) / 1000) : 1 / 60
+    const intervalo = this.ultimoT ? t - this.ultimoT : 0
+    const dt = this.ultimoT ? Math.min(0.25, intervalo / 1000) : 1 / 60
     this.ultimoT = t
     this.lerPad()
     if (!this.pausado) {
@@ -589,14 +599,28 @@ export class JogoV4 {
     w.impacto = 0
     const ms = this.desenhar(dt)
     guardar(this.quadros, dt * 1000); guardar(this.custo, ms)
-    // resolução que se ajusta: quadro caro por muito tempo baixa a escala interna
-    if (this.custo.length === 60) {
-      const m = media(this.custo)
-      if (m > 14 && this.cena.escala > 0.6) { this.cena.escala -= 0.1; this.ajustar() }
-      else if (m < 7 && this.cena.escala < 1) { this.cena.escala = Math.min(1, this.cena.escala + 0.1); this.ajustar() }
-      this.custo.length = 0
-    }
+    if (intervalo > 0) { this.janelaIntervalo.push(intervalo); this.janelaCusto.push(ms) }
+    if (this.janelaIntervalo.length >= ESCALA.janela) this.ajustarEscala()
     this.raf = requestAnimationFrame((tt) => this.quadro(tt))
+  }
+
+  /**
+   * Escala automática, uma vez por janela: presa na GPU baixa a resolução (até 0,6);
+   * presa na CPU desliga o retrovisor e avisa (a tecla 1 liga de novo e o automático
+   * não desliga mais nesta visita). A decisão é de escala.ts.
+   */
+  private ajustarEscala() {
+    const d = decidirEscala(this.escala, {
+      intervalo: mediana(this.janelaIntervalo), custo: media(this.janelaCusto),
+      retrovisor: this.cena.retrovisorLigado, podeDesligarRetro: this.retroAuto,
+    })
+    this.janelaIntervalo.length = this.janelaCusto.length = 0
+    if (d.escala !== this.cena.escala) { this.cena.escala = d.escala; this.ajustar() }
+    if (d.desligarRetro) {
+      this.cena.retrovisorLigado = false
+      this.retroAuto = false
+      this.aviso = { titulo: "Retrovisor desligado", linha: "O quadro está pesado · 1 liga de novo", t: performance.now() }
+    }
   }
 
   destruir() {
@@ -616,3 +640,4 @@ export class JogoV4 {
 
 function guardar(l: number[], v: number) { l.push(v); if (l.length > 60) l.shift() }
 const media = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0)
+const mediana = (l: number[]) => { const s = [...l].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0 }
