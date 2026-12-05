@@ -7,7 +7,7 @@ import {
   AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry,
   CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight,
   Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion,
-  PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Sprite, SpriteMaterial, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Material,
+  PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Sphere, Sprite, SpriteMaterial, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Material,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
@@ -198,7 +198,11 @@ const VISTA = {
   dentro: { fov: 66, olhaBaixo: 0.05, tremor: 0.5 },
   tras: { dist: 6, alto: 1.5, mira: 0, miraAlto: 0.7, fov: 62 },
   re: { dist: 6.5, alto: 3.6, mira: -7, miraAlto: 0.3, fov: 62 },
-  retrovisor: { largura: 0.3, topo: 0.012, fov: 18, aspecto: 4, px: 512, alto: 1.15, borda: 3 },
+  // `cada`: o espelho é redesenhado a cada 2 quadros (no outro fica a imagem anterior);
+  // `longe`/`miudo`: na passada dele some o que tem raio < 25 m e está a mais de 300 m.
+  // Baixar o `far` para 300 m tirava mais chamadas, mas apagava os morros (16% dos
+  // pixels do espelho); assim muda 0,02% (estudos-v5/04-otimizacao.md, passo 2).
+  retrovisor: { largura: 0.3, topo: 0.012, fov: 18, aspecto: 4, px: 512, alto: 1.15, borda: 3, cada: 2, longe: 300, miudo: 25 },
 }
 
 const CAPO = { alto: 1.4, olhaM: 38, olhaY: 0.45, fovExtra: 8, cabeca: 0.35, cabecaMax: 0.3, segue: 4, rampa: 0.5 }
@@ -275,6 +279,11 @@ export class Cena3D {
   private retroAlvo = new WebGLRenderTarget(VISTA.retrovisor.px, VISTA.retrovisor.px / VISTA.retrovisor.aspecto)
   private retroCena = new Scene()
   private retroCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  private retroQuadro = 0
+  private retroValido = false // a textura tem uma imagem recente (senão redesenha já)
+  /** Peças paradas e pequenas do cenário (centro e raio no mundo), para o espelho pular as longe. */
+  private miudos: { o: Object3D; x: number; y: number; z: number; r: number }[] = []
+  private escondidos: Object3D[] = []
   private tela = new Vector2()
   private q = new Quaternion(); private qv = new Quaternion(); private eu = new Euler()
   escala = 1     // resolução interna (cai sozinha se o quadro pesar)
@@ -379,7 +388,22 @@ export class Cena3D {
     bordaRetro.position.z = -0.5
     this.retroCena.add(bordaRetro, espelho)
     this.retroCena.userData.espelho = espelho
+    this.acharMiudos()
     s.add(this.fantasma, this.carro)
+  }
+
+  /** Lista o cenário parado e pequeno (antes de entrarem carros, linha e partículas). */
+  private acharMiudos() {
+    const s = this.scene, esfera = new Sphere()
+    s.updateMatrixWorld(true)
+    s.traverse((o) => {
+      const m = o as Mesh
+      if (!(m.isMesh || (o as Sprite).isSprite) || (o as InstancedMesh).isInstancedMesh || !o.frustumCulled || o === this.ceu || o === this.linhaMesh) return
+      const g = m.geometry
+      if (!g.boundingSphere) g.computeBoundingSphere()
+      esfera.copy(g.boundingSphere!).applyMatrix4(o.matrixWorld)
+      if (esfera.radius < VISTA.retrovisor.miudo) this.miudos.push({ o, x: esfera.center.x, y: esfera.center.y, z: esfera.center.z, r: esfera.radius })
+    })
   }
 
   private montarLinha(def: CarroDef) {
@@ -796,6 +820,7 @@ export class Cena3D {
     this.ceu.position.copy(this.camera.position) // o céu acompanha: nunca se chega perto dele
     this.renderer.render(this.scene, this.camera)
     if (this.retrovisorLigado && !vista) this.desenharRetrovisor(c, i)
+    else this.retroValido = false
   }
 
   /**
@@ -805,16 +830,27 @@ export class Cena3D {
    */
   private desenharRetrovisor(c: Carro, i: number) {
     const R = VISTA.retrovisor, r = this.renderer, p = this.pista
-    const cp = Math.cos(c.psi), sp = Math.sin(c.psi), z0 = p.z[i]
-    this.retro.position.set(c.x - cp * 0.3, z0 + R.alto, -(c.y - sp * 0.3))
-    // mira 40 m atrás, na altura da pista de lá (na descida o espelho não olha para o céu)
-    const j = (i - Math.round(40 / PASSO) + p.n * 4) % p.n
-    this.retro.lookAt(c.x - cp * 40, p.z[j] + 0.8, -(c.y - sp * 40))
-    this.carro.visible = false
-    r.setRenderTarget(this.retroAlvo)
-    r.render(this.scene, this.retro)
-    r.setRenderTarget(null)
-    this.carro.visible = true
+    // a cena de trás só a cada `cada` quadros; no outro o quadro mostra a imagem anterior
+    if (!this.retroValido || ++this.retroQuadro >= R.cada) {
+      this.retroQuadro = 0
+      this.retroValido = true
+      const cp = Math.cos(c.psi), sp = Math.sin(c.psi), z0 = p.z[i]
+      this.retro.position.set(c.x - cp * 0.3, z0 + R.alto, -(c.y - sp * 0.3))
+      // mira 40 m atrás, na altura da pista de lá (na descida o espelho não olha para o céu)
+      const j = (i - Math.round(40 / PASSO) + p.n * 4) % p.n
+      this.retro.lookAt(c.x - cp * 40, p.z[j] + 0.8, -(c.y - sp * 40))
+      const e = this.escondidos, cam = this.retro.position
+      for (const m of this.miudos) {
+        if (m.o.visible && Math.hypot(m.x - cam.x, m.y - cam.y, m.z - cam.z) - m.r > R.longe) { m.o.visible = false; e.push(m.o) }
+      }
+      this.carro.visible = false
+      r.setRenderTarget(this.retroAlvo)
+      r.render(this.scene, this.retro)
+      r.setRenderTarget(null)
+      this.carro.visible = true
+      for (const o of e) o.visible = true
+      e.length = 0
+    }
     // o quadro: centrado no alto, `largura` da tela, na proporção do espelho
     const tela = r.getSize(this.tela)
     const w = Math.round(tela.x * R.largura), h = Math.round(w / R.aspecto)
