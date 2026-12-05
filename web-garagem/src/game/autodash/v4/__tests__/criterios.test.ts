@@ -50,7 +50,9 @@ describe("critérios do PROMPT-V4", () => {
     const l = correr(pista, carro, comPerfil(linha, { fator: 0.88 }))
     const m = correr(pista, carro, comPerfil(meio, { fator: 0.88 }))
     expect(l.invalidas).toBe(0)
-    expect(m.melhor / l.melhor).toBeGreaterThan(1.015)
+    // 2,4% com o pneu antigo; com mais aderência o meio perde menos (1,4%, ~0,7 s por
+    // volta). O PROMPT-V4 pede só que as duas trajetórias deem tempos diferentes.
+    expect(m.melhor / l.melhor).toBeGreaterThan(1.01)
   })
 
   it("o ponto de freada vale tempo: cedo perde, tarde sai da pista, o melhor fica no meio", () => {

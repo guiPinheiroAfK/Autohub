@@ -559,3 +559,22 @@ Agora as duas medem contra `anguloNoLimite` (geometria L/R + 35% do pico de deri
 volante no fundo desenha a roda a 23–27° em qualquer velocidade (antes 34° parado e 7°
 a 200 km/h), e a barra enche quando a curva está no limite. A física não mudou.
 Teste: `roda-na-tela.test.ts`.
+
+Depois do desenho, a física (física 5, chaves novas de fantasma e telemetria). Medido
+com a direção assistida, tecla segurada:
+
+- **Atraso não é:** metade do giro chega em 0,12 s; rampa mais rápida no teclado
+  (3,5 → 7/s) quase não muda isso.
+- **Traseira mais solta não é:** equilíbrio 1,08–1,12 aponta o carro só ~1° a mais
+  para dentro, perde tempo e invalida volta do piloto a 92%.
+- **Limite é:** pneu 1,5 → 1,6 e asa de GT3 (ClA 2,2 → 3,0 m²). Raio no limite a
+  60/100/160 km/h: 19/53/122 m → 18/48/110 m. Com aderência 1,65 ou mais o carro gira
+  freando na curva (31° de deriva a 100 km/h, o teste pede menos de 11°), em qualquer
+  divisão de freio testada (0,68–0,80); por isso 1,6.
+- **Custo:** a linha de corrida ganha menos do meio da pista (2,4% → 1,4%, ~0,7 s por
+  volta). O critério do PROMPT-V4 só pede tempos diferentes; o teste passou a pedir 1%.
+- **Medalhas refeitas** pelos pilotos com vento: Autódromo 48,6 / 49,7 / 51,6 (a 80%,
+  88% e 92% fecham em 50,1 / 49,0 / 48,4 s); Serra 51,7 / 52,8 / 54,8 (53,4 / 52,1 /
+  51,6 s).
+
+**Não verificado:** se agora "vira" na mão do dono; recordes antigos não valem mais.

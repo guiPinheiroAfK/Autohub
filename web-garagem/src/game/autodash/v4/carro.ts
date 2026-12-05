@@ -36,11 +36,16 @@ export interface CarroDef {
  * O carro do protótipo: tração traseira, ~270 km/h, pneu de pista.
  * Playtest de 04/12: saía de traseira só de tirar o pé e freava pouco. A traseira
  * ganhou margem (equilíbrio 1,22, centro de massa mais baixo) e o freio, força.
+ * Playtest de 04/12, depois do vídeo do Roblox: "o volante não vira, tá faltando
+ * ângulo". Com a direção assistida o carro já fazia a curva no limite do pneu; o que
+ * faltava era limite. Pneu mais macio (aderência 1,5 → 1,6) e asa de GT3 (ClA 2,2 →
+ * 3,0 m²): a mesma curva fecha 5–10% mais (a 100 km/h, raio 53 → 48 m; a 160 km/h,
+ * 122 → 110 m). Com 1,65 ou mais o carro gira demais freando na curva (sensacao.test).
  */
 export const CARRO_TESTE: CarroDef = {
   id: "proto-gt", nome: "PROTÓTIPO GT",
   massa: 1350, inercia: 1900, a: 1.15, b: 1.45, altura: 0.40,
-  mu: 1.5, equilibrio: 1.22, motor: MOTOR_TESTE, cda: 0.85, cla: 2.2, aeroFrente: 0.42,
+  mu: 1.6, equilibrio: 1.22, motor: MOTOR_TESTE, cda: 0.85, cla: 3.0, aeroFrente: 0.42,
   freio: 2.0, freioFrente: 0.68, esterco: 0.55,
   largura: 1.9, comprimento: 4.4,
 }
