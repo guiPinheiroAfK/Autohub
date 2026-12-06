@@ -5,11 +5,11 @@ import { CARROS } from "../carros"
 import { linhaGuardada, perfil } from "../linha"
 import { MEDALHAS } from "../medalhas"
 import { novoMundo } from "../mundo"
-import { PISTA_SERRA, PISTA_TESTE, montarPista } from "../pista"
+import { PISTA_PORTO, PISTA_SERRA, PISTA_TESTE, montarPista } from "../pista"
 import { FATORES, RITMO, fatorPara, tempoDoPiloto, temposDosRivais } from "../ritmo"
 import { novosRivais } from "../rivais"
 
-const PISTAS_ = [PISTA_SERRA, PISTA_TESTE]
+const PISTAS_ = [PISTA_SERRA, PISTA_TESTE, PISTA_PORTO]
 const casos = PISTAS_.flatMap((pd) => CARROS.map((c) => [pd.id, c.id, pd, c.def] as const))
 
 describe.each(casos)("ritmo %s · %s", (pid, cid, pd, def) => {

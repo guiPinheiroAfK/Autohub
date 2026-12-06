@@ -33,7 +33,7 @@ export interface PistaDef {
 }
 
 /** Os ambientes que existem (o desenho de cada um fica em `cenario.ts`, AMBIENTES). */
-export type NomeAmbiente = "dia" | "serra"
+export type NomeAmbiente = "dia" | "serra" | "porto"
 
 export interface Curva { nome: string; ini: number; fim: number; raio: number; lado: 1 | -1 }
 export interface Trecho { nome: string; ini: number; fim: number } // reta com nome, em amostras
@@ -139,8 +139,41 @@ export const PISTA_SERRA: PistaDef = {
   ],
 }
 
-/** As pistas do protótipo, na ordem da tecla X. */
-export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA]
+/**
+ * A terceira pista: rua estreita à noite, no porto (estudo 01-cenarios.md). Muro perto
+ * (2 m de calçada até ele), esquinas de 90° de raio curto, um grampo no Cais e uma curva
+ * rápida no Guindaste: muda o jeito de guiar com pouco código. ~1,1 km, plana.
+ */
+export const PISTA_PORTO: PistaDef = {
+  id: "porto",
+  nome: "Rua do Porto",
+  largura: 10,
+  grama: 2, // com 1,6 o piloto a 88% batia no Guindaste
+  ambiente: "porto",
+  pecas: [
+    { tipo: "reta", m: 0, livre: true, nome: "Avenida" },
+    { tipo: "arco", raio: 14, graus: 90, nome: "Alfândega" },
+    { tipo: "reta", m: 90 },
+    { tipo: "arco", raio: 14, graus: 90, nome: "Armazém" },
+    { tipo: "reta", m: 120 },
+    { tipo: "arco", raio: 25, graus: -90, nome: "Mercado" },
+    { tipo: "reta", m: 60 },
+    { tipo: "arco", raio: 16, graus: 180, nome: "Cais" },
+    { tipo: "reta", m: 50 },
+    { tipo: "arco", raio: 30, graus: -90, nome: "Guindaste" },
+    { tipo: "reta", m: 110, nome: "Beira do Cais" },
+    { tipo: "arco", raio: 40, graus: 90, nome: "Farol" },
+    { tipo: "reta", m: 0, livre: true },
+    { tipo: "arco", raio: 14, graus: 90, nome: "Praça" },
+    { tipo: "reta", m: 60 },
+  ],
+}
+
+/**
+ * As pistas do protótipo, na ordem da tecla X (e dos cartões do lobby): Autódromo, Serra,
+ * Rua do Porto. Só dados, sem Three: o lobby lê daqui sem carregar o 3D.
+ */
+export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO]
 
 /** Percorre as peças com as retas livres em `livres` metros. Devolve as amostras e o erro de fechamento. */
 function percorrer(def: PistaDef, livres: number[]) {

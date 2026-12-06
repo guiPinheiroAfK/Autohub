@@ -106,7 +106,31 @@ async function naPagina() {
     atual.cena.scene.traverse((o) => { if (o.isLight) luzes.push(o.type) })
     return { montagem_ms: Math.round(montagem), med: +ts[ts.length >> 1].toFixed(2), p95: +ts[Math.floor(ts.length * 0.95)].toFixed(2), chamadas_media: Math.round(chamadas / quadros), chamadas_pico: pico, tris: Math.round(tris / quadros), luzes, tone: r.toneMapping }
   }
-  window.__d3 = { foto, diferenca, medir }
+  /** Prédios (InstancedMesh com janelas no emissiveMap): a borda de cada um, a cada 0,5 m, contra o muro de todo trecho. */
+  function conferirPredios(idPista) {
+    const { cena, pista: p } = montar(idPista, 320, 180)
+    let predios = 0, pior = Infinity
+    cena.scene.traverse((o) => {
+      if (!o.isInstancedMesh || !o.material.emissiveMap) return
+      const mat = new o.matrixWorld.constructor(), v = new o.position.constructor()
+      for (let k = 0; k < o.count; k++) {
+        o.getMatrixAt(k, mat); predios++
+        const cantos = []
+        for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) { v.set(a, 0, b).applyMatrix4(mat); cantos.push([v.x, -v.z]) }
+        for (let e = 0; e < 4; e++) {
+          const [x0, y0] = cantos[e], [x1, y1] = cantos[(e + 1) % 4], L = Math.hypot(x1 - x0, y1 - y0)
+          for (let t = 0; t <= L; t += 0.5) {
+            const x = x0 + (x1 - x0) * t / L, y = y0 + (y1 - y0) * t / L
+            let d2 = Infinity
+            for (let j = 0; j < p.n; j++) d2 = Math.min(d2, (p.x[j] - x) ** 2 + (p.y[j] - y) ** 2)
+            pior = Math.min(pior, Math.sqrt(d2) - p.muro)
+          }
+        }
+      }
+    })
+    return { predios, menor_folga_alem_do_muro_m: +pior.toFixed(2) }
+  }
+  window.__d3 = { foto, diferenca, medir, conferirPredios }
   return "ok"
 }
 
@@ -186,7 +210,8 @@ try {
       for (let k = 0; k < 3; k++) { const m = await chamar("medir", pista); if (!melhor || m.med < melhor.med) melhor = m }
       parado[pista] = melhor; console.log("parado", pista, JSON.stringify(melhor))
     }
-    gravar({ modo: "porto", chamadas_prints: ch, parado, erros })
+    const predios = await chamar("conferirPredios", "porto"); console.log("predios", JSON.stringify(predios))
+    gravar({ modo: "porto", chamadas_prints: ch, parado, predios, erros })
   } else if (MODO === "quadros") {
     // o laço de verdade, como no 04-medir.mjs (quadros), com as chamadas por quadro do A3-medir.mjs
     const pistas = ARGS.length ? ARGS : ["porto"], res = []
@@ -196,7 +221,11 @@ try {
       await cdp("Page.navigate", { url: `${BASE}/favicon.svg` }); await espera(300)
       await avaliar(`localStorage.clear(); localStorage.setItem("autodash_v4_pista", "${pista}")`)
       await cdp("Page.navigate", { url: `${BASE}/autodash/v4` })
-      for (let k = 0; k < 150; k++) { await espera(200); try { if (await avaliar("!!globalThis.__v4?.cena")) break } catch { /* navegando */ } }
+      // com o lobby (D1) o jogo só nasce no CORRER: aperta o botão enquanto ele estiver lá
+      for (let k = 0; k < 150; k++) {
+        await espera(200)
+        try { if (await avaliar(`!!globalThis.__v4?.cena || ([...document.querySelectorAll("button")].find((b) => /correr/i.test(b.textContent))?.click(), false)`)) break } catch { /* navegando */ }
+      }
       await avaliar(`(async () => {
         const j = __v4, P = await import("/src/game/autodash/v4/piloto.ts"), L = await import("/src/game/autodash/v4/linha.ts")
         const t = L.linhaDeCorrida(j.pista), v = L.perfil(t, j.def, { fator: 0.85 })
@@ -225,8 +254,38 @@ try {
       await avaliar("globalThis.__v4?.destruir?.()").catch(() => {})
     }
     gravar({ modo: "quadros", res, erros })
+  } else if (MODO === "jogo") {
+    // o jogo de verdade: o lobby mostra a pista, X percorre as três, e duas voltas do piloto
+    // a 92% na Rua do Porto deixam fantasma e telemetria salvos na chave da pista
+    await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false })
+    await cdp("Page.navigate", { url: `${BASE}/favicon.svg` }); await espera(300)
+    await avaliar(`localStorage.clear(); localStorage.setItem("autodash_v4_pista", "porto")`)
+    await cdp("Page.navigate", { url: `${BASE}/autodash/v4` }); await espera(4000)
+    const lobby = await avaliar(`({ porto: document.body.innerText.includes("Rua do Porto"), pistas: ["Autódromo de Teste", "Circuito da Serra", "Rua do Porto"].map((n) => document.body.innerText.indexOf(n)) })`)
+    console.log("lobby", JSON.stringify(lobby))
+    for (let k = 0; k < 150; k++) {
+      await espera(200)
+      try { if (await avaliar(`!!globalThis.__v4?.cena || ([...document.querySelectorAll("button")].find((b) => /correr/i.test(b.textContent))?.click(), false)`)) break } catch { /* navegando */ }
+    }
+    const tecla = async () => { for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "x", code: "KeyX", windowsVirtualKeyCode: 88 }); await espera(1500); return avaliar("__v4.pista.def.id") }
+    const ordem = [await avaliar("__v4.pista.def.id"), await tecla(), await tecla(), await tecla()]
+    console.log("X", ordem.join(" → "))
+    await avaliar(`(async () => {
+      const j = __v4, P = await import("/src/game/autodash/v4/piloto.ts"), L = await import("/src/game/autodash/v4/linha.ts")
+      const t = L.linhaGuardada(j.pista), v = L.perfil(t, j.def, { fator: 0.92 })
+      j.autopiloto = (w) => P.comandar(w, { trajeto: t, alvo: (_, i) => v[i] })
+    })()`)
+    let r
+    for (let k = 0; k < 120; k++) {
+      await espera(1000)
+      r = await avaliar(`({ pista: __v4.pista.def.id, voltas: __v4.estado.mundo.voltas ?? null, ultima: __v4.estado.mundo.ultima, valida: __v4.estado.mundo.ultimaValida, melhor: __v4.estado.mundo.melhor,
+        chaves: Object.keys(localStorage).filter((c) => c.includes(":porto:")) })`)
+      if (r.chaves.some((c) => c.includes("fantasma")) && r.chaves.some((c) => c.includes("telemetria"))) break
+    }
+    console.log("volta", JSON.stringify(r))
+    gravar({ modo: "jogo", lobby, ordemX: ordem, volta: r, erros })
   } else {
-    console.log("modo? prints | comparar | porto | quadros")
+    console.log("modo? prints | comparar | porto | quadros | jogo")
   }
   if (erros.length) console.log("ERROS NO CONSOLE:", erros)
 } finally {

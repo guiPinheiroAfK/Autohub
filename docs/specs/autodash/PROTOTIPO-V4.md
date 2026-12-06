@@ -1057,3 +1057,35 @@ Não verificado: navegação com o controle no lobby e na pausa (passo 4 do estu
 Start pausa, mas A e o d-pad não andam no menu); o tempo do CORRER ao primeiro quadro com
 a aba em primeiro plano (com o painel escondido, 0,6 a 1,7 s no dev server); 1920×1080;
 tema claro.
+
+## D3: ambiente como dado e a Rua do Porto (05/12)
+
+Linha D3 da consolidação V5 (`estudos-v5/01-cenarios.md`, passos 1 e 2). Script, números e
+prints: `estudos-v5/anexos/D3-medir.mjs`, `D3-medidas.json`, `D3-*.jpg`.
+
+**Passo 1 (`c28fab7`).** Chão, alcance das árvores, vale e peças extras moram em `Ambiente`
+(`cenario.ts`); o desenho não pergunta mais se a pista é a Serra. 11 prints fixos do
+Autódromo e da Serra (trás, capô e longe) saíram iguais pixel a pixel antes e depois, com as
+mesmas chamadas de desenho.
+
+**Passo 2: Rua do Porto.** Traçado do estudo (1.107 m, plana, 10 m de asfalto, muro a 7 m),
+terceira em `PISTAS` (ordem da tecla X e do lobby). Ambiente `porto`: noite azul, chão de
+concreto, horizonte de prédios, 130 prédios em 3 `InstancedMesh` com janelas no
+`emissiveMap`, neon, postes de sódio com mancha no chão e halo aditivo, água do porto,
+contêineres e guindaste. Só sol, hemisfério e ambiente; sem luz pontual e sem tone mapping.
+As placas de freada vão para a calçada quando o muro fica perto (só muda nesta pista).
+
+| Medida | Rua do Porto |
+|---|---|
+| Piloto, 60% → 100% (CARCARÁ / TORMENTA / ZÊNITE) | 43,25 → 36,76 / 42,66 → 35,66 / 41,15 → 33,70 s, todas as voltas válidas |
+| Medalhas (pela regra da C1) ouro / prata / bronze | CARCARÁ 36,6 / 38,4 / 40,3 · TORMENTA 35,5 / 37,3 / 39,2 · ZÊNITE 33,5 / 35,4 / 37,3 |
+| Rivais (páreo, 3 voltas, sementes 1–3) | 0 preso, 0 resgate, 0 muro, 0 toque |
+| Chamadas de desenho, laço real (média / pico) | 100 / 131 (teto 150 / 180); +11 do cenário próprio |
+| Quadro, CPU 1× / 4× (mediana, p95) | 7,7 / 8,3 ms (127 fps) · 15,3 / 22,4 ms (67 fps, retrovisor desligado pela escala) |
+| Cena parada, 120 quadros (mediana / p95), montar a cena | 4,5 / 5,5 ms, 120 ms |
+| Prédio mais perto do muro | 3,35 m além dele |
+| No jogo | lobby lista a pista em 3º; X: Porto → Autódromo → Serra; volta a 92% 38,16 s válida grava fantasma e telemetria na chave `porto` |
+
+Não verificado: diversão (só o dono jogando); a "calçada" de 2 m tem a física da grama;
+pouca disputa entre rivais (nenhuma troca de posição nas 3 sementes); celular e PC fraco
+de verdade; a mancha de luz do poste e o halo vistos só em print parado.

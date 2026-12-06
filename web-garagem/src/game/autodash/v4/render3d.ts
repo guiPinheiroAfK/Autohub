@@ -138,8 +138,20 @@ const texGrama = () => textura(512, (x, a) => {
   }
 }, 6000 / 24)
 
+/** Concreto da cidade: placas de 4 m com junta, manchas e grão (a Rua do Porto). */
+const texConcreto = () => textura(512, (x, a) => {
+  x.fillStyle = "#8d8f94"; x.fillRect(0, 0, 512, 512)
+  for (let k = 0; k < 50; k++) {
+    x.fillStyle = a() > 0.5 ? "rgba(40,40,48,.16)" : "rgba(200,200,210,.10)"
+    x.beginPath(); x.arc(a() * 512, a() * 512, 10 + a() * 50, 0, 7); x.fill()
+  }
+  for (let k = 0; k < 12000; k++) { const g = 100 + a() * 90 | 0; x.fillStyle = `rgba(${g},${g},${g + 6},.5)`; x.fillRect(a() * 512, a() * 512, 1, 1) }
+  x.fillStyle = "rgba(30,30,36,.55)"
+  for (let k = 0; k < 6; k++) { x.fillRect(k * 512 / 6, 0, 2, 512); x.fillRect(0, k * 512 / 6, 512, 2) }
+}, 6000 / 24)
+
 /** Textura do chão de cada ambiente (cenario.ts `Ambiente.chao`). */
-const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGrama }
+const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGrama, concreto: texConcreto }
 
 /** Parede vertical ao longo de um afastamento lateral. */
 function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number) {
@@ -359,7 +371,8 @@ export class Cena3D {
         const brita = texBrita(); brita.anisotropy = aniso
         s.add(new Mesh(faixa(pista, lado * (m + 1.1), lado * (pista.muro - 0.2), 0.012, (i) => pista.brita[i] === lado), new MeshLambertMaterial({ map: brita })))
       }
-      s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? COR.muro : COR.muroFaixa)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
+      const [muroA, muroB] = amb.muro ?? [COR.muro, COR.muroFaixa]
+      s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     }
     // largada: quadriculado
     // deitada, atravessando a pista e inclinada com a rampa (reta, ficava meio enterrada na Serra)
@@ -373,7 +386,8 @@ export class Cena3D {
       if (c.raio > 120 || c.nome.endsWith("(saída)")) continue
       for (const d of [150, 100, 50]) {
         const i = (c.ini - d + pista.n) % pista.n
-        const q = pontoLateral(pista, i, -c.lado * (m + 2.2))
+        // na rua o muro fica a 7 m: a placa vai para a calçada, à frente dele
+        const q = pontoLateral(pista, i, -c.lado * Math.min(m + 2.2, pista.muro - 0.7))
         const pl = placa(String(d))
         pl.position.set(q.x, pista.z[i] + 1.2, -q.y)
         pl.rotation.y = pista.rumo[i] - Math.PI / 2 // de frente para quem chega
@@ -481,6 +495,7 @@ export class Cena3D {
   }
 
   private arvores(s: Scene, N: number, corCopa: number, evitar: (x: number, y: number) => boolean, alcance: number) {
+    if (!N) return
     const p = this.pista
     const tronco = new InstancedMesh(new CylinderGeometry(0.25, 0.35, 2.2, 6), new MeshLambertMaterial({ color: COR.tronco }), N)
     const copa = new InstancedMesh(new ConeGeometry(2.2, 6, 7), new MeshLambertMaterial({ color: corCopa }), N)

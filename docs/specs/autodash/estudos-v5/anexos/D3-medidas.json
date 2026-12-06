@@ -181,5 +181,403 @@
     "maior_diferenca": 0
    }
   }
+ },
+ {
+  "quando": "2026-12-05T22:01:43.009Z",
+  "modo": "porto",
+  "chamadas_prints": {
+   "largada-atras": 82,
+   "largada-capo": 81,
+   "mercado-atras": 99,
+   "mercado-capo": 98,
+   "guindaste-atras": 101,
+   "guindaste-capo": 100,
+   "cais-atras": 66,
+   "cais-capo": 63,
+   "farol-atras": 66,
+   "farol-capo": 65
+  },
+  "parado": {
+   "porto": {
+    "montagem_ms": 106,
+    "med": 4.6,
+    "p95": 5.9,
+    "chamadas_media": 95,
+    "chamadas_pico": 135,
+    "tris": 100650,
+    "luzes": [
+     "HemisphereLight",
+     "AmbientLight",
+     "DirectionalLight"
+    ],
+    "tone": 0
+   },
+   "serra-longa": {
+    "montagem_ms": 580,
+    "med": 5.6,
+    "p95": 6.3,
+    "chamadas_media": 96,
+    "chamadas_pico": 149,
+    "tris": 340039,
+    "luzes": [
+     "HemisphereLight",
+     "AmbientLight",
+     "DirectionalLight"
+    ],
+    "tone": 0
+   },
+   "proto-1": {
+    "montagem_ms": 186,
+    "med": 4.6,
+    "p95": 6.9,
+    "chamadas_media": 97,
+    "chamadas_pico": 135,
+    "tris": 135170,
+    "luzes": [
+     "HemisphereLight",
+     "AmbientLight",
+     "DirectionalLight"
+    ],
+    "tone": 0
+   }
+  },
+  "erros": []
+ },
+ {
+  "quando": "2026-12-05T22:02:28.240Z",
+  "modo": "porto",
+  "chamadas_prints": {
+   "largada-atras": 82,
+   "largada-capo": 81,
+   "mercado-atras": 99,
+   "mercado-capo": 98,
+   "guindaste-atras": 101,
+   "guindaste-capo": 100,
+   "cais-atras": 66,
+   "cais-capo": 63,
+   "farol-atras": 66,
+   "farol-capo": 65
+  },
+  "parado": {
+   "porto": {
+    "montagem_ms": 119,
+    "med": 5,
+    "p95": 6.4,
+    "chamadas_media": 95,
+    "chamadas_pico": 135,
+    "tris": 100650,
+    "luzes": [
+     "HemisphereLight",
+     "AmbientLight",
+     "DirectionalLight"
+    ],
+    "tone": 0
+   },
+   "serra-longa": {
+    "montagem_ms": 657,
+    "med": 5,
+    "p95": 6.5,
+    "chamadas_media": 96,
+    "chamadas_pico": 149,
+    "tris": 340039,
+    "luzes": [
+     "HemisphereLight",
+     "AmbientLight",
+     "DirectionalLight"
+    ],
+    "tone": 0
+   },
+   "proto-1": {
+    "montagem_ms": 173,
+    "med": 4.9,
+    "p95": 6.6,
+    "chamadas_media": 97,
+    "chamadas_pico": 135,
+    "tris": 135170,
+    "luzes": [
+     "HemisphereLight",
+     "AmbientLight",
+     "DirectionalLight"
+    ],
+    "tone": 0
+   }
+  },
+  "erros": []
+ },
+ {
+  "quando": "2026-12-05T22:03:10.078Z",
+  "modo": "porto",
+  "chamadas_prints": {
+   "largada-atras": 82,
+   "largada-capo": 81,
+   "mercado-atras": 99,
+   "mercado-capo": 98,
+   "guindaste-atras": 101,
+   "guindaste-capo": 100,
+   "cais-atras": 66,
+   "cais-capo": 63,
+   "farol-atras": 66,
+   "farol-capo": 65
+  },
+  "parado": {
+   "porto": {
+    "montagem_ms": 120,
+    "med": 4.5,
+    "p95": 5.5,
+    "chamadas_media": 95,
+    "chamadas_pico": 135,
+    "tris": 100650,
+    "luzes": [
+     "HemisphereLight",
+     "AmbientLight",
+     "DirectionalLight"
+    ],
+    "tone": 0
+   },
+   "serra-longa": {
+    "montagem_ms": 1014,
+    "med": 5.4,
+    "p95": 7.4,
+    "chamadas_media": 96,
+    "chamadas_pico": 149,
+    "tris": 340039,
+    "luzes": [
+     "HemisphereLight",
+     "AmbientLight",
+     "DirectionalLight"
+    ],
+    "tone": 0
+   },
+   "proto-1": {
+    "montagem_ms": 173,
+    "med": 4.7,
+    "p95": 6.4,
+    "chamadas_media": 97,
+    "chamadas_pico": 135,
+    "tris": 135170,
+    "luzes": [
+     "HemisphereLight",
+     "AmbientLight",
+     "DirectionalLight"
+    ],
+    "tone": 0
+   }
+  },
+  "predios": {
+   "predios": 130,
+   "menor_folga_alem_do_muro_m": 3.35
+  },
+  "erros": []
+ },
+ {
+  "quando": "2026-12-05T22:05:31.900Z",
+  "modo": "quadros",
+  "res": [
+   {
+    "cpu": 1,
+    "pista": "porto",
+    "fps": 127.3,
+    "mediana_ms": 7.7,
+    "p95_ms": 8.3,
+    "p99_ms": 8.5,
+    "pior_ms": 140,
+    "custo_ms": 1.95,
+    "escala": 1,
+    "retrovisor": true,
+    "jogo_andou_pct": 100,
+    "chamadas_media": 100,
+    "chamadas_pico": 131
+   },
+   {
+    "cpu": 4,
+    "pista": "porto",
+    "fps": 66.9,
+    "mediana_ms": 15.3,
+    "p95_ms": 22.4,
+    "p99_ms": 23.5,
+    "pior_ms": 24.5,
+    "custo_ms": 10.27,
+    "escala": 1,
+    "retrovisor": false,
+    "jogo_andou_pct": 100,
+    "chamadas_media": 78,
+    "chamadas_pico": 99
+   },
+   {
+    "cpu": 1,
+    "pista": "serra-longa",
+    "fps": 130,
+    "mediana_ms": 7.7,
+    "p95_ms": 8.3,
+    "p99_ms": 8.5,
+    "pior_ms": 8.7,
+    "custo_ms": 2.98,
+    "escala": 1,
+    "retrovisor": true,
+    "jogo_andou_pct": 100,
+    "chamadas_media": 126,
+    "chamadas_pico": 162
+   },
+   {
+    "cpu": 4,
+    "pista": "serra-longa",
+    "fps": 41.7,
+    "mediana_ms": 22.8,
+    "p95_ms": 47.1,
+    "p99_ms": 68.9,
+    "pior_ms": 118.8,
+    "custo_ms": 29.17,
+    "escala": 1,
+    "retrovisor": false,
+    "jogo_andou_pct": 100,
+    "chamadas_media": 101,
+    "chamadas_pico": 121
+   },
+   {
+    "cpu": 1,
+    "pista": "proto-1",
+    "fps": 129.9,
+    "mediana_ms": 7.7,
+    "p95_ms": 8.2,
+    "p99_ms": 8.5,
+    "pior_ms": 8.8,
+    "custo_ms": 1.89,
+    "escala": 1,
+    "retrovisor": true,
+    "jogo_andou_pct": 100,
+    "chamadas_media": 100,
+    "chamadas_pico": 135
+   },
+   {
+    "cpu": 4,
+    "pista": "proto-1",
+    "fps": 57.3,
+    "mediana_ms": 15.6,
+    "p95_ms": 23.8,
+    "p99_ms": 24.2,
+    "pior_ms": 30.9,
+    "custo_ms": 12.2,
+    "escala": 1,
+    "retrovisor": true,
+    "jogo_andou_pct": 100,
+    "chamadas_media": 101,
+    "chamadas_pico": 134
+   }
+  ],
+  "erros": []
+ },
+ {
+  "quando": "2026-12-06T00:53:19.730Z",
+  "modo": "jogo",
+  "lobby": {
+   "porto": true,
+   "pistas": [
+    59,
+    148,
+    253
+   ]
+  },
+  "ordemX": [
+   "porto",
+   "proto-1",
+   "serra-longa",
+   "porto"
+  ],
+  "volta": {
+   "pista": "porto",
+   "voltas": [
+    38.15815992971105
+   ],
+   "ultima": 38.15815992971105,
+   "valida": true,
+   "melhor": 38.15815992971105,
+   "chaves": [
+    "autodash_v4_telemetria:f7:porto:proto-gt-traseira-aderente",
+    "autodash_v4_fantasma:f7:porto:proto-gt-traseira-aderente"
+   ]
+  },
+  "erros": []
+ },
+ {
+  "quando": "2026-12-06T00:54:48.062Z",
+  "modo": "prints",
+  "rotulo": "final",
+  "chamadas": {
+   "autodromo-atras": 74,
+   "autodromo-capo": 63,
+   "autodromo-curva": 59,
+   "autodromo-lago": 57,
+   "serra-atras": 89,
+   "serra-capo": 74,
+   "serra-subida": 83,
+   "serra-rio": 94,
+   "serra-ponte": 69,
+   "serra-mirante": 85,
+   "serra-curvona": 80
+  },
+  "erros": []
+ },
+ {
+  "quando": "2026-12-06T00:54:52.068Z",
+  "modo": "comparar",
+  "a": "C:\\Users\\guiva\\AppData\\Local\\Temp\\claude\\s\\992314047515\\scratchpad\\antes",
+  "b": "C:\\Users\\guiva\\AppData\\Local\\Temp\\claude\\s\\992314047515\\scratchpad\\final",
+  "res": {
+   "autodromo-atras.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "autodromo-capo.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "autodromo-curva.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "autodromo-lago.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-atras.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-capo.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-curvona.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-mirante.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-ponte.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-rio.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   },
+   "serra-subida.png": {
+    "pixels_diferentes": 0,
+    "pct": 0,
+    "maior_diferenca": 0
+   }
+  }
  }
 ]
