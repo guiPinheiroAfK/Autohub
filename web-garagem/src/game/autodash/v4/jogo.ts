@@ -11,7 +11,7 @@ import { MEDALHAS, type Medalha, ganhou } from "./medalhas"
 import { NIVEIS, NOME_NIVEL, fatorPara, temposDosRivais } from "./ritmo"
 import { PINTURAS } from "./modelo"
 import { VISUAL_PADRAO, formaDoCarro, lerVisual, salvarVisual } from "./visual"
-import { CONTATO, RIVAIS, type Rival, type Toque, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
+import { CONTATO, RIVAIS, type Rival, VISUAIS_RIVAIS, type Toque, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, montarPista, projetar } from "./pista"
@@ -483,7 +483,8 @@ export class JogoV4 {
     // cada rival com a física e a forma do seu carro
     this.cena.montarRivais(this.rivais.map((r) => {
       const c = CARROS.find((x) => x.id === r.idCarro) ?? this.carro
-      return { nome: r.nome, pintura: r.pintura, def: c.def, visual: { ...VISUAL_PADRAO, forma: formaDoCarro(c.id), pintura: r.pintura } }
+      const k = RIVAIS.findIndex((q) => q.nome === r.nome), estilo = VISUAIS_RIVAIS[k] ?? {}
+      return { nome: r.nome, pintura: r.pintura, def: c.def, visual: { ...VISUAL_PADRAO, ...estilo, forma: formaDoCarro(c.id), pintura: r.pintura, numero: r.numero } }
     }), false)
   }
 

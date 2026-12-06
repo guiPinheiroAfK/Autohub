@@ -70,10 +70,33 @@ export const RIVAIS: readonly RivalDef[] = [
   { nome: "NUNES", numero: 31, fator: 0.82, pintura: 3, adiante: 88, lado: -2.2, jeito: { constancia: 0.008, erro: 0.15, agressao: 0.3, linha: { entrada: 0.1, apice: -0.5, saida: 0.1, amp: 0.35 } } },
   { nome: "IKEDA", numero: 18, fator: 0.85, pintura: 10, adiante: 100, lado: 2.2, jeito: { constancia: 0.002, erro: 0.05, agressao: 0.5, linha: { entrada: 0.5, apice: 0, saida: 0.3, amp: 0.2 } } },
   { nome: "SOUZA", numero: 9, fator: 0.81, pintura: 6, adiante: 112, lado: -2.2, jeito: { constancia: 0.012, erro: 0.2, agressao: 0.8, linha: { entrada: 0.6, apice: -0.2, saida: 0.5, amp: 0.4 } } },
+  // 06/12 (pedido do dono: "mais NPCs na corrida"): até 11
+  { nome: "MORI", numero: 3, fator: 0.83, pintura: 9, adiante: 124, lado: 2.2, jeito: { constancia: 0.003, erro: 0.06, agressao: 0.6, linha: { entrada: 0.3, apice: -0.2, saida: 0.4, amp: 0.25 } } },
+  { nome: "PRADO", numero: 27, fator: 0.82, pintura: 11, adiante: 136, lado: -2.2, jeito: { constancia: 0.01, erro: 0.18, agressao: 0.85, linha: { entrada: 0.7, apice: -0.1, saida: 0.6, amp: 0.45 } } },
+  { nome: "LIMA", numero: 44, fator: 0.81, pintura: 7, adiante: 148, lado: 2.2, jeito: { constancia: 0.006, erro: 0.12, agressao: 0.35, linha: { entrada: 0.2, apice: -0.4, saida: 0.2, amp: 0.3 } } },
+  { nome: "TANAKA", numero: 88, fator: 0.8, pintura: 0, adiante: 160, lado: -2.2, jeito: { constancia: 0.014, erro: 0.25, agressao: 0.65, linha: { entrada: 0.5, apice: -0.6, saida: 0.4, amp: 0.4 } } },
+]
+
+/**
+ * O visual de cada rival (06/12): bodykit, capô, adesivo e cor do detalhe, além do número na
+ * porta. Índices de KITS, CAPOS, ADESIVOS e PINTURAS (visual.ts). Pela ordem de `RIVAIS`.
+ */
+export const VISUAIS_RIVAIS: readonly { kit: number; capo: number; adesivo: number; detalhe: number }[] = [
+  { kit: 3, capo: 2, adesivo: 1, detalhe: 5 }, // ROCHA: time attack, faixas
+  { kit: 1, capo: 0, adesivo: 3, detalhe: 6 }, // VIDAL: faixa lateral
+  { kit: 2, capo: 3, adesivo: 6, detalhe: 6 }, // KATO: widebody, raio
+  { kit: 0, capo: 1, adesivo: 4, detalhe: 0 }, // BRAGA: dois tons
+  { kit: 1, capo: 3, adesivo: 2, detalhe: 5 }, // NUNES: faixa no capô
+  { kit: 3, capo: 2, adesivo: 7, detalhe: 6 }, // IKEDA: xadrez
+  { kit: 2, capo: 1, adesivo: 5, detalhe: 4 }, // SOUZA: chamas
+  { kit: 1, capo: 2, adesivo: 1, detalhe: 2 }, // MORI
+  { kit: 3, capo: 0, adesivo: 3, detalhe: 5 }, // PRADO
+  { kit: 0, capo: 3, adesivo: 4, detalhe: 6 }, // LIMA
+  { kit: 2, capo: 2, adesivo: 6, detalhe: 6 }, // TANAKA
 ]
 
 /** Quantos rivais na pista (lobby); os primeiros de `RIVAIS`. */
-export const QUANTOS_RIVAIS = [3, 5, 7] as const
+export const QUANTOS_RIVAIS = [3, 5, 7, 11] as const
 export type QuantosRivais = (typeof QUANTOS_RIVAIS)[number]
 
 /** Colisão entre carros e resgate. */

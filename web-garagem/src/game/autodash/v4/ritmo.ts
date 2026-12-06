@@ -145,7 +145,7 @@ export const ESPACO = 0.4
  * carro, ou o ouro se ele ainda não tiver recorde.
  */
 export function temposDosRivais(nivel: Nivel, referencia: number, n = 3): number[] {
-  // com mais de 3 o espaço encolhe (0,3 s): 7 rivais ficam em 1,8 s, e não em 2,4 s
-  const e = n > 3 ? 0.3 : ESPACO
+  // com mais de 3 o espaço encolhe (0,3 s): 7 rivais ficam em 1,8 s, e não em 2,4 s; com 11, 0,2 s (2 s do primeiro ao último)
+  const e = n > 7 ? 0.2 : n > 3 ? 0.3 : ESPACO
   return Array.from({ length: n }, (_, k) => referencia + FOLGA[nivel] + k * e)
 }

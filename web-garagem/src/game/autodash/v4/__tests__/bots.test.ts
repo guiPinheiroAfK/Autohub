@@ -81,6 +81,22 @@ describe("bots: largada justa e grade variada", () => {
     for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) expect(Math.hypot(cs[a].x - cs[b].x, cs[a].y - cs[b].y)).toBeGreaterThan(4)
   })
 
+  it("11 rivais (06/12): grade de 12 sem ninguém em cima de ninguém, e em 40 s todos andam sem travar", () => {
+    const { rs, w } = montarCorrida(serra, 11, "pareo", 7)
+    expect(rs).toHaveLength(11)
+    expect(new Set(rs.map((r) => r.numero)).size).toBe(11)
+    const cs = [w.carro, ...rs.map((r) => r.carro)]
+    for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) expect(Math.hypot(cs[a].x - cs[b].x, cs[a].y - cs[b].y)).toBeGreaterThan(4)
+    const cmd = jogadorQueOlha(serra, 0.92, () => rs), longe: number[] = [], L = serra.comprimento
+    const ult = rs.map((r) => r.proj.s), anda = rs.map(() => 0)
+    for (let q = 0; q < 40 * HZ; q++) {
+      passoDoJogo(w, rs, serra, cmd(w), longe)
+      rs.forEach((r, k) => { let d = r.proj.s - ult[k]; if (d < -L / 2) d += L; if (d > L / 2) d -= L; anda[k] += d; ult[k] = r.proj.s })
+    }
+    for (const r of rs) expect(Number.isFinite(r.carro.x) && Number.isFinite(r.carro.y)).toBe(true)
+    for (const d of anda) expect(d).toBeGreaterThan(900) // ~1 km em 40 s saindo parado, mesmo no meio do pelotão
+  })
+
   it("largando do meio da grade, nenhum rival chega a 500 m da linha 1,5 s antes do jogador", () => {
     const { rs, w } = montarCorrida(serra, 3, "pareo", 1, "meio")
     const cmd = jogadorQueOlha(serra, 0.92, () => rs), longe: number[] = [], L = serra.comprimento
