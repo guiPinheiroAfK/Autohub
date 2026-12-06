@@ -25,6 +25,10 @@ npm run dev
 Abrir `http://localhost:5173/autodash/v4` (a porta que o Vite mostrar). A página só
 existe por essa URL; o menu do AutoDash não leva até ela.
 
+Desde a D1 (05/12) a página abre num **lobby** (pista, modo, carro, acerto, pintura,
+câmera, câmbio, recordes); Enter em CORRER leva ao semáforo. As teclas abaixo seguem
+valendo dentro da corrida. Ver [Lobby, pausa e recordes](#d1-lobby-pausa-e-recordes).
+
 | Tecla | Faz |
 |---|---|
 | W / ↑ | acelera |
@@ -1012,3 +1016,44 @@ O quadro inteiro (com o desenho) não piorou.
   os rivais desviam dele.
 - **Na tela:** o spotter e as faíscas do toque não foram vistos.
 - **Diversão:** se a disputa é divertida. Isso é do dono.
+
+## D1: lobby, pausa e recordes
+
+Estudo `estudos-v5/03-lobby.md`, passos 1 a 3. Commits `3e8a62a` e `ba539ff`. Prints em
+`estudos-v5/anexos/D1-lobby.jpg`, `D1-pausa.jpg` e `D1-recordes.jpg`.
+
+- **Lobby** (`pages/autodash-v4/Lobby.tsx`): uma tela, sem rolagem em 1280×720. Cartões
+  das pistas (traçado em SVG gerado de `montarPista`, comprimento, desnível, melhor tempo
+  do carro escolhido entre os acertos, medalha e próxima meta), modo (contra o relógio ou
+  rivais tranquilos, páreo, difíceis), carro, acerto (só CARCARÁ), pintura, câmera e
+  câmbio. Foco inicial em CORRER: **um Enter leva ao semáforo**. ↑↓ muda de linha, ←→ a
+  opção (em CORRER, a pista). "Como jogar" e "Recordes" no alto. Cada pista de `PISTAS`
+  vira um cartão sozinha (a Rua do Porto da D3 apareceu sem mudança no lobby).
+- **Chaves salvas** em `v4/salvos.ts`, saídas de `jogo.ts` sem mudar o texto de nenhuma
+  (teste em `lobby.test.ts`). O lobby grava nelas a cada troca e de novo no CORRER; só
+  então a página cria o `JogoV4`, que lê as mesmas chaves. X, N, U, O, V e C dentro do
+  jogo gravam nelas, e o lobby mostra isso ao voltar.
+- **Pintura em chave própria:** `visual.ts` gravava a receita em `autodash_v4_carro`, a
+  chave do carro escolhido. Trocar a pintura apagava o carro e vice-versa. Agora
+  `autodash_v4_visual`; a receita que estava na chave antiga ainda é lida.
+- **Carregamento:** o jogo vem por `import()` só no CORRER. No build, o lobby baixa
+  6,5 kB + 10,8 kB (brotli), sem WebGL e sem Web Audio; o chunk do jogo tem 152 kB. No
+  dev server, a aba de rede do lobby não teve Three, `som.ts` nem `render3d.ts`. O chunk
+  principal ficou em 72,0 kB.
+- **Pausa** (Esc, P ou Start): menu em `<dialog>` com continuar, recomeçar do grid,
+  voltar ao lobby, fantasma, linha de corrida, som e a lista de comandos. Pausado, o jogo
+  só escuta Esc/P/Start, não dá `preventDefault` em setas, espaço, Tab nem Enter, e solta
+  as teclas presas (`pausa.test.ts`). O "PAUSA" saiu do canvas; o quadro só escurece.
+- **Voltar ao lobby** destrói o jogo e devolve o contexto WebGL (`Cena3D.encerrar`).
+  Medido no dev server, 10 ciclos lobby → corrida → pausa → lobby: geometrias e
+  texturas de cada jogo iguais (45 e 11), buffers WebGL vivos voltam a 0 a cada ciclo,
+  os 10 contextos foram devolvidos e o heap JS ficou entre 55 e 69 MB, sem crescer. Sobram
+  4 texturas por contexto, as vazias que o `WebGLRenderer` do Three cria e o `dispose` não
+  apaga; a perda do contexto as libera.
+- **Recordes:** carro/acerto × pista, com a medalha de cada tempo e as três metas de cada
+  carro.
+
+Não verificado: navegação com o controle no lobby e na pausa (passo 4 do estudo; no jogo,
+Start pausa, mas A e o d-pad não andam no menu); o tempo do CORRER ao primeiro quadro com
+a aba em primeiro plano (com o painel escondido, 0,6 a 1,7 s no dev server); 1920×1080;
+tema claro.
