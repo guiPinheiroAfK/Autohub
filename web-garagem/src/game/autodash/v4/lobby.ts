@@ -9,20 +9,23 @@ import { MEDALHAS, type Medalha, metas } from "./medalhas"
 import { PISTAS, type PistaDef, montarPista } from "./pista"
 import { type Nivel } from "./ritmo"
 import {
-  CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, defDe, gravar, gravarNivelRivais,
-  lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerSequencial,
+  CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, chaveRecordeTransito, defDe, gravar, gravarNivelRivais,
+  gravarTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerSequencial, lerTransito,
 } from "./salvos"
+import { lerRecordeTransito } from "./trafego"
 import { lerVisual, salvarVisual } from "./visual"
 
 export interface Escolhas {
   pista: string; carro: string; acerto: string; rivais: Nivel | null
+  /** Modo Trânsito (trafego.ts): manda sobre os rivais. */
+  transito: boolean
   camera: number; sequencial: boolean; pintura: number
 }
 
 export function lerEscolhas(): Escolhas {
   const carro = lerCarro()
   return {
-    pista: lerPista().id, carro: carro.id, acerto: lerAcerto().id, rivais: lerNivelRivais(),
+    pista: lerPista().id, carro: carro.id, acerto: lerAcerto().id, rivais: lerNivelRivais(), transito: lerTransito(),
     camera: lerCamera(), sequencial: lerSequencial(), pintura: lerVisual(carro.id).pintura,
   }
 }
@@ -33,6 +36,7 @@ export function gravarEscolhas(e: Escolhas) {
   gravar(CHAVE_CARRO, e.carro)
   gravar(CHAVE_ACERTO, e.acerto)
   gravarNivelRivais(e.rivais)
+  gravarTransito(e.transito)
   gravar(CHAVE_CAMERA, String(e.camera))
   gravar(CHAVE_CAMBIO, e.sequencial ? "sequencial" : "automatico")
   const v = lerVisual(e.carro)
@@ -46,6 +50,17 @@ export const VARIANTES: Variante[] = CARROS.flatMap((c): Variante[] =>
     ? ACERTOS.map((a) => ({ carro: c, acerto: a, idFisica: defDe(c, a).id, nome: `${c.nome} · ${a.nome}` }))
     : [{ carro: c, acerto: null, idFisica: c.def.id, nome: c.nome }],
 )
+
+/** O melhor placar do Trânsito do carro nesta pista (entre as variantes dele), ou null. */
+export function recordeTransito(pista: string, carro: string): number | null {
+  let melhor: number | null = null
+  for (const v of VARIANTES) {
+    if (v.carro.id !== carro) continue
+    const r = lerRecordeTransito(ler(chaveRecordeTransito(pista, v.idFisica)))
+    if (r && (melhor === null || r.pontos > melhor)) melhor = r.pontos
+  }
+  return melhor
+}
 
 /** O recorde salvo (tempo do fantasma), ou null se não houver ou estiver estragado. */
 export function recorde(pista: string, idFisica: string): number | null {

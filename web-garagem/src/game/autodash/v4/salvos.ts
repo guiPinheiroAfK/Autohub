@@ -109,6 +109,15 @@ export function lerNivelRivais(): Nivel | null {
 }
 export const gravarNivelRivais = (n: Nivel | null) => gravar(CHAVE_RIVAIS, n ?? "0")
 
+/**
+ * Modo Trânsito (estudo 10-trafego.md): "1" ligado. Com ele os rivais não entram (o nível
+ * fica guardado para quando o modo for desligado). O recorde é de pontos, por pista e carro.
+ */
+export const CHAVE_TRANSITO = "autodash_v4_transito"
+export const lerTransito = (): boolean => ler(CHAVE_TRANSITO) === "1"
+export const gravarTransito = (sim: boolean) => gravar(CHAVE_TRANSITO, sim ? "1" : "0")
+export const chaveRecordeTransito = (pista: string, idFisica: string) => `autodash_v4_transito_recorde:f${FISICA}:${pista}:${idFisica}`
+
 /** Só para medir no dev server: semente fixa dos rivais (sem ela, cada corrida tem a sua). */
 export const CHAVE_SEMENTE = "autodash_v4_semente"
 export function lerSemente(): number | null {

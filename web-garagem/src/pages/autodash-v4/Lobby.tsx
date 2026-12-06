@@ -3,7 +3,7 @@ import { Link } from "react-router-dom"
 import { ArrowLeft, Flag, Keyboard, Paintbrush, Trophy, Users } from "lucide-react"
 import { ACERTOS } from "@/game/autodash/v4/acertos"
 import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
-import { type Escolhas, cartao, gravarEscolhas, lerEscolhas, miniatura, tempo } from "@/game/autodash/v4/lobby"
+import { type Escolhas, cartao, gravarEscolhas, lerEscolhas, miniatura, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import { NIVEIS, NOME_NIVEL, type Nivel } from "@/game/autodash/v4/ritmo"
 import { CAMERAS } from "@/game/autodash/v4/salvos"
@@ -19,7 +19,9 @@ import { Seletor } from "./Seletor"
 const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`
 const km = (m: number) => `${(m / 1000).toFixed(2).replace(".", ",")} km`
 const AMBIENTE: Record<string, string> = { dia: "dia claro", serra: "morro · tarde", porto: "rua · noite" }
-const MODOS: (Nivel | null)[] = [null, ...NIVEIS]
+/** Contra o relógio, os três níveis de rivais e o Trânsito (estudo 10-trafego.md). */
+type Modo = Nivel | null | "transito"
+const MODOS: Modo[] = [null, ...NIVEIS, "transito"]
 
 /**
  * Lobby da V4 (estudo 03-lobby.md): uma tela, a última escolha já marcada e o foco em
@@ -46,6 +48,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
 
   const cartoes = useMemo(() => PISTAS.map((p) => ({ def: p, mini: miniatura(p), info: cartao(p.id, e.carro) })), [e.carro])
   const carro = CARROS.find((c) => c.id === e.carro) ?? CARRO_PADRAO
+  const recTransito = useMemo(() => recordeTransito(e.pista, e.carro), [e.pista, e.carro])
   const acerto = ACERTOS.find((a) => a.id === e.acerto)
 
   const trocarPista = (d: number) => {
@@ -143,11 +146,13 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
           <Seletor
             ref={linha(1)}
             nome="Modo"
-            valor={e.rivais}
-            aoMudar={(v) => mudar({ rivais: v })}
+            valor={(e.transito ? "transito" : e.rivais) as Modo}
+            aoMudar={(v) => mudar(v === "transito" ? { transito: true } : { transito: false, rivais: v })}
             aoNavegar={navegar(1)}
-            opcoes={MODOS.map((m) => ({ valor: m, rotulo: m === null ? "Contra o relógio" : `Rivais ${NOME_NIVEL[m]}` }))}
-            dica={e.rivais === null ? "Pista livre: você, o cronômetro e o fantasma." : "Três rivais, pedidos em tempo contra o seu recorde. A volta com toque também vale."}
+            opcoes={MODOS.map((m) => ({ valor: m, rotulo: m === null ? "Contra o relógio" : m === "transito" ? "Trânsito" : `Rivais ${NOME_NIVEL[m]}` }))}
+            dica={e.transito
+              ? `3 voltas no meio de carros de rua: passe raspando e mais rápido para somar QUASE em combo; encostar zera o combo.${recTransito !== null ? ` Recorde: ${recTransito.toLocaleString("pt-BR")} pontos.` : ""}`
+              : e.rivais === null ? "Pista livre: você, o cronômetro e o fantasma." : "Três rivais, pedidos em tempo contra o seu recorde. A volta com toque também vale."}
           />
         </section>
 

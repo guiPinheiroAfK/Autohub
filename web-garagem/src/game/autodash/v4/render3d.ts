@@ -18,6 +18,7 @@ import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posar
 import { VISUAL_PADRAO, type VisualCarro } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { type Terreno, montarTerreno } from "./terreno"
+import { DesenhoTransito } from "./trafego3d"
 
 const COR = {
   grama: 0x4f8a3c, asfalto: 0x5a5d63, linha: 0xf1f1f1, zebraA: 0xd92b2b, zebraB: 0xf4f4f4,
@@ -322,6 +323,10 @@ export class Cena3D {
   private ceu: Mesh
   private def: CarroDef
   private rivais: Group[] = []
+  /** O trânsito (trafego3d.ts): duas malhas instanciadas para todos os carros de rua. */
+  private transito: DesenhoTransito | null = null
+  private poseTransito = new Group()
+  private giroTransito: number[] = []
   private bandeiras: Mesh[]
   private ar = { x: 0, y: 0 }
   private luzes: MeshBasicMaterial[] = []
@@ -722,6 +727,29 @@ export class Cena3D {
       ch.rotation.z = Math.max(-1.6, Math.min(1.6, c.ax / 9.81)) * SUSPENSAO.arfagemPorG
       acenderFreio(g, c.ax < -3)
     })
+  }
+
+  /** Monta (ou desmonta, com lista vazia) o trânsito: uma cor por carro (trafego3d.ts). */
+  montarTrafego(cores: readonly number[]) {
+    if (this.transito) { this.scene.remove(this.transito.grupo); soltar(this.transito.grupo); this.transito = null }
+    this.giroTransito = cores.map(() => 0)
+    if (!cores.length) return
+    this.transito = new DesenhoTransito(cores)
+    this.scene.add(this.transito.grupo)
+  }
+
+  /** Posição do trânsito neste quadro: assentado no relevo como os rivais, rodas girando. */
+  desenharTrafego(cs: Carro[], dt: number, is: number[] = []) {
+    const d = this.transito
+    if (!d) return
+    const h = Math.min(dt, 1 / 30), g = this.poseTransito
+    cs.forEach((c, k) => {
+      this.assentar(g, c.x, c.y, c.psi, is[k] ?? 0)
+      g.updateMatrix()
+      this.giroTransito[k] = ((this.giroTransito[k] ?? 0) - (c.vx / 0.32) * h) % (Math.PI * 2)
+      d.posar(k, g.matrix, this.giroTransito[k], c.delta)
+    })
+    d.pronto()
   }
 
   /** Troca a pintura do carro (V no jogo). */
