@@ -63,3 +63,76 @@ describe("fantasma de amigo", () => {
     expect(((await r.json()) as { nome: string }).nome).toBe("UM NOME MUIT")
   })
 })
+
+// ── sinalização das salas ao vivo (E2, ADR 0017) ──
+
+const OFERTA = JSON.stringify({ type: "offer", sdp: "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\n" })
+const RESPOSTA = JSON.stringify({ type: "answer", sdp: "v=0\r\no=- 3 4 IN IP4 127.0.0.1\r\n" })
+const json = (app: ReturnType<typeof rotasV4>, caminho: string, corpo: unknown) =>
+  app.request(caminho, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) })
+
+describe("sala ao vivo", () => {
+  const HOST = "host-aaaaaaaa"
+
+  async function criar(app: ReturnType<typeof rotasV4>) {
+    const r = await json(app, "/autodash/v4/sala", { hostId: HOST, fisica: 7, pista: "proto-1", voltas: 3 })
+    expect(r.status).toBe(200)
+    return ((await r.json()) as { code: string }).code
+  }
+
+  test("oferta, resposta e limpeza do IP", async () => {
+    const app = rotasV4(repoMemoria())
+    const code = await criar(app)
+    expect(code).toMatch(/^[A-Z2-9]{4}$/)
+    const info = (await (await app.request(`/autodash/v4/sala/${code}`)).json()) as { pista: string; convidados: number }
+    expect(info).toMatchObject({ pista: "proto-1", convidados: 0 })
+
+    expect((await json(app, `/autodash/v4/sala/${code}/oferta`, { peerId: "conv-11111111", nome: "ANA", oferta: OFERTA })).status).toBe(200)
+    // só o host lê as ofertas
+    expect((await app.request(`/autodash/v4/sala/${code}/ofertas?hostId=outro-00000000`)).status).toBe(403)
+    const of = (await (await app.request(`/autodash/v4/sala/${code}/ofertas?hostId=${HOST}`)).json()) as { ofertas: { peerId: string; nome: string; oferta: string }[] }
+    expect(of.ofertas).toEqual([{ peerId: "conv-11111111", nome: "ANA", oferta: OFERTA }])
+
+    // ainda sem resposta
+    expect(((await (await app.request(`/autodash/v4/sala/${code}/resposta/conv-11111111`)).json()) as { resposta: unknown }).resposta).toBeNull()
+    expect((await json(app, `/autodash/v4/sala/${code}/resposta`, { hostId: "outro-00000000", peerId: "conv-11111111", resposta: RESPOSTA })).status).toBe(403)
+    expect((await json(app, `/autodash/v4/sala/${code}/resposta`, { hostId: HOST, peerId: "conv-11111111", resposta: RESPOSTA })).status).toBe(200)
+    // a resposta sai uma vez só; depois oferta e resposta somem
+    expect(((await (await app.request(`/autodash/v4/sala/${code}/resposta/conv-11111111`)).json()) as { resposta: unknown }).resposta).toBe(RESPOSTA)
+    expect(((await (await app.request(`/autodash/v4/sala/${code}/resposta/conv-11111111`)).json()) as { resposta: unknown }).resposta).toBeNull()
+    expect(((await (await app.request(`/autodash/v4/sala/${code}/ofertas?hostId=${HOST}`)).json()) as { ofertas: unknown[] }).ofertas).toEqual([])
+
+    // fechar: só o host; depois a sala some
+    expect((await json(app, `/autodash/v4/sala/${code}/fechar`, { hostId: "outro-00000000" })).status).toBe(403)
+    expect((await json(app, `/autodash/v4/sala/${code}/fechar`, { hostId: HOST })).status).toBe(200)
+    expect((await app.request(`/autodash/v4/sala/${code}`)).status).toBe(404)
+    expect((await app.request(`/autodash/v4/sala/${code}/resposta/conv-11111111`)).status).toBe(404)
+  })
+
+  test("no máximo 3 convidados (4 jogadores)", async () => {
+    const app = rotasV4(repoMemoria())
+    const code = await criar(app)
+    for (let i = 0; i < 3; i++) expect((await json(app, `/autodash/v4/sala/${code}/oferta`, { peerId: `conv-${i}0000000`, nome: `P${i}`, oferta: OFERTA })).status).toBe(200)
+    expect((await json(app, `/autodash/v4/sala/${code}/oferta`, { peerId: "conv-90000000", nome: "X", oferta: OFERTA })).status).toBe(409)
+    // quem já está pode mandar oferta nova (reconectar)
+    expect((await json(app, `/autodash/v4/sala/${code}/oferta`, { peerId: "conv-00000000", nome: "P0", oferta: OFERTA })).status).toBe(200)
+  })
+
+  test("recusa lixo", async () => {
+    const app = rotasV4(repoMemoria())
+    expect((await json(app, "/autodash/v4/sala", { hostId: "curto", fisica: 7, pista: "proto-1", voltas: 3 })).status).toBe(400)
+    expect((await json(app, "/autodash/v4/sala", { hostId: HOST, fisica: 7, pista: "../x", voltas: 3 })).status).toBe(400)
+    expect((await json(app, "/autodash/v4/sala", { hostId: HOST, fisica: 7, pista: "proto-1", voltas: 50 })).status).toBe(400)
+    const code = await criar(app)
+    const ruins = [
+      { peerId: "conv-11111111", nome: "A", oferta: RESPOSTA },          // resposta no lugar da oferta
+      { peerId: "conv-11111111", nome: "A", oferta: "{nao json" },
+      { peerId: "conv-11111111", nome: "A", oferta: JSON.stringify({ type: "offer", sdp: "v=0" + "x".repeat(13_000) }) },
+      { peerId: "conv-11111111", nome: "", oferta: OFERTA },
+      { peerId: HOST, nome: "A", oferta: OFERTA },                       // o host não entra na própria sala
+      { peerId: "x", nome: "A", oferta: OFERTA },
+    ]
+    for (const c of ruins) expect((await json(app, `/autodash/v4/sala/${code}/oferta`, c)).status).toBe(400)
+    expect((await app.request("/autodash/v4/sala/AB")).status).toBe(404)
+  })
+})
