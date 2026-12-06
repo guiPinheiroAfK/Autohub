@@ -64,6 +64,7 @@ Status: em andamento | concluído | bloqueado   (atualize sempre)
 | 9 | Física de batida | `09-batida.md` | Sonnet |
 | — | Coordenação (quem faz o quê, sobreposições, repetições) | `COORDENACAO.md` | Haiku |
 | — | Consolidação: conflitos decididos e ordem das sessões | `CONSOLIDACAO.md` | Opus |
+| — | O que ficou em aberto depois das fases A–E | `ABERTO.md` | Opus |
 
 No fim, um Claude junta tudo a partir do `COORDENACAO.md`: soma o que vale e descarta o
 que não serve. O commit destes arquivos fica para essa consolidação.
