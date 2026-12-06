@@ -9,9 +9,10 @@ import { type Hora, gravarHora, gravarNevoa, lerHora, lerNevoa } from "./hora"
 import { MEDALHAS, type Medalha, metas } from "./medalhas"
 import { PISTAS, type PistaDef, montarPista } from "./pista"
 import { type Nivel } from "./ritmo"
+import { type PosicaoLargada } from "./rivais"
 import {
   CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, chaveRecordeTransito, defDe, gravar, gravarNivelRivais,
-  gravarTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerSequencial, lerTransito,
+  gravarPosicaoLargada, gravarTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada, lerSequencial, lerTransito,
 } from "./salvos"
 import { lerRecordeTransito } from "./trafego"
 import { lerVisual, salvarVisual } from "./visual"
@@ -20,6 +21,8 @@ export interface Escolhas {
   pista: string; carro: string; acerto: string; rivais: Nivel | null
   /** Modo Trânsito (trafego.ts): manda sobre os rivais. */
   transito: boolean
+  /** Onde o jogador larga entre os rivais (rivais.ts). */
+  largada: PosicaoLargada
   camera: number; sequencial: boolean; pintura: number
   /** Hora do dia e névoa leve (hora.ts): só desenho. */
   hora: Hora; nevoa: boolean
@@ -28,7 +31,7 @@ export interface Escolhas {
 export function lerEscolhas(): Escolhas {
   const carro = lerCarro()
   return {
-    pista: lerPista().id, carro: carro.id, acerto: lerAcerto().id, rivais: lerNivelRivais(), transito: lerTransito(),
+    pista: lerPista().id, carro: carro.id, acerto: lerAcerto().id, rivais: lerNivelRivais(), transito: lerTransito(), largada: lerPosicaoLargada(),
     camera: lerCamera(), sequencial: lerSequencial(), pintura: lerVisual(carro.id).pintura,
     hora: lerHora(), nevoa: lerNevoa(),
   }
@@ -41,6 +44,7 @@ export function gravarEscolhas(e: Escolhas) {
   gravar(CHAVE_ACERTO, e.acerto)
   gravarNivelRivais(e.rivais)
   gravarTransito(e.transito)
+  gravarPosicaoLargada(e.largada)
   gravar(CHAVE_CAMERA, String(e.camera))
   gravar(CHAVE_CAMBIO, e.sequencial ? "sequencial" : "automatico")
   gravarHora(e.hora)

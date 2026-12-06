@@ -7,6 +7,7 @@ import { type Escolhas, cartao, gravarEscolhas, lerEscolhas, miniatura, recordeT
 import { HORAS } from "@/game/autodash/v4/hora"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import { NIVEIS, NOME_NIVEL, type Nivel } from "@/game/autodash/v4/ritmo"
+import { POSICOES_LARGADA } from "@/game/autodash/v4/rivais"
 import { CAMERAS } from "@/game/autodash/v4/salvos"
 import { PINTURAS, lerVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
@@ -22,6 +23,7 @@ const km = (m: number) => `${(m / 1000).toFixed(2).replace(".", ",")} km`
 const AMBIENTE: Record<string, string> = { dia: "dia claro", serra: "morro · tarde", porto: "rua · noite", litoral: "praia · pôr do sol" }
 /** Contra o relógio, os três níveis de rivais e o Trânsito (estudo 10-trafego.md). */
 type Modo = Nivel | null | "transito"
+const NOME_LARGADA = { sorteio: "Sorteio", pole: "Pole", meio: "Meio", ultimo: "Último" } as const
 const MODOS: Modo[] = [null, ...NIVEIS, "transito"]
 
 /**
@@ -159,35 +161,47 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
               ? `3 voltas no meio de carros de rua: passe raspando e mais rápido para somar QUASE em combo; encostar zera o combo.${recTransito !== null ? ` Recorde: ${recTransito.toLocaleString("pt-BR")} pontos.` : ""}`
               : e.rivais === null ? "Pista livre: você, o cronômetro e o fantasma." : "Três rivais, pedidos em tempo contra o seu recorde. A volta com toque também vale."}
           />
+          {/* grade parada (estudo 12): onde o jogador larga entre os rivais */}
+          <Seletor
+            ref={linha(2)}
+            nome="Largada"
+            valor={e.largada}
+            aoMudar={(v) => mudar({ largada: v })}
+            aoNavegar={navegar(2)}
+            opcoes={POSICOES_LARGADA.map((p) => ({ valor: p, rotulo: NOME_LARGADA[p] }))}
+            classeOpcao="px-2.5 py-1 text-[12px]"
+            desligado={e.transito || e.rivais === null ? "Só com rivais." : undefined}
+            dica={e.transito || e.rivais === null ? undefined : "Todos largam parados na grade; ninguém sai antes do verde."}
+          />
         </section>
 
         <section className="flex min-h-0 flex-col gap-2.5">
           <Seletor
-            ref={linha(2)}
+            ref={linha(3)}
             nome="Carro"
             valor={e.carro}
             aoMudar={(v) => mudar({ carro: v })}
-            aoNavegar={navegar(2)}
+            aoNavegar={navegar(3)}
             opcoes={CARROS.map((c) => ({ valor: c.id, rotulo: <span className="font-display font-semibold">{c.nome}</span> }))}
             dica={carro.resumo}
           />
           <Seletor
-            ref={linha(3)}
+            ref={linha(4)}
             nome="Acerto"
             valor={e.acerto}
             aoMudar={(v) => mudar({ acerto: v })}
-            aoNavegar={navegar(3)}
+            aoNavegar={navegar(4)}
             opcoes={ACERTOS.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))}
             classeOpcao="px-2.5 py-1 text-[12px]"
             desligado={carro !== CARRO_PADRAO ? `O ${carro.nome} tem acerto próprio; os acertos são do CARCARÁ.` : undefined}
             dica={carro === CARRO_PADRAO ? acerto?.resumo : undefined}
           />
           <Seletor
-            ref={linha(4)}
+            ref={linha(5)}
             nome="Pintura"
             valor={e.pintura}
             aoMudar={(v) => mudar({ pintura: v })}
-            aoNavegar={navegar(4)}
+            aoNavegar={navegar(5)}
             opcoes={PINTURAS.map((p, i) => ({
               valor: i,
               titulo: p.nome,
@@ -197,38 +211,38 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
             dica={<>{PINTURAS[e.pintura]?.nome} · rodas, acabamento e aerofólio na <button type="button" tabIndex={-1} onClick={() => setJanela("garagem")} className="underline underline-offset-2 hover:text-foreground">Garagem</button></>}
           />
           <Seletor
-            ref={linha(5)}
+            ref={linha(6)}
             nome="Câmera"
             valor={e.camera}
             aoMudar={(v) => mudar({ camera: v })}
-            aoNavegar={navegar(5)}
+            aoNavegar={navegar(6)}
             opcoes={CAMERAS.map((c, i) => ({ valor: i, rotulo: c }))}
           />
           <Seletor
-            ref={linha(6)}
+            ref={linha(7)}
             nome="Câmbio"
             valor={e.sequencial}
             aoMudar={(v) => mudar({ sequencial: v })}
-            aoNavegar={navegar(6)}
+            aoNavegar={navegar(7)}
             opcoes={[{ valor: false, rotulo: "Automático" }, { valor: true, rotulo: "Sequencial (E / Q)" }]}
           />
           {/* hora e névoa (hora.ts): só desenho; recorde e medalha valem igual */}
           <Seletor
-            ref={linha(7)}
+            ref={linha(8)}
             nome="Hora"
             valor={e.hora}
             aoMudar={(v) => mudar({ hora: v })}
-            aoNavegar={navegar(7)}
+            aoNavegar={navegar(8)}
             opcoes={HORAS.map((h) => ({ valor: h.id, rotulo: h.nome }))}
             classeOpcao="px-2.5 py-1 text-[12px]"
             desligado={pistaSempreNoite ? "A Rua do Porto é sempre à noite." : undefined}
           />
           <Seletor
-            ref={linha(8)}
+            ref={linha(9)}
             nome="Névoa"
             valor={e.nevoa}
             aoMudar={(v) => mudar({ nevoa: v })}
-            aoNavegar={navegar(8)}
+            aoNavegar={navegar(9)}
             opcoes={[{ valor: false, rotulo: "Sem névoa" }, { valor: true, rotulo: "Névoa leve" }]}
             classeOpcao="px-2.5 py-1 text-[12px]"
             dica={e.nevoa ? "O fim das retas some na névoa; a física não muda." : undefined}

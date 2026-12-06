@@ -9,6 +9,7 @@ import type { Ajudas } from "./controle"
 import type { Fantasma } from "./mundo"
 import { PISTAS, type PistaDef } from "./pista"
 import { NIVEIS, type Nivel } from "./ritmo"
+import { POSICOES_LARGADA, type PosicaoLargada } from "./rivais"
 import type { Telemetria } from "./telemetria"
 
 // chaves novas: nada dos recordes e fantasmas da física antiga vale aqui. O número
@@ -117,6 +118,14 @@ export const CHAVE_TRANSITO = "autodash_v4_transito"
 export const lerTransito = (): boolean => ler(CHAVE_TRANSITO) === "1"
 export const gravarTransito = (sim: boolean) => gravar(CHAVE_TRANSITO, sim ? "1" : "0")
 export const chaveRecordeTransito = (pista: string, idFisica: string) => `autodash_v4_transito_recorde:f${FISICA}:${pista}:${idFisica}`
+
+/** Onde o jogador larga na grade dos rivais (rivais.ts): sorteio pela semente, pole, meio ou último. */
+export const CHAVE_LARGADA = "autodash_v4_largada"
+export function lerPosicaoLargada(): PosicaoLargada {
+  const v = ler(CHAVE_LARGADA)
+  return POSICOES_LARGADA.includes(v as PosicaoLargada) ? (v as PosicaoLargada) : "sorteio"
+}
+export const gravarPosicaoLargada = (p: PosicaoLargada) => gravar(CHAVE_LARGADA, p)
 
 /** Só para medir no dev server: semente fixa dos rivais (sem ela, cada corrida tem a sua). */
 export const CHAVE_SEMENTE = "autodash_v4_semente"

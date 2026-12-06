@@ -12,10 +12,10 @@ import { MEDALHAS, type Medalha, ganhou } from "./medalhas"
 import { NIVEIS, NOME_NIVEL, fatorPara, temposDosRivais } from "./ritmo"
 import { PINTURAS } from "./modelo"
 import { lerVisual, salvarVisual } from "./visual"
-import { CONTATO, RIVAIS, type Rival, type Toque, colisoes, novosRivais, passoRivais } from "./rivais"
+import { CONTATO, RIVAIS, type Rival, type Toque, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
 import { hashSemente, spotter, tocou } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
-import { PASSO, PISTAS, montarPista } from "./pista"
+import { PASSO, PISTAS, montarPista, projetar } from "./pista"
 import { Cena3D } from "./render3d"
 import { SomMotor, descreverMotor } from "./som"
 import { CARROS, CARRO_PADRAO } from "./carros"
@@ -35,7 +35,7 @@ import { defDoJogador } from "./online/sala"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
-  gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerSemente,
+  gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerSemente,
   lerSequencial, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito,
 } from "./salvos"
 
@@ -460,19 +460,31 @@ export class JogoV4 {
       ? temposDosRivais(nivel, ref, RIVAIS.length).map((T, k) => ({ ...RIVAIS[k], fator: fatorPara(pista, carro, T) ?? RIVAIS[k].fator }))
       : RIVAIS
     const semente = this.semente ?? hashSemente(pista, carro, ++this.corridas)
-    this.rivais = nivel ? novosRivais(this.pista, this.def, quais, semente) : []
+    // grade parada (estudo 12): o jogador numa casa, os rivais nas outras, o mais lento na frente
+    const casa = casaDoJogador(lerPosicaoLargada(), quais.length + 1, semente)
+    this.rivais = nivel ? novosRivais(this.pista, this.def, naGrade(quais, casa), semente, true) : []
+    if (this.rivais.length) this.porNaGrade(casa)
     this.longe = []; this.toqueCarro = null
     this.cena.montarRivais(this.rivais.map((r) => ({ nome: r.nome, pintura: r.pintura })))
   }
 
+  /** Põe o jogador parado na casa k da grade dos rivais (rivais.ts casaDaGrade). */
+  private porNaGrade(k: number) {
+    const p = this.pista, w = this.mundo, c = w.carro, g = casaDaGrade(k)
+    const i = ((Math.round(g.s / PASSO) % p.n) + p.n) % p.n, h = p.rumo[i]
+    c.x = p.x[i] - Math.sin(h) * g.lado; c.y = p.y[i] + Math.cos(h) * g.lado; c.psi = h
+    c.vx = 0; c.vy = 0; c.r = 0; c.delta = 0
+    w.proj = projetar(p, c.x, c.y, i)
+  }
+
   private recomecar() {
     if (this.online) return // na sala ao vivo não há recomeço: a largada é uma só
-    this.criarRivais()
     descartarVolta(this.telemetria)
     zerarVolta(this.setores)
     this.fimVolta = null
     this.dicaEng = null
     this.mundo = this.novo(this.mundo.fantasma)
+    this.criarRivais() // depois do mundo novo: põe o jogador na casa dele
     this.ct = novoControle()
     this.largada = novaLargada()
     this.cena.limparMarcas()

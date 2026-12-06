@@ -10,11 +10,16 @@
 // vizinhos a 20 Hz, segue, ataca, emparelha, defende e cede, tem personalidade e erra de
 // um jeito crível. Largam em fila dupla logo à frente do jogador, os mais rápidos atrás.
 //
+// Largada parada (estudo 12, passo 1): na corrida do jogo os rivais nascem parados numa
+// grade alternada atrás da linha, com o jogador numa das casas, e cada um sai do verde com
+// uma reação sorteada pela semente. A largada lançada (já andando, à frente do jogador)
+// tirava 6 s do jogador antes da primeira curva; ela continua só para os testes antigos.
+//
 // Colisão carro a carro (C3, estudo 09 passo 3): cada carro é a caixa do seu CarroDef. A
 // sobreposição separa os dois pela massa e troca um impulso com atrito; o impulso fora do
 // centro faz girar (um toque de lado na traseira roda o outro). Cada contato é um evento
 // só, com tipo (raspão, toque, batida), e não invalida a volta: só o muro invalida.
-import { type Ar, type Carro, type CarroDef, deriva, novoCarro, passoCarro, velocidade } from "./carro"
+import { type Ar, type Carro, type CarroDef, type Comando, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { segurarNoMuro } from "./bordas"
 import { chaoDaPista, superficie } from "./mundo"
@@ -40,6 +45,8 @@ export interface Rival {
   resgates: number
   naGrama: boolean
   noMuro: boolean
+  /** s depois do verde até ele soltar o freio (reação; 0 = já anda). */
+  espera: number
 }
 
 /**
@@ -70,28 +77,71 @@ export const CONTATO = {
 
 export interface RivalDef { nome: string; fator: number; pintura: number; adiante: number; lado?: number; jeito?: Jeito }
 
+/**
+ * A grade de largada (estudo 12): casas alternadas, `entre` m uma da outra, a primeira
+ * `primeira` m antes da linha, `lado` m para cada lado do centro. A casa 0 é a pole.
+ */
+export const GRADE = { primeira: 14, entre: 7, lado: 2.6 }
+
+/** Onde fica a casa k: metros da linha (< 0, antes dela) e lado (m, > 0 à esquerda). */
+export function casaDaGrade(k: number): { s: number; lado: number } {
+  return { s: -(GRADE.primeira + GRADE.entre * k), lado: k % 2 ? -GRADE.lado : GRADE.lado }
+}
+
+/** Onde o jogador larga: sorteado pela semente, na pole, no meio ou em último. */
+export type PosicaoLargada = "sorteio" | "pole" | "meio" | "ultimo"
+export const POSICOES_LARGADA: readonly PosicaoLargada[] = ["sorteio", "pole", "meio", "ultimo"]
+
+/** A casa do jogador numa grade de `n` carros (ele incluído). */
+export function casaDoJogador(pos: PosicaoLargada, n: number, semente: number): number {
+  if (n <= 1 || pos === "pole") return 0
+  if (pos === "ultimo") return n - 1
+  if (pos === "meio") return Math.floor((n - 1) / 2)
+  return hashSemente(semente, "grade") % n
+}
+
+/**
+ * Os rivais nas casas da grade que sobram, o mais lento na frente (grade invertida: o mais
+ * rápido vem de trás, e há disputa). `quais` vem do mais rápido para o mais lento (ritmo.ts).
+ */
+export function naGrade<T extends RivalDef>(quais: readonly T[], casaJogador: number): T[] {
+  const casas = Array.from({ length: quais.length + 1 }, (_, k) => k).filter((k) => k !== casaJogador)
+  return quais.map((q, k) => {
+    const c = casaDaGrade(casas[quais.length - 1 - k])
+    return { ...q, adiante: c.s, lado: c.lado }
+  })
+}
+
+/** Reação dos rivais ao verde (s), sorteada por rival e corrida. */
+export const REACAO = { min: 0.15, max: 0.35 }
+
 /** Jeito de quem não diz o seu: no meio de todos. */
 export const JEITO_PADRAO: Jeito = { constancia: 0.005, erro: 0.1, agressao: 0.5 }
 
 /**
  * Os rivais da corrida. `semente` decide a personalidade em cada volta (a mesma semente dá a
- * mesma corrida). Sem `lado`, o rival larga na linha de corrida.
+ * mesma corrida). Sem `lado`, o rival larga na linha de corrida. `parada`: largam parados
+ * (grade do jogo, `naGrade`) e cada um espera a sua reação depois do verde; sem ela, largada
+ * lançada (já andando a 80% do perfil).
  */
-export function novosRivais(p: Pista, def: CarroDef, quais: readonly RivalDef[] = RIVAIS, semente = 1): Rival[] {
+export function novosRivais(p: Pista, def: CarroDef, quais: readonly RivalDef[] = RIVAIS, semente = 1, parada = false): Rival[] {
   const t = linhaGuardada(p) // uma vez por pista: recomeçar não recalcula
   return quais.map((q) => {
     const v = perfilGuardado(t, def, q.fator)
-    const i = Math.round(q.adiante / PASSO) % p.n
+    const i = ((Math.round(q.adiante / PASSO) % p.n) + p.n) % p.n
     const lado = q.lado ?? t.n[i], h = p.rumo[i]
     const carro = novoCarro(def, p.x[i] - Math.sin(h) * lado, p.y[i] + Math.cos(h) * lado, h)
-    carro.vx = v[i] * 0.8 // já andando: largada lançada
+    if (!parada) carro.vx = v[i] * 0.8 // já andando: largada lançada
+    const espera = parada ? REACAO.min + (REACAO.max - REACAO.min) * (hashSemente(semente, q.nome, "reacao") / 4294967296) : 0
     const mente = novaMente(t, v, q.fator, q.jeito ?? JEITO_PADRAO, hashSemente(semente, q.nome), carro, lado - t.n[i])
     return {
       nome: q.nome, carro, proj: projetar(p, carro.x, carro.y, i), pintura: q.pintura, fator: q.fator, parado: 0, impacto: 0,
-      piloto: { trajeto: t, alvo: (_w, k) => v[k] }, mente, muros: 0, saidas: 0, resgates: 0, naGrama: false, noMuro: false,
+      piloto: { trajeto: t, alvo: (_w, k) => v[k] }, mente, muros: 0, saidas: 0, resgates: 0, naGrama: false, noMuro: false, espera,
     }
   })
 }
+
+const NO_FREIO: Comando = { volante: 0, gas: 0, freio: 1, mao: false }
 
 /** Põe o rival de volta na linha, um pouco adiante, parado e de frente. */
 function resgatarRival(p: Pista, r: Rival, i: number) {
@@ -117,14 +167,17 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     r.naGrama = grama
     // cada rival decide num passo diferente dos outros (a carga dos 20 Hz se espalha)
     const vista = conduzir(r.mente, r, todos, p, dt, k * 4)
-    passoCarro(c, comandar(vista, r.mente.piloto), superficie(p, r.proj, grama), dt, ar, chaoDaPista(p, r.proj, c))
+    // na grade, preso no freio até a reação dele passar
+    const cmd = r.espera > 0 ? NO_FREIO : comandar(vista, r.mente.piloto)
+    if (r.espera > 0) r.espera -= dt
+    passoCarro(c, cmd, superficie(p, r.proj, grama), dt, ar, chaoDaPista(p, r.proj, c))
     r.proj = projetar(p, c.x, c.y, r.proj.i)
     const m = segurarNoMuro(p, c, r.proj, dt)
     if (m.proj) r.proj = m.proj
     if (m.encostou && !r.noMuro) r.muros++
     r.noMuro = m.encostou
     r.impacto = Math.max(r.impacto, m.vn)
-    const preso = velocidade(c) < 1.5 || Math.abs(deriva(c)) > 1.2
+    const preso = (velocidade(c) < 1.5 && r.espera <= 0) || Math.abs(deriva(c)) > 1.2
     r.parado = preso ? r.parado + dt : 0
     // resgate seguro: só volta à pista sem ninguém chegando atrás do ponto
     if (r.parado > CONTATO.resgate) {
