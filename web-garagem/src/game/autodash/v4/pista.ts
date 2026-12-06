@@ -33,7 +33,7 @@ export interface PistaDef {
 }
 
 /** Os ambientes que existem (o desenho de cada um fica em `cenario.ts`, AMBIENTES). */
-export type NomeAmbiente = "dia" | "serra" | "porto"
+export type NomeAmbiente = "dia" | "serra" | "porto" | "litoral"
 
 export interface Curva { nome: string; ini: number; fim: number; raio: number; lado: 1 | -1 }
 export interface Trecho { nome: string; ini: number; fim: number } // reta com nome, em amostras
@@ -211,10 +211,41 @@ export const PISTA_PLANALTO: PistaDef = {
 }
 
 /**
- * As pistas do protótipo, na ordem da tecla X (e dos cartões do lobby): Autódromo, Serra,
- * Rua do Porto, Planalto. Só dados, sem Three: o lobby lê daqui sem carregar o 3D.
+ * A quinta pista: circuito de praia ao pôr do sol (estudo 01-cenarios.md, passo 4). A Orla
+ * (~590 m) corre ao lado do mar e acaba no Pier, um gancho para a esquerda; a Reta do Farol
+ * sobe até o Farolete, o segundo gancho; a Avenida das Palmeiras volta pelo alto, os esses
+ * do Coqueiral e da Duna pedem ritmo, e o Retorno e a Ressaca (r150, de pé se a linha for
+ * boa) devolvem o carro à Orla. ~2,1 km, plana. O mar fica por fora da Orla (cenario.ts).
  */
-export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO, PISTA_PLANALTO]
+export const PISTA_LITORAL: PistaDef = {
+  id: "litoral",
+  nome: "Circuito do Litoral",
+  largura: 12,
+  grama: 8,
+  britas: ["Pier", "Farolete"],
+  ambiente: "litoral",
+  pecas: [
+    { tipo: "reta", m: 0, livre: true, nome: "Orla" },
+    { tipo: "arco", raio: 35, graus: 90, nome: "Pier" },
+    { tipo: "reta", m: 0, livre: true, nome: "Reta do Farol" },
+    { tipo: "arco", raio: 30, graus: 90, nome: "Farolete" },
+    { tipo: "reta", m: 350, nome: "Avenida das Palmeiras" },
+    { tipo: "arco", raio: 120, graus: 45, nome: "Coqueiral" },
+    { tipo: "reta", m: 60 },
+    { tipo: "arco", raio: 90, graus: -45, nome: "Duna" },
+    { tipo: "reta", m: 150 },
+    { tipo: "arco", raio: 55, graus: 90, nome: "Retorno" },
+    { tipo: "reta", m: 80 },
+    { tipo: "arco", raio: 150, graus: 90, nome: "Ressaca" },
+    { tipo: "reta", m: 60 }, // o grid nasce 40 m antes da linha: na reta, não na Ressaca
+  ],
+}
+
+/**
+ * As pistas do protótipo, na ordem da tecla X (e dos cartões do lobby): Autódromo, Serra,
+ * Rua do Porto, Planalto, Litoral. Só dados, sem Three: o lobby lê daqui sem carregar o 3D.
+ */
+export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO, PISTA_PLANALTO, PISTA_LITORAL]
 
 /** Percorre as peças com as retas livres em `livres` metros. Devolve as amostras e o erro de fechamento. */
 function percorrer(def: PistaDef, livres: number[]) {

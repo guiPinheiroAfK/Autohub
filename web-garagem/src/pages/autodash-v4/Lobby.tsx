@@ -19,7 +19,7 @@ import { Seletor } from "./Seletor"
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`
 const km = (m: number) => `${(m / 1000).toFixed(2).replace(".", ",")} km`
-const AMBIENTE: Record<string, string> = { dia: "dia claro", serra: "morro · tarde", porto: "rua · noite" }
+const AMBIENTE: Record<string, string> = { dia: "dia claro", serra: "morro · tarde", porto: "rua · noite", litoral: "praia · pôr do sol" }
 /** Contra o relógio, os três níveis de rivais e o Trânsito (estudo 10-trafego.md). */
 type Modo = Nivel | null | "transito"
 const MODOS: Modo[] = [null, ...NIVEIS, "transito"]

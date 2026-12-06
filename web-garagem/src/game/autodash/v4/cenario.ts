@@ -3,7 +3,7 @@
 // Só desenho, montado uma vez. Tudo de geometria simples e materiais sem textura
 // pesada: o quadro seguia em ~1 ms e precisa continuar perto disso.
 import {
-  AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry,
+  AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry,
   Float32BufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial,
   Quaternion, RepeatWrapping, type Scene, SphereGeometry, Vector3,
 } from "three"
@@ -34,7 +34,9 @@ export interface Ambiente extends Luz {
   aspero: number                   // 0 morro redondo, 1 serra recortada
   arvores: number; copa: number; nuvens: number
   /** Textura do chão em volta da pista (o plano, a faixa até o muro e o terreno). */
-  chao: "grama" | "concreto"
+  chao: "grama" | "concreto" | "areia"
+  /** Forma das árvores: pinheiro (o padrão) ou palmeira (Litoral). */
+  arvore?: "pinheiro" | "palmeira"
   /** Horizonte de morros (redondos ou serra, por `aspero`) ou de prédios (cidade). */
   silhueta?: "morro" | "predios"
   /** Arquibancada e boxes na reta da largada (autódromo); a rua não tem. */
@@ -77,6 +79,16 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     neblina: [140, 820], arvores: 0, copa: 0x1d3a2a, nuvem: 0x2a3560, nuvens: 0,
     chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0xb4b9c2, 0xe8eaee], extras: porto,
     hora: "noite", horaFixa: true, escuro: true,
+  },
+  // Litoral ao pôr do sol (estudo 01-cenarios.md, passo 4): o sol baixo sobre o mar, à
+  // direita de quem anda na Orla; ilhas baixas no horizonte (os "morros"), restinga de
+  // areia e palmeiras.
+  litoral: {
+    zenite: 0x3a5d9a, horizonte: 0xf7b689, morro: 0x6f6b8a, morroLonge: 0xa392ad,
+    alturaMorro: [30, 75], distanciaMorro: [700, 1150], aspero: 0.25,
+    sol: { cor: 0xffc690, forca: 2.0, pos: [-160, 150, 460] }, ceuLuz: 0xffdcbc, chaoLuz: 0x6a553a, hemisferio: 1.3, ambiente: 0.3,
+    neblina: [300, 1500], arvores: 240, copa: 0x3f7a35, nuvem: 0xffd3bd, nuvens: 10,
+    chao: "areia", arvore: "palmeira", alcanceArvores: 70, extras: litoral, hora: "por",
   },
 }
 
@@ -579,6 +591,64 @@ function mirante(): Group {
   const b = new Mesh(new PlaneGeometry(2, 1.2).translate(1, 0, 0), new MeshLambertMaterial({ color: 0xfacc15, side: DoubleSide })); b.position.set(0, 18.3, 0)
   g.add(b)
   return g
+}
+
+/**
+ * O que só o Litoral tem: o mar por fora da Orla até o horizonte (a textura do rio num
+ * plano), a espuma na beira, o píer de madeira entrando no mar perto do Pier e guarda-sóis
+ * na areia entre o muro e a água. 4 chamadas (mar, espuma, píer, guarda-sóis em 2).
+ */
+function litoral(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number]): ((x: number, y: number) => boolean)[] {
+  const orla = p.retas.find((r) => r.nome === "Orla")
+  if (!orla) return []
+  const ladoFora = fora(p), h = p.rumo[orla.ini], ux = Math.cos(h), uy = Math.sin(h)
+  // normal da Orla para o mar (física), e a distância da beira da água até a linha central
+  const nx = -uy * ladoFora, ny = ux * ladoFora, PRAIA = p.muro + 42
+  const ox = p.x[orla.ini], oy = p.y[orla.ini]
+  const noMar = (x: number, y: number) => (x - ox) * nx + (y - oy) * ny > PRAIA - 4
+  const meio = (orla.ini + orla.fim) >> 1, cx = p.x[meio], cy = p.y[meio]
+  const LONGO = 6000, LARGO = 3000
+  const agua = texRuido("#1f5f86", "#5aa0c4", "#174a6c", 47, true); agua.repeat.set(LARGO / 24, LONGO / 24)
+  const mar = new Mesh(new PlaneGeometry(LARGO, LONGO).rotateX(-Math.PI / 2), new MeshLambertMaterial({ map: agua, emissive: 0x2a2030, polygonOffset: true, polygonOffsetFactor: -1 }))
+  // o plano deitado tem o eixo x (LARGO) na direção da normal e o z (LONGO) ao longo da Orla
+  const c = { x: cx + nx * (PRAIA + LARGO / 2), y: cy + ny * (PRAIA + LARGO / 2) }
+  mar.position.set(c.x, alt(cx, cy) - 0.02, -c.y); mar.rotation.y = Math.atan2(ny, nx) // x local → normal (Three: z = -y)
+  const espuma = new Mesh(new PlaneGeometry(2.2, LONGO).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xfff6e8, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
+  espuma.position.set(cx + nx * (PRAIA + 0.6), alt(cx, cy) - 0.01, -(cy + ny * (PRAIA + 0.6))); espuma.rotation.y = mar.rotation.y
+  s.add(mar, espuma)
+
+  // píer de madeira: sai da areia em frente ao fim da Orla e entra 90 m no mar
+  const pier = p.curvas.find((q) => q.nome === "Pier"), rnd = sorteio(808)
+  if (pier) {
+    const i = (pier.ini - 40 + p.n) % p.n, base = { x: p.x[i] + nx * (PRAIA - 8), y: p.y[i] + ny * (PRAIA - 8) }
+    const COMP = 100, pecas: BufferGeometry[] = [new BoxGeometry(COMP, 0.3, 4).translate(COMP / 2, 1.4, 0)]
+    for (let d = 4; d < COMP; d += 8) for (const l of [-1.7, 1.7]) pecas.push(new BoxGeometry(0.35, 2.4, 0.35).translate(d, 0.2, l))
+    for (const l of [-1.9, 1.9]) pecas.push(new BoxGeometry(COMP, 0.1, 0.1).translate(COMP / 2, 2.4, l))
+    const g = new Mesh(mergeGeometries(pecas)!, new MeshLambertMaterial({ color: 0x8b6a4a }))
+    g.position.set(base.x, alt(base.x, base.y), -base.y); g.rotation.y = Math.atan2(ny, nx) // x local → para o mar
+    s.add(g)
+    manchas.push({ x: base.x + nx * COMP / 2, y: base.y + ny * COMP / 2, z: alt(base.x, base.y) + 0.03, larg: COMP, comp: 5, angulo: Math.atan2(ny, nx) })
+  }
+
+  // guarda-sóis na areia, ao longo da Orla, entre o muro e a água
+  const sois: { x: number; y: number }[] = []
+  for (let k = 0; k < 90 && sois.length < 36; k++) {
+    const i = orla.ini + Math.floor(rnd() * (orla.fim - orla.ini)), d = p.muro + 8 + rnd() * (PRAIA - p.muro - 14)
+    sois.push({ x: p.x[i] + nx * d, y: p.y[i] + ny * d })
+  }
+  if (sois.length) {
+    const hastes = new InstancedMesh(new CylinderGeometry(0.05, 0.05, 2.4, 5).translate(0, 1.2, 0), new MeshLambertMaterial({ color: 0xe5e7eb }), sois.length)
+    const lonas = new InstancedMesh(new ConeGeometry(1.5, 0.6, 8).translate(0, 2.4, 0), new MeshLambertMaterial({ color: 0xffffff, flatShading: true }), sois.length)
+    const cores = [0xe23b3b, 0xf5c518, 0x2f7fd6, 0xffffff, 0x18a39a, 0xf07b2a], o = new Object3D(), luz = direcaoDaSombra(sol)
+    sois.forEach((q, k) => {
+      o.position.set(q.x, alt(q.x, q.y), -q.y); o.rotation.set((rnd() - 0.5) * 0.25, 0, (rnd() - 0.5) * 0.25); o.updateMatrix()
+      hastes.setMatrixAt(k, o.matrix); lonas.setMatrixAt(k, o.matrix); lonas.setColorAt(k, new Color(cores[k % cores.length]))
+      const d = Math.min(3, 2.4 * luz.porMetro) / 2
+      manchas.push({ x: q.x + luz.dx * d, y: q.y - luz.dz * d, z: alt(q.x, q.y) + 0.03, larg: 3 + 2 * d, comp: 3, angulo: luz.angulo })
+    })
+    s.add(hastes, lonas)
+  }
+  return [noMar]
 }
 
 /**

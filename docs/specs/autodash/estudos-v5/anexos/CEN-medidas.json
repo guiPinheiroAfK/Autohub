@@ -331,5 +331,64 @@
    }
   ],
   "erros": []
+ },
+ {
+  "etiqueta": "litoral",
+  "quando": "2026-12-06T06:17:30.599Z",
+  "res": [
+   {
+    "alvo": "litoral",
+    "cpu": 1,
+    "pista": "litoral",
+    "fps": 130.2,
+    "mediana_ms": 7.5,
+    "p95_ms": 8.1,
+    "pior_ms": 83,
+    "custo_ms": 1.52,
+    "escala": 1,
+    "chamadas_media": 107,
+    "chamadas_pico": 143
+   },
+   {
+    "alvo": "litoral",
+    "cpu": 4,
+    "pista": "litoral",
+    "fps": 87.2,
+    "mediana_ms": 8.3,
+    "p95_ms": 16,
+    "pior_ms": 23.9,
+    "custo_ms": 8.08,
+    "escala": 1,
+    "chamadas_media": 105,
+    "chamadas_pico": 141
+   },
+   {
+    "alvo": "litoral:noite:1",
+    "cpu": 1,
+    "pista": "litoral",
+    "fps": 131.7,
+    "mediana_ms": 7.6,
+    "p95_ms": 8.1,
+    "pior_ms": 9,
+    "custo_ms": 1.47,
+    "escala": 1,
+    "chamadas_media": 107,
+    "chamadas_pico": 144
+   },
+   {
+    "alvo": "litoral:noite:1",
+    "cpu": 4,
+    "pista": "litoral",
+    "fps": 89.3,
+    "mediana_ms": 8.2,
+    "p95_ms": 15.9,
+    "pior_ms": 24,
+    "custo_ms": 8.77,
+    "escala": 1,
+    "chamadas_media": 107,
+    "chamadas_pico": 143
+   }
+  ],
+  "erros": []
  }
 ]

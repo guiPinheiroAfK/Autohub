@@ -152,8 +152,23 @@ const texConcreto = () => textura(512, (x, a) => {
   for (let k = 0; k < 6; k++) { x.fillRect(k * 512 / 6, 0, 2, 512); x.fillRect(0, k * 512 / 6, 512, 2) }
 }, 6000 / 24)
 
+/** Restinga do Litoral: areia clara com tufos de capim e manchas de areia molhada. */
+const texAreia = () => textura(512, (x, a) => {
+  x.fillStyle = "#d9c193"; x.fillRect(0, 0, 512, 512)
+  for (let k = 0; k < 60; k++) {
+    x.fillStyle = a() > 0.6 ? "rgba(150,120,80,.16)" : "rgba(250,235,200,.18)"
+    x.beginPath(); x.arc(a() * 512, a() * 512, 15 + a() * 60, 0, 7); x.fill()
+  }
+  for (let k = 0; k < 9000; k++) { const g = a(); x.fillStyle = g > 0.5 ? "rgba(255,244,214,.45)" : "rgba(150,122,82,.4)"; x.fillRect(a() * 512, a() * 512, 1, 1) }
+  for (let k = 0; k < 90; k++) { // tufos de capim da restinga
+    const cx = a() * 512, cy = a() * 512
+    x.fillStyle = a() > 0.5 ? "rgba(96,122,56,.7)" : "rgba(130,146,70,.6)"
+    for (let f = 0; f < 7; f++) x.fillRect(cx + (a() - 0.5) * 10, cy + (a() - 0.5) * 6, 1, 3 + a() * 4)
+  }
+}, 6000 / 24)
+
 /** Textura do chão de cada ambiente (cenario.ts `Ambiente.chao`). */
-const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGrama, concreto: texConcreto }
+const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGrama, concreto: texConcreto, areia: texAreia }
 
 /** Parede vertical ao longo de um afastamento lateral. */
 function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number) {
@@ -436,7 +451,7 @@ export class Cena3D {
     }
     const cen = montarCenario(s, pista, this.terreno.altura, amb)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
-    this.arvores(s, amb.arvores, amb.copa, cen.evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos)
+    this.arvores(s, amb.arvores, amb.copa, cen.evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore)
     // sombras pintadas (estudo 05, passos 2 e 3): árvores, pneus e passarela numa malha só,
     // e a faixa escura ao pé do muro em outra (sem shadow map)
     const opac = opacidadeDaSombra(amb)
@@ -541,12 +556,14 @@ export class Cena3D {
     this.linhaCor.needsUpdate = true
   }
 
-  private arvores(s: Scene, N: number, corCopa: number, evitar: (x: number, y: number) => boolean, alcance: number, manchas: Mancha[], sol: readonly [number, number, number]) {
+  private arvores(s: Scene, N: number, corCopa: number, evitar: (x: number, y: number) => boolean, alcance: number, manchas: Mancha[], sol: readonly [number, number, number], forma: "pinheiro" | "palmeira" = "pinheiro") {
     if (!N) return
     const luz = direcaoDaSombra(sol), chao = this.terreno.altura
-    const p = this.pista
-    const tronco = new InstancedMesh(new CylinderGeometry(0.25, 0.35, 2.2, 6), new MeshLambertMaterial({ color: COR.tronco }), N)
-    const copa = new InstancedMesh(new ConeGeometry(2.2, 6, 7), new MeshLambertMaterial({ color: corCopa }), N)
+    const p = this.pista, palmeira = forma === "palmeira"
+    // palmeira: tronco fino de 7 m e copa de folhas abertas (um guarda-chuva baixo de 8 lados)
+    const tronco = new InstancedMesh(palmeira ? new CylinderGeometry(0.16, 0.26, 7, 6) : new CylinderGeometry(0.25, 0.35, 2.2, 6), new MeshLambertMaterial({ color: palmeira ? 0x8a6a48 : COR.tronco }), N)
+    const copa = new InstancedMesh(palmeira ? new ConeGeometry(3.1, 1.5, 8).translate(0, -0.3, 0) : new ConeGeometry(2.2, 6, 7), new MeshLambertMaterial({ color: corCopa, flatShading: palmeira }), N)
+    const [meioTronco, alturaCopa] = palmeira ? [3.5, 7.1] : [1.1, 4.8]
     const o = new Object3D()
     let k = 0, semente = 7
     const rnd = () => ((semente = (semente * 16807) % 2147483647) / 2147483647)
@@ -560,12 +577,14 @@ export class Cena3D {
       if (!livre) continue
       const esc = 0.8 + rnd() * 0.6
       const h = this.terreno.altura(q.x, q.y) - 0.3 // um pouco enterrada: no morro o pé não fica no ar
-      o.position.set(q.x, h + 1.1 * esc, -q.y); o.scale.setScalar(esc); o.updateMatrix(); tronco.setMatrixAt(k, o.matrix)
-      o.position.y = h + 4.8 * esc; o.updateMatrix(); copa.setMatrixAt(k, o.matrix)
+      o.position.set(q.x, h + meioTronco * esc, -q.y); o.scale.setScalar(esc)
+      if (palmeira) o.rotation.set(0, rnd() * 6.3, 0) // a copa gira, as folhas não ficam todas iguais
+      o.updateMatrix(); tronco.setMatrixAt(k, o.matrix)
+      o.position.y = h + alturaCopa * esc; o.updateMatrix(); copa.setMatrixAt(k, o.matrix)
       // a sombra da copa no chão, para longe do sol, deitada conforme o terreno; se cair
       // perto da pista (em outra altura) encurta, para não flutuar sobre o asfalto
       // começa no tronco e se estica para longe do sol (com o sol baixo, até 8 m)
-      let d = Math.min(8, 4.8 * esc * luz.porMetro) / 2, cx = q.x, cy = q.y
+      let d = Math.min(8, alturaCopa * esc * luz.porMetro) / 2, cx = q.x, cy = q.y
       for (let tenta = 0; tenta < 3; tenta++, d *= 0.5) {
         cx = q.x + luz.dx * d; cy = q.y - luz.dz * d
         let longe = true
