@@ -25,6 +25,7 @@
 | [0014](adr/0014-autodash-circuitos-e-ramais.md) | AutoDash v2: circuitos fixos, ramais (atalhos) e reconhecimento de percurso |
 | [0015](adr/0015-autodash-modos-de-corrida.md) | AutoDash v3: modos de corrida como registro |
 | [0016](adr/0016-autodash-v4-pista-fisica-e-3d.md) | AutoDash V4: pista real, física nova e desenho em 3D (opção B escolhida; protótipo aguardando playtest) |
+| [0017](adr/0017-autodash-v4-webrtc.md) | AutoDash V4: salas ao vivo por WebRTC (STUN, sinalização pela API, estrela sem host autoritativo; 0009 segue no 2D) |
 
 ## Specs
 - [autodash/](specs/autodash/README.md) — minigame web (descrição do que o código faz hoje).
