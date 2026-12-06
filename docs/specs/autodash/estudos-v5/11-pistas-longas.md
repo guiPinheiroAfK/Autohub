@@ -1,5 +1,5 @@
 # Pistas mais longas (frente 11)
-Status: concluído (estudo; a implementação espera o "pode implementar", depois da D3)
+Status: concluído e implementado (05/12; ver `PROTOTIPO-V4.md`, "Pista longa: Circuito do Planalto")
 
 ## Propósito e veredito (vale a pena? o quê, sim; o quê, não)
 
@@ -342,3 +342,9 @@ Sem push, PR, merge. Dev server 5174 (não use a 4174).
 - 05/12/2026 · Estudo escrito. Medidos em Node e no navegador: Serra e Serra escalada até
   10,5 km. Achados a volta falsa e as placas que crescem com o comprimento. Proposto o
   Circuito do Planalto (5,43 km), conferido em Node.
+- 05/12/2026 · Implementado (commits 8361aec, 5444faa, 90364d4). Volta falsa consertada pela
+  fração da volta em `projetar`. Placas juntas por marca: Serra 162 → 151 de pico. Planalto
+  em `PISTAS` com a Curva da Ponte em r55 (com r45 o CARCARÁ a 100% saía de traseira e ficava
+  mais lento que a 96%). Medido: 148 de pico; montar 1,15 s (6,1 s com a CPU 4×). A diferença
+  entre o piloto a 80% e a 100% é de 3,7 s; na Serra, 3,6 s (a estimativa de 5 s acima
+  estava errada).

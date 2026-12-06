@@ -1122,3 +1122,61 @@ o vermelho padrão aparece como "quase some" (1,1:1) mesmo se destacando pela co
 Não verificado: navegação com o controle na garagem; tema claro; as câmeras de capô e de
 dentro com a asa alta (só a de trás foi vista na pista).
 
+
+### Pista longa: Circuito do Planalto (05/12, estudo 11 da V5)
+
+Pedido do dono: pistas mais longas, com curvas abertas para ultrapassar e se sentir no
+controle. Estudo `estudos-v5/11-pistas-longas.md`. Até ~6 km cabe sem pesar (medido com a
+Serra esticada até 10,5 km), e uma pista nova saiu melhor que estender a Serra: estender
+mudaria a Reta Principal e apagaria o recorde do dono. Commits `8361aec`, `5444faa`, `90364d4`.
+
+- **Circuito do Planalto** (`planalto`, 5,46 km, ambiente da serra, desnível de 47 m):
+  - **Retas:** a Reta do Planalto (~1,2 km da linha) sobe até a crista; a Reta da Subida
+    tem ~0,8 km.
+  - **Para passar:** três freadas fortes, no Gancho do Alto (r30), na Curva da Ponte (r55)
+    e no Cotovelo (r35).
+  - **Lado a lado:** a Descida Grande (r160) e a Curva Longa (r220, 345 m de curva).
+  - **No meio:** a Serpente e os Esses.
+  - **Cenário:** "Reta do Rio" e "Curva da Ponte" dão o rio e a passarela sem código novo.
+- **Volta falsa consertada** (`projetar`). Quando as amostras somavam mais que a volta, o
+  carro "cruzava a linha" antes dela e fazia uma volta **válida de 0,05 s** (recorde e
+  fantasma). A Serra de hoje não tinha o caso; o Planalto tinha. Agora `s` vai pela fração
+  da volta. Teste: `volta-falsa.test.ts`.
+- **Placas de patrocínio** juntas por marca: no máximo 4 chamadas, a qualquer comprimento.
+  - Na Serra: chamadas média/pico 127/162 → 116/151; texturas 47 → 32.
+  - A faixa da passarela leva o nome da pista.
+- **Chão** centrado na pista (múltiplos de 24 m, para a textura seguir alinhada).
+- **Medalhas** (regra C4, `RITMO` gerado pelo piloto, com vento, volta lançada):
+
+  | Carro | Piloto 80% / 88% / 100% (s) | Ouro / prata / bronze (s) |
+  |---|---|---|
+  | CARCARÁ | 100,45 / 98,69 / 96,73 | 96,5 / 99,1 / 101,7 |
+  | TORMENTA | 93,20 / 91,14 / 88,90 | 88,7 / 91,5 / 94,4 |
+  | ZÊNITE | 86,49 / 85,03 / 83,56 | 83,4 / 85,4 / 87,7 |
+
+**Medido:**
+- **Navegador** (Chrome sem janela, 1280×720, 3 rivais, piloto a 85%, CPU normal / 4× mais
+  lenta):
+  - montar a pista: 1,15 / 6,1 s (Serra 0,65 / 3,3);
+  - chamadas média/pico: 112/148 e 86/106 (teto 150);
+  - custo do jogo por quadro: 3,0 / 13,7 ms (Serra 2,8 / 12,9).
+- **No jogo, 2 voltas a 92% com o CARCARÁ:** 102,3 s (largada parada) e 97,9 s, as duas
+  válidas. O fantasma (144 KB) e a telemetria (183 KB) foram salvos com a chave do
+  Planalto. Pelo `__v4`, sem teclado.
+- **Rivais:** 3 páreo em 3 voltas (sementes 1 e 2), sem preso, resgate, muro ou batida por
+  trás. Trocas de posição: 0 e 1, a mesma pouca disputa da Serra.
+- **Lobby:** mostra o cartão sozinho (5,46 km, 47 m de desnível).
+- **Prints:** `estudos-v5/anexos/11-*.jpg`.
+
+**Em aberto:**
+- **Diversão (do dono):**
+  - se o Planalto diverte;
+  - se as curvas longas dão a sensação de controle pedida;
+  - se a volta de 1 min 37 s é longa demais.
+- **Pista fácil?** A distância entre o piloto a 80% e a 100% é de 3,7 s; na Serra, 3,6 s
+  (antes estimei 5). Ou seja, não ficou mais fácil nessa medida, mas ninguém jogou.
+- **Montar a pista** com a CPU 4× mais lenta leva 6,1 s, sem aviso de "carregando". PC
+  fraco real não foi medido.
+- **Espaço no navegador:** fantasma e telemetria juntos são ~330 KB por carro nesta pista.
+  Não medi quanto o navegador do dono já tem salvo.
+- **Controle e cockpit:** não vi o Planalto com o controle nem na câmera de dentro.
