@@ -407,7 +407,8 @@ export function montarCockpit(def: CarroDef): Group {
   volante.add(aro)
   for (const ang of [0, Math.PI / 2, -Math.PI / 2]) { const r = new Mesh(new BoxGeometry(0.02, 0.17, 0.04), preto); r.rotation.x = ang; r.position.set(0, -Math.cos(ang) * 0.085, -Math.sin(ang) * 0.085); volante.add(r) }
   const marca = new Mesh(new BoxGeometry(0.03, 0.05, 0.03), new MeshLambertMaterial({ color: 0xf2c014 })); marca.position.set(0, 0.17, 0); volante.add(marca) // faixa do meio-dia: mostra o giro
-  const coluna = new Group(); coluna.position.set(olho.x + 0.5, 0.9, olho.z); coluna.rotation.z = -0.45 // o rosto do volante olha para o motorista, um pouco para cima; coluna.add(volante); g.add(coluna)
+  const coluna = new Group(); coluna.position.set(olho.x + 0.5, 0.9, olho.z); coluna.rotation.z = -0.45 // o rosto do volante olha para o motorista, um pouco para cima
+  coluna.add(volante); g.add(coluna) // até 06/12 estas duas chamadas estavam no fim do comentário acima: o volante não aparecia
   g.userData.volante = volante
   g.userData.olho = olho
   return g
