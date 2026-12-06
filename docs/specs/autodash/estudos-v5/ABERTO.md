@@ -1,4 +1,4 @@
-# O que ficou em aberto depois das fases A–E (06/12/2026)
+# O que ficou em aberto depois das fases A–E (06/12/2026, classes no mesmo dia)
 
 Junta o "em aberto" de cada sessão. Os detalhes estão nas seções do `../PROTOTIPO-V4.md`.
 Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
@@ -24,9 +24,16 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   metálico da garagem parece metálico?
 - **ZÊNITE:** fica rápida demais para o teclado? Se ficar, `cla` 3,8 e `mu` 1,7.
 
+- **Classes (06/12):** Rua (RAIJIN, HAYATE, KITSUNE, TAIFU, ONI), GT (CARCARÁ, TORMENTA) e
+  Protótipo (ZÊNITE). Cada um tem três asas e forma própria, e a TORMENTA ficou mais lenta para
+  empatar na GT. Os japoneses estão bons de dirigir no teclado? A asa baixa ou a alta vale a
+  troca? As formas lembram as inspirações?
+
 ### Decidir
-- **8 carros com 5 acertos fixos**, trabalhando só a estética e a troca de acerto (pedido do
-  dono, para pensar junto). Hoje são 3 carros com o mesmo modelo 3D.
+- **Os carros que faltam do plano de 06/12:** FAÍSCA e TROPEIRO (Rua), SUÇUARANA, BRASA e
+  CANGACEIRO (GT) e ESTRELA (Protótipo). Cada um é uma forma nova mais a potência achada pelo
+  piloto (`balanco.test.ts`). Não há som de motor rotativo.
+- **Medalhas por classe ou por carro:** hoje são por carro; as asas usam as da asa média.
 - **A V4 entra no menu do AutoDash?** Hoje só se chega por URL.
 - **Chicane do Mirante:** ainda invalida a maioria das voltas do dono. Ele mandou não mexer.
 
