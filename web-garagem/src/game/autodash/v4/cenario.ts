@@ -5,7 +5,7 @@
 import {
   AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry,
   Float32BufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial,
-  RepeatWrapping, type Scene, SphereGeometry,
+  Quaternion, RepeatWrapping, type Scene, SphereGeometry, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { type Hora, LUZES, type Luz, comNevoa } from "./hora"
@@ -45,8 +45,11 @@ export interface Ambiente extends Luz {
   alcanceArvores: number
   /** Pontos onde o terreno desce em vez de subir (o leito do rio da Serra). */
   vales?: (p: Pista) => { x: number; y: number }[]
-  /** Peças que só este ambiente tem. Devolve as áreas onde não se planta árvore. */
-  extras?: (s: Scene, p: Pista, alt: Altura) => ((x: number, y: number) => boolean)[]
+  /**
+   * Peças que só este ambiente tem. Devolve as áreas onde não se planta árvore; as sombras
+   * pintadas das peças vão para `manchas` (uma malha só, montada no fim).
+   */
+  extras?: (s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number]) => ((x: number, y: number) => boolean)[]
 }
 
 export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
@@ -89,6 +92,52 @@ export function ambienteDe(p: Pista, hora: Hora = "pista", nevoa = false): Ambie
     a = { ...base, estrelas: false, escuro: false, ...luz, nuvens: Math.round(base.nuvens * fracaoNuvens) }
   }
   return nevoa ? comNevoa(a) : a
+}
+
+/**
+ * Sombra pintada no chão (estudo 05-sombras-visual.md, passos 2 e 3): uma elipse escura de
+ * borda macia, deitada no chão. Sem shadow map: todas viram uma `InstancedMesh` só.
+ * (x, y) da física, `z` a altura; `larg` ao longo do eixo x local (que `angulo` gira em
+ * torno do alto) e `comp` ao longo do z local; `normal` (Three) inclina com o terreno.
+ */
+export interface Mancha { x: number; y: number; z: number; larg: number; comp: number; angulo: number; normal?: [number, number, number] }
+
+/**
+ * Para onde a sombra cai no chão (Three: x, z), para longe do sol, quanto ela anda por
+ * metro de altura do que a faz, e o `angulo` que põe o eixo x local nessa direção.
+ */
+export function direcaoDaSombra(sol: readonly [number, number, number]) {
+  const hz = Math.hypot(sol[0], sol[2]) || 1, dx = -sol[0] / hz, dz = -sol[2] / hz
+  return { dx, dz, porMetro: hz / Math.max(sol[1], 1), angulo: Math.atan2(-dz, dx) }
+}
+
+/** Quão escura a sombra pintada fica: acompanha a força do sol (névoa e noite apagam). */
+export const opacidadeDaSombra = (amb: Ambiente) => 0.6 * Math.min(1, Math.max(0.3, amb.sol.forca / 1.6)) * (amb.escuro ? 0.55 : 1)
+
+/** Todas as manchas numa malha só (uma chamada de desenho). */
+export function malhaDeManchas(lista: Mancha[], opacidade: number): InstancedMesh {
+  const mat = new MeshBasicMaterial({ map: texMancha(), color: 0x0b140d, transparent: true, opacity: opacidade, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })
+  const m = new InstancedMesh(new CircleGeometry(1, 20).rotateX(-Math.PI / 2), mat, Math.max(1, lista.length))
+  const o = new Object3D(), alto = new Vector3(0, 1, 0), n = new Vector3(), q = new Quaternion()
+  lista.forEach((c, k) => {
+    o.position.set(c.x, c.z, -c.y)
+    o.quaternion.setFromAxisAngle(alto, c.angulo)
+    if (c.normal) { n.set(...c.normal).normalize(); o.quaternion.premultiply(q.setFromUnitVectors(alto, n)) }
+    o.scale.set(c.larg / 2, 1, c.comp / 2)
+    o.updateMatrix(); m.setMatrixAt(k, o.matrix)
+  })
+  m.count = lista.length
+  m.renderOrder = -1 // no chão, antes da sombra dos carros (como a linha)
+  return m
+}
+
+/** Mancha que escurece no meio e some na borda. */
+function texMancha(): CanvasTexture {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 64
+  const x = cv.getContext("2d")!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32)
+  g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.55, "rgba(255,255,255,0.75)"); g.addColorStop(1, "rgba(255,255,255,0)")
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64)
+  return new CanvasTexture(cv)
 }
 
 /** Gerador com semente: o cenário sai igual em toda visita. */
@@ -272,7 +321,7 @@ const MARCAS = [["AUTOHUB", "#111827", "#facc15"], ["AUTODASH", "#d11a2a", "#fff
  * Monta tudo em volta da pista. Devolve o que precisa acompanhar a câmera (céu).
  * `alt` assenta cada coisa no chão (com relevo a pista sobe e desce).
  */
-export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Ambiente = ambienteDe(p)): { ceu: Mesh; bandeiras: Mesh[]; evitar: (x: number, y: number) => boolean } {
+export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Ambiente = ambienteDe(p)): { ceu: Mesh; bandeiras: Mesh[]; evitar: (x: number, y: number) => boolean; manchas: Mancha[] } {
   const { cx, cy, raio } = caixa(p)
   const ceuM = ceu(2200, amb); ceuM.renderOrder = -1
   if (amb.estrelas) ceuM.add(estrelas(2000))
@@ -284,8 +333,9 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
     morros(cx, cy, Math.max(amb.aspero ? 800 : 1100, raio + dPerto), amb.morro, hPerto, 11, amb.aspero * 0.6, predios),
   )
   if (amb.nuvens) s.add(nuvens(cx, cy, raio + 600, amb))
-  const evitar: ((x: number, y: number) => boolean)[] = []
-  if (amb.extras) evitar.push(...amb.extras(s, p, alt))
+  const evitar: ((x: number, y: number) => boolean)[] = [], manchas: Mancha[] = []
+  if (amb.extras) evitar.push(...amb.extras(s, p, alt, manchas, amb.sol.pos))
+  const luz = direcaoDaSombra(amb.sol.pos)
 
   // reta dos boxes: arquibancada de um lado, boxes do outro (onde houver espaço)
   const rumo = p.rumo[0]
@@ -314,9 +364,12 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   const pilha = new InstancedMesh(new CylinderGeometry(0.33, 0.33, 0.9, 10), new MeshLambertMaterial({ color: 0x1a1a1a }), pneus.length)
   const faixa = new InstancedMesh(new CylinderGeometry(0.335, 0.335, 0.18, 10), new MeshLambertMaterial({ color: 0xf4f4f4 }), pneus.length)
   const o = new Object3D()
+  // mancha no chão sob a pilha (a camada de baixo), puxada um pouco para longe do sol
+  const recuo = Math.min(0.9, 0.5 * luz.porMetro)
   pneus.forEach((q, k) => {
     o.position.set(q.x, q.z + 0.45, -q.y); o.updateMatrix(); pilha.setMatrixAt(k, o.matrix)
     o.position.y = q.z + 0.6; o.updateMatrix(); faixa.setMatrixAt(k, o.matrix)
+    if (k % 2 === 0) manchas.push({ x: q.x + luz.dx * recuo, y: q.y - luz.dz * recuo, z: q.z + 0.02, larg: 1.3 + recuo, comp: 1.3, angulo: luz.angulo })
   })
   s.add(pilha, faixa)
 
@@ -352,7 +405,7 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
     const b = new Mesh(pano, new MeshLambertMaterial({ color: cores[k], side: DoubleSide })); b.position.set(q.x, p.z[i] + 7.3, -q.y)
     s.add(m, b); bandeiras.push(b)
   }
-  return { ceu: ceuM, bandeiras, evitar: (x, y) => evitar.some((f) => f(x, y)) }
+  return { ceu: ceuM, bandeiras, evitar: (x, y) => evitar.some((f) => f(x, y)), manchas }
 }
 
 /** Lado de fora do circuito (a volta gira para a esquerda: o de dentro é a esquerda). */
@@ -392,7 +445,7 @@ export function leitoDoRio(p: Pista): { x: number; y: number }[] {
   return estender(p, leito, 900)
 }
 
-function serra(s: Scene, p: Pista, alt: Altura): ((x: number, y: number) => boolean)[] {
+function serra(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number]): ((x: number, y: number) => boolean)[] {
   const evitar: ((x: number, y: number) => boolean)[] = []
   const ladoFora = fora(p)
 
@@ -408,7 +461,14 @@ function serra(s: Scene, p: Pista, alt: Altura): ((x: number, y: number) => bool
 
   // passarela sobre a pista, na reta antes da Curva da Ponte
   const ponte = p.curvas.find((c) => c.nome === "Curva da Ponte")
-  if (ponte) s.add(passarela(p, (ponte.ini - 30 + p.n) % p.n))
+  if (ponte) {
+    const i = (ponte.ini - 30 + p.n) % p.n
+    s.add(passarela(p, i))
+    // a faixa de sombra do tabuleiro (7,4 m de altura) atravessando a pista; com o sol
+    // baixo ela andaria 20 m: fica a até 5 m, para cair no asfalto, que é onde se vê
+    const luz = direcaoDaSombra(sol), d = Math.min(5, 7.4 * luz.porMetro)
+    manchas.push({ x: p.x[i] + luz.dx * d, y: p.y[i] - luz.dz * d, z: p.z[i] + 0.03, larg: 4.2, comp: 2 * p.muro + 3, angulo: p.rumo[i] })
+  }
 
   // morro do mirante, por fora da chicane, com a torre em cima
   const ch = p.curvas.find((c) => c.nome === "Chicane do Mirante")

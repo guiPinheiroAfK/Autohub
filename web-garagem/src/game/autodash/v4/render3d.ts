@@ -13,7 +13,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type CarroDef, G, aderencia, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
-import { type Ambiente, ambienteDe, montarCenario } from "./cenario"
+import { type Ambiente, type Mancha, ambienteDe, direcaoDaSombra, malhaDeManchas, montarCenario, opacidadeDaSombra } from "./cenario"
 import { lerHora, lerNevoa } from "./hora"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
 import { VISUAL_PADRAO, type VisualCarro } from "./visual"
@@ -159,23 +159,51 @@ const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGram
 function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number) {
   const pos: number[] = [], cores: number[] = [], idx: number[] = []
   const c = new Color()
+  // o pé desce um metro para dentro do chão (no morro o terreno não deixa fresta embaixo) e
+  // fica mais escuro até 50 cm do chão: a sombra de contato "assada" na cor (estudo 05, passo 3)
+  const ALTURAS = [-1, 0.02, 0.5, alt], TOM = [0.42, 0.5, 1, 1], L = ALTURAS.length
   let v = 0
   for (let i = 0; i < p.n; i += 2) {
     const j = (i + 2) % p.n
     const a = pontoLateral(p, i, lado), b = pontoLateral(p, j, lado)
     const za = p.z[i], zb = p.z[j]
-    // o pé desce um metro para dentro do chão: no morro o terreno não deixa fresta embaixo
-    pos.push(a.x, za - 1, -a.y, a.x, za + alt, -a.y, b.x, zb - 1, -b.y, b.x, zb + alt, -b.y)
     c.setHex(cor(i))
-    for (let k = 0; k < 4; k++) cores.push(c.r, c.g, c.b)
-    idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
-    v += 4
+    for (const [q, z] of [[a, za], [b, zb]] as const) for (let r = 0; r < L; r++) {
+      pos.push(q.x, z + ALTURAS[r], -q.y)
+      cores.push(c.r * TOM[r], c.g * TOM[r], c.b * TOM[r])
+    }
+    for (let r = 0; r < L - 1; r++) idx.push(v + r, v + L + r, v + r + 1, v + r + 1, v + L + r, v + L + r + 1)
+    v += 2 * L
   }
   const g = new BufferGeometry()
   g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
   g.setAttribute("color", new BufferAttribute(new Float32Array(cores), 3))
   g.setIndex(idx)
   g.computeVertexNormals()
+  return g
+}
+
+/**
+ * Sombra de contato no chão, ao pé do muro dos dois lados: uma faixa de 0,9 m que escurece
+ * até o muro (cor por vértice com transparência). Uma malha, uma chamada (estudo 05, passo 3).
+ */
+function peDoMuro(p: Pista, opacidade: number): BufferGeometry {
+  const pos: number[] = [], cores: number[] = [], idx: number[] = []
+  let v = 0
+  for (const lado of [-1, 1]) for (let i = 0; i < p.n; i += 2) {
+    const j = (i + 2) % p.n
+    for (const [k, d, a] of [[i, p.muro - 0.9, 0], [i, p.muro - 0.03, opacidade], [j, p.muro - 0.9, 0], [j, p.muro - 0.03, opacidade]] as const) {
+      const q = pontoLateral(p, k, lado * d)
+      pos.push(q.x, p.z[k] + 0.016, -q.y)
+      cores.push(0.04, 0.06, 0.04, a)
+    }
+    idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
+    v += 4
+  }
+  const g = new BufferGeometry()
+  g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
+  g.setAttribute("color", new BufferAttribute(new Float32Array(cores), 4))
+  g.setIndex(idx)
   return g
 }
 
@@ -408,7 +436,14 @@ export class Cena3D {
     }
     const cen = montarCenario(s, pista, this.terreno.altura, amb)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
-    this.arvores(s, amb.arvores, amb.copa, cen.evitar, amb.alcanceArvores)
+    this.arvores(s, amb.arvores, amb.copa, cen.evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos)
+    // sombras pintadas (estudo 05, passos 2 e 3): árvores, pneus e passarela numa malha só,
+    // e a faixa escura ao pé do muro em outra (sem shadow map)
+    const opac = opacidadeDaSombra(amb)
+    if (cen.manchas.length) s.add(malhaDeManchas(cen.manchas, opac))
+    const pe = new Mesh(peDoMuro(pista, Math.min(0.5, opac * 0.9)), new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }))
+    pe.renderOrder = -1
+    s.add(pe)
     this.portico(s)
 
     // marcas de pneu (anel de quadriláteros, preenchido conforme o carro escorrega)
@@ -506,8 +541,9 @@ export class Cena3D {
     this.linhaCor.needsUpdate = true
   }
 
-  private arvores(s: Scene, N: number, corCopa: number, evitar: (x: number, y: number) => boolean, alcance: number) {
+  private arvores(s: Scene, N: number, corCopa: number, evitar: (x: number, y: number) => boolean, alcance: number, manchas: Mancha[], sol: readonly [number, number, number]) {
     if (!N) return
+    const luz = direcaoDaSombra(sol), chao = this.terreno.altura
     const p = this.pista
     const tronco = new InstancedMesh(new CylinderGeometry(0.25, 0.35, 2.2, 6), new MeshLambertMaterial({ color: COR.tronco }), N)
     const copa = new InstancedMesh(new ConeGeometry(2.2, 6, 7), new MeshLambertMaterial({ color: corCopa }), N)
@@ -526,6 +562,18 @@ export class Cena3D {
       const h = this.terreno.altura(q.x, q.y) - 0.3 // um pouco enterrada: no morro o pé não fica no ar
       o.position.set(q.x, h + 1.1 * esc, -q.y); o.scale.setScalar(esc); o.updateMatrix(); tronco.setMatrixAt(k, o.matrix)
       o.position.y = h + 4.8 * esc; o.updateMatrix(); copa.setMatrixAt(k, o.matrix)
+      // a sombra da copa no chão, para longe do sol, deitada conforme o terreno; se cair
+      // perto da pista (em outra altura) encurta, para não flutuar sobre o asfalto
+      // começa no tronco e se estica para longe do sol (com o sol baixo, até 8 m)
+      let d = Math.min(8, 4.8 * esc * luz.porMetro) / 2, cx = q.x, cy = q.y
+      for (let tenta = 0; tenta < 3; tenta++, d *= 0.5) {
+        cx = q.x + luz.dx * d; cy = q.y - luz.dz * d
+        let longe = true
+        for (let j = 0; j < p.n && longe; j += 6) if ((p.x[j] - cx) ** 2 + (p.y[j] - cy) ** 2 < (p.muro + 2) ** 2) longe = false
+        if (longe) break
+      }
+      const e = 1.5, hx = chao(cx + e, cy) - chao(cx - e, cy), hy = chao(cx, cy + e) - chao(cx, cy - e)
+      manchas.push({ x: cx, y: cy, z: chao(cx, cy) + 0.06, larg: 4.4 * esc + 2 * d, comp: 4 * esc, angulo: luz.angulo, normal: [-hx / (2 * e), 1, hy / (2 * e)] })
       k++
     }
     tronco.count = copa.count = k

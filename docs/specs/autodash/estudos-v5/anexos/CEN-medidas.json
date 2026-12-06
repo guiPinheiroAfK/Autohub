@@ -109,5 +109,227 @@
    }
   ],
   "erros": []
+ },
+ {
+  "etiqueta": "hora",
+  "quando": "2026-12-06T06:07:38.004Z",
+  "res": [
+   {
+    "alvo": "proto-1:noite",
+    "cpu": 1,
+    "pista": "proto-1",
+    "fps": 141,
+    "mediana_ms": 7,
+    "p95_ms": 7.1,
+    "pior_ms": 146,
+    "custo_ms": 1.83,
+    "escala": 1,
+    "chamadas_media": 94,
+    "chamadas_pico": 133
+   },
+   {
+    "alvo": "proto-1:noite",
+    "cpu": 4,
+    "pista": "proto-1",
+    "fps": 66.9,
+    "mediana_ms": 13.9,
+    "p95_ms": 20.9,
+    "pior_ms": 21.1,
+    "custo_ms": 10.07,
+    "escala": 1,
+    "chamadas_media": 67,
+    "chamadas_pico": 93
+   },
+   {
+    "alvo": "serra-longa:noite:1",
+    "cpu": 1,
+    "pista": "serra-longa",
+    "fps": 143.7,
+    "mediana_ms": 7,
+    "p95_ms": 7.1,
+    "pior_ms": 7.8,
+    "custo_ms": 2.29,
+    "escala": 1,
+    "chamadas_media": 111,
+    "chamadas_pico": 148
+   },
+   {
+    "alvo": "serra-longa:noite:1",
+    "cpu": 4,
+    "pista": "serra-longa",
+    "fps": 58.3,
+    "mediana_ms": 14,
+    "p95_ms": 21,
+    "pior_ms": 34.8,
+    "custo_ms": 13.55,
+    "escala": 1,
+    "chamadas_media": 81,
+    "chamadas_pico": 98
+   },
+   {
+    "alvo": "serra-longa:manha",
+    "cpu": 1,
+    "pista": "serra-longa",
+    "fps": 143.7,
+    "mediana_ms": 7,
+    "p95_ms": 7.1,
+    "pior_ms": 7.8,
+    "custo_ms": 2.5,
+    "escala": 1,
+    "chamadas_media": 111,
+    "chamadas_pico": 148
+   },
+   {
+    "alvo": "serra-longa:manha",
+    "cpu": 4,
+    "pista": "serra-longa",
+    "fps": 70.4,
+    "mediana_ms": 13.9,
+    "p95_ms": 20.9,
+    "pior_ms": 21.6,
+    "custo_ms": 8.26,
+    "escala": 1,
+    "chamadas_media": 80,
+    "chamadas_pico": 95
+   },
+   {
+    "alvo": "planalto:noite",
+    "cpu": 1,
+    "pista": "planalto",
+    "fps": 143.7,
+    "mediana_ms": 7,
+    "p95_ms": 7.1,
+    "pior_ms": 7.9,
+    "custo_ms": 1.77,
+    "escala": 1,
+    "chamadas_media": 111,
+    "chamadas_pico": 145
+   },
+   {
+    "alvo": "planalto:noite",
+    "cpu": 4,
+    "pista": "planalto",
+    "fps": 66.3,
+    "mediana_ms": 13.9,
+    "p95_ms": 20.9,
+    "pior_ms": 27.9,
+    "custo_ms": 12.1,
+    "escala": 1,
+    "chamadas_media": 109,
+    "chamadas_pico": 145
+   }
+  ],
+  "erros": []
+ },
+ {
+  "etiqueta": "sombra",
+  "quando": "2026-12-06T06:12:44.049Z",
+  "res": [
+   {
+    "alvo": "proto-1",
+    "cpu": 1,
+    "pista": "proto-1",
+    "fps": 142,
+    "mediana_ms": 7,
+    "p95_ms": 7.1,
+    "pior_ms": 90.4,
+    "custo_ms": 1.45,
+    "escala": 1,
+    "chamadas_media": 96,
+    "chamadas_pico": 130
+   },
+   {
+    "alvo": "proto-1",
+    "cpu": 4,
+    "pista": "proto-1",
+    "fps": 94.2,
+    "mediana_ms": 13.8,
+    "p95_ms": 14,
+    "pior_ms": 21,
+    "custo_ms": 7.37,
+    "escala": 1,
+    "chamadas_media": 96,
+    "chamadas_pico": 129
+   },
+   {
+    "alvo": "serra-longa",
+    "cpu": 1,
+    "pista": "serra-longa",
+    "fps": 143.7,
+    "mediana_ms": 7,
+    "p95_ms": 7.1,
+    "pior_ms": 8,
+    "custo_ms": 1.62,
+    "escala": 1,
+    "chamadas_media": 117,
+    "chamadas_pico": 157
+   },
+   {
+    "alvo": "serra-longa",
+    "cpu": 4,
+    "pista": "serra-longa",
+    "fps": 94.7,
+    "mediana_ms": 13.7,
+    "p95_ms": 14,
+    "pior_ms": 20.9,
+    "custo_ms": 7.7,
+    "escala": 1,
+    "chamadas_media": 116,
+    "chamadas_pico": 154
+   },
+   {
+    "alvo": "porto",
+    "cpu": 1,
+    "pista": "porto",
+    "fps": 143.5,
+    "mediana_ms": 7,
+    "p95_ms": 7,
+    "pior_ms": 13.9,
+    "custo_ms": 2.08,
+    "escala": 1,
+    "chamadas_media": 99,
+    "chamadas_pico": 137
+   },
+   {
+    "alvo": "porto",
+    "cpu": 4,
+    "pista": "porto",
+    "fps": 71.8,
+    "mediana_ms": 13.9,
+    "p95_ms": 20.9,
+    "pior_ms": 27.9,
+    "custo_ms": 8.31,
+    "escala": 1,
+    "chamadas_media": 72,
+    "chamadas_pico": 100
+   },
+   {
+    "alvo": "planalto",
+    "cpu": 1,
+    "pista": "planalto",
+    "fps": 128.2,
+    "mediana_ms": 7.5,
+    "p95_ms": 8.2,
+    "pior_ms": 270.3,
+    "custo_ms": 2.65,
+    "escala": 1,
+    "chamadas_media": 114,
+    "chamadas_pico": 149
+   },
+   {
+    "alvo": "planalto",
+    "cpu": 4,
+    "pista": "planalto",
+    "fps": 63.5,
+    "mediana_ms": 15.5,
+    "p95_ms": 23.3,
+    "pior_ms": 24.3,
+    "custo_ms": 9.99,
+    "escala": 1,
+    "chamadas_media": 84,
+    "chamadas_pico": 109
+   }
+  ],
+  "erros": []
  }
 ]
