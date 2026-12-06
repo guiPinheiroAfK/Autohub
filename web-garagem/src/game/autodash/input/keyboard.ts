@@ -11,10 +11,10 @@ import { ensureAudio, trocarMotor, trocarMotorTeste, limparTestes } from "../flo
 import { startRace } from "../modes/race"
 import { abrirRaceLobby, reconhecerPista, sairReconhecimento } from "../modes/race"
 import { mudarPista } from "../render/menus/race"
-import { correrComBots } from "../modes/race"
 import { abrirCodigoSala } from "../modes/race"
 import { duelRematch } from "../modes/duel"
 import { duelJoin } from "../modes/duel"
+import { abrirFoto, fecharFoto, salvarFoto } from "../modes/role"
 import { AutoDashEngine, H } from "../engine"
 import { saveConfig, CARS, PAINTS, STRIPES, NEONS, WHEELS, WINGS } from "../data"
 import { shiftUp, shiftDown } from "../physics/gearbox"
@@ -22,6 +22,10 @@ import { teclaDebugEvento, iniciarTesteFase5 } from "../world/debug-eventos"
 import { alternarRoteiro, pularPasso } from "../world/roteiro-teste"
 import { teclaEstetica } from "../render/menus/estetica"
 import { apertouShift, comandoTouge } from "../world/touge"
+import { marchaNaArrancada, ARRANCADA, NIVEIS } from "../modes/arrancada"
+import { modoById, proximoModo } from "../modes/registro"
+import { trocarAlvo, verResultado } from "../modes/espectador"
+import { NIVEIS_CORRIDA } from "../race/niveis"
 
 export function toggleMute(eng: AutoDashEngine) {
   eng.cfg.sound = !eng.cfg.sound
@@ -34,6 +38,11 @@ export function toggleMute(eng: AutoDashEngine) {
 }
 
 export function tryShift(eng: AutoDashEngine, dir: 1 | -1) {
+  // arrancada: [E] solta a embreagem no verde e sobe marcha; não há redução
+  if (eng.arrancada && eng.mode === "race" && (eng.state === "racing" || eng.state === "countdown")) {
+    if (dir === 1) marchaNaArrancada(eng)
+    return
+  }
   if (eng.cfg.transmission !== "manual" && eng.gear !== 0) return
   if (eng.state !== "racing" && eng.state !== "countdown") return
   if (dir === 1) shiftUp(eng); else shiftDown(eng)
@@ -74,7 +83,7 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
     else if (k === " ") comandoTouge(eng, "nitro")
   }
   // [M] alterna o som (menos em pause/game over, onde M = menu)
-  if (k === "m" && ["racing", "countdown", "menu", "garage", "duellobby"].includes(eng.state)) {
+  if (k === "m" && ["racing", "countdown", "menu", "garage", "duellobby", "racelobby"].includes(eng.state)) {
     toggleMute(eng)
     return
   }
@@ -83,16 +92,26 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
     case "menu":
       if (k === "enter") enterFromMenu(eng, "garage")
       if (k === "d") enterFromMenu(eng, "duellobby")
-      if (k === "c") abrirRaceLobby(eng)
+      if (k === "c") abrirRaceLobby(eng, "voltas")
+      if (k === "a") abrirRaceLobby(eng, "arrancada")
       break
     case "racelobby":
-      if (k === "enter") correrComBots(eng)
+      if (k === "enter") modoById(eng.modoCorrida).iniciar(eng)
+      if (k === "t") { eng.modoCorrida = proximoModo(eng.modoCorrida); eng.audio.ui() }
+      if (!modoById(eng.modoCorrida).online && ["h", "j"].includes(k)) break // tempo e arrancada são locais
+      if (eng.modoCorrida === "arrancada") {
+        // aqui ↑↓ trocam a distância e [N] o rival; sala online e pista não valem
+        if (k === "arrowup" || k === "arrowdown") { eng.arrancadaMetros = ARRANCADA.distancias[eng.arrancadaMetros === ARRANCADA.distancias[0] ? 1 : 0]; eng.audio.ui() }
+        if (k === "n") { eng.arrancadaNivel = (eng.arrancadaNivel + 1) % NIVEIS.length; eng.audio.ui() }
+        if (["arrowup", "arrowdown", "p", "r"].includes(k)) break
+      }
+      if (k === "n" && modoById(eng.modoCorrida).bots) { eng.cfg.nivelCorrida = (eng.cfg.nivelCorrida + 1) % NIVEIS_CORRIDA.length; saveConfig(eng.cfg); eng.audio.ui() }
       if (k === "h") void eng.criarSalaOnline()
       if (k === "j") abrirCodigoSala(eng)
       if (k === "arrowleft") { eng.cfg.carIdx = (eng.cfg.carIdx + CARS.length - 1) % CARS.length; saveConfig(eng.cfg); eng.audio.ui() }
       if (k === "arrowright") { eng.cfg.carIdx = (eng.cfg.carIdx + 1) % CARS.length; saveConfig(eng.cfg); eng.audio.ui() }
-      if (k === "arrowdown") eng.raceVoltas = Math.max(1, eng.raceVoltas - 1)
-      if (k === "arrowup") eng.raceVoltas = Math.min(9, eng.raceVoltas + 1)
+      if (k === "arrowdown" && modoById(eng.modoCorrida).voltas) eng.raceVoltas = Math.max(1, eng.raceVoltas - 1)
+      if (k === "arrowup" && modoById(eng.modoCorrida).voltas) eng.raceVoltas = Math.min(9, eng.raceVoltas + 1)
       if (k === "p") mudarPista(eng, 1)
       if (k === "o") { eng.cfg.horaCorrida = proximaHora(eng.cfg.horaCorrida); saveConfig(eng.cfg); eng.audio.ui() }
       if (k === "k") { eng.cfg.climaCorrida = proximoClima(eng.cfg.climaCorrida); saveConfig(eng.cfg); eng.audio.ui() }
@@ -113,7 +132,7 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
       if (k === "escape") { eng.race = null; eng.mode = "solo"; eng.state = "racelobby" }
       break
     case "raceresult":
-      if (k === "enter") correrComBots(eng)
+      if (k === "enter") modoById(eng.modoCorrida).iniciar(eng)
       if (k === "m" || k === "escape") toMenu(eng)
       break
     case "duellobby":
@@ -158,6 +177,17 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
     }
     case "racing":
     case "countdown":
+      // corrida terminada: ← → trocam quem você assiste, ENTER vai direto ao resultado
+      if (eng.raceFinished && eng.mode === "race") {
+        if (k === "arrowleft") { trocarAlvo(eng, -1); break }
+        if (k === "arrowright") { trocarAlvo(eng, 1); break }
+        if (k === "enter") { verResultado(eng); break }
+      }
+      if (eng.arrancada?.fim && eng.mode === "race") {
+        if (k === "enter") { startRace(eng); break }
+        if (k === "escape") { abrirRaceLobby(eng); break }
+      }
+      if (k === "v") { abrirFoto(eng); break }
       if (k === "escape" || k === "p") {
         if (eng.mode === "duel") {
           eng.floaters.push({ text: "sem pause no duelo! 😅", color: "#f472b6", y: H * 0.4, life: 1.2, big: false })
@@ -183,10 +213,16 @@ export function onKeyDown(eng: AutoDashEngine, e: KeyboardEvent) {
       if (eng.testePolicia && eng.state === "racing" && /^[0-5]$/.test(k)) definirEstrelas(eng, Number(k))
       break
     case "paused":
+      if (eng.foto) {
+        if (k === "enter" || k === "c") salvarFoto(eng)
+        else if (k === "v" || k === "escape" || k === "p") fecharFoto(eng)
+        break
+      }
       if (k === "escape" || k === "p" || k === "enter") eng.state = "racing"
       // [P] e depois [3]: roteiro de playtest (eventos, regiões, serra, túnel, duelo)
       if (k === "3" && eng.mode === "solo") { alternarRoteiro(eng); eng.state = "racing" }
-      if (k === "r") startRace(eng)
+      // [R] numa corrida local recomeça o modo escolhido (antes largava numa pista qualquer, com a prova velha)
+      if (k === "r") { if (eng.mode === "race" && (!eng.race || eng.race.offline)) modoById(eng.modoCorrida).iniciar(eng); else startRace(eng) }
       if (k === "m") eng.state = "menu"
       break
     case "gameover":

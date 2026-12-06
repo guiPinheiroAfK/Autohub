@@ -5,7 +5,10 @@ import { SEG_LEN } from "../data"
 import { biomeById, biomeDaCorrida } from "./biomes"
 import { gerarTrechos } from "./cenario"
 
-export function buildTrack(eng: AutoDashEngine, seed = Math.floor(Math.random() * 2 ** 31), corrida = false) {
+/** Multiplicador dos morros da pista aleatória. */
+export const RELEVO_PISTA = { solo: 1.2, corrida: 2 }
+
+export function buildTrack(eng: AutoDashEngine, seed = Math.floor(Math.random() * 2 ** 31), corrida = false, tamanho?: number) {
   const rnd = mulberry32(seed)
   // bioma: a corrida usa o bioma fixo do lobby; o solo usa a escolha do jogador
   eng.bioma = corrida ? biomeDaCorrida() : biomeById(eng.cfg.biome)
@@ -37,11 +40,12 @@ export function buildTrack(eng: AutoDashEngine, seed = Math.floor(Math.random() 
   // ~3200 segmentos = volta de ~35 s a 210 km/h. Com 1800 a volta durava 14 s
   // e o jogador nem percebia que tinha fechado uma — parecia que a corrida
   // acabava sozinha.
-  const alvoSegs = corrida ? 3200 : 4000
+  const alvoSegs = tamanho ?? (corrida ? 3200 : 4000)
   comTracado = true
   while (eng.segments.length < alvoSegs) {
     const roll = rnd()
-    const hill = r(-1, 1) * r(600, 2600)
+    // morros mais altos (playtest 01/12); na corrida e no sprint ainda mais
+    const hill = r(-1, 1) * r(600, 2600) * (corrida ? RELEVO_PISTA.corrida : RELEVO_PISTA.solo)
     if (corrida) {
       // Circuito de VELOCIDADE: retas longas pra esticar marcha e curvas que
       // dá pra fazer em ritmo. O grampo saiu — fazer um U a 200 km/h não é
@@ -74,7 +78,7 @@ export function buildTrack(eng: AutoDashEngine, seed = Math.floor(Math.random() 
   addRoad(40, 40, 40, 0, -lastY) // fecha o loop plano
   eng.trackLen = eng.segments.length * SEG_LEN
   // cenário de beira por trechos (Fase 8.4): hash da seed, não mexe no sorteio da pista
-  eng.cenario = gerarTrechos(eng.segments.length, seed, eng.bioma.id)
+  eng.cenario = gerarTrechos(eng.segments.length, seed, eng.bioma.id, !corrida)
   eng.pistaSeed = seed
 
   sinalizarCurvas(eng, corrida)

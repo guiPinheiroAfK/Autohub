@@ -1,0 +1,115 @@
+// AutoDash V4 — do teclado para o comando do carro.
+//
+// Tecla é liga/desliga, e o modelo de pneu pede dosagem. Por isso:
+//  - volante, gás e freio sobem em rampa: um toque curto é meio comando;
+//  - com a direção assistida (K, ligada de início) a tecla pede "quanto virar", não
+//    um ângulo de roda: a direção põe as rodas no ângulo que dá esse giro, sem
+//    nunca passar do pico de aderência do pneu da frente. Isso também contraesterça
+//    sozinho numa derrapagem e endireita o carro com as teclas soltas. Com o freio
+//    de mão puxado ela se afasta (a direção fica direta) e volta a segurar ao soltar:
+//    é assim que se começa um drift;
+//  - sem a ajuda, a tecla vira as rodas direto (o ângulo máximo cai com a velocidade).
+//
+// Playtest de 04/12 (rodada 2): "as curvas não obedecem". Medido: a 120 km/h a tecla
+// levava as rodas a 12° em 0,3 s, o pneu da frente passava do pico (15° de deriva
+// contra 8,6°) e o giro ia a 38°/s, caía a 9°/s e voltava a 26°/s: o carro mergulhava,
+// quase endireitava e só então fazia a curva.
+import { type Carro, type Comando, PNEU, aderencia, velocidade } from "./carro"
+import { RE } from "./motor"
+import type { Analogico } from "./gamepad"
+
+export const RAMPA = {
+  volanteSobe: 3.5,   // 1/s com a tecla apertada
+  volanteVolta: 6,    // 1/s soltando
+  gasSobe: 6, gasDesce: 10,
+  freioSobe: 7, freioDesce: 12,
+}
+
+/** Direção assistida: o quanto corrige o erro de giro (rad de deriva do pneu por rad/s). */
+export const ASSISTIDA = { ganho: 0.6, margemGrip: 0.95, manobra: 4 }
+
+export interface Ajudas { tc: boolean; abs: boolean; contra: boolean }
+export const AJUDAS_PADRAO: Ajudas = { tc: true, abs: true, contra: true }
+
+export interface Teclas { esq: boolean; dir: boolean; gas: boolean; freio: boolean; mao: boolean }
+
+export interface Controle { volante: number; gas: number; freio: number; paradoNoFreio: number }
+export const novoControle = (): Controle => ({ volante: 0, gas: 0, freio: 0, paradoNoFreio: 0 })
+
+const rampa = (v: number, alvo: number, sobe: number, desce: number, dt: number) =>
+  v < alvo ? Math.min(alvo, v + sobe * dt) : Math.max(alvo, v - desce * dt)
+const limitar = (v: number, l: number) => Math.max(-l, Math.min(l, v))
+
+/**
+ * Ângulo das rodas para o pedido `pedido` (-1..1, > 0 à esquerda): o pedido vira um
+ * giro alvo (fração do giro máximo que o pneu permite nesta velocidade), e a roda vai
+ * para a direção em que o eixo da frente anda mais a deriva de pneu que dá esse giro,
+ * presa ao pico. Com a traseira saindo o giro passa do alvo e a roda vira para fora.
+ */
+export function anguloAssistido(c: Carro, pedido: number): number {
+  const d = c.def, L = d.a + d.b, v = velocidade(c)
+  if (v < ASSISTIDA.manobra || c.vx <= 0) return pedido * d.esterco // manobrando ou de ré: direto
+  const aTotal = aderencia(d, v)
+  // freando (ou acelerando) forte, parte do pneu já trabalha de frente: o giro alvo fica
+  // no que sobra do círculo de atrito (no mínimo metade), senão a traseira descarregada
+  // escorrega no fim da freada
+  const aMax = d.circuloNaAssistida ? Math.sqrt(Math.max(0.25 * aTotal * aTotal, aTotal * aTotal - c.ax * c.ax)) : aTotal
+  const rMax = Math.min(v * Math.tan(d.esterco) / L, aMax * ASSISTIDA.margemGrip / v)
+  const rAlvo = pedido * rMax
+  const eixoFrente = Math.atan2(c.vy + d.a * c.r, c.vx) // para onde anda o eixo da frente, no corpo
+  // deriva de regime para a força lateral dessa curva (inverso da curva do pneu)...
+  const fracao = Math.min(0.98, Math.abs(rAlvo) * v / aMax)
+  const regime = Math.sign(rAlvo) * Math.tan(Math.asin(fracao) / PNEU.C) / PNEU.B
+  // ...mais a correção pelo erro de giro, sem passar do pico
+  const deriva = limitar(regime + ASSISTIDA.ganho * (rAlvo - c.r), PNEU.picoRad)
+  return limitar(eixoFrente + deriva, d.esterco)
+}
+
+/**
+ * Um passo: teclas (e o controle, se houver) → comando do carro. `ct` guarda as rampas
+ * entre os passos. O controle já é proporcional, então passa sem rampa; tecla de
+ * direção apertada manda no volante, e gás e freio valem o maior dos dois.
+ */
+export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt: number, pad: Analogico | null = null): Comando {
+  const dir = (t.esq ? 1 : 0) - (t.dir ? 1 : 0) // > 0 à esquerda
+  const voltando = Math.abs(dir) < Math.abs(ct.volante) || Math.sign(dir) !== Math.sign(ct.volante)
+  const vel = voltando ? RAMPA.volanteVolta : RAMPA.volanteSobe
+  ct.volante = dir === 0 && pad && pad.volante !== 0 ? pad.volante : rampa(ct.volante, dir, vel, vel, dt)
+  ct.gas = rampa(ct.gas, t.gas ? 1 : 0, RAMPA.gasSobe, RAMPA.gasDesce, dt)
+  ct.freio = rampa(ct.freio, t.freio ? 1 : 0, RAMPA.freioSobe, RAMPA.freioDesce, dt)
+  let gas = Math.max(ct.gas, pad?.gas ?? 0), freio = Math.max(ct.freio, pad?.freio ?? 0)
+  const mao = t.mao || !!pad?.mao
+  // marcha ré: parado, segurar o freio engata; engatada, o freio vira o gás para trás e o
+  // gás vira freio, e o gás com o carro parado volta para a 1ª
+  const cb = carro.cambio, parado = velocidade(carro) < RE.parado
+  if (!cb.re) {
+    ct.paradoNoFreio = parado && freio > 0.5 && gas < 0.05 ? ct.paradoNoFreio + dt : 0
+    if (ct.paradoNoFreio > RE.engata) { cb.re = true; cb.marcha = 1; ct.paradoNoFreio = 0 }
+  } else if (parado && gas > 0.3 && freio < 0.05) { cb.re = false; cb.marcha = 1 }
+  if (cb.re) [gas, freio] = [freio, gas]
+  return {
+    volante: ct.volante, angulo: aj.contra && !mao ? anguloAssistido(carro, ct.volante) : undefined,
+    gas: freio > 0.05 ? 0 : gas, freio, mao, tc: aj.tc, abs: aj.abs,
+  }
+}
+
+/**
+ * Roda do mouse troca marcha (pedido do dono, 04/12): rolar para cima sobe, para baixo
+ * reduz. Mouse de roda manda ~100 por dente; touchpad manda muitos eventos pequenos, por
+ * isso soma até `passo` e espera `intervalo` s entre trocas (um gesto, uma marcha).
+ */
+export const RODA_MARCHA = { passo: 50, intervalo: 0.15, esquece: 0.25 }
+export interface RodaMarcha { acc: number; ultimo: number; ultimaTroca: number }
+export const novaRodaMarcha = (): RodaMarcha => ({ acc: 0, ultimo: -1, ultimaTroca: -1 })
+
+/** `deltaY` e `modo` como no WheelEvent (modo 1 = linhas, 2 = páginas); `t` em s. Devolve 1 (sobe), -1 (reduz) ou 0. */
+export function lerRoda(r: RodaMarcha, deltaY: number, modo: number, t: number): -1 | 0 | 1 {
+  const dy = modo === 1 ? deltaY * 33 : modo === 2 ? deltaY * 400 : deltaY
+  if (t - r.ultimo > RODA_MARCHA.esquece) r.acc = 0
+  r.ultimo = t
+  r.acc += dy
+  if (Math.abs(r.acc) < RODA_MARCHA.passo || (r.ultimaTroca >= 0 && t - r.ultimaTroca < RODA_MARCHA.intervalo)) return 0
+  const d = r.acc < 0 ? 1 : -1
+  r.acc = 0; r.ultimaTroca = t
+  return d
+}

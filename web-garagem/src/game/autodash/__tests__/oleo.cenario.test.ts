@@ -17,7 +17,7 @@ const LARGADA = (i: number, api: { tap(k: string): void; down(k: string): void }
 describe("óleo na pista", () => {
   it("pisar na mancha tira o carro da linha, segura a velocidade e patina", async () => {
     let x0 = 0, maxDesvio = 0, pisou = false, patinou = false, vAntes = 0, vDepois = 0, mancha: { z: number; offset: number } | undefined
-    await runScenario(60 * 14, 21, LARGADA, (i, eng) => {
+    await runScenario(60 * 14, 24, LARGADA, (i, eng) => {
       if (i === 0) eng.render = () => {}
       eng.immuneT = 10; eng.combustivel = 1; eng.eventTimer = 1e9
       if (i === 300) {

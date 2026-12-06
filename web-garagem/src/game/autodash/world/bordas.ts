@@ -22,8 +22,9 @@ export const BORDA = {
 
 /** Limites laterais [esq, dir] (|x| máximo de cada lado) neste segmento, ou null se não há borda. */
 export function limitesLaterais(eng: AutoDashEngine, idx: number): { esq: number; dir: number } | null {
-  if (eng.mode === "race") return null
   if (eng.dentroTunel) return { esq: BORDA.tunel, dir: BORDA.tunel }
+  // na corrida, só os circuitos fixos têm borda de verdade (pista aleatória não)
+  if (eng.mode === "race" && !eng.pistaId) return null
   const viad = noViadutoDaSerra(eng, idx)
   const tipo = tipoNoSeg(eng.cenario, idx)
   if (!viad && !COM_GUARD_RAIL.has(tipo)) return null

@@ -1,0 +1,473 @@
+// AutoDash V4 — HUD num canvas 2D por cima do 3D: tempo, delta, pneus, ajudas e o motivo do erro.
+import { type Carro, escorrega, fracaoDoLimite, velocidade } from "./carro"
+import { type Comando } from "./carro"
+import { type Ajudas, type Teclas } from "./controle"
+import { type Mundo, TEXTO_ERRO, deltaFantasma, tempoDaVolta } from "./mundo"
+import { type Pista } from "./pista"
+import { type Medalha, metas } from "./medalhas"
+import { LARGADA, type Largada } from "./largada"
+import { type CorSetor, N_SETORES, type Setores } from "./setores"
+import { PASSO_TELEMETRIA, type Telemetria, type Volta, perdaPorTrecho } from "./telemetria"
+
+export const formatar = (s: number | null) =>
+  s === null || !isFinite(s) ? "—:——,———" : `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, "0").replace(".", ",")}`
+
+const sinal = (d: number) => `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(2).replace(".", ",")}`
+
+export interface EstadoHud {
+  ajudas: Ajudas
+  fantasmaLigado: boolean
+  pausado: boolean
+  ajuda: boolean       // mostrar os comandos
+  fps: number | null   // null = escondido
+  msPorQuadro: number
+  /** Painel de teclas (para gravar a tela e ver mão e resposta juntas); null = escondido. */
+  teclas: { apertadas: Teclas; cmd: Comando | null; acao: string | null } | null
+  /** Aviso curto no alto da tela (ex.: motor trocado), já com o tempo de vida resolvido. */
+  aviso: { titulo: string; linha: string } | null
+  /** Gráfico da telemetria (J); null = escondido. */
+  telemetria: Telemetria | null
+  setores: Setores
+  /** Volta que acabou de fechar, para o letreiro grande (null = nada a mostrar). */
+  fimVolta: { tempo: number; valida: boolean; melhor: boolean; medalha: Medalha | null } | null
+  /** Frase do engenheiro sobre a volta que fechou (null = nada a dizer). */
+  engenheiro?: { frase: string; ganhou: boolean } | null
+  /** Controle (gamepad) conectado e usado nesta sessão. */
+  controle: boolean
+  /** Rivais no mapa (posição e cor) e o mais perto à frente e atrás. */
+  rivais: { x: number; y: number; cor: number }[]
+  largada: Largada | null
+  /** Carro e acerto do laboratório (N e U trocam), já escritos para a tela. */
+  acerto?: string
+  /** Id do carro (carros.ts): as medalhas são por pista e por carro. */
+  carro: string
+  vizinhos: { frente: { nome: string; m: number } | null; tras: { nome: string; m: number } | null } | null
+  /** Ordem da corrida (P1 no alto) com a distância de cada um para o jogador; null sem rivais. */
+  posicoes?: { texto: string; m: number; eu: boolean }[] | null
+  /** Nome e número sobre cada rival visível (tela 0..1, distância em m). */
+  etiquetas?: { u: number; v: number; d: number; texto: string }[]
+  /** Spotter: um rival emparelhado de um lado (disputa.ts). */
+  spotter?: "esquerda" | "direita" | null
+}
+
+/**
+ * O número e o nome sobre os rivais (estudo 12): no HUD, sem chamada de desenho. Menor e mais
+ * apagado de longe; os mais longe primeiro, para o de perto ficar por cima.
+ */
+function etiquetas(x: CanvasRenderingContext2D, L: number, es: { u: number; v: number; d: number; texto: string }[]) {
+  x.save(); x.shadowBlur = 0; x.textAlign = "center"; x.textBaseline = "middle"
+  for (const e of [...es].sort((a, b) => b.d - a.d)) {
+    const k = Math.max(0.55, Math.min(1, 30 / Math.max(1, e.d))), tam = Math.round(14 * k)
+    x.globalAlpha = Math.max(0.35, Math.min(1, 1.4 - e.d / 160))
+    x.font = `bold ${tam}px system-ui`
+    const lw = x.measureText(e.texto).width + 10, px = e.u * L, py = e.v * 540
+    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(px - lw / 2, py - tam * 0.7, lw, tam * 1.4)
+    x.fillStyle = "#fff"; x.fillText(e.texto, px, py)
+  }
+  x.restore()
+}
+
+/** A ordem da corrida: P, número e nome, e a distância para o jogador (a linha dele em amarelo). */
+function faixaPosicoes(x: CanvasRenderingContext2D, px: number, py: number, ps: { texto: string; m: number; eu: boolean }[]) {
+  x.save(); x.shadowBlur = 0; x.font = "bold 11px ui-monospace, monospace"; x.textBaseline = "middle"
+  x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(px - 4, py - 4, 170, ps.length * 15 + 6)
+  ps.forEach((p, k) => {
+    const y = py + 6 + k * 15
+    x.fillStyle = p.eu ? "#facc15" : "#e5e7eb"; x.textAlign = "left"
+    x.fillText(`P${k + 1}`, px, y); x.fillText(p.texto, px + 28, y)
+    if (!p.eu) { x.textAlign = "right"; x.fillStyle = "rgba(229,231,235,.75)"; x.fillText(`${p.m > 0 ? "+" : "−"}${Math.round(Math.abs(p.m))} m`, px + 162, y) }
+  })
+  x.restore()
+}
+
+const COR_MEDALHA: Record<Medalha, string> = { ouro: "#facc15", prata: "#d1d5db", bronze: "#d97706" }
+const NOME_MEDALHA: Record<Medalha, string> = { ouro: "OURO", prata: "PRATA", bronze: "BRONZE" }
+
+/** Medalha que já tem e a próxima meta, com quanto falta. */
+function linhaMedalhas(x: CanvasRenderingContext2D, px: number, py: number, pista: string, carro: string, melhor: number | null) {
+  const m = metas(pista, carro, melhor)
+  if (!m.proxima && !m.tem) return
+  x.save(); x.shadowBlur = 0; x.textAlign = "left"; x.font = "bold 12px ui-monospace, monospace"
+  let cx = px
+  if (m.tem) {
+    x.fillStyle = COR_MEDALHA[m.tem]; x.beginPath(); x.arc(cx + 7, py - 4, 7, 0, 7); x.fill()
+    cx += 20
+  }
+  x.fillStyle = "#e5e7eb"
+  if (m.proxima && m.alvo !== null) {
+    const falta = m.falta !== null ? ` · faltam ${m.falta.toFixed(2)}` : ""
+    x.fillText(`META ${NOME_MEDALHA[m.proxima]} ${formatar(m.alvo)}${falta}`, cx, py)
+  } else if (m.tem) x.fillText(`${NOME_MEDALHA[m.tem]}!`, cx, py)
+  x.restore()
+}
+
+const COR_SETOR: Record<CorSetor, string> = { roxo: "#c084fc", verde: "#4ade80", amarelo: "#facc15", invalido: "#9ca3af" }
+
+/** Três caixinhas dos setores da volta em andamento, coloridas quando fecham. */
+function caixasSetores(x: CanvasRenderingContext2D, px: number, py: number, st: Setores) {
+  x.save(); x.shadowBlur = 0; x.font = "bold 11px ui-monospace, monospace"; x.textAlign = "center"
+  for (let k = 0; k < N_SETORES; k++) {
+    const t = st.tempos[k], bx = px + k * 60
+    const c = st.cores[k], cor = c ? COR_SETOR[c] : "rgba(255,255,255,.18)"
+    x.fillStyle = k === st.atual && st.inicio !== null ? "rgba(255,255,255,.28)" : "rgba(0,0,0,.45)"
+    x.fillRect(bx, py, 56, 18)
+    x.fillStyle = cor; x.fillRect(bx, py + 15, 56, 3)
+    x.fillStyle = "#fff"; x.fillText(t !== null ? t.toFixed(2) : `S${k + 1}`, bx + 28, py + 12)
+  }
+  x.restore()
+}
+
+/** Letreiro do setor que acabou de fechar: tempo, diferença e a cor. */
+function letreiroSetor(x: CanvasRenderingContext2D, L: number, st: Setores, agora: number) {
+  const u = st.ultimo
+  if (!u || agora - u.t > 2.5) return
+  x.save(); x.shadowBlur = 0; x.textAlign = "center"
+  x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 130, 198, 260, 34)
+  x.fillStyle = COR_SETOR[u.cor]; x.fillRect(L / 2 - 130, 198, 6, 34)
+  x.font = "bold 20px ui-monospace, monospace"; x.fillStyle = "#fff"
+  const delta = u.delta === null ? "" : `  ${u.delta <= 0 ? "−" : "+"}${Math.abs(u.delta).toFixed(3)}`
+  x.fillText(`S${u.setor + 1}  ${u.tempo.toFixed(3)}`, L / 2 - 30, 222)
+  x.fillStyle = COR_SETOR[u.cor]; x.font = "bold 16px ui-monospace, monospace"
+  x.fillText(delta || (u.cor === "roxo" ? "  RECORDE" : ""), L / 2 + 80, 221)
+  x.restore()
+}
+
+/** A frase do engenheiro, embaixo do letreiro da volta, no estilo do setor. */
+function letreiroEngenheiro(x: CanvasRenderingContext2D, L: number, d: NonNullable<EstadoHud["engenheiro"]>) {
+  x.save(); x.shadowBlur = 0; x.textAlign = "center"; x.font = "bold 15px system-ui"
+  const w = Math.min(L - 40, x.measureText(d.frase).width + 40), y = 372
+  x.fillStyle = "rgba(0,0,0,.6)"; x.fillRect(L / 2 - w / 2, y, w, 30)
+  x.fillStyle = d.ganhou ? COR_SETOR.verde : COR_SETOR.amarelo; x.fillRect(L / 2 - w / 2, y, 6, 30)
+  x.fillStyle = "#fff"; x.fillText(d.frase, L / 2 + 3, y + 20, w - 20)
+  x.restore()
+}
+
+/** Letreiro grande do fim de volta. */
+/** Semáforo: cinco luzes vermelhas; apagadas, "VAI!" até reagir, e depois o tempo de reação. */
+function semaforo(x: CanvasRenderingContext2D, L: number, l: Largada) {
+  const y = 244, r = 15, passo = 40, x0 = L / 2 - (passo * (LARGADA.luzes - 1)) / 2
+  x.fillStyle = "rgba(0,0,0,.7)"; x.fillRect(L / 2 - 112, y - 26, 224, 52)
+  if (!l.apagou) {
+    for (let i = 0; i < LARGADA.luzes; i++) {
+      x.beginPath(); x.arc(x0 + i * passo, y, r, 0, Math.PI * 2)
+      x.fillStyle = i < l.acesas ? "#ef4444" : "#3f3f46"; x.fill()
+    }
+    return
+  }
+  x.textAlign = "center"
+  if (l.reacao === null) { x.fillStyle = "#22c55e"; x.font = "bold 30px system-ui"; x.fillText("VAI!", L / 2, y + 11) }
+  else {
+    const boa = l.reacao <= LARGADA.boa
+    x.fillStyle = boa ? "#22c55e" : "#fff"; x.font = "bold 15px system-ui"
+    x.fillText(boa ? "LARGADA PERFEITA" : "REAÇÃO", L / 2, y - 4)
+    x.font = "bold 16px ui-monospace, monospace"; x.fillText(`${l.reacao.toFixed(3).replace(".", ",")} s`, L / 2, y + 16)
+  }
+}
+
+function letreiroVolta(x: CanvasRenderingContext2D, L: number, f: NonNullable<EstadoHud["fimVolta"]>) {
+  x.save(); x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 10; x.textAlign = "center"
+  x.font = "bold 44px ui-monospace, monospace"; x.fillStyle = f.valida ? "#fff" : "#f87171"
+  x.fillText(formatar(f.tempo), L / 2, 290)
+  x.font = "bold 20px system-ui"
+  x.fillStyle = f.melhor ? COR_SETOR.roxo : f.valida ? "#e5e7eb" : "#f87171"
+  x.fillText(f.melhor ? "MELHOR VOLTA!" : f.valida ? "VOLTA" : "NÃO VALEU", L / 2, 318)
+  if (f.medalha) {
+    x.fillStyle = COR_MEDALHA[f.medalha]; x.font = "bold 24px system-ui"
+    x.fillText(`MEDALHA DE ${NOME_MEDALHA[f.medalha]}!`, L / 2, 350)
+  }
+  x.restore()
+}
+
+/**
+ * Painel de teclas: as que têm ação, acesas quando apertadas, e o que o jogo mandou
+ * de fato ao carro (volante pedido, ângulo real da roda, gás e freio depois das rampas).
+ */
+function painelTeclas(x: CanvasRenderingContext2D, px: number, py: number, c: Carro, p: NonNullable<EstadoHud["teclas"]>) {
+  const t = p.apertadas, q = 34, e = 4
+  const tecla = (rot: string, sub: string, cx: number, cy: number, w: number, on: boolean) => {
+    x.fillStyle = on ? "#facc15" : "rgba(0,0,0,.5)"; x.fillRect(cx, cy, w, q)
+    x.strokeStyle = on ? "#fde68a" : "rgba(255,255,255,.35)"; x.lineWidth = 1.5; x.strokeRect(cx + 0.5, cy + 0.5, w - 1, q - 1)
+    x.fillStyle = on ? "#111" : "#e5e7eb"; x.textAlign = "center"
+    x.font = "bold 14px system-ui"; x.fillText(rot, cx + w / 2, cy + 17)
+    x.font = "10px system-ui"; x.fillText(sub, cx + w / 2, cy + 29)
+  }
+  tecla("W ↑", "gás", px + q + e, py, q, t.gas)
+  tecla("A ←", "esq.", px, py + q + e, q, t.esq)
+  tecla("S ↓", "freio", px + q + e, py + q + e, q, t.freio)
+  tecla("D →", "dir.", px + 2 * (q + e), py + q + e, q, t.dir)
+  tecla("SHIFT / ESPAÇO", "freio de mão", px, py + 2 * (q + e), 3 * q + 2 * e, t.mao)
+  if (p.acao) tecla(p.acao, "apertou", px + q + e, py - q - e, q + 18, true)
+
+  // barras: volante pedido e roda de verdade (centro = reto, cheio à esquerda = esquerda)
+  const bx = px + 3 * (q + e) + 10, bw = 120
+  const centrada = (rot: string, v: number, y: number, cor: string) => {
+    x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(bx, y, bw, 12)
+    const f = Math.max(-1, Math.min(1, v)), meio = bx + bw / 2
+    x.fillStyle = cor; x.fillRect(f > 0 ? meio - f * bw / 2 : meio, y + 2, Math.abs(f) * bw / 2, 8)
+    x.fillStyle = "rgba(255,255,255,.6)"; x.fillRect(meio - 0.5, y, 1, 12)
+    x.fillStyle = "#e5e7eb"; x.textAlign = "left"; x.font = "11px system-ui"; x.fillText(rot, bx + bw + 6, y + 10)
+  }
+  const cheia = (rot: string, v: number, y: number, cor: string) => {
+    x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(bx, y, bw, 12)
+    x.fillStyle = cor; x.fillRect(bx + 2, y + 2, (bw - 4) * Math.max(0, Math.min(1, v)), 8)
+    x.fillStyle = "#e5e7eb"; x.textAlign = "left"; x.font = "11px system-ui"; x.fillText(rot, bx + bw + 6, y + 10)
+  }
+  const cmd = p.cmd
+  // a barra é desenhada com a esquerda do jogador à esquerda da tela
+  centrada("volante", -(cmd?.volante ?? 0), py + 4, "#93c5fd")
+  centrada(`roda ${Math.round(Math.abs(c.delta) * 180 / Math.PI)}°`, -fracaoDoLimite(c), py + 24, "#c4b5fd")
+  cheia("gás", cmd?.gas ?? 0, py + 48, "#4ade80")
+  cheia("freio", cmd?.freio ?? 0, py + 68, "#f87171")
+}
+
+/** Barra de uso do pneu: verde até 85%, amarelo no limite, vermelho saturado. */
+function barraPneu(x: CanvasRenderingContext2D, px: number, py: number, rotulo: string, uso: number) {
+  const w = 18, h = 70
+  x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(px, py, w, h)
+  const f = Math.min(1, uso)
+  x.fillStyle = uso >= 1 ? "#ef4444" : uso > 0.85 ? "#facc15" : "#4ade80"
+  x.fillRect(px + 2, py + 2 + (h - 4) * (1 - f), w - 4, (h - 4) * f)
+  x.fillStyle = "#e5e7eb"; x.font = "bold 12px system-ui"; x.textAlign = "center"
+  x.fillText(rotulo, px + w / 2, py + h + 14)
+}
+
+function minimapa(x: CanvasRenderingContext2D, p: Pista, c: Carro, fx: number | null, fy: number | null, cx: number, cy: number, tam: number, rivais: EstadoHud["rivais"] = []) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (let i = 0; i < p.n; i += 8) { minX = Math.min(minX, p.x[i]); maxX = Math.max(maxX, p.x[i]); minY = Math.min(minY, p.y[i]); maxY = Math.max(maxY, p.y[i]) }
+  const k = tam / Math.max(maxX - minX, maxY - minY)
+  const ox = cx - ((minX + maxX) / 2) * k, oy = cy + ((minY + maxY) / 2) * k
+  x.strokeStyle = "rgba(255,255,255,.75)"; x.lineWidth = 3
+  x.beginPath()
+  for (let i = 0; i <= p.n; i += 4) { const j = i % p.n; const X = ox + p.x[j] * k, Y = oy - p.y[j] * k; if (i) x.lineTo(X, Y); else x.moveTo(X, Y) }
+  x.stroke()
+  if (fx !== null && fy !== null) { x.fillStyle = "#7dd3fc"; x.beginPath(); x.arc(ox + fx * k, oy - fy * k, 4, 0, 7); x.fill() }
+  for (const r of rivais) {
+    x.fillStyle = `#${r.cor.toString(16).padStart(6, "0")}`; x.strokeStyle = "#111"; x.lineWidth = 1
+    x.beginPath(); x.arc(ox + r.x * k, oy - r.y * k, 3.5, 0, 7); x.fill(); x.stroke()
+  }
+  x.fillStyle = "#f43f5e"; x.beginPath(); x.arc(ox + c.x * k, oy - c.y * k, 5, 0, 7); x.fill()
+}
+
+/**
+ * Gráfico da telemetria: velocidade por metro da volta atual (branco) contra a melhor
+ * (azul), gás (verde) e freio (vermelho) da atual embaixo, e quanto tempo a atual
+ * perdeu ou ganhou até aqui. A referência é a melhor volta, ou a última se não houver.
+ */
+function graficoTelemetria(x: CanvasRenderingContext2D, px: number, py: number, lw: number, lh: number, t: Telemetria, comprimento: number) {
+  const ref: Volta | null = t.melhor ?? t.ultima
+  const n = Math.ceil(comprimento / PASSO_TELEMETRIA)
+  x.save(); x.shadowBlur = 0
+  x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(px, py, lw, lh)
+  const hv = lh - 34, base = py + 6 + hv
+  const X = (i: number) => px + 6 + (i / n) * (lw - 12)
+  const Y = (kmh: number) => base - Math.min(1, kmh / 280) * hv
+  const curva = (v: number[], cor: string, ate = v.length) => {
+    x.strokeStyle = cor; x.lineWidth = 1.5; x.beginPath()
+    for (let i = 0; i < ate; i++) {
+      if (i) x.lineTo(X(i), Y(v[i]))
+      else x.moveTo(X(i), Y(v[i]))
+    }
+    x.stroke()
+  }
+  if (ref) curva(ref.v, "rgba(125,211,252,.9)")
+  const a = t.atual
+  curva(a.v, "#fff")
+  // gás e freio da volta atual
+  for (let i = 0; i < a.v.length; i++) {
+    if (a.gas[i] > 0.05) { x.fillStyle = `rgba(74,222,128,${0.3 + 0.6 * a.gas[i]})`; x.fillRect(X(i), py + lh - 24, 2, 8) }
+    if (a.freio[i] > 0.05) { x.fillStyle = `rgba(248,113,113,${0.3 + 0.6 * a.freio[i]})`; x.fillRect(X(i), py + lh - 14, 2, 8) }
+  }
+  x.font = "bold 11px system-ui"; x.textAlign = "left"
+  x.fillStyle = "#fff"; x.fillText("ATUAL", px + 8, py + 16)
+  x.fillStyle = "rgba(125,211,252,.95)"; x.fillText(ref === t.melhor && ref ? "MELHOR" : ref ? "ÚLTIMA" : "sem referência", px + 52, py + 16)
+  if (ref && a.v.length > 1) {
+    const p = perdaPorTrecho(a, ref), d = p[Math.min(p.length, a.v.length) - 1] ?? 0
+    x.textAlign = "right"; x.fillStyle = d > 0 ? "#f87171" : "#4ade80"
+    x.fillText(`${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(2)} s até aqui`, px + lw - 8, py + 16)
+  }
+  x.restore()
+}
+
+/** Linhas de velocidade: começam aos 120 km/h e ficam mais fortes até ~260. */
+export const VELOCIDADE_TELA = { de: 120, ate: 260, tracos: 26 }
+
+/**
+ * Traços nas bordas da tela que correm para fora a partir do ponto de fuga, mais
+ * densos e longos com a velocidade, e uma vinheta escura nos cantos. Só desenho: dá a
+ * sensação de velocidade que a câmera sozinha não dava (playtest: "a emoção não existe").
+ */
+function linhasVelocidade(x: CanvasRenderingContext2D, L: number, kmh: number, t: number) {
+  const u = Math.min(1, Math.max(0, (kmh - VELOCIDADE_TELA.de) / (VELOCIDADE_TELA.ate - VELOCIDADE_TELA.de)))
+  if (u <= 0) return
+  const cx = L / 2, cy = 250 // ponto de fuga, mais ou menos no horizonte
+  x.save(); x.shadowBlur = 0
+  // vinheta
+  const g = x.createRadialGradient(cx, 270, 200, cx, 270, Math.max(L, 540) * 0.75)
+  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, `rgba(0,0,0,${0.35 * u})`)
+  x.fillStyle = g; x.fillRect(0, 0, L, 540)
+  // traços: cada um nasce num ângulo fixo e escorre para fora, em ciclo
+  x.strokeStyle = `rgba(255,255,255,${0.1 + 0.25 * u})`; x.lineCap = "round"
+  for (let k = 0; k < VELOCIDADE_TELA.tracos; k++) {
+    const ang = k * 2.39996 // ângulo áureo: espalha sem padrão
+    const fase = (t * (1.2 + 2.5 * u) + k * 0.37) % 1
+    const r0 = 260 + fase * 380, r1 = r0 + 30 + 90 * u
+    const ca = Math.cos(ang), sa = Math.sin(ang) * 0.62 // tela larga: achata em y
+    x.lineWidth = 1 + 1.5 * u * fase
+    x.beginPath(); x.moveTo(cx + ca * r0, cy + sa * r0); x.lineTo(cx + ca * r1, cy + sa * r1); x.stroke()
+  }
+  x.restore()
+}
+
+/**
+ * Vento: seta para onde o ar anda, vista do carro (para cima é a frente), força e se
+ * é contra, a favor ou de lado. Vento contra na reta tira velocidade e na freada ajuda.
+ */
+function indicadorVento(x: CanvasRenderingContext2D, cx: number, cy: number, w: Mundo) {
+  const c = w.carro, f = Math.hypot(w.ar.x, w.ar.y)
+  const rel = Math.atan2(w.ar.y, w.ar.x) - c.psi
+  const sx = -Math.sin(rel), sy = -Math.cos(rel) // corpo → tela: frente para cima, esquerda para a esquerda
+  x.save(); x.shadowBlur = 0
+  x.fillStyle = "rgba(0,0,0,.4)"; x.beginPath(); x.arc(cx, cy, 22, 0, 7); x.fill()
+  x.strokeStyle = "#e0f2fe"; x.fillStyle = "#e0f2fe"; x.lineWidth = 3
+  const k = 8 + Math.min(1, f / 9) * 9
+  x.beginPath(); x.moveTo(cx - sx * k, cy - sy * k); x.lineTo(cx + sx * k, cy + sy * k); x.stroke()
+  const ax = cx + sx * (k + 5), ay = cy + sy * (k + 5), px = -sy, py = sx
+  x.beginPath(); x.moveTo(ax, ay); x.lineTo(ax - sx * 8 + px * 5, ay - sy * 8 + py * 5); x.lineTo(ax - sx * 8 - px * 5, ay - sy * 8 - py * 5); x.closePath(); x.fill()
+  const frente = Math.cos(rel)
+  const tipo = frente < -0.5 ? "CONTRA" : frente > 0.5 ? "A FAVOR" : "DE LADO"
+  x.textAlign = "center"; x.font = "bold 11px system-ui"; x.fillStyle = "#e0f2fe"
+  x.fillText(`VENTO ${Math.round(f * 3.6)} km/h`, cx, cy + 36)
+  x.fillStyle = "rgba(224,242,254,.75)"; x.fillText(tipo, cx, cy + 49)
+  x.restore()
+}
+
+export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w: Mundo, e: EstadoHud, freando: boolean, fantasma: { x: number; y: number } | null) {
+  const c = w.carro, s = H / 540 // tudo desenhado em 960×540 e escalado
+  x.clearRect(0, 0, W, H)
+  x.save()
+  x.scale(s, s)
+  const L = W / s
+  x.textBaseline = "alphabetic"
+  linhasVelocidade(x, L, velocidade(c) * 3.6, w.t)
+
+  // velocidade
+  x.textAlign = "right"; x.fillStyle = "#fff"; x.font = "bold 54px system-ui"
+  x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 6
+  x.fillText(String(Math.round(velocidade(c) * 3.6)), L - 36, 510)
+  x.font = "bold 14px system-ui"; x.fillText("km/h", L - 36, 526)
+  // marcha e giro: barra vermelha perto do corte
+  const cb = c.cambio, mt = c.def.motor
+  x.font = "bold 26px system-ui"; x.fillText(cb.re ? "R" : `${cb.marcha}ª`, L - 36, 452)
+  // sequencial: o modo embaixo da barra, e a redução recusada pisca em vermelho
+  x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 ? "#ef4444" : "rgba(229,231,235,.8)"
+  x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.manual ? "SEQUENCIAL · E/Q/RODA" : "AUTOMÁTICO", L - 86, 464)
+  if (e.acerto) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
+  x.fillStyle = "#fff"
+  x.shadowBlur = 0
+  const bw = 150, bx = L - 236, by = 438
+  x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(bx, by, bw, 12)
+  x.fillStyle = cb.rpm > mt.rpmSobe - 300 ? "#ef4444" : cb.rpm > mt.rpmSobe - 1500 ? "#facc15" : "#e5e7eb"
+  x.fillRect(bx + 2, by + 2, (bw - 4) * Math.min(1, cb.rpm / mt.rpmCorte), 8)
+  x.shadowBlur = 6
+
+  // tempo da volta, última, melhor, delta
+  x.textAlign = "left"
+  const tv = tempoDaVolta(w)
+  x.font = "bold 30px ui-monospace, monospace"
+  x.fillStyle = w.invalida ? "#f87171" : "#fff"
+  x.fillText(tv === null ? "ATÉ A LINHA" : formatar(tv), 24, 46)
+  x.font = "bold 15px ui-monospace, monospace"
+  x.fillStyle = "#e5e7eb"
+  x.fillText(`MELHOR ${formatar(w.melhor)}`, 24, 70)
+  x.fillStyle = w.ultima !== null && !w.ultimaValida ? "#f87171" : "#e5e7eb"
+  x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
+  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (4 rodas fora ou batida)", 24, 110) }
+  caixasSetores(x, 24, 118, e.setores)
+  linhaMedalhas(x, 24, 154, w.pista.def.id, e.carro, w.melhor)
+  if (e.posicoes && !e.teclas) faixaPosicoes(x, 24, 180, e.posicoes)
+  letreiroSetor(x, L, e.setores, w.t)
+  if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
+  if (e.engenheiro) letreiroEngenheiro(x, L, e.engenheiro)
+  if (e.largada) semaforo(x, L, e.largada)
+  const d = e.fantasmaLigado ? deltaFantasma(w) : null
+  if (d !== null) {
+    x.textAlign = "center"; x.font = "bold 26px ui-monospace, monospace"
+    x.fillStyle = d <= 0 ? "#4ade80" : "#f87171"
+    x.fillText(sinal(d), L / 2, 46)
+  }
+
+  // pneus (frente e trás): dá para ver quem saturou antes da saída
+  x.shadowBlur = 0
+  barraPneu(x, 24, 420, "F", c.usoF)
+  barraPneu(x, 48, 420, "T", c.usoR)
+  x.textAlign = "left"; x.font = "bold 13px system-ui"
+  const b = escorrega(c)
+  x.fillStyle = Math.abs(b) > 0.12 ? "#fb923c" : "#cbd5e1"
+  x.fillText(`DERIVA ${Math.round(Math.abs(b) * 180 / Math.PI)}°`, 76, 440)
+  x.fillStyle = freando ? "#f87171" : "#cbd5e1"; x.fillText(freando ? "FREIO" : "", 76, 458)
+  // ajudas: acesas quando cortaram neste quadro
+  const luz = (nome: string, on: boolean, agindo: boolean, px: number) => {
+    x.fillStyle = !on ? "rgba(100,100,100,.6)" : agindo ? "#facc15" : "rgba(34,197,94,.85)"
+    x.fillRect(px, 492, 66, 22)
+    x.fillStyle = "#111"; x.textAlign = "center"; x.font = "bold 12px system-ui"
+    x.fillText(nome, px + 33, 507)
+  }
+  luz("TC", e.ajudas.tc, c.ajudou && !freando, 24)
+  luz("ABS", e.ajudas.abs, c.ajudou && freando, 94)
+  luz("DIREÇÃO", e.ajudas.contra, false, 164)
+  if (e.controle) luz("CONTROLE", true, false, 234)
+  if (w.vento) indicadorVento(x, L - 90, 190, w)
+
+  // motivo do erro, grande, por 2,5 s
+  const ultimo = w.eventos[w.eventos.length - 1]
+  if (ultimo && w.t - ultimo.t < 2.5) {
+    x.textAlign = "center"; x.font = "bold 24px system-ui"
+    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 330, 150, 660, 40)
+    x.fillStyle = "#fbbf24"; x.fillText(TEXTO_ERRO[ultimo.erro], L / 2, 178)
+  }
+
+  if (e.aviso) {
+    x.textAlign = "center"; x.shadowBlur = 0
+    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 260, 92, 520, 48)
+    x.fillStyle = "#fff"; x.font = "bold 18px system-ui"; x.fillText(e.aviso.titulo, L / 2, 113)
+    x.fillStyle = "rgba(255,255,255,.75)"; x.font = "12px system-ui"; x.fillText(e.aviso.linha, L / 2, 131)
+    x.shadowBlur = 6
+  }
+
+  if (e.etiquetas?.length) etiquetas(x, L, e.etiquetas)
+  minimapa(x, w.pista, c, fantasma?.x ?? null, fantasma?.y ?? null, L - 90, 90, 140, e.rivais)
+  if (e.vizinhos) {
+    // o rival mais perto à frente e atrás, acima da marcha
+    x.save(); x.shadowBlur = 0; x.textAlign = "right"; x.font = "bold 13px system-ui"
+    const { frente, tras } = e.vizinhos
+    if (frente && frente.m < 400) { x.fillStyle = frente.m < 30 ? "#facc15" : "#e5e7eb"; x.fillText(`▲ ${frente.nome} ${Math.round(frente.m)} m`, L - 36, 404) }
+    if (tras && tras.m < 150) { x.fillStyle = tras.m < 20 ? "#f87171" : "#cbd5e1"; x.fillText(`▼ ${tras.nome} ${Math.round(tras.m)} m`, L - 36, 422) }
+    x.restore()
+  }
+  if (e.spotter) {
+    // "carro à esquerda / à direita": uma faixa na borda daquele lado, no meio da altura
+    x.save(); x.shadowBlur = 0
+    const esq = e.spotter === "esquerda", bx = esq ? 0 : L - 14
+    const g = x.createLinearGradient(esq ? 0 : L, 0, esq ? 14 : L - 14, 0)
+    g.addColorStop(0, "rgba(250,204,21,.85)"); g.addColorStop(1, "rgba(250,204,21,0)")
+    x.fillStyle = g; x.fillRect(bx, 170, 14, 200)
+    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(esq ? 20 : L - 196, 256, 176, 28)
+    x.fillStyle = "#facc15"; x.font = "bold 14px system-ui"; x.textAlign = esq ? "left" : "right"
+    x.fillText(esq ? "◀ CARRO À ESQUERDA" : "CARRO À DIREITA ▶", esq ? 30 : L - 30, 275)
+    x.restore()
+  }
+  if (e.teclas) { x.shadowBlur = 0; painelTeclas(x, 24, 250, c, e.teclas) }
+  if (e.telemetria) graficoTelemetria(x, L / 2 - 230, 56, 460, 90, e.telemetria, w.pista.comprimento) // no alto: embaixo cobria o carro
+
+  x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
+  if (e.ajuda) {
+    const linhas = ["W/↑ acelera · S/↓ freia (parado, segure para a ré) · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · E/Q ou roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A freio de mão · RB/LB marchas · Y volta à pista · X câmera · Start pausa"]
+    linhas.forEach((l, i) => x.fillText(l, 246, 462 + i * 16))
+  }
+  if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }
+  if (e.pausado) {
+    // escurece o quadro congelado; o menu de pausa (HTML, da página) fica por cima
+    x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(0, 0, L, 540)
+  }
+  x.restore()
+}

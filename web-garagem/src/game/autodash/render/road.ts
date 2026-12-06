@@ -1,5 +1,6 @@
 // AutoDash — render/road.ts. Extraído de engine.ts (refactor sem mudança de comportamento).
 import { glowTex } from "./textures"
+import { degradeVertical, haloElipse } from "./gradientes"
 import { drawPickup } from "./objects"
 import { drawGhost } from "./objects"
 import { drawObstacle } from "./objects"
@@ -19,7 +20,7 @@ import { drawRamalSeg, drawElevadoSeg, type ElevadoSeg } from "./ramal"
 import { drawTunelSeg, drawClarao, type TunelSeg } from "./tunel"
 import { TUNEL } from "../world/tunel"
 import { drawEnfeite, drawGuardRail, drawParedao, drawPortal, PAREDAO, type RailSeg } from "./cenario"
-import { enfeitesDoSegmento, ENF, tipoNoSeg, GUARD_RAIL, COM_GUARD_RAIL, COM_PAREDAO, TRECHO_URBANO } from "../world/cenario"
+import { enfeitesDoSegmento, ENF, tipoNoSeg, GUARD_RAIL, COM_GUARD_RAIL, COM_PAREDAO, TRECHO_URBANO, type Enfeite } from "../world/cenario"
 import { ladoParedao, ladoDoVale, segPortal, noViadutoDaSerra } from "../world/montanha"
 import { marcaNoSeg, rotuloDaMarca, type RotuloMarca } from "../world/touge"
 import { drawPainelTouge } from "./touge"
@@ -29,6 +30,17 @@ import { postoMeio, postoLoja, postoTotem, postoPatio, naFaixaDoPosto } from "..
 import { type Ramal } from "../world/ramais"
 import { drawHolofote, drawHelicoptero, type PontoTela } from "./policia"
 import { lenteAtual } from "./fov"
+import { drawGente } from "./pessoas"
+import { segDaChegada, ARRANCADA } from "../modes/arrancada"
+import { assistindo } from "../modes/espectador"
+import { posicaoDoFantasma } from "../modes/contrarrelogio"
+import { emZonaDeDrift } from "../modes/drift"
+import { emLama } from "../modes/rally"
+import { ENFEITE_DE_GENTE, PLATEIA, plateiaDaCorrida, reacaoDaGente, assustou, distanciaComRecuo, grupoNaRua, horaDe, type Reacao } from "../world/pessoas"
+import { dayFrac } from "../world/clock"
+
+// até onde a corrida desenha a beira (segmentos): a volta é longa e o resto some na névoa
+const BEIRA_CORRIDA = 140
 
 const PLACA_ATALHO_DIR: RoadSign = { z: 0, type: "atalho", lado: 1 }
 const PLACA_ATALHO_ESQ: RoadSign = { z: 0, type: "atalho", lado: -1 }
@@ -46,24 +58,24 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   const pPct = (playerZ % SEG_LEN) / SEG_LEN
   const playerY = pSeg.y1 + (pSeg.y2 - pSeg.y1) * pPct
   // em cima do elevado do viaduto a câmera sobe junto (Fase 8.6)
-  const camY = playerY + CAM_HEIGHT + eng.elevJogador
-  const camX = eng.playerX * ROAD_WIDTH
+  const camY = playerY + CAM_HEIGHT + eng.elevJogador + (eng.foto?.h ?? 0)
+  const camX = eng.playerX * ROAD_WIDTH + (eng.foto?.x ?? 0)
   // FOV dinâmico (render/fov.ts): profundidade da lente e avanço da câmera que
   // mantêm o chão do jogador no mesmo ponto. Parado ou com câmera fixa, é
   // exatamente CAM_DEPTH e avanço 0 (o desenho de antes).
   const lente = lenteAtual(eng)
 
   // chão base com profundidade (abaixo do horizonte)
-  const gg = ctx.createLinearGradient(0, H * 0.5, 0, H)
-  gg.addColorStop(0, shade("#0c6b3c", amb * 0.85))
-  gg.addColorStop(1, shade("#0f8a4c", amb))
-  ctx.fillStyle = gg
-  ctx.fillRect(-10, H * 0.5, W + 20, H * 0.5 + 10)
+  degradeVertical(ctx, "chao", H * 0.5, H, [[0, shade("#0c6b3c", amb * 0.85)], [1, shade("#0f8a4c", amb)]], -10, H * 0.5, W + 20, H * 0.5 + 10)
 
-  const roadL = shade("#66666d", amb), roadD = shade("#616167", amb)
+  // rally: estrada de terra (e poças de lama mais escuras)
+  const terra = !!eng.rally
+  const roadL = shade(terra ? "#9a7a4e" : "#66666d", amb), roadD = shade(terra ? "#917247" : "#616167", amb)
+  const lamaL = shade("#4d3924", amb), lamaD = shade("#45331f", amb)
   // corrida: zebra roxa+branca; solo: vermelha+branca de sempre
-  const rumbA = shade(eng.mode === "race" ? "#7c3aed" : "#e0342f", amb), rumbB = shade("#f1f5f9", amb)
-  const laneC = shade("#f8fafc", amb)
+  const rumbA = shade(terra ? "#6b4f2d" : eng.mode === "race" ? "#7c3aed" : "#e0342f", amb), rumbB = shade(terra ? "#c4a470" : "#f1f5f9", amb)
+  const rumbZona = shade("#ff2e88", amb)
+  const laneC = shade(terra ? "#b59a6c" : "#f8fafc", amb) // na terra, a faixa é só um sulco claro
 
   let x = 0
   let dx = -(eng.segments[baseIdx].curve * basePct)
@@ -74,8 +86,10 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   let roadStarted = false
   let cobriuTunel = false // dentro do túnel: o primeiro segmento já cobriu a tela
 
-  interface SpriteDraw { kind: "car" | "pu" | "deco" | "ghost" | "obs" | "sign" | "bridge" | "gate" | "posto" | "postoLoja" | "postoTotem" | "elevado" | "tunel" | "rail" | "paredao" | "portal" | "painel"; rot?: RotuloMarca; el?: ElevadoSeg; tn?: TunelSeg; rl?: RailSeg; t?: Traffic; p?: Pickup; deco?: number; dir?: number; obs?: Obstacle; sign?: RoadSign; ramal?: Ramal; x: number; y: number; w: number; dz?: number }
+  interface SpriteDraw { kind: "car" | "pu" | "deco" | "ghost" | "obs" | "sign" | "bridge" | "gate" | "posto" | "postoLoja" | "postoTotem" | "elevado" | "tunel" | "rail" | "paredao" | "portal" | "painel" | "gente"; reac?: Reacao; rot?: RotuloMarca; el?: ElevadoSeg; tn?: TunelSeg; rl?: RailSeg; t?: Traffic; p?: Pickup; deco?: number; dir?: number; obs?: Obstacle; sign?: RoadSign; ramal?: Ramal; x: number; y: number; w: number; dz?: number }
   const sprites: SpriteDraw[] = []
+  const hora = horaDe(dayFrac(eng.clock.tick))
+  const segsAteJogador = Math.round(PLAYER_Z / SEG_LEN)
   // buckets de tráfego, obstáculos, placas e powerups por segmento
   const obsBySeg = new Map<number, Obstacle[]>()
   for (const o of eng.obstacles) {
@@ -143,11 +157,18 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   const bySeg = new Map<number, Traffic[]>()
   // rivais da corrida entram como sprites de trânsito (mesma projeção); o
   // `role: "oncoming"` NÃO é usado aqui — eles andam no seu sentido
-  if (eng.race && eng.mode === "race") {
-    for (const r of eng.race.rivais) {
+  // arrancada: um rival só, sem sessão de corrida
+  // quem está sendo assistido já é desenhado em primeiro plano (render/player.ts)
+  const foco = assistindo(eng) ? eng.espectando : null
+  const rivais = eng.mode !== "race" ? [] : eng.arrancada ? [eng.arrancada.rival] : eng.race?.rivais.filter(r => r.id !== foco) ?? []
+  const chegada = eng.mode === "race" && eng.arrancada ? segDaChegada(eng.arrancada) : -1000
+  // na arrancada a arquibancada acompanha a reta inteira, até depois da linha
+  const retaDoPublico = chegada > 0 ? chegada + 60 : PLATEIA.largada
+  if (rivais.length) {
+    for (const r of rivais) {
       if (r.finished) continue
       const fake: Traffic = {
-        z: ((r.z % eng.trackLen) + eng.trackLen) % eng.trackLen,
+        z: (((r.z + (eng.arrancada ? ARRANCADA.avancoVisual : 0)) % eng.trackLen) + eng.trackLen) % eng.trackLen,
         offset: r.x, targetOffset: r.x, speed: r.v, kind: "car", role: "civilian",
         color: PAINTS[clamp(Math.floor(r.paint), 0, PAINTS.length - 1)],
         blinkT: 0, prevD: 1,
@@ -184,6 +205,14 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
     ghostZ = ((d.oppD * KMH2UPS * 3600) % eng.trackLen + eng.trackLen) % eng.trackLen
     ghostIdx = Math.floor(ghostZ / SEG_LEN) % N
     ghostX = clamp(d.opp.x, -1.2, 1.2)
+  }
+  // contrarrelógio: o fantasma é a sua melhor volta, no mesmo instante da atual
+  const ct = eng.mode === "race" ? eng.contrarrelogio : null
+  const fp = ct?.fantasma && ct.voltas > 0 && eng.state !== "countdown" ? posicaoDoFantasma(ct.fantasma, ct.voltaT) : null
+  if (fp) {
+    ghostZ = (PLAYER_Z + fp.z) % eng.trackLen
+    ghostIdx = Math.floor(ghostZ / SEG_LEN) % N
+    ghostX = fp.x
   }
 
   for (let n = 0; n < DRAW_DIST; n++) {
@@ -301,12 +330,13 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
         ctx.fillRect(-10, ry2, W + 20, ry1 - ry2 + 1)
         }
         // zebra só nas laterais — nunca embaixo do asfalto (era daí que vazava o vermelho)
-        ctx.fillStyle = alt ? rumbA : rumbB
+        // zona de drift (modo drift): zebra rosa, pontos em dobro
+        ctx.fillStyle = alt ? (eng.driftModo && emZonaDeDrift(eng.driftModo.zonas, idx) ? rumbZona : rumbA) : rumbB
         poly(ctx, sx1 - sw1 * 1.11, ry1, sx1 - sw1 * 0.97, ry1, sx2 - sw2 * 0.97, ry2, sx2 - sw2 * 1.11, ry2)
         poly(ctx, sx1 + sw1 * 0.97, ry1, sx1 + sw1 * 1.11, ry1, sx2 + sw2 * 1.11, ry2, sx2 + sw2 * 0.97, ry2)
       }
-      // asfalto
-      ctx.fillStyle = alt ? roadL : roadD
+      // asfalto (ou terra; lama do rally por cima)
+      ctx.fillStyle = eng.rally && emLama(eng.rally.lamas, idx) ? (alt ? lamaL : lamaD) : alt ? roadL : roadD
       poly(ctx, sx1 - sw1, ry1, sx1 + sw1, ry1, sx2 + sw2, ry2, sx2 - sw2, ry2)
       // bifurcação da mão dupla: braço de asfalto divergindo à esquerda
       const rampF1 = wrongwayRamp.get(idx)
@@ -400,7 +430,7 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
       }
       // LINHA DE CHEGADA quadriculada: sem uma marca no chão o jogador não tem
       // como saber que fechou uma volta — a pista é um loop sem referência
-      if (eng.mode === "race" && idx < 9) {
+      if (eng.mode === "race" && (idx < 9 || Math.abs(idx - chegada) < 5)) {
         const quadros = 10
         for (let q = 0; q < quadros; q++) {
           const a1 = -1 + (2 * q) / quadros, a2 = -1 + (2 * (q + 1)) / quadros
@@ -501,7 +531,7 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
 
     // guard-rail contínuo e paredão de pedra (mata e montanha; só no solo; nada na
     // ponte e no túnel). Com paredão, o guard-rail fica só do lado do barranco.
-    if (eng.mode !== "race" && !onBridge && !tunelSpan.has(idx)) {
+    if ((eng.mode !== "race" || eng.pistaId) && !onBridge && !tunelSpan.has(idx)) {
       const tipo = tipoNoSeg(eng.cenario, idx)
       const viadR = noViadutoDaSerra(eng, idx) // no viaduto: guard-rail dos dois lados, sem paredão
       const paredao = COM_PAREDAO.has(tipo) && !viadR ? ladoParedao(eng) : 0
@@ -583,21 +613,34 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
     if (onBridge || tunelSpan.has(idx)) continue
     if (seg.sign) {
       sprites.push({ kind: "deco", deco: 3, dir: seg.sign, x: sx1 - sw1 * 1.35 * seg.sign, y: sy1, w: sw1 * 0.16 })
-    } else if (eng.mode === "race") {
-      // CORTE DE DISTÂNCIA: segmento estreito na tela = fachada de 1-2 px.
-      // Emitir isso custa draw call cheia por quase nenhum pixel — era 70%
-      // do frame. A névoa do horizonte esconde o corte.
-      // beira limpa na corrida (só a zebra roxa marca a pista)
-    } else {
-      // cenário por trechos (Fase 8.4, world/cenario.ts): centro, subúrbio, campo, orla
+    } else if (eng.mode !== "race" || n < BEIRA_CORRIDA) {
+      // cenário por trechos (Fase 8.4, world/cenario.ts): centro, subúrbio, campo, orla.
+      // Na corrida entra o público (Fase 10) e o corte de distância é mais curto.
       const noPosto = naFaixaDoPosto(eng.ramais, idx)
       const q = eng.ramais.length ? ramalNoSeg(eng.ramais, idx) : null
-      for (const en of ruaCruzando.has(idx) ? [] : enfeitesDoSegmento(eng.cenario, idx, eng.bioma.arvore)) {
+      let lista: Enfeite[] | null = ruaCruzando.has(idx) ? [] : null
+      if (eng.mode === "race") {
+        const publico = plateiaDaCorrida(idx, N, eng.trechos, eng.ramais, (i) => eng.segments[i % N].curve, retaDoPublico)
+        // na reta de largada só o público: prédio por cima da arquibancada embolava
+        if (publico.length || Math.min(idx, N - idx) < retaDoPublico) lista = publico
+      }
+      for (const en of lista ?? enfeitesDoSegmento(eng.cenario, idx, eng.bioma.arvore)) {
         // nada em cima do pátio do posto nem do ramal/elevado (os dois ficam de um lado)
         if (en.lado > 0 && noPosto) continue
         if (q && en.lado === q.r.lado && en.dist < q.outer + 0.5) continue
         if (en.lado === ladoDoVale(eng, idx) || noViadutoDaSerra(eng, idx)) continue // do lado do vale não tem chão
         if (en.kind === ENF.fiacao && (q || noPosto)) continue // o fio cruzaria o elevado/a cobertura
+        if (ENFEITE_DE_GENTE.has(en.kind)) {
+          const publico = eng.mode === "race"
+          if (!publico && !grupoNaRua(en.seed, hora)) continue
+          const perto = n - segsAteJogador
+          const dist = en.kind === ENF.arquibancada ? en.dist : distanciaComRecuo(en.dist, en.lado, eng.playerX, perto)
+          const veloc = eng.state === "racing" ? eng.speed : 0
+          const reac = en.kind !== ENF.arquibancada && assustou(en.lado, eng.playerX, perto, veloc) ? "susto"
+            : reacaoDaGente({ n: perto, velocidade: veloc, drift: eng.driftPts > 0, seed: en.seed, plateia: publico })
+          sprites.push({ kind: "gente", reac, deco: en.kind, dir: en.seed, x: sx1 + sw1 * en.lado * dist, y: sy1, w: sw1 * en.escala })
+          continue
+        }
         sprites.push({ kind: "deco", deco: en.kind, dir: en.seed, x: sx1 + sw1 * en.lado * en.dist, y: sy1, w: sw1 * en.escala })
       }
     }
@@ -606,11 +649,9 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
   // farol alto: clarão pedindo passagem
   if (eng.beamT > 0 || eng.farolAlto) {
     const a = Math.max(eng.beamT > 0 ? Math.min(1, eng.beamT / 0.55) : 0, eng.farolAlto ? 0.65 : 0) // ligado: clareia a pista, sem ofuscar
-    const beam = ctx.createRadialGradient(W / 2, H * 0.62, 30, W / 2, H * 0.62, 420)
-    beam.addColorStop(0, `rgba(255,250,215,${0.38 * a})`)
-    beam.addColorStop(1, "rgba(255,250,215,0)")
-    ctx.fillStyle = beam
-    ctx.beginPath(); ctx.ellipse(W / 2, H * 0.60, 400, 215, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.globalAlpha = 0.38 * a
+    haloElipse(ctx, "farolAlto", W / 2, H * 0.60, 400, 215, 30, 420, [[0, "rgba(255,250,215,1)"], [1, "rgba(255,250,215,0)"]], H * 0.02)
+    ctx.globalAlpha = 1
   }
 
   // passe de material do asfalto: sheen + espelho molhado na chuva
@@ -622,32 +663,22 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
     for (let i = edgeR.length - 2; i >= 0; i -= 2) ctx.lineTo(edgeR[i], edgeR[i + 1])
     ctx.closePath()
     ctx.clip()
-    const sheen = ctx.createLinearGradient(0, H * 0.45, 0, H)
-    sheen.addColorStop(0, "rgba(255,255,255,0)")
-    sheen.addColorStop(1, `rgba(255,255,255,${0.05 + 0.03 * amb})`)
-    ctx.fillStyle = sheen
-    ctx.fillRect(0, 0, W, H)
+    degradeVertical(ctx, "brilhoAsfalto", H * 0.45, H, [[0, "rgba(255,255,255,0)"], [1, `rgba(255,255,255,${(0.05 + 0.03 * amb).toFixed(3)})`]], 0, H * 0.45, W, H * 0.55)
     if (eng.raining) {
-      const wet = ctx.createLinearGradient(0, H * 0.45, 0, H)
-      wet.addColorStop(0, "rgba(170,205,255,0.10)")
-      wet.addColorStop(0.5, "rgba(170,205,255,0.03)")
-      wet.addColorStop(1, "rgba(205,228,255,0.15)")
-      ctx.fillStyle = wet
-      ctx.fillRect(0, 0, W, H)
+      degradeVertical(ctx, "molhado", H * 0.45, H, [[0, "rgba(170,205,255,0.10)"], [0.5, "rgba(170,205,255,0.03)"], [1, "rgba(205,228,255,0.15)"]], 0, 0, W, H)
     }
     ctx.restore()
   }
 
   // farol à noite
   if ((amb < 0.62 || eng.dentroTunel) && (eng.state === "racing" || eng.state === "countdown" || eng.state === "paused")) {
-    const lg = ctx.createRadialGradient(W / 2, H * 0.72, 20, W / 2, H * 0.72, 330)
     const alto = eng.farolAlto ? 1.9 : 1 // farol alto: feixe mais forte e mais longe
-    lg.addColorStop(0, `rgba(255,240,180,${Math.min(0.5, (0.62 - amb) * 0.5 * alto)})`)
-    lg.addColorStop(1, "rgba(255,240,180,0)")
-    ctx.fillStyle = lg
-    ctx.beginPath()
-    ctx.ellipse(W / 2, H * 0.70, 330, 150, 0, 0, Math.PI * 2)
-    ctx.fill()
+    const forca = Math.min(0.5, (0.62 - amb) * 0.5 * alto)
+    if (forca > 0) { // de dia dentro do túnel a conta dá negativa: sem feixe, como antes
+      ctx.globalAlpha = forca
+      haloElipse(ctx, "farol", W / 2, H * 0.70, 330, 150, 20, 330, [[0, "rgba(255,240,180,1)"], [1, "rgba(255,240,180,0)"]], H * 0.02)
+      ctx.globalAlpha = 1
+    }
   }
 
   // o círculo de luz fica no asfalto, embaixo dos carros
@@ -684,17 +715,17 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
     else if (s.kind === "paredao") drawParedao(eng, s.rl!, amb)
     else if (s.kind === "portal") drawPortal(eng, s.x, s.y, s.w, amb)
     else if (s.kind === "painel") drawPainelTouge(eng, s.x, s.y, s.w, s.rot!)
+    else if (s.kind === "gente") drawGente(eng, s.deco!, s.dir ?? 0, s.x, s.y, s.w, amb, s.reac!)
     else if (!drawEnfeite(eng, s.deco!, s.dir ?? 0, s.x, s.y, s.w, amb)) drawDeco(eng, s.deco!, s.dir ?? 0, s.x, s.y, s.w, amb)
   }
 
   // névoa suave no horizonte — esfuma a pista e os sprites distantes
   const fr = hexToRgb(fogColor)
-  const fogG = ctx.createLinearGradient(0, maxY - 34, 0, maxY + 120)
-  fogG.addColorStop(0, `rgba(${fr[0]},${fr[1]},${fr[2]},0)`)
-  fogG.addColorStop(0.25, `rgba(${fr[0]},${fr[1]},${fr[2]},${0.5 + 0.25 * amb})`)
-  fogG.addColorStop(1, `rgba(${fr[0]},${fr[1]},${fr[2]},0)`)
-  ctx.fillStyle = fogG
-  ctx.fillRect(0, maxY - 34, W, 154)
+  const nevoa = (a: string | number) => `rgba(${fr[0]},${fr[1]},${fr[2]},${a})`
+  // de dia a névoa é clara e pesa mais na vista: acima de 0,55 de luz ela afina
+  const densidade = 0.5 + 0.25 * amb - Math.max(0, amb - 0.55) * 0.8
+  degradeVertical(ctx, "nevoaHorizonte", maxY - 34, maxY + 120,
+    [[0, nevoa(0)], [0.25, nevoa(densidade.toFixed(3))], [1, nevoa(0)]], 0, maxY - 34, W, 154)
 
   // visibilidade do clima (ADR 0013): neblina e chuva engolem o fundo da pista.
   // Desenhado DEPOIS dos sprites de propósito: carro e obstáculo distantes só
@@ -707,15 +738,13 @@ export function renderRoad(eng: AutoDashEngine, amb: number, fogColor: string) {
     // então a tela toda fica na névoa e o asfalto de perto continua legível.
     const fc = hexToRgb(mixHex(fogColor, amb > 0.6 ? "#d5dae2" : "#545d70", 0.6))
     const pico = Math.min(0.8, 1.4 * fogK)
-    const hz = Math.min(H * 0.8, Math.max(H * 0.2, maxY))
+    // de 4 em 4 px: o véu só é repintado quando o horizonte anda de verdade
+    const hz = Math.round(Math.min(H * 0.8, Math.max(H * 0.2, maxY)) / 4) * 4
     const c = (a: number) => `rgba(${fc[0]},${fc[1]},${fc[2]},${a.toFixed(3)})`
-    const g = ctx.createLinearGradient(0, 0, 0, H)
-    g.addColorStop(0, c(pico * 0.55))
-    g.addColorStop(hz / H, c(pico))
-    g.addColorStop(Math.min(0.98, (hz + (H - hz) * 0.5) / H), c(pico * 0.4))
-    g.addColorStop(1, c(fogK * 0.2))
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, W, H)
+    degradeVertical(ctx, "veuNevoa", 0, H, [
+      [0, c(pico * 0.55)], [hz / H, c(pico)],
+      [Math.min(0.98, (hz + (H - hz) * 0.5) / H), c(pico * 0.4)], [1, c(fogK * 0.2)],
+    ], 0, 0, W, H)
   }
 
   // helicóptero por cima de tudo (até da neblina: é luz no céu)

@@ -8,6 +8,18 @@
 /** Fase da sala, do lobby ao pódio. */
 export type RacePhase = "lobby" | "countdown" | "racing" | "finished"
 
+/** O que decide a prova (Fases 15 e 16). Online é sempre "voltas". */
+export type Regra = "voltas" | "tempo" | "eliminacao" | "sprint" | "drift" | "rally" | "role"
+
+/** Provas de piloto sozinho na pista limpa: sem trânsito, powerups nem tempo ruim. */
+export const regraSolo = (r: Regra | undefined) => r === "tempo" || r === "drift" || r === "rally" || r === "role"
+
+/** Sprint de A até B (modes/corridas.ts). */
+export const SPRINT = {
+  segmentos: 7200, // ~3 km de uma ponta à outra
+  transito: 14,    // veículos na pista (a corrida por voltas usa 5)
+}
+
 /** Cores de identificação dos rivais — pista, minimapa e placar usam a MESMA. */
 export const CORES_RIVAL = ["#38bdf8", "#f472b6", "#4ade80", "#fb923c", "#a78bfa"]
 
@@ -47,6 +59,10 @@ export interface Rival {
   netX?: number
   /** Quando não chega telemetria há muito tempo, some da pista. */
   staleFor: number
+  /** Eliminação: rodada em que saiu (ausente = ainda na prova ou venceu). */
+  fora?: number
+  /** Relógio da prova quando fechou a última volta (vem da rede; ver RaceTelemetry.lt). */
+  lt?: number
 }
 
 export interface RaceConfig {
@@ -66,6 +82,8 @@ export interface RaceTelemetry {
   x: number
   c: boolean
   fin: boolean
+  /** Relógio da prova (s desde o verde) quando fechou a última volta: decide quem sai na eliminação. */
+  lt?: number
 }
 
 /** Linha do placar, já ordenada. */
@@ -80,6 +98,7 @@ export interface GridRow {
   finished: boolean
   finishT?: number
   cor?: string
+  fora?: number // eliminação: rodada em que saiu
 }
 
 /**
@@ -90,6 +109,12 @@ export interface GridRow {
  */
 export function ordenarGrid(rows: GridRow[]): GridRow[] {
   return [...rows].sort((a, b) => {
+    // eliminado fica atrás de quem segue; entre eliminados, quem durou mais vem antes
+    if (a.fora !== undefined || b.fora !== undefined) {
+      if (a.fora === undefined) return -1
+      if (b.fora === undefined) return 1
+      return b.fora - a.fora
+    }
     if (a.finished !== b.finished) return a.finished ? -1 : 1
     if (a.finished && b.finished) return (a.finishT ?? 0) - (b.finishT ?? 0)
     return b.d - a.d

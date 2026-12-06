@@ -1,0 +1,16 @@
+// Rascunho de medição da linha C1 (05/12), guardado como anexo. Para rodar, copiar para
+// web-garagem/src/game/autodash/v4/__tests__/ com .test.ts. Alguns usam o piloto de
+// experimento (comandar2, AJ, perfil com freio) que virou comandar/PILOTO/FREADA.
+import { it } from "vitest"
+import { writeFileSync } from "node:fs"
+import { CARROS } from "../carros"
+import { curvatura, linhaDeCorrida, perfil } from "../linha"
+import { PISTAS, montarPista } from "../pista"
+it.skipIf(!process.env.K)("k", () => {
+  const [pid, s0, s1, mg] = process.env.K!.split(",")
+  const p = montarPista(PISTAS.find((q) => q.id === pid)!), t = linhaDeCorrida(p, Number(mg ?? 1.8))
+  const v = perfil(t, CARROS[0].def, { fator: 1, freio: 0.85 })
+  const out: string[] = []
+  for (let i = +s0; i < +s1; i += 4) out.push(`${i} n ${t.n[i].toFixed(2)} k ${(curvatura(t, i) * 1000).toFixed(1)} k10 ${(curvatura(t, i, 10) * 1000).toFixed(1)} R ${Math.round(1 / Math.abs(curvatura(t, i, 10)))} v ${(v[i] * 3.6).toFixed(0)}`)
+  writeFileSync(process.env.SAIDA!, out.join("\n"))
+})

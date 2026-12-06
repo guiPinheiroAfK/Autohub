@@ -6,9 +6,10 @@
 // centenas de linhas dentro de engine.ts, que já é grande demais.
 
 import { BotRacer, type PistaInfo } from "./bots"
-import { codificarSeed } from "../world/circuits"
+import { RITMO_ONLINE, type RitmoBot } from "./niveis"
+import { codificarSeed, regraDaSeed, type RegraOnline } from "../world/circuits"
 import { RaceNet, criarSala, entrarSala, darLargada, meuPlayerId, verLobby } from "./net"
-import { ordenarGrid, type GridRow, type RaceConfig, type RacePhase, type Rival, type RaceTelemetry } from "./types"
+import { ordenarGrid, type GridRow, type RaceConfig, type RacePhase, type Rival, type RaceTelemetry, type Regra } from "./types"
 
 export class RaceSession {
   phase: RacePhase = "lobby"
@@ -30,9 +31,15 @@ export class RaceSession {
   /** Cronômetro da corrida (s) e tempo de cada volta fechada — pro pódio. */
   raceClock = 0
   lapTimes: number[] = []
-  private ultimaVoltaEm = 0
+  ultimaVoltaEm = 0
   private zAnterior = 0
   private meuNome: string
+  regra: Regra = "voltas"
+  /** Carros no trânsito desta corrida (o nível dos bots decide). */
+  transito = 5
+  /** Eliminação: a rodada em que VOCÊ saiu, e quantos já saíram. */
+  fora: number | undefined
+  eliminados = 0
 
   constructor(cfg: RaceConfig, meuNome: string, offline: boolean) {
     this.cfg = cfg
@@ -44,28 +51,47 @@ export class RaceSession {
   // ── criação ────────────────────────────────────────────────────────────────
 
   /** Corrida local contra bots — não toca na rede. */
-  static soloComBots(nome: string, voltas: number, qtdBots: number, dificuldade = 0.6, pista = 0): RaceSession {
+  static soloComBots(nome: string, voltas: number, qtdBots: number, nivel: RitmoBot = RITMO_ONLINE, pista = 0): RaceSession {
     const seed = codificarSeed(Math.floor(Math.random() * 2 ** 31), pista)
     const s = new RaceSession(
       { code: "BOTS", seed, voltas, souDono: true, meuId: meuPlayerId() }, nome, true,
     )
-    s.bots = BotRacer.gerar(qtdBots, dificuldade, [nome.toUpperCase()])
+    s.bots = BotRacer.gerar(qtdBots, nivel, [nome.toUpperCase()])
+    s.transito = nivel.transito
     s.startInMs = 3000
     s.phase = "countdown"
     return s
   }
 
-  static async hospedar(nome: string, voltas: number, car: number, paint: number, pista = 0): Promise<RaceSession> {
+  /** Sala online. O modo vai na seed; no sprint a pista é a aleatória (pista 0). */
+  static async hospedar(nome: string, voltas: number, car: number, paint: number, pista = 0, regra: RegraOnline = "voltas"): Promise<RaceSession> {
     const id = meuPlayerId()
-    const seed = codificarSeed(Math.floor(Math.random() * 2 ** 31), pista)
+    const seed = codificarSeed(Math.floor(Math.random() * 2 ** 31), regra === "sprint" ? 0 : pista, regra)
     const r = await criarSala(nome, id, voltas, car, paint, seed)
-    return new RaceSession({ code: r.code, seed: r.seed, voltas: r.voltas, souDono: true, meuId: id }, nome, false)
+    const s = new RaceSession({ code: r.code, seed: r.seed, voltas: regra === "sprint" ? 1 : r.voltas, souDono: true, meuId: id }, nome, false)
+    s.regra = regra
+    return s
   }
 
   static async entrar(code: string, nome: string, car: number, paint: number): Promise<RaceSession> {
     const id = meuPlayerId()
     const r = await entrarSala(code, nome, id, car, paint)
-    return new RaceSession({ code: code.toUpperCase(), seed: r.seed, voltas: r.voltas, souDono: r.owner, meuId: id }, nome, false)
+    const regra = regraDaSeed(r.seed)
+    const s = new RaceSession({ code: code.toUpperCase(), seed: r.seed, voltas: regra === "sprint" ? 1 : r.voltas, souDono: r.owner, meuId: id }, nome, false)
+    s.regra = regra
+    return s
+  }
+
+  /**
+   * O sinal verde: a prova começa AGORA para todos. Quem chama é o engine, no
+   * quadro em que o semáforo abre (playtest 01/12: o relógio daqui corria
+   * separado, começava ~3 s depois e o placar saía errado a prova inteira).
+   */
+  verde(meuZ: number) {
+    if (this.phase === "racing" || this.phase === "finished") return
+    this.startInMs = 0
+    this.phase = "racing"
+    this.zAnterior = meuZ
   }
 
   /** Só o dono; em sala offline larga na hora. */
@@ -75,14 +101,17 @@ export class RaceSession {
     try {
       const r = await darLargada(this.cfg.code, this.cfg.meuId)
       this.startInMs = r.startInMs
+      // depois do start ninguém mais entra: a lista final de pilotos (na eliminação, quantas rodadas)
+      await this.puxarLobby()
+      this.startInMs = r.startInMs
       this.phase = "countdown"
     } catch (e) { this.erro = (e as Error)?.message ?? "não consegui dar a largada" }
   }
 
   /** Completa a sala com bots (só faz sentido pro dono, antes de largar). */
-  preencherComBots(ate: number, dificuldade = 0.6) {
+  preencherComBots(ate: number, nivel: RitmoBot = RITMO_ONLINE) {
     const faltam = ate - (1 + this.rivais.length)
-    if (faltam > 0) this.bots.push(...BotRacer.gerar(faltam, dificuldade, [this.meuNome.toUpperCase()]))
+    if (faltam > 0) this.bots.push(...BotRacer.gerar(faltam, nivel, [this.meuNome.toUpperCase()]))
   }
 
   // ── lobby ──────────────────────────────────────────────────────────────────
@@ -93,7 +122,12 @@ export class RaceSession {
     try {
       const l = await verLobby(this.cfg.code)
       this.lobbyNomes = l.pilotos.map(p => p.nome)
-      if (l.startInMs !== null) { this.startInMs = l.startInMs; this.phase = "countdown" }
+      if (l.startInMs !== null) {
+        this.startInMs = l.startInMs
+        this.phase = "countdown"
+        // eliminação: uma rodada por rival, com a lista que valeu na largada (igual para todos)
+        if (this.regra === "eliminacao") this.cfg.voltas = Math.max(1, l.pilotos.length - 1)
+      }
       this.erro = null
     } catch (e) { this.erro = (e as Error)?.message ?? "sem conexão" }
   }
@@ -121,38 +155,39 @@ export class RaceSession {
     if (this.phase === "countdown") {
       if (this.startInMs !== null) {
         this.startInMs -= dt * 1000
-        if (this.startInMs <= 0) { this.startInMs = 0; this.phase = "racing"; this.zAnterior = meuZ }
+        if (this.startInMs <= 0) this.verde(meuZ)
       }
     }
 
-    // volta fecha quando o z do jogador dá a volta no traçado
+    // distância e voltas: a MESMA régua de todo mundo (bots e rede). A volta é
+    // quantas vezes a distância cabe na pista, a partir da linha de largada.
     if (this.phase === "racing" && !this.finished) {
       this.raceClock += dt
       let avanco = meuZ - this.zAnterior
-      if (avanco < -trackLen / 2) { // cruzou a linha
-        avanco += trackLen
+      if (avanco < -trackLen / 2) avanco += trackLen // o z deu a volta no traçado
+      else if (avanco < 0) avanco = 0
+      this.dist += avanco
+      this.zAnterior = meuZ
+      while (this.lap < Math.floor(this.dist / trackLen)) {
         this.lap++
         this.lapTimes.push(this.raceClock - this.ultimaVoltaEm)
         this.ultimaVoltaEm = this.raceClock
-      } else if (avanco < 0) avanco = 0
-      this.dist += avanco
-      this.zAnterior = meuZ
+      }
       if (this.lap >= this.cfg.voltas) { this.finished = true; this.finishT = performance.now(); this.phase = "finished" }
     }
 
-    // Bots só andam DEPOIS do verde. Antes eles eram atualizados no countdown
-    // também: ganhavam ~3 s de vantagem (~59.000 unidades a 150 km/h), o que é
-    // mais que a distância de render — o jogador via pista vazia, se achava em
-    // primeiro, e o placar mostrava 4º. Não era bug do placar, era largada
-    // queimada.
+    // bots só andam depois do verde
     if (this.phase === "racing" || this.phase === "finished") {
       for (const b of this.bots) b.update(dt, trackLen, this.cfg.voltas, pista)
+      if (this.regra === "eliminacao") this.eliminar()
     }
 
     if (this.net) {
       this.net.update(dt, trackLen, (): RaceTelemetry => ({
-        d: this.dist, lap: this.lap, z: meuZ, v: meuV, x: meuX,
-        c: bateu, fin: this.finished,
+        d: this.dist, z: meuZ, v: meuV, x: meuX,
+        // quem saiu da eliminação conta uma volta a menos: assim os outros sabem que foi eliminado
+        lap: this.fora !== undefined ? this.fora - 1 : this.lap,
+        c: bateu, fin: this.finished, lt: this.ultimaVoltaEm,
       }))
       if (this.net.startInMs !== null && this.phase === "countdown") this.startInMs = this.net.startInMs
     }
@@ -162,16 +197,78 @@ export class RaceSession {
         this.finished && this.rivais.every(r => r.finished)) this.phase = "finished"
   }
 
+  /**
+   * Eliminação: na rodada N, quando todos menos um já fecharam a volta N, o que
+   * ficou para trás sai. Sobrando um, ele vence. Ninguém é teleportado.
+   */
+  private eliminar() {
+    if (!this.offline) { this.eliminarOnline(); return }
+    const rodada = this.eliminados + 1
+    const vivos: { eu: boolean; lap: number; d: number; r?: Rival }[] = this.rivais
+      .filter((r) => r.fora === undefined)
+      .map((r) => ({ eu: false, lap: r.lap, d: r.d, r }))
+    if (this.fora === undefined) vivos.push({ eu: true, lap: this.lap, d: this.dist })
+    if (vivos.length <= 1) return
+    const passaram = vivos.filter((v) => v.lap >= rodada).length
+    if (passaram < vivos.length - 1) return
+    // o último: quem não fechou a volta; se todos fecharam no mesmo quadro, o de menor distância
+    const ultimo = [...vivos].sort((a, b) => (a.lap - b.lap) || (a.d - b.d))[0]
+    this.eliminados++
+    if (ultimo.eu) { this.fora = rodada; this.finished = true }
+    else { ultimo.r!.fora = rodada; ultimo.r!.finished = true; ultimo.r!.v = 0 }
+    if (vivos.length === 2) { // sobrou o vencedor
+      const campeao = vivos.find((v) => v !== ultimo)!
+      if (campeao.eu) { if (!this.finished) this.finishT = performance.now(); this.finished = true; this.phase = "finished" }
+      else if (!campeao.r!.finished) { campeao.r!.finished = true; campeao.r!.finishT = performance.now(); campeao.r!.v = 0 }
+    }
+  }
+
+  /**
+   * Eliminação online: cada cliente decide só a SUA saída, com o que a rede traz
+   * (voltas e o relógio da prova de cada um, `lt`), então ninguém discorda.
+   * Quem sai manda fin=true com uma volta a menos que a rodada: é assim que os
+   * outros sabem que foi eliminado e não que terminou.
+   */
+  private eliminarOnline() {
+    const voltas = this.cfg.voltas
+    for (const r of this.rivais) {
+      if (r.finished && r.lap < voltas && r.fora === undefined) r.fora = r.lap + 1
+    }
+    this.eliminados = this.rivais.filter((r) => r.fora !== undefined).length
+    if (this.fora !== undefined || this.finished) return
+    const vivos = this.rivais.filter((r) => r.fora === undefined)
+    if (vivos.length === 0) { // todos os outros saíram: venci
+      if (this.rivais.length > 0) { this.finished = true; this.finishT = performance.now(); this.phase = "finished" }
+      return
+    }
+    const rodada = this.eliminados + 1
+    const todosPassaram = vivos.every((r) => r.lap >= rodada)
+    if (!todosPassaram) return
+    // ainda não fechei a volta desta rodada e todos os outros já fecharam: sou o último
+    if (this.lap < rodada) { this.sair(rodada); return }
+    // fechamos todos: sai quem fechou por último no relógio da prova (precisa de `lt` de todos)
+    if (this.lap > rodada) return
+    const meu = this.ultimaVoltaEm
+    const antes = vivos.every((r) => r.lap > rodada || (r.lap === rodada && (r.lt ?? 0) > 0 && (r.lt as number) < meu))
+    if (antes) this.sair(rodada)
+  }
+
+  private sair(rodada: number) {
+    this.fora = rodada
+    this.finished = true
+    this.finishT = performance.now()
+  }
+
   /** Placar ao vivo, já ordenado. */
   grid(): GridRow[] {
     const rows: GridRow[] = [{
       id: this.cfg.meuId, nome: this.meuNome || "VOCÊ", lap: this.lap, d: this.dist,
-      eu: true, bot: false, crashed: false, finished: this.finished, finishT: this.finishT,
+      eu: true, bot: false, crashed: false, finished: this.finished, finishT: this.finishT, fora: this.fora,
     }]
     for (const r of this.rivais) {
       rows.push({
         id: r.id, nome: r.nome, lap: r.lap, d: r.d, eu: false, bot: r.bot,
-        crashed: r.crashed, finished: r.finished, finishT: r.finishT, cor: r.cor,
+        crashed: r.crashed, finished: r.finished, finishT: r.finishT, cor: r.cor, fora: r.fora,
       })
     }
     return ordenarGrid(rows)

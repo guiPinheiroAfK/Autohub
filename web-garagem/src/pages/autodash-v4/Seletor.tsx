@@ -1,0 +1,80 @@
+import { type KeyboardEvent, type ReactNode, type Ref } from "react"
+import { cn } from "@/lib/utils"
+
+export interface Opcao<T> { valor: T; rotulo: ReactNode; titulo?: string; desligada?: boolean }
+
+interface Props<T> {
+  nome: string
+  opcoes: Opcao<T>[]
+  valor: T
+  aoMudar: (v: T) => void
+  /** ↑ e ↓: a página move o foco entre as linhas. */
+  aoNavegar: (e: KeyboardEvent<HTMLDivElement>) => void
+  dica?: ReactNode
+  desligado?: ReactNode
+  className?: string
+  classeOpcao?: string
+  ref?: Ref<HTMLDivElement>
+}
+
+/**
+ * Uma linha do lobby: um grupo de rádio que ganha o foco inteiro (Tab entra e sai de uma
+ * vez), ←→ troca a opção e o clique escolhe. O foco fica bem visível (XAG 113).
+ */
+export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desligado, className, classeOpcao, ref }: Props<T>) {
+  const validas = opcoes.filter((o) => !o.desligada)
+  const tecla = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !desligado && validas.length) {
+      e.preventDefault()
+      const i = validas.findIndex((o) => o.valor === valor)
+      const d = e.key === "ArrowRight" ? 1 : -1
+      aoMudar(validas[(i + d + validas.length) % validas.length].valor)
+      return
+    }
+    aoNavegar(e)
+  }
+  return (
+    <div className={cn("grid grid-cols-[6.5rem_1fr] items-center gap-3", className)}>
+      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">{nome}</span>
+      <div
+        ref={ref}
+        role="radiogroup"
+        aria-label={nome}
+        aria-disabled={desligado ? true : undefined}
+        tabIndex={0}
+        onKeyDown={tecla}
+        className="group rounded-xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
+      >
+        {desligado ? (
+          <p className="px-2 py-1.5 text-[13px] text-muted-foreground">{desligado}</p>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {opcoes.map((o, i) => {
+              const ativa = o.valor === valor
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  role="radio"
+                  aria-checked={ativa}
+                  tabIndex={-1}
+                  title={o.titulo}
+                  disabled={o.desligada}
+                  onClick={() => aoMudar(o.valor)}
+                  className={cn(
+                    "rounded-lg border px-3 py-1.5 text-[13px] transition-colors disabled:opacity-40",
+                    ativa ? "border-red-500/60 bg-red-500/15 text-foreground" : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground",
+                    classeOpcao,
+                  )}
+                >
+                  {o.rotulo}
+                </button>
+              )
+            })}
+          </div>
+        )}
+        {dica && <p className="mt-1 truncate px-1 text-[12px] text-muted-foreground">{dica}</p>}
+      </div>
+    </div>
+  )
+}

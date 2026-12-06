@@ -1,0 +1,283 @@
+// Estudo 12 (bots): mede as queixas do dono sobre os rivais, sem mudar o jogo.
+// Roda com: cd web-garagem && npx vitest run --root . --dir <esta pasta> 12-medir
+// (as importações apontam para o v4 do Autohub). Escreve 12-medidas.json ao lado.
+import { it } from "vitest"
+import { writeFileSync } from "node:fs"
+import { HZ, novoCarro, velocidade, type Comando } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/carro"
+import { CARROS } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/carros"
+import { difS, tocou, alvoDaMente } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/disputa"
+import { linhaGuardada, perfilGuardado } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/linha"
+import { MEDALHAS } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/medalhas"
+import { type Mundo, novoMundo, passoMundo } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/mundo"
+import { comandar } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/piloto"
+import { PISTA_SERRA, PISTA_TESTE, type Pista, montarPista, projetar } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/pista"
+import { fatorPara, temposDosRivais, type Nivel } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/ritmo"
+import { RIVAIS, type Rival, colisoes, novosRivais, passoRivais } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/rivais"
+import { VENTO_PADRAO } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/vento"
+
+const AQUI = "C:/Users/guiva/AppData/Local/Claude-Data/claude_pzs8sxrjxfjjc/side-session-notes/local_52651499-5497-4f40-84da-6dee91f4c7e1"
+const def = CARROS[0].def
+const dt = 1 / HZ
+const r2 = (x: number) => Math.round(x * 100) / 100
+const media = (l: number[]) => l.reduce((a, b) => a + b, 0) / Math.max(1, l.length)
+const dp = (l: number[]) => { const m = media(l); return Math.sqrt(media(l.map((x) => (x - m) ** 2))) }
+
+/** Jogador "dono": mais lento que o piloto, freia `antes` m antes e anda `off` m fora da linha. */
+let OLHA: Rival[] = [] // rivais que o jogador "dono" enxerga (segue sem bater, como uma pessoa)
+function jogador(p: Pista, fator: number, antes = 0, off = 0, enxerga = false) {
+  const t = linhaGuardada(p), v = perfilGuardado(t, def, fator), N = v.length, L = p.comprimento
+  let teto = Infinity
+  const alvo = (_: unknown, i: number) => { let m = v[i]; for (let j = 0; j <= antes; j += 2) m = Math.min(m, v[(i + j) % N]); return Math.min(m, teto) }
+  return (w: Mundo): Comando => {
+    teto = Infinity
+    if (enxerga) for (const r of OLHA) {
+      const ds = difS(r.proj.s - w.proj.s, L)
+      if (ds > 0 && ds < 80 && Math.abs(r.proj.lado - w.proj.lado) < 2.1) teto = Math.min(teto, Math.sqrt(velocidade(r.carro) ** 2 + 2 * 8 * Math.max(0, ds - 7)))
+    }
+    return comandar({ carro: w.carro, proj: { ...w.proj, lado: w.proj.lado - off } }, { trajeto: t, alvo })
+  }
+}
+
+/** Tempo de volta do jogador sozinho (2ª volta). */
+function tempoSozinho(p: Pista, cmd: (w: Mundo) => Comando) {
+  const w = novoMundo(p, def); w.vento = VENTO_PADRAO
+  for (let k = 0; k < 600 * HZ && w.voltas.length + (w.ultima !== null ? 0 : 0) < 2; k++) {
+    passoMundo(w, cmd(w))
+    if (w.ultima !== null && (w as unknown as { _n?: number })._n === undefined) { /* nada */ }
+  }
+  return w.voltas[1] ?? w.voltas[0] ?? w.ultima
+}
+
+// grade parada, intercalada com o jogador (que larga em -40 m, no meio): metros da linha e lado
+const GRADE_PARADA = [[-28, 2.6], [-34, -2.6], [-46, 2.6], [-52, -2.6], [-58, 2.6], [-64, -2.6], [-70, 2.6]]
+function rivaisDe(p: Pista, nivel: Nivel, ref: number, n: number, semente: number, parada = false) {
+  const pid = p.def.id
+  const quais = temposDosRivais(nivel, ref, n).map((T, k) => ({
+    ...RIVAIS[k % RIVAIS.length], fator: fatorPara(pid, "carcara", T) ?? RIVAIS[k % RIVAIS.length].fator,
+    ...(k >= RIVAIS.length ? { nome: RIVAIS[k % RIVAIS.length].nome + k, adiante: 40 + 12 * k, lado: k % 2 ? 2.2 : -2.2 } : {}),
+  }))
+  if (parada) quais.forEach((q, k) => { q.adiante = p.comprimento + GRADE_PARADA[k][0]; q.lado = GRADE_PARADA[k][1] })
+  const rs = novosRivais(p, def, quais, semente)
+  if (parada) for (const r of rs) r.carro.vx = 0
+  OLHA = rs
+  return rs
+}
+
+interface Evento { rival: string; ds: number; dl: number; vn: number; tipo: string; s: number }
+
+/** Corrida como no jogo (jogo.ts passos/passoRivais), sem semáforo (reação zero). */
+function corrida(p: Pista, rs: Rival[], cmd: (w: Mundo) => Comando, voltas: number) {
+  const w = novoMundo(p, def); w.vento = VENTO_PADRAO
+  const L = p.comprimento, longe: number[] = []
+  const toques: Evento[] = []
+  let totJ = 0, sJ = w.proj.s
+  const v0 = rs.map((r) => velocidade(r.carro))
+  // freada: aceleração ao longo (média de 12 passos) contra a do perfil do rival
+  const vAnt = rs.map((r) => velocidade(r.carro)), hist = rs.map(() => [] as number[])
+  const freadas: { rival: string; a: number; aPerfil: number; causa: string; s: number; jogadorAtras: number; aP30: number; salto: number; alvo: number; v: number }[] = []
+  const ladoAnt = rs.map((r) => r.proj.lado)
+  const emFreada = rs.map(() => false)
+  let picoRival = 0, picoJ = 0, vJant = 0
+  const ultimoLado: number[][] = rs.map(() => [])
+  for (let q = 0; q < 900 * HZ; q++) {
+    passoMundo(w, cmd(w))
+    passoRivais(rs, p, w.ar, dt, [w])
+    for (const c of colisoes([w.carro, ...rs.map((r) => r.carro)], longe, dt)) {
+      for (const k of [c.a, c.b]) if (k > 0 && c.novo && c.tipo !== "raspao") tocou(rs[k - 1].mente)
+      if (!c.novo || c.a !== 0) continue
+      const r = rs[c.b - 1]
+      const vl = (r.proj.lado - ladoAnt[c.b - 1]) / dt // > 0 indo para a esquerda
+      toques.push({ rival: r.nome, ds: r2(difS(r.proj.s - w.proj.s, L)), dl: r2(r.proj.lado - w.proj.lado), vn: r2(c.vn), tipo: c.tipo, s: Math.round(w.proj.s), vemDeLado: r2(-Math.sign(r.proj.lado - w.proj.lado) * vl), estado: r.mente.estado, alvoDesloc: r2(r.mente.deslocAlvo) } as Evento)
+    }
+    rs.forEach((r, k) => { ladoAnt[k] = r.proj.lado })
+    let d = w.proj.s - sJ; if (d < -L / 2) d += L; if (d > L / 2) d -= L; totJ += d; sJ = w.proj.s
+    const vJ = velocidade(w.carro); picoJ = Math.min(picoJ, (vJ - vJant) / dt); vJant = vJ
+    rs.forEach((r, k) => {
+      const v = velocidade(r.carro), h = hist[k]
+      h.push((v - vAnt[k]) / dt); vAnt[k] = v; if (h.length > 12) h.shift()
+      const a = media(h)
+      picoRival = Math.min(picoRival, a)
+      const m = r.mente, i = r.proj.i, N = m.v.length
+      const aP = (m.v[i] ** 2 - m.v[(i + 3) % N] ** 2) / 6 // desaceleração que o perfil pede (> 0 freia)
+      const forte = a < -4 && aP < 1
+      if (forte && !emFreada[k]) {
+        const ds = difS(w.proj.s - r.proj.s, L)
+        const causa = m.erro.ativo ? "erro:" + m.erro.tipo : m.teto < Infinity && m.teto < alvoDaMente({ ...m, teto: Infinity } as typeof m, i) + 0.01 && m.teto < v ? "segue" : r.parado > 0 ? "parado" : Math.abs(m.desloc) > 0.3 || m.porFora ? "fora-da-linha:" + m.estado : "outro:" + m.estado
+        let aP20 = -Infinity; for (let j = 0; j <= 30; j += 2) aP20 = Math.max(aP20, (m.v[(i + j) % N] ** 2 - m.v[(i + j + 3) % N] ** 2) / 6)
+        const salto = r2((m.mult[m.prox[i]] - m.mult[m.prox[(i + N - 15) % N]]) * m.v[i])
+        freadas.push({ rival: r.nome, a: r2(a), aP30: r2(aP20), salto, alvo: r2(alvoDaMente(m, (i + 8) % N) - v), v: r2(v), aPerfil: r2(aP), causa, s: Math.round(r.proj.s), jogadorAtras: ds < 0 && ds > -60 ? r2(-ds / Math.max(velocidade(w.carro), 1)) : -1 })
+      }
+      emFreada[k] = forte
+      if (q % 24 === 0) ultimoLado[k].push(r.proj.lado)
+    })
+    if (totJ >= voltas * L) break
+  }
+  return {
+    voltasJogador: r2(totJ / L), v0kmh: v0.map((v) => Math.round(v * 3.6)), toques,
+    toquesPorVolta: r2(toques.length / (totJ / L)), rivalAtras: toques.filter((e) => e.ds < -3).length, ladoALado: toques.filter((e) => Math.abs(e.ds) <= 3).length, jogadorAtras: toques.filter((e) => e.ds > 3).length,
+    freadas, freadasPorVoltaRival: r2(freadas.length / (totJ / L) / rs.length), picoRival: r2(picoRival), picoJogador: r2(picoJ),
+    resgates: rs.map((r) => r.resgates), saidas: rs.map((r) => r.saidas), muros: rs.map((r) => r.muros), erros: rs.map((r) => r.mente.erros),
+  }
+}
+
+/** Largada: vantagem do lançado (vx = 0,8·perfil, 80–104 m à frente) contra o jogador parado. */
+function largada(p: Pista) {
+  const L = p.comprimento
+  const ref = MEDALHAS[p.def.id].carcara.ouro
+  const rs = rivaisDe(p, "pareo", ref, 3, 1)
+  const w = novoMundo(p, def); w.vento = VENTO_PADRAO
+  const cmd = jogador(p, 0.92)
+  const marco = 500 // m depois da linha
+  const cruza: (number | null)[] = [null, null, null, null]
+  const ini = rs.map((r) => ({ s: r.proj.s, kmh: Math.round(velocidade(r.carro) * 3.6) }))
+  const tot = [w.proj.s - L, ...rs.map((r) => r.proj.s)]
+  const ult = [w.proj.s, ...rs.map((r) => r.proj.s)]
+  let linhaJ: number | null = null, linhaR: number[] = []
+  for (let q = 0; q < 60 * HZ; q++) {
+    passoMundo(w, cmd(w))
+    passoRivais(rs, p, w.ar, dt, [w])
+    const ss = [w.proj.s, ...rs.map((r) => r.proj.s)]
+    ss.forEach((s, k) => {
+      let d = s - ult[k]; if (d < -L / 2) d += L; if (d > L / 2) d -= L
+      const antes = tot[k]; tot[k] += d; ult[k] = s
+      if (cruza[k] === null && tot[k] >= marco) cruza[k] = q / HZ
+      if (k === 0 && antes < 0 && tot[k] >= 0) linhaJ = q / HZ
+    })
+  }
+  linhaR = ini.map((x) => x.s)
+  // o mesmo rival largando parado no mesmo lugar: quanto a largada lançada vale sozinha
+  const lancado = rs.map((_, k) => {
+    const um = (vx0: boolean) => {
+      const [r] = rivaisDe(p, "pareo", ref, 3, 1).filter((_, j) => j === k)
+      if (!vx0) { r.carro.vx = 0 }
+      let tot = r.proj.s, u = r.proj.s
+      for (let q = 0; q < 60 * HZ; q++) {
+        passoRivais([r], p, null, dt)
+        let d = r.proj.s - u; if (d < -L / 2) d += L; tot += d; u = r.proj.s
+        if (tot >= marco) return q / HZ
+      }
+      return NaN
+    }
+    return Math.round((um(false) - um(true)) * 1000)
+  })
+  return { gradeRivais: ini, jogadorS: Math.round(w.proj.s - L), jogadorCruzaLinha: linhaJ, cruza500: cruza, atrasoJogador500ms: cruza.slice(1).map((c) => Math.round(((cruza[0] ?? 0) - (c ?? 0)) * 1000)), vantagemSoDoLancadoMs: lancado, linhaR }
+}
+
+/** O jogador parado na pista (rodou): os rivais desviam, param atrás ou batem? */
+function parado(p: Pista, onde: "reta" | "curva", lado: number) {
+  const t = linhaGuardada(p), N = t.x.length, L = p.comprimento
+  const ref = MEDALHAS[p.def.id].carcara.ouro
+  const rs = rivaisDe(p, "pareo", ref, 3, 1)
+  const m = rs[0].mente
+  // reta: |κ| < 1/1000 nos 150 m antes e 80 depois; curva: o maior |κ| entre 300 e 1500 m
+  let alvoI = -1
+  if (onde === "reta") {
+    for (let i = 300; i < N - 200 && alvoI < 0; i += 5) { let ok = true; for (let j = -150; j <= 80 && ok; j += 5) if (Math.abs(m.kap[(i + j + N) % N]) > 1 / 1000) ok = false; if (ok) alvoI = i }
+  } else { let best = 0; for (let i = 300; i < 1500; i++) if (Math.abs(m.kap[i]) > best) { best = Math.abs(m.kap[i]); alvoI = i } }
+  const w = novoMundo(p, def)
+  const h = p.rumo[alvoI], ld = t.n[alvoI] + lado
+  w.carro = novoCarro(def, p.x[alvoI] - Math.sin(h) * ld, p.y[alvoI] + Math.cos(h) * ld, h + 0.6) // atravessado 35°
+  w.proj = projetar(p, w.carro.x, w.carro.y, alvoI)
+  const longe: number[] = []
+  const toques: Evento[] = []
+  const passou = rs.map(() => false), esperou = rs.map(() => 0), tot = rs.map((r) => r.proj.s), ult = rs.map((r) => r.proj.s)
+  const minLado = rs.map(() => Infinity)
+  for (let q = 0; q < 50 * HZ; q++) {
+    passoMundo(w, { volante: 0, angulo: 0, gas: 0, freio: 1, mao: true })
+    passoRivais(rs, p, null, dt, [w])
+    for (const c of colisoes([w.carro, ...rs.map((r) => r.carro)], longe, dt)) {
+      if (c.novo) for (const k of [c.a, c.b]) if (k > 0 && c.tipo !== "raspao") tocou(rs[k - 1].mente)
+      if (c.novo && c.a === 0) { const r = rs[c.b - 1]; toques.push({ rival: r.nome, ds: r2(difS(r.proj.s - w.proj.s, L)), dl: r2(r.proj.lado - w.proj.lado), vn: r2(c.vn), tipo: c.tipo, s: Math.round(r.proj.s) }) }
+    }
+    rs.forEach((r, k) => {
+      let d = r.proj.s - ult[k]; if (d < -L / 2) d += L; tot[k] += d; ult[k] = r.proj.s
+      const ds = difS(w.proj.s - r.proj.s, L)
+      if (ds > 0 && ds < 40 && velocidade(r.carro) < 5) esperou[k] += dt
+      if (Math.abs(ds) < 6) minLado[k] = Math.min(minLado[k], Math.abs(r.proj.lado - w.proj.lado))
+      if (tot[k] > alvoI + 20) passou[k] = true
+    })
+  }
+  return { onde, i: alvoI, ladoJogador: r2(ld), kap: r2(1 / Math.max(1e-6, Math.abs(m.kap[alvoI]))), toques, passou, esperouS: esperou.map(r2), resgates: rs.map((r) => r.resgates), menorLadoM: minLado.map(r2) }
+}
+
+/** Lado a lado: o jogador emparelhado com um rival numa reta antes de curva, por dentro e por fora. */
+function ladoALado(p: Pista, quem: "dentro" | "fora") {
+  const t = linhaGuardada(p), L = p.comprimento
+  const ref = MEDALHAS[p.def.id].carcara.ouro
+  const [T] = temposDosRivais("pareo", ref, 1)
+  const fator = fatorPara(p.def.id, "carcara", T) ?? 0.9
+  const rs = novosRivais(p, def, [{ ...RIVAIS[0], fator, adiante: 40, lado: undefined, jeito: RIVAIS[0].jeito }], 2)
+  const r = rs[0], m = r.mente
+  // a próxima curva depois da largada: de que lado é o "dentro"
+  let sinal = 0
+  for (let j = 40; j < 2000 && !sinal; j += 2) if (Math.abs(m.kap[j]) > 1 / 250) sinal = Math.sign(m.kap[j])
+  const off = (quem === "dentro" ? 1 : -1) * sinal * 3
+  const w = novoMundo(p, def, null, -40) // na mesma altura do rival
+  const h = p.rumo[40], ld = t.n[40] + off
+  w.carro = novoCarro(def, p.x[40] - Math.sin(h) * ld, p.y[40] + Math.cos(h) * ld, h)
+  w.carro.vx = r.carro.vx; w.proj = projetar(p, w.carro.x, w.carro.y, 40)
+  const v = m.v, N = v.length
+  const cmd = (ww: Mundo) => comandar({ carro: ww.carro, proj: { ...ww.proj, lado: ww.proj.lado - off } }, { trajeto: t, alvo: (_, i) => v[i % N] * (quem === "fora" ? 0.97 : 1) })
+  const longe: number[] = [], toques: Evento[] = []
+  let folgaMin = Infinity
+  for (let q = 0; q < 20 * HZ; q++) {
+    passoMundo(w, cmd(w))
+    passoRivais(rs, p, null, dt, [w])
+    for (const c of colisoes([w.carro, r.carro], longe, dt)) if (c.novo) { tocou(m); toques.push({ rival: r.nome, ds: r2(difS(r.proj.s - w.proj.s, L)), dl: r2(r.proj.lado - w.proj.lado), vn: r2(c.vn), tipo: c.tipo, s: Math.round(r.proj.s) }) }
+    if (Math.abs(difS(r.proj.s - w.proj.s, L)) < def.comprimento) folgaMin = Math.min(folgaMin, Math.abs(r.proj.lado - w.proj.lado) - def.largura)
+  }
+  return { quem, off: r2(off), toques, folgaMinM: r2(folgaMin), saidasRival: r.saidas, saidasJogador: Math.abs(w.proj.lado) > p.meia ? 1 : 0 }
+}
+
+/** Traçado: quanto o lado varia entre rivais (mesmo s) e entre voltas (mesmo rival), sozinhos. */
+function tracado(p: Pista) {
+  const L = p.comprimento, t = linhaGuardada(p), N = t.x.length
+  const ref = MEDALHAS[p.def.id].carcara.ouro
+  const quais = temposDosRivais("pareo", ref, 3).map((T, k) => ({ ...RIVAIS[k], fator: fatorPara(p.def.id, "carcara", T)!, adiante: 0, lado: undefined }))
+  const passo = 10, M = Math.floor(N / passo)
+  const porRival = quais.map((q) => {
+    const [r] = novosRivais(p, def, [q], 5)
+    const voltas: Float64Array[] = []
+    let atual = new Float64Array(M).fill(NaN), u = r.proj.s
+    for (let k = 0; k < 4 * 140 * HZ && voltas.length < 4; k++) {
+      passoRivais([r], p, null, dt)
+      const j = Math.floor(r.proj.i / passo); if (j < M) atual[j] = r.proj.lado - t.n[j * passo]
+      if (u > L - 60 && r.proj.s < 60) { voltas.push(atual); atual = new Float64Array(M).fill(NaN) }
+      u = r.proj.s
+    }
+    return voltas.slice(1) // a 1ª volta sai do lugar da largada
+  })
+  const entreVoltas = porRival.map((vs) => { const d: number[] = []; for (let j = 0; j < M; j++) { const l = vs.map((v) => v[j]).filter((x) => !isNaN(x)); if (l.length > 1) d.push(dp(l)) } return r2(media(d)) })
+  const entreRivais: number[] = []
+  for (let j = 0; j < M; j++) { const l = porRival.map((vs) => vs[0]?.[j]).filter((x) => x !== undefined && !isNaN(x)); if (l.length > 1) entreRivais.push(dp(l)) }
+  const foraLinha = porRival.flat().flatMap((v) => Array.from(v).filter((x) => !isNaN(x)).map(Math.abs))
+  return { entreVoltasM: entreVoltas, entreRivaisM: r2(media(entreRivais)), maxEntreRivaisM: r2(Math.max(...entreRivais)), mediaForaDaLinhaM: r2(media(foraLinha)), p95ForaDaLinhaM: r2(foraLinha.sort((a, b) => a - b)[Math.floor(foraLinha.length * 0.95)]), larguraPistaM: r2(2 * p.meia) }
+}
+
+it("estudo 12: medidas dos bots", { timeout: 600_000 }, () => {
+  const serra = montarPista(PISTA_SERRA), auto = montarPista(PISTA_TESTE)
+  const out: Record<string, unknown> = {}
+  out.largadaSerra = largada(serra)
+  out.largadaAutodromo = largada(auto)
+  // o "dono": 86% do pneu, freia 25 m antes e anda 1,2 m fora da linha; rivais páreo contra o tempo dele
+  const dono = jogador(serra, 0.86, 25, 1.2)
+  const tDono = tempoSozinho(serra, dono)
+  out.tempoDono = tDono
+  out.tempoOuro = MEDALHAS[serra.def.id].carcara.ouro
+  const corridas: Record<string, unknown> = {}
+  for (const s of [1, 2, 3]) {
+    corridas["dono-pareo-" + s] = corrida(serra, rivaisDe(serra, "pareo", tDono!, 3, s), dono, 3)
+    corridas["piloto92-pareo-" + s] = corrida(serra, rivaisDe(serra, "pareo", MEDALHAS[serra.def.id].carcara.ouro, 3, s), jogador(serra, 0.92), 3)
+  }
+  const donoV = jogador(serra, 0.86, 25, 1.2, true)
+  for (const s of [1, 2, 3]) corridas["parada-dono-pareo-" + s] = corrida(serra, rivaisDe(serra, "pareo", tDono!, 3, s, true), donoV, 3)
+  for (const s of [1, 2]) corridas["parada-dono-7-" + s] = corrida(serra, rivaisDe(serra, "pareo", tDono!, 7, s, true), donoV, 3)
+  corridas["parada-dono-dificeis-1"] = corrida(serra, rivaisDe(serra, "dificeis", tDono!, 3, 1, true), donoV, 3)
+  corridas["dono-dificeis-1"] = corrida(serra, rivaisDe(serra, "dificeis", tDono!, 3, 1), dono, 3)
+  corridas["dono-7rivais-1"] = corrida(serra, rivaisDe(serra, "pareo", tDono!, 7, 1), dono, 3)
+  out.corridas = corridas
+  out.parado = [parado(serra, "reta", 0), parado(serra, "reta", 2), parado(serra, "curva", 0)]
+  out.ladoALado = [ladoALado(serra, "dentro"), ladoALado(serra, "fora")]
+  out.tracadoSerra = tracado(serra)
+  writeFileSync(AQUI + "/12-medidas.json", JSON.stringify(out, null, 1))
+})

@@ -20,7 +20,6 @@ const SHINJUKU = [TK.ciano, TK.magenta, TK.ciano, TK.freio]
 // cores de fachada sem neon: concreto, bege, azulejo branco, tijolo, verde e azul claros, creme, grafite
 const FACHADAS = ["#9ca3af", "#d6c7a1", "#e5e7eb", "#9a4a3a", "#a7c4a0", "#9fb7cf", "#efe3c8", "#4b5563", "#c9a27e"]
 const TOLDOS = ["#dc2626", "#16a34a", "#2563eb", "#f59e0b", "#7c3aed"]
-const ROUPAS = ["#1f2937", "#7c2d12", "#1e3a8a", "#f8fafc", "#be185d", "#065f46", "#a16207"]
 
 const de = <T,>(lista: readonly T[], seed: number): T => lista[Math.abs(seed) % lista.length]
 const agora = () => performance.now()
@@ -270,23 +269,6 @@ export function drawTokyo(eng: AutoDashEngine, kind: number, seed: number, x: nu
       if (noite && w > 8) reflexo(ctx, TK.led, px + pw / 2, y, pw)
       return true
     }
-    case ENF.multidao: {
-      // gente na calçada: silhuetas de alturas diferentes, algumas com guarda-chuva transparente
-      const n = 4 + (seed % 3)
-      for (let k = 0; k < n; k++) {
-        const px = x - w / 2 + (k + 0.5) * (w / n), ph = w * (0.55 + ((seed >> k) % 5) * 0.04)
-        const bal = Math.sin(agora() / 400 + k * 1.7) * w * 0.01
-        ctx.fillStyle = shade(de(["#1f2937", "#334155", "#4c1d95", "#0f172a", "#475569"], seed + k), luz)
-        rr(ctx, px - w * 0.045 + bal, y - ph * 0.82, w * 0.09, ph * 0.82, w * 0.02)
-        ctx.beginPath(); ctx.arc(px + bal, y - ph * 0.9, w * 0.035, 0, Math.PI * 2); ctx.fill()
-        if ((seed + k) % 3 === 0) {
-          ctx.fillStyle = "rgba(244,247,255,0.32)"
-          ctx.beginPath(); ctx.arc(px + bal, y - ph * 1.0, w * 0.1, Math.PI, 0); ctx.fill()
-        }
-      }
-      if (noite) reflexo(ctx, TK.magenta, x, y, w * 0.6)
-      return true
-    }
     case ENF.lojinha: {
       // lojinha de 1–2 andares: fachada de cor própria, toldo listrado, vitrine e plaquinha
       const bw = w, andares = 1 + (seed % 2), h = w * (0.38 + andares * 0.2)
@@ -370,31 +352,6 @@ export function drawTokyo(eng: AutoDashEngine, kind: number, seed: number, x: nu
       ctx.fillStyle = shade("#475569", luz); ctx.fillRect(x + w * 0.44, y - w * 0.45, Math.max(1, w * 0.02), w * 0.45)
       ctx.fillStyle = "#2563eb"; ctx.fillRect(x + w * 0.39, y - w * 0.5, w * 0.12, w * 0.1)
       if (w > 24) { ctx.fillStyle = "#f8fafc"; ctx.font = `bold ${Math.round(w * 0.08)}px 'Space Grotesk', sans-serif`; ctx.textAlign = "center"; ctx.fillText("P", x + w * 0.45, y - w * 0.42); ctx.textAlign = "left" }
-      return true
-    }
-    case ENF.pedestres: {
-      // gente andando na calçada: pernas em passo, bolsa ou guarda-chuva, cada um
-      // no seu ritmo; o grupo desliza devagar para um lado (o sentido vem do seed)
-      if (w < 6) return true // longe: gente de 1 px não vale o custo
-      const n = 1 + (seed % 3), sentido = seed % 2 ? 1 : -1
-      const t = agora() / 1000
-      for (let k = 0; k < n; k++) {
-        const ph = t * (2.2 + k * 0.3) + k * 1.9
-        const px = x + ((((t * 0.06 * sentido + k * 0.37 + (seed % 97) / 97) % 1) + 1) % 1 - 0.5) * w
-        const ph2 = Math.sin(ph * Math.PI)
-        const ht = w * (0.62 + ((seed >> k) % 4) * 0.04)
-        const roupa = shade(de(ROUPAS, seed + k * 5), Math.max(0.5, amb))
-        ctx.strokeStyle = shade("#1f2937", luz); ctx.lineWidth = Math.max(1, w * 0.035)
-        ctx.beginPath() // pernas em tesoura
-        ctx.moveTo(px, y - ht * 0.42); ctx.lineTo(px + ph2 * w * 0.06, y)
-        ctx.moveTo(px, y - ht * 0.42); ctx.lineTo(px - ph2 * w * 0.06, y)
-        ctx.stroke()
-        ctx.fillStyle = roupa
-        rr(ctx, px - w * 0.05, y - ht * 0.85, w * 0.1, ht * 0.45, w * 0.02)
-        ctx.fillStyle = shade("#d6a77a", luz)
-        ctx.beginPath(); ctx.arc(px, y - ht * 0.93, w * 0.04, 0, Math.PI * 2); ctx.fill()
-        if ((seed + k) % 4 === 0) { ctx.fillStyle = "rgba(244,247,255,0.35)"; ctx.beginPath(); ctx.arc(px, y - ht * 1.04, w * 0.11, Math.PI, 0); ctx.fill() }
-      }
       return true
     }
     case ENF.vapor: {

@@ -23,7 +23,8 @@ describe("circuitos fixos", () => {
 
     it(`${def.id}: tem pelo menos um ramal e trechos com nome`, () => {
       const m = montarCircuito(def)
-      expect(m.ramais.length).toBeGreaterThanOrEqual(1)
+      // os circuitos do drift e do rally não têm atalho: têm zonas de pontos e poças de lama
+      expect(m.ramais.length + m.zonas.length + m.lamas.length).toBeGreaterThanOrEqual(1)
       expect(m.trechos.length).toBeGreaterThanOrEqual(4)
     })
   }

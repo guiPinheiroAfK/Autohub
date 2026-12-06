@@ -2,7 +2,7 @@
 import { AutoDashEngine } from "../engine"
 import { buildTrack } from "../world/track"
 import { buildCircuit, circuitoDaSeed, CIRCUITS } from "../world/circuits"
-import { seedTraffic } from "../traffic/spawner"
+import { seedTraffic, carrosNaCorrida } from "../traffic/spawner"
 import { motorDe } from "../physics/motores"
 import { RaceSession } from "../race/session"
 import { iniciarTempo, seedDoTracado } from "../sim/clima"
@@ -14,6 +14,11 @@ import { novoProcurado } from "../world/policia"
 import { PARTIDA_S } from "../sim/partida"
 import { RITMO } from "../world/events"
 import { spawnMontanha } from "../world/montanha"
+import { montarPistaArrancada, ARRANCADA } from "./arrancada"
+import { type ModoId } from "./registro"
+import { NIVEIS_CORRIDA, ritmoDoNivel } from "../race/niveis"
+import { CARS } from "../data"
+import { SPRINT, regraSolo } from "../race/types"
 
 export function startRace(eng: AutoDashEngine, seed?: number) {
   const corrida = eng.mode === "race"
@@ -25,16 +30,23 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
   if (eng.sobViaduto || eng.tunelSom) { eng.sobViaduto = false; eng.tunelSom = false; eng.audio.ambiente("aberto") }
   // a pista da corrida vem da seed: circuito fixo ou procedural (ADR 0014)
   const circuito = corrida && seed !== undefined ? circuitoDaSeed(seed) : null
+  const regra = corrida ? eng.race?.regra ?? "voltas" : "voltas"
   if (circuito) buildCircuit(eng, circuito)
-  else buildTrack(eng, seed, corrida)
+  else buildTrack(eng, seed, corrida, regra === "sprint" ? SPRINT.segmentos : undefined)
+  if (!corrida) eng.arrancada = null
+  if (regra !== "tempo") eng.contrarrelogio = null
+  if (regra !== "drift") eng.driftModo = null
+  if (regra !== "rally") eng.rally = null
+  eng.foto = null
+  if (eng.arrancada) montarPistaArrancada(eng)
   // teste de motor: pista vazia (sem trânsito, eventos, polícia nem powerups)
   if (eng.testeMotor) { eng.obstacles = []; eng.zones = []; eng.roadSigns = []; eng.eventTimer = 1e9 }
   // teste de polícia: sem evento de mapa sorteado (só os da polícia), estrelas pelas teclas 0–5
   if (eng.testePolicia) eng.eventTimer = 1e9
-  seedTraffic(eng, eng.testeMotor ? 0 : corrida ? 5 : 14)
+  seedTraffic(eng, eng.testeMotor || eng.arrancada || regraSolo(regra) ? 0 : corrida ? carrosNaCorrida(eng) : 14)
   eng.position = 0
   eng.speed = 0
-  eng.playerX = 0
+  eng.playerX = eng.arrancada ? ARRANCADA.faixaJogador : 0
   eng.steerVel = 0
   eng.gear = 0
   eng.rpm = motorDe(eng).idle
@@ -45,18 +57,19 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
   eng.shield = false; eng.immuneT = 0; eng.policeHitT = 0; eng.policeEscapeT = 0; eng.policeChaseT = 0; eng.mult2T = 0
   eng.policia = novoProcurado()
   eng.level = 0; eng.levelUpT = 0
-  eng.powerups = []; eng.puTimer = eng.testeMotor ? 1e9 : 6
+  eng.powerups = []; eng.puTimer = eng.testeMotor || regraSolo(regra) ? 1e9 : 6
   eng.curveWarn = 0; eng.collWarn = null
   eng.newRecord = false; eng.beamT = 0; eng.beamCdT = 0; eng.farolAlto = false; eng.pitchY = 0
   eng.shiftT = 0; eng.wheelspinT = 0; eng.bogT = 0
   eng.crashed = false; eng.crashByPolice = false; eng.noRamal = false
-  eng.raceFinished = false; eng.raceSpectT = 0
+  eng.raceFinished = false; eng.raceSpectT = 0; eng.espectando = null
   // relógio e clima (ADR 0013). Corrida com bots usa a escolha do lobby; sala
   // online e duelo usam o padrão, para todo mundo ver o mesmo céu e o mesmo clima.
   const online = !!eng.race && !eng.race.offline
   const hora = eng.mode === "race" ? (online ? "noite" : eng.cfg.horaCorrida)
     : eng.mode === "duel" ? "ciclo" : eng.cfg.hora
-  const clima = eng.mode === "race" ? (online ? "sorteio" : eng.cfg.climaCorrida)
+  // contrarrelógio e drift são sempre com tempo limpo: volta comparável com volta
+  const clima = regraSolo(regra) ? "limpo" : eng.mode === "race" ? (online ? "sorteio" : eng.cfg.climaCorrida)
     : eng.mode === "duel" ? "sorteio" : eng.cfg.clima
   iniciarTempo(eng, hora, clima, seed ?? seedDoTracado(eng))
   // eventos da Fase 5: sorteio próprio (não mexe na sequência do Math.random) e tanque cheio
@@ -77,14 +90,23 @@ export function startRace(eng: AutoDashEngine, seed?: number) {
   // partida do motor: animação sem tempo contado, antes do semáforo. O duelo fica
   // de fora: o relógio do servidor já reserva os 3,3 s até o verde (GUIA-V2)
   eng.partidaT = eng.mode === "duel" ? 0 : PARTIDA_S
+  // sala online: o verde é o horário do servidor, igual para todos os pilotos
+  if (online && eng.race!.startInMs !== null) {
+    const falta = Math.max(0.5, eng.race!.startInMs! / 1000)
+    eng.partidaT = Math.min(PARTIDA_S, Math.max(0, falta - 2.4))
+    eng.greenAt = falta - eng.partidaT
+  }
   // motor de arranque (gravação real); o ronco entra quando o motor pega
   eng.audio.partida(eng.partidaT > 0 ? eng.partidaT : undefined)
   eng.state = "countdown"
 }
 
-export function abrirRaceLobby(eng: AutoDashEngine) {
+export function abrirRaceLobby(eng: AutoDashEngine, modo?: ModoId) {
   eng.audio.ui()
+  if (modo) eng.modoCorrida = modo
   eng.race = null
+  eng.arrancada = null
+  eng.contrarrelogio = null
   eng.fadeT = 0.22
   eng.state = "racelobby"
 }
@@ -92,7 +114,10 @@ export function abrirRaceLobby(eng: AutoDashEngine) {
 export function correrComBots(eng: AutoDashEngine) {
   eng.audio.ui()
   eng.mode = "race"
-  eng.race = RaceSession.soloComBots(eng.cfg.pilotName || "VOCÊ", eng.raceVoltas, eng.raceBots, 0.6, eng.racePista)
+  eng.arrancada = null
+  eng.contrarrelogio = null
+  const nivel = NIVEIS_CORRIDA[eng.cfg.nivelCorrida] ?? NIVEIS_CORRIDA[1]
+  eng.race = RaceSession.soloComBots(eng.cfg.pilotName || "VOCÊ", eng.raceVoltas, eng.raceBots, ritmoDoNivel(nivel, CARS[eng.cfg.carIdx]), eng.racePista)
   startRace(eng, eng.race.cfg.seed)
 }
 
@@ -103,6 +128,7 @@ export function reconhecerPista(eng: AutoDashEngine) {
   eng.audio.ui()
   eng.mode = "race" // a pista é desenhada como a da corrida (zebra roxa, linha de largada)
   eng.race = null
+  eng.arrancada = null
   eng.obstacles = []; eng.zones = []; eng.roadSigns = []
   if (eng.sobViaduto || eng.tunelSom) { eng.sobViaduto = false; eng.tunelSom = false; eng.audio.ambiente("aberto") }
   buildCircuit(eng, def)

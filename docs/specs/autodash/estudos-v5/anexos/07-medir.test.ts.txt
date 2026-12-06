@@ -1,0 +1,33 @@
+// ANEXO do estudo 07: roteiro de medição. Rodou numa cópia de v4/ fora do repo, com tracaoFrente aplicado em carro.ts.
+import { ASFALTO, CARRO_TESTE, type CarroDef, HZ, deriva, novoCarro, passoCarro, velocidade } from "./carro"
+import { AJUDAS_PADRAO, lerTeclas, novoControle, type Teclas } from "./controle"
+import { PISTA_SERRA, PISTAS, montarPista } from "./pista"
+import { linhaDeCorrida, perfil } from "./linha"
+import { comandar } from "./piloto"
+import { novoMundo, passoMundo, resgatar } from "./mundo"
+import { MOTOR_TESTE, forcaMaxMotor, torque } from "./motor"
+import { CARROS } from "./carros"
+const T=(o:Partial<Teclas>):Teclas=>({esq:false,dir:false,gas:false,freio:false,mao:false,...o})
+function dirigir(def:CarroDef,kmh:number,teclas:(v:number)=>Teclas,dur:number){const c=novoCarro(def);c.vx=kmh/3.6;const ct=novoControle(),p0=c.psi;let dist=0,beta=0
+ for(let i=0;i<dur*HZ;i++){const v=velocidade(c),t=teclas(v);passoCarro(c,lerTeclas(ct,t,c,AJUDAS_PADRAO,1/HZ),ASFALTO);dist+=v/HZ;beta=Math.max(beta,Math.abs(deriva(c)));if(t.freio&&velocidade(c)<0.3)break}
+ return{dist,beta,giro:Math.abs(c.psi-p0),c}}
+const g=(r:number)=>+(r*180/Math.PI).toFixed(1)
+function arranque(def:CarroDef){const c=novoCarro(def),ct=novoControle();let t100=0,t200=0,vm=0
+ for(let i=0;i<60*HZ;i++){passoCarro(c,lerTeclas(ct,T({gas:true}),c,AJUDAS_PADRAO,1/HZ),ASFALTO);const k=velocidade(c)*3.6;if(!t100&&k>=100)t100=i/HZ;if(!t200&&k>=200)t200=i/HZ;vm=Math.max(vm,k)}
+ return{t100:+t100.toFixed(2),t200:+t200.toFixed(2),vmax:Math.round(vm)}}
+const raio=(def:CarroDef,k:number)=>{const{c}=dirigir(def,k,v=>T({esq:true,gas:v<k/3.6}),2.5);return Math.round(velocidade(c)/c.r)}
+function volta(pi:any,def:CarroDef,fator:number){const p=montarPista(pi),tr=linhaDeCorrida(p),v=perfil(tr,def,{fator}),w=novoMundo(p,def),pil={trajeto:tr,alvo:(_:any,i:number)=>v[i]}
+ const tempos:number[]=[];let inv=0,l=0,par=0
+ for(let q=0;q<400*HZ&&tempos.length<2;q++){const a=w.voltaIni;passoMundo(w,comandar(w,pil));par=velocidade(w.carro)<1.5?par+1/HZ:0;if(par>1.5){resgatar(w);par=0}
+  if(w.voltaIni!==a){if(++l>=3){tempos.push(w.ultima!);if(!w.ultimaValida)inv++}}}
+ return `${Math.min(...tempos).toFixed(2)}${inv?` INV${inv}`:""}${tempos.length<2?" NAOFECHOU":""}`}
+test("final",()=>{
+ for(const def of CARROS){
+  let cv=0;for(let r=1000;r<=def.motor.rpmCorte;r+=100)cv=Math.max(cv,torque(def.motor,r)*r/9549*1.3596)
+  let f=true
+  const gan=dirigir(def,130,v=>{if(v<60/3.6)f=false;return T({esq:true,freio:f,gas:!f&&v<60/3.6})},4).beta
+  const vf=dirigir(def,100,()=>T({freio:true,esq:true}),1.5), tira=dirigir(def,150,()=>T({esq:true}),1.5), fr=dirigir(def,100,()=>T({freio:true}),6), a=arranque(def)
+  console.log(def.id,"cv",Math.round(cv),JSON.stringify(a),"fr",fr.dist.toFixed(1),g(fr.beta),"vf",g(vf.giro),g(vf.beta),"tira",g(tira.beta),"gan",g(gan),"R",raio(def,60),raio(def,100),raio(def,160),
+   "S",[0.8,0.84,0.88,0.92].map(x=>volta(PISTA_SERRA,def,x)).join(" / "),"T",[0.8,0.88,0.92].map(x=>volta(PISTAS[0],def,x)).join(" / "))
+ }
+},280000)

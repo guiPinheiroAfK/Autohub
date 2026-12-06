@@ -1,0 +1,138 @@
+{
+ "id": "planalto",
+ "nome": "Circuito do Planalto",
+ "largura": 12,
+ "grama": 9,
+ "ambiente": "serra",
+ "britas": [
+  "Gancho do Alto",
+  "Curva da Ponte",
+  "Cotovelo"
+ ],
+ "pecas": [
+  {
+   "tipo": "reta",
+   "m": 150,
+   "nome": "Reta dos Boxes",
+   "alt": 20
+  },
+  {
+   "tipo": "reta",
+   "m": 0,
+   "livre": true,
+   "nome": "Reta do Planalto",
+   "alt": 34
+  },
+  {
+   "tipo": "arco",
+   "raio": 30,
+   "graus": 100,
+   "nome": "Gancho do Alto",
+   "alt": 32
+  },
+  {
+   "tipo": "reta",
+   "m": 220,
+   "alt": 20
+  },
+  {
+   "tipo": "arco",
+   "raio": 160,
+   "graus": -60,
+   "nome": "Descida Grande",
+   "alt": 4
+  },
+  {
+   "tipo": "reta",
+   "m": 260,
+   "alt": -6
+  },
+  {
+   "tipo": "arco",
+   "raio": 220,
+   "graus": 90,
+   "nome": "Curva Longa",
+   "alt": -12
+  },
+  {
+   "tipo": "reta",
+   "m": 380,
+   "nome": "Reta do Rio",
+   "alt": -14
+  },
+  {
+   "tipo": "arco",
+   "raio": 45,
+   "graus": 80,
+   "nome": "Curva da Ponte",
+   "alt": -8
+  },
+  {
+   "tipo": "reta",
+   "m": 120,
+   "alt": -2
+  },
+  {
+   "tipo": "arco",
+   "raio": 70,
+   "graus": -70,
+   "nome": "Serpente",
+   "alt": 4
+  },
+  {
+   "tipo": "reta",
+   "m": 90,
+   "alt": 8
+  },
+  {
+   "tipo": "arco",
+   "raio": 70,
+   "graus": 70,
+   "alt": 10
+  },
+  {
+   "tipo": "reta",
+   "m": 600,
+   "alt": 12
+  },
+  {
+   "tipo": "arco",
+   "raio": 120,
+   "graus": -45,
+   "nome": "Esses do Planalto",
+   "alt": 14
+  },
+  {
+   "tipo": "arco",
+   "raio": 120,
+   "graus": 45,
+   "alt": 16
+  },
+  {
+   "tipo": "reta",
+   "m": 0,
+   "livre": true,
+   "nome": "Reta da Subida",
+   "alt": 22
+  },
+  {
+   "tipo": "arco",
+   "raio": 35,
+   "graus": 110,
+   "nome": "Cotovelo",
+   "alt": 24
+  },
+  {
+   "tipo": "reta",
+   "m": 550,
+   "alt": 22
+  },
+  {
+   "tipo": "arco",
+   "raio": 250,
+   "graus": 40,
+   "nome": "Tangente do Alto",
+   "alt": 20
+  }
+ ]
+}

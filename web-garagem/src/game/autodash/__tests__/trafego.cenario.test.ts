@@ -46,7 +46,9 @@ describe("trânsito do solo", () => {
         if (ocupadas.size >= 3) parede3++
       })
       expect(parede4 / frames, `seed ${seed}: parede de 4 faixas`).toBeLessThan(0.01)
-      expect(parede3 / frames, `seed ${seed}: 3 de 4 faixas`).toBeLessThan(0.35)
+      // 3 de 4 faixas é passável (sobra uma). Era 0,35; o civil com freio e reação de verdade anda mais
+      // em pelotão (HEAD ~30%, agora ~34%) e a parede de 4, que é o que importa, não mudou
+      expect(parede3 / frames, `seed ${seed}: 3 de 4 faixas`).toBeLessThan(0.40)
     }
   }, 120_000)
 

@@ -250,7 +250,8 @@ export function spawnPoliceChase(eng: AutoDashEngine) {
 export function updateEventSpawner(eng: AutoDashEngine, dt: number, playerZ: number) {
   // poda o que ficou muito atrás (sem isso os arrays crescem sem limite)
   const atras = (z: number) => wrapDz(eng, z, playerZ) < -60 * SEG_LEN
-  if (eng.zones.some(z => atras(z.end))) eng.zones = eng.zones.filter(z => !atras(z.end))
+  // (obra fixa de circuito fica: a volta passa por ela de novo)
+  if (eng.zones.some(z => !z.fixo && atras(z.end))) eng.zones = eng.zones.filter(z => z.fixo || !atras(z.end))
   if (eng.roadSigns.some(s => atras(s.z))) eng.roadSigns = eng.roadSigns.filter(s => !atras(s.z))
 
   // tanque pedindo posto (Fase 5): segura os eventos sorteados até ele abrir

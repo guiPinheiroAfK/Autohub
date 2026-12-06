@@ -1,4 +1,4 @@
-import { CANVAS_W, CANVAS_H, CAM_HEIGHT, CAM_DEPTH, type GameConfig, loadConfig, type ScoreEntry, cachedScores, RPM_IDLE, type BodyKind, fetchLeaderboard, CARS } from "./data"
+import { CANVAS_W, CANVAS_H, CAM_HEIGHT, CAM_DEPTH, type GameConfig, loadConfig, type ScoreEntry, cachedScores, RPM_IDLE, type BodyKind, fetchLeaderboard } from "./data"
 import { type DuelTelemetry } from "./net"
 import { AudioBus } from "./audio"
 import { type Traffic } from "./traffic/types"
@@ -29,6 +29,7 @@ import { renderPlayer, renderRearThreat } from "./render/player"
 import { renderParticles } from "./render/particles"
 import { aplicarCamera } from "./render/camera"
 import { vignetteTex } from "./render/textures"
+import { degradeVertical } from "./render/gradientes"
 import { renderMenu, renderGarage, renderPause, renderGameOver, renderNameEntry } from "./render/menus/main"
 import { renderHud, renderSemaphore } from "./render/hud"
 import { renderTorqueHud } from "./render/hud-torque"
@@ -39,6 +40,14 @@ import { onKeyDown, onKeyUp } from "./input/keyboard"
 import { type AbaGaragem } from "./render/menus/estetica"
 import { onMouseDown, onMouseUp, onMouseMove, onWheel, onCtx } from "./input/pointer"
 import { type Trecho } from "./world/cenario"
+import { type Arrancada } from "./modes/arrancada"
+import { type ModoId } from "./modes/registro"
+import { type Contrarrelogio } from "./modes/contrarrelogio"
+import { type DriftModo } from "./modes/drift"
+import { type Rally } from "./modes/rally"
+import { type Foto } from "./modes/role"
+import { renderFotoHud } from "./render/role"
+import { renderArrancada } from "./render/arrancada"
 
 // AutoDash — engine pseudo-3D (estilo NFS de PSP) em Canvas 2D puro.
 // Estrada por segmentos projetados, tráfego, clima, câmbio com RPM e ranking local.
@@ -106,7 +115,7 @@ export interface Obstacle { z: number; offset: number; kind: "cone" | "barrier" 
 //              rápido demais = perseguição (o evento da conversa original)
 //  posto     — reta com posto de combustível (Fase 5, world/posto.ts)
 //  obra      — obra com estreitamento: `lado` fecha duas faixas (world/obra.ts)
-export interface Zone { type: "bridge" | "viaduct" | "wrongway" | "blitz" | "speedtrap" | "posto" | "obra" | "tunnel" | "touge"; z: number; end: number; spawnT: number; checked?: boolean; lado?: number; somFeito?: boolean }
+export interface Zone { type: "bridge" | "viaduct" | "wrongway" | "blitz" | "speedtrap" | "posto" | "obra" | "tunnel" | "touge"; z: number; end: number; spawnT: number; checked?: boolean; lado?: number; somFeito?: boolean; fixo?: boolean }
 export interface RoadSign { z: number; type: "limit90" | "limit60" | "wrongway" | "bridgewarn" | "works" | "merge" | "atalho" | "posto" | "chegada" | "acidente" | "policia" | "tunel" | "drift" | "serra"; label?: string; lado?: number }
 
 export const PU_NITRO = 0, PU_SHIELD = 1, PU_X2 = 2
@@ -294,7 +303,16 @@ export class AutoDashEngine {
   racePista = 1 // 0 = procedural, 1..N = circuito fixo (world/circuits.ts, ADR 0014)
   raceFinished = false // já cruzei a linha (coast + espectador)
   raceSpectT = 0       // tempo assistindo os rivais terminarem
+  espectando: string | null = null // id do rival na câmera (modes/espectador.ts)
   raceErro: string | null = null
+  modoCorrida: ModoId = "voltas" // modo escolhido no lobby (modes/registro.ts)
+  arrancada: Arrancada | null = null // arrancada em andamento (modes/arrancada.ts); roda em mode "race" sem sessão
+  contrarrelogio: Contrarrelogio | null = null // volta contra o fantasma (modes/contrarrelogio.ts)
+  foto: Foto | null = null // câmera livre do rolê (modes/role.ts)
+  rally: Rally | null = null // etapa de rally em andamento (modes/rally.ts)
+  driftModo: DriftModo | null = null // placar do modo drift (modes/drift.ts)
+  arrancadaMetros = 402
+  arrancadaNivel = 1
   duel: DuelSession | null = null
   codeBuf = ""
   prevState: GameState = "menu"
@@ -447,12 +465,7 @@ export class AutoDashEngine {
     }
 
     // céu em três tons
-    const g = ctx.createLinearGradient(0, 0, 0, H * 0.55)
-    g.addColorStop(0, sky.top)
-    g.addColorStop(0.55, mix(sky.top, sky.bot, 0.55))
-    g.addColorStop(1, sky.bot)
-    ctx.fillStyle = g
-    ctx.fillRect(-10, -10, W + 20, H * 0.6 + 10)
+    degradeVertical(ctx, "ceu", 0, H * 0.55, [[0, sky.top], [0.55, mix(sky.top, sky.bot, 0.55)], [1, sky.bot]], -10, -10, W + 20, H * 0.6 + 10)
     if (amb < 0.6) { // estrelas
       ctx.fillStyle = `rgba(255,255,255,${(0.6 - amb) * 1.4})`
       for (let i = 0; i < 40; i++) {
@@ -490,11 +503,11 @@ export class AutoDashEngine {
       case "countdown":
         renderHud(this)
         // na corrida, a contagem serve pra estudar o traçado antes de largar
-        if (this.mode === "race") renderTrackPreview(this)
+        if (this.mode === "race" && !this.arrancada) renderTrackPreview(this)
         renderSemaphore(this)
         break
       case "racing": renderHud(this); if (this.mode === "race") renderRaceHud(this); break
-      case "paused": renderHud(this); renderPause(this); break
+      case "paused": if (this.foto) renderFotoHud(this); else { renderHud(this); renderPause(this) } break
       case "gameover": renderGameOver(this); break
       case "nameentry": renderNameEntry(this); break
       case "duellobby": renderDuelLobby(this); break
@@ -508,6 +521,7 @@ export class AutoDashEngine {
       case "raceresult": renderRaceResult(this); break
       case "racerecon": renderRaceRecon(this); break
     }
+    if (this.arrancada && this.mode === "race" && (this.state === "countdown" || this.state === "racing")) renderArrancada(this)
     // torque ao lado do conta-giros (Fase 7, render/hud-torque.ts)
     renderTorqueHud(this)
 
@@ -630,12 +644,11 @@ export class AutoDashEngine {
     this.audio.ui()
     this.raceErro = null
     try {
-      const spec = CARS[this.cfg.carIdx]
+      const regra = this.modoCorrida === "eliminacao" || this.modoCorrida === "sprint" ? this.modoCorrida : "voltas"
       this.race = await RaceSession.hospedar(
           this.cfg.pilotName || "PILOTO", this.raceVoltas, this.cfg.carIdx, this.cfg.customs[this.cfg.carIdx].paint,
-          this.racePista,
+          this.racePista, regra,
       )
-      void spec
       this.mode = "race"
       this.state = "racewait"
       this.fadeT = 0.22
@@ -651,6 +664,7 @@ export class AutoDashEngine {
           this.codeBuf, this.cfg.pilotName || "PILOTO", this.cfg.carIdx, this.cfg.customs[this.cfg.carIdx].paint,
       )
       this.mode = "race"
+      this.modoCorrida = this.race.regra // a tela de espera mostra o modo da sala
       this.state = "racewait"
       this.fadeT = 0.22
     } catch (e) { this.raceErro = (e as Error)?.message ?? "não consegui entrar"; this.state = "racecode" }

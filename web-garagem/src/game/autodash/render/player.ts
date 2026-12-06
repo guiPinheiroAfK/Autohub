@@ -1,5 +1,6 @@
 // AutoDash — render/player.ts. Extraído de engine.ts (refactor sem mudança de comportamento).
 import { glass } from "../ui/widgets"
+import { haloElipse, degradeLateral } from "./gradientes"
 import { AutoDashEngine, W, H, PLAYER_Z } from "../engine"
 import { CARS, PAINTS } from "../data"
 import { clamp, shade } from "../math"
@@ -7,9 +8,20 @@ import { drawPlayerCar, rr } from "./primitives"
 import { type Traffic, KINDS } from "../traffic/types"
 import { wrapDz } from "../traffic/spawner"
 import { renderTougeMundo, renderTougeFumaca } from "./tougeFx"
+import { assistindo, alvoDoEspectador } from "../modes/espectador"
+import { regraSolo } from "../race/types"
+import { deslocamentoDoCarro } from "../modes/role"
 
 export function renderPlayer(eng: AutoDashEngine, amb: number) {
   if (eng.state === "menu" || eng.state === "garage") return
+  const ctx = eng.ctx
+  // assistindo um rival (corrida terminada): o carro em primeiro plano é o dele
+  if (assistindo(eng)) { renderAssistido(eng, amb); return }
+  if (eng.foto) { const d = deslocamentoDoCarro(eng.foto); ctx.save(); ctx.translate(d.dx, d.dy); try { desenharJogador(eng, amb) } finally { ctx.restore() } return }
+  desenharJogador(eng, amb)
+}
+
+function desenharJogador(eng: AutoDashEngine, amb: number) {
   const ctx = eng.ctx
   const spec = CARS[eng.cfg.carIdx]
   const custom = eng.cfg.customs[eng.cfg.carIdx]
@@ -20,12 +32,10 @@ export function renderPlayer(eng: AutoDashEngine, amb: number) {
   if (eng.mode === "race" && (eng.state === "racing" || eng.state === "countdown")) {
     const pw = spec.width * 640
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300)
-    const g = ctx.createRadialGradient(W / 2, H - 40 + bounce, 8, W / 2, H - 40 + bounce, pw * 1.15)
-    g.addColorStop(0, `rgba(56,189,248,${0.32 + pulse * 0.12})`)
-    g.addColorStop(0.55, "rgba(56,189,248,0.14)")
-    g.addColorStop(1, "rgba(56,189,248,0)")
-    ctx.fillStyle = g
-    ctx.beginPath(); ctx.ellipse(W / 2, H - 40 + bounce, pw * 1.15, 46, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.globalAlpha = 0.32 + pulse * 0.12
+    haloElipse(ctx, "neonCorrida", W / 2, H - 40 + bounce, pw * 1.15, 46, 8, pw * 1.15,
+      [[0, "rgba(56,189,248,1)"], [0.55, "rgba(56,189,248,0.37)"], [1, "rgba(56,189,248,0)"]])
+    ctx.globalAlpha = 1
   }
   if (eng.shield) {
     const pw = spec.width * 640
@@ -75,16 +85,27 @@ export function renderPlayer(eng: AutoDashEngine, amb: number) {
     // brilho ciano lambendo as bordas da tela no nitro
     if (nitro) {
       const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 90)
+      ctx.globalAlpha = 0.28 * pulse
       for (const s of [-1, 1]) {
-        const gx = s < 0 ? 0 : W
-        const g = ctx.createLinearGradient(gx, 0, gx - s * W * 0.22, 0)
-        g.addColorStop(0, `rgba(56,189,248,${0.28 * pulse})`)
-        g.addColorStop(1, "rgba(56,189,248,0)")
-        ctx.fillStyle = g
-        ctx.fillRect(s < 0 ? 0 : W * 0.78, 0, W * 0.22, H)
+        degradeLateral(ctx, "bordaNitro", s < 0 ? 0 : W * 0.78, 0, W * 0.22, H,
+          [[0, "rgba(56,189,248,1)"], [1, "rgba(56,189,248,0)"]], s > 0)
       }
+      ctx.globalAlpha = 1
     }
   }
+}
+
+/** O carro de quem você está assistindo, com a pintura dele e o neon na cor de identificação. */
+function renderAssistido(eng: AutoDashEngine, amb: number) {
+  const r = alvoDoEspectador(eng)
+  if (!r) return
+  const ctx = eng.ctx
+  const spec = CARS[r.car] ?? CARS[0]
+  const bounce = Math.sin(eng.position * 0.03) * Math.min(3, r.v / 60)
+  ctx.globalAlpha = 0.4
+  haloElipse(ctx, "neonAssistido", W / 2, H - 40 + bounce, spec.width * 736, 46, 8, spec.width * 736, [[0, r.cor], [1, `${r.cor}00`]])
+  ctx.globalAlpha = 1
+  drawPlayerCar(ctx, W / 2, H - 34 + bounce, spec, { ...eng.cfg.customs[r.car], paint: r.paint, neon: 0 }, clamp(eng.steerVel, -1, 1), false, amb, false)
 }
 
 export function renderRearView(eng: AutoDashEngine) {
@@ -92,7 +113,8 @@ export function renderRearView(eng: AutoDashEngine) {
   // viravam um borrão ilegível. Antes de largar não há o que ver atrás.
   if (eng.state !== "racing") return
   // aparece na perseguição E na corrida (aí serve pra ver quem vem te pegar)
-  const naCorrida = eng.mode === "race" && !!eng.race
+  // no contrarrelógio não há ninguém atrás para ver
+  const naCorrida = eng.mode === "race" && !!eng.race && !regraSolo(eng.race.regra)
   if (!naCorrida && !eng.traffic.some(t => t.role === "police" && !t.parked)) return
   const ctx = eng.ctx
   const mw = 288, mh = 86, mx = W / 2 - mw / 2, my = 10

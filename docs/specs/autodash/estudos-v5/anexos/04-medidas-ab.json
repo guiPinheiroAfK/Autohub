@@ -1,0 +1,124 @@
+{
+ "quando": "2026-12-05T05:25:38.863Z",
+ "ab": [
+  {
+   "caso": "como está",
+   "cena_3d": 16.5,
+   "cena_rodadas": [
+    17.9,
+    18.7,
+    15.9,
+    16.5,
+    15.9
+   ],
+   "hud": 1.3,
+   "fisica_4_passos": 0.1
+  },
+  {
+   "caso": "espelho no mesmo espaço de cor da tela",
+   "cena_3d": 18,
+   "cena_rodadas": [
+    19.3,
+    15.5,
+    18,
+    20.8,
+    17.3
+   ],
+   "hud": 1.2,
+   "fisica_4_passos": 0.1
+  },
+  {
+   "caso": "linha de corrida em passada única",
+   "cena_3d": 16.7,
+   "cena_rodadas": [
+    19.9,
+    16.2,
+    16.7,
+    14.9,
+    19.1
+   ],
+   "hud": 1.1,
+   "fisica_4_passos": 0.1
+  },
+  {
+   "caso": "os dois acima",
+   "cena_3d": 16.9,
+   "cena_rodadas": [
+    19.5,
+    16.9,
+    16.5,
+    14.1,
+    19.9
+   ],
+   "hud": 1.5,
+   "fisica_4_passos": 0.1
+  },
+  {
+   "caso": "sem retrovisor",
+   "cena_3d": 11,
+   "cena_rodadas": [
+    11,
+    11,
+    10.2,
+    13.7,
+    14.8
+   ],
+   "hud": 1.2,
+   "fisica_4_passos": 0.1
+  },
+  {
+   "caso": "sem rivais",
+   "cena_3d": 12.7,
+   "cena_rodadas": [
+    12.7,
+    10.9,
+    11,
+    12.7,
+    17.7
+   ],
+   "hud": 1.2,
+   "fisica_4_passos": 0
+  },
+  {
+   "caso": "HUD sem sombra de texto",
+   "cena_3d": 16.9,
+   "cena_rodadas": [
+    17.9,
+    16.9,
+    16.6,
+    18.6,
+    16.9
+   ],
+   "hud": 1.2,
+   "fisica_4_passos": 0.1
+  },
+  {
+   "caso": "sem painel de teclas e ajuda",
+   "cena_3d": 15.9,
+   "cena_rodadas": [
+    12.2,
+    15.9,
+    16.4,
+    15.9,
+    11.9
+   ],
+   "hud": 0.8,
+   "fisica_4_passos": 0.1
+  }
+ ],
+ "perfil": null,
+ "lixo": null,
+ "escala_fixa": [],
+ "refeitos": [
+  {
+   "caso": "como está",
+   "programas_refeitos_pct": 10.7,
+   "envio_de_uniforms_pct": 28.6
+  },
+  {
+   "caso": "os dois acima",
+   "programas_refeitos_pct": 0,
+   "envio_de_uniforms_pct": 3.7
+  }
+ ]
+}

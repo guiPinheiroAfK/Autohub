@@ -1,5 +1,7 @@
 // AutoDash — render/backdrop.ts. Extraído de engine.ts (refactor sem mudança de comportamento).
 import { neonGlow } from "./textures"
+import { degradeVertical, haloElipse } from "./gradientes"
+import { renderMarco } from "./marcos"
 import { drawTraffic } from "./objects"
 import { AutoDashEngine, H, W, PLAYER_Z } from "../engine"
 import { SEG_LEN } from "../data"
@@ -41,6 +43,7 @@ export function renderBackdrop(eng: AutoDashEngine, amb: number) {
     const f = faseNoSeg(eng, Math.floor((eng.position + PLAYER_Z) / SEG_LEN) % eng.segments.length)
     if (f === "mirante" || f === "serraDescida" || f === "serraBase" || f === "costeira") camadaMar(eng, amb)
   }
+  renderMarco(eng, amb) // o marco da região, atrás das camadas do meio
   for (const k of c.meio) CAMADAS[k](eng, amb)
   if (afunda > 0.5) eng.ctx.restore()
   for (const k of c.perto) CAMADAS[k](eng, amb)
@@ -63,22 +66,17 @@ function camadaCeuSol(eng: AutoDashEngine, amb: number) {
   // nuvens macias em parallax
   const ca = Math.max(0.05, amb * 0.35)
   const wrapC = W + 220
+  const alfa = ctx.globalAlpha // pode vir menor que 1 (troca de região)
+  ctx.globalAlpha = alfa * ca
   for (const cl of eng.clouds) {
     const x = (((cl.x - eng.bgShift * 0.05 - eng.km * 160) % wrapC) + wrapC) % wrapC - 110
-    const cg = ctx.createRadialGradient(x, cl.y, 4, x, cl.y, cl.s)
-    cg.addColorStop(0, `rgba(255,255,255,${ca})`)
-    cg.addColorStop(1, "rgba(255,255,255,0)")
-    ctx.fillStyle = cg
-    ctx.beginPath(); ctx.ellipse(x, cl.y, cl.s * 1.7, cl.s * 0.55, 0, 0, Math.PI * 2); ctx.fill()
+    haloElipse(ctx, "nuvem", x, cl.y, cl.s * 1.7, cl.s * 0.55, cl.s * 0.08, cl.s, [[0, "rgba(255,255,255,1)"], [1, "rgba(255,255,255,0)"]])
   }
+  ctx.globalAlpha = alfa
   // sol / lua
   if (amb > 0.62) {
-    const sg = ctx.createRadialGradient(W * 0.78, hz - 105, 8, W * 0.78, hz - 105, 70)
-    sg.addColorStop(0, "rgba(255,240,190,0.9)")
-    sg.addColorStop(0.4, "rgba(255,220,130,0.35)")
-    sg.addColorStop(1, "rgba(255,220,130,0)")
-    ctx.fillStyle = sg
-    ctx.beginPath(); ctx.arc(W * 0.78, hz - 105, 70, 0, Math.PI * 2); ctx.fill()
+    haloElipse(ctx, "sol", W * 0.78, hz - 105, 70, 70, 8, 70, [[0, "rgba(255,240,190,0.9)"], [0.4, "rgba(255,220,130,0.35)"], [1, "rgba(255,220,130,0)"]])
+    passaros(eng, hz)
   } else {
     ctx.fillStyle = "rgba(226,232,240,0.85)"
     ctx.beginPath(); ctx.arc(W * 0.24, hz - 120, 22, 0, Math.PI * 2); ctx.fill()
@@ -86,6 +84,24 @@ function camadaCeuSol(eng: AutoDashEngine, amb: number) {
     ctx.beginPath(); ctx.arc(W * 0.24 - 7, hz - 126, 5, 0, Math.PI * 2); ctx.fill()
     ctx.beginPath(); ctx.arc(W * 0.24 + 6, hz - 114, 3.5, 0, Math.PI * 2); ctx.fill()
   }
+}
+
+// um bando atravessando o céu (gaivotas na costa, mais e mais claras); chuva espanta
+function passaros(eng: AutoDashEngine, hz: number) {
+  if (eng.raining) return
+  const ctx = eng.ctx, costa = eng.bioma.id === "costa", t = performance.now() / 1000
+  ctx.strokeStyle = costa ? "rgba(248,250,252,0.9)" : "rgba(30,41,59,0.7)"
+  ctx.lineWidth = 1.6
+  ctx.beginPath()
+  const voo = W + 320
+  for (let i = 0; i < (costa ? 9 : 5); i++) {
+    const x = ((t * (14 + (i % 3) * 3) + i * 37 + eng.bgShift * -0.04) % voo + voo) % voo - 160
+    const y = hz - 150 + (i * 29) % 70 + Math.sin(t * 0.7 + i) * 6
+    const asa = 4 + (i % 3) * 1.5, bate = Math.sin(t * 6 + i * 1.9) * asa * 0.6
+    ctx.moveTo(x - asa, y - bate); ctx.quadraticCurveTo(x - asa * 0.4, y - bate * 0.4 - 2, x, y)
+    ctx.quadraticCurveTo(x + asa * 0.4, y - bate * 0.4 - 2, x + asa, y - bate)
+  }
+  ctx.stroke()
 }
 
 // montanhas em parallax (2 faixas)
@@ -167,12 +183,7 @@ function camadaBrilhoUrbano(eng: AutoDashEngine, amb: number) {
   if (amb >= 0.6) return
   const ctx = eng.ctx
   const hz = H * 0.5
-  const g = ctx.createLinearGradient(0, hz - 46, 0, hz + 2)
-  g.addColorStop(0, "rgba(217,70,239,0)")
-  g.addColorStop(0.7, "rgba(217,70,239,0.16)")
-  g.addColorStop(1, "rgba(251,113,133,0.22)")
-  ctx.fillStyle = g
-  ctx.fillRect(0, hz - 46, W, 48)
+  degradeVertical(ctx, "brilhoUrbano", hz - 46, hz + 2, [[0, "rgba(217,70,239,0)"], [0.7, "rgba(217,70,239,0.16)"], [1, "rgba(251,113,133,0.22)"]], 0, hz - 46, W, 48)
 }
 
 // Costa: o mar, as palmeiras e o píer são a mesma margem distante e andam
@@ -186,11 +197,7 @@ const COSTA_PARALLAX = 0.08
 function camadaMar(eng: AutoDashEngine, amb: number) {
   const ctx = eng.ctx
   const hz = H * 0.5
-  const g = ctx.createLinearGradient(0, hz - 52, 0, hz + 2)
-  g.addColorStop(0, shade("#0b4a5e", amb))
-  g.addColorStop(1, shade("#1b8aa6", amb))
-  ctx.fillStyle = g
-  ctx.fillRect(-20, hz - 52, W + 40, 54)
+  degradeVertical(ctx, "mar", hz - 52, hz + 2, [[0, shade("#0b4a5e", amb)], [1, shade("#1b8aa6", amb)]], -20, hz - 52, W + 40, 54)
   ctx.fillStyle = `rgba(224,242,254,${Math.max(0.08, amb * 0.22)})`
   const wrapM = W + 60
   for (let i = 0; i < 26; i++) {

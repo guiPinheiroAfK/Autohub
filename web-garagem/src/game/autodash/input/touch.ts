@@ -132,7 +132,9 @@ export function onTouchStart(eng: AutoDashEngine, e: TouchEvent) {
   const rect = eng.canvas.getBoundingClientRect()
   eng.mousePx.x = ((touch.clientX - rect.left) / rect.width) * W
   eng.mousePx.y = ((touch.clientY - rect.top) / rect.height) * H
-  if (eng.state === "racing" || eng.state === "countdown") {
+  const botao = eng.arrancada?.fim || eng.raceFinished ? regionAt(eng, eng.mousePx.x, eng.mousePx.y) : null
+  if (botao) botao.act()
+  else if (eng.state === "racing" || eng.state === "countdown") {
     eng.mouseGas = true
   } else {
     const hit = regionAt(eng, eng.mousePx.x, eng.mousePx.y)

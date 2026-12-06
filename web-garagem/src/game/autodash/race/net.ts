@@ -18,13 +18,19 @@ import { postJson, req } from "../net-http"
 const TICK = 0.3 // s entre envios de telemetria (o duelo usa 1s)
 const SUMIR_APOS = 6 // s sem notícia = tira da pista
 
-/** Id estável do dispositivo — permite reentrar na sala se a conexão cair. */
+/**
+ * Id estável do piloto — permite reentrar na sala se a conexão cair. Fica POR
+ * ABA (sessionStorage): duas abas do mesmo navegador são dois pilotos, senão não
+ * dá para testar uma sala sozinho (as duas viravam o mesmo jogador).
+ */
 export function meuPlayerId(): string {
   const K = "autodash.playerId"
-  let id = localStorage.getItem(K)
+  const guarda: Storage | undefined = typeof sessionStorage !== "undefined" ? sessionStorage : undefined
+  const ler = () => { try { return (guarda ?? localStorage).getItem(K) } catch { return null } }
+  let id = ler()
   if (!id) {
     id = `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`
-    localStorage.setItem(K, id)
+    try { (guarda ?? localStorage).setItem(K, id) } catch { /* sem armazenamento: vale só para esta carga */ }
   }
   return id
 }
@@ -82,8 +88,8 @@ export class RaceNet {
       if (r.finished || r.crashed) { r.v = Math.max(0, r.v - 200 * dt); continue }
       const avanco = r.v * KMH2UPS * dt
       r.d += avanco
-      r.z += avanco
-      if (r.z >= trackLen) { r.z -= trackLen; r.lap++ }
+      r.z = (r.z + avanco) % trackLen
+      r.lap = Math.max(r.lap, Math.floor(r.d / trackLen))
       // 2) converge suave pro último alvo da rede em vez de dar snap
       if (r.netD !== undefined) {
         const erroD = r.netD - r.d
@@ -138,7 +144,7 @@ export class RaceNet {
     if (!st) return
     // guarda como ALVO — quem move o carro é o dead reckoning acima
     r.netD = st.d; r.netZ = st.z; r.netX = st.x
-    r.v = st.v; r.lap = st.lap
+    r.v = st.v; r.lap = st.lap; r.lt = st.lt
     r.crashed = !!st.c
     // carimba a chegada na primeira vez que a rede reporta — é o que ordena o pódio
     if (st.fin && !r.finished) r.finishT = performance.now()

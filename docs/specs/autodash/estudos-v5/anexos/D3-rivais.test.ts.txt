@@ -1,0 +1,9 @@
+import { it } from "vitest"
+import { PISTA_PORTO, PISTA_TESTE, montarPista } from "../pista"
+import { corrida } from "./disputa.test"
+it("porto rivais", () => {
+  for (const [nome, pd] of [["porto", PISTA_PORTO], ["proto", PISTA_TESTE]] as const) for (const s of [1, 2, 3]) {
+    const r = corrida(montarPista(pd), s)
+    console.log(nome, s, JSON.stringify({ seg: r.segundos.toFixed(1), npc: r.toquesNpc, jog: r.toquesJogador, tipos: r.tipos, trasReta: r.porTrasReta, trocas: r.trocas, presos: r.presos, resgates: r.resgates, muros: r.muros, saidas: r.saidas }))
+  }
+}, 600000)

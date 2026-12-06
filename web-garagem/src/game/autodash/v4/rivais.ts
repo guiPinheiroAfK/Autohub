@@ -1,0 +1,347 @@
+// AutoDash V4 — rivais: carros na pista guiados pelo piloto automático.
+//
+// Até a rodada 6 a V4 era uma volta sozinho numa pista vazia ("a emoção ainda não
+// existe"). Os rivais dão alguém para alcançar e passar, e disputa pela mesma curva.
+// Cada um segue a linha de corrida a uma fração da aderência (mais baixa = mais lento e
+// mais seguro), nasce adiante do jogador já andando, e volta para a pista sozinho se
+// rodar ou ficar preso. A física é a mesma do jogador (carro.ts), com o mesmo vento.
+//
+// Desde a C2 (estudo 08, passos 5 e 6) cada rival tem uma mente (disputa.ts): enxerga os
+// vizinhos a 20 Hz, segue, ataca, emparelha, defende e cede, tem personalidade e erra de
+// um jeito crível. Largam em fila dupla logo à frente do jogador, os mais rápidos atrás.
+//
+// Largada parada (estudo 12, passo 1): na corrida do jogo os rivais nascem parados numa
+// grade alternada atrás da linha, com o jogador numa das casas, e cada um sai do verde com
+// uma reação sorteada pela semente. A largada lançada (já andando, à frente do jogador)
+// tirava 6 s do jogador antes da primeira curva; ela continua só para os testes antigos.
+//
+// Colisão carro a carro (C3, estudo 09 passo 3): cada carro é a caixa do seu CarroDef. A
+// sobreposição separa os dois pela massa e troca um impulso com atrito; o impulso fora do
+// centro faz girar (um toque de lado na traseira roda o outro). Cada contato é um evento
+// só, com tipo (raspão, toque, batida), e não invalida a volta: só o muro invalida.
+import { type Ar, type Carro, type CarroDef, type Comando, deriva, novoCarro, passoCarro, velocidade } from "./carro"
+import { linhaGuardada, perfilGuardado } from "./linha"
+import { segurarNoMuro } from "./bordas"
+import { chaoDaPista, superficie } from "./mundo"
+import { type Corredor, type Jeito, type Mente, conduzir, hashSemente, livreAtras, novaMente } from "./disputa"
+import { type Piloto, comandar } from "./piloto"
+import { PASSO, type Pista, type Projecao, projetar } from "./pista"
+
+export interface Rival {
+  nome: string
+  /** O carro do rival (carros.ts), se não for o do jogador. */
+  idCarro?: string
+  /** Número do carro (na etiqueta sobre ele); 0 sem número. */
+  numero: number
+  carro: Carro
+  proj: Projecao
+  piloto: Piloto
+  pintura: number
+  /** Fração da aderência do perfil que ele segue (ritmo.ts converte em tempo de volta). */
+  fator: number
+  parado: number   // s quase parado ou rodado (para o resgate)
+  impacto: number  // maior batida desde a última leitura (m/s): som e câmera
+  /** O que ele enxerga e decide (disputa.ts). */
+  mente: Mente
+  /** Para medir: toques no muro, saídas para a grama e resgates. */
+  muros: number
+  saidas: number
+  resgates: number
+  naGrama: boolean
+  noMuro: boolean
+  /** s depois do verde até ele soltar o freio (reação; 0 = já anda). */
+  espera: number
+}
+
+/**
+ * Os rivais: nome, fração da aderência, pintura, onde largam (metros adiante da linha e
+ * lado, > 0 à esquerda) e o jeito (disputa.ts). O fator aqui é o de quando não há tabela de
+ * ritmo; o jogo pede cada um em tempo de volta (ritmo.ts, tecla O), o primeiro o mais
+ * rápido. Largam em fila dupla, o mais rápido atrás (grade invertida: assim há disputa nas
+ * primeiras voltas, e não uma perseguição de carros espalhados pela pista).
+ * ROCHA ataca de longe e defende; VIDAL é constante e quase não erra; KATO erra.
+ */
+export const RIVAIS: readonly RivalDef[] = [
+  { nome: "ROCHA", numero: 7, fator: 0.86, pintura: 1, adiante: 40, lado: -2.2, jeito: { constancia: 0.006, erro: 0.1, agressao: 0.9, linha: { entrada: 0.8, apice: 0, saida: 0.6, amp: 0.35 } } },
+  { nome: "VIDAL", numero: 22, fator: 0.83, pintura: 2, adiante: 52, lado: 2.2, jeito: { constancia: 0.003, erro: 0.03, agressao: 0.4, linha: { entrada: 0.2, apice: -0.1, saida: 0.2, amp: 0.3 } } },
+  { nome: "KATO", numero: 11, fator: 0.8, pintura: 4, adiante: 64, lado: -2.2, jeito: { constancia: 0.015, erro: 0.3, agressao: 0.6, linha: { entrada: 0, apice: -0.8, saida: 0.3, amp: 0.45 } } },
+  // estudo 12: até 7 na pista (lobby). Cada um com o seu jeito de errar, atacar e fazer a curva
+  { nome: "BRAGA", numero: 5, fator: 0.84, pintura: 5, adiante: 76, lado: 2.2, jeito: { constancia: 0.004, erro: 0.08, agressao: 0.7, linha: { entrada: 0.4, apice: -0.3, saida: 0.4, amp: 0.3 } } },
+  { nome: "NUNES", numero: 31, fator: 0.82, pintura: 3, adiante: 88, lado: -2.2, jeito: { constancia: 0.008, erro: 0.15, agressao: 0.3, linha: { entrada: 0.1, apice: -0.5, saida: 0.1, amp: 0.35 } } },
+  { nome: "IKEDA", numero: 18, fator: 0.85, pintura: 10, adiante: 100, lado: 2.2, jeito: { constancia: 0.002, erro: 0.05, agressao: 0.5, linha: { entrada: 0.5, apice: 0, saida: 0.3, amp: 0.2 } } },
+  { nome: "SOUZA", numero: 9, fator: 0.81, pintura: 6, adiante: 112, lado: -2.2, jeito: { constancia: 0.012, erro: 0.2, agressao: 0.8, linha: { entrada: 0.6, apice: -0.2, saida: 0.5, amp: 0.4 } } },
+]
+
+/** Quantos rivais na pista (lobby); os primeiros de `RIVAIS`. */
+export const QUANTOS_RIVAIS = [3, 5, 7] as const
+export type QuantosRivais = (typeof QUANTOS_RIVAIS)[number]
+
+/** Colisão entre carros e resgate. */
+export const CONTATO = {
+  quica: 0.2,     // restituição entre carros (estudo 09: 0,2–0,25)
+  atrito: 0.2,    // μ do impulso de lado sobre o normal
+  giro: 0.5,      // fração do giro que o impulso daria a um corpo livre
+  giroMax: 2.5,   // rad/s: teto do giro que o toque pode dar
+  raspao: 2,      // m/s: abaixo disto o contato é raspão
+  batida: 6,      // m/s: acima disto é batida (entre os dois, toque)
+  solta: 0.15,    // s separados para o próximo contato contar como novo
+  resgate: 2.5,   // s parado ou rodado até o rival voltar à pista
+}
+
+export interface RivalDef {
+  nome: string; numero?: number; fator: number; pintura: number; adiante: number; lado?: number; jeito?: Jeito
+  /** O carro do rival (carros.ts): sem dizer, o mesmo do jogador. */
+  idCarro?: string; def?: CarroDef
+}
+
+/**
+ * A grade de largada (estudo 12): casas alternadas, `entre` m uma da outra, a primeira
+ * `primeira` m antes da linha, `lado` m para cada lado do centro. A casa 0 é a pole.
+ */
+export const GRADE = { primeira: 14, entre: 7, lado: 2.6 }
+
+/** Onde fica a casa k: metros da linha (< 0, antes dela) e lado (m, > 0 à esquerda). */
+export function casaDaGrade(k: number): { s: number; lado: number } {
+  return { s: -(GRADE.primeira + GRADE.entre * k), lado: k % 2 ? -GRADE.lado : GRADE.lado }
+}
+
+/** Onde o jogador larga: sorteado pela semente, na pole, no meio ou em último. */
+export type PosicaoLargada = "sorteio" | "pole" | "meio" | "ultimo"
+export const POSICOES_LARGADA: readonly PosicaoLargada[] = ["sorteio", "pole", "meio", "ultimo"]
+
+/** A casa do jogador numa grade de `n` carros (ele incluído). */
+export function casaDoJogador(pos: PosicaoLargada, n: number, semente: number): number {
+  if (n <= 1 || pos === "pole") return 0
+  if (pos === "ultimo") return n - 1
+  if (pos === "meio") return Math.floor((n - 1) / 2)
+  return hashSemente(semente, "grade") % n
+}
+
+/**
+ * Os rivais nas casas da grade que sobram, o mais lento na frente (grade invertida: o mais
+ * rápido vem de trás, e há disputa). `quais` vem do mais rápido para o mais lento (ritmo.ts).
+ */
+export function naGrade<T extends RivalDef>(quais: readonly T[], casaJogador: number): T[] {
+  const casas = Array.from({ length: quais.length + 1 }, (_, k) => k).filter((k) => k !== casaJogador)
+  return quais.map((q, k) => {
+    const c = casaDaGrade(casas[quais.length - 1 - k])
+    return { ...q, adiante: c.s, lado: c.lado }
+  })
+}
+
+/** Reação dos rivais ao verde (s), sorteada por rival e corrida. */
+export const REACAO = { min: 0.15, max: 0.35 }
+
+/** Jeito de quem não diz o seu: no meio de todos. */
+export const JEITO_PADRAO: Jeito = { constancia: 0.005, erro: 0.1, agressao: 0.5 }
+
+/**
+ * Os rivais da corrida. `semente` decide a personalidade em cada volta (a mesma semente dá a
+ * mesma corrida). Sem `lado`, o rival larga na linha de corrida. `parada`: largam parados
+ * (grade do jogo, `naGrade`) e cada um espera a sua reação depois do verde; sem ela, largada
+ * lançada (já andando a 80% do perfil).
+ */
+export function novosRivais(p: Pista, def: CarroDef, quais: readonly RivalDef[] = RIVAIS, semente = 1, parada = false): Rival[] {
+  const t = linhaGuardada(p) // uma vez por pista: recomeçar não recalcula
+  return quais.map((q) => {
+    const dq = q.def ?? def
+    const v = perfilGuardado(t, dq, q.fator)
+    const i = ((Math.round(q.adiante / PASSO) % p.n) + p.n) % p.n
+    const lado = q.lado ?? t.n[i], h = p.rumo[i]
+    const carro = novoCarro(dq, p.x[i] - Math.sin(h) * lado, p.y[i] + Math.cos(h) * lado, h)
+    if (!parada) carro.vx = v[i] * 0.8 // já andando: largada lançada
+    const espera = parada ? REACAO.min + (REACAO.max - REACAO.min) * (hashSemente(semente, q.nome, "reacao") / 4294967296) : 0
+    const mente = novaMente(t, v, q.fator, q.jeito ?? JEITO_PADRAO, hashSemente(semente, q.nome), carro, lado - t.n[i])
+    return {
+      nome: q.nome, numero: q.numero ?? 0, idCarro: q.idCarro, carro, proj: projetar(p, carro.x, carro.y, i), pintura: q.pintura, fator: q.fator, parado: 0, impacto: 0,
+      piloto: { trajeto: t, alvo: (_w, k) => v[k] }, mente, muros: 0, saidas: 0, resgates: 0, naGrama: false, noMuro: false, espera,
+    }
+  })
+}
+
+const NO_FREIO: Comando = { volante: 0, gas: 0, freio: 1, mao: false }
+
+/** Põe o rival de volta na linha, um pouco adiante, parado e de frente. */
+function resgatarRival(p: Pista, r: Rival, i: number) {
+  const t = r.piloto.trajeto, c = r.carro
+  c.x = t.x[i]; c.y = t.y[i]; c.psi = p.rumo[i]
+  c.vx = 0; c.vy = 0; c.r = 0; c.delta = 0; c.ax = 0
+  r.proj = projetar(p, c.x, c.y, i)
+  r.parado = 0
+  r.mente.desloc = r.mente.deslocAlvo = 0
+  r.resgates++
+}
+
+/**
+ * Um passo de física dos rivais (disputa, pista, muro, resgate). `outros` são os carros que
+ * não são rivais (o jogador): os rivais os enxergam do mesmo jeito que se enxergam.
+ */
+export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, outros: readonly Corredor[] = []) {
+  const todos: Corredor[] = outros.length ? [...rs, ...outros] : rs
+  rs.forEach((r, k) => {
+    const c = r.carro
+    const grama = Math.abs(r.proj.lado) > p.meia + c.def.largura / 2
+    if (grama && !r.naGrama) r.saidas++
+    r.naGrama = grama
+    // cada rival decide num passo diferente dos outros (a carga dos 20 Hz se espalha)
+    const vista = conduzir(r.mente, r, todos, p, dt, k * 4)
+    // na grade, preso no freio até a reação dele passar
+    const cmd = r.espera > 0 ? NO_FREIO : comandar(vista, r.mente.piloto)
+    if (r.espera > 0) r.espera -= dt
+    passoCarro(c, cmd, superficie(p, r.proj, grama), dt, ar, chaoDaPista(p, r.proj, c))
+    r.proj = projetar(p, c.x, c.y, r.proj.i)
+    const m = segurarNoMuro(p, c, r.proj, dt)
+    if (m.proj) r.proj = m.proj
+    if (m.encostou && !r.noMuro) r.muros++
+    r.noMuro = m.encostou
+    r.impacto = Math.max(r.impacto, m.vn)
+    const preso = (velocidade(c) < 1.5 && r.espera <= 0) || Math.abs(deriva(c)) > 1.2
+    r.parado = preso ? r.parado + dt : 0
+    // resgate seguro: só volta à pista sem ninguém chegando atrás do ponto
+    // (estudo 12: com um carro parado logo à frente, o ponto de sempre nunca ficava livre e
+    // ele esperava para sempre; tenta mais adiante, além do parado)
+    if (r.parado > CONTATO.resgate) {
+      for (const mais of [8, 30, 60]) {
+        const i = (r.proj.i + mais) % p.n
+        if (livreAtras(p, i, c, todos)) { resgatarRival(p, r, i); break }
+      }
+    }
+  })
+}
+
+// ---------- colisão carro × carro (estudo 09, passo 3) ----------
+
+/** Raspão, toque ou batida, pela velocidade de aproximação (estudo 09): som, câmera e rival. */
+export type TipoContato = "raspao" | "toque" | "batida"
+
+export function tipoDoContato(vn: number): TipoContato {
+  return vn > CONTATO.batida ? "batida" : vn >= CONTATO.raspao ? "toque" : "raspao"
+}
+
+/** Um contato entre dois carros neste passo. A normal aponta de `b` para `a`. */
+export interface Contato {
+  /** Velocidade de aproximação no ponto de contato (m/s), 0 se já se afastavam. */
+  vn: number
+  tipo: TipoContato
+  x: number; y: number
+  nx: number; ny: number
+  /** Velocidade de um contra o outro ao longo do contato (m/s): faísca e som de raspagem. */
+  raspa: number
+  /** Quanto um entrava no outro antes de separar (m). */
+  fundo: number
+}
+
+// velocidade de um ponto do carro, no mundo
+function velPonto(c: Carro, px: number, py: number) {
+  const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+  const gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
+  return { x: gx - c.r * (py - c.y), y: gy + c.r * (px - c.x) }
+}
+
+// aplica um impulso (N·s, no mundo) num ponto do carro; só `CONTATO.giro` do giro que um
+// corpo livre ganharia (como no muro), com teto, e o teto não freia quem já rodava sozinho
+function empurrar(c: Carro, px: number, py: number, jx: number, jy: number) {
+  const m = c.def.massa, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+  // velocidade do centro, no mundo → muda → volta para o corpo
+  let gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
+  gx += jx / m; gy += jy / m
+  c.vx = gx * cp + gy * sp; c.vy = -gx * sp + gy * cp
+  const r = c.r + CONTATO.giro * ((px - c.x) * jy - (py - c.y) * jx) / c.def.inercia
+  const teto = Math.max(Math.abs(c.r), CONTATO.giroMax)
+  c.r = Math.max(-teto, Math.min(teto, r))
+}
+
+// a caixa do carro: meio comprimento, meia largura e os eixos (frente e esquerda)
+function caixa(c: Carro) {
+  const ux = Math.cos(c.psi), uy = Math.sin(c.psi)
+  return { x: c.x, y: c.y, hl: c.def.comprimento / 2, hw: c.def.largura / 2, ux, uy, vx: -uy, vy: ux }
+}
+type Caixa = ReturnType<typeof caixa>
+
+const cantosDe = (k: Caixa) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => ({
+  x: k.x + a * k.hl * k.ux + b * k.hw * k.vx, y: k.y + a * k.hl * k.uy + b * k.hw * k.vy,
+}))
+
+const dentro = (k: Caixa, px: number, py: number, folga: number) => {
+  const dx = px - k.x, dy = py - k.y
+  return Math.abs(dx * k.ux + dy * k.uy) <= k.hl + folga && Math.abs(dx * k.vx + dy * k.vy) <= k.hw + folga
+}
+
+/**
+ * Colisão entre dois carros, cada um a caixa do seu `CarroDef` (largura × comprimento).
+ * Acha o eixo de menor sobreposição (eixos separadores), separa os dois na proporção
+ * inversa da massa e troca um impulso no ponto de contato: normal com `quica` e de lado com
+ * atrito de Coulomb (no máximo `atrito` × o normal). Devolve null se não se tocam.
+ */
+export function contato(a: Carro, b: Carro): Contato | null {
+  const A = caixa(a), B = caixa(b)
+  const alcance = Math.hypot(A.hl, A.hw) + Math.hypot(B.hl, B.hw)
+  let dx = a.x - b.x, dy = a.y - b.y
+  if (dx * dx + dy * dy > alcance * alcance) return null
+  let fundo = Infinity, nx = 0, ny = 0
+  for (const [ex, ey] of [[A.ux, A.uy], [A.vx, A.vy], [B.ux, B.uy], [B.vx, B.vy]]) {
+    const raio = (k: Caixa) => k.hl * Math.abs(ex * k.ux + ey * k.uy) + k.hw * Math.abs(ex * k.vx + ey * k.vy)
+    const d = dx * ex + dy * ey, pen = raio(A) + raio(B) - Math.abs(d)
+    if (pen <= 0) return null // há uma fresta: não se tocam
+    if (pen < fundo - 1e-9) { fundo = pen; const s = d < 0 ? -1 : 1; nx = ex * s; ny = ey * s }
+  }
+  // ponto de contato: a média dos cantos de um que estão dentro do outro (de lado dá o meio
+  // da parte emparelhada; de bico, o meio do bico); se nenhum estiver, o canto mais fundo
+  const ca = cantosDe(A), cb = cantosDe(B)
+  let cx = 0, cy = 0, n = 0
+  for (const q of ca) if (dentro(B, q.x, q.y, 0.02)) { cx += q.x; cy += q.y; n++ }
+  for (const q of cb) if (dentro(A, q.x, q.y, 0.02)) { cx += q.x; cy += q.y; n++ }
+  if (n) { cx /= n; cy /= n } else {
+    const q = ca.reduce((m, p) => (p.x * nx + p.y * ny < m.x * nx + m.y * ny ? p : m))
+    cx = q.x; cy = q.y
+  }
+  // separa: o mais leve anda mais
+  const ma = a.def.massa, mb = b.def.massa, pa = fundo * mb / (ma + mb), pb = fundo * ma / (ma + mb)
+  a.x += nx * pa; a.y += ny * pa
+  b.x -= nx * pb; b.y -= ny * pb
+  // impulso no ponto de contato (n aponta de b para a)
+  const va = velPonto(a, cx, cy), vb = velPonto(b, cx, cy)
+  const rx = va.x - vb.x, ry = va.y - vb.y
+  const tx = -ny, ty = nx
+  const vn = rx * nx + ry * ny, vt = rx * tx + ry * ty
+  if (vn < 0) {
+    dx = cx - a.x; dy = cy - a.y
+    const ex = cx - b.x, ey = cy - b.y
+    const Ia = a.def.inercia, Ib = b.def.inercia
+    const cnA = dx * ny - dy * nx, cnB = ex * ny - ey * nx
+    const ctA = dx * ty - dy * tx, ctB = ex * ty - ey * tx
+    const jn = -(1 + CONTATO.quica) * vn / (1 / ma + 1 / mb + cnA * cnA / Ia + cnB * cnB / Ib)
+    const jt = Math.max(-CONTATO.atrito * jn, Math.min(CONTATO.atrito * jn, -vt / (1 / ma + 1 / mb + ctA * ctA / Ia + ctB * ctB / Ib)))
+    const jx = jn * nx + jt * tx, jy = jn * ny + jt * ty
+    empurrar(a, cx, cy, jx, jy)
+    empurrar(b, cx, cy, -jx, -jy)
+  }
+  const aprox = Math.max(0, -vn)
+  return { vn: aprox, tipo: tipoDoContato(aprox), x: cx, y: cy, nx, ny, raspa: Math.abs(vt), fundo }
+}
+
+/** Colisão entre dois carros. Devolve a velocidade de aproximação (m/s), 0 se não encostaram. */
+export function colidir(a: Carro, b: Carro): number {
+  return contato(a, b)?.vn ?? 0
+}
+
+/** Um contato entre os carros `a` e `b` (índices na lista dada a `colisoes`). */
+export interface Toque extends Contato {
+  a: number; b: number
+  /** Primeiro passo de um contato (estavam longe há `CONTATO.solta` s ou mais): o evento. */
+  novo: boolean
+}
+
+/**
+ * Todos os pares de carros num passo. `longe` guarda, por par, há quanto tempo não se tocam
+ * (comece com []): um contato que dura vários passos é um evento só, como no muro.
+ */
+export function colisoes(cs: readonly Carro[], longe: number[], dt: number): Toque[] {
+  const toques: Toque[] = []
+  for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
+    const k = a * cs.length + b, c = contato(cs[a], cs[b])
+    if (c) { toques.push({ ...c, a, b, novo: (longe[k] ?? Infinity) >= CONTATO.solta }); longe[k] = 0 }
+    else longe[k] = (longe[k] ?? Infinity) + dt
+  }
+  return toques
+}

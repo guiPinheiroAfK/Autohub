@@ -211,6 +211,7 @@ export interface GameConfig {
   clima: ClimaModo     // clima do solo: sorteio ou fixo
   horaCorrida: HoraModo   // horário da corrida com bots (padrão: noite neon)
   climaCorrida: ClimaModo // clima da corrida com bots
+  nivelCorrida: number     // nível dos bots (race/niveis.ts)
   sound: boolean
   pilotName: string
   reputacao: number    // vitórias de racha (Fase 5): reputação, não moeda
@@ -237,6 +238,7 @@ export function defaultConfig(): GameConfig {
     clima: "sorteio",
     horaCorrida: "noite",
     climaCorrida: "sorteio",
+    nivelCorrida: 1,
     sound: true,
     pilotName: "",
     reputacao: 0,

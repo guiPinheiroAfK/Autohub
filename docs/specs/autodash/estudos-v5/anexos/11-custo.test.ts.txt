@@ -1,0 +1,40 @@
+// Estudo 11: custo de pistas mais longas (Serra escalada). Só mede; não muda o jogo.
+import { it } from "vitest"
+import { appendFileSync } from "node:fs"
+const V4 = "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/"
+const { PISTA_SERRA, montarPista } = await import(V4 + "pista.ts")
+const { linhaDeCorrida, perfil } = await import(V4 + "linha.ts")
+const { montarTerreno } = await import(V4 + "terreno.ts")
+const { tempoDoPiloto } = await import(V4 + "ritmo.ts")
+const { CARROS } = await import(V4 + "carros.ts")
+const { novoMundo, passoMundo } = await import(V4 + "mundo.ts")
+const { comandar } = await import(V4 + "piloto.ts")
+const { HZ } = await import(V4 + "carro.ts")
+const { VENTO_PADRAO } = await import(V4 + "vento.ts")
+
+function escalar(f: number) {
+  return { ...PISTA_SERRA, id: `serra-x${f}`, pecas: PISTA_SERRA.pecas.map((p: any) => p.tipo === "reta" ? { ...p, m: p.m * f } : { ...p, raio: p.raio * f }) }
+}
+const ms = (fn: () => unknown) => { const t = performance.now(); const r = fn(); return [performance.now() - t, r] as const }
+
+it("custo por comprimento", { timeout: 1_200_000 }, () => {
+  const linhas: string[] = []
+  for (const f of (process.env.FATORES ?? "1,1.5,2,3").split(",").map(Number)) {
+    const def = escalar(f)
+    const [tPista, p] = ms(() => montarPista(def))
+    const [tLinha, t] = ms(() => linhaDeCorrida(p))
+    const [tTer, ter] = ms(() => montarTerreno(p, null, []))
+    const verts = ter.malha ? ter.malha.geometry.attributes.position.count : 0
+    // piloto: volta lançada a 92%, como o ritmo.ts (o laço do ritmo tem teto de 400 s para 3 voltas)
+    const def0 = CARROS[0].def
+    const [tPil, t92] = ms(() => tempoDoPiloto(p, def0, 0.92))
+    // fantasma: uma volta lançada a 88% e o JSON que vai para o localStorage
+    const v = perfil(t, def0, { fator: 0.88 }), w = novoMundo(p, def0); w.vento = VENTO_PADRAO
+    const pil = { trajeto: t, alvo: (_: unknown, i: number) => v[i] }
+    let voltas = 0
+    for (let q = 0; q < 900 * HZ && voltas < 2; q++) { const a = w.voltaIni; passoMundo(w, comandar(w, pil)); if (w.voltaIni !== a) voltas++ }
+    const fant = w.fantasma ? JSON.stringify(w.fantasma).length : -1
+    linhas.push(JSON.stringify({ f, km: +(p.comprimento / 1000).toFixed(2), n: p.n, pista_ms: +tPista.toFixed(1), linha_ms: +tLinha.toFixed(0), terreno_ms: +tTer.toFixed(0), terreno_vertices: verts, piloto92_ms: +tPil.toFixed(0), volta92_s: +t92.toFixed(2), fantasma_bytes: fant, ultima_valida: w.ultimaValida, ultima_s: w.ultima }))
+    appendFileSync("C:/Users/guiva/AppData/Local/Temp/claude/s/017283729759/scratchpad/medir/custo.jsonl", linhas[linhas.length - 1] + String.fromCharCode(10))
+  }
+})

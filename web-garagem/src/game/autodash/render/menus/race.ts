@@ -6,13 +6,23 @@ import { arrowBtn, pill, glass } from "../../ui/widgets"
 import { CARS, saveConfig } from "../../data"
 import { rr, drawPlayerCar } from "../primitives"
 import { clamp } from "../../math"
-import { correrComBots, abrirCodigoSala, reconhecerPista, sairReconhecimento } from "../../modes/race"
+import { abrirCodigoSala, reconhecerPista, sairReconhecimento } from "../../modes/race"
 import { ramalNoSeg, type Ramal } from "../../world/ramais"
-import { CIRCUITS, montarCircuito, type CircuitoMontado } from "../../world/circuits"
+import { CIRCUITS, montarCircuito, circuitoDaSeed, type CircuitoMontado } from "../../world/circuits"
 import { biomeById } from "../../world/biomes"
 import { HORA_NOME, proximaHora } from "../../world/clock"
 import { proximoClima } from "../../world/weather"
 import { SEG_LEN, KMH2UPS } from "../../data"
+import { modoById, MODOS } from "../../modes/registro"
+import { NIVEIS_CORRIDA } from "../../race/niveis"
+import { ARRANCADA, NIVEIS } from "../../modes/arrancada"
+import { painelArrancada } from "../arrancada"
+import { lerFantasma, formatarVolta, temposDeMedalha } from "../../modes/contrarrelogio"
+import { renderResultadoTempo } from "../contrarrelogio"
+import { painelDrift, renderResultadoDrift } from "../drift"
+import { painelRally, renderResultadoRally } from "../rally"
+import { lerRecordeDrift, PISTA_DRIFT } from "../../modes/drift"
+import { formatarRally, lerRally, PISTA_RALLY } from "../../modes/rally"
 
 export function renderRaceLobby(eng: AutoDashEngine) {
   const ctx = eng.ctx
@@ -20,28 +30,58 @@ export function renderRaceLobby(eng: AutoDashEngine) {
   ctx.textAlign = "center"
   ctx.fillStyle = "#f8fafc"
   ctx.font = "900 46px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillText("🏁 CORRIDA", W / 2, 108)
-  ctx.font = "16px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillStyle = "rgba(248,250,252,0.7)"
-  ctx.fillText("até 4 pilotos · por voltas · quem cruzar primeiro leva", W / 2, 140)
+  ctx.fillText("🏁 CORRIDA", W / 2, 80)
   ctx.textAlign = "left"
+  // seletor de modo (modes/registro.ts)
+  const modo = modoById(eng.modoCorrida)
+  const drag = modo.id === "arrancada"
+  // abas com todos os modos à vista; [T] alterna
+  MODOS.forEach((m, i) => {
+    pill(eng, m.nome, W / 2 - (MODOS.length * 116 - 4) / 2 + i * 116, 96, 112, () => { eng.modoCorrida = m.id; eng.audio.ui() }, { h: 30, font: 13, primary: m.id === modo.id })
+  })
+  ctx.textAlign = "center"
+  ctx.font = "15px 'Space Grotesk', 'Segoe UI', sans-serif"
+  ctx.fillStyle = "rgba(248,250,252,0.7)"
+  ctx.fillText(modo.resumo, W / 2, 152)
 
-  // seletor de voltas
+  // primeira linha: voltas, ou a distância da arrancada
+  ctx.fillStyle = "rgba(248,250,252,0.85)"
+  ctx.font = "bold 16px 'Space Grotesk', 'Segoe UI', sans-serif"
+  const linha1 = drag ? `DISTÂNCIA: ${eng.arrancadaMetros} m` : modo.voltas ? `VOLTAS: ${eng.raceVoltas}${modo.id === "tempo" ? " + aquecimento" : ""}`
+    : modo.id === "role" ? "SEM PONTOS, SEM RELÓGIO" : modo.id === "rally" ? "ETAPA: 1 PERCURSO DE TERRA" : modo.id === "eliminacao" ? `RODADAS: ${eng.raceBots} (uma por rival)` : "PERCURSO: ~3 km, sem volta"
+  ctx.fillText(linha1, W / 2, 196)
+  ctx.textAlign = "left"
+  const mudaLinha1 = (d: -1 | 1) => {
+    if (drag) eng.arrancadaMetros = ARRANCADA.distancias[d > 0 ? 1 : 0]
+    else eng.raceVoltas = Math.min(9, Math.max(1, eng.raceVoltas + d))
+    eng.audio.ui()
+  }
+  if (drag || modo.voltas) {
+    arrowBtn(eng, W / 2 - 168, 180, -1, () => mudaLinha1(-1))
+    arrowBtn(eng, W / 2 + 122, 180, 1, () => mudaLinha1(1))
+  }
+
+  // segunda linha: quantos bots, ou o nível do rival
   ctx.textAlign = "center"
   ctx.fillStyle = "rgba(248,250,252,0.85)"
   ctx.font = "bold 16px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillText(`VOLTAS: ${eng.raceVoltas}`, W / 2, 196)
+  const melhorRally = modo.id === "rally" ? lerRally(PISTA_RALLY, eng.cfg.carIdx)?.tempo : undefined
+  const recordeDrift = modo.id === "drift" ? lerRecordeDrift(PISTA_DRIFT, eng.cfg.carIdx, eng.raceVoltas) : 0
+  const fantasma = modo.id === "tempo" ? lerFantasma(CIRCUITS[Math.max(1, eng.racePista) - 1].id, eng.cfg.carIdx) : null
+  ctx.fillText(drag ? `RIVAL: ${NIVEIS[eng.arrancadaNivel].nome}` : modo.bots ? `ADVERSÁRIOS (BOTS): ${eng.raceBots}`
+    : modo.id === "role" ? "[V] NA PISTA: MODO FOTO" : modo.id === "rally" ? (melhorRally ? `MELHOR ETAPA: ${formatarRally(melhorRally)}` : "SEM TEMPO AINDA")
+    : modo.id === "drift" ? (recordeDrift ? `RECORDE: ${recordeDrift.toLocaleString("pt-BR")}` : "SEM RECORDE AINDA")
+    : fantasma ? `FANTASMA: ${formatarVolta(fantasma.tempo)}` : "SEM FANTASMA AINDA", W / 2, 244)
   ctx.textAlign = "left"
-  arrowBtn(eng, W / 2 - 108, 180, -1, () => { eng.raceVoltas = Math.max(1, eng.raceVoltas - 1); eng.audio.ui() })
-  arrowBtn(eng, W / 2 + 84, 180, 1, () => { eng.raceVoltas = Math.min(9, eng.raceVoltas + 1); eng.audio.ui() })
-
-  // seletor de bots
-  ctx.textAlign = "center"
-  ctx.fillStyle = "rgba(248,250,252,0.85)"
-  ctx.fillText(`ADVERSÁRIOS (BOTS): ${eng.raceBots}`, W / 2, 244)
-  ctx.textAlign = "left"
-  arrowBtn(eng, W / 2 - 148, 228, -1, () => { eng.raceBots = Math.max(1, eng.raceBots - 1); eng.audio.ui() })
-  arrowBtn(eng, W / 2 + 124, 228, 1, () => { eng.raceBots = Math.min(3, eng.raceBots + 1); eng.audio.ui() })
+  const mudaLinha2 = (d: -1 | 1) => {
+    if (drag) eng.arrancadaNivel = Math.min(NIVEIS.length - 1, Math.max(0, eng.arrancadaNivel + d))
+    else eng.raceBots = Math.min(3, Math.max(1, eng.raceBots + d))
+    eng.audio.ui()
+  }
+  if (drag || modo.bots) {
+    arrowBtn(eng, W / 2 - 148, 228, -1, () => mudaLinha2(-1))
+    arrowBtn(eng, W / 2 + 124, 228, 1, () => mudaLinha2(1))
+  }
 
   // seletor de CARRO — a escolha vive aqui, não na garagem, porque é aqui
   // que se monta a corrida
@@ -74,20 +114,30 @@ export function renderRaceLobby(eng: AutoDashEngine) {
   barra("ADERÊNCIA", spec.grip / 0.95, W / 2 - 46)
   barra("VELOCIDADE", spec.topSpeed / 262, W / 2 + 98)
 
-  pill(eng, "🏁 CORRER COM BOTS  [ENTER]", W / 2 - 160, 366, 320, () => correrComBots(eng), { primary: true, h: 44, font: 16 })
-  pill(eng, "CRIAR SALA  [H]", W / 2 - 160, 416, 155, () => void eng.criarSalaOnline(), { h: 36, font: 13 })
-  pill(eng, "ENTRAR  [J]", W / 2 + 5, 416, 155, () => abrirCodigoSala(eng), { h: 36, font: 13 })
+  pill(eng, modo.botao, W / 2 - 160, 366, 320, () => modo.iniciar(eng), { primary: true, h: 44, font: 16 })
+  if (modo.online) {
+    pill(eng, "CRIAR SALA  [H]", W / 2 - 160, 416, 155, () => void eng.criarSalaOnline(), { h: 36, font: 13 })
+    pill(eng, "ENTRAR  [J]", W / 2 + 5, 416, 155, () => abrirCodigoSala(eng), { h: 36, font: 13 })
+  }
   // horário e clima da corrida com bots (ADR 0013). Sala online usa noite + sorteio.
-  pill(eng, `horário: ${HORA_NOME[eng.cfg.horaCorrida]} [O]`, W / 2 - 160, 486, 155, () => { eng.cfg.horaCorrida = proximaHora(eng.cfg.horaCorrida); saveConfig(eng.cfg); eng.audio.ui() }, { h: 26, font: 12 })
-  pill(eng, `clima: ${eng.cfg.climaCorrida} [K]`, W / 2 + 5, 486, 155, () => { eng.cfg.climaCorrida = proximoClima(eng.cfg.climaCorrida); saveConfig(eng.cfg); eng.audio.ui() }, { h: 26, font: 12 })
+  // nas voltas entra uma terceira pílula: o nível dos bots
+  const nPilulas = modo.bots ? 3 : 2
+  const larg = nPilulas === 2 ? 155 : 128, passo = larg + 6, x0 = W / 2 - (nPilulas * passo - 6) / 2
+  pill(eng, `horário: ${HORA_NOME[eng.cfg.horaCorrida]} [O]`, x0, 486, larg, () => { eng.cfg.horaCorrida = proximaHora(eng.cfg.horaCorrida); saveConfig(eng.cfg); eng.audio.ui() }, { h: 26, font: 11 })
+  pill(eng, `clima: ${eng.cfg.climaCorrida} [K]`, x0 + passo, 486, larg, () => { eng.cfg.climaCorrida = proximoClima(eng.cfg.climaCorrida); saveConfig(eng.cfg); eng.audio.ui() }, { h: 26, font: 11 })
+  if (modo.bots) pill(eng, `bots: ${NIVEIS_CORRIDA[eng.cfg.nivelCorrida].nome} [N]`, x0 + 2 * passo, 486, larg, () => { eng.cfg.nivelCorrida = (eng.cfg.nivelCorrida + 1) % NIVEIS_CORRIDA.length; saveConfig(eng.cfg); eng.audio.ui() }, { h: 26, font: 11 })
 
   ctx.textAlign = "center"
   ctx.fillStyle = "rgba(248,250,252,0.5)"
   ctx.font = "13px 'Space Grotesk', 'Segoe UI', sans-serif"
   if (eng.raceErro) { ctx.fillStyle = "#f87171"; ctx.fillText(eng.raceErro, W / 2, 470) }
-  else ctx.fillText("← → carro · P pista · R reconhecer · ESC menu", W / 2, 470)
+  else ctx.fillText(drag ? "← → carro · T modo · ↑ ↓ distância · N rival · ESC menu" : modo.pista ? "← → carro · T modo · P pista · R reconhecer · ESC menu" : "← → carro · T modo · N nível · ESC menu", W / 2, 470)
   ctx.textAlign = "left"
-  renderPainelPista(eng)
+  if (drag) painelArrancada(eng, 690, 138, 244, 338)
+  else if (modo.id === "tempo") painelTempo(eng, 690, 138)
+  else if (modo.id === "drift") painelDrift(eng, 690, 138)
+  else if (modo.id === "rally") painelRally(eng, 690, 138)
+  else if (modo.pista) renderPainelPista(eng)
 }
 
 // montagem do circuito para a prévia do lobby, em cache (é pura e determinística)
@@ -108,7 +158,7 @@ export function mudarPista(eng: AutoDashEngine, dir: -1 | 1) {
 /** Painel da pista escolhida: traçado, extensão, curvas, atalhos e bioma. */
 function renderPainelPista(eng: AutoDashEngine) {
   const ctx = eng.ctx
-  const px = 690, py = 96, pw = 244, ph = 380
+  const px = 690, py = 138, pw = 244, ph = 338
   glass(eng, px, py, pw, ph, 14)
   ctx.textAlign = "center"
   ctx.fillStyle = "rgba(248,250,252,0.5)"
@@ -130,7 +180,7 @@ function renderPainelPista(eng: AutoDashEngine) {
     return
   }
   const m = circuitoMontado(eng.racePista - 1)
-  const pts = tracadoCompleto(eng, px + pw / 2, py + 148, pw - 56, 150, m.segments)
+  const pts = tracadoCompleto(eng, px + pw / 2, py + 130, pw - 56, 120, m.segments)
   desenharTracado(eng, pts, 4, m.ramais)
   // estatísticas
   let curvas = 0
@@ -140,8 +190,8 @@ function renderPainelPista(eng: AutoDashEngine) {
   const km = (m.segments.length * SEG_LEN) / KMH2UPS / 3600
   ctx.fillStyle = "rgba(248,250,252,0.75)"
   ctx.font = "13px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillText(`${km.toFixed(2).replace(".", ",")} km · ${curvas} curvas fechadas`, px + pw / 2, py + 252)
-  ctx.fillText(`${m.ramais.length} ${m.ramais.length === 1 ? "atalho" : "atalhos"} · ${biomeById(def.bioma).nome}`, px + pw / 2, py + 272)
+  ctx.fillText(`${km.toFixed(2).replace(".", ",")} km · ${curvas} curvas fechadas`, px + pw / 2, py + 218)
+  ctx.fillText(`${m.ramais.length} ${m.ramais.length === 1 ? "atalho" : "atalhos"} · ${biomeById(def.bioma).nome}`, px + pw / 2, py + 238)
   ctx.fillStyle = "rgba(248,250,252,0.5)"
   ctx.font = "italic 12px 'Space Grotesk', 'Segoe UI', sans-serif"
   // descrição quebrada em duas linhas
@@ -150,10 +200,36 @@ function renderPainelPista(eng: AutoDashEngine) {
     if (!l2 && (l1 + " " + w).trim().length <= 32) l1 = (l1 + " " + w).trim()
     else l2 = (l2 + " " + w).trim()
   }
-  ctx.fillText(l1, px + pw / 2, py + 300)
-  if (l2) ctx.fillText(l2, px + pw / 2, py + 318)
+  ctx.fillText(l1, px + pw / 2, py + 264)
+  if (l2) ctx.fillText(l2, px + pw / 2, py + 282)
   ctx.textAlign = "left"
-  pill(eng, "RECONHECER  [R]", px + 28, py + 332, pw - 56, () => reconhecerPista(eng), { h: 34, font: 13 })
+  pill(eng, "RECONHECER  [R]", px + 28, py + 292, pw - 56, () => reconhecerPista(eng), { h: 34, font: 13 })
+}
+
+/** Contrarrelógio: o circuito, as medalhas deste carro e o seu melhor tempo. */
+function painelTempo(eng: AutoDashEngine, px: number, py: number) {
+  const ctx = eng.ctx, pw = 244, ph = 338, cx = px + pw / 2
+  const i = Math.max(1, eng.racePista) - 1, def = CIRCUITS[i]
+  glass(eng, px, py, pw, ph, 14)
+  arrowBtn(eng, px + 8, py + 10, -1, () => { eng.racePista = ((i + CIRCUITS.length - 1) % CIRCUITS.length) + 1; eng.audio.ui() })
+  arrowBtn(eng, px + pw - 54, py + 10, 1, () => { eng.racePista = ((i + 1) % CIRCUITS.length) + 1; eng.audio.ui() })
+  ctx.textAlign = "center"
+  ctx.fillStyle = "#f8fafc"
+  ctx.font = "bold 15px 'Space Grotesk', 'Segoe UI', sans-serif"
+  ctx.fillText(def.nome, cx, py + 38)
+  const m = circuitoMontado(i)
+  desenharTracado(eng, tracadoCompleto(eng, cx, py + 128, pw - 70, 110, m.segments), 4, m.ramais)
+  const melhor = lerFantasma(def.id, eng.cfg.carIdx)?.tempo
+  ctx.textAlign = "center"
+  const CORES = ["#fde047", "#e2e8f0", "#d97706"]
+  temposDeMedalha(def, eng.cfg.carIdx).forEach((md, k) => {
+    ctx.fillStyle = CORES[k]
+    ctx.font = "bold 14px 'Space Grotesk', 'Segoe UI', sans-serif"
+    ctx.fillText(`${md.nome}  ${formatarVolta(md.tempo)}${melhor && melhor <= md.tempo ? "  ✓" : ""}`, cx, py + 218 + k * 24)
+  })
+  ctx.fillStyle = "rgba(248,250,252,0.75)"
+  ctx.fillText(`SEU MELHOR: ${formatarVolta(melhor)}`, cx, py + 310)
+  ctx.textAlign = "left"
 }
 
 /** Sobrevoo de reconhecimento: nome do trecho, atalho e posição no traçado. */
@@ -213,7 +289,14 @@ export function renderRaceWait(eng: AutoDashEngine) {
   ctx.textAlign = "center"
   ctx.fillStyle = "rgba(248,250,252,0.7)"
   ctx.font = "14px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillText("CÓDIGO DA SALA — passe pros seus amigos", W / 2, 132)
+  ctx.fillText("CÓDIGO DA SALA — passe pros seus amigos", W / 2, 112)
+  const modoDaSala = r ? modoById(r.regra === "voltas" ? "voltas" : r.regra as "eliminacao" | "sprint") : null
+  if (modoDaSala) {
+    const circ = r!.regra === "sprint" ? "trecho aleatório de ~3 km" : (circuitoDaSeed(r!.cfg.seed)?.nome ?? "pista aleatória")
+    ctx.fillStyle = "#38bdf8"
+    ctx.font = "bold 16px 'Space Grotesk', 'Segoe UI', sans-serif"
+    ctx.fillText(`${modoDaSala.nome} · ${circ}${r!.regra === "voltas" ? ` · ${r!.cfg.voltas} voltas` : ""}`, W / 2, 138)
+  }
   ctx.fillStyle = "#fde047"
   ctx.font = "900 66px 'Space Grotesk', 'Segoe UI', sans-serif"
   ctx.fillText((r?.cfg.code ?? "----").split("").join(" "), W / 2, 200)
@@ -262,6 +345,11 @@ export function renderRaceResult(eng: AutoDashEngine) {
   const spot = ctx.createRadialGradient(W / 2, H * 0.66, 20, W / 2, H * 0.66, W * 0.42)
   spot.addColorStop(0, cor + "33"); spot.addColorStop(1, cor + "00")
   ctx.fillStyle = spot; ctx.fillRect(0, 0, W, H)
+
+  // contrarrelógio não tem colocação: tela própria com tempos e medalha
+  if (r?.regra === "tempo") { renderResultadoTempo(eng); return }
+  if (r?.regra === "drift") { renderResultadoDrift(eng); return }
+  if (r?.regra === "rally") { renderResultadoRally(eng); return }
 
   // título
   ctx.textAlign = "center"
@@ -313,11 +401,14 @@ export function renderRaceResult(eng: AutoDashEngine) {
     ctx.fillStyle = g.eu ? "#fde047" : "rgba(248,250,252,0.85)"
     ctx.font = `${g.eu ? "bold " : ""}16px 'Space Grotesk', 'Segoe UI', sans-serif`
     ctx.fillText(`${g.nome}${g.bot ? " 🤖" : ""}`, gx + 46, y)
-    if (!g.finished) { ctx.fillStyle = "rgba(248,113,113,0.7)"; ctx.font = "12px 'Space Grotesk', 'Segoe UI', sans-serif"; ctx.textAlign = "right"; ctx.fillText("DNF", gx + 290, y) }
+    if (g.fora !== undefined || !g.finished) {
+      ctx.fillStyle = "rgba(248,113,113,0.7)"; ctx.font = "12px 'Space Grotesk', 'Segoe UI', sans-serif"; ctx.textAlign = "right"
+      ctx.fillText(g.fora !== undefined ? `saiu na rodada ${g.fora}` : "DNF", gx + 290, y)
+    }
     y += 27
   }
   ctx.textAlign = "left"
-  pill(eng, "CORRER DE NOVO  [ENTER]", W / 2 - 230, H - 56, 220, () => correrComBots(eng), { primary: true, h: 42, font: 16 })
+  pill(eng, "CORRER DE NOVO  [ENTER]", W / 2 - 230, H - 56, 220, () => modoById(eng.modoCorrida).iniciar(eng), { primary: true, h: 42, font: 16 })
   pill(eng, "MENU  [M]", W / 2 + 10, H - 56, 220, () => toMenu(eng), { h: 42, font: 16 })
 }
 
@@ -419,6 +510,7 @@ export function renderTrackPreview(eng: AutoDashEngine) {
   ctx.textAlign = "center"
   ctx.fillStyle = "rgba(248,250,252,0.6)"
   ctx.font = "13px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillText(`${eng.race?.cfg.voltas ?? 0} voltas`, W / 2, ly + 20)
+  const regra = eng.race?.regra, voltas = eng.race?.cfg.voltas ?? 0
+  ctx.fillText(regra === "sprint" ? "de A até B" : regra === "eliminacao" ? `${voltas} rodadas · o último sai` : regra === "tempo" ? `aquecimento + ${voltas - 1}` : regra === "drift" ? `${voltas} voltas de drift` : regra === "rally" ? "uma etapa cronometrada" : `${voltas} voltas`, W / 2, ly + 20)
   ctx.textAlign = "left"
 }

@@ -1,0 +1,20 @@
+// Rascunho de medição da linha C1 (05/12), guardado como anexo. Para rodar, copiar para
+// web-garagem/src/game/autodash/v4/__tests__/ com .test.ts. Alguns usam o piloto de
+// experimento (comandar2, AJ, perfil com freio) que virou comandar/PILOTO/FREADA.
+import { it } from "vitest"
+import { ASFALTO, aderencia, novoCarro, passoCarro, velocidade, HZ } from "../carro"
+import { CARROS } from "../carros"
+it.skipIf(!process.env.C1)("eta", () => {
+  for (const c of CARROS) {
+    const r: string[] = []
+    for (const kmh of [80, 150, 250]) {
+      const car = novoCarro(c.def); car.vx = kmh / 3.6
+      for (let i = 0; i < 0.3 * HZ; i++) passoCarro(car, { volante: 0, gas: 0, freio: 1, mao: false }, ASFALTO)
+      const v0 = velocidade(car)
+      for (let i = 0; i < 0.1 * HZ; i++) passoCarro(car, { volante: 0, gas: 0, freio: 1, mao: false }, ASFALTO)
+      const a = (v0 - velocidade(car)) / 0.1
+      r.push(`${kmh}: ${(a / aderencia(c.def, (v0 + velocidade(car)) / 2)).toFixed(3)}`)
+    }
+    console.log(c.id, r.join(" "), "h", c.def.altura)
+  }
+})

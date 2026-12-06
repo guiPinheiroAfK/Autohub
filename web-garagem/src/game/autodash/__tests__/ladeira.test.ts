@@ -55,7 +55,8 @@ const LARGADA = (i: number, api: { tap(k: string): void; down(k: string): void }
 describe("descida do elevado", () => {
   it("sem acelerar, a rampa de descida embala o carro", async () => {
     let r: Ramal | undefined, vTopo = 0, vPe = 0, desceu = false
-    await runScenario(60 * 30, 3, LARGADA, (i, eng) => {
+    // (a altura da rampa sai do sorteio do evento: a semente fixa uma rampa que embala, como a do jogo)
+    await runScenario(60 * 30, 5, LARGADA, (i, eng) => {
       if (i === 0) eng.render = () => {}
       eng.immuneT = 10; eng.combustivel = 1
       if (i === 360) {

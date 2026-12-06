@@ -26,7 +26,7 @@ export const INTENSIDADE = {
   carros: [12, 30] as const,    // quantidade no mínimo e no máximo
   onda: [0.04, 0.32] as const,  // chance de nascer uma onda em vez de um veículo
   troca: [0.7, 2.6] as const,   // multiplicador da chance de troca de faixa
-  freadaPorS: 0.05,             // freadas bruscas por segundo por carro, no máximo
+  freadaPorS: 0.02,             // freadas bruscas por segundo por carro, no máximo
 }
 
 /** Intensidade do trânsito agora (0..1). Corrida: fixa e baixa. */

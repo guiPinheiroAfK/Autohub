@@ -39,6 +39,13 @@ describe("cores", () => {
     expect(mix("#000000", "#ffffff", 0.5)).toBe("rgb(128,128,128)")
   })
 
+  it("mix e shade aceitam o rgb() que eles mesmos devolvem (o céu de dia não fica preto)", () => {
+    const topo = mix("#38bdf8", "#38bdf8", 0.5)
+    expect(hexToRgb(topo)).toEqual([0x38, 0xbd, 0xf8])
+    expect(mix(topo, "#ffffff", 0)).toBe(topo)
+    expect(shade(topo, 1)).toBe(topo)
+  })
+
   it("shade escurece (f<1) ou clareia (f>1) sem passar de 255", () => {
     expect(shade("#ff8000", 0.5)).toBe("rgb(128,64,0)")
     expect(shade("#ffffff", 0)).toBe("rgb(0,0,0)")

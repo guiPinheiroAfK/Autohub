@@ -16,6 +16,7 @@ import { powerCurve, giroVisto } from "../physics/rpm"
 import { steerK, tyreOf } from "../physics/traction"
 import { passoLongitudinal } from "./longitudinal"
 import { passoCamera } from "../render/camera"
+import { passoFoto } from "../modes/role"
 import { updateEventSpawner } from "../world/events"
 import { atualizarRoteiro } from "../world/roteiro-teste"
 import { updateZones } from "../world/zones"
@@ -40,6 +41,12 @@ import { atualizarSomEventos } from "../world/somEventos"
 import { regiaoPorDistancia } from "../world/regiao"
 import { pulsoFarolAlto } from "../flow"
 import { colidirComBordas } from "../world/bordas"
+import { passoEspectador, assistindo } from "../modes/espectador"
+import { passoContrarrelogio } from "../modes/contrarrelogio"
+import { passoDriftModo } from "../modes/drift"
+import { aderenciaRally, passoRally } from "../modes/rally"
+import { regraSolo } from "../race/types"
+import { passoArrancada, ARRANCADA } from "../modes/arrancada"
 
 export function update(eng: AutoDashEngine, dt: number) {
   // câmera lenta do duelo de touge (world/touge.ts): o mundo inteiro anda mais devagar
@@ -52,6 +59,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   const mf = motorDe(eng)
   eng.audio.setTurbo(mf.turbo, mf.corte)
   eng.somT += dt // relógio do som (limitador batendo, lenta irregular)
+  passoFoto(eng, dt)
   passoCamera(eng, dt) // trauma, ruído e rampa do nitro da câmera
 
   duelNet(eng, dt)
@@ -107,6 +115,8 @@ export function update(eng: AutoDashEngine, dt: number) {
   if (emDuelo(eng) && !braking) throttle = 1
   // pane seca (Fase 5): sem combustível o motor engasga e o pé efetivo cai
   throttle *= peDoCombustivel(eng)
+  const arrancada = eng.mode === "race" ? eng.arrancada : null
+  if (arrancada?.fim) throttle = 0 // acabou: o carro só perde embalo
 
   if (eng.state === "countdown" && eng.partidaT > 0) {
     // partida: só animação. Sem semáforo, sem pé no gás, motor mudo até pegar
@@ -124,7 +134,10 @@ export function update(eng: AutoDashEngine, dt: number) {
     eng.countT += dt
     eng.gasF = rampaGas(mf, eng.gasF, throttle, dt) // pé no fundo no grid: no verde já está em 1
     // rev livre no grid
-    const targetRpm = mf.idle + throttle * (mf.corte + 20 - mf.idle) // pé no fundo bate no corte (antes parava em 94% da faixa)
+    // pé no fundo bate no corte (antes parava em 94% da faixa); na arrancada o
+    // controle de largada prende o giro no ponto
+    const topo = arrancada ? giroNaFrac(mf, ARRANCADA.giroLargada) : mf.corte + 20
+    const targetRpm = mf.idle + throttle * (topo - mf.idle)
     // giro solto: motor leve sobe e cai rápido, motor pesado é preguiçoso
     eng.rpm = giroSolto(mf, eng.rpm, targetRpm, dt)
     if (eng.rpm > mf.corte) eng.rpm = mf.corte // o bate-volta do corte é do som e do ponteiro (giroDoSom)
@@ -138,7 +151,8 @@ export function update(eng: AutoDashEngine, dt: number) {
     if (eng.countT >= eng.greenAt) {
       eng.greenFired = true
       eng.audio.semaphoreGreen()
-      launch(eng)
+      if (!arrancada) launch(eng) // na arrancada quem solta a embreagem é o jogador
+      if (eng.mode === "race") eng.race?.verde(eng.position + PLAYER_Z) // a prova começa junto com o semáforo
       eng.goFlashT = 1.2
       eng.state = "racing"
     } else {
@@ -156,7 +170,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   // ---------- racing ----------
   // óleo (E15): aderência cai por um instante em cima da mancha; pneu furado
   // pelos pregos (Fase 6) também
-  const grip = spec.grip * tyreOf(spec).grip * climaAtual(eng).grip * aderenciaOleo(eng) * aderenciaPolicia(eng)
+  const grip = spec.grip * tyreOf(spec).grip * climaAtual(eng).grip * aderenciaOleo(eng) * aderenciaPolicia(eng) * aderenciaRally(eng)
   const playerZ = eng.position + PLAYER_Z
   const seg = segAt(eng, playerZ)
   // ramal (atalho) neste ponto da pista, se houver (ADR 0014). Sem ramais: null.
@@ -172,6 +186,7 @@ export function update(eng: AutoDashEngine, dt: number) {
     if (eng.keys.has("d") || eng.keys.has("arrowright") || eng.touchSteerRight) steerInput += 1
   }
   if (emCena(eng)) steerInput = 0 // curva-chave do touge: o carro pilota, o volante fica travado
+  if (arrancada) { steerInput = 0; eng.playerX = ARRANCADA.faixaJogador } // arrancada: cada um na sua faixa
   const speedF = Math.min(1, eng.speed / 240)
   // tração na direção: dianteira com torque abre a curva no gás e fecha ao aliviar
   // (ADR 0012). Usa o giro do quadro anterior; RWD devolve 1 e nada muda.
@@ -262,6 +277,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   eng.position = ((eng.position + eng.speed * KMH2UPS * dt * ganho) % eng.trackLen + eng.trackLen) % eng.trackLen
   eng.km += eng.speed * dt / 3600
   regiaoPorDistancia(eng, dt) // a região dura uma distância (world/regiao.ts)
+  if (arrancada) passoArrancada(eng, dt)
 
   if (eng.goFlashT > 0) eng.goFlashT -= dt
   if (eng.mult2T > 0) eng.mult2T -= dt
@@ -313,6 +329,8 @@ export function update(eng: AutoDashEngine, dt: number) {
         }
         return true
       },
+      rampa: (z) => { const s = segAt(eng, z); return (s.y2 - s.y1) / SEG_LEN },
+      jogador: (z) => ({ atras: wrapDz(eng, z, playerZ), x: eng.playerX }),
       ramal: (z) => {
         if (!eng.ramais.length) return null
         const idx = Math.floor(z / SEG_LEN) % eng.segments.length
@@ -329,11 +347,13 @@ export function update(eng: AutoDashEngine, dt: number) {
     // não anuncia na chegada: ali o lap vira voltas+1 e sairia "VOLTA 4/3"
     if (r.lap > voltaAntes && !r.finished) {
       const ultima = r.lap === r.cfg.voltas - 1
+      const nomeVolta = r.regra === "eliminacao" ? `RODADA ${r.lap + 1}/${r.cfg.voltas}`
+        : r.regra === "tempo" && r.lap === 1 ? "VALENDO!" : `VOLTA ${r.regra === "tempo" ? r.lap : r.lap + 1}/${r.regra === "tempo" ? r.cfg.voltas - 1 : r.cfg.voltas}`
       eng.floaters.push({
-        text: ultima ? "ÚLTIMA VOLTA!" : `VOLTA ${r.lap + 1}/${r.cfg.voltas}`,
+        text: ultima && r.regra !== "eliminacao" ? "ÚLTIMA VOLTA!" : nomeVolta,
         color: ultima ? "#ef4444" : "#fde047", y: H * 0.3, life: 2.2, big: true,
       })
-      eng.floaters.push({
+      if (!regraSolo(r.regra)) eng.floaters.push({
         text: `${r.minhaPosicao()}º lugar`,
         color: "#f8fafc", y: H * 0.38, life: 2, big: false,
       })
@@ -362,25 +382,25 @@ export function update(eng: AutoDashEngine, dt: number) {
         eng.raceSpectT = 0
         eng.gear = 0
         eng.nitroOn = false
-        eng.floaters.push({ text: "🏁 CHEGOU!", color: "#fde047", y: H * 0.3, life: 2.4, big: true })
-        eng.floaters.push({ text: `${r.minhaPosicao()}º lugar`, color: "#f8fafc", y: H * 0.38, life: 2.4, big: false })
+        const saiu = r.fora !== undefined
+        eng.floaters.push({ text: saiu ? "💀 ELIMINADO!" : "🏁 CHEGOU!", color: saiu ? "#ef4444" : "#fde047", y: H * 0.3, life: 2.4, big: true })
+        if (!regraSolo(r.regra)) eng.floaters.push({ text: `${r.minhaPosicao()}º lugar`, color: "#f8fafc", y: H * 0.38, life: 2.4, big: false })
       }
-      eng.raceSpectT += dt
-      // vai pro pódio quando TODOS os rivais terminam (ou um teto de 22 s pra
-      // não travar se alguém ficar pra trás)
-      const todosAcabaram = r.rivais.length > 0 && r.rivais.every((rv) => rv.finished)
-      if (todosAcabaram || eng.raceSpectT > 22) { eng.state = "raceresult"; eng.fadeT = 0.22 }
+      passoEspectador(eng, dt) // câmera nos rivais até a prova acabar (modes/espectador.ts)
     }
+    passoContrarrelogio(eng, dt) // fantasma e voltas (só no contrarrelógio)
+    passoDriftModo(eng, dt)      // zona e corrente (só no modo drift)
+    passoRally(eng, dt)          // relógio, parciais e navegador (só no rally)
   }
 
   atualizarRoteiro(eng, dt, playerZ) // roteiro de playtest [P] [3] (world/roteiro-teste.ts)
-  updateEventSpawner(eng, dt, playerZ)
+  if (!arrancada) updateEventSpawner(eng, dt, playerZ)
   atualizarAvisos(eng, dt, playerZ)
   atualizarRacha(eng, dt) // convite de racha (Fase 5, só no solo)
 
   // powerups na pista
   eng.puTimer -= dt
-  if (eng.puTimer <= 0) {
+  if (eng.puTimer <= 0 && !arrancada) {
     eng.puTimer = 7 + Math.random() * 6
     eng.powerups.push({
       z: ((eng.position + DRAW_DIST * (0.55 + Math.random() * 0.3) * SEG_LEN) % eng.trackLen + eng.trackLen) % eng.trackLen,
@@ -392,7 +412,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   for (const p of eng.powerups) {
     p.pulse += dt * 6
     const d = wrapDz(eng, p.z, playerZ)
-    if (!p.taken && Math.abs(d) < 160 && Math.abs(p.offset - eng.playerX) < 0.30) {
+    if (!p.taken && !eng.raceFinished && Math.abs(d) < 160 && Math.abs(p.offset - eng.playerX) < 0.30) {
       p.taken = true
       eng.audio.pickup()
       if (p.type === PU_NITRO) { eng.nitroMeter = Math.min(100, eng.nitroMeter + 40); eng.floaters.push({ text: "+NOS", color: "#38bdf8", y: H * 0.45, life: 1, big: false }) }
@@ -409,7 +429,7 @@ export function update(eng: AutoDashEngine, dt: number) {
   // relógio e clima (ADR 0013): o clima só vira na janela de ticks
   tickTempo(eng, dt)
 
-  updateTraffic(eng, dt, playerZ, false)
+  if (!arrancada && !eng.contrarrelogio && !eng.driftModo && !eng.rally && eng.race?.regra !== "role") updateTraffic(eng, dt, playerZ, false)
   updateZones(eng, dt, playerZ)
   atualizarObras(eng, dt, playerZ)              // E4: trânsito sai do lado fechado
   atualizarComboio(eng, dt, playerZ, eng.rngEv) // E6: a fresta anda
@@ -417,10 +437,10 @@ export function update(eng: AutoDashEngine, dt: number) {
   updateObstacles(eng, playerZ)
   atualizarPolicia(eng, dt, playerZ)
 
-  // aviso de curva fechada à frente
+  // aviso de curva fechada à frente (assistindo, não há o que avisar)
   eng.curveWarn = 0
   const lookStart = Math.floor(playerZ / SEG_LEN)
-  for (let n = 25; n < 95; n++) {
+  for (let n = 25; n < 95 && !assistindo(eng); n++) {
     const s = eng.segments[(lookStart + n) % eng.segments.length]
     if (Math.abs(s.curve) >= 4) { eng.curveWarn = Math.sign(s.curve); eng.curveWarnDist = n; break }
   }
@@ -433,9 +453,9 @@ export function update(eng: AutoDashEngine, dt: number) {
   // aviso de colisão: veículo lento na sua faixa
   eng.collWarn = null
   let bestD = Infinity
-  for (const t of eng.traffic) {
+  for (const t of assistindo(eng) ? [] : eng.traffic) {
     const d = wrapDz(eng, t.z, playerZ)
-    if (d > 200 && d < 3600 && Math.abs(t.offset - eng.playerX) < 0.30 && eng.speed > t.speed + 45 && d < bestD) {
+    if (d > 200 && d < 3600 && Math.abs(t.offset - eng.playerX) < 0.30 && eng.speed > (t.vReal ?? t.speed) + 45 && d < bestD) {
       bestD = d
       eng.collWarn = t
     }

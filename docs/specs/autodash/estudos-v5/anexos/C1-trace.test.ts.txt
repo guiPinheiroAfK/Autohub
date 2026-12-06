@@ -1,0 +1,40 @@
+// Rascunho de medição da linha C1 (05/12), guardado como anexo. Para rodar, copiar para
+// web-garagem/src/game/autodash/v4/__tests__/ com .test.ts. Alguns usam o piloto de
+// experimento (comandar2, AJ, perfil com freio) que virou comandar/PILOTO/FREADA.
+// TEMPORÁRIO (sessão C1): rastro do piloto num trecho. Não commitar.
+import { writeFileSync } from "node:fs"
+import { describe, it } from "vitest"
+import { HZ, deriva, velocidade } from "../carro"
+import { CARROS } from "../carros"
+import { linhaGuardada, perfil, curvatura } from "../linha"
+import { novoMundo, passoMundo } from "../mundo"
+import * as P from "../piloto"
+import { PISTAS, montarPista } from "../pista"
+import { VENTO_PADRAO } from "../vento"
+
+describe.skipIf(!process.env.TRACE)("trace", () => {
+  it("rastro", () => {
+    const [pid, cid, fs, s0, s1, volta] = process.env.TRACE!.split(",")
+    const cmdF = (P as Record<string, unknown>)[process.env.CMD ?? "comandar2"] as typeof P.comandar
+    const p = montarPista(PISTAS.find((q) => q.id === pid)!), t = linhaGuardada(p), c = CARROS.find((q) => q.id === cid)!
+    const v = perfil(t, c.def, { fator: Number(fs), freio: Number(process.env.FREIO ?? 0.85) })
+    const w = novoMundo(p, c.def); w.vento = VENTO_PADRAO
+    const pil = { trajeto: t, alvo: (_: unknown, i: number) => v[i] }
+    const out: string[] = ["s v vA fr gas e kap beta usoF usoR delta ang"]
+    let linhas = 0, ult = -99
+    for (let q = 0; q < 300 * HZ && linhas < Number(volta ?? 3) + 1; q++) {
+      const antes = w.voltaIni
+      const cmd = cmdF(w, pil)
+      passoMundo(w, cmd)
+      if (w.voltaIni !== antes) linhas++
+      const s = w.proj.s
+      if (linhas === Number(volta ?? 3) && s >= +s0 && s <= +s1 && s - ult >= 3) {
+        ult = s
+        const cc = w.carro, i = w.proj.i
+        out.push([s, velocidade(cc) * 3.6, v[i] * 3.6, cmd.freio, cmd.gas, w.proj.lado - t.n[i], curvatura(t, i) * 1000, deriva(cc) * 57.3, cc.usoF, cc.usoR, cc.delta * 57.3, (cmd.angulo ?? 0) * 57.3].map((x) => x.toFixed(2)).join(" "))
+      }
+    }
+    out.push("eventos: " + w.eventos.map((e) => `${e.erro}@${Math.round(e.s)}`).join(" "))
+    writeFileSync(process.env.SAIDA!, out.join("\n"))
+  }, 600000)
+})

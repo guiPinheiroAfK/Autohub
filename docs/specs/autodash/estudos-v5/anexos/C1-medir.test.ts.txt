@@ -1,0 +1,50 @@
+// Rascunho de medição da linha C1 (05/12), guardado como anexo. Para rodar, copiar para
+// web-garagem/src/game/autodash/v4/__tests__/ com .test.ts. Alguns usam o piloto de
+// experimento (comandar2, AJ, perfil com freio) que virou comandar/PILOTO/FREADA.
+// TEMPORÁRIO (sessão C1): mede o piloto por carro, pista e fator. Não commitar.
+import { writeFileSync } from "node:fs"
+import { describe, it } from "vitest"
+import { HZ, velocidade } from "../carro"
+import { CARROS } from "../carros"
+import { linhaGuardada, perfil } from "../linha"
+import { novoMundo, passoMundo, resgatar } from "../mundo"
+import * as P from "../piloto"
+import { PISTA_SERRA, PISTA_TESTE, montarPista } from "../pista"
+import { VENTO_PADRAO } from "../vento"
+
+const FATORES = (process.env.FATORES ?? "0.8,0.84,0.88,0.92,0.96,1").split(",").map(Number)
+const QUAIS = (process.env.CARROS ?? "carcara,tormenta,zenite").split(",")
+const PISTAS_ = (process.env.PISTAS ?? "serra-longa,proto-1").split(",")
+const NOME = "comandar"
+
+describe.skipIf(!process.env.C1)("medir", () => {
+  it("tabela", () => {
+    const cmdF = (P as Record<string, unknown>)[NOME] as typeof P.comandar
+    const out: string[] = []
+    for (const pd of [PISTA_SERRA, PISTA_TESTE].filter((q) => PISTAS_.includes(q.id))) {
+      const p = montarPista(pd), t = linhaGuardada(p)
+      for (const c of CARROS.filter((q) => QUAIS.includes(q.id))) {
+        const linha: string[] = []
+        for (const f of FATORES) {
+          const v = perfil(t, c.def, { fator: f })
+          const w = novoMundo(p, c.def); w.vento = VENTO_PADRAO
+          const pil = { trajeto: t, alvo: (_: unknown, i: number) => v[i] }
+          const tempos: string[] = []; let linhas = 0, parado = 0, resg = 0, ladoMax = 0
+          for (let q = 0; q < 400 * HZ && tempos.length < 2; q++) {
+            const antes = w.voltaIni
+            passoMundo(w, cmdF(w, pil))
+            if (linhas >= 2) ladoMax = Math.max(ladoMax, Math.abs(w.proj.lado - t.n[w.proj.i]))
+            parado = velocidade(w.carro) < 1.5 ? parado + 1 / HZ : 0
+            if (parado > 1.5) { resgatar(w); parado = 0; resg++ }
+            if (w.voltaIni !== antes && ++linhas >= 3) tempos.push(w.ultima!.toFixed(2) + (w.ultimaValida ? "" : "*"))
+          }
+          const ev = w.eventos.length ? ` [${w.eventos.map((e) => `${e.erro}@${Math.round(e.s)}`).join(" ")}]` : ""
+          linha.push(`${f}: ${tempos.join("/")}${resg ? ` R${resg}` : ""} d${ladoMax.toFixed(1)}${ev}`)
+        }
+        out.push(`${pd.id} ${c.id}: ${linha.join(" | ")}`)
+        console.log(out[out.length - 1])
+      }
+    }
+    if (process.env.SAIDA) writeFileSync(process.env.SAIDA, out.join("\n"))
+  }, 1200000)
+})

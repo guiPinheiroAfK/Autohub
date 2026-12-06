@@ -1,4 +1,5 @@
 // AutoDash — render/hud.ts. Extraído de engine.ts (refactor sem mudança de comportamento).
+import { haloElipse } from "./gradientes"
 import { AutoDashEngine, W, H, PLAYER_Z } from "../engine"
 import { glass } from "../ui/widgets"
 import { clamp } from "../math"
@@ -19,9 +20,13 @@ import { renderEstrelas } from "./policia"
 import { renderAvisos } from "./avisos"
 import { renderTouge } from "./touge"
 import { altitudeM } from "../world/altitude"
+import { assistindo } from "../modes/espectador"
+import { renderEspectador } from "./espectador"
 
 export function renderHud(eng: AutoDashEngine) {
   const ctx = eng.ctx
+  // assistindo um rival: nada do seu painel (render/espectador.ts)
+  if (assistindo(eng)) { renderEspectador(eng); return }
   // placar
   glass(eng, 14, 12, 210, 62)
   ctx.fillStyle = "#f8fafc"
@@ -286,11 +291,7 @@ export function renderTacho(eng: AutoDashEngine) {
   const cx = eng.isTouch ? W - 96 : W - 108
   const cy = eng.isTouch ? H - 110 : H - 92
   const r = eng.isTouch ? 60 : 74
-  const bg = ctx.createRadialGradient(cx, cy - 26, 8, cx, cy, r + 16)
-  bg.addColorStop(0, "rgba(38,50,72,0.9)")
-  bg.addColorStop(1, "rgba(4,8,20,0.9)")
-  ctx.fillStyle = bg
-  ctx.beginPath(); ctx.arc(cx, cy, r + 14, 0, Math.PI * 2); ctx.fill()
+  haloElipse(ctx, "contaGiros", cx, cy, r + 14, r + 14, 8, r + 30, [[0, "rgba(38,50,72,0.9)"], [1, "rgba(4,8,20,0.9)"]], -26)
   ctx.strokeStyle = "rgba(255,255,255,0.16)"
   ctx.lineWidth = 1.5
   ctx.beginPath(); ctx.arc(cx, cy, r + 13.5, 0, Math.PI * 2); ctx.stroke()
@@ -358,7 +359,7 @@ export function renderTacho(eng: AutoDashEngine) {
   // modo de câmbio
   ctx.fillStyle = "rgba(248,250,252,0.5)"
   ctx.font = "bold 10px 'Space Grotesk', 'Segoe UI', sans-serif"
-  ctx.fillText(eng.cfg.transmission === "auto" ? "AUTO" : "SEQ", cx - 16, cy - r - 20)
+  ctx.fillText(eng.cfg.transmission === "auto" && !eng.arrancada ? "AUTO" : "SEQ", cx - 16, cy - r - 20)
 
   if (eng.goFlashT > 0) {
     // flash de largada na corrida: a tela toma um estouro verde->branco no
@@ -408,7 +409,7 @@ export function renderSemaphore(eng: AutoDashEngine) {
     ctx.textAlign = "center"
     ctx.fillText("ligando…", cx, top + 82)
     ctx.textAlign = "left"
-  } else if (eng.countT > 0.5) {
+  } else if (eng.countT > 0.5 && !eng.arrancada) { // a arrancada tem a própria barra (render/arrancada.ts)
     ctx.fillStyle = "rgba(248,250,252,0.85)"
     ctx.font = "bold 15px 'Space Grotesk', 'Segoe UI', sans-serif"
     ctx.textAlign = "center"

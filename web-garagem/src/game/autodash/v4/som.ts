@@ -1,0 +1,291 @@
+// AutoDash V4 — som sintetizado (Web Audio, sem arquivo de áudio).
+//
+// Camadas: motor (três osciladores no giro, saturados e filtrados pelo gás), admissão,
+// pneu cantando, vento que cresce com a velocidade, ronco da zebra, grama raspando,
+// e os golpes curtos: batida no muro, estalo na troca de marcha e o pipoco do escape
+// tirando o pé em giro alto. Tudo passa por um compressor para não estourar.
+//
+// O navegador só deixa tocar som depois de um gesto de quem joga: o jogo cria isto na
+// primeira tecla, qualquer uma (rodada 5: antes só nascia nas teclas de ação, e quem
+// só pilotava com W/A/S/D nunca ouvia nada).
+//
+// O ronco vem do motor do AutoDash antigo (../audio.ts): modelo físico por pulsos num
+// AudioWorklet misturado com gravações reais (public/autodash/som, créditos em
+// CREDITOS.md). A V4 só usa a classe, sem mudar nada nela. Os osciladores daqui ficam
+// de reserva para quando ela não sobe (sem Web Audio completo).
+import { AudioBus } from "../audio"
+import { CREDITO_GRAVACAO, ENGINE_PROFILES, GRAVACAO_DO_PERFIL } from "../sound/profiles"
+import { forcaDaBatida, forcaDaRaspa } from "./bordas"
+import { type Carro, escorrega, velocidade } from "./carro"
+
+/** Motores que a V4 oferece (perfis do som antigo que cobrem o giro do carro de teste). */
+export const MOTORES_V4 = ["v8-plano", "i6-corrida", "boxer6", "v10", "v12", "i4", "i4-turbo", "i6", "v6"] as const
+export type MotorV4 = (typeof MOTORES_V4)[number]
+
+/** Nome e crédito da gravação do motor, para o HUD. */
+export function descreverMotor(id: MotorV4): { nome: string; credito: string } {
+  const g = GRAVACAO_DO_PERFIL[id]
+  return { nome: ENGINE_PROFILES[id]?.nome ?? id, credito: g ? CREDITO_GRAVACAO[g.banco] ?? "" : "" }
+}
+
+/** O que o mundo diz ao som em cada quadro, além do carro. */
+export interface Ambiente {
+  gas: number; zebra: number; grama: number; impacto: number
+  /** Rodas na brita (0..1): o raspar da grama, mais alto e mais áspero. */
+  brita?: number
+  /** Raspando no muro (m/s ao longo dele, 0 longe): o chiado do metal. */
+  raspa?: number
+  /** Ar contra o carro (m/s): a velocidade mais o vento. Sem isso, a velocidade. */
+  ar?: number
+}
+
+/** Volumes de cada camada (0..1 no mestre). */
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, rival: 0.18, buzina: 0.22 }
+
+/** Curva de saturação (tanh): dá o "rasgado" do motor em vez de um zumbido limpo. */
+function curvaSaturacao(forca: number): Float32Array<ArrayBuffer> {
+  const n = 1024, c = new Float32Array(n)
+  for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; c[i] = Math.tanh(x * forca) / Math.tanh(forca) }
+  return c
+}
+
+export class SomMotor {
+  private ctx: AudioContext
+  private mestre: GainNode
+  private ruido: AudioBuffer
+  // motor
+  private osc: OscillatorNode[] = []
+  private filtro: BiquadFilterNode
+  private ganhoMotor: GainNode
+  private admBanda: BiquadFilterNode
+  private ganhoAdm: GainNode
+  // chão e ar
+  private ganhoPneu: GainNode
+  private pneuBanda: BiquadFilterNode
+  private ventoFiltro: BiquadFilterNode
+  private ganhoVento: GainNode
+  private zebraOsc: OscillatorNode
+  private ganhoZebra: GainNode
+  private ganhoGrama: GainNode
+  private ganhoRaspa: GainNode
+  private raspaBanda: BiquadFilterNode
+  // estado para os golpes
+  private marchaAntes = 1
+  private gasAntes = 0
+  private pipocos = 0
+  private bus: AudioBus | null = null
+  // rival mais perto: um motor sintetizado simples, com distância, lado e Doppler
+  private rivalOsc: OscillatorNode[] = []
+  private rivalFiltro: BiquadFilterNode
+  private rivalGanho: GainNode
+  private rivalPan: StereoPannerNode
+  mudo = false
+
+  constructor(motor: MotorV4 = MOTORES_V4[0]) {
+    try {
+      const bus = new AudioBus()
+      bus.ensure()
+      bus.stopMusic() // a trilha synthwave é do jogo antigo
+      bus.setProfile(ENGINE_PROFILES[motor])
+      this.bus = bus
+    } catch { this.bus = null }
+    const ctx = new AudioContext()
+    this.ctx = ctx
+    if (ctx.state === "suspended") void ctx.resume()
+    const comp = ctx.createDynamicsCompressor()
+    comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.15
+    comp.connect(ctx.destination)
+    this.mestre = ctx.createGain(); this.mestre.gain.value = MIXAGEM.mestre; this.mestre.connect(comp)
+
+    const n = ctx.sampleRate * 2
+    this.ruido = ctx.createBuffer(1, n, ctx.sampleRate)
+    const d = this.ruido.getChannelData(0)
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1
+    const fonteRuido = () => { const s = ctx.createBufferSource(); s.buffer = this.ruido; s.loop = true; s.start(ctx.currentTime, Math.random() * 1.5); return s }
+
+    // motor: explosões (4 cilindros: giro ÷ 30), meia ordem (o ronco grave) e a segunda
+    // ordem um pouco desafinada; saturação e um passa-baixa que abre com o gás
+    const sat = ctx.createWaveShaper(); sat.curve = curvaSaturacao(3.2); sat.oversample = "2x"
+    this.filtro = ctx.createBiquadFilter(); this.filtro.type = "lowpass"; this.filtro.Q.value = 2.5
+    this.ganhoMotor = ctx.createGain(); this.ganhoMotor.gain.value = 0
+    for (const [tipo, g, det] of [["sawtooth", 0.55, 0], ["square", 0.45, 0], ["sawtooth", 0.22, 9]] as const) {
+      const o = ctx.createOscillator(); o.type = tipo; o.detune.value = det
+      const og = ctx.createGain(); og.gain.value = g
+      o.connect(og).connect(sat); o.start(); this.osc.push(o)
+    }
+    sat.connect(this.filtro).connect(this.ganhoMotor).connect(this.mestre)
+    // admissão: chiado que acompanha o giro e só aparece com o pé embaixo
+    this.admBanda = ctx.createBiquadFilter(); this.admBanda.type = "bandpass"; this.admBanda.Q.value = 1.4
+    this.ganhoAdm = ctx.createGain(); this.ganhoAdm.gain.value = 0
+    fonteRuido().connect(this.admBanda).connect(this.ganhoAdm).connect(this.mestre)
+
+    // pneu: dois passa-bandas estreitos (o canto é quase uma nota)
+    this.pneuBanda = ctx.createBiquadFilter(); this.pneuBanda.type = "bandpass"; this.pneuBanda.frequency.value = 1100; this.pneuBanda.Q.value = 9
+    const pneu2 = ctx.createBiquadFilter(); pneu2.type = "bandpass"; pneu2.frequency.value = 2300; pneu2.Q.value = 7
+    this.ganhoPneu = ctx.createGain(); this.ganhoPneu.gain.value = 0
+    const rp = fonteRuido(); rp.connect(this.pneuBanda).connect(this.ganhoPneu); rp.connect(pneu2).connect(this.ganhoPneu)
+    this.ganhoPneu.connect(this.mestre)
+
+    // vento: ruído grave que clareia com a velocidade
+    this.ventoFiltro = ctx.createBiquadFilter(); this.ventoFiltro.type = "lowpass"; this.ventoFiltro.Q.value = 0.7
+    this.ganhoVento = ctx.createGain(); this.ganhoVento.gain.value = 0
+    fonteRuido().connect(this.ventoFiltro).connect(this.ganhoVento).connect(this.mestre)
+
+    // zebra: batidas na frequência dos blocos passando (um quadrado grave e abafado)
+    this.zebraOsc = ctx.createOscillator(); this.zebraOsc.type = "square"
+    const zf = ctx.createBiquadFilter(); zf.type = "lowpass"; zf.frequency.value = 260
+    this.ganhoZebra = ctx.createGain(); this.ganhoZebra.gain.value = 0
+    this.zebraOsc.connect(zf).connect(this.ganhoZebra).connect(this.mestre); this.zebraOsc.start()
+
+    // rival: dois osciladores, passa-baixa, volume pela distância e lado no estéreo
+    this.rivalFiltro = ctx.createBiquadFilter(); this.rivalFiltro.type = "lowpass"; this.rivalFiltro.frequency.value = 900
+    this.rivalGanho = ctx.createGain(); this.rivalGanho.gain.value = 0
+    this.rivalPan = ctx.createStereoPanner()
+    for (const [tipo, g] of [["sawtooth", 0.5], ["square", 0.35]] as const) {
+      const o = ctx.createOscillator(); o.type = tipo
+      const og = ctx.createGain(); og.gain.value = g
+      o.connect(og).connect(this.rivalFiltro); o.start(); this.rivalOsc.push(o)
+    }
+    this.rivalFiltro.connect(this.rivalGanho).connect(this.rivalPan).connect(this.mestre)
+
+    // grama: ruído grave raspando
+    const gf = ctx.createBiquadFilter(); gf.type = "lowpass"; gf.frequency.value = 380
+    this.ganhoGrama = ctx.createGain(); this.ganhoGrama.gain.value = 0
+    fonteRuido().connect(gf).connect(this.ganhoGrama).connect(this.mestre)
+
+    // raspando no muro: ruído agudo e estreito (metal no concreto), que sobe com a velocidade
+    this.raspaBanda = ctx.createBiquadFilter(); this.raspaBanda.type = "bandpass"; this.raspaBanda.frequency.value = 1800; this.raspaBanda.Q.value = 2.5
+    const rg = ctx.createBiquadFilter(); rg.type = "lowpass"; rg.frequency.value = 520
+    this.ganhoRaspa = ctx.createGain(); this.ganhoRaspa.gain.value = 0
+    const rr = fonteRuido(); rr.connect(this.raspaBanda).connect(this.ganhoRaspa); rr.connect(rg).connect(this.ganhoRaspa)
+    this.ganhoRaspa.connect(this.mestre)
+  }
+
+  /** Um golpe curto de ruído filtrado (batida, estalo, pipoco). */
+  private golpe(tipo: BiquadFilterType, freq: number, volume: number, duracao: number, grave = 0) {
+    if (this.mudo || volume <= 0) return
+    const ctx = this.ctx, t = ctx.currentTime
+    const s = ctx.createBufferSource(); s.buffer = this.ruido
+    const f = ctx.createBiquadFilter(); f.type = tipo; f.frequency.value = freq; f.Q.value = 1.2
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.001, t + duracao)
+    s.connect(f).connect(g).connect(this.mestre)
+    s.start(t, Math.random()); s.stop(t + duracao + 0.05)
+    if (grave > 0) { // o baque: um seno que cai de tom
+      const o = ctx.createOscillator(); o.type = "sine"
+      o.frequency.setValueAtTime(grave, t); o.frequency.exponentialRampToValueAtTime(grave * 0.4, t + duracao)
+      const og = ctx.createGain(); og.gain.setValueAtTime(volume, t); og.gain.exponentialRampToValueAtTime(0.001, t + duracao)
+      o.connect(og).connect(this.mestre); o.start(t); o.stop(t + duracao + 0.05)
+    }
+  }
+
+  /** Chamado a cada quadro com o estado do carro e do chão. */
+  atualizar(c: Carro, a: Ambiente) {
+    const ctx = this.ctx, t = ctx.currentTime, cb = c.cambio, v = velocidade(c)
+    if (ctx.state === "suspended") void ctx.resume()
+    const mudo = this.mudo ? 0 : 1
+    const set = (p: AudioParam, x: number, tau: number) => p.setTargetAtTime(x, t, tau)
+
+    // motor: o gravado (AudioBus) quando existe; os osciladores daqui são a reserva
+    const f = cb.rpm / 30, carga = cb.trocando > 0 ? 0.25 : a.gas
+    const proprio = this.bus ? 0 : 1
+    this.bus?.engine(cb.rpm, carga, false, true, cb.cortou, 0, cb.trocando > 0)
+    set(this.osc[0].frequency, f, 0.012); set(this.osc[1].frequency, f / 2, 0.012); set(this.osc[2].frequency, f * 2, 0.012)
+    set(this.filtro.frequency, 380 + carga * 3200 + cb.rpm * 0.25, 0.025)
+    const nivel = cb.cortou ? 0.25 : cb.trocando > 0 ? 0.45 : 0.55 + 0.45 * carga
+    set(this.ganhoMotor.gain, proprio * mudo * MIXAGEM.motor * nivel, 0.015)
+    set(this.admBanda.frequency, 600 + cb.rpm * 0.4, 0.03)
+    set(this.ganhoAdm.gain, proprio * mudo * MIXAGEM.admissao * carga * (cb.rpm / 7600), 0.03)
+
+    // pneu: canta perto do limite, grita de lado
+    const lim = Math.max(c.usoF, c.usoR), b = Math.abs(escorrega(c))
+    const canta = v < 4 ? 0 : Math.min(1, Math.max(0, (lim - 0.9) * 4) + Math.max(0, b - 0.06) * 4 + (c.travouF ? 0.6 : 0))
+    set(this.ganhoPneu.gain, mudo * MIXAGEM.pneu * canta * (a.grama > 0.9 ? 0.2 : 1), 0.04)
+    set(this.pneuBanda.frequency, 950 + Math.min(600, b * 1500), 0.05)
+
+    // vento: pelo ar relativo (vento contra assobia mais)
+    const kmh = (a.ar ?? v) * 3.6
+    set(this.ventoFiltro.frequency, 250 + kmh * 9, 0.1)
+    set(this.ganhoVento.gain, mudo * MIXAGEM.vento * Math.min(1, (kmh / 220) ** 2), 0.1)
+
+    // zebra (blocos de 3 m: duas batidas por bloco) e grama
+    set(this.zebraOsc.frequency, Math.max(6, Math.min(70, v / 1.5)), 0.03)
+    set(this.ganhoZebra.gain, mudo * MIXAGEM.zebra * a.zebra * Math.min(1, v / 12), 0.03)
+    set(this.ganhoGrama.gain, mudo * MIXAGEM.grama * Math.min(1.8, a.grama + 1.8 * (a.brita ?? 0)) * Math.min(1, v / 10), 0.05)
+
+    // raspagem no muro: contínua, pela velocidade ao longo dele
+    const raspa = forcaDaRaspa(a.raspa ?? 0)
+    set(this.ganhoRaspa.gain, mudo * MIXAGEM.raspa * Math.sqrt(raspa), 0.03)
+    set(this.raspaBanda.frequency, 1300 + 1700 * raspa, 0.05)
+
+    // golpes: volume pela força da batida até 25 m/s (antes saturava em 12), com um mínimo
+    // para o toque leve ainda soar
+    if (a.impacto > 0.3) {
+      this.golpe("lowpass", 380 + 400 * Math.sqrt(forcaDaBatida(a.impacto)), MIXAGEM.batida * (0.15 + 0.85 * Math.min(1, a.impacto / 25)), 0.2 + 0.3 * Math.min(1, a.impacto / 25), 70)
+      if (a.impacto > 6 && !this.mudo) this.bus?.crash()
+    }
+    if (cb.marcha !== this.marchaAntes) {
+      if (this.bus) { if (!this.mudo) this.bus.shift() } // o gravado corta a ignição e estala sozinho
+      else if (cb.marcha > this.marchaAntes && a.gas > 0.5) this.golpe("bandpass", 350, MIXAGEM.troca, 0.09, 110)
+    }
+    this.marchaAntes = cb.marcha
+    // tirou o pé em giro alto: uns pipocos no escape (o gravado já tem os dele)
+    if (!this.bus && this.gasAntes > 0.6 && a.gas < 0.1 && cb.rpm > 5200) this.pipocos = 2 + Math.floor(Math.random() * 3)
+    if (this.pipocos > 0 && Math.random() < 0.18) { this.pipocos--; this.golpe("bandpass", 180 + Math.random() * 120, MIXAGEM.pipoco, 0.07, 90) }
+    this.gasAntes = a.gas
+  }
+
+  /** Sinal curto de cronometragem: setor recorde, melhor volta, volta fechada. */
+  aviso(tipo: "roxo" | "melhor" | "volta") {
+    if (this.mudo || !this.bus) return
+    if (tipo === "melhor") this.bus.levelUp()
+    else if (tipo === "roxo") this.bus.pickup()
+    else this.bus.score()
+  }
+
+  /**
+   * O rival mais perto: giro do motor dele, distância (m), velocidade com que se aproxima
+   * (m/s, > 0 chegando: o tom sobe, Doppler) e lado (-1 esquerda .. 1 direita). Null cala.
+   */
+  rival(r: { rpm: number; dist: number; aproxima: number; lado: number } | null) {
+    const t = this.ctx.currentTime
+    if (!r || this.mudo) { this.rivalGanho.gain.setTargetAtTime(0, t, 0.1); return }
+    const doppler = 343 / Math.max(200, 343 - r.aproxima)
+    const f = (r.rpm / 30) * doppler
+    this.rivalOsc[0].frequency.setTargetAtTime(f, t, 0.03); this.rivalOsc[1].frequency.setTargetAtTime(f / 2, t, 0.03)
+    const perto = 1 / (1 + (r.dist / 12) ** 2)
+    this.rivalGanho.gain.setTargetAtTime(MIXAGEM.rival * perto, t, 0.05)
+    this.rivalFiltro.frequency.setTargetAtTime(500 + 1800 * perto, t, 0.05)
+    this.rivalPan.pan.setTargetAtTime(Math.max(-1, Math.min(1, r.lado)) * 0.8, t, 0.05)
+  }
+
+  /**
+   * Buzina curta de um rival (estudo 12): duas ondas quadradas desafinadas, 0,35 s, mais
+   * baixa de longe e do lado dele (-1 esquerda .. 1 direita).
+   */
+  buzina(dist: number, lado: number) {
+    if (this.mudo) return
+    const c = this.ctx, t = c.currentTime, g = c.createGain(), pan = c.createStereoPanner(), filtro = c.createBiquadFilter()
+    filtro.type = "lowpass"; filtro.frequency.value = 2200
+    pan.pan.value = Math.max(-1, Math.min(1, lado)) * 0.8
+    const v = MIXAGEM.buzina / (1 + (dist / 15) ** 2)
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.02); g.gain.setValueAtTime(v, t + 0.3); g.gain.linearRampToValueAtTime(0, t + 0.36)
+    g.connect(filtro).connect(pan).connect(this.mestre)
+    for (const f of [415, 494]) { const o = c.createOscillator(); o.type = "square"; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + 0.4) }
+  }
+
+  /** Semáforo da largada: cada luz, o apagar e a largada perfeita (sons do AudioBus). */
+  semaforo(tipo: "luz" | "vai" | "perfeita") {
+    if (this.mudo || !this.bus) return
+    if (tipo === "luz") this.bus.semaphoreRed()
+    else if (tipo === "vai") this.bus.semaphoreGreen()
+    else this.bus.perfectLaunch()
+  }
+
+  alternar() { this.mudo = !this.mudo; this.bus?.setMuted(this.mudo) }
+
+  /** Troca o motor (só o som; a física é a mesma). */
+  trocarMotor(id: MotorV4) { this.bus?.setProfile(ENGINE_PROFILES[id]) }
+
+  fechar() { void this.ctx.close(); this.bus?.dispose() }
+}

@@ -488,6 +488,112 @@ posto tem carros e dá para parar na bomba; cada evento tem um detalhe novo vis�
 longe; dá para ver pelo menos 2 tipos de trecho de cenário numa partida; serra jogável;
 o viaduto tem carros saindo e entrando e um caminho por cima; o túnel aparece de vez em quando.
 
+## 8b. Ciclo v3 (fases 9 em diante)
+
+Escopo, regras e checklist completos em [PROMPT-V3.md](PROMPT-V3.md). Status:
+
+### Fase 9 — Desempenho — `implementada` (aguardando playtest)
+- Degradês pré-desenhados (`render/gradientes.ts`) no lugar dos criados por quadro: céu, chão, brilho e molhado do asfalto, névoa, faróis, nuvens, sol, mar, neon da corrida, bordas do nitro e conta-giros.
+- Medida repetível em `medir.ts`. No PC do dono, total com rasterização: Shibuya 9,5 → 7,1 ms, chuva 12,2 → 7,7, serra 9,3 → 6,6, costa 6,7 → 4,5, neblina 10,7 → 6,9, corrida 6,8 → 4,1. Diferença de imagem abaixo de 1/255 em média.
+- Achado junto: `hexToRgb` não lia o `rgb()` devolvido por `mix`, e o céu do relógio e a névoa do horizonte saíam pretos no solo e no duelo. Corrigido.
+- Não feito: verniz dos carros, giroflex e powerups ainda criam gradiente (áreas pequenas); qualidade "leve" automática. A meta de 35% na Shibuya ficou em 25%.
+
+### Fase 10 — Gente — `primeira leva implementada` (aguardando playtest)
+- Atlas de pessoas (`render/pessoas.ts`): 8 corpos, andar (4 quadros), parado, acenar, torcer, filmar, guarda-chuva e versão noturna. Substitui as silhuetas de `tokyo.ts`.
+- Regras em `world/pessoas.ts`: filmam quem passa rápido, torcem no drift, recuam de quem sai da pista, calçada mais vazia das 2h às 5h. Gente no ponto de ônibus e na barraca da serra.
+- Corrida: arquibancadas na largada, público atrás de grade nas curvas com nome, fotógrafos nos atalhos e beira com o cenário do bioma (até 140 segmentos). Custa ~1,5 ms na corrida.
+- Falta: faixa de pedestre de Shibuya, fila da konbini, reação ao quase-batida pela beira, praia.
+
+**Como testar (9 e 10):**
+1. Solo, cidade: dirija em Shibuya devagar e depois acima de 150 km/h: parte da calçada vira para filmar. Derrape perto deles (Shift virando): torcem.
+2. Saia da pista para cima das pessoas: elas recuam, ninguém é atravessado.
+3. Garagem [X] → costa, [O] → dia: o céu fica azul (antes tinha uma faixa preta).
+4. Menu → [C] corrida → [ENTER]: arquibancadas na largada, público nas curvas, prédios na beira.
+5. Fluidez: diga se alguma cena engasga (e qual).
+
+### Fases 13 e 14 — Base dos modos e arrancada — `implementada` (aguardando playtest)
+Decisão em [ADR 0015](../../adr/0015-autodash-modos-de-corrida.md).
+- Lobby da corrida com seletor de modo (**[T]**; era [M] antes do playtest): VOLTAS (como antes) e ARRANCADA.
+- Arrancada (`modes/arrancada.ts`): reta plana de 201 ou 402 m, sem trânsito nem volante; **[E]** no verde solta a embreagem (antes disso queima); troca na mão com luzes (azul = janela perfeita, que também troca 40% mais rápido); um tiro de nitro; recorde local por carro e distância.
+- Rival em 3 níveis, com o mesmo carro e a mesma física, tempo simulado na largada (sem elástico). Medido nos 16 carros: trocar na hora vence o médio; trocar cedo ou tarde perde (`__tests__/arrancada.test.ts`, que também joga uma passada pelo teclado).
+- Pendente: modos de contrarrelógio em diante; `passo`/`hud` no registro; no celular não há aviso de que ▲ solta a embreagem.
+
+**Como testar:** menu → **[A]** → ↑↓ distância, **[N]** rival → **[ENTER]**. No grid, dê toques no **[W]** para o ponteiro ficar na faixa verde; no verde aperte **[E]**; troque quando as luzes ficarem azuis; **[ESPAÇO]** usa o nitro. No fim, **[ENTER]** repete e **[ESC]** volta. Diga se a janela da troca está justa ou apertada e se algum nível está fácil demais.
+
+### Playtest 01/12 das fases 9–14 — corrigido (aguardando novo teste)
+Céu aprovado; corrida "ok, mas falta ficar mais difícil".
+- **Arrancada não era alcançada:** [M] trocava o modo no lobby e muda o som no resto do jogo. Agora [M] é só som; o menu ganhou **ARRANCADA [A]** e o lobby tem as duas abas, com **[T]** para alternar.
+- **Gente não se percebia:** o recuo acontecia ao lado do carro, fora da tela. Agora quem está do lado do carro que vem na beira pula com os braços para o alto e um "!" já 42 segmentos antes; em alta velocidade quase todos reagem e há clarão de celular. Continua sem atropelamento, por regra (PROMPT-V3 §3.8).
+- **Dificuldade:** FÁCIL, MÉDIO (padrão) e DIFÍCIL (**[N]** no lobby), ritmo em fração da máxima do seu carro, sem elástico. Uma volta no circuito 1, média de 6 largadas: piloto de pista limpa 31,6 s; bots 38,1 / 32,9 / 30,4 s.
+- **Espectador:** 2,2 s depois da chegada a câmera segue um rival que ainda corre; ← → trocam, [ENTER] vai ao resultado; o seu carro deixa de colidir e pontuar.
+
+**Como testar:** menu → **[A]** (arrancada). Menu → **[C]** → **[N]** até DIFÍCIL → [ENTER]; termine antes de alguém para assistir. No solo, em Shibuya, acelere raspando a beira da pista.
+
+### Fases 15 e 16 — Contrarrelógio, eliminação e sprint — `implementada` (aguardando playtest)
+Cinco abas no lobby (**[T]** alterna). Todos locais, sobre a `RaceSession` com uma `regra` (ADR 0015).
+- **TEMPO** (`modes/contrarrelogio.ts`): circuito fixo, sem trânsito, tempo limpo, volta de aquecimento mais as do lobby; nitro 50 por volta; fantasma da melhor volta (10 Hz, salvo por pista e carro); delta ao vivo; medalhas por circuito. Piloto automático no Anel: 23,0 s (ouro 22,08, prata 23,11, bronze 24,84).
+- **ELIMINAÇÃO:** uma rodada por rival; quando todos menos um fecham a volta, o último sai e vira espectador; aviso "VOCÊ É O ÚLTIMO".
+- **SPRINT:** ~3 km de A até B com 14 carros no trânsito; o placar mostra quanto falta.
+- Também: [R] na pausa de uma corrida local recomeça o modo escolhido (antes largava numa pista qualquer com a prova velha).
+- Falta: parciais por trecho, atalhos no sprint, recordes de eliminação e sprint.
+
+**Como testar:** menu → **[C]** → **[T]** até o modo → **[ENTER]**. No TEMPO, faça duas saídas: na segunda o fantasma corre com você. Diga se as medalhas estão justas, se a eliminação é clara e se o sprint tem o tamanho certo.
+
+Arrancada (mesmo dia, depois do "não funciona"): reproduzida com as teclas reais, funcionava apertando [E]; mas segurar só o acelerador não movia o carro, segurar no grid patinava e uma rolada de scroll pulava marchas. Agora há controle de largada, largada e troca automáticas (tardias) e trava de 0,3 s entre apertos. A causa exata no seu teste não foi confirmada.
+
+### Fase 11 — Veículos com motorista — `primeira leva implementada` (aguardando playtest)
+- Perfis sobre o civil (`traffic/perfis.ts`), por região, sem gastar sorteio: táxi (luminoso; para e liga o pisca), ônibus que para no ponto, kei, van (prancha), carro de crew (neon, asa, mais rápido e troca mais de faixa).
+- Parada nunca na sua cara, nunca com outro carro ao lado, na mão dupla ou com racha. Na mão dupla e no racha só nasce motorista comum: as garantias de trânsito continuam valendo, com os mesmos limites nos testes.
+- Pássaros no céu de dia (gaivotas na costa).
+- Falta: moto que costura de verdade, caminhonete de pescador, crew que provoca, motorista visível, peso por região para as motos, mais vida ambiente.
+
+**Como testar:** solo, repare nos carros amarelos com luminoso (param de vez em quando), nas vans altas (na costa, com prancha) e nos pretos com neon.
+
+### Playtest 01/12 (3) — placar, dificuldade — `corrigido/implementado` (aguardando teste)
+- **Placar errado** ("passo todo mundo e tô em último"): o relógio da sessão começava ~3 s depois do verde e a sua distância não contava esse trecho; os bots também mediam do z 0 e você do carro. Agora o verde do semáforo inicia a prova para todos, a volta sai da distância e os bots largam num grid à frente. Teste compara o placar com a pista quadro a quadro (`posicoes.cenario.test.ts`). Na sala online o verde passa a seguir o horário do servidor.
+- **Dificuldade:** quatro níveis (INSANO novo). Bots usam rajada de nitro, sentem a ladeira, fecham a porta (DIFÍCIL e INSANO, com 0,5 s de reação) e há mais trânsito (5/6/8/10). Uma volta no circuito 1 (média de 6 largadas): piloto de pista limpa 31,6 s (30,0 usando nitro); bots 34,9 / 31,2 / 29,2 / 26,9 s.
+- Arrancada ganhou o rival LENDA (reação 0,16 s e nitro).
+- Fantasma do contrarrelógio passou a ser gravado pela distância (recordes antigos não valem).
+
+### Fase 12 (parte) — Altura e cenário dos circuitos — `implementada` (aguardando playtest)
+- Circuitos sobem e descem ×1,7; pista aleatória com morros ×2 na corrida e ×1,2 no solo (1,35 no solo quebrava, por 0,0006, a garantia de "não fechar as 4 faixas" de uma semente; ficou 1,2).
+- Circuito novo **Pico do Dragão** (serra): 10 mil u de subida, túnel, ponte do vale, crista, grampos e paredão; guard-rail e túnel seguram o carro também na corrida. Túnel e ponte são fixos (`Zone.fixo`): a volta passa por eles de novo.
+- Bots sentem a ladeira (sobe pesa, desce solta).
+- Marco no horizonte por região: torre (cidade), farol (costa), pico nevado com antena (serra), cata-ventos (rodovia); pássaros no céu.
+- Medalhas recalibradas (volta de referência por circuito).
+- Falta: Shuto, Wangan, Daikoku, praia, costa em segmentos, luz no chão.
+
+### Fase 17 — Salas online dos modos — `implementada` (aguardando teste com duas pessoas)
+- Lobby: **CRIAR SALA [H]** e **ENTRAR [J]** agora também em ELIMINAÇÃO e SPRINT (TEMPO e ARRANCADA seguem locais). A tela de espera mostra o modo e a pista.
+- O modo vai na seed (sem migration). Eliminação online: uma rodada por rival, decidida por cada cliente sobre a própria saída; a API passou a repassar `lt` (relógio da prova na última volta). **Sem esse deploy da API só o desempate fino fica de fora** (empate de quem fecha a volta junto não elimina ninguém).
+- O verde da sala segue o horário do servidor, igual para todos.
+- O `playerId` agora é por **aba** (sessionStorage). Antes, duas abas do mesmo navegador eram o mesmo piloto e a sala não dava para testar sozinho.
+- Testado com servidor falso em memória (`__tests__/salas.test.ts`: três pilotos, eliminação, sprint, sala cheia e já iniciada). **Não foi testada contra a API de verdade**: isso escreveria no banco de produção.
+
+**Como testar (duas abas do mesmo navegador):** aba 1: menu → [C] → aba do modo → [H] (anote o código). Aba 2: menu → [C] → [J] → código → Enter. Na aba 1: [ENTER] para largar. Os dois veem o mesmo verde.
+
+### Fase 18 — Modo Drift — `implementada` (aguardando teste)
+- Lobby: aba **DRIFT** (só local, sem bots). Circuito novo **Serpente Neon** (cidade): esses largos em sequência, sem atalho, relevo suave, três **zonas** com a zebra rosa.
+- O drift é o de sempre (`world/drift.ts`: **[Shift]** com o volante virado, acima de 70 km/h). O placar vive em `modes/drift.ts`:
+  - **Corrente:** cada drift fechado antes de 2,5 s sem derrapar sobe o multiplicador (×1 a ×5). Grama, guard-rail ou ficar reto por mais de 2,5 s zera a corrente. **O total nunca se perde** e a corrida não acaba.
+  - **Zona:** a parte do drift feita dentro da zona rosa vale em dobro.
+  - **Medalhas** por volta: bronze 1.000, prata 1.900, ouro 3.000 (multiplicam pelas voltas). Recorde local por carro e número de voltas.
+- Pista limpa: sem trânsito, powerups nem polícia, e clima sempre limpo (comparável). HUD: placar, melhor drift, próxima medalha, anel da corrente e aviso de zona; tela de resultado com medalha e recorde.
+- O piloto automático dos testes (freio de mão em toda curva, sem escolher) faz ~1.400 numa volta: leva o bronze. Prata e ouro são para quem escolhe onde derrapar. **Metas estimadas, não testadas por gente**: ajustar em `DRIFTMODO.medalhas` se ficarem fáceis ou duras.
+
+**Como testar:** menu → [C] → aba DRIFT (ou [T] até ela) → [ENTER]. Acelere, e nas curvas segure **[Shift]** virando o volante para dentro. Encadeie sem soltar por mais de 2,5 s e passe pelas zonas rosa.
+
+### Fase 19 — Modo Rally — `implementada` (aguardando teste)
+- Lobby: aba **RALLY** (só local, sem bots nem trânsito, clima limpo). Uma etapa cronometrada na **Estrada do Vale**: terra, cascalho, grampos e três poças de lama.
+- **Aderência:** a terra segura 82% do asfalto; a lama, 58% (`RALLY` em `modes/rally.ts`). Entra na conta do volante e da força da curva, como o óleo e a chuva.
+- **Navegador:** canta a próxima curva no alto da tela ("DIREITA 4"; 1 é grampo, 6 é quase reta; "CUIDADO" até o 2). Só texto, sem voz.
+- **Parciais:** cada trecho nomeado fecha uma parcial, comparada com a melhor sua (verde se à frente).
+- **Penalidades, sem reset:** sair da pista ou raspar no guard-rail soma 1,5 s (uma por saída); estourar o tempo-base de um trecho soma 0,5 s por segundo acima. O resultado é prova + penalidades.
+- Medalhas pela `referencia` do circuito, como o contrarrelógio (ouro 27,4 s, prata 28,6 s, bronze 30,8 s). O piloto automático dos testes faz 28,8 s sem penalidade: leva o bronze. Os tempos-base dos trechos são os dele com 12% de folga. **Metas estimadas, não testadas por gente.**
+- Estrada de terra no desenho (marrom, lama mais escura, faixa vira sulco). Recorde e parciais salvos por carro.
+
+**Como testar:** menu → [C] → aba RALLY (ou [T]) → [ENTER]. Siga o navegador, segure o carro dentro da pista e cuidado nas poças de lama.
+
 ## 9. Ideias de rodadas e drift (para brainstorm, não implementar)
 
 1. **Sprint A → B:** sem volta, do ponto A ao B. Ganha quem chega primeiro; o trajeto escolhido (atalho ou não) define o tempo.
@@ -591,4 +697,18 @@ combo por cadeia ainda.
 | 2026-11-16 | (serra: beira de estrada, este) | Doc MONTANHA-COSTA-PRAIA (detalhes da serra): capelinha de beira de estrada (branca, telhado de barro, vela à noite), barraquinha de banana e artesanato no pé, marco quilométrico a cada 250 segmentos e balizador refletivo âmbar nos postes do guard-rail (acende à noite). | **alterado**: o balizador aparece na mata do começo da cidade (menu e largada) |
 | 2026-11-16 | (túnel e viaduto da serra, este) | Pedido: "não esquece do túnel". Pesquisa: a pista de descida da Imigrantes tem 21 km com 3 túneis (8,2 km, quase 40%) e viadutos de até 70 m na neblina; e ritmo de fase (tensão e alívio, respiro depois do trecho difícil, curva de intensidade planejada). Curva da serra: portal calmo → subida com caminhões e barreira (tensão) → TÚNEL atravessando a montanha em 50% da subida (respiro fechado: escuro, eco, faróis) → saída num VIADUTO alto (220 segmentos, vale dos dois lados, laje de concreto na borda, guard-rail dos dois lados, curvas suavizadas, placa "VIADUTO: VENTO LATERAL", neblina imposta do começo ao fim: a revelação) → mirante → descida do duelo → costeira. O túnel é o mesmo do sorteio (`abrirTunel(eng, z)`, boca na montanha, "TÚNEL DA SERRA"), aberto a 1,9 × a distância de desenho para as placas virem antes. Momentos da subida mudaram de lugar (22%, 40%, 76%, 90%) para não cair no túnel nem no viaduto; o banco de neblina do miolo foi para 25–45% (antes do túnel). Sem pilares no viaduto: no pseudo-3D o pilar longe pintava por cima do asfalto perto. Teste em `montanha.test.ts`. | não alterado (só na serra) |
 | 2026-11-16 | (efeitos do duelo, este) | Pedido: "mais efeitos e animações mais elaboradas no x1". Feito por outro Claude em paralelo (revisado e trazido): só desenho, sem regra nova (`render/tougeFx.ts`, fila `tg.fx` no duelo). Drift com fumaça densa das rodas traseiras (a de fora solta mais), borracha e faísca; marcas de pneu do rival na pista; luz de freio do rival nas entradas; faísca no encostão. Acertos com impact frame (clarão, soco de zoom, linhas radiais) e texto com contorno que entra grande e assenta; erros com vinheta vermelha e tremor; câmera lenta com tinta fria e linhas quase paradas. Barras de espírito com o pedaço que cai, pisca abaixo de 25% e aura do rival acordado. Apresentação com faixa inclinada que corre e o nome que bate. Sem shadowBlur nem gradiente por quadro; pools com teto. | não alterado (só no duelo) |
+| 2026-12-01 | c10461a | Fase 9: degradês pré-desenhados. | atualizado em 944f69b (as chamadas de gradiente viraram drawImage) |
+| 2026-12-01 | e4eb56c | Céu e névoa do horizonte deixam de sair pretos fora da corrida. | atualizado em f1224e1 |
+| 2026-12-01 | (Fase 10, este) | Pessoas por atlas, reações, público e cenário na corrida. | atualizado no commit seguinte (solo e as duas corridas) |
+| 2026-12-01 | (Fases 13 e 14, este) | Registro de modos no lobby e arrancada. | atualizado no commit seguinte (só as duas corridas: o lobby ganhou o seletor de modo) |
+| 2026-12-01 | (playtest 9–14, este) | Acesso à arrancada, níveis dos bots, modo espectador e susto das pessoas. | atualizado no commit seguinte (menu novo, bots mais rápidos, gente) |
+| 2026-12-01 | 3f198ca | Arrancada tolerante a quem só acelera. | não alterado |
+| 2026-12-01 | (Fases 15 e 16, este) | Contrarrelógio, eliminação e sprint. | atualizado no commit seguinte (lobby com cinco abas) |
+| 2026-12-01 | (Fase 11, este) | Perfis de motorista e pássaros. | atualizado no commit seguinte (trânsito novo e céu). O replay solo passou a terminar em batida: o roteiro cego vai para cima de um táxi que estava havia mais de 4 s à vista, sem parada na cena. As outras três cenas terminam igual. |
+| 2026-12-01 | (placar e dificuldade, este) | Verde sincronizado, grid, quatro níveis. | atualizado no commit seguinte (as duas corridas) |
+| 2026-12-01 | (altura e cenário, este) | Relevo, Pico do Dragão, marcos. | atualizado no commit seguinte (as duas corridas e o solo: morro e marco) |
+| 2026-12-01 | (salas dos modos, este) | Salas online de eliminação e sprint; id por aba. | não alterado (ainda) |
+| 2026-12-01 | (drift, este) | Modo Drift: corrente, zonas, medalhas, circuito Serpente Neon. | atualizado no commit seguinte (lobby ganhou uma aba) |
+| 2026-12-02 | (rally, este) | Modo Rally: terra, lama, navegador, parciais, penalidades; circuito Estrada do Vale. | atualizado no commit seguinte (lobby ganhou uma aba) |
 | 2026-11-13 | (Fase 0) | Fase 0: spec `v2-mostwanted.md`, ADRs 0011–0013 (propostos), 10 ideias de rodadas e drift. Guia trazido de `docs/autodash-v2-spec` para o branch `feat/autodash-v2-mostwanted`. | não alterado |
+| 2026-12-04 | (V4, este) | Protótipo da V4 em `/autodash/v4` (ADR 0016, opção B): pista de teste, física nova e Three.js, isolado do jogo atual. Ver `PROTOTIPO-V4.md`. | não alterado |

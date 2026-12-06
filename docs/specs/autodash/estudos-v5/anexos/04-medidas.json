@@ -1,0 +1,486 @@
+{
+ "quando": "2026-12-05T05:14:14.689Z",
+ "carga": [
+  {
+   "cpu": 1,
+   "mbps": 0,
+   "rtt": 0,
+   "primeiro_desenho_ms": 3373,
+   "transferido_KB": 263,
+   "tarefas_longas_ms": [
+    305,
+    681,
+    306
+   ],
+   "arquivos": [
+    [
+     "index-BVhHr5A7.js",
+     72
+    ],
+    [
+     "jsx-runtime-bzQ4Vb5N.js",
+     3
+    ],
+    [
+     "index-DuchWbFr.css",
+     9
+    ],
+    [
+     "manifest.webmanifest",
+     1
+    ],
+    [
+     "css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap",
+     1
+    ],
+    [
+     "AutoDashV4Page-Cp10O3MD.js",
+     148
+    ],
+    [
+     "audio-DqokxrFp.js",
+     8
+    ],
+    [
+     "favicon.svg",
+     1
+    ],
+    [
+     "logo192px.png",
+     21
+    ]
+   ]
+  },
+  {
+   "cpu": 1,
+   "mbps": 10,
+   "rtt": 40,
+   "primeiro_desenho_ms": 2288,
+   "transferido_KB": 263,
+   "tarefas_longas_ms": [
+    257,
+    165
+   ],
+   "arquivos": [
+    [
+     "index-BVhHr5A7.js",
+     72
+    ],
+    [
+     "jsx-runtime-bzQ4Vb5N.js",
+     3
+    ],
+    [
+     "index-DuchWbFr.css",
+     9
+    ],
+    [
+     "manifest.webmanifest",
+     1
+    ],
+    [
+     "css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap",
+     1
+    ],
+    [
+     "AutoDashV4Page-Cp10O3MD.js",
+     148
+    ],
+    [
+     "audio-DqokxrFp.js",
+     8
+    ],
+    [
+     "logo192px.png",
+     21
+    ]
+   ]
+  },
+  {
+   "cpu": 4,
+   "mbps": 10,
+   "rtt": 40,
+   "primeiro_desenho_ms": 3492,
+   "transferido_KB": 263,
+   "tarefas_longas_ms": [
+    1285,
+    399,
+    119
+   ],
+   "arquivos": [
+    [
+     "index-BVhHr5A7.js",
+     72
+    ],
+    [
+     "jsx-runtime-bzQ4Vb5N.js",
+     3
+    ],
+    [
+     "index-DuchWbFr.css",
+     9
+    ],
+    [
+     "manifest.webmanifest",
+     1
+    ],
+    [
+     "css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap",
+     1
+    ],
+    [
+     "AutoDashV4Page-Cp10O3MD.js",
+     148
+    ],
+    [
+     "audio-DqokxrFp.js",
+     8
+    ],
+    [
+     "logo192px.png",
+     21
+    ]
+   ]
+  },
+  {
+   "cpu": 4,
+   "mbps": 1.6,
+   "rtt": 150,
+   "primeiro_desenho_ms": 4678,
+   "transferido_KB": 263,
+   "tarefas_longas_ms": [
+    1263,
+    354,
+    94
+   ],
+   "arquivos": [
+    [
+     "index-BVhHr5A7.js",
+     72
+    ],
+    [
+     "jsx-runtime-bzQ4Vb5N.js",
+     3
+    ],
+    [
+     "index-DuchWbFr.css",
+     9
+    ],
+    [
+     "manifest.webmanifest",
+     1
+    ],
+    [
+     "css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap",
+     1
+    ],
+    [
+     "AutoDashV4Page-Cp10O3MD.js",
+     148
+    ],
+    [
+     "audio-DqokxrFp.js",
+     8
+    ],
+    [
+     "logo192px.png",
+     21
+    ]
+   ]
+  }
+ ],
+ "quadros": [
+  {
+   "gpu": "radeon",
+   "pista": "serra",
+   "tela": "1280x720",
+   "cpu": 1,
+   "fps": 130.3,
+   "mediana_ms": 7.7,
+   "p95_ms": 8.2,
+   "p99_ms": 8.5,
+   "pior_ms": 15.6,
+   "quadros_acima_20ms_pct": 0,
+   "custo_medido_pelo_jogo_ms": 3.24,
+   "escala": 1,
+   "buffer": "1280x720",
+   "hud": "1280x720",
+   "jogo_andou_pct": 100,
+   "lixo_KB_por_quadro": 157.3,
+   "coletas": 13,
+   "heap_MB": 40
+  },
+  {
+   "gpu": "radeon",
+   "pista": "serra",
+   "tela": "1280x720",
+   "cpu": 4,
+   "fps": 42.7,
+   "mediana_ms": 23,
+   "p95_ms": 30.3,
+   "p99_ms": 31,
+   "pior_ms": 31.7,
+   "quadros_acima_20ms_pct": 94.7,
+   "custo_medido_pelo_jogo_ms": 20.37,
+   "escala": 0.5,
+   "buffer": "640x360",
+   "hud": "1280x720",
+   "jogo_andou_pct": 100,
+   "lixo_KB_por_quadro": 187.8,
+   "coletas": 4,
+   "heap_MB": 80
+  },
+  {
+   "gpu": "radeon",
+   "pista": "serra",
+   "tela": "1280x720",
+   "cpu": 6,
+   "fps": 24.4,
+   "mediana_ms": 38.9,
+   "p95_ms": 46.6,
+   "p99_ms": 53.4,
+   "pior_ms": 114.9,
+   "quadros_acima_20ms_pct": 100,
+   "custo_medido_pelo_jogo_ms": 32.55,
+   "escala": 0.5,
+   "buffer": "640x360",
+   "hud": "1280x720",
+   "jogo_andou_pct": 100,
+   "lixo_KB_por_quadro": 247.6,
+   "coletas": 3,
+   "heap_MB": 82
+  },
+  {
+   "gpu": "radeon",
+   "pista": "serra",
+   "tela": "1920x1080",
+   "cpu": 1,
+   "fps": 130.8,
+   "mediana_ms": 7.6,
+   "p95_ms": 8.2,
+   "p99_ms": 8.4,
+   "pior_ms": 16.2,
+   "quadros_acima_20ms_pct": 0,
+   "custo_medido_pelo_jogo_ms": 3.88,
+   "escala": 1,
+   "buffer": "1920x1080",
+   "hud": "1920x1080",
+   "jogo_andou_pct": 100,
+   "lixo_KB_por_quadro": 153.1,
+   "coletas": 7,
+   "heap_MB": 83
+  },
+  {
+   "gpu": "radeon",
+   "pista": "serra",
+   "tela": "1920x1080",
+   "cpu": 4,
+   "fps": 43.9,
+   "mediana_ms": 23,
+   "p95_ms": 29.5,
+   "p99_ms": 31.2,
+   "pior_ms": 31.9,
+   "quadros_acima_20ms_pct": 91.2,
+   "custo_medido_pelo_jogo_ms": 19.18,
+   "escala": 0.5,
+   "buffer": "960x540",
+   "hud": "1920x1080",
+   "jogo_andou_pct": 100,
+   "lixo_KB_por_quadro": 188.3,
+   "coletas": 2,
+   "heap_MB": 118
+  },
+  {
+   "gpu": "radeon",
+   "pista": "serra",
+   "tela": "1920x1080",
+   "cpu": 6,
+   "fps": 24.6,
+   "mediana_ms": 38.9,
+   "p95_ms": 46.7,
+   "p99_ms": 47,
+   "pior_ms": 47.5,
+   "quadros_acima_20ms_pct": 100,
+   "custo_medido_pelo_jogo_ms": 32.8,
+   "escala": 0.5,
+   "buffer": "960x540",
+   "hud": "1920x1080",
+   "jogo_andou_pct": 100,
+   "lixo_KB_por_quadro": 233.2,
+   "coletas": 1,
+   "heap_MB": 149
+  },
+  {
+   "gpu": "radeon",
+   "pista": "serra",
+   "tela": "celular 844x390@3",
+   "cpu": 1,
+   "fps": 131.1,
+   "mediana_ms": 7.6,
+   "p95_ms": 8.1,
+   "p99_ms": 8.3,
+   "pior_ms": 8.7,
+   "quadros_acima_20ms_pct": 0,
+   "custo_medido_pelo_jogo_ms": 3.24,
+   "escala": 1,
+   "buffer": "1039x585",
+   "hud": "1386x780",
+   "jogo_andou_pct": 100,
+   "lixo_KB_por_quadro": 154.2,
+   "coletas": 6,
+   "heap_MB": 172
+  },
+  {
+   "gpu": "radeon",
+   "pista": "serra",
+   "tela": "celular 844x390@3",
+   "cpu": 4,
+   "fps": 41,
+   "mediana_ms": 23.2,
+   "p95_ms": 31,
+   "p99_ms": 31.4,
+   "pior_ms": 31.7,
+   "quadros_acima_20ms_pct": 96.6,
+   "custo_medido_pelo_jogo_ms": 20.84,
+   "escala": 0.5,
+   "buffer": "519x292",
+   "hud": "1386x780",
+   "jogo_andou_pct": 100,
+   "lixo_KB_por_quadro": 192.1,
+   "coletas": 1,
+   "heap_MB": 221
+  },
+  {
+   "gpu": "radeon",
+   "pista": "serra",
+   "tela": "celular 844x390@3",
+   "cpu": 6,
+   "fps": 25.7,
+   "mediana_ms": 38.3,
+   "p95_ms": 46.4,
+   "p99_ms": 47.7,
+   "pior_ms": 54.9,
+   "quadros_acima_20ms_pct": 100,
+   "custo_medido_pelo_jogo_ms": 31.32,
+   "escala": 0.5,
+   "buffer": "519x292",
+   "hud": "1386x780",
+   "jogo_andou_pct": 100,
+   "lixo_KB_por_quadro": 228,
+   "coletas": 1,
+   "heap_MB": 136
+  },
+  {
+   "gpu": "radeon",
+   "pista": "proto-1",
+   "tela": "1280x720",
+   "cpu": 1,
+   "fps": 130.3,
+   "mediana_ms": 7.6,
+   "p95_ms": 8.2,
+   "p99_ms": 8.4,
+   "pior_ms": 23.2,
+   "quadros_acima_20ms_pct": 0.1,
+   "custo_medido_pelo_jogo_ms": 4.22,
+   "escala": 1,
+   "buffer": "1280x720",
+   "hud": "1280x720",
+   "jogo_andou_pct": 100,
+   "lixo_KB_por_quadro": 132,
+   "coletas": 5,
+   "heap_MB": 134
+  },
+  {
+   "gpu": "radeon",
+   "pista": "proto-1",
+   "tela": "1280x720",
+   "cpu": 4,
+   "fps": 52.4,
+   "mediana_ms": 16.1,
+   "p95_ms": 23.8,
+   "p99_ms": 24.2,
+   "pior_ms": 31.3,
+   "quadros_acima_20ms_pct": 46.9,
+   "custo_medido_pelo_jogo_ms": 13.77,
+   "escala": 0.5,
+   "buffer": "640x360",
+   "hud": "1280x720",
+   "jogo_andou_pct": 100,
+   "lixo_KB_por_quadro": 156.4,
+   "coletas": 2,
+   "heap_MB": 136
+  },
+  {
+   "gpu": "software (SwiftShader)",
+   "pista": "serra",
+   "tela": "1280x720",
+   "cpu": 1,
+   "fps": 2.8,
+   "mediana_ms": 340.9,
+   "p95_ms": 459,
+   "p99_ms": 911.2,
+   "pior_ms": 1092.1,
+   "quadros_acima_20ms_pct": 94.1,
+   "custo_medido_pelo_jogo_ms": 176.88,
+   "escala": 1,
+   "buffer": "1280x720",
+   "hud": "1280x720",
+   "jogo_andou_pct": 66,
+   "lixo_KB_por_quadro": 764.9,
+   "coletas": 3,
+   "heap_MB": 35
+  },
+  {
+   "gpu": "software (SwiftShader)",
+   "pista": "serra",
+   "tela": "celular 844x390@3",
+   "cpu": 1,
+   "fps": 3.2,
+   "mediana_ms": 299.1,
+   "p95_ms": 333.9,
+   "p99_ms": 347.8,
+   "pior_ms": 751.1,
+   "quadros_acima_20ms_pct": 95,
+   "custo_medido_pelo_jogo_ms": 0,
+   "escala": 0.9,
+   "buffer": "935x526",
+   "hud": "1386x780",
+   "jogo_andou_pct": 77,
+   "lixo_KB_por_quadro": 673.2,
+   "coletas": 6,
+   "heap_MB": 49
+  }
+ ],
+ "extras": {
+  "som_ligado": true,
+  "motor": "v8-plano",
+  "arquivos_de_som": [
+   [
+    "engine-worklet.ts",
+    0
+   ],
+   [
+    "sim-v8-f136.json",
+    29
+   ],
+   [
+    "sim-v8-f136.mp3",
+    307
+   ],
+   [
+    "partida.mp3",
+    31
+   ]
+  ],
+  "us_por_quadro_no_fio_principal": 35.5,
+  "carro_do_jogador": {
+   "malhas": 30,
+   "apos_juntar": 20
+  },
+  "rival": {
+   "malhas": 31,
+   "apos_juntar": 21
+  }
+ },
+ "gpu": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001681) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+}

@@ -1,0 +1,142 @@
+// AutoDash V4 — o que fica salvo no navegador: as chaves de localStorage e quem as lê.
+//
+// Antes moravam dentro de jogo.ts; agora o lobby (página React) lê e grava as mesmas chaves
+// sem carregar o jogo. Nenhum texto de chave mudou. Sem Three e sem som: este arquivo e o
+// que ele importa entram no pacote do lobby (estudo 03-lobby.md e 04-otimizacao.md).
+import { type Acerto } from "./acertos"
+import { CARROS, CARRO_PADRAO, type CarroV4 } from "./carros"
+import type { Ajudas } from "./controle"
+import type { Fantasma } from "./mundo"
+import { PISTAS, type PistaDef } from "./pista"
+import { NIVEIS, type Nivel } from "./ritmo"
+import { POSICOES_LARGADA, type PosicaoLargada, QUANTOS_RIVAIS, type QuantosRivais } from "./rivais"
+import type { Telemetria } from "./telemetria"
+
+// chaves novas: nada dos recordes e fantasmas da física antiga vale aqui. O número
+// da física sobe quando ela muda (2: marchas e ajustes do playtest de 04/12;
+// 3: asa e mais aderência, rodada 5; 4: vento; 5: pneu e asa de GT3, "falta ângulo";
+// 6: relevo da Serra, rampa e peso na crista e no vale, e a chicane nova;
+// 7: muro pelos quatro cantos, com impulso e atrito, sem prender quem raspa).
+export const FISICA = 7
+/** `idFisica`: o `CarroDef.id` (no CARCARÁ, o do acerto). */
+export const chaveFantasma = (pista: string, idFisica: string) => `autodash_v4_fantasma:f${FISICA}:${pista}:${idFisica}`
+export const chaveTelemetria = (pista: string, idFisica: string) => `autodash_v4_telemetria:f${FISICA}:${pista}:${idFisica}`
+
+/** Lê uma chave sem quebrar: sem armazenamento (modo privado, bloqueio) dá null. */
+export function ler(chave: string): string | null {
+  try { return globalThis.localStorage?.getItem(chave) ?? null } catch { return null }
+}
+/** Grava sem quebrar: sem armazenamento, vale só nesta visita. */
+export function gravar(chave: string, valor: string) {
+  try { globalThis.localStorage?.setItem(chave, valor) } catch { /* cheio ou bloqueado */ }
+}
+
+export function lerFantasmaSalvo(k: string): Fantasma | null {
+  try {
+    const f = JSON.parse(ler(k) ?? "null") as Fantasma | null
+    return f && f.tempo > 0 && Array.isArray(f.x) && f.x.length > 10 && f.x.length === f.s?.length ? f : null
+  } catch { return null }
+}
+
+// carro escolhido (carros.ts): física e som juntos. A chave antiga do motor (só o som,
+// autodash_v4_motor) não vale mais: o som agora vem do carro.
+export const CHAVE_CARRO = "autodash_v4_carro"
+export function lerCarro(): CarroV4 {
+  const id = ler(CHAVE_CARRO)
+  return CARROS.find((c) => c.id === id) ?? CARRO_PADRAO
+}
+/** A física do carro no acerto (U): se o acerto não for do carro, a de fábrica. */
+export const defDe = (carro: CarroV4, acerto: Acerto) => (carro.acertos.includes(acerto) ? acerto.def : carro.def)
+/** O acerto de mesmo `id` (asa média, baixa, alta) em outro carro; se não houver, o de fábrica. */
+export const acertoDe = (carro: CarroV4, id: string | null): Acerto => carro.acertos.find((a) => a.id === id) ?? carro.acertos[0]
+
+export const CHAVE_PISTA = "autodash_v4_pista"
+export function lerPista(): PistaDef {
+  const salvo = ler(CHAVE_PISTA), id = salvo === "serra" ? "serra-longa" : salvo
+  return PISTAS.find((p) => p.id === id) ?? PISTAS[0]
+}
+
+export const CHAVE_CAMBIO = "autodash_v4_cambio"
+export const lerSequencial = (): boolean => ler(CHAVE_CAMBIO) === "sequencial"
+
+// chave nova (06/12): o acerto virou a asa de cada carro (média, baixa, alta). Os acertos
+// do laboratório (acertos.ts) saíram do jogo; quem tinha um salvo começa na asa média
+export const CHAVE_ACERTO = "autodash_v4_acerto3"
+export const lerAcerto = (carro: CarroV4): Acerto => acertoDe(carro, ler(CHAVE_ACERTO))
+
+/**
+ * Voltas guardadas no navegador a cada volta fechada (playtest de 05/12: o dono fez
+ * todas as voltas e quase perdeu tudo sem apertar Y). Ficam as últimas `MAX_VOLTAS`;
+ * Y baixa todas. Números arredondados para caber no armazenamento.
+ */
+export const CHAVE_VOLTAS = "autodash_v4_voltas"
+export const MAX_VOLTAS = 40
+export type RegistroVolta = { pista: string; acerto: string; quando: string; sequencial: boolean; ajudas: Ajudas; erros: { s: number; erro: string }[]; volta: Telemetria["ultima"] }
+export function lerVoltasGuardadas(): RegistroVolta[] {
+  try { const l = JSON.parse(ler(CHAVE_VOLTAS) ?? "[]"); return Array.isArray(l) ? l : [] } catch { return [] }
+}
+
+/** Câmera escolhida (C): o dono prefere a do capô, então ela fica salva. */
+export const CHAVE_CAMERA = "autodash_v4_camera"
+export const CHAVE_RETROVISOR = "autodash_v4_retrovisor"
+export const CAMERAS = ["atrás", "capô", "longe", "dentro do carro"] as const
+export function lerCamera(): number {
+  const n = Number(ler(CHAVE_CAMERA))
+  return n >= 1 && n <= 3 ? n : 0
+}
+
+/**
+ * Histórico geral (pedido do dono, 05/12): um resumo de toda volta fechada, de todas as
+ * visitas, para ver a curva de aprendizado e não confundir "o acerto é melhor" com "eu
+ * já treinei nele". Pequeno (~150 bytes por volta); guarda até `MAX_HISTORICO`.
+ */
+export const CHAVE_HISTORICO = "autodash_v4_historico"
+export const MAX_HISTORICO = 3000
+export interface ResumoVolta {
+  quando: string; sessao: string; ordem: number // ordem: nª volta desta visita
+  pista: string; acerto: string; tempo: number; valida: boolean
+  grama: number; avisos: number; sequencial: boolean; camera: number
+}
+export function lerHistorico(): ResumoVolta[] {
+  try { const l = JSON.parse(ler(CHAVE_HISTORICO) ?? "[]"); return Array.isArray(l) ? l : [] } catch { return [] }
+}
+
+export const CHAVE_RIVAIS = "autodash_v4_rivais"
+/** Nível dos rivais (ritmo.ts), ou null sem rivais. "1" era o liga antigo: vira tranquilos. */
+export function lerNivelRivais(): Nivel | null {
+  const v = ler(CHAVE_RIVAIS)
+  return v === "0" ? null : NIVEIS.includes(v as Nivel) ? (v as Nivel) : "tranquilos"
+}
+export const gravarNivelRivais = (n: Nivel | null) => gravar(CHAVE_RIVAIS, n ?? "0")
+
+/**
+ * Modo Trânsito (estudo 10-trafego.md): "1" ligado. Com ele os rivais não entram (o nível
+ * fica guardado para quando o modo for desligado). O recorde é de pontos, por pista e carro.
+ */
+export const CHAVE_TRANSITO = "autodash_v4_transito"
+export const lerTransito = (): boolean => ler(CHAVE_TRANSITO) === "1"
+export const gravarTransito = (sim: boolean) => gravar(CHAVE_TRANSITO, sim ? "1" : "0")
+export const chaveRecordeTransito = (pista: string, idFisica: string) => `autodash_v4_transito_recorde:f${FISICA}:${pista}:${idFisica}`
+
+/** Onde o jogador larga na grade dos rivais (rivais.ts): sorteio pela semente, pole, meio ou último. */
+export const CHAVE_LARGADA = "autodash_v4_largada"
+export function lerPosicaoLargada(): PosicaoLargada {
+  const v = ler(CHAVE_LARGADA)
+  return POSICOES_LARGADA.includes(v as PosicaoLargada) ? (v as PosicaoLargada) : "sorteio"
+}
+export const gravarPosicaoLargada = (p: PosicaoLargada) => gravar(CHAVE_LARGADA, p)
+
+/** Quantos rivais na pista (estudo 12): 3, 5 ou 7; 3 sem nada salvo. */
+export const CHAVE_QUANTOS = "autodash_v4_quantos"
+export function lerQuantosRivais(): QuantosRivais {
+  const v = Number(ler(CHAVE_QUANTOS))
+  return QUANTOS_RIVAIS.includes(v as QuantosRivais) ? (v as QuantosRivais) : 3
+}
+export const gravarQuantosRivais = (n: QuantosRivais) => gravar(CHAVE_QUANTOS, String(n))
+
+/** Só para medir no dev server: semente fixa dos rivais (sem ela, cada corrida tem a sua). */
+export const CHAVE_SEMENTE = "autodash_v4_semente"
+export function lerSemente(): number | null {
+  const v = ler(CHAVE_SEMENTE)
+  return v === null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v)
+}

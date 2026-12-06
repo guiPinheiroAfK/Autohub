@@ -23,11 +23,17 @@
 | [0012](adr/0012-autodash-modelo-de-fisica.md) | AutoDash v2: tração, pneus, câmbio e clima na física |
 | [0013](adr/0013-autodash-relogio-em-ticks.md) | AutoDash v2: relógio em ticks e clima (aceito, Fase 4) |
 | [0014](adr/0014-autodash-circuitos-e-ramais.md) | AutoDash v2: circuitos fixos, ramais (atalhos) e reconhecimento de percurso |
+| [0015](adr/0015-autodash-modos-de-corrida.md) | AutoDash v3: modos de corrida como registro |
+| [0016](adr/0016-autodash-v4-pista-fisica-e-3d.md) | AutoDash V4: pista real, física nova e desenho em 3D (opção B escolhida; protótipo aguardando playtest) |
+| [0017](adr/0017-autodash-v4-webrtc.md) | AutoDash V4: salas ao vivo por WebRTC (STUN, sinalização pela API, estrela sem host autoritativo; 0009 segue no 2D) |
 
 ## Specs
 - [autodash/](specs/autodash/README.md) — minigame web (descrição do que o código faz hoje).
 - [autodash/GUIA-V2.md](specs/autodash/GUIA-V2.md) — **guia vivo da v2 (mini Most Wanted)**: decisões, fases, status e log. Quem trabalhar no AutoDash lê este arquivo primeiro.
 - [autodash/v2-mostwanted.md](specs/autodash/v2-mostwanted.md) — escopo, fases e critérios da v2.
+- [autodash/PROMPT-V3.md](specs/autodash/PROMPT-V3.md) — prompt mestre do ciclo v3 (desempenho, mundo vivo, cenário e modos novos), fases 9 a 19.
+- [autodash/PROMPT-V4-ENGENHARIA.md](specs/autodash/PROMPT-V4-ENGENHARIA.md) e [autodash/DIAGNOSTICO-V4.md](specs/autodash/DIAGNOSTICO-V4.md) — pedido e medidas da V4; [autodash/PROTOTIPO-V4.md](specs/autodash/PROTOTIPO-V4.md) — como jogar o protótipo e o que foi medido.
+- [autodash/BACKLOG.md](specs/autodash/BACKLOG.md) — lista viva do que vem depois (modos, mundo, cenário, som, dívida e decisões em aberto).
 - [autodash-roblox/](specs/autodash-roblox/autodash-roblox-spec.md) — spec completa do port para Roblox (fonte da verdade do port).
 
 ## Pesquisas
