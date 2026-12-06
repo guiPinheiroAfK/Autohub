@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react"
 import type { EstadoPausa, JogoV4 } from "@/game/autodash/v4/jogo"
+import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
 import { Pausa } from "./Pausa"
 
 /**
  * A corrida: o jogo (e o Three.js) só é baixado aqui, quando alguém aperta CORRER; o
  * lobby não carrega nada disso. Voltar ao lobby desmonta esta tela e destrói o jogo.
  */
-export function TelaJogo({ aoVoltar }: { aoVoltar: () => void }) {
+export function TelaJogo({ aoVoltar, desafio }: { aoVoltar: () => void; desafio?: Desafio | null }) {
   const caixaRef = useRef<HTMLDivElement>(null)
   const glRef = useRef<HTMLCanvasElement>(null)
   const hudRef = useRef<HTMLCanvasElement>(null)
   const jogoRef = useRef<JogoV4 | null>(null)
+  /** O desafio só vale na criação do jogo (trocar exige voltar ao lobby). */
+  const desafioInicial = useRef(desafio)
   const [pausa, setPausa] = useState<EstadoPausa | null>(null)
   const [pronto, setPronto] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
@@ -23,6 +26,7 @@ export function TelaJogo({ aoVoltar }: { aoVoltar: () => void }) {
         if (!vivo || !caixaRef.current || !glRef.current || !hudRef.current) return
         const jogo = new JogoV4(glRef.current, hudRef.current, caixaRef.current, {
           aoPausar: (p) => setPausa(p ? jogo.estadoPausa : null),
+          desafio: desafioInicial.current ?? undefined,
         })
         jogoRef.current = jogo
         if (import.meta.env.DEV) (globalThis as { __v4?: JogoV4 }).__v4 = jogo

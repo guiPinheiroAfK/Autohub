@@ -22,6 +22,8 @@ import { CARROS, CARRO_PADRAO } from "./carros"
 import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
 import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
 import { VENTO_PADRAO } from "./vento"
+import { DesafioNoJogo } from "./online/desafio"
+import { type Desafio, lerNome, publicar } from "./online/fantasma-amigo"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
@@ -38,6 +40,8 @@ const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltan
 export interface OpcoesJogo {
   /** A pausa mudou (Esc, P ou Start). A página mostra ou esconde o menu. */
   aoPausar?: (pausado: boolean) => void
+  /** Desafio de amigo (online/fantasma-amigo.ts): trava pista e carro e mostra o fantasma dele. */
+  desafio?: Desafio
 }
 
 /** O que o menu de pausa mostra: onde se está correndo e as chaves que ele liga e desliga. */
@@ -124,12 +128,20 @@ export class JogoV4 {
   private readonly gl: HTMLCanvasElement
   private readonly caixa: HTMLElement
   private readonly opcoes: OpcoesJogo
+  /** Fantasma do amigo (separado de `mundo.fantasma`, que é o seu recorde). */
+  private desafio: DesafioNoJogo | null = null
 
   // campos explícitos: `erasableSyntaxOnly` proíbe propriedades no construtor
   constructor(gl: HTMLCanvasElement, hud: HTMLCanvasElement, caixa: HTMLElement, opcoes: OpcoesJogo = {}) {
     this.gl = gl
     this.caixa = caixa
     this.opcoes = opcoes
+    if (opcoes.desafio) {
+      // o desafio escolhe pista e carro só nesta corrida (não grava como escolha do lobby)
+      const d = opcoes.desafio
+      this.desafio = new DesafioNoJogo(d)
+      this.pista = montarPista(d.pista); this.carro = d.carro; this.acerto = d.acerto; this.def = defDe(d.carro, d.acerto)
+    }
     this.chave = chaveFantasma(this.pista.def.id, this.def.id)
     this.chaveTel = chaveTelemetria(this.pista.def.id, this.def.id)
     this.telemetria = this.lerTelemetria()
@@ -180,9 +192,11 @@ export class JogoV4 {
     // Tab segurado: olha para trás (vê o carro de frente); solta, volta
     if (k === "tab") { this.cena.olharTras = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
-    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y", "1": "1" }
+    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y", "1": "1", "2": "2" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
+    if (this.desafio && (k === "n" || k === "x" || k === "u")) { this.aviso = { titulo: `Desafio do ${this.desafio.d.nome}`, linha: "Pista e carro travados no desafio (Esc → lobby)", t: performance.now() }; return }
     if (k === "escape" || k === "p") { e.preventDefault(); this.pausar(true) }
+    else if (k === "2") void this.publicarDesafio()
     else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
     else if (k === "enter") this.recomecar()
     else if (k === "c") this.trocarCamera()
@@ -531,6 +545,7 @@ export class JogoV4 {
     const w = this.mundo
     const sv = cruzarLinha(this.setores, w.voltaIni!, fechou ? w.ultima : null, w.ultimaValida)
     if (!fechou || w.ultima === null) { descartarVolta(this.telemetria); return }
+    this.desafio?.fechouVolta(w)
     const medalha = w.ultimaValida ? ganhou(this.pista.def.id, this.carro.id, melhorAntes, w.ultima) : null
     this.fimVolta = { tempo: w.ultima, valida: w.ultimaValida, melhor: sv.melhor, medalha, t: w.t }
     this.som?.aviso(medalha || sv.melhor ? "melhor" : sv.setor?.cor === "roxo" ? "roxo" : "volta")
@@ -576,14 +591,15 @@ export class JogoV4 {
   desenhar(dt: number): number {
     const t0 = performance.now()
     const w = this.mundo, tv = tempoDaVolta(w)
-    const pose = this.fantasmaLigado && w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
+    // no desafio, o fantasma na pista é o do amigo
+    const pose = !this.fantasmaLigado ? null : this.desafio ? this.desafio.pose(w) : w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
     this.cena.luzesLargada(this.largada && !this.largada.apagou ? this.largada.acesas : 0)
     this.cena.desenharRivais(this.rivais.map((r) => r.carro), dt, this.rivais.map((r) => r.proj.i))
     this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
     // sugere o [R] quando o carro está parado fora do traçado
     desenharHud(this.hud, hc.width, hc.height, w, {
-      ajudas: this.ajudas, fantasmaLigado: this.fantasmaLigado, pausado: this.pausado,
+      ajudas: this.ajudas, fantasmaLigado: this.fantasmaLigado && !this.desafio, pausado: this.pausado,
       ajuda: this.mostrarAjuda || this.paradoT > RESGATE.parado,
       fps: this.mostrarFps ? 1000 / media(this.quadros) : null, msPorQuadro: media(this.custo),
       teclas: this.mostrarTeclas ? {
@@ -603,7 +619,27 @@ export class JogoV4 {
       acerto: this.carro === CARRO_PADRAO ? `${this.carro.nome} · ${this.acerto.nome} · N/U` : `${this.carro.nome} · N`,
       carro: this.carro.id,
     }, this.freando, pose)
+    this.desafio?.desenhar(this.hud, hc.width, hc.height, w, this.fantasmaLigado)
     return performance.now() - t0
+  }
+
+  /**
+   * 2: publica a sua melhor volta nesta pista e carro como desafio (E1) e copia o link. Sem a
+   * API, o link leva o fantasma dentro (#d=). A tela de amigos do lobby faz o mesmo.
+   */
+  private async publicarDesafio() {
+    const f = lerFantasmaSalvo(this.chave)
+    if (!f) { this.aviso = { titulo: "Sem volta para desafiar", linha: "Feche uma volta válida e aperte 2", t: performance.now() }; return }
+    this.aviso = { titulo: "Publicando o desafio…", linha: "", t: performance.now() }
+    try {
+      const p = await publicar(f, { nome: lerNome() || "PILOTO", pista: this.pista.def.id, idFisica: this.def.id })
+      let copiou = false
+      try { await navigator.clipboard.writeText(p.link); copiou = true } catch { /* sem permissão */ }
+      this.aviso = { titulo: p.codigo ? `Desafio ${p.codigo}` : "Desafio pronto (link longo)", linha: copiou ? "Link copiado: mande para um amigo" : p.link.slice(0, 60), t: performance.now() }
+      console.info(`[V4] desafio publicado: ${p.link.length > 120 ? `${p.link.slice(0, 120)}… (${p.link.length} caracteres)` : p.link}`)
+    } catch {
+      this.aviso = { titulo: "Não deu para publicar", linha: "Tente pela tela de amigos do lobby", t: performance.now() }
+    }
   }
 
   private quadro(t: number) {

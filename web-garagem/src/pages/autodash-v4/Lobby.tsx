@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, Flag, Keyboard, Paintbrush, Trophy } from "lucide-react"
+import { ArrowLeft, Flag, Keyboard, Paintbrush, Trophy, Users } from "lucide-react"
 import { ACERTOS } from "@/game/autodash/v4/acertos"
 import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
 import { type Escolhas, cartao, gravarEscolhas, lerEscolhas, miniatura, tempo } from "@/game/autodash/v4/lobby"
@@ -72,6 +72,8 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
           <Botao onClick={() => setJanela("garagem")}><Paintbrush className="size-4" /> Garagem</Botao>
           <Botao onClick={() => setJanela("comandos")}><Keyboard className="size-4" /> Como jogar</Botao>
           <Botao onClick={() => setJanela("recordes")}><Trophy className="size-4" /> Recordes</Botao>
+          {/* fase E (decisão C5): o desafio, a sonda e a sala moram na tela de amigos */}
+          <Link to="/autodash/v4/amigos" className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px] text-muted-foreground outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-red-500"><Users className="size-4" /> Amigos</Link>
           <Link to="/autodash" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] text-muted-foreground outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-red-500">
             <ArrowLeft className="size-4" /> AutoDash
           </Link>
