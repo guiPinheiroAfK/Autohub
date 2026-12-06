@@ -3,7 +3,7 @@ import { AlertTriangle } from "lucide-react"
 import { leituraPintura } from "@/game/autodash/cosmetic/contraste"
 import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
 import type { Vitrine } from "@/game/autodash/v4/vitrine"
-import { ACABAMENTOS, AROS, ASAS, CORES_ARO, PINTURAS, PRONTOS, type VisualCarro, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
+import { ACABAMENTOS, ADESIVOS, AROS, ASAS, CAPOS, CORES_ARO, KITS, NUMEROS, PINTURAS, PRONTOS, type VisualCarro, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
 import { Janela } from "./Janela"
 import { Seletor } from "./Seletor"
@@ -82,7 +82,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
           <p className="text-[12px] text-muted-foreground">Arraste para girar. Só o desenho muda: a física do carro é a mesma.</p>
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex max-h-[min(40rem,78vh)] flex-col gap-2 overflow-y-auto pr-1">
           <Seletor ref={linha(0)} nome="Prontos" valor={prontoAtual} aoNavegar={navegar(0)}
             aoMudar={(i) => { if (i >= 0) mudar(PRONTOS[i].visual) }}
             opcoes={PRONTOS.map((p, i) => ({ valor: i, rotulo: p.nome }))} />
@@ -109,11 +109,20 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
             dica={CORES_ARO[v.corAro].nome} />
           <Seletor ref={linha(6)} nome="Aerofólio" valor={v.asa} aoNavegar={navegar(6)} aoMudar={(i) => mudar({ asa: i })}
             opcoes={ASAS.map((a, i) => ({ valor: i, rotulo: a.nome }))} />
+          <Seletor ref={linha(7)} nome="Bodykit" valor={v.kit} aoNavegar={navegar(7)} aoMudar={(i) => mudar({ kit: i })}
+            opcoes={KITS.map((k, i) => ({ valor: i, rotulo: k.nome }))} />
+          <Seletor ref={linha(8)} nome="Capô" valor={v.capo} aoNavegar={navegar(8)} aoMudar={(i) => mudar({ capo: i })}
+            opcoes={CAPOS.map((c, i) => ({ valor: i, rotulo: c.nome }))} />
+          <Seletor ref={linha(9)} nome="Adesivo" valor={v.adesivo} aoNavegar={navegar(9)} aoMudar={(i) => mudar({ adesivo: i })}
+            opcoes={ADESIVOS.map((a, i) => ({ valor: i, rotulo: a.nome }))} dica="Na cor do detalhe (as chamas têm as delas)" />
+          <Seletor ref={linha(10)} nome="Número" valor={(NUMEROS as readonly number[]).includes(v.numero) ? v.numero : 0} aoNavegar={navegar(10)} aoMudar={(n) => mudar({ numero: n })}
+            classeOpcao="min-w-8 justify-center"
+            opcoes={NUMEROS.map((n) => ({ valor: n as number, rotulo: n ? String(n) : "Sem" }))} />
           <button
             ref={pronto}
             type="button"
             onClick={aoFechar}
-            onKeyDown={(ev) => { if (ev.key === "ArrowUp") { ev.preventDefault(); linhas.current[6]?.focus() } }}
+            onKeyDown={(ev) => { if (ev.key === "ArrowUp") { ev.preventDefault(); linhas.current[10]?.focus() } }}
             className={cn("mt-2 rounded-xl bg-red-600 px-5 py-2.5 font-display font-bold text-white outline-none ring-offset-2 ring-offset-background hover:bg-red-500 focus:ring-4 focus:ring-red-400")}
           >
             PRONTO <span className="ml-2 text-[12px] font-normal text-white/80">Enter · fica salvo</span>

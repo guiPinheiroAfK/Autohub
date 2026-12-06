@@ -59,9 +59,49 @@ export const ASAS = [
   { id: "sem", nome: "Sem asa", dy: 0, corda: 0, envergadura: 0, suporte: 0 },
 ] as const
 
+/**
+ * Bodykit (06/12, pedido do dono: "puramente estético"): peças a mais sobre a forma, em
+ * metros. `labio`: quanto o lábio do para-choque sai à frente (0 = sem); `saia`: saias entre
+ * as rodas; `alarga`: quanto o para-lama cresce (widebody); `difusor` e `canard` (aletas nos
+ * cantos da frente). A física não sabe de nada disto (decisão C2).
+ */
+export const KITS = [
+  { id: "original", nome: "Original", labio: 0, saia: false, alarga: 0, difusor: false, canard: false },
+  { id: "rua", nome: "Rua", labio: 0.08, saia: true, alarga: 0, difusor: false, canard: false },
+  { id: "largo", nome: "Widebody", labio: 0.1, saia: true, alarga: 0.09, difusor: true, canard: false },
+  { id: "ataque", nome: "Time attack", labio: 0.24, saia: true, alarga: 0.05, difusor: true, canard: true },
+] as const
+
+/** Capô: liso, com tomada de ar (na cor do carro), com respiros ou de carbono. */
+export const CAPOS = [
+  { id: "liso", nome: "Liso" },
+  { id: "tomada", nome: "Tomada de ar" },
+  { id: "respiros", nome: "Respiros" },
+  { id: "carbono", nome: "Carbono" },
+] as const
+
+/**
+ * Adesivos: um desenho de lado (pintado numa textura nas duas laterais) ou as faixas de corrida
+ * por cima, de ponta a ponta. A cor é a do detalhe; as chamas têm as cores delas.
+ */
+export const ADESIVOS = [
+  { id: "nenhum", nome: "Nenhum" },
+  { id: "faixas", nome: "Faixas de corrida" },
+  { id: "capo", nome: "Faixa no capô" },
+  { id: "lateral", nome: "Faixa lateral" },
+  { id: "dois-tons", nome: "Dois tons" },
+  { id: "chamas", nome: "Chamas" },
+  { id: "raio", nome: "Raio" },
+  { id: "xadrez", nome: "Xadrez" },
+] as const
+export type Adesivo = (typeof ADESIVOS)[number]["id"]
+
+/** Números de porta que a garagem oferece (0 = sem número). Qualquer um de 0 a 99 é válido. */
+export const NUMEROS = [0, 1, 2, 3, 4, 5, 7, 8, 9, 11, 13, 17, 21, 23, 27, 33, 46, 55, 69, 77, 86, 99] as const
+
 /** Cores fixas das peças (as que a pintura não muda). */
 export const CORES = {
-  vidro: 0x14181f, pneu: 0x161616, aro: 0xc9ccd1, farol: 0xfff6d8, fantasma: 0x7dd3fc, plastico: 0x1b1b1b, escape: 0x8a8f96,
+  vidro: 0x14181f, pneu: 0x161616, aro: 0xc9ccd1, farol: 0xfff6d8, fantasma: 0x7dd3fc, plastico: 0x1b1b1b, carbono: 0x2a2c30, escape: 0x8a8f96,
   chama: 0xff8a2a, lanterna: 0x550000, lanternaAcesa: 0xff2222,
 } as const
 
@@ -290,16 +330,25 @@ export interface VisualCarro {
   aro: number      // índice de AROS
   corAro: number   // índice de CORES_ARO
   asa: number      // índice de ASAS
+  kit: number      // índice de KITS
+  capo: number     // índice de CAPOS
+  adesivo: number  // índice de ADESIVOS
+  /** Número na porta (0 a 99; 0 = sem). */
+  numero: number
 }
 
-export const VISUAL_PADRAO: Readonly<VisualCarro> = { forma: CUPE.id, pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0 }
+export const VISUAL_PADRAO: Readonly<VisualCarro> = { forma: CUPE.id, pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0 }
 
-/** Quatro visuais prontos para a garagem (receitas completas, sem a forma). */
+/** Visuais prontos para a garagem (receitas completas, sem a forma). */
 export const PRONTOS: readonly { nome: string; visual: Omit<VisualCarro, "forma"> }[] = [
-  { nome: "Clássico", visual: { pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0 } },
-  { nome: "Furtivo", visual: { pintura: 6, detalhe: 8, acabamento: "fosco", aro: 3, corAro: 1, asa: 1 } },
-  { nome: "Prata e ouro", visual: { pintura: 7, detalhe: 6, acabamento: "metalico", aro: 1, corAro: 2, asa: 2 } },
-  { nome: "Rua", visual: { pintura: 1, detalhe: 5, acabamento: "metalico", aro: 2, corAro: 3, asa: 3 } },
+  { nome: "Clássico", visual: { pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0 } },
+  { nome: "Furtivo", visual: { pintura: 6, detalhe: 8, acabamento: "fosco", aro: 3, corAro: 1, asa: 1, kit: 1, capo: 3, adesivo: 0, numero: 0 } },
+  { nome: "Prata e ouro", visual: { pintura: 7, detalhe: 6, acabamento: "metalico", aro: 1, corAro: 2, asa: 2, kit: 0, capo: 0, adesivo: 3, numero: 0 } },
+  { nome: "Rua", visual: { pintura: 1, detalhe: 5, acabamento: "metalico", aro: 2, corAro: 3, asa: 3, kit: 1, capo: 1, adesivo: 2, numero: 0 } },
+  { nome: "Pista", visual: { pintura: 5, detalhe: 1, acabamento: "brilhante", aro: 3, corAro: 1, asa: 0, kit: 3, capo: 2, adesivo: 1, numero: 46 } },
+  { nome: "Widebody", visual: { pintura: 2, detalhe: 6, acabamento: "brilhante", aro: 1, corAro: 1, asa: 2, kit: 2, capo: 3, adesivo: 7, numero: 0 } },
+  { nome: "Anos 70", visual: { pintura: 6, detalhe: 4, acabamento: "brilhante", aro: 0, corAro: 2, asa: 3, kit: 0, capo: 1, adesivo: 5, numero: 0 } },
+  { nome: "Rali", visual: { pintura: 1, detalhe: 5, acabamento: "fosco", aro: 3, corAro: 3, asa: 1, kit: 1, capo: 2, adesivo: 4, numero: 7 } },
 ]
 
 /** Carro de hoje (o CARCARÁ de `carros.ts`); a receita é guardada pelo id do carro, não do acerto. */
@@ -329,6 +378,8 @@ export function normalizarVisual(x: unknown): VisualCarro {
   return {
     forma, pintura, detalhe: indice(o.detalhe, PINTURAS.length, VISUAL_PADRAO.detalhe, -1), acabamento,
     aro: indice(o.aro, AROS.length, VISUAL_PADRAO.aro), corAro: indice(o.corAro, CORES_ARO.length, VISUAL_PADRAO.corAro), asa: indice(o.asa, ASAS.length, VISUAL_PADRAO.asa),
+    kit: indice(o.kit, KITS.length, VISUAL_PADRAO.kit), capo: indice(o.capo, CAPOS.length, VISUAL_PADRAO.capo),
+    adesivo: indice(o.adesivo, ADESIVOS.length, VISUAL_PADRAO.adesivo), numero: indice(o.numero, 100, VISUAL_PADRAO.numero),
   }
 }
 
