@@ -1,0 +1,61 @@
+// Protocolo das salas ao vivo (E2): o pacote de 52 bytes vai e volta, e o que vem de fora
+// errado é jogado fora sem exceção.
+import { describe, expect, it } from "vitest"
+import { type Pacote, TAMANHO_PACOTE, escreverPacote, juntarPacotes, lerEvento, lerPacote, lerPacotes } from "../online/protocolo"
+
+const P: Pacote = {
+  id: 2, seq: 12345, tempo: 1_234_567.891, x: -512.25, y: 1033.5, psi: 2.5, vx: 41.2, vy: -1.3, r: 0.42, delta: -0.12, s: 1500.75,
+  gas: 0.8, freio: 0, marcha: 4, rpm: 6789, volta: 1, terminou: false, mao: true,
+}
+
+describe("pacote de estado", () => {
+  it("vai e volta em 52 bytes (float32 nas posições, o resto exato)", () => {
+    const b = escreverPacote(P)
+    expect(b.byteLength).toBe(TAMANHO_PACOTE)
+    const q = lerPacote(b)!
+    expect(q.id).toBe(2); expect(q.seq).toBe(12345); expect(q.tempo).toBe(P.tempo)
+    expect(q.marcha).toBe(4); expect(q.rpm).toBe(6789); expect(q.volta).toBe(1); expect(q.mao).toBe(true); expect(q.terminou).toBe(false)
+    for (const k of ["x", "y", "psi", "vx", "vy", "r", "delta", "s"] as const) expect(q[k]).toBeCloseTo(P[k], 3)
+    expect(q.gas).toBeCloseTo(0.8, 2)
+    expect(lerPacote(escreverPacote({ ...P, marcha: -1 }))!.marcha).toBe(-1)
+  })
+
+  it("joga fora tamanho errado, id fora da sala, NaN e números absurdos", () => {
+    expect(lerPacote(new ArrayBuffer(51))).toBeNull()
+    expect(lerPacote("oi")).toBeNull()
+    expect(lerPacote(escreverPacote({ ...P, id: 4 }))).toBeNull()
+    expect(lerPacote(escreverPacote({ ...P, x: NaN }))).toBeNull()
+    expect(lerPacote(escreverPacote({ ...P, vx: 900 }))).toBeNull()
+    expect(lerPacote(escreverPacote({ ...P, tempo: Infinity }))).toBeNull()
+  })
+
+  it("o host junta até 3 estados; mais que isso ou pedaço quebrado não passa", () => {
+    const tres = juntarPacotes([escreverPacote(P), escreverPacote({ ...P, id: 0 }), escreverPacote({ ...P, id: 3 })])
+    expect(lerPacotes(tres).map((p) => p.id)).toEqual([2, 0, 3])
+    expect(lerPacotes(juntarPacotes([escreverPacote(P), escreverPacote({ ...P, x: NaN })])).map((p) => p.id)).toEqual([2])
+    expect(lerPacotes(new ArrayBuffer(TAMANHO_PACOTE * 4))).toEqual([])
+    expect(lerPacotes(new ArrayBuffer(TAMANHO_PACOTE + 3))).toEqual([])
+  })
+})
+
+describe("eventos", () => {
+  it("lê os eventos válidos", () => {
+    expect(lerEvento(JSON.stringify({ t: "largada", em: 5000, sorte: 0.5 }))).toEqual({ t: "largada", em: 5000, sorte: 0.5 })
+    expect(lerEvento(JSON.stringify({ t: "resultado", ordem: [{ id: 0, tempo: 48.9 }, { id: 1, tempo: null }], final: false }))?.t).toBe("resultado")
+    const sala = { t: "sala", voce: 1, voltas: 2, pista: "proto-1", jogadores: [{ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0 }] }
+    expect(lerEvento(JSON.stringify(sala))).toEqual(sala)
+  })
+
+  it("recusa o que não é do protocolo ou passa dos limites", () => {
+    const ruins: unknown[] = [
+      "não é json", 42, JSON.stringify(null), JSON.stringify({ t: "desconhecido" }),
+      JSON.stringify({ t: "largada", em: 5000, sorte: 1 }),
+      JSON.stringify({ t: "chegada", tempo: -1 }),
+      JSON.stringify({ t: "ola", v: 1, fisica: 1, pista: "p", idFisica: "f", carro: "c", nome: "NOME COMPRIDO DEMAIS", pintura: 0 }),
+      JSON.stringify({ t: "sala", voce: 1, voltas: 2, pista: "p", jogadores: Array(5).fill({ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0 }) }),
+      JSON.stringify({ t: "saiu", id: 7 }),
+      "x".repeat(5000),
+    ]
+    for (const r of ruins) expect(lerEvento(r)).toBeNull()
+  })
+})
