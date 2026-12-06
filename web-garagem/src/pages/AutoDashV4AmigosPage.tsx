@@ -1,18 +1,14 @@
 import { useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { ArrowLeft, Copy, Flag, Radio, Send, Users } from "lucide-react"
-import { ACERTOS } from "@/game/autodash/v4/acertos"
-import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
+import { CARROS } from "@/game/autodash/v4/carros"
 import { formatar } from "@/game/autodash/v4/hud"
 import { type Publicado, abrir, gravarNome, lerNome, publicar } from "@/game/autodash/v4/online/fantasma-amigo"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import { chaveFantasma, lerFantasmaSalvo } from "@/game/autodash/v4/salvos"
 
-/** Cada física com recorde próprio: os acertos do CARCARÁ e os outros carros. */
-const FISICAS = [
-  ...ACERTOS.map((a) => ({ id: a.def.id, nome: `${CARRO_PADRAO.nome} · ${a.nome}` })),
-  ...CARROS.filter((c) => c !== CARRO_PADRAO).map((c) => ({ id: c.def.id, nome: c.nome })),
-]
+/** Cada física com recorde próprio: cada carro em cada asa. */
+const FISICAS = CARROS.flatMap((c) => c.acertos.map((a, k) => ({ id: a.def.id, nome: k ? `${c.nome} · ${a.nome}` : c.nome })))
 
 const botao = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
 

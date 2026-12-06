@@ -23,7 +23,7 @@ const ESPERA_DONO = 10 * 60_000
 
 /** O meu carro como vai no "ola" (o mesmo que o jogo vai usar: a escolha salva no lobby e na garagem). */
 function euNaSala(nome: string) {
-  const carro = lerCarro(), def = defDe(carro, lerAcerto()), visual = lerVisual(carro.id)
+  const carro = lerCarro(), def = defDe(carro, lerAcerto(carro)), visual = lerVisual(carro.id)
   return { nome: nome.trim().slice(0, 12) || "PILOTO", idFisica: def.id, carro: carro.id, pintura: visual.pintura, visual }
 }
 

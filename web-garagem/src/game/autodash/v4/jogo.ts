@@ -1,5 +1,4 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
-import { ACERTOS } from "./acertos"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerRoda, lerTeclas, novaRodaMarcha, novoControle } from "./controle"
@@ -34,7 +33,7 @@ import { type CorridaOnline, irParaGrid } from "./online/corrida"
 import { defDoJogador } from "./online/sala"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
-  MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
+  MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
   gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente,
   lerSequencial, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito,
 } from "./salvos"
@@ -62,8 +61,8 @@ export interface EstadoPausa {
 
 export class JogoV4 {
   private pista = montarPista(lerPista())
-  private acerto = lerAcerto()
   private carro = lerCarro()
+  private acerto = lerAcerto(this.carro)
   private def = defDe(this.carro, this.acerto)
   private mundo: Mundo
   private cena: Cena3D
@@ -310,7 +309,7 @@ export class JogoV4 {
 
   get estadoPausa(): EstadoPausa {
     return {
-      pista: this.pista.def.nome, carro: this.carro.nome, acerto: this.carro === CARRO_PADRAO ? this.acerto.nome : null,
+      pista: this.pista.def.nome, carro: this.carro.nome, acerto: this.acerto.nome,
       rivais: this.online ? "corrida ao vivo (não pausa)" : this.transito ? "trânsito (3 voltas)" : this.nivelRivais ? `rivais ${NOME_NIVEL[this.nivelRivais]}` : "contra o relógio",
       melhor: this.mundo.melhor, fantasma: this.fantasmaLigado, linha: this.cena.linhaVisivel, som: this.som ? !this.som.mudo : true,
     }
@@ -323,6 +322,7 @@ export class JogoV4 {
    */
   private trocarCarro() {
     this.carro = CARROS[(CARROS.indexOf(this.carro) + 1) % CARROS.length]
+    this.acerto = acertoDe(this.carro, this.acerto.id) // a mesma asa no carro novo
     this.def = defDe(this.carro, this.acerto)
     salvar(CHAVE_CARRO, this.carro.id)
     this.som?.trocarMotor(this.carro.motor)
@@ -332,8 +332,15 @@ export class JogoV4 {
     console.info(`[V4] carro ${this.carro.nome} (${this.def.id}) · motor ${d.nome}${d.credito ? ` (${d.credito})` : ""}`)
   }
 
-  /** Nome do que está na pista para os registros: o acerto, no CARCARÁ; o carro, nos outros. */
-  private get idAcerto() { return this.carro === CARRO_PADRAO ? this.acerto.id : this.carro.id }
+  /**
+   * Nome do que está na pista para os registros (analisar-voltas.test): na asa de fábrica, o
+   * de antes (o acerto do laboratório no CARCARÁ, o id do carro nos outros); nas outras
+   * asas, o id do carro com a asa (`tormenta-asa-alta`).
+   */
+  private get idAcerto() {
+    if (this.acerto !== this.carro.acertos[0]) return `${this.carro.id}-asa-${this.acerto.id}`
+    return this.carro === CARRO_PADRAO ? "traseira-aderente" : this.carro.id
+  }
 
   /** V: próxima pintura. Fica salva para a próxima visita. */
   private trocarPintura() {
@@ -393,12 +400,12 @@ export class JogoV4 {
   }
 
   /**
-   * U: próximo acerto do laboratório (ESTUDO-CURVA-V4.md). Cada um tem recordes e
+   * U: próxima asa do carro (média, baixa, alta; carros.ts). Cada uma tem recordes e
    * fantasma próprios; recomeça do grid. Fica salvo para a próxima visita.
    */
   private trocarAcerto() {
-    if (this.carro !== CARRO_PADRAO) { this.aviso = { titulo: "Acertos são do CARCARÁ", linha: "N troca de carro", t: performance.now() }; return }
-    this.acerto = ACERTOS[(ACERTOS.indexOf(this.acerto) + 1) % ACERTOS.length]
+    const as = this.carro.acertos
+    this.acerto = as[(as.indexOf(this.acerto) + 1) % as.length]
     this.def = this.acerto.def
     salvar(CHAVE_ACERTO, this.acerto.id)
     this.remontar()
@@ -450,12 +457,13 @@ export class JogoV4 {
   /**
    * Rivais do zero (O troca o nível; recomeçar também os põe de volta no lugar). Cada um é
    * pedido em tempo de volta contra o recorde do jogador neste carro e pista, ou o ouro se
-   * ainda não houver recorde (ritmo.ts). Sem tabela (acerto do laboratório), o fator fixo.
+   * ainda não houver recorde (ritmo.ts). Os rivais andam com o carro do jogador na asa de
+   * fábrica (é ela que está na tabela; as outras asas empatam na média, balanco.test).
    */
   private criarRivais() {
     const nivel = this.online || this.temTransito ? null : this.nivelRivais, pista = this.pista.def.id, carro = this.carro.id
     const ref = this.mundo.melhor ?? MEDALHAS[pista]?.[carro]?.ouro ?? null
-    const naTabela = this.def === this.carro.def && ref !== null
+    const naTabela = ref !== null
     const n = lerQuantosRivais()
     const quais = nivel && naTabela
       ? temposDosRivais(nivel, ref, n).map((T, k) => ({ ...RIVAIS[k], fator: fatorPara(pista, carro, T) ?? RIVAIS[k].fator }))
@@ -463,7 +471,7 @@ export class JogoV4 {
     const semente = this.semente ?? hashSemente(pista, carro, ++this.corridas)
     // grade parada (estudo 12): o jogador numa casa, os rivais nas outras, o mais lento na frente
     const casa = casaDoJogador(lerPosicaoLargada(), quais.length + 1, semente)
-    this.rivais = nivel ? novosRivais(this.pista, this.def, naGrade(quais, casa), semente, true) : []
+    this.rivais = nivel ? novosRivais(this.pista, this.carro.def, naGrade(quais, casa), semente, true) : []
     if (this.rivais.length) this.porNaGrade(casa)
     this.longe = []; this.toqueCarro = null
     this.cena.montarRivais(this.rivais.map((r) => ({ nome: r.nome, pintura: r.pintura })), false)
@@ -755,7 +763,7 @@ export class JogoV4 {
       engenheiro: this.dicaEng && w.t - this.dicaEng.t < 6 ? this.dicaEng : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
       largada: this.largada,
-      acerto: this.carro === CARRO_PADRAO ? `${this.carro.nome} · ${this.acerto.nome} · N/U` : `${this.carro.nome} · N`,
+      acerto: `${this.carro.nome} · ${this.acerto.nome} · N/U`,
       carro: this.carro.id,
     }, this.freando, pose)
     this.desafio?.desenhar(this.hud, hc.width, hc.height, w, this.fantasmaLigado)

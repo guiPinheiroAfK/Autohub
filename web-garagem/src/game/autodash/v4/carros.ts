@@ -10,7 +10,7 @@
 // próprias em cada pista, geradas pelo piloto (medalhas.ts e ritmo.ts, pelo `id` daqui).
 // Nomes inventados, sem marca nem modelo copiado. Formas 3D próprias ficam para depois:
 // por ora o desenho só segue `largura`, `comprimento`, `a` e `b`.
-import { ACERTO_PADRAO } from "./acertos"
+import { ACERTO_PADRAO, type Acerto } from "./acertos"
 import { type CarroDef } from "./carro"
 import { MOTOR_TESTE, type MotorDef } from "./motor"
 import type { MotorV4 } from "./som" // só o tipo: o lobby lê carros.ts sem baixar o som
@@ -34,7 +34,10 @@ export interface CarroV4 {
   resumo: string
   /** Som do motor (perfil do som antigo, som.ts). */
   motor: MotorV4
+  /** A física de fábrica (o acerto "Asa média"). */
   def: CarroDef
+  /** Asa média (de fábrica), baixa e alta, todas empatadas na classe (balanco.test.ts). */
+  acertos: Acerto[]
 }
 
 /**
@@ -46,6 +49,30 @@ export const FAIXA_GRAVADA: Partial<Record<MotorV4, readonly [number, number]>> 
 }
 
 const motor = (o: Partial<MotorDef>): MotorDef => ({ ...MOTOR_TESTE, ...o })
+
+/**
+ * Os três acertos de asa de cada carro (06/12). A asa baixa tira 20% da pressão
+ * aerodinâmica (com marchas 7% mais longas) e a alta põe 30%; o arrasto de cada uma foi achado pelo piloto
+ * automático até a média das cinco pistas empatar com a asa média (±0,5%). Com o arrasto
+ * só proporcional à asa, a alta ganhava em todas as pistas, até no Planalto: as pistas têm
+ * curva demais. A baixa anda mais na reta e no Planalto; a alta, no Porto e no Litoral.
+ * Cada um tem `id` de física próprio: recordes e fantasma separados.
+ */
+function acertosDe(def: CarroDef, cdaBaixa: number, cdaAlta: number): Acerto[] {
+  const r2 = (x: number) => Math.round(x * 100) / 100
+  return [
+    { id: "media", nome: "Asa média", resumo: "o acerto de fábrica", def },
+    {
+      id: "baixa", nome: "Asa baixa", resumo: "menos asa e menos arrasto: mais máxima, menos curva rápida",
+      // marchas 7% mais longas: sem isso o corte de giro segurava a máxima igual à da média
+      def: { ...def, id: `${def.id}-asa-baixa`, cla: r2(def.cla * 0.8), cda: cdaBaixa, motor: { ...def.motor, marchas: def.motor.marchas.map((m) => Math.round(m * 1.07)) } },
+    },
+    {
+      id: "alta", nome: "Asa alta", resumo: "mais asa e mais arrasto: gruda na curva rápida, perde na reta",
+      def: { ...def, id: `${def.id}-asa-alta`, cla: r2(def.cla * 1.3), cda: cdaAlta },
+    },
+  ]
+}
 
 /**
  * TORMENTA: supercarro de motor central, V8 plano. O da reta: a maior máxima e a melhor
@@ -96,17 +123,17 @@ export const CARROS: CarroV4[] = [
   {
     id: "carcara", nome: "CARCARÁ", motor: "boxer6", classe: "gt",
     resumo: "GT de motor traseiro: o equilibrado; o nariz entra e a traseira mexe",
-    def: ACERTO_PADRAO.def,
+    def: ACERTO_PADRAO.def, acertos: acertosDe(ACERTO_PADRAO.def, 0.68, 1.02),
   },
   {
     id: "tormenta", nome: "TORMENTA", motor: "v8-plano", classe: "gt",
     resumo: "motor central, 549 cv: forte na reta e na saída; o pneu segura menos na curva",
-    def: TORMENTA,
+    def: TORMENTA, acertos: acertosDe(TORMENTA, 0.55, 1.17),
   },
   {
     id: "zenite", nome: "ZÊNITE", motor: "v12", classe: "prototipo",
     resumo: "protótipo leve com muita asa: curva rápida e freada; o mais exigente",
-    def: ZENITE,
+    def: ZENITE, acertos: acertosDe(ZENITE, 0.80, 1.34),
   },
 ]
 

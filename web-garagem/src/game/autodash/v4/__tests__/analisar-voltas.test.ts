@@ -51,9 +51,14 @@ export function voltaDoPiloto(p: Pista, def: CarroDef, fator: number): Volta {
 /**
  * O carro da volta. O campo `acerto` do registro guarda o acerto do laboratório (U) quando
  * o carro é o CARCARÁ, e o id do carro (`tormenta`, `zenite`) quando é outro (jogo.ts,
- * `idAcerto`). Agrupar e simular pelo id: cada carro com a sua física e o seu nome.
+ * `idAcerto`). Agrupar e simular pelo id: cada carro com a sua física e o seu nome. Desde
+ * 06/12 as asas baixa e alta vêm como `tormenta-asa-alta`; a TORMENTA de antes de 06/12
+ * (tormenta-1) é simulada com a de hoje.
  */
 function carroDe(id: string): { nome: string; def: CarroDef } | null {
+  const asa = /^(.+)-asa-(baixa|alta)$/.exec(id)
+  const ca = asa && CARROS.find((q) => q.id === asa[1])?.acertos.find((a) => a.id === asa[2])
+  if (asa && ca) return { nome: `${CARROS.find((q) => q.id === asa[1])!.nome} · ${ca.nome}`, def: ca.def }
   const c = CARROS.find((q) => q.id === id)
   if (c) return { nome: c.nome, def: c.def }
   const a = ACERTOS.find((q) => q.id === id)

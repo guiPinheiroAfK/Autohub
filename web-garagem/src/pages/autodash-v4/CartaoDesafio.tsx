@@ -39,7 +39,7 @@ export function CartaoDesafio({ aoAceitar }: { aoAceitar: (d: Desafio) => void }
       {estado.tipo === "pronto" && (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            {estado.d.pista.nome} · {estado.d.carro.nome}{estado.d.carro.id === "carcara" ? ` · ${estado.d.acerto.nome}` : ""}
+            {estado.d.pista.nome} · {estado.d.carro.nome}{estado.d.acerto !== estado.d.carro.acertos[0] ? ` · ${estado.d.acerto.nome}` : ""}
           </p>
           <p className="font-mono text-2xl font-bold">Tempo a bater: {formatar(estado.d.tempo)}</p>
           <p className="text-[12px] text-muted-foreground">O fantasma dele corre com você e o delta mostra onde se ganha ou perde. Seus recordes continuam seus.</p>

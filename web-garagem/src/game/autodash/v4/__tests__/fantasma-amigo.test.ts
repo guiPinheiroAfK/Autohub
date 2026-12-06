@@ -47,7 +47,7 @@ describe("fantasma de amigo: formato compacto", () => {
     expect(lido.desafio.nome).toBe("GUI")
     expect(lido.desafio.pista.id).toBe("serra-longa")
     expect(lido.desafio.carro).toBe(CARRO_PADRAO)
-    expect(lido.desafio.acerto).toBe(ACERTO_PADRAO)
+    expect(lido.desafio.acerto).toBe(CARRO_PADRAO.acertos[0])
     expect(lido.desafio.tempo).toBe(100)
   })
 

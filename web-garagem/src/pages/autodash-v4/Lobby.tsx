@@ -1,7 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowLeft, Flag, KeyRound, Keyboard, Paintbrush, Radio, Trophy, Users } from "lucide-react"
-import { ACERTOS } from "@/game/autodash/v4/acertos"
 import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
 import { type Escolhas, cartao, gravarEscolhas, lerEscolhas, miniatura, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
 import { HORAS } from "@/game/autodash/v4/hora"
@@ -52,7 +51,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
   const cartoes = useMemo(() => PISTAS.map((p) => ({ def: p, mini: miniatura(p), info: cartao(p.id, e.carro) })), [e.carro])
   const carro = CARROS.find((c) => c.id === e.carro) ?? CARRO_PADRAO
   const recTransito = useMemo(() => recordeTransito(e.pista, e.carro), [e.pista, e.carro])
-  const acerto = ACERTOS.find((a) => a.id === e.acerto)
+  const acerto = carro.acertos.find((a) => a.id === e.acerto) ?? carro.acertos[0]
   const pistaSempreNoite = PISTAS.find((p) => p.id === e.pista)?.ambiente === "porto"
 
   const trocarPista = (d: number) => {
@@ -198,13 +197,12 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
           <Seletor
             ref={linha(5)}
             nome="Acerto"
-            valor={e.acerto}
+            valor={acerto.id}
             aoMudar={(v) => mudar({ acerto: v })}
             aoNavegar={navegar(5)}
-            opcoes={ACERTOS.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))}
+            opcoes={carro.acertos.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))}
             classeOpcao="px-2.5 py-1 text-[12px]"
-            desligado={carro !== CARRO_PADRAO ? `O ${carro.nome} tem acerto próprio; os acertos são do CARCARÁ.` : undefined}
-            dica={carro === CARRO_PADRAO ? acerto?.resumo : undefined}
+            dica={acerto.resumo}
           />
           <Seletor
             ref={linha(6)}

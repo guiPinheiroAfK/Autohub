@@ -3,8 +3,8 @@
 // A fonte da verdade são as chaves salvas (salvos.ts): o lobby lê, mostra, grava a escolha
 // e só então o jogo é criado, que lê as mesmas chaves. As teclas do jogo (X, N, U, O, V, C)
 // gravam nas mesmas chaves, então o lobby reflete o que foi trocado dentro da corrida.
-import { ACERTOS, ACERTO_PADRAO, type Acerto } from "./acertos"
-import { CARROS, CARRO_PADRAO, type CarroV4 } from "./carros"
+import { type Acerto } from "./acertos"
+import { CARROS, type CarroV4 } from "./carros"
 import { type Hora, gravarHora, gravarNevoa, lerHora, lerNevoa } from "./hora"
 import { MEDALHAS, type Medalha, metas } from "./medalhas"
 import { PISTAS, type PistaDef, montarPista } from "./pista"
@@ -34,7 +34,7 @@ export interface Escolhas {
 export function lerEscolhas(): Escolhas {
   const carro = lerCarro()
   return {
-    pista: lerPista().id, carro: carro.id, acerto: lerAcerto().id, rivais: lerNivelRivais(), transito: lerTransito(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(),
+    pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(),
     camera: lerCamera(), sequencial: lerSequencial(), pintura: lerVisual(carro.id).pintura,
     hora: lerHora(), nevoa: lerNevoa(),
   }
@@ -57,12 +57,10 @@ export function gravarEscolhas(e: Escolhas) {
   if (v.pintura !== e.pintura) salvarVisual(e.carro, { ...v, pintura: e.pintura })
 }
 
-/** As combinações que têm recorde próprio: o CARCARÁ em cada acerto e os outros carros. */
+/** As combinações que têm recorde próprio: cada carro em cada asa (`acerto` null na de fábrica). */
 export interface Variante { carro: CarroV4; acerto: Acerto | null; idFisica: string; nome: string }
 export const VARIANTES: Variante[] = CARROS.flatMap((c): Variante[] =>
-  c === CARRO_PADRAO
-    ? ACERTOS.map((a) => ({ carro: c, acerto: a, idFisica: defDe(c, a).id, nome: `${c.nome} · ${a.nome}` }))
-    : [{ carro: c, acerto: null, idFisica: c.def.id, nome: c.nome }],
+  c.acertos.map((a, k) => ({ carro: c, acerto: k ? a : null, idFisica: defDe(c, a).id, nome: k ? `${c.nome} · ${a.nome}` : c.nome })),
 )
 
 /** O melhor placar do Trânsito do carro nesta pista (entre as variantes dele), ou null. */
@@ -83,14 +81,14 @@ export function recorde(pista: string, idFisica: string): number | null {
 }
 
 export interface Cartao {
-  /** O melhor tempo do carro nesta pista (no CARCARÁ, entre os acertos) e com qual acerto. */
+  /** O melhor tempo do carro nesta pista (entre as asas) e com qual asa, se não for a de fábrica. */
   melhor: number | null; com: string | null
   tem: Medalha | null; proxima: Medalha | null; alvo: number | null; falta: number | null
 }
 
 /**
  * O cartão da pista para o carro: melhor tempo entre as variantes do carro (as medalhas
- * são por carro; no CARCARÁ foram calibradas no acerto padrão, e o cartão diz qual acerto
+ * são por carro, calibradas na asa de fábrica; as outras asas empatam na média, e o cartão diz qual asa
  * fez o tempo).
  */
 export function cartao(pista: string, carro: string): Cartao {
@@ -98,7 +96,7 @@ export function cartao(pista: string, carro: string): Cartao {
   for (const v of VARIANTES) {
     if (v.carro.id !== carro) continue
     const t = recorde(pista, v.idFisica)
-    if (t !== null && (melhor === null || t < melhor)) { melhor = t; com = v.acerto && v.acerto !== ACERTO_PADRAO ? v.acerto.nome : null }
+    if (t !== null && (melhor === null || t < melhor)) { melhor = t; com = v.acerto ? v.acerto.nome : null }
   }
   return { melhor, com, ...metas(pista, carro, melhor) }
 }

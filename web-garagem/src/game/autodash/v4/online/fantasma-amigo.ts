@@ -8,8 +8,8 @@
 //
 // Texto compacto: JSON de inteiros em diferenças (x, y e s em cm, rumo em milirradianos) →
 // deflate-raw (CompressionStream, nativo) → base64url. Sem Three e sem som: entra no lobby.
-import { ACERTOS, ACERTO_PADRAO, type Acerto } from "../acertos"
-import { CARROS, CARRO_PADRAO, type CarroV4 } from "../carros"
+import { type Acerto } from "../acertos"
+import { CARROS, type CarroV4 } from "../carros"
 import { FANTASMA_HZ, type Fantasma } from "../mundo"
 import { PISTAS, type PistaDef } from "../pista"
 import { FISICA, gravar, ler } from "../salvos"
@@ -41,12 +41,16 @@ export interface Desafio {
   codigo: string | null
 }
 
-/** O carro e o acerto a partir do id da física (`CarroDef.id`). */
+/**
+ * O carro e a asa a partir do id da física (`CarroDef.id`). Os acertos do laboratório do
+ * CARCARÁ (antes de 06/12, menos o de fábrica) saíram do jogo: desafio com eles não abre.
+ */
 export function carroDaFisica(id: string): { carro: CarroV4; acerto: Acerto } | null {
-  const outro = CARROS.find((c) => c !== CARRO_PADRAO && c.def.id === id)
-  if (outro) return { carro: outro, acerto: ACERTO_PADRAO }
-  const acerto = ACERTOS.find((a) => a.def.id === id)
-  return acerto ? { carro: CARRO_PADRAO, acerto } : null
+  for (const carro of CARROS) {
+    const acerto = carro.acertos.find((a) => a.def.id === id)
+    if (acerto) return { carro, acerto }
+  }
+  return null
 }
 
 function diferencas(v: number[], escala: number): number[] {

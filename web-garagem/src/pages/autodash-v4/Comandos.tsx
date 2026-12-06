@@ -11,7 +11,7 @@ const TECLAS: [string, string][] = [
   ["C", "câmera · Tab segurado olha para trás · 1 retrovisor"],
   ["G · L", "fantasma · linha de corrida"],
   ["T · B · K", "tração · ABS · direção assistida"],
-  ["X · N · U · O · V", "pista · carro · acerto (só CARCARÁ) · modo (rivais, trânsito) · pintura"],
+  ["X · N · U · O · V", "pista · carro · asa · modo (rivais, trânsito) · pintura"],
   ["M · J · I · F · H", "som · telemetria · painel de teclas · fps · ajuda"],
   ["Y", "baixa as voltas guardadas"],
   ["Controle", "analógico volante · RT gás · LT freio · A freio de mão · RB/LB marchas · Y volta à pista · X câmera · Start pausa · Back recomeça"],

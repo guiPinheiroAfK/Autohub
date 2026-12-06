@@ -13,7 +13,7 @@ export function Recordes({ aoFechar }: { aoFechar: () => void }) {
       <table className="w-full text-[13px]">
         <thead>
           <tr className="text-left text-[11px] uppercase tracking-[0.1em] text-faint-foreground">
-            <th className="pb-2 font-semibold">Carro · acerto</th>
+            <th className="pb-2 font-semibold">Carro · asa</th>
             {PISTAS.map((p) => <th key={p.id} className="pb-2 text-right font-semibold">{p.nome}</th>)}
           </tr>
         </thead>
@@ -54,8 +54,8 @@ export function Recordes({ aoFechar }: { aoFechar: () => void }) {
         })}
       </table>
       <p className="mt-3 text-[12px] text-muted-foreground">
-        O recorde é a melhor volta válida, a do fantasma. As medalhas são por carro e por pista; as do CARCARÁ foram
-        calibradas no acerto Motor atrás + aderência.
+        O recorde é a melhor volta válida, a do fantasma. As medalhas são por carro e por pista, calibradas na asa
+        de fábrica; as outras asas empatam na média das pistas.
       </p>
     </Janela>
   )

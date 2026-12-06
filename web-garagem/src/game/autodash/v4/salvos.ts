@@ -3,7 +3,7 @@
 // Antes moravam dentro de jogo.ts; agora o lobby (página React) lê e grava as mesmas chaves
 // sem carregar o jogo. Nenhum texto de chave mudou. Sem Three e sem som: este arquivo e o
 // que ele importa entram no pacote do lobby (estudo 03-lobby.md e 04-otimizacao.md).
-import { ACERTOS, ACERTO_PADRAO, type Acerto } from "./acertos"
+import { type Acerto } from "./acertos"
 import { CARROS, CARRO_PADRAO, type CarroV4 } from "./carros"
 import type { Ajudas } from "./controle"
 import type { Fantasma } from "./mundo"
@@ -45,8 +45,10 @@ export function lerCarro(): CarroV4 {
   const id = ler(CHAVE_CARRO)
   return CARROS.find((c) => c.id === id) ?? CARRO_PADRAO
 }
-/** A física do carro: o CARCARÁ usa o acerto do laboratório (U); os outros, a própria. */
-export const defDe = (carro: CarroV4, acerto: Acerto) => (carro === CARRO_PADRAO ? acerto.def : carro.def)
+/** A física do carro no acerto (U): se o acerto não for do carro, a de fábrica. */
+export const defDe = (carro: CarroV4, acerto: Acerto) => (carro.acertos.includes(acerto) ? acerto.def : carro.def)
+/** O acerto de mesmo `id` (asa média, baixa, alta) em outro carro; se não houver, o de fábrica. */
+export const acertoDe = (carro: CarroV4, id: string | null): Acerto => carro.acertos.find((a) => a.id === id) ?? carro.acertos[0]
 
 export const CHAVE_PISTA = "autodash_v4_pista"
 export function lerPista(): PistaDef {
@@ -57,13 +59,10 @@ export function lerPista(): PistaDef {
 export const CHAVE_CAMBIO = "autodash_v4_cambio"
 export const lerSequencial = (): boolean => ler(CHAVE_CAMBIO) === "sequencial"
 
-// chave nova (05/12): o padrão virou o Motor atrás + aderência, escolhido nas voltas
-// do dono; quem tinha outro salvo começa nele e troca com U
-export const CHAVE_ACERTO = "autodash_v4_acerto2"
-export function lerAcerto(): Acerto {
-  const id = ler(CHAVE_ACERTO)
-  return ACERTOS.find((a) => a.id === id) ?? ACERTO_PADRAO
-}
+// chave nova (06/12): o acerto virou a asa de cada carro (média, baixa, alta). Os acertos
+// do laboratório (acertos.ts) saíram do jogo; quem tinha um salvo começa na asa média
+export const CHAVE_ACERTO = "autodash_v4_acerto3"
+export const lerAcerto = (carro: CarroV4): Acerto => acertoDe(carro, ler(CHAVE_ACERTO))
 
 /**
  * Voltas guardadas no navegador a cada volta fechada (playtest de 05/12: o dono fez
