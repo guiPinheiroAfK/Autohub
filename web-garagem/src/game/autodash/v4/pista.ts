@@ -303,8 +303,13 @@ export function projetar(p: Pista, px: number, py: number, dica = -1): Projecao 
   const dx = px - p.x[i], dy = py - p.y[i]
   const ao = dx * Math.cos(h) + dy * Math.sin(h)    // à frente da amostra
   const lado = -dx * Math.sin(h) + dy * Math.cos(h) // à esquerda da linha
-  // dentro de um arco o rumo gira; a projeção pela tangente basta a 1 m de passo
-  return { i, s: (i * PASSO + ao + p.comprimento) % p.comprimento, lado, rumo: h }
+  // dentro de um arco o rumo gira; a projeção pela tangente basta a 1 m de passo.
+  // s pela fração da volta (como disputa.ts): cada peça arredonda o passo, então n·PASSO
+  // não é o comprimento. Com i·PASSO, quando as amostras somavam mais que a volta, o fim
+  // dava s além do comprimento, o resto jogava para perto de 0 e o carro "cruzava a linha"
+  // antes dela: uma volta de 0,05 s valia recorde (estudo 11-pistas-longas.md)
+  const s = (i + ao / PASSO) * (p.comprimento / p.n)
+  return { i, s: (s % p.comprimento + p.comprimento) % p.comprimento, lado, rumo: h }
 }
 
 /** Ponto da linha central deslocado `lado` metros para a esquerda, na amostra i. */
