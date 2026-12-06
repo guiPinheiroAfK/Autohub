@@ -1,0 +1,49 @@
+# Node, Serra escalada (custo.test)
+{"f":1,"km":3.49,"n":3490,"pista_ms":4.9,"linha_ms":130,"terreno_ms":161,"terreno_vertices":40098,"piloto92_ms":261,"volta92_s":65.35,"fantasma_bytes":104774,"ultima_valida":true,"ultima_s":69.77382668060606}
+{"f":1.5,"km":5.24,"n":5237,"pista_ms":7.4,"linha_ms":192,"terreno_ms":275,"terreno_vertices":66584,"piloto92_ms":340,"volta92_s":87.66,"fantasma_bytes":140158,"ultima_valida":true,"ultima_s":93.14417263623601}
+{"f":2,"km":6.98,"n":6984,"pista_ms":5.1,"linha_ms":230,"terreno_ms":396,"terreno_vertices":100040,"piloto92_ms":298,"volta92_s":56.85,"fantasma_bytes":202,"ultima_valida":true,"ultima_s":0.061160656883757714}
+{"f":2.5,"km":8.73,"n":8727,"pista_ms":2.4,"linha_ms":331,"terreno_ms":593,"terreno_vertices":140220,"piloto92_ms":442,"volta92_s":129.43,"fantasma_bytes":205967,"ultima_valida":true,"ultima_s":135.94936719383702}
+{"f":3,"km":10.47,"n":10474,"pista_ms":3.2,"linha_ms":352,"terreno_ms":921,"terreno_vertices":186550,"piloto92_ms":497,"volta92_s":null,"fantasma_bytes":239959,"ultima_valida":true,"ultima_s":158.13598171713636}
+# Node, volta falsa (volta.test)
+f=1 n=3490 comprimento=3491.23 n*PASSO-comp=-1.23 fecha=1.00 grid.s=3450.0 grid.lado=0.00
+  t=3.07 s 3491.2→0.1 ultima=undefined | t=72.70 s 3491.2→0.2 ultima=69.63 | t=138.90 s 3491.2→0.2 ultima=66.20
+f=1.5 n=5237 comprimento=5236.85 n*PASSO-comp=0.15 fecha=1.00 grid.s=5197.0 grid.lado=-0.00
+  t=3.03 s 5236.8→0.1 ultima=undefined | t=95.76 s 5236.7→0.1 ultima=92.74 | t=183.62 s 5236.8→0.2 ultima=87.86
+f=2 n=6984 comprimento=6982.47 n*PASSO-comp=1.53 fecha=1.00 grid.s=6944.0 grid.lado=-0.00
+  t=2.94 s 6982.4→0.0 ultima=undefined | t=3.00 s 6982.4→0.1 ultima=0.06 | t=117.24 s 6982.2→0.0 ultima=114.24
+f=2.5 n=8727 comprimento=8728.09 n*PASSO-comp=-1.09 fecha=1.00 grid.s=8687.0 grid.lado=0.00
+  t=2.99 s 8728.0→0.1 ultima=undefined | t=138.51 s 8727.9→0.1 ultima=135.52 | t=268.10 s 8728.0→0.2 ultima=129.59
+# Node, Planalto (tracado.test)
+planalto: 5.43 km, n·PASSO−comp 1.31 m, folga 76 m (precisa > 36) em 4618,4718, caixa 2096×1202 m, mais longe da origem 1699 m, relevo -14..33 m, rampa máx 9.4%, maior reta 1178 m
+  retas: Reta dos Boxes 150, Reta do Planalto 1028, Reta do Rio 380, Reta da Subida 798; curvas: Gancho do Alto r30 52m @1178 · Descida Grande r160 168m @1450 · Curva Longa r220 346m @1878 · Curva da Ponte r45 63m @2604 · Serpente r70 86m @2787 · Serpente (saída) r70 86m @2963 · Esses do Planalto r120 94m @3649 · Esses do Planalto (saída) r120 94m @3743 · Cotovelo r35 67m @4635 · Tangente do Alto r250 175m @5252
+  terreno 334 ms, 79808 vértices
+  carcara: 60% 56.01 · 88% 51.32 · 92% 50.95 · 100% 50.56 s · pico do perfil 92% 271 km/h
+  tormenta: 60% 52.70 · 88% 47.27 · 92% 46.87 · 100% 46.18 s · pico do perfil 92% 311 km/h
+  zenite: 60% 48.40 · 88% 43.82 · 92% 43.54 · 100% 43.07 s · pico do perfil 92% 300 km/h
+# Node, Planalto voltas reais (voltas.test)
+carcara 0.6: 0.05 111.99 0.02 107.62 max 258 km/h eventos 0
+carcara 0.8: 0.05 104.37 0.02 100.02 max 261 km/h eventos 0
+carcara 0.88: 0.05 102.61 0.02 98.26 max 262 km/h eventos 0
+carcara 0.92: 0.05 101.87 0.02 97.54 max 262 km/h eventos 0
+carcara 1: 0.05 101.09 0.02 97.05 max 263 km/h eventos 0
+tormenta 0.6: 0.05 105.38 0.02 101.66 max 299 km/h eventos 0
+tormenta 0.8: 0.05 96.57 0.02 92.90 max 299 km/h eventos 0
+tormenta 0.88: 0.05 94.53 0.02 90.74 max 299 km/h eventos 0
+tormenta 0.92: 0.05 93.72 0.02 89.92 max 298 km/h eventos 0
+tormenta 1: 0.05 92.34 0.02 88.44 max 299 km/h eventos 0
+zenite 0.6: 0.04 96.79 0.02 94.13 max 289 km/h eventos 0
+zenite 0.8: 0.04 89.01 0.02 86.13 max 300 km/h eventos 0
+zenite 0.88: 0.04 87.62 0.02 84.84 max 300 km/h eventos 0
+zenite 0.92: 0.04 87.06 0.02 84.31 max 300 km/h eventos 0
+zenite 1: 0.04 86.12 0.02 83.34 max 300 km/h eventos 0
+# Navegador (11-medir.mjs)
+{"f":1.5,"cpu":1,"pista":"serra-x1.5","km":5.24,"montar_ms":1036,"heap_mb":41.4,"geometrias":130,"texturas":60,"malhas":170,"vertices":244437,"fps":128.3,"mediana_ms":7.6,"p95_ms":8.2,"pior_ms":116.1,"custo_ms":2.62,"escala":1,"jogo_andou_pct":100,"chamadas_media":139,"chamadas_pico":173}
+{"f":1.5,"cpu":4,"pista":"serra-x1.5","km":5.24,"montar_ms":4821,"heap_mb":64.1,"geometrias":130,"texturas":60,"malhas":170,"vertices":244437,"fps":53,"mediana_ms":16,"p95_ms":24,"pior_ms":62.2,"custo_ms":12.3,"escala":1,"jogo_andou_pct":100,"chamadas_media":113,"chamadas_pico":134}
+{"f":1,"cpu":1,"pista":"serra-x1","km":3.49,"montar_ms":648,"heap_mb":36.9,"geometrias":117,"texturas":47,"malhas":156,"vertices":167261,"fps":128,"mediana_ms":7.7,"p95_ms":8.3,"pior_ms":125.7,"custo_ms":2.12,"escala":1,"jogo_andou_pct":100,"chamadas_media":128,"chamadas_pico":162}
+{"f":1,"cpu":4,"pista":"serra-x1","km":3.49,"montar_ms":2992,"heap_mb":55.2,"geometrias":117,"texturas":47,"malhas":156,"vertices":167261,"fps":53.4,"mediana_ms":15.7,"p95_ms":30.4,"pior_ms":85.9,"custo_ms":11.86,"escala":1,"jogo_andou_pct":100,"chamadas_media":101,"chamadas_pico":158}
+{"f":2.5,"cpu":1,"pista":"serra-x2.5","km":8.73,"montar_ms":1958,"heap_mb":50.2,"geometrias":138,"texturas":68,"malhas":209,"vertices":411597,"fps":128.4,"mediana_ms":7.7,"p95_ms":8.2,"pior_ms":114.3,"custo_ms":4.22,"escala":1,"jogo_andou_pct":100,"chamadas_media":156,"chamadas_pico":186}
+{"f":2.5,"cpu":4,"pista":"serra-x2.5","km":8.73,"montar_ms":11533,"heap_mb":81.9,"geometrias":138,"texturas":68,"malhas":209,"vertices":411597,"fps":48.6,"mediana_ms":22.5,"p95_ms":24.2,"pior_ms":37.4,"custo_ms":16.86,"escala":1,"jogo_andou_pct":100,"chamadas_media":128,"chamadas_pico":143}
+{"f":2,"cpu":1,"pista":"serra-x2","km":6.98,"montar_ms":1574,"heap_mb":45.5,"geometrias":142,"texturas":72,"malhas":190,"vertices":322443,"fps":128,"mediana_ms":7.7,"p95_ms":8.3,"pior_ms":108,"custo_ms":3.89,"escala":1,"jogo_andou_pct":100,"chamadas_media":154,"chamadas_pico":184}
+{"f":2,"cpu":4,"pista":"serra-x2","km":6.98,"montar_ms":7795,"heap_mb":72.5,"geometrias":142,"texturas":72,"malhas":190,"vertices":322443,"fps":59.5,"mediana_ms":15.5,"p95_ms":23.3,"pior_ms":38.5,"custo_ms":12.04,"escala":1,"jogo_andou_pct":100,"chamadas_media":123,"chamadas_pico":145}
+{"f":3,"cpu":1,"pista":"serra-x3","km":10.47,"montar_ms":3004,"heap_mb":54.9,"geometrias":121,"texturas":57,"malhas":222,"vertices":503333,"fps":127.9,"mediana_ms":7.7,"p95_ms":8.2,"pior_ms":130.5,"custo_ms":2.79,"escala":1,"jogo_andou_pct":100,"chamadas_media":135,"chamadas_pico":164}
+{"f":3,"cpu":4,"pista":"serra-x3","km":10.47,"montar_ms":16491,"heap_mb":91.5,"geometrias":121,"texturas":57,"malhas":222,"vertices":503333,"fps":57,"mediana_ms":15.8,"p95_ms":23.7,"pior_ms":24.8,"custo_ms":12.03,"escala":1,"jogo_andou_pct":100,"chamadas_media":107,"chamadas_pico":126}

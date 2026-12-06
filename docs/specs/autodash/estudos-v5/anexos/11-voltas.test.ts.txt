@@ -1,0 +1,25 @@
+import { it } from "vitest"
+import { appendFileSync, readFileSync } from "node:fs"
+const V4 = "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/"
+const { montarPista } = await import(V4 + "pista.ts")
+const { CARROS } = await import(V4 + "carros.ts")
+const { linhaGuardada, perfil } = await import(V4 + "linha.ts")
+const { novoMundo, passoMundo } = await import(V4 + "mundo.ts")
+const { comandar } = await import(V4 + "piloto.ts")
+const { HZ } = await import(V4 + "carro.ts")
+const { VENTO_PADRAO } = await import(V4 + "vento.ts")
+const DIR = "C:/Users/guiva/AppData/Local/Temp/claude/s/017283729759/scratchpad/medir/"
+it("voltas reais", { timeout: 900_000 }, () => {
+  const p = montarPista(JSON.parse(readFileSync(DIR + "planalto.json", "utf8")))
+  for (const c of CARROS) for (const f of [0.6, 0.8, 0.88, 0.92, 1]) {
+    const t = linhaGuardada(p), v = perfil(t, c.def, { fator: f })
+    const w = novoMundo(p, c.def); w.vento = VENTO_PADRAO
+    const pil = { trajeto: t, alvo: (_: unknown, i: number) => v[i] }
+    const voltas: string[] = []; let vmax = 0
+    for (let q = 0; q < 700 * HZ && voltas.length < 4; q++) {
+      const a = w.voltaIni; passoMundo(w, comandar(w, pil)); vmax = Math.max(vmax, Math.hypot(w.carro.vx, w.carro.vy))
+      if (w.voltaIni !== a && w.ultima !== null) voltas.push(`${w.ultima.toFixed(2)}${w.ultimaValida ? "" : "(inv)"}`)
+    }
+    appendFileSync(DIR + "real.txt", `${c.id} ${f}: ${voltas.join(" ")} max ${(vmax * 3.6).toFixed(0)} km/h eventos ${w.eventos.length}\n`)
+  }
+})

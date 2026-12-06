@@ -1,0 +1,46 @@
+// Estudo 11: confere traçados candidatos (fecha, retas livres, folga entre trechos,
+// caixa, n·PASSO ≤ comprimento) e roda o piloto a 92% e 100% nos 3 carros. Só mede.
+import { it } from "vitest"
+import { appendFileSync, readFileSync } from "node:fs"
+const V4 = "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/"
+const { montarPista, PASSO } = await import(V4 + "pista.ts")
+const { tempoDoPiloto } = await import(V4 + "ritmo.ts")
+const { CARROS } = await import(V4 + "carros.ts")
+const { linhaDeCorrida, perfil } = await import(V4 + "linha.ts")
+const { montarTerreno } = await import(V4 + "terreno.ts")
+const DIR = "C:/Users/guiva/AppData/Local/Temp/claude/s/017283729759/scratchpad/medir/"
+const log = (s: string) => appendFileSync(DIR + "tracado.txt", s + String.fromCharCode(10))
+
+it("traçados", { timeout: 1_200_000 }, () => {
+  const defs = JSON.parse(readFileSync(DIR + "tracados.json", "utf8"))
+  for (const def of defs) {
+    if (process.env.SO && process.env.SO !== def.id) continue
+    let p
+    try { p = montarPista(def) } catch (e) { log(`${def.id}: ERRO ${(e as Error).message}`); continue }
+    // livres
+    const livres = def.pecas.map((q: any, k: number) => q.livre ? k : -1).filter((k: number) => k >= 0)
+    let menor = Infinity, onde = [0, 0]
+    for (let i = 0; i < p.n; i += 2) for (let j = i + 100; j < p.n; j += 2) {
+      if (p.n - j + i < 100) continue
+      const d = Math.hypot(p.x[i] - p.x[j], p.y[i] - p.y[j]); if (d < menor) { menor = d; onde = [i, j] }
+    }
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, zmin = Infinity, zmax = -Infinity, rampa = 0, rmax = 0
+    for (let i = 0; i < p.n; i++) { x0 = Math.min(x0, p.x[i]); x1 = Math.max(x1, p.x[i]); y0 = Math.min(y0, p.y[i]); y1 = Math.max(y1, p.y[i]); zmin = Math.min(zmin, p.z[i]); zmax = Math.max(zmax, p.z[i]); rampa = Math.max(rampa, Math.abs(p.inclina[i])); rmax = Math.max(rmax, Math.hypot(p.x[i], p.y[i])) }
+    const retas = p.retas.map((r: any) => `${r.nome} ${r.fim - r.ini + 1}`).join(", ")
+    const ret: number[] = []
+    // maior trecho reto contínuo (k = 0) em metros
+    let corr = 0, maior = 0
+    for (let i = 0; i < 2 * p.n; i++) { if (p.k[i % p.n] === 0) { corr++; maior = Math.max(maior, corr) } else corr = 0 }
+    log(`${def.id}: ${(p.comprimento / 1000).toFixed(2)} km, n·PASSO−comp ${(p.n * PASSO - p.comprimento).toFixed(2)} m, folga ${menor.toFixed(0)} m (precisa > ${(2 * p.muro + 6).toFixed(0)}) em ${onde}, caixa ${(x1 - x0).toFixed(0)}×${(y1 - y0).toFixed(0)} m, mais longe da origem ${rmax.toFixed(0)} m, relevo ${zmin.toFixed(0)}..${zmax.toFixed(0)} m, rampa máx ${(rampa * 100).toFixed(1)}%, maior reta ${Math.min(maior, p.n)} m`)
+    log(`  retas: ${retas}; curvas: ${p.curvas.map((c: any) => `${c.nome} r${c.raio} ${c.fim - c.ini + 1}m @${c.ini}`).join(" · ")}`)
+    if (process.env.SEM_PILOTO) continue
+    const t0 = performance.now(); const ter = montarTerreno(p, null, []); const tt = performance.now() - t0
+    log(`  terreno ${tt.toFixed(0)} ms, ${ter.malha?.geometry.attributes.position.count} vértices`)
+    for (const c of CARROS) {
+      const r = [0.6, 0.88, 0.92, 1].map((f) => tempoDoPiloto(p, c.def, f))
+      // velocidade máxima na linha a 92%
+      const v = perfil(linhaDeCorrida(p), c.def, { fator: 0.92 })
+      log(`  ${c.id}: 60% ${r[0].toFixed(2)} · 88% ${r[1].toFixed(2)} · 92% ${r[2].toFixed(2)} · 100% ${r[3].toFixed(2)} s · pico do perfil 92% ${(Math.max(...v) * 3.6).toFixed(0)} km/h`)
+    }
+  }
+})
