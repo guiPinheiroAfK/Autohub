@@ -1,5 +1,5 @@
 # Bots: rivais justos, que enxergam o jogador, mais numerosos e com mais vida
-Status: concluído (fase 1: diagnóstico e plano; a fase 2 espera o "pode implementar")
+Status: implementado (fase 2: `30e7c72`, `2f761b0`, `8f54b1b`, `d7aa928`, `3c14457`; antes e depois no `PROTOTIPO-V4.md`, seção "Bots")
 
 ## Propósito e veredito
 

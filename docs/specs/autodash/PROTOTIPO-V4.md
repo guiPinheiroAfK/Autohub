@@ -1317,3 +1317,100 @@ pico; teto 150 / 180) e o Litoral, a pista nova, fica em 107–110 / 143–147.
 
 **Não verificado:** se é bonito ou divertido (só o dono); celular e PC fraco; os faróis
 dos rivais (só o jogador tem facho); 2880×1620; a sombra da passarela vista de perto.
+
+### Bots: largada justa, rivais que enxergam o jogador, até 7 e mais vida (06/12, estudo 12 da V5)
+
+O dono jogou contra os rivais e escreveu: "a corrida é meio injusta, eles começam antes,
+traçado muito fixo (empurram, passam reto, não desviam e freiam sem consequências como se
+eu não existisse), também senti falta de mais bots, posições de largada diferentes, senti
+falta de mais vida no geral". O diagnóstico e o plano estão em `estudos-v5/12-bots.md`.
+
+**O que mudou, por commit:**
+- `30e7c72` **Largada.** Todos param na grade, em casas alternadas a 7 m uma da outra. O
+  rival solta o freio entre 0,15 e 0,35 s depois do verde, pela semente. O lobby ganhou
+  "Largada": sorteio, pole, meio ou último. O mais lento fica na frente.
+- `2f761b0` **Enxergam o jogador.**
+  - Novo estado `desvia`: o rival contorna carro parado ou muito lento, do lado com mais
+    asfalto, e passa a passo se não couber.
+  - Não cruza o bico de quem está ao lado, nem no canto.
+  - O teto de seguir olha todos os carros adiante, não só o primeiro.
+  - O resgate procura um lugar livre até 60 m adiante.
+- `8f54b1b` **Freada e traçado.**
+  - Seguir supõe a freada que o rival vê no carro da frente (quem ataca não supõe).
+  - A correção de um erro com alguém a menos de 1 s atrás é só tirar o pé.
+  - Espremido contra a borda por quem vai na frente, o rival tira o pé e entra atrás.
+  - Na curva fechada, a folga lateral cresce com ds²·κ/2.
+  - Cada rival tem um traçado próprio: entrada, ápice e saída de cada curva, sorteado por
+    volta. Só vale nos estados livre e segue.
+- `d7aa928` **Até 7 rivais.**
+  - "Rivais na pista" no lobby: 3, 5 ou 7. Rivais novos: BRAGA, NUNES, IKEDA e SOUZA.
+  - Com mais de 3, os tempos pedidos ficam 0,3 s um do outro.
+  - Na arrancada ninguém conta como obstáculo.
+  - Número e nome no HUD, sem sprite. O detalhe do rival foi junto com as peças foscas
+    (6 malhas). A sombra só aparece até 70 m.
+- `3c14457` **Mais vida.**
+  - Faixa de posições no HUD: P1 a P8, número, nome e distância em metros.
+  - Tocado pelo jogador, o rival buzina (onda sintetizada no `som.ts`), pisca as lanternas
+    por 1,2 s e fica 8 s com agressão + 0,2. Tudo determinístico.
+
+**Antes e depois, queixa por queixa.** "Antes" é o `anexos/12-medidas.json` da fase 1.
+"Depois" vem dos testes `__tests__/bots.test.ts` e do mesmo harness rodado no `3c14457`.
+O dono de teste anda a 86%, freia 25 m antes e fica 1,2 m fora da linha.
+
+| Queixa | Antes | Depois |
+|---|---|---|
+| "começam antes" | Rivais lançados a 177–180 km/h, 80–104 m à frente. Aos 500 m o jogador está 6,0–6,3 s atrás. | Grade parada; reação de 0,15–0,35 s. Largando do meio, os rivais chegam aos 500 m entre 0,09 e 0,53 s **depois** do jogador. |
+| "traçado muito fixo" | Desvio entre rivais 0,00 m (máximo 0,04). Entre voltas, 0,00–0,01 m. | Entre rivais 0,11 m em média, 0,33 no p90 e 0,45 no máximo. Entre voltas, 0,05–0,10 m. Custa ≤ 0,08 s por volta, sem saída nem muro a mais. |
+| "não desviam" (jogador parado) | Na reta, um rival bate a 117 km/h (159 com o jogador a 2 m da linha). Dois ficam 44 s parados atrás. | Pior toque: 0 m/s na reta e 0,1 m/s no grampo. Todos passam em 0,9–2,0 s na reta e em 6,8–13,9 s no grampo (R 21 m). |
+| "empurram" (rivais largam parados, harness) | De 0,67 a 2,33 toques por volta, até 2,85 m/s. | De 0 a 0,33 toque por volta, até 1,1 m/s. |
+| "empurram" (12 corridas de 3 voltas, dono que olha) | No `2f761b0`: 15 toques em 36 voltas, 1 por trás e 6 de lado. | 9 toques em 36 voltas, 0 por trás e 2 de lado. |
+| "freiam sem consequências" | Pico do rival −21,8 contra −21,7 do jogador. Com o jogador a menos de 1 s atrás: 3–4 freadas inesperadas por corrida, a pior a −5,3 m/s². | Erro com pressão só tira o pé. **Mas o rival freia mais quando o carro da frente freia:** ver "Em aberto". |
+| "mais bots" | 3 fixos | 3, 5 ou 7 no lobby. Com 7 e o dono no meio: 0,89 toque por volta, o pior a 2,0 m/s, nenhum por trás acima de 1 m/s. |
+| "posições de largada" | Jogador sempre atrás | Sorteio pela semente (pelo menos 6 casas diferentes nas sementes do teste), pole, meio ou último. |
+| "mais vida" | Nada | Número e nome sobre cada rival, faixa de posições, buzina, alerta e irritação depois de um toque. |
+
+**Quadro na Serra** (`anexos/12-quadro.mjs`, Chrome headless, 1280×720, jogador no último
+lugar da grade, 8 s depois da largada):
+
+| Rivais | CPU | Chamadas, média (pico) | Mediana / p95 do quadro | Custo do jogo |
+|---|---|---|---|---|
+| 3, antes de otimizar | 1× / 4× | 116 (159) | 7,6 / 8,1 · 14,8 / 16,0 ms | 1,64 · 8,97 ms |
+| 7, antes de otimizar | 1× / 4× | 150 (191); 3,4% dos quadros acima de 180 | 7,6 / 8,1 · 15,4 / 22,7 ms | 1,78 · 10,8 ms |
+| **3, depois** | 1× / 4× | **110 (153)** | 7,5 / 8,1 · 14,2 / 16,0 ms | 1,50 · 8,11 ms |
+| **7, depois** | 1× / 4× | **136 (177)**; 0% acima de 180 | 7,6 / 8,1 · 15,1 / 16,4 ms | 1,85 · 9,75 ms |
+
+O sprite do nome custava 7 chamadas e o detalhe do rival em malha própria, outras 7. A
+sombra só até 70 m não mudou a medida, porque perto da largada todos andam juntos.
+
+**Trânsito conferido:** os testes passam. A prova inteira pelo `passos()` do jogo, no
+navegador, fechou as 3 voltas (105, 109 e 112 s) com o placar no fim, 5 QUASE, 7 batidas
+do jogador automático e nenhum carro do trânsito parado. No estudo 10 tinham sido 6 QUASE,
+7 batidas e 0,89 s parado no pior caso.
+
+**Em aberto:**
+- **Freadas de "segue".** Pelo harness da fase 1, as freadas do rival sem pedido do perfil
+  foram de 3,8–5,9 para 6,7–19,4 por volta, quase todas em "segue". A causa é a regra de
+  supor a freada do carro da frente: o rival freia junto com ele na freada de cada curva.
+  O dono de teste do harness é cego (não segue ninguém) e por isso bate por trás a até
+  25 m/s. O dono dos testes novos, que olha para frente, não bate (tabela acima). Foram
+  testadas duas variantes no mesmo lote:
+  - **Sem a regra:** a freada volta ao que era. Mas com 7 rivais os toques sobem de 35 para
+    53 em 36 voltas e os fortes de 5 para 9. Volta também o "brake check": KATO a −17 m/s²,
+    5 m à frente do jogador, no grampo.
+  - **Só com a freada inesperada:** quebrou o Trânsito e as trocas de posição.
+
+  Ficou a regra. Falta o dono dizer se "freia porque o da frente freou" parece justo na
+  pista.
+- **Saída do grampo da Serra.** Os toques que sobraram são quase todos ali, onde a linha
+  cruza a pista a ~6 m/s e quem está por fora é espremido.
+- **Testes sensíveis.** Uma semente sozinha muda muito com qualquer ajuste. Os testes de
+  corrida somam sementes, e "os rivais trocam de posição" (≥ 4 em 4 sementes) está no
+  limite.
+- **Dois itens de vida não feitos:** o erro mais visível (fumaça na freada tarde, poeira
+  na zebra) e o fim de corrida com ordem de chegada e buzina na volta lenta.
+- **Um commit, dois passos:** a freada e o traçado ficaram juntos no `8f54b1b`.
+- **Não verificado:**
+  - a buzina de ouvido;
+  - o lobby com as duas linhas novas em telas baixas;
+  - o online, que continua com o sprite do nome;
+  - se é justo e divertido (só o dono).

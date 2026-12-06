@@ -1,0 +1,15 @@
+// Lote de corridas com o dono (sementes 1..12), para comparar variantes sem caçar uma semente.
+import { it } from "vitest"
+import { corridaComDono } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/__tests__/bots.test"
+import { PISTA_SERRA, montarPista } from "C:/Users/guiva/Downloads/Autohub/web-garagem/src/game/autodash/v4/pista"
+it("lote", () => {
+  const serra = montarPista(PISTA_SERRA)
+  let toq = 0, tras = 0, deLado = 0, forte = 0, saidas = 0, presos = 0, voltas = 0
+  const n = Number(process.env.NRIV ?? 3)
+  for (let s = 1; s <= 12; s++) {
+    const r = corridaComDono(serra, n, "pareo", s)
+    toq += r.toques.length; tras += r.porTras; deLado += r.toques.filter((x) => x.vemDeLado > 0.5).length
+    forte += r.toques.filter((x) => x.vn > 2).length; saidas += r.saidas; presos += r.presos; voltas += r.voltas
+  }
+  console.error("LOTE", JSON.stringify({ voltas: +voltas.toFixed(1), toq, tras, deLado, forte, saidas, presos }))
+}, 600000)
