@@ -19,7 +19,7 @@ import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, escorrega, velocidade } from "./carro"
 
 /** Motores que a V4 oferece (perfis do som antigo que cobrem o giro do carro de teste). */
-export const MOTORES_V4 = ["v8-plano", "i6-corrida", "boxer6", "v10", "v12", "i4"] as const
+export const MOTORES_V4 = ["v8-plano", "i6-corrida", "boxer6", "v10", "v12", "i4", "i4-turbo", "i6", "v6"] as const
 export type MotorV4 = (typeof MOTORES_V4)[number]
 
 /** Nome e crédito da gravação do motor, para o HUD. */

@@ -21,8 +21,9 @@ import type { MotorV4 } from "./som" // só o tipo: o lobby lê carros.ts sem ba
  * referência de cada classe é um carro; os outros são acertados contra ele pelo piloto
  * automático nas cinco pistas (balanco.test.ts).
  */
-export type Classe = "gt" | "prototipo"
+export type Classe = "rua" | "gt" | "prototipo"
 export const CLASSES: Record<Classe, { nome: string; referencia: string }> = {
+  rua: { nome: "Rua", referencia: "raijin" },
   gt: { nome: "GT", referencia: "carcara" },
   prototipo: { nome: "Protótipo", referencia: "zenite" },
 }
@@ -46,13 +47,14 @@ export interface CarroV4 {
  */
 export const FAIXA_GRAVADA: Partial<Record<MotorV4, readonly [number, number]>> = {
   boxer6: [890, 7920], "v8-plano": [990, 8860], v12: [940, 11690],
+  "i6-corrida": [1000, 7900], i6: [1000, 5900], v6: [715, 7430], i4: [1000, 8400], "i4-turbo": [1000, 8400],
 }
 
 const motor = (o: Partial<MotorDef>): MotorDef => ({ ...MOTOR_TESTE, ...o })
 
 /**
  * Os três acertos de asa de cada carro (06/12). A asa baixa tira 20% da pressão
- * aerodinâmica (com marchas 7% mais longas) e a alta põe 30%; o arrasto de cada uma foi achado pelo piloto
+ * aerodinâmica (com marchas 7% mais longas) e a alta põe 30% (com marchas 5% mais curtas); o arrasto de cada uma foi achado pelo piloto
  * automático até a média das cinco pistas empatar com a asa média (±0,5%). Com o arrasto
  * só proporcional à asa, a alta ganhava em todas as pistas, até no Planalto: as pistas têm
  * curva demais. A baixa anda mais na reta e no Planalto; a alta, no Porto e no Litoral.
@@ -69,7 +71,8 @@ function acertosDe(def: CarroDef, cdaBaixa: number, cdaAlta: number): Acerto[] {
     },
     {
       id: "alta", nome: "Asa alta", resumo: "mais asa e mais arrasto: gruda na curva rápida, perde na reta",
-      def: { ...def, id: `${def.id}-asa-alta`, cla: r2(def.cla * 1.3), cda: cdaAlta },
+      // marchas 5% mais curtas: sem isso, no carro de rua, a máxima batia no corte igual à da média
+      def: { ...def, id: `${def.id}-asa-alta`, cla: r2(def.cla * 1.3), cda: cdaAlta, motor: { ...def.motor, marchas: def.motor.marchas.map((m) => Math.round(m * 0.95)) } },
     },
   ]
 }
@@ -119,11 +122,69 @@ const ZENITE: CarroDef = {
   }),
 }
 
+/*
+ * Classe Rua (06/12): esportivos japoneses de rua dos anos 90 e 2000, pedido do dono.
+ * Pneu de rua (aderência 1,42–1,55), pouca asa, 1380–1520 kg, ~13% mais lentos que os GT na
+ * Serra. Cada um tem caráter próprio; a potência de cada um foi achada pelo piloto
+ * automático até a média das cinco pistas empatar com o RAIJIN (balanco.test).
+ */
+const RUA = { altura: 0.48, freioFrente: 0.66, esterco: 0.6, circuloNaAssistida: true, largura: 1.8, comprimento: 4.4, aeroFrente: 0.45 }
+/** Seis em linha turbo: torque cheio de 3500 a 5500 giros, corte a 7400. */
+const i6 = (pico: number, marchas: number[]) => motor({
+  curva: [[1000, pico * 0.45], [2500, pico * 0.85], [3500, pico], [5500, pico], [6800, pico * 0.85], [7400, pico * 0.7]].map(([r, t]) => [r, Math.round(t)] as const),
+  rpmCorte: 7400, rpmSobe: 7150, rpmReduz: 6000, marchas,
+})
+/** Quatro cilindros turbo: o torque cai mais cedo, corte a 7500. */
+const i4 = (pico: number, marchas: number[]) => motor({
+  curva: [[1000, pico * 0.4], [2800, pico * 0.85], [3500, pico], [5500, pico * 0.95], [6800, pico * 0.8], [7500, pico * 0.65]].map(([r, t]) => [r, Math.round(t)] as const),
+  rpmCorte: 7500, rpmSobe: 7250, rpmReduz: 6100, marchas,
+})
+
+/** RAIJIN (estilo R32): cupê quadrado, seis em linha biturbo, integral 40/60. A referência da Rua. */
+const RAIJIN: CarroDef = {
+  ...RUA, id: "raijin-1", nome: "RAIJIN", massa: 1480, inercia: 2150, a: 1.25, b: 1.4,
+  mu: 1.45, equilibrio: 1.15, cda: 0.75, cla: 1.2, freio: 1.7, tracaoFrente: 0.4,
+  motor: i6(440, [62, 98, 138, 178, 218, 256]),
+}
+/** HAYATE (estilo Eclipse): cupê arredondado, quatro turbo, integral 50/50. Sai forte, máxima curta. */
+const HAYATE: CarroDef = {
+  ...RUA, id: "hayate-1", nome: "HAYATE", massa: 1380, inercia: 1950, a: 1.2, b: 1.35,
+  mu: 1.42, equilibrio: 1.18, cda: 0.72, cla: 1.0, freio: 1.7, tracaoFrente: 0.5,
+  motor: i4(470, [58, 92, 128, 164, 200, 236]),
+}
+/**
+ * KITSUNE (estilo 350Z): dois lugares, peso meio a meio, tração traseira. A traseira escapa
+ * (equilíbrio 1,12, o menor da Rua; com 1,08 o piloto a 100% rodava no Autódromo).
+ */
+const KITSUNE: CarroDef = {
+  ...RUA, id: "kitsune-1", nome: "KITSUNE", massa: 1450, inercia: 2000, a: 1.32, b: 1.33,
+  mu: 1.5, equilibrio: 1.12, cda: 0.74, cla: 1.0, freio: 1.75,
+  motor: i6(410, [62, 98, 138, 176, 214, 250]),
+}
+/**
+ * TAIFU (estilo Supra): cupê longo, seis em linha turbo, tração traseira. A maior máxima; sai
+ * de frente. O som é a gravação do 2JZ (até 5900 giros): motor de giro baixo e muito torque.
+ */
+const TAIFU: CarroDef = {
+  ...RUA, id: "taifu-1", nome: "TAIFU", massa: 1520, inercia: 2250, a: 1.28, b: 1.27,
+  mu: 1.42, equilibrio: 1.25, cda: 0.62, cla: 0.9, freio: 1.7,
+  motor: motor({
+    curva: [[1000, 251], [2500, 474], [3500, 561], [5000, 561], [5600, 503], [5900, 445]],
+    rpmCorte: 5900, rpmSobe: 5700, rpmReduz: 4700, marchas: [66, 106, 150, 194, 238, 282],
+  }),
+}
+/** ONI (estilo Evo): sedã de asa enorme, quatro turbo, integral 45/55. Gruda na curva, morre na reta. */
+const ONI: CarroDef = {
+  ...RUA, id: "oni-1", nome: "ONI", massa: 1400, inercia: 2000, a: 1.22, b: 1.38,
+  mu: 1.55, equilibrio: 1.22, cda: 0.92, cla: 1.9, freio: 1.8, freioFrente: 0.7, tracaoFrente: 0.45,
+  motor: i4(385, [56, 88, 122, 156, 192, 228]),
+}
+
 export const CARROS: CarroV4[] = [
   {
     id: "carcara", nome: "CARCARÁ", motor: "boxer6", classe: "gt",
     resumo: "GT de motor traseiro: o equilibrado; o nariz entra e a traseira mexe",
-    def: ACERTO_PADRAO.def, acertos: acertosDe(ACERTO_PADRAO.def, 0.68, 1.02),
+    def: ACERTO_PADRAO.def, acertos: acertosDe(ACERTO_PADRAO.def, 0.68, 1.04),
   },
   {
     id: "tormenta", nome: "TORMENTA", motor: "v8-plano", classe: "gt",
@@ -133,7 +194,32 @@ export const CARROS: CarroV4[] = [
   {
     id: "zenite", nome: "ZÊNITE", motor: "v12", classe: "prototipo",
     resumo: "protótipo leve com muita asa: curva rápida e freada; o mais exigente",
-    def: ZENITE, acertos: acertosDe(ZENITE, 0.80, 1.34),
+    def: ZENITE, acertos: acertosDe(ZENITE, 0.80, 1.35),
+  },
+  {
+    id: "raijin", nome: "RAIJIN", motor: "i6-corrida", classe: "rua",
+    resumo: "cupê quadrado biturbo, integral: sai da curva colado; pesado na freada",
+    def: RAIJIN, acertos: acertosDe(RAIJIN, 0.65, 0.88),
+  },
+  {
+    id: "hayate", nome: "HAYATE", motor: "i4-turbo", classe: "rua",
+    resumo: "cupê turbo integral: a melhor arrancada; a máxima é curta",
+    def: HAYATE, acertos: acertosDe(HAYATE, 0.68, 0.75),
+  },
+  {
+    id: "kitsune", nome: "KITSUNE", motor: "v6", classe: "rua",
+    resumo: "dois lugares de tração traseira: equilibrado na curva; a traseira escapa",
+    def: KITSUNE, acertos: acertosDe(KITSUNE, 0.66, 0.85),
+  },
+  {
+    id: "taifu", nome: "TAIFU", motor: "i6", classe: "rua",
+    resumo: "cupê longo de tração traseira: a maior máxima; sai de frente na curva fechada",
+    def: TAIFU, acertos: acertosDe(TAIFU, 0.52, 0.77),
+  },
+  {
+    id: "oni", nome: "ONI", motor: "i4", classe: "rua",
+    resumo: "sedã de asa enorme, integral: gruda na curva; não passa de 230",
+    def: ONI, acertos: acertosDe(ONI, 0.83, 1.02),
   },
 ]
 
