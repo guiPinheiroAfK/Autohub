@@ -390,5 +390,142 @@
    }
   ],
   "erros": []
+ },
+ {
+  "etiqueta": "vida",
+  "quando": "2026-12-06T06:21:24.796Z",
+  "res": [
+   {
+    "alvo": "proto-1",
+    "cpu": 1,
+    "pista": "proto-1",
+    "fps": 130.4,
+    "mediana_ms": 7.5,
+    "p95_ms": 8.1,
+    "pior_ms": 91.2,
+    "custo_ms": 1.45,
+    "escala": 1,
+    "chamadas_media": 98,
+    "chamadas_pico": 134
+   },
+   {
+    "alvo": "proto-1",
+    "cpu": 4,
+    "pista": "proto-1",
+    "fps": 79.6,
+    "mediana_ms": 14.8,
+    "p95_ms": 16.1,
+    "pior_ms": 23.8,
+    "custo_ms": 10.07,
+    "escala": 1,
+    "chamadas_media": 97,
+    "chamadas_pico": 133
+   },
+   {
+    "alvo": "serra-longa",
+    "cpu": 1,
+    "pista": "serra-longa",
+    "fps": 131.3,
+    "mediana_ms": 7.6,
+    "p95_ms": 8.1,
+    "pior_ms": 8.8,
+    "custo_ms": 1.58,
+    "escala": 1,
+    "chamadas_media": 120,
+    "chamadas_pico": 161
+   },
+   {
+    "alvo": "serra-longa",
+    "cpu": 4,
+    "pista": "serra-longa",
+    "fps": 84.5,
+    "mediana_ms": 14.5,
+    "p95_ms": 16,
+    "pior_ms": 23.2,
+    "custo_ms": 10.14,
+    "escala": 1,
+    "chamadas_media": 119,
+    "chamadas_pico": 158
+   },
+   {
+    "alvo": "serra-longa:noite",
+    "cpu": 1,
+    "pista": "serra-longa",
+    "fps": 131.9,
+    "mediana_ms": 7.5,
+    "p95_ms": 8.1,
+    "pior_ms": 8.8,
+    "custo_ms": 1.64,
+    "escala": 1,
+    "chamadas_media": 120,
+    "chamadas_pico": 160
+   },
+   {
+    "alvo": "serra-longa:noite",
+    "cpu": 4,
+    "pista": "serra-longa",
+    "fps": 87.4,
+    "mediana_ms": 8.4,
+    "p95_ms": 16,
+    "pior_ms": 22.1,
+    "custo_ms": 8.51,
+    "escala": 1,
+    "chamadas_media": 122,
+    "chamadas_pico": 163
+   },
+   {
+    "alvo": "litoral:noite",
+    "cpu": 1,
+    "pista": "litoral",
+    "fps": 131.7,
+    "mediana_ms": 7.6,
+    "p95_ms": 8.1,
+    "pior_ms": 8.8,
+    "custo_ms": 1.48,
+    "escala": 1,
+    "chamadas_media": 110,
+    "chamadas_pico": 147
+   },
+   {
+    "alvo": "litoral:noite",
+    "cpu": 4,
+    "pista": "litoral",
+    "fps": 85.2,
+    "mediana_ms": 14.4,
+    "p95_ms": 16,
+    "pior_ms": 53.4,
+    "custo_ms": 7.92,
+    "escala": 1,
+    "chamadas_media": 110,
+    "chamadas_pico": 147
+   },
+   {
+    "alvo": "porto",
+    "cpu": 1,
+    "pista": "porto",
+    "fps": 132,
+    "mediana_ms": 7.5,
+    "p95_ms": 8.1,
+    "pior_ms": 8.8,
+    "custo_ms": 1.3,
+    "escala": 1,
+    "chamadas_media": 101,
+    "chamadas_pico": 139
+   },
+   {
+    "alvo": "porto",
+    "cpu": 4,
+    "pista": "porto",
+    "fps": 89.3,
+    "mediana_ms": 8.1,
+    "p95_ms": 16,
+    "pior_ms": 24,
+    "custo_ms": 7.13,
+    "escala": 1,
+    "chamadas_media": 104,
+    "chamadas_pico": 139
+   }
+  ],
+  "erros": []
  }
 ]

@@ -4,8 +4,8 @@
 // é y, então o ponto (x, y) vira (x, altura, -y) e a direção psi vira rotation.y = psi.
 // A altura é a da pista (pista.ts `z`, relevo) ou a do terreno (terreno.ts) em volta.
 import {
-  AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry,
-  CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight,
+  AdditiveBlending, AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry,
+  CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Fog, Group, HemisphereLight,
   Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion,
   PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Sphere, Sprite, SpriteMaterial, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Material,
 } from "three"
@@ -219,6 +219,27 @@ function peDoMuro(p: Pista, opacidade: number): BufferGeometry {
   g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
   g.setAttribute("color", new BufferAttribute(new Float32Array(cores), 4))
   g.setIndex(idx)
+  return g
+}
+
+/**
+ * Faróis acesos à noite, sem luz de verdade (frentes 1 e 5): o facho é uma mancha aditiva no
+ * chão à frente do carro e cada farol ganha um brilho (ponto aditivo). Filhos do carro, andam
+ * com ele: 2 chamadas.
+ */
+function farois(def: CarroDef): Group {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 64
+  const x = cv.getContext("2d")!, gr = x.createRadialGradient(32, 32, 0, 32, 32, 32)
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.4, "rgba(255,255,255,0.5)"); gr.addColorStop(1, "rgba(255,255,255,0)")
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64)
+  const halo = new CanvasTexture(cv), g = new Group(), frente = def.comprimento / 2
+  const facho = new Mesh(new CircleGeometry(1, 24).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: halo, color: 0xfff1c8, transparent: true, opacity: 0.32, blending: AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
+  facho.scale.set(9, 1, 4.2); facho.position.set(frente + 7.5, 0.06, 0); facho.renderOrder = -1
+  const pos = new Float32BufferAttribute([frente, 0.62, def.largura / 2 - 0.35, frente, 0.62, -(def.largura / 2 - 0.35)], 3)
+  const pg = new BufferGeometry(); pg.setAttribute("position", pos)
+  const brilho = new Points(pg, new PointsMaterial({ map: halo, color: 0xfff6dc, size: 1.6, sizeAttenuation: true, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false }))
+  brilho.frustumCulled = facho.frustumCulled = false
+  g.add(facho, brilho)
   return g
 }
 
@@ -479,6 +500,7 @@ export class Cena3D {
 
     this.fantasma = montarCarro(def, VISUAL_PADRAO, "fantasma"); this.fantasma.visible = false
     this.carro = montarCarro(def, visual, "jogador")
+    if (amb.escuro) this.carro.add(farois(def)) // à noite, o facho dos faróis no chão (estudo 01, mais vida)
     this.cockpit = montarCockpit(def); this.cockpit.visible = false
     ;(this.carro.userData.chassi as Group).add(this.cockpit)
     // retrovisor: a imagem de trás num quadro preto, espelhada (o que está à esquerda fica à esquerda)

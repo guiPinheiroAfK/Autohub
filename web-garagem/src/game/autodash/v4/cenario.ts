@@ -417,7 +417,48 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
     const b = new Mesh(pano, new MeshLambertMaterial({ color: cores[k], side: DoubleSide })); b.position.set(q.x, p.z[i] + 7.3, -q.y)
     s.add(m, b); bandeiras.push(b)
   }
+  // mais vida (estudo 01): torcida na grade da largada e balões ao longe, de dia
+  if (amb.boxes !== false) { const t = torcida(p); if (t) s.add(t) }
+  if (!amb.escuro) s.add(baloes(cx, cy, raio))
   return { ceu: ceuM, bandeiras, evitar: (x, y) => evitar.some((f) => f(x, y)), manchas }
+}
+
+/**
+ * Torcida em pé atrás do muro, dos dois lados da largada (60 m antes a 120 m depois da linha):
+ * bonecos de duas caixas (corpo e cabeça) com a cor da camiseta. Uma `InstancedMesh`, uma chamada.
+ */
+function torcida(p: Pista): InstancedMesh | null {
+  const rnd = sorteio(4242), lugares: { x: number; y: number; z: number; rumo: number; esc: number }[] = []
+  for (const lado of [1, -1]) for (let s = -60; s < 120; s += 1.3) for (const fila of [0, 1]) {
+    if (rnd() < 0.25) continue
+    const i = (Math.round(s) + p.n) % p.n, d = p.muro + 0.9 + fila * 0.9 + rnd() * 0.3
+    const q = pontoLateral(p, i, lado * d)
+    if (!livre(p, q.x, q.y, p.muro + 0.6)) continue
+    lugares.push({ x: q.x, y: q.y, z: p.z[i], rumo: p.rumo[i] + (lado > 0 ? -Math.PI / 2 : Math.PI / 2) + (rnd() - 0.5) * 0.6, esc: 0.9 + rnd() * 0.2 })
+  }
+  if (!lugares.length) return null
+  const corpo = mergeGeometries([new BoxGeometry(0.42, 1.15, 0.28).translate(0, 0.58, 0), new BoxGeometry(0.24, 0.26, 0.24).translate(0, 1.32, 0)])!
+  const m = new InstancedMesh(corpo, new MeshLambertMaterial({ color: 0xffffff }), lugares.length)
+  const cores = [0xd11a2a, 0xfacc15, 0x1d5fd6, 0xf8fafc, 0x16a34a, 0xf97316, 0x7c3aed, 0x111827], o = new Object3D(), c = new Color()
+  lugares.forEach((q, k) => {
+    o.position.set(q.x, q.z, -q.y); o.rotation.set(0, q.rumo, 0); o.scale.setScalar(q.esc); o.updateMatrix()
+    m.setMatrixAt(k, o.matrix); m.setColorAt(k, c.setHex(cores[Math.floor(rnd() * cores.length)]))
+  })
+  return m
+}
+
+/** Balões de ar quente parados ao longe (gota: esfera e cone), coloridos. Uma chamada. */
+function baloes(cx: number, cy: number, raio: number): InstancedMesh {
+  const rnd = sorteio(515), N = 6
+  const gota = mergeGeometries([new SphereGeometry(1, 12, 8).scale(1, 1.15, 1), new ConeGeometry(0.72, 1.3, 12).rotateX(Math.PI).translate(0, -1.25, 0), new BoxGeometry(0.3, 0.25, 0.3).translate(0, -2.1, 0)])!
+  const m = new InstancedMesh(gota, new MeshLambertMaterial({ color: 0xffffff, flatShading: true }), N)
+  const cores = [0xe23b3b, 0xf5c518, 0x2f7fd6, 0x18a39a, 0xf07b2a, 0x9333ea], o = new Object3D(), c = new Color()
+  for (let k = 0; k < N; k++) {
+    const t = rnd() * Math.PI * 2, d = raio + 250 + rnd() * 450
+    o.position.set(cx + Math.cos(t) * d, 90 + rnd() * 140, -(cy + Math.sin(t) * d)); o.scale.setScalar(9 + rnd() * 5); o.updateMatrix()
+    m.setMatrixAt(k, o.matrix); m.setColorAt(k, c.setHex(cores[k % cores.length]))
+  }
+  return m
 }
 
 /** Lado de fora do circuito (a volta gira para a esquerda: o de dentro é a esquerda). */
