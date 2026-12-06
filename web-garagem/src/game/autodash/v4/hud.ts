@@ -42,6 +42,8 @@ export interface EstadoHud {
   /** Id do carro (carros.ts): as medalhas são por pista e por carro. */
   carro: string
   vizinhos: { frente: { nome: string; m: number } | null; tras: { nome: string; m: number } | null } | null
+  /** Ordem da corrida (P1 no alto) com a distância de cada um para o jogador; null sem rivais. */
+  posicoes?: { texto: string; m: number; eu: boolean }[] | null
   /** Nome e número sobre cada rival visível (tela 0..1, distância em m). */
   etiquetas?: { u: number; v: number; d: number; texto: string }[]
   /** Spotter: um rival emparelhado de um lado (disputa.ts). */
@@ -62,6 +64,19 @@ function etiquetas(x: CanvasRenderingContext2D, L: number, es: { u: number; v: n
     x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(px - lw / 2, py - tam * 0.7, lw, tam * 1.4)
     x.fillStyle = "#fff"; x.fillText(e.texto, px, py)
   }
+  x.restore()
+}
+
+/** A ordem da corrida: P, número e nome, e a distância para o jogador (a linha dele em amarelo). */
+function faixaPosicoes(x: CanvasRenderingContext2D, px: number, py: number, ps: { texto: string; m: number; eu: boolean }[]) {
+  x.save(); x.shadowBlur = 0; x.font = "bold 11px ui-monospace, monospace"; x.textBaseline = "middle"
+  x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(px - 4, py - 4, 170, ps.length * 15 + 6)
+  ps.forEach((p, k) => {
+    const y = py + 6 + k * 15
+    x.fillStyle = p.eu ? "#facc15" : "#e5e7eb"; x.textAlign = "left"
+    x.fillText(`P${k + 1}`, px, y); x.fillText(p.texto, px + 28, y)
+    if (!p.eu) { x.textAlign = "right"; x.fillStyle = "rgba(229,231,235,.75)"; x.fillText(`${p.m > 0 ? "+" : "−"}${Math.round(Math.abs(p.m))} m`, px + 162, y) }
+  })
   x.restore()
 }
 
@@ -369,6 +384,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (4 rodas fora ou batida)", 24, 110) }
   caixasSetores(x, 24, 118, e.setores)
   linhaMedalhas(x, 24, 154, w.pista.def.id, e.carro, w.melhor)
+  if (e.posicoes && !e.teclas) faixaPosicoes(x, 24, 180, e.posicoes)
   letreiroSetor(x, L, e.setores, w.t)
   if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
   if (e.engenheiro) letreiroEngenheiro(x, L, e.engenheiro)

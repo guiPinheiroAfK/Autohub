@@ -13,7 +13,7 @@ import { NIVEIS, NOME_NIVEL, fatorPara, temposDosRivais } from "./ritmo"
 import { PINTURAS } from "./modelo"
 import { lerVisual, salvarVisual } from "./visual"
 import { CONTATO, RIVAIS, type Rival, type Toque, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
-import { hashSemente, spotter, tocou } from "./disputa"
+import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, montarPista, projetar } from "./pista"
 import { Cena3D } from "./render3d"
@@ -558,7 +558,11 @@ export class JogoV4 {
         } else {
           const r = rs[k - 1]
           if (forte) r.impacto = Math.max(r.impacto, t.vn)
-          if (t.novo && t.tipo !== "raspao") tocou(r.mente)
+          if (t.novo && t.tipo !== "raspao") {
+            tocou(r.mente)
+            // tocado pelo jogador: buzina, pisca o alerta e fica bravo por uns segundos
+            if (t.a === 0 || t.b === 0) { irritou(r.mente); this.buzinar(r) }
+          }
         }
       }
     }
@@ -620,6 +624,22 @@ export class JogoV4 {
   }
 
   /** O ronco do rival mais perto: distância, quanto se aproxima e de que lado está. */
+  /** Buzina do rival `r`, mais baixa de longe e do lado em que ele está. */
+  private buzinar(r: Rival) {
+    const c = this.mundo.carro, dx = r.carro.x - c.x, dy = r.carro.y - c.y, d = Math.hypot(dx, dy) || 1
+    this.som?.buzina(d, -(-Math.sin(c.psi) * dx + Math.cos(c.psi) * dy) / d)
+  }
+
+  /**
+   * A ordem da corrida (estudo 12): pelos metros percorridos desde a largada, com a distância
+   * de cada um para o jogador (> 0 à frente).
+   */
+  private posicoes() {
+    const L = this.pista.comprimento, eu = distanciaCorrida(this.mundo, L)
+    const l = [{ texto: "VOCÊ", m: 0, eu: true }, ...this.rivais.map((r) => ({ texto: r.numero ? `${r.numero} ${r.nome}` : r.nome, m: distanciaCorrida(r, L) - eu, eu: false }))]
+    return l.sort((a, b) => b.m - a.m)
+  }
+
   private somDoRival() {
     const c = this.mundo.carro
     let melhor: Rival | null = null, d2 = Infinity
@@ -708,7 +728,7 @@ export class JogoV4 {
     this.cena.luzesLargada(this.largada && !this.largada.apagou ? this.largada.acesas : 0)
     const on = this.online?.carros()
     if (on) this.cena.desenharRivais(on.carros, dt, on.is)
-    else this.cena.desenharRivais(this.rivais.map((r) => r.carro), dt, this.rivais.map((r) => r.proj.i))
+    else this.cena.desenharRivais(this.rivais.map((r) => r.carro), dt, this.rivais.map((r) => r.proj.i), this.rivais.map((r) => r.mente.bravo > DISPUTA.bravo - 1.2 && Math.floor(r.mente.bravo * 5) % 2 === 0))
     if (this.transito) this.cena.desenharTrafego(this.transito.carros.map((c) => c.carro), dt, this.transito.carros.map((c) => c.proj.i))
     this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
@@ -729,6 +749,7 @@ export class JogoV4 {
         : this.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
       vizinhos: this.rivais.length ? this.vizinhos() : null,
       spotter: this.rivais.length ? spotter(w.carro, this.rivais.map((r) => r.carro)) : null,
+      posicoes: on || !this.rivais.length ? null : this.posicoes(),
       etiquetas: on ? [] : this.cena.etiquetasRivais().flatMap((p, k) => p ? [{ ...p, texto: this.rivais[k].numero ? `${this.rivais[k].numero} ${this.rivais[k].nome}` : this.rivais[k].nome }] : []),
       fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 && !this.placar?.fim ? this.fimVolta : null,
       engenheiro: this.dicaEng && w.t - this.dicaEng.t < 6 ? this.dicaEng : null,

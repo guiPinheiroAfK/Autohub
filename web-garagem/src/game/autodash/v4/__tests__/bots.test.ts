@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest"
 import { type Comando, HZ, velocidade } from "../carro"
 import { CARROS } from "../carros"
-import { difS, tocou } from "../disputa"
+import { DISPUTA, difS, irritou, tocou } from "../disputa"
 import { linhaGuardada, perfilGuardado } from "../linha"
 import { MEDALHAS } from "../medalhas"
 import { type Mundo, novoMundo, passoMundo } from "../mundo"
@@ -265,5 +265,16 @@ describe("bots: traçado com personalidade", () => {
       if (process.env.DBG) console.error("VOLTA", c.nome, media(c.com.tempos).toFixed(2), media(c.sem.tempos).toFixed(2))
       expect(Math.abs(media(c.com.tempos) - media(c.sem.tempos))).toBeLessThan(0.1)
     }
+  })
+})
+
+describe("bots: mais vida", () => {
+  it("tocado pelo jogador, o rival fica bravo por 8 s e depois volta ao normal", () => {
+    const { rs, w } = montarCorrida(serra, 3, "pareo", 1)
+    const m = rs[0].mente
+    irritou(m)
+    expect(m.bravo).toBe(DISPUTA.bravo)
+    for (let k = 0; k < 9 * HZ; k++) passoRivais(rs, serra, null, dt, [w])
+    expect(m.bravo).toBeLessThanOrEqual(0)
   })
 })

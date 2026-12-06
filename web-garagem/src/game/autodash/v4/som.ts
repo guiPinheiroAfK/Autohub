@@ -40,7 +40,7 @@ export interface Ambiente {
 }
 
 /** Volumes de cada camada (0..1 no mestre). */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, rival: 0.18 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, rival: 0.18, buzina: 0.22 }
 
 /** Curva de saturação (tanh): dá o "rasgado" do motor em vez de um zumbido limpo. */
 function curvaSaturacao(forca: number): Float32Array<ArrayBuffer> {
@@ -257,6 +257,21 @@ export class SomMotor {
     this.rivalGanho.gain.setTargetAtTime(MIXAGEM.rival * perto, t, 0.05)
     this.rivalFiltro.frequency.setTargetAtTime(500 + 1800 * perto, t, 0.05)
     this.rivalPan.pan.setTargetAtTime(Math.max(-1, Math.min(1, r.lado)) * 0.8, t, 0.05)
+  }
+
+  /**
+   * Buzina curta de um rival (estudo 12): duas ondas quadradas desafinadas, 0,35 s, mais
+   * baixa de longe e do lado dele (-1 esquerda .. 1 direita).
+   */
+  buzina(dist: number, lado: number) {
+    if (this.mudo) return
+    const c = this.ctx, t = c.currentTime, g = c.createGain(), pan = c.createStereoPanner(), filtro = c.createBiquadFilter()
+    filtro.type = "lowpass"; filtro.frequency.value = 2200
+    pan.pan.value = Math.max(-1, Math.min(1, lado)) * 0.8
+    const v = MIXAGEM.buzina / (1 + (dist / 15) ** 2)
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.02); g.gain.setValueAtTime(v, t + 0.3); g.gain.linearRampToValueAtTime(0, t + 0.36)
+    g.connect(filtro).connect(pan).connect(this.mestre)
+    for (const f of [415, 494]) { const o = c.createOscillator(); o.type = "square"; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + 0.4) }
   }
 
   /** Semáforo da largada: cada luz, o apagar e a largada perfeita (sons do AudioBus). */

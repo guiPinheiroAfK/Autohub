@@ -84,6 +84,8 @@ export const DISPUTA = {
   folgaObstaculo: 8,   // m que ele para atrás de um obstáculo (espaço para esterçar e contornar)
   passo: 1.8,          // m/s: contornando o obstáculo, nunca abaixo disto
   largada: 6,          // s: na arrancada da grade ninguém é obstáculo
+  bravo: 8,            // s de irritação depois de levar um toque do jogador
+  bravoMais: 0.2,      // quanto a agressão sobe nesse tempo
   aliviaPressao: 0.93, // correção de um erro com alguém a menos de 1 s atrás: só tira o pé
 }
 
@@ -151,6 +153,8 @@ export interface Mente {
   cautela: number
   /** Segundos desde a largada (a mente nasce na grade). */
   andou: number
+  /** s que ainda faltam de irritação depois de levar um toque do jogador (agressão + 0,2). */
+  bravo: number
   pressao: boolean
   /** Teto de velocidade de quem ele segue neste passo (m/s; Infinity sem ninguém). */
   teto: number
@@ -304,7 +308,7 @@ function totalDe(o: Corredor, L: number) {
 export function novaMente(t: Trajeto, v: Float64Array, fator: number, jeito: Jeito, semente: number, carro: Carro, desloc = 0): Mente {
   const kap = curvaturas(t), { curvas, prox } = curvasDoPerfil(v, kap)
   const m: Mente = {
-    jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, ladoDesvio: 0, ladoVai: 0, obstaculo: null, porFora: false, frente: null, adiante: [], perto: [], defesas: 0, cautela: 0, andou: 0, pressao: false,
+    jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, ladoDesvio: 0, ladoVai: 0, obstaculo: null, porFora: false, frente: null, adiante: [], perto: [], defesas: 0, cautela: 0, andou: 0, bravo: 0, pressao: false,
     teto: Infinity, tetoMin: 0, gap: 0, vF: 0, aF: DISPUTA.freada, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1), tracado: new Float64Array(3 * Math.max(1, curvas.length)),
     erro: { curva: -1, tipo: "freiaTarde", u: 1, mais: 1, decidido: true, ativo: false }, erros: 0, semente: semente >>> 0, sementeTracado: hashSemente(semente, "tracado"),
     trajeto: t, v, kap, curvas, prox, fator,
@@ -490,7 +494,8 @@ function curvaJa(m: Mente, i: number): number {
 export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: Pista) {
   const D = DISPUTA, L = p.comprimento, t = m.trajeto, N = t.x.length, i = eu.proj.i
   const v = velocidade(eu.carro), hw = eu.carro.def.largura / 2, lim = p.meia - hw - D.borda
-  const comp = eu.carro.def.comprimento, J = m.jeito
+  // tocado pelo jogador há pouco: mais agressivo por `bravo` s (estudo 12, mais vida)
+  const comp = eu.carro.def.comprimento, J = m.bravo > 0 ? { ...m.jeito, agressao: Math.min(1, m.jeito.agressao + DISPUTA.bravoMais) } : m.jeito
   m.lim = lim
   const meuTotal = totalDe(eu, L)
   // vê adiante o bastante para parar atrás de um carro parado (60 m não bastava a 160 km/h)
@@ -658,6 +663,7 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
   if ((m.passo++ + fase) % D.decide === 0) decidir(m, eu, todos, p)
   if (m.cautela > 0) m.cautela -= dt
   m.andou += dt
+  if (m.bravo > 0) m.bravo -= dt
 
   // deslocamento: vai para o alvo devagar (mais o erro de zebra, se for a hora dele)
   const desviando = m.estado === "desvia"
@@ -775,6 +781,12 @@ export function livreAtras(p: Pista, i: number, eu: Carro, todos: readonly Corre
 
 /** Avisa a mente de um toque (o rival alivia e não ataca por `DISPUTA.cautela` s). */
 export function tocou(m: Mente) { m.cautela = DISPUTA.cautela; m.ladoAtaque = 0; m.atacado = null }
+
+/** Levou um toque do jogador: fica bravo (mais agressivo) por `DISPUTA.bravo` s. */
+export function irritou(m: Mente) { m.bravo = DISPUTA.bravo }
+
+/** Metros percorridos desde a largada (voltas inteiras somadas): a ordem da corrida. */
+export function distanciaCorrida(o: Corredor, L: number): number { return totalDe(o, L) }
 
 // ---------- spotter ----------
 

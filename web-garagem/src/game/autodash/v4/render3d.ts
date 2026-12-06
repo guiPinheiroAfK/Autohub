@@ -832,7 +832,7 @@ export class Cena3D {
   private tmpEtiqueta = new Vector3()
 
   /** Posição dos rivais neste quadro (rodas esterçam e giram; luz de freio pela desaceleração). */
-  desenharRivais(cs: Carro[], dt: number, is: number[] = []) {
+  desenharRivais(cs: Carro[], dt: number, is: number[] = [], alerta: boolean[] = []) {
     const h = Math.min(dt, 1 / 30)
     cs.forEach((c, k) => {
       const g = this.rivais[k]
@@ -843,7 +843,7 @@ export class Cena3D {
       const ch = g.userData.chassi as Group
       ch.rotation.x = Math.max(-1.6, Math.min(1.6, c.ay / 9.81)) * SUSPENSAO.rolagemPorG
       ch.rotation.z = Math.max(-1.6, Math.min(1.6, c.ax / 9.81)) * SUSPENSAO.arfagemPorG
-      acenderFreio(g, c.ax < -3)
+      acenderFreio(g, c.ax < -3 || !!alerta[k]) // alerta: as lanternas piscam depois de um toque
       // a mancha de sombra só de perto: de longe não se vê e é 1 chamada por carro (estudo 12:
       // 7 rivais na tela passavam o pico de 180)
       const sb = g.userData.sombra as Mesh | undefined
