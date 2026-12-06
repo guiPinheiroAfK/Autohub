@@ -22,7 +22,7 @@ describe("rivais", () => {
     }
     // 160 s a ~52–56 s por volta: quase três voltas cada
     for (const d of andou) expect(d).toBeGreaterThan(2.5 * p.comprimento)
-    expect(resgates).toEqual([0, 0, 0])
+    expect(resgates).toEqual(rs.map(() => 0)) // os 7
   })
 
   it("batida por trás: quem bate perde velocidade, quem leva ganha, e os dois se separam", () => {

@@ -9,8 +9,9 @@
 //
 // Chamadas de desenho (estudo 04, passo 4): as peças que não se mexem entre si são
 // juntadas numa malha por material, e as quatro rodas são uma malha instanciada. Eram
-// 30 malhas por carro; agora são 8 no jogador (9 com a chama acesa) e 7 num rival (que
-// junta os retrovisores com o detalhe, porque não tem câmera de dentro). As peças que
+// 30 malhas por carro; agora são 8 no jogador (9 com a chama acesa) e 6 num rival (que
+// junta os retrovisores e o detalhe com as peças foscas: não tem câmera de dentro nem troca de
+// pintura na corrida; estudo 12). As peças que
 // mudam de cor sozinhas (lanterna na freada) usam cor por vértice.
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
@@ -275,9 +276,12 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     const retro = new BoxGeometry(0.16, 0.1, 0.14), r = forma.retrovisor
     for (const s of [-1, 1]) (papel === "jogador" ? pRetro : pDetalhe).push(peca(retro, [desloca + L * r.x, r.y, s * Wc * r.z]))
 
+    // rival (estudo 12): a pintura não muda na corrida, então o detalhe vai junto com as peças
+    // foscas, com a cor no vértice (1 chamada a menos por carro: 7 rivais passavam o pico)
+    if (papel === "rival") { for (const d of pDetalhe) { pintarVertices(d, cor.detalhe); pFosco.push(d) } pDetalhe.length = 0 }
     const luzes = juntar(pLuz)
+    if (pDetalhe.length) chassi.add(new Mesh(juntar(pDetalhe), detalhe))
     chassi.add(
-      new Mesh(juntar(pDetalhe), detalhe),
       new Mesh(juntar(pFosco), new MeshLambertMaterial({ vertexColors: true })),
       new Mesh(luzes, new MeshBasicMaterial({ vertexColors: true })),
     )

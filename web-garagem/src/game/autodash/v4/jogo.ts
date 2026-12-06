@@ -35,7 +35,7 @@ import { defDoJogador } from "./online/sala"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
-  gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerSemente,
+  gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente,
   lerSequencial, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito,
 } from "./salvos"
 
@@ -456,16 +456,17 @@ export class JogoV4 {
     const nivel = this.online || this.temTransito ? null : this.nivelRivais, pista = this.pista.def.id, carro = this.carro.id
     const ref = this.mundo.melhor ?? MEDALHAS[pista]?.[carro]?.ouro ?? null
     const naTabela = this.def === this.carro.def && ref !== null
+    const n = lerQuantosRivais()
     const quais = nivel && naTabela
-      ? temposDosRivais(nivel, ref, RIVAIS.length).map((T, k) => ({ ...RIVAIS[k], fator: fatorPara(pista, carro, T) ?? RIVAIS[k].fator }))
-      : RIVAIS
+      ? temposDosRivais(nivel, ref, n).map((T, k) => ({ ...RIVAIS[k], fator: fatorPara(pista, carro, T) ?? RIVAIS[k].fator }))
+      : RIVAIS.slice(0, n)
     const semente = this.semente ?? hashSemente(pista, carro, ++this.corridas)
     // grade parada (estudo 12): o jogador numa casa, os rivais nas outras, o mais lento na frente
     const casa = casaDoJogador(lerPosicaoLargada(), quais.length + 1, semente)
     this.rivais = nivel ? novosRivais(this.pista, this.def, naGrade(quais, casa), semente, true) : []
     if (this.rivais.length) this.porNaGrade(casa)
     this.longe = []; this.toqueCarro = null
-    this.cena.montarRivais(this.rivais.map((r) => ({ nome: r.nome, pintura: r.pintura })))
+    this.cena.montarRivais(this.rivais.map((r) => ({ nome: r.nome, pintura: r.pintura })), false)
   }
 
   /** Põe o jogador parado na casa k da grade dos rivais (rivais.ts casaDaGrade). */
@@ -728,6 +729,7 @@ export class JogoV4 {
         : this.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
       vizinhos: this.rivais.length ? this.vizinhos() : null,
       spotter: this.rivais.length ? spotter(w.carro, this.rivais.map((r) => r.carro)) : null,
+      etiquetas: on ? [] : this.cena.etiquetasRivais().flatMap((p, k) => p ? [{ ...p, texto: this.rivais[k].numero ? `${this.rivais[k].numero} ${this.rivais[k].nome}` : this.rivais[k].nome }] : []),
       fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 && !this.placar?.fim ? this.fimVolta : null,
       engenheiro: this.dicaEng && w.t - this.dicaEng.t < 6 ? this.dicaEng : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,

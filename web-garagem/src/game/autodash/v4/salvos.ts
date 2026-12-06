@@ -9,7 +9,7 @@ import type { Ajudas } from "./controle"
 import type { Fantasma } from "./mundo"
 import { PISTAS, type PistaDef } from "./pista"
 import { NIVEIS, type Nivel } from "./ritmo"
-import { POSICOES_LARGADA, type PosicaoLargada } from "./rivais"
+import { POSICOES_LARGADA, type PosicaoLargada, QUANTOS_RIVAIS, type QuantosRivais } from "./rivais"
 import type { Telemetria } from "./telemetria"
 
 // chaves novas: nada dos recordes e fantasmas da física antiga vale aqui. O número
@@ -126,6 +126,14 @@ export function lerPosicaoLargada(): PosicaoLargada {
   return POSICOES_LARGADA.includes(v as PosicaoLargada) ? (v as PosicaoLargada) : "sorteio"
 }
 export const gravarPosicaoLargada = (p: PosicaoLargada) => gravar(CHAVE_LARGADA, p)
+
+/** Quantos rivais na pista (estudo 12): 3, 5 ou 7; 3 sem nada salvo. */
+export const CHAVE_QUANTOS = "autodash_v4_quantos"
+export function lerQuantosRivais(): QuantosRivais {
+  const v = Number(ler(CHAVE_QUANTOS))
+  return QUANTOS_RIVAIS.includes(v as QuantosRivais) ? (v as QuantosRivais) : 3
+}
+export const gravarQuantosRivais = (n: QuantosRivais) => gravar(CHAVE_QUANTOS, String(n))
 
 /** Só para medir no dev server: semente fixa dos rivais (sem ela, cada corrida tem a sua). */
 export const CHAVE_SEMENTE = "autodash_v4_semente"

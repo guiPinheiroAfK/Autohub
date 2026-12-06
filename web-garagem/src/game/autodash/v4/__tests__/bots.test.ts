@@ -205,6 +205,21 @@ describe("bots: corrida com o jogador no meio", () => {
     expect(toques / voltas).toBeLessThan(0.4)
     expect(presos).toBe(0)
   }, 120000)
+
+  it("com 7 rivais também: sem batida por trás, sem toque forte e ninguém preso", () => {
+    let voltas = 0, porTras = 0, fortes = 0, presos = 0, toques = 0
+    for (const s of [1, 2, 3]) {
+      const r = corridaComDono(serra, 7, "pareo", s)
+      if (process.env.DBG) console.error("CORRIDA7", s, JSON.stringify({ ...r, toques: r.toques.map((x) => [x.vn.toFixed(1), x.ds.toFixed(1), x.vemDeLado.toFixed(1), x.estado].join(" ")) }))
+      voltas += r.voltas; presos += r.presos; toques += r.toques.length
+      porTras += r.toques.filter((x) => x.ds < -3 && x.vn > 1).length
+      fortes += r.toques.filter((x) => x.vn > 3).length
+    }
+    expect(porTras).toBe(0)
+    expect(fortes).toBe(0)
+    expect(toques / voltas).toBeLessThan(1.2) // antes do estudo 12: 3,3 por volta, até 12 m/s
+    expect(presos).toBe(0)
+  }, 120000)
 })
 
 /** Um rival sozinho por 4 voltas: o lado (m da linha) a cada 10 m de cada volta e os tempos. */

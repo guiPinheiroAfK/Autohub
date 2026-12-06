@@ -83,6 +83,7 @@ export const DISPUTA = {
   vDesvia: 1.5,        // m/s de lado desviando de um obstáculo dentro da curva
   folgaObstaculo: 8,   // m que ele para atrás de um obstáculo (espaço para esterçar e contornar)
   passo: 1.8,          // m/s: contornando o obstáculo, nunca abaixo disto
+  largada: 6,          // s: na arrancada da grade ninguém é obstáculo
   aliviaPressao: 0.93, // correção de um erro com alguém a menos de 1 s atrás: só tira o pé
 }
 
@@ -148,6 +149,8 @@ export interface Mente {
   perto: Corredor[]
   defesas: number
   cautela: number
+  /** Segundos desde a largada (a mente nasce na grade). */
+  andou: number
   pressao: boolean
   /** Teto de velocidade de quem ele segue neste passo (m/s; Infinity sem ninguém). */
   teto: number
@@ -301,7 +304,7 @@ function totalDe(o: Corredor, L: number) {
 export function novaMente(t: Trajeto, v: Float64Array, fator: number, jeito: Jeito, semente: number, carro: Carro, desloc = 0): Mente {
   const kap = curvaturas(t), { curvas, prox } = curvasDoPerfil(v, kap)
   const m: Mente = {
-    jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, ladoDesvio: 0, ladoVai: 0, obstaculo: null, porFora: false, frente: null, adiante: [], perto: [], defesas: 0, cautela: 0, pressao: false,
+    jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, ladoDesvio: 0, ladoVai: 0, obstaculo: null, porFora: false, frente: null, adiante: [], perto: [], defesas: 0, cautela: 0, andou: 0, pressao: false,
     teto: Infinity, tetoMin: 0, gap: 0, vF: 0, aF: DISPUTA.freada, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1), tracado: new Float64Array(3 * Math.max(1, curvas.length)),
     erro: { curva: -1, tipo: "freiaTarde", u: 1, mais: 1, decidido: true, ativo: false }, erros: 0, semente: semente >>> 0, sementeTracado: hashSemente(semente, "tracado"),
     trajeto: t, v, kap, curvas, prox, fator,
@@ -516,7 +519,8 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
       const mesma = mesmaFaixa(eu, o, Math.min(Math.abs(o.proj.lado - meu), Math.abs(o.proj.lado - eu.proj.lado)))
       if (mesma && ds < dsFrente) { frente = o; dsFrente = ds }
       const vO = vAoLongo(o)
-      if ((vO < D.lento || vO < 0.35 * v) && ds < dsObst &&
+      // (na largada todos estão parados ou abaixo de `lento`: ninguém é obstáculo)
+      if ((m.andou > D.largada || v > D.lento) && (vO < D.lento || vO < 0.35 * v) && ds < dsObst &&
         (mesma || mesmaFaixa(eu, o, Math.abs(o.proj.lado - ladoAlvo(m, o.proj.i, vaiPara, lim))))) { obst = o; dsObst = ds }
     } else {
       if (-ds < dsAtras) { atras = o; dsAtras = -ds }
@@ -653,6 +657,7 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
 
   if ((m.passo++ + fase) % D.decide === 0) decidir(m, eu, todos, p)
   if (m.cautela > 0) m.cautela -= dt
+  m.andou += dt
 
   // deslocamento: vai para o alvo devagar (mais o erro de zebra, se for a hora dele)
   const desviando = m.estado === "desvia"

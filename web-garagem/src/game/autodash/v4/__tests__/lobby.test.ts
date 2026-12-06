@@ -8,7 +8,7 @@ import { MEDALHAS } from "../medalhas"
 import { VARIANTES, cartao, gravarEscolhas, lerEscolhas, miniatura, quadroDeRecordes, recorde, recordeTransito, tempo } from "../lobby"
 import { PISTAS } from "../pista"
 import {
-  CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_LARGADA, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_RIVAIS, CHAVE_SEMENTE,
+  CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_LARGADA, CHAVE_PISTA, CHAVE_QUANTOS, CHAVE_RETROVISOR, CHAVE_RIVAIS, CHAVE_SEMENTE,
   CHAVE_TRANSITO, CHAVE_VOLTAS, FISICA, chaveFantasma, chaveRecordeTransito, chaveTelemetria, lerAcerto, lerCarro, lerNivelRivais, lerPista,
 } from "../salvos"
 import { CHAVE_VISUAL, CHAVE_VISUAL_DIVIDIDA, lerVisual, salvarVisual } from "../visual"
@@ -66,13 +66,14 @@ describe("chaves salvas", () => {
 
 describe("escolhas do lobby", () => {
   it("grava nas chaves que o jogo lê, e lê de volta o que as teclas gravaram", () => {
-    gravarEscolhas({ pista: "serra-longa", carro: "tormenta", acerto: "atual", rivais: "pareo", transito: false, largada: "meio", camera: 1, sequencial: true, pintura: 6, hora: "noite", nevoa: true })
+    gravarEscolhas({ pista: "serra-longa", carro: "tormenta", acerto: "atual", rivais: "pareo", transito: false, largada: "meio", quantos: 7, camera: 1, sequencial: true, pintura: 6, hora: "noite", nevoa: true })
     expect(m.get(CHAVE_LARGADA)).toBe("meio")
+    expect(m.get(CHAVE_QUANTOS)).toBe("7")
     expect(m.get(CHAVE_PISTA)).toBe("serra-longa"); expect(m.get(CHAVE_CARRO)).toBe("tormenta"); expect(m.get(CHAVE_ACERTO)).toBe("atual")
     expect(m.get(CHAVE_RIVAIS)).toBe("pareo"); expect(m.get(CHAVE_CAMERA)).toBe("1"); expect(m.get(CHAVE_CAMBIO)).toBe("sequencial")
     expect(lerVisual("tormenta").pintura).toBe(6)
     expect(m.get(CHAVE_HORA)).toBe("noite"); expect(m.get(CHAVE_NEVOA)).toBe("1")
-    expect(lerEscolhas()).toEqual({ pista: "serra-longa", carro: "tormenta", acerto: "atual", rivais: "pareo", transito: false, largada: "meio", camera: 1, sequencial: true, pintura: 6, hora: "noite", nevoa: true })
+    expect(lerEscolhas()).toEqual({ pista: "serra-longa", carro: "tormenta", acerto: "atual", rivais: "pareo", transito: false, largada: "meio", quantos: 7, camera: 1, sequencial: true, pintura: 6, hora: "noite", nevoa: true })
     // a tecla O do jogo grava "0" (pista livre); X grava a pista
     m.set(CHAVE_RIVAIS, "0"); m.set(CHAVE_PISTA, "proto-1")
     expect(lerEscolhas()).toMatchObject({ rivais: null, pista: "proto-1" })

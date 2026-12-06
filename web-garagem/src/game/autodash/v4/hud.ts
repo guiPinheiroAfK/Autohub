@@ -42,8 +42,27 @@ export interface EstadoHud {
   /** Id do carro (carros.ts): as medalhas são por pista e por carro. */
   carro: string
   vizinhos: { frente: { nome: string; m: number } | null; tras: { nome: string; m: number } | null } | null
+  /** Nome e número sobre cada rival visível (tela 0..1, distância em m). */
+  etiquetas?: { u: number; v: number; d: number; texto: string }[]
   /** Spotter: um rival emparelhado de um lado (disputa.ts). */
   spotter?: "esquerda" | "direita" | null
+}
+
+/**
+ * O número e o nome sobre os rivais (estudo 12): no HUD, sem chamada de desenho. Menor e mais
+ * apagado de longe; os mais longe primeiro, para o de perto ficar por cima.
+ */
+function etiquetas(x: CanvasRenderingContext2D, L: number, es: { u: number; v: number; d: number; texto: string }[]) {
+  x.save(); x.shadowBlur = 0; x.textAlign = "center"; x.textBaseline = "middle"
+  for (const e of [...es].sort((a, b) => b.d - a.d)) {
+    const k = Math.max(0.55, Math.min(1, 30 / Math.max(1, e.d))), tam = Math.round(14 * k)
+    x.globalAlpha = Math.max(0.35, Math.min(1, 1.4 - e.d / 160))
+    x.font = `bold ${tam}px system-ui`
+    const lw = x.measureText(e.texto).width + 10, px = e.u * L, py = e.v * 540
+    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(px - lw / 2, py - tam * 0.7, lw, tam * 1.4)
+    x.fillStyle = "#fff"; x.fillText(e.texto, px, py)
+  }
+  x.restore()
 }
 
 const COR_MEDALHA: Record<Medalha, string> = { ouro: "#facc15", prata: "#d1d5db", bronze: "#d97706" }
@@ -399,6 +418,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.shadowBlur = 6
   }
 
+  if (e.etiquetas?.length) etiquetas(x, L, e.etiquetas)
   minimapa(x, w.pista, c, fantasma?.x ?? null, fantasma?.y ?? null, L - 90, 90, 140, e.rivais)
   if (e.vizinhos) {
     // o rival mais perto à frente e atrás, acima da marcha

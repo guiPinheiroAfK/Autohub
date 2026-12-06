@@ -29,6 +29,8 @@ import { PASSO, type Pista, type Projecao, projetar } from "./pista"
 
 export interface Rival {
   nome: string
+  /** Número do carro (na etiqueta sobre ele); 0 sem número. */
+  numero: number
   carro: Carro
   proj: Projecao
   piloto: Piloto
@@ -58,10 +60,19 @@ export interface Rival {
  * ROCHA ataca de longe e defende; VIDAL é constante e quase não erra; KATO erra.
  */
 export const RIVAIS: readonly RivalDef[] = [
-  { nome: "ROCHA", fator: 0.86, pintura: 1, adiante: 40, lado: -2.2, jeito: { constancia: 0.006, erro: 0.1, agressao: 0.9, linha: { entrada: 0.8, apice: 0, saida: 0.6, amp: 0.35 } } },
-  { nome: "VIDAL", fator: 0.83, pintura: 2, adiante: 52, lado: 2.2, jeito: { constancia: 0.003, erro: 0.03, agressao: 0.4, linha: { entrada: 0.2, apice: -0.1, saida: 0.2, amp: 0.3 } } },
-  { nome: "KATO", fator: 0.8, pintura: 4, adiante: 64, lado: -2.2, jeito: { constancia: 0.015, erro: 0.3, agressao: 0.6, linha: { entrada: 0, apice: -0.8, saida: 0.3, amp: 0.45 } } },
+  { nome: "ROCHA", numero: 7, fator: 0.86, pintura: 1, adiante: 40, lado: -2.2, jeito: { constancia: 0.006, erro: 0.1, agressao: 0.9, linha: { entrada: 0.8, apice: 0, saida: 0.6, amp: 0.35 } } },
+  { nome: "VIDAL", numero: 22, fator: 0.83, pintura: 2, adiante: 52, lado: 2.2, jeito: { constancia: 0.003, erro: 0.03, agressao: 0.4, linha: { entrada: 0.2, apice: -0.1, saida: 0.2, amp: 0.3 } } },
+  { nome: "KATO", numero: 11, fator: 0.8, pintura: 4, adiante: 64, lado: -2.2, jeito: { constancia: 0.015, erro: 0.3, agressao: 0.6, linha: { entrada: 0, apice: -0.8, saida: 0.3, amp: 0.45 } } },
+  // estudo 12: até 7 na pista (lobby). Cada um com o seu jeito de errar, atacar e fazer a curva
+  { nome: "BRAGA", numero: 5, fator: 0.84, pintura: 5, adiante: 76, lado: 2.2, jeito: { constancia: 0.004, erro: 0.08, agressao: 0.7, linha: { entrada: 0.4, apice: -0.3, saida: 0.4, amp: 0.3 } } },
+  { nome: "NUNES", numero: 31, fator: 0.82, pintura: 3, adiante: 88, lado: -2.2, jeito: { constancia: 0.008, erro: 0.15, agressao: 0.3, linha: { entrada: 0.1, apice: -0.5, saida: 0.1, amp: 0.35 } } },
+  { nome: "IKEDA", numero: 18, fator: 0.85, pintura: 10, adiante: 100, lado: 2.2, jeito: { constancia: 0.002, erro: 0.05, agressao: 0.5, linha: { entrada: 0.5, apice: 0, saida: 0.3, amp: 0.2 } } },
+  { nome: "SOUZA", numero: 9, fator: 0.81, pintura: 6, adiante: 112, lado: -2.2, jeito: { constancia: 0.012, erro: 0.2, agressao: 0.8, linha: { entrada: 0.6, apice: -0.2, saida: 0.5, amp: 0.4 } } },
 ]
+
+/** Quantos rivais na pista (lobby); os primeiros de `RIVAIS`. */
+export const QUANTOS_RIVAIS = [3, 5, 7] as const
+export type QuantosRivais = (typeof QUANTOS_RIVAIS)[number]
 
 /** Colisão entre carros e resgate. */
 export const CONTATO = {
@@ -75,7 +86,7 @@ export const CONTATO = {
   resgate: 2.5,   // s parado ou rodado até o rival voltar à pista
 }
 
-export interface RivalDef { nome: string; fator: number; pintura: number; adiante: number; lado?: number; jeito?: Jeito }
+export interface RivalDef { nome: string; numero?: number; fator: number; pintura: number; adiante: number; lado?: number; jeito?: Jeito }
 
 /**
  * A grade de largada (estudo 12): casas alternadas, `entre` m uma da outra, a primeira
@@ -135,7 +146,7 @@ export function novosRivais(p: Pista, def: CarroDef, quais: readonly RivalDef[] 
     const espera = parada ? REACAO.min + (REACAO.max - REACAO.min) * (hashSemente(semente, q.nome, "reacao") / 4294967296) : 0
     const mente = novaMente(t, v, q.fator, q.jeito ?? JEITO_PADRAO, hashSemente(semente, q.nome), carro, lado - t.n[i])
     return {
-      nome: q.nome, carro, proj: projetar(p, carro.x, carro.y, i), pintura: q.pintura, fator: q.fator, parado: 0, impacto: 0,
+      nome: q.nome, numero: q.numero ?? 0, carro, proj: projetar(p, carro.x, carro.y, i), pintura: q.pintura, fator: q.fator, parado: 0, impacto: 0,
       piloto: { trajeto: t, alvo: (_w, k) => v[k] }, mente, muros: 0, saidas: 0, resgates: 0, naGrama: false, noMuro: false, espera,
     }
   })

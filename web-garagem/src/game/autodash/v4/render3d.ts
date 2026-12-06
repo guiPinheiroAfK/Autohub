@@ -796,16 +796,40 @@ export class Cena3D {
    * Monta (ou desmonta, com lista vazia) os carros dos rivais, com o nome em cima. Na sala ao
    * vivo cada um vem com o próprio carro (`def`) e a própria receita (`visual`).
    */
-  montarRivais(quais: { nome: string; pintura: number; def?: CarroDef; visual?: VisualCarro }[]) {
+  /**
+   * `etiqueta`: o nome num sprite sobre o carro (online). Os rivais do jogo põem o nome no
+   * HUD (`etiquetasRivais`), que não custa chamada de desenho (estudo 12: com 7 rivais o
+   * sprite passava o teto).
+   */
+  montarRivais(quais: { nome: string; pintura: number; def?: CarroDef; visual?: VisualCarro }[], comEtiqueta = true) {
     // cada carro tem os próprios materiais e texturas (modelo.ts), então solta tudo
     for (const g of this.rivais) { this.scene.remove(g); soltar(g) }
     this.rivais = quais.map((q) => {
       const g = montarCarro(q.def ?? this.def, q.visual ?? { ...VISUAL_PADRAO, pintura: q.pintura }, "rival")
-      g.add(etiqueta(q.nome))
+      if (comEtiqueta) g.add(etiqueta(q.nome))
       this.scene.add(g)
       return g
     })
   }
+
+  /**
+   * Onde fica, na tela (0..1, de cima para baixo), o ponto 2,1 m acima de cada rival, e a que
+   * distância (m) da câmera; null atrás dela, fora da tela ou além de `ate` m. Chamar depois
+   * de `desenhar` (a câmera do quadro).
+   */
+  etiquetasRivais(ate = 160): ({ u: number; v: number; d: number } | null)[] {
+    const p = this.tmpEtiqueta, cam = this.camera
+    return this.rivais.map((g) => {
+      if (!g.visible) return null
+      p.copy(g.position); p.y += 2.1
+      const d = p.distanceTo(cam.position)
+      if (d > ate) return null
+      p.project(cam)
+      if (p.z > 1 || p.x < -1.05 || p.x > 1.05 || p.y < -1.05 || p.y > 1.05) return null
+      return { u: (p.x + 1) / 2, v: (1 - p.y) / 2, d }
+    })
+  }
+  private tmpEtiqueta = new Vector3()
 
   /** Posição dos rivais neste quadro (rodas esterçam e giram; luz de freio pela desaceleração). */
   desenharRivais(cs: Carro[], dt: number, is: number[] = []) {
@@ -820,6 +844,10 @@ export class Cena3D {
       ch.rotation.x = Math.max(-1.6, Math.min(1.6, c.ay / 9.81)) * SUSPENSAO.rolagemPorG
       ch.rotation.z = Math.max(-1.6, Math.min(1.6, c.ax / 9.81)) * SUSPENSAO.arfagemPorG
       acenderFreio(g, c.ax < -3)
+      // a mancha de sombra só de perto: de longe não se vê e é 1 chamada por carro (estudo 12:
+      // 7 rivais na tela passavam o pico de 180)
+      const sb = g.userData.sombra as Mesh | undefined
+      if (sb) sb.visible = g.position.distanceToSquared(this.camera.position) < 70 * 70
     })
   }
 
