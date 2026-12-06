@@ -180,9 +180,13 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     const preso = (velocidade(c) < 1.5 && r.espera <= 0) || Math.abs(deriva(c)) > 1.2
     r.parado = preso ? r.parado + dt : 0
     // resgate seguro: só volta à pista sem ninguém chegando atrás do ponto
+    // (estudo 12: com um carro parado logo à frente, o ponto de sempre nunca ficava livre e
+    // ele esperava para sempre; tenta mais adiante, além do parado)
     if (r.parado > CONTATO.resgate) {
-      const i = (r.proj.i + 8) % p.n
-      if (livreAtras(p, i, c, todos)) resgatarRival(p, r, i)
+      for (const mais of [8, 30, 60]) {
+        const i = (r.proj.i + mais) % p.n
+        if (livreAtras(p, i, c, todos)) { resgatarRival(p, r, i); break }
+      }
     }
   })
 }

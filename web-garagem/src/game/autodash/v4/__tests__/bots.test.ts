@@ -99,3 +99,98 @@ describe("bots: largada justa e grade variada", () => {
     for (const r of rs) expect(tj - cruza.get(r.nome)!).toBeLessThan(1.5)
   })
 })
+
+/** O jogador parado e atravessado (35°) na pista; os 3 rivais páreo chegam de trás, lançados. */
+export function jogadorParado(p: Pista, onde: "reta" | "curva", lado: number, segundos = 50) {
+  const t = linhaGuardada(p), L = p.comprimento
+  const quais = temposDosRivais("pareo", MEDALHAS[p.def.id].carcara.ouro, 3).map((T, k) => ({ ...RIVAIS[k], fator: fatorPara(p.def.id, "carcara", T) ?? RIVAIS[k].fator }))
+  const rs = novosRivais(p, def, quais, 1)
+  const kap = rs[0].mente.kap, N = kap.length
+  let alvoI = -1
+  if (onde === "reta") {
+    for (let i = 300; i < N - 200 && alvoI < 0; i += 5) { let ok = true; for (let j = -150; j <= 80 && ok; j += 5) if (Math.abs(kap[(i + j + N) % N]) > 1 / 1000) ok = false; if (ok) alvoI = i }
+  } else { let best = 0; for (let i = 300; i < 1500; i++) if (Math.abs(kap[i]) > best) { best = Math.abs(kap[i]); alvoI = i } }
+  const w = novoMundo(p, def)
+  const h = p.rumo[alvoI], ld = t.n[alvoI] + lado
+  w.carro.x = p.x[alvoI] - Math.sin(h) * ld; w.carro.y = p.y[alvoI] + Math.cos(h) * ld; w.carro.psi = h + 0.6
+  w.proj = projetar(p, w.carro.x, w.carro.y, alvoI)
+  const longe: number[] = [], pior: number[] = [], chegou = rs.map(() => -1), passou = rs.map(() => -1)
+  const tot = rs.map((r) => r.proj.s), ult = rs.map((r) => r.proj.s)
+  for (let q = 0; q < segundos * HZ; q++) {
+    for (const c of passoDoJogo(w, rs, p, { volante: 0, gas: 0, freio: 1, mao: true }, longe)) { pior.push(c.vn); if (process.env.DBG === "2") { const r = rs[c.b - 1]; console.log("TOQUE", onde, lado, r.nome, (q / HZ).toFixed(2), "vn", c.vn.toFixed(1), r.mente.estado, "lado", r.proj.lado.toFixed(2), "jl", w.proj.lado.toFixed(2), "ladoDesvio", r.mente.ladoDesvio.toFixed(2), "teto", r.mente.teto.toFixed(1)) } }
+    rs.forEach((r, k) => {
+      let d = r.proj.s - ult[k]; if (d < -L / 2) d += L; tot[k] += d; ult[k] = r.proj.s
+      if (chegou[k] < 0 && tot[k] > alvoI - 40) chegou[k] = q / HZ
+      if (passou[k] < 0 && tot[k] > alvoI + 10) passou[k] = q / HZ
+      if (process.env.DBG === "2" && q % 60 === 0 && tot[k] > alvoI - 250 && tot[k] < alvoI + 20) console.log(onde, lado, r.nome, (q / HZ).toFixed(2), "ds", (alvoI - tot[k]).toFixed(1), "v", velocidade(r.carro).toFixed(1), r.mente.estado, "frente", r.mente.frente === w, "teto", r.mente.teto.toFixed(1), "dAlvo", r.mente.deslocAlvo.toFixed(2), "desl", r.mente.desloc.toFixed(2), "lado", r.proj.lado.toFixed(2), "jl", w.proj.lado.toFixed(2), "ld", r.mente.ladoDesvio.toFixed(2), "n", linhaGuardada(p).n[r.proj.i].toFixed(2), "lim", r.mente.lim.toFixed(2))
+    })
+  }
+  return { pior: pior.length ? Math.max(...pior) : 0, toques: pior.length, demora: passou.map((x, k) => (x < 0 ? Infinity : x - chegou[k])), resgates: rs.reduce((a, r) => a + r.resgates, 0) }
+}
+
+describe("bots: enxergam o jogador como enxergam os outros", () => {
+  for (const [onde, lado] of [["reta", 0], ["reta", 2], ["curva", 0]] as const) {
+    // na reta eles contornam; na curva mais fechada da Serra (R 21 m) o piloto a passo não
+    // esterça o bastante para contornar um carro atravessado na tangência, e quem fica parado
+    // atrás volta pelo resgate, além do jogador
+    const prazo = onde === "reta" ? 8 : 15
+    it(`jogador parado na ${onde} (${lado} m da linha): ninguém bate forte e todos passam em menos de ${prazo} s`, () => {
+      const r = jogadorParado(serra, onde, lado, 40)
+      expect(r.pior).toBeLessThan(2)
+      for (const d of r.demora) expect(d).toBeLessThan(prazo)
+    })
+  }
+})
+
+/**
+ * Uma corrida do jogo com um jogador "dono": mais lento que o piloto (86%), freia 25 m antes,
+ * anda 1,2 m fora da linha e segue quem vai na frente sem bater. Conta os toques no jogador e
+ * de onde o rival veio.
+ */
+export function corridaComDono(p: Pista, n: number, nivel: Nivel, semente: number, voltas = 3) {
+  const t = linhaGuardada(p), vj = perfilGuardado(t, def, 0.86), N = vj.length, L = p.comprimento
+  // o tempo do dono sozinho é a referência dos rivais (o jogo usa o recorde do jogador)
+  const ref = 68.3
+  const { rs, w } = montarCorrida(p, n, nivel, semente, "sorteio", ref)
+  const olha = jogadorQueOlha(p, 0.86, () => rs)
+  let teto = Infinity
+  const pil = { trajeto: t, alvo: (_: unknown, i: number) => { let m = vj[i]; for (let j = 0; j <= 25; j += 2) m = Math.min(m, vj[(i + j) % N]); return Math.min(m, teto) } }
+  const cmd = (ww: Mundo): Comando => {
+    olha(ww) // calcula o teto de seguir (o mesmo do jogadorQueOlha)
+    teto = Infinity
+    for (const r of rs) {
+      const ds = difS(r.proj.s - ww.proj.s, L)
+      if (ds > 0 && ds < 80 && Math.abs(r.proj.lado - ww.proj.lado) < 2.1) teto = Math.min(teto, Math.sqrt(velocidade(r.carro) ** 2 + 2 * 8 * Math.max(0, ds - 7)))
+    }
+    return comandar({ carro: ww.carro, proj: { ...ww.proj, lado: ww.proj.lado - 1.2 } }, pil)
+  }
+  const longe: number[] = [], ladoAnt = rs.map((r) => r.proj.lado)
+  const toques: { vn: number; ds: number; vemDeLado: number; estado: string }[] = []
+  let tot = 0, sJ = w.proj.s, presos = 0
+  const parado = rs.map(() => 0)
+  for (let q = 0; q < 400 * HZ && tot < voltas * L; q++) {
+    for (const c of passoDoJogo(w, rs, p, cmd(w), longe)) {
+      const r = rs[c.b - 1], vl = (r.proj.lado - ladoAnt[c.b - 1]) / dt
+      toques.push({ vn: c.vn, ds: difS(r.proj.s - w.proj.s, L), vemDeLado: -Math.sign(r.proj.lado - w.proj.lado) * vl, estado: r.mente.estado })
+    }
+    rs.forEach((r, k) => { ladoAnt[k] = r.proj.lado; parado[k] = velocidade(r.carro) < 2 ? parado[k] + dt : 0; if (Math.abs(parado[k] - 2) < 0.5 / HZ) presos++ })
+    let d = w.proj.s - sJ; if (d < -L / 2) d += L; if (d > L / 2) d -= L; tot += d; sJ = w.proj.s
+  }
+  const voltasFeitas = tot / L
+  return {
+    voltas: voltasFeitas, toques,
+    rivalDeLado: toques.filter((x) => x.vemDeLado > 0.5).length / voltasFeitas,
+    porTras: toques.filter((x) => x.ds < -3).length,
+    presos, resgates: rs.reduce((a, r) => a + r.resgates, 0), saidas: rs.reduce((a, r) => a + r.saidas, 0), muros: rs.reduce((a, r) => a + r.muros, 0),
+  }
+}
+
+describe("bots: corrida com o jogador no meio", () => {
+  it.each([1, 2, 3])("semente %i: o rival não vem de lado para cima do jogador nem bate por trás", (s) => {
+    const r = corridaComDono(serra, 3, "pareo", s)
+    if (process.env.DBG) console.error("CORRIDA", s, JSON.stringify({ ...r, toques: r.toques.map((x) => [x.vn.toFixed(1), x.ds.toFixed(1), x.vemDeLado.toFixed(1), x.estado].join(" ")) }))
+    expect(r.porTras).toBe(0)
+    expect(r.rivalDeLado).toBeLessThan(0.5)
+    expect(r.presos).toBe(0)
+  })
+})
