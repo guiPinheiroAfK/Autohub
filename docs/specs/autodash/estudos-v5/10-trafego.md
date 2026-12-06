@@ -1,5 +1,5 @@
 # Tráfego: desviar de carros na V4, com voltas
-Status: concluído (estudo; a implementação espera o "pode implementar")
+Status: concluído (estudo e passo 1 implementado; ver PROTOTIPO-V4.md, "Modo Trânsito")
 
 ## Propósito e veredito
 
@@ -282,3 +282,8 @@ na 4174). No fim, "Em aberto" com o que não foi verificado; diversão é do don
   ADRs 0008 e 0015) e da V4 (`rivais.ts`, `disputa.ts`, `piloto.ts`, `linha.ts`,
   `jogo.ts`, `render3d.ts`, notas B1 e C2/C3). Nada medido no navegador neste estudo; o
   custo de física e as chamadas são estimativas a partir das medidas da B1 e da C3.
+- 05/12/2026 · Passo 1 implementado: `trafego.ts`, `trafego3d.ts`, `hud-transito.ts`, o modo no
+  lobby e na tecla O. Medido no navegador com `anexos/10-medir.mjs`: Serra, Trânsito 88 chamadas
+  em média (pico 128) contra 85 (124) sem nada; a estimativa de ~110 era para cima.
+  Diferenças do plano: trava de pista cheia (quem chega atrás de dois lado a lado segura), que
+  o estudo não previa e os testes pediram.

@@ -1180,3 +1180,86 @@ mudaria a Reta Principal e apagaria o recorde do dono. Commits `8361aec`, `5444f
 - **Espaço no navegador:** fantasma e telemetria juntos são ~330 KB por carro nesta pista.
   Não medi quanto o navegador do dono já tem salvo.
 - **Controle e cockpit:** não vi o Planalto com o controle nem na câmera de dentro.
+
+### Modo Trânsito: desviar de carros, com voltas (05/12, estudo 10 da V5)
+
+O modo do AutoDash 2D de que o dono gosta: andar rápido no meio do trânsito e passar
+raspando. Estudo em `estudos-v5/10-trafego.md`; do 2D vieram as regras e os números, não
+o código.
+
+- **Onde:** botão "Trânsito" na linha MODO do lobby e último estado da tecla O (pista
+  livre → tranquilos → páreo → difíceis → trânsito). A escolha fica salva em
+  `autodash_v4_transito`. Sem rivais, fantasma e medalhas; não vale no desafio de amigo
+  nem na sala ao vivo.
+- **O trânsito (`trafego.ts`):**
+  - 10 carros de rua (`CARRO_RUA`: a caixa do protótipo, com pneu e aerodinâmica de rua)
+    em três faixas do centro: ±3,5 m, ou menos na pista estreita (Porto ±3,1 m);
+  - cruzeiro de 70–110 km/h, limitado nas curvas pelo perfil da faixa a 70% da aderência;
+  - cada um é um `Carro` com a física de sempre, guiado pelo `comandar` na linha da faixa,
+    e segue quem vai na frente (jogador incluído) com o teto da disputa;
+  - quem fica 200 m para trás (ou 1300 m à frente) reaparece entre 700 e 900 m à frente,
+    onde a névoa já cobre boa parte;
+  - não nasce em cima de outro, nem numa batida certa (freio > 3 m/s² para quem vem
+    atrás), nem com as três faixas ocupadas em 120 m;
+  - trava de pista cheia: quem chega atrás de dois carros lado a lado fica a 60 m deles;
+  - preso à vista volta à faixa se ninguém vem atrás; longe, é reposto. Tudo pela semente.
+- **Batida:** o trânsito entra na mesma `colisoes` do jogador e dos rivais.
+- **Placar:**
+  - QUASE vale quando o jogador passa um carro com menos de 1,0 m entre as laterais e
+    pelo menos 15 km/h mais rápido: 200 × (1 + combo), combo até 7, janela de 5 s;
+  - toque ou batida em carro, muro e as quatro rodas fora zeram o combo; o raspão
+    (< 2 m/s) não;
+  - na 3ª volta o placar congela e mostra pontos, QUASE, maior combo, batidas e tempo;
+  - recorde de pontos por pista e carro em `autodash_v4_transito_recorde:f7:<pista>:<carro>`,
+    mostrado no lobby.
+- **Desenho (`trafego3d.ts`):** carroceria e rodas de todos os carros em duas
+  `InstancedMesh`, com cor por carro e lanternas e faróis na cor do vértice.
+- **HUD (`hud-transito.ts`):** pontos, volta n/3 e combo com a barra do tempo que sobra,
+  logo abaixo do retrovisor; "QUASE! +600 x3" subindo e sumindo; o placar no fim.
+
+**Medido no navegador** (`anexos/10-medir.mjs` e `10-medidas.json`): Chrome headless,
+dev server 5174, Serra, 1280×720, jogador guiado pela mente da disputa, 8 s por linha.
+
+| Modo | CPU | Chamadas, média (pico) | Mediana / p95 do quadro | Custo do jogo |
+|---|---|---|---|---|
+| Contra o relógio | 1× | 85 (124) | 7,6 / 8,1 ms | 1,54 ms |
+| Rivais páreo | 1× | 109 (148) | 7,6 / 8,1 ms | 1,82 ms |
+| **Trânsito** | 1× | **88 (128)** | 7,6 / 8,1 ms | 1,55 ms |
+| Contra o relógio | 4× | 85 (124) | 8,2 / 16,0 ms | 8,16 ms |
+| Rivais páreo | 4× | 109 (147) | 15,2 / 22,8 ms | 10,3 ms |
+| **Trânsito** | 4× | **88 (128)** | 14,9 / 16,2 ms | 8,43 ms |
+
+O trânsito custa +3 chamadas em média e +4 no pico (o retrovisor desenha de novo).
+
+**A prova inteira**, pela física do jogo, sem desenhar:
+- 3 voltas, de 101,8, 90,8 e 107,7 s;
+- placar fechado e recorde salvo;
+- o carro do trânsito mais tempo parado ficou 0,89 s;
+- 0 resgates e 34 reposições;
+- 35 passagens, 6 QUASE e 7 batidas do jogador de mentira.
+
+A física custou 9,3 ms por segundo simulado.
+
+- **Testes (`trafego.test.ts`, 7):**
+  - 3 voltas na Serra, sementes 1 e 2: ninguém preso, penetração < 0,15 m (um passo de
+    física a 30 m/s), nenhuma parede de três faixas em 50 m;
+  - uma volta no Autódromo e no Porto;
+  - nascer e repor;
+  - QUASE perto e rápido, combo, fim na 3ª volta;
+  - determinismo.
+- **`lobby.test.ts`:** chave do modo e recorde do Trânsito.
+
+**Limites:**
+- O jogador de mentira é a mente dos rivais, que segue e espera a curva para passar:
+  ~100 s por volta contra ~70 s sozinho, e poucos QUASE (6 em 35 passagens). Quem joga
+  costura mais.
+- Os carros do trânsito não trocam de faixa (passo 2 do estudo).
+- Faixas sem pintura no asfalto.
+- Carro surgindo ao longe pode aparecer na reta longa; não foi visto nos prints.
+
+**Não verificado:**
+- se é divertido, e os números do placar (janela, folga do QUASE): é do dono jogando;
+- som próprio do QUASE (usa o aviso de setor roxo);
+- controle (gamepad);
+- Planalto com trânsito: só no navegador, nos testes não;
+- celular e PC fraco.
