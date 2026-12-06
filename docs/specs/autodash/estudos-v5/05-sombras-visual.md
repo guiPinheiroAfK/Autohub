@@ -286,3 +286,4 @@ Entregue os prints e os números; quem aprova a diversão é o dono.
 - 05/12 · arquivo criado; leitura do código da V4.
 - 05/12 · ~00:46 · prints e medições gravados em `anexos/05-*`.
 - 05/12 · retomado após o limite de uso; estudo completo escrito com as medições já feitas (sem medir de novo); Status concluído.
+- 06/12 · passos 2 e 3 implementados (`a4536d9`): manchas de árvore, pneus e passarela numa `InstancedMesh`, pé do muro por cor de vértice e faixa no chão. Medidas e prints em `anexos/CEN-*`.

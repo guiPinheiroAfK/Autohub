@@ -282,3 +282,4 @@ Pare depois da parte 2. Chuva, neve, touge aberto, litoral e variações de hora
 ## Registro (data, hora, o que mudou neste arquivo; uma linha por entrada)
 
 - 05/12 00:45 · arquivo criado e concluído: código e docs lidos, desenho medido, fontes, traçado da Rua do Porto testado com o piloto, prompt de implementação.
+- 06/12 · passos 3 e 4 implementados: hora do dia e névoa leve no lobby (`1f317af`) e o Circuito do Litoral (`31313bf`); mais vida (torcida, balões, faróis à noite) em `2868648`. Medidas em `anexos/CEN-*` e no `PROTOTIPO-V4.md`.

@@ -1263,3 +1263,57 @@ A física custou 9,3 ms por segundo simulado.
 - controle (gamepad);
 - Planalto com trânsito: só no navegador, nos testes não;
 - celular e PC fraco.
+
+### Cenário: hora, névoa, sombras pintadas, Litoral e vida (06/12, estudos 01 e 05 da V5)
+
+O dono pediu "cenário". Quatro commits, cada um medido com `estudos-v5/anexos/CEN-medir.mjs`
+(Chrome sem janela, 1280×720, 3 rivais, piloto a 85%, CPU 1× e 4×; números em
+`CEN-medidas.json`, prints em `CEN-*.jpg`, os de antes em `CEN-antes-*`). O dev server
+recarregava com outras sessões salvando; o script mede de novo quando a página cai, e o
+quadro a 4× variou 13,7–15,5 ms entre rodadas iguais (ruído, não custo).
+
+**Hora do dia e névoa (`1f317af`, estudo 01, passo 3).** Lobby: linhas Hora (Da pista,
+Manhã, Tarde, Pôr do sol, Noite) e Névoa (sem / leve), abaixo do Câmbio. Só céu, luz e
+névoa mudam (`hora.ts`, sem Three); morros, árvores, chão e peças são os da pista. A Rua do
+Porto é sempre noite. À noite, estrelas (1 chamada) e a luz mais escura que a do Porto (a
+grama verde parecia dia). A névoa leve começa a 25 m e fecha em ~380 m; céu e morros são
+pintados já misturados no cinza. Física, medalhas, fantasma e online não sabem a hora.
+
+**Sombras pintadas (`a4536d9`, estudo 05, passos 2 e 3).** Árvores, pilhas de pneus e a
+faixa sob a passarela da Serra numa `InstancedMesh` de manchas (1 chamada); a da árvore sai
+do tronco, estica para longe do sol (até 8 m com o sol baixo) e deita com o terreno. Pé do
+muro: a parede escurece até 50 cm do chão (cor por vértice) e uma faixa de 0,9 m no chão
+escurece até ele (1 chamada). Noite e névoa enfraquecem tudo. Sutil de propósito: nos
+prints de corrida quase só se nota nas árvores perto do muro.
+
+**Circuito do Litoral (`31313bf`, estudo 01, passo 4).** 2,14 km plano: Orla ao lado do
+mar até o Pier (r35), Reta do Farol, Farolete (r30), Avenida das Palmeiras, esses do
+Coqueiral e da Duna, Retorno e Ressaca (r150). Pôr do sol sobre o mar, restinga de areia,
+palmeiras, mar com espuma, píer e guarda-sóis.
+
+| Medida | Litoral |
+|---|---|
+| Piloto, 60% → 100% (CARCARÁ / TORMENTA / ZÊNITE) | 51,42 → 44,79 / 49,56 → 42,01 / 45,75 → 38,45 s, todas as voltas válidas (92%: 45,58 / 42,80 / 39,20) |
+| Medalhas (regra C4) | geradas da tabela RITMO, como as outras pistas |
+| Chamadas (média / pico), 1× / 4× | 107 / 143 · 105 / 141; à noite com névoa 107 / 144 |
+| Quadro, mediana 1× / 4× | 7,5 / 8,3 ms |
+
+**Mais vida (`2868648`).** Do barato ao caro: torcida em pé atrás do muro na largada (onde
+há boxes; bonecos instanciados, 1 chamada), balões de ar quente parados ao longe de dia
+(1 chamada) e, à noite, o facho dos faróis do jogador no chão e o brilho dos faróis
+(mancha e pontos aditivos, 2 chamadas). Pássaros ficaram de fora (pediriam animação por
+quadro).
+
+| Chamadas (média / pico) e mediana do quadro | antes | depois |
+|---|---|---|
+| Autódromo, 1× / 4× | 96 / 130 · 7,0 ms / 13,8 ms (depois das sombras) | 98 / 134 · 7,5 ms / 14,8 ms |
+| Serra, 1× / 4× | 117 / 157 · 7,0 / 13,7 ms (depois das sombras) | 120 / 161 · 7,6 / 14,5 ms |
+| Serra à noite (faróis), 1× / 4× | 111 / 148 com névoa, antes das sombras | 120 / 160 · 122 / 163 |
+| Litoral à noite, 1× / 4× | 107 / 144 (com névoa) | 110 / 147 · 7,6 / 14,4 ms |
+| Porto (faróis, sem torcida nem balões), 1× / 4× | 99 / 137 | 101 / 139 · 104 / 139 |
+
+Do começo ao fim desta rodada, a Serra foi de 112 / 148 para 120 / 161 chamadas (média /
+pico; teto 150 / 180) e o Litoral, a pista nova, fica em 107–110 / 143–147.
+
+**Não verificado:** se é bonito ou divertido (só o dono); celular e PC fraco; os faróis
+dos rivais (só o jogador tem facho); 2880×1620; a sombra da passarela vista de perto.
