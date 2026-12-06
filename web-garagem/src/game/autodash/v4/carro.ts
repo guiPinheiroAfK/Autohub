@@ -34,6 +34,12 @@ export interface CarroDef {
    * virando (laboratório de acertos, ESTUDO-CURVA-V4.md).
    */
   circuloNaAssistida?: boolean
+  /**
+   * Fração da força do motor na frente (06/12, classe Rua): 0 é tração traseira (sem dizer,
+   * todos os carros de antes), 1 dianteira, entre os dois integral. A frente que puxa gasta
+   * o pneu que viraria: o carro sai de frente acelerando, e não de traseira.
+   */
+  tracaoFrente?: number
   largura: number    // m (desenho e muro)
   comprimento: number
 }
@@ -209,8 +215,9 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const freio = anda ? cmd.freio * d.freio * m * G * Math.sign(c.vx) : 0 // freio segura para onde o carro anda
   // motor e câmbio (sem gás o motor segura: freio-motor)
   const motor = passoMotor(d.motor, c.cambio, c.vx, cmd.freio > 0 ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15)
-  let pedeF = -freio * d.freioFrente
-  let pedeR = -freio * (1 - d.freioFrente) + motor
+  const tf = d.tracaoFrente ?? 0
+  let pedeF = -freio * d.freioFrente + motor * tf
+  let pedeR = -freio * (1 - d.freioFrente) + motor * (1 - tf)
   // freio de mão: freia a traseira e tira 40% da aderência de lado dela, sem travar
   // de vez. Um toque solta a traseira; segurar muito roda (playtest: travar roda sempre).
   let maoLat = 1
@@ -223,8 +230,14 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     if (pedeR > sobra(capR, c.fyR)) { pedeR = sobra(capR, c.fyR); c.ajudou = true }
     // controle de estabilidade: traseira saindo além de ~5°, o motor corta para segurar
     const b = Math.abs(beta)
-    if (b > 0.09 && Math.abs(c.vx) > 3) { pedeR *= Math.max(0.1, 1 - (b - 0.09) * 6); c.ajudou = true }
+    if (b > 0.09 && Math.abs(c.vx) > 3) {
+      const k = Math.max(0.1, 1 - (b - 0.09) * 6)
+      pedeR *= k; if (tf > 0 && pedeF > 0) pedeF *= k
+      c.ajudou = true
+    }
   }
+  // tração na frente: o controle de tração também segura a roda da frente
+  if (cmd.tc !== false && tf > 0 && pedeF > 0 && !c.cambio.re && pedeF > sobra(capF, c.fyF)) { pedeF = sobra(capF, c.fyF); c.ajudou = true }
   if (cmd.abs !== false && cmd.freio > 0) {
     // o ABS guarda aderência para a curva na medida do volante: dá para frear virando
     // (playtest: freando, o carro não virava, porque o freio usava o pneu inteiro)
