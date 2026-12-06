@@ -14,10 +14,10 @@ describe("medalhas", () => {
     for (const p of PISTAS) for (const c of CARROS) expect(MEDALHAS[p.id]?.[c.id]).toBeDefined()
   })
   it("cada carro e pista tem as suas: o mesmo tempo dá medalhas diferentes", () => {
-    const t = MEDALHAS["proto-1"].tormenta.ouro
-    expect(metas("proto-1", "tormenta", t).tem).toBe("ouro")
+    const t = MEDALHAS["proto-1"].carcara.ouro
     expect(metas("proto-1", "carcara", t).tem).toBe("ouro")
     expect(metas("proto-1", "zenite", t).tem).not.toBe("ouro")
+    expect(MEDALHAS["proto-1"].tormenta.ouro).not.toBe(t)
   })
   it("sem volta, a meta é o bronze", () => {
     expect(metas("proto-1", "carcara", null)).toEqual({ tem: null, proxima: "bronze", alvo: m.bronze, falta: null })

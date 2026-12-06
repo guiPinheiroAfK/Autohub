@@ -21,36 +21,37 @@ export const FATORES = [0.6, 0.7, 0.8, 0.84, 0.88, 0.92, 0.96, 1] as const
 /**
  * Tempo de volta (s) do piloto em cada fator de `FATORES`: pista → id do carro (carros.ts).
  * Com o vento do jogo, média das duas primeiras voltas lançadas, no acerto de cada carro
- * (o CARCARÁ no acerto padrão). Gerado em 05/12 pelo piloto da C1.
+ * (o CARCARÁ no acerto padrão). Gerado em 05/12 pelo piloto da C1; a TORMENTA de novo em
+ * 06/12, na classe GT.
  */
 export const RITMO: Record<string, Record<string, readonly number[]>> = {
   // TABELA_RITMO=1 npx vitest run ritmo imprime estas linhas de novo
   "serra-longa": {
     carcara: [74.35, 71.00, 68.07, 67.11, 66.19, 65.35, 64.81, 64.49],
-    tormenta: [70.43, 66.61, 63.95, 62.98, 62.13, 61.30, 60.55, 59.87],
+    tormenta: [75.16, 71.16, 68.17, 67.24, 66.32, 65.61, 64.84, 64.18],
     zenite: [64.74, 61.23, 58.74, 57.64, 56.67, 55.93, 55.51, 55.16],
   },
   "proto-1": {
     carcara: [48.59, 46.18, 44.55, 44.07, 43.56, 43.05, 42.70, 42.27],
-    tormenta: [46.83, 44.21, 42.35, 41.75, 41.23, 40.78, 40.36, 39.99],
+    tormenta: [49.63, 46.84, 44.92, 44.31, 43.76, 43.27, 42.84, 42.44],
     zenite: [43.88, 41.18, 39.29, 38.70, 38.19, 37.73, 37.30, 36.92],
   },
   // Rua do Porto (D3, 05/12), gerada pelo mesmo piloto
   "porto": {
     carcara: [43.25, 40.74, 39.07, 38.51, 38.00, 37.54, 37.13, 36.76],
-    tormenta: [42.66, 39.90, 38.01, 37.43, 36.92, 36.44, 36.03, 35.66],
+    tormenta: [44.90, 42.01, 40.07, 39.47, 38.90, 38.42, 37.99, 37.61],
     zenite: [41.15, 38.20, 36.14, 35.52, 34.98, 34.49, 34.08, 33.70],
   },
   // Circuito do Planalto (estudo 11, 05/12), gerado pelo mesmo piloto
   "planalto": {
     carcara: [108.00, 103.48, 100.45, 99.51, 98.69, 97.89, 97.21, 96.73],
-    tormenta: [102.04, 97.02, 93.20, 91.95, 91.14, 90.35, 89.60, 88.90],
+    tormenta: [108.72, 103.40, 99.40, 98.14, 97.01, 96.11, 95.36, 94.69],
     zenite: [94.44, 89.76, 86.49, 85.59, 85.03, 84.51, 84.06, 83.56],
   },
   // Circuito do Litoral (estudo 01, passo 4, 06/12), gerado pelo mesmo piloto
   "litoral": {
     carcara: [51.42, 48.75, 47.06, 46.50, 45.98, 45.58, 45.17, 44.79],
-    tormenta: [49.56, 46.59, 44.53, 43.84, 43.26, 42.80, 42.39, 42.01],
+    tormenta: [52.72, 49.61, 47.40, 46.67, 46.02, 45.53, 45.07, 44.67],
     zenite: [45.75, 42.76, 40.75, 40.21, 39.67, 39.20, 38.80, 38.45],
   },
 }

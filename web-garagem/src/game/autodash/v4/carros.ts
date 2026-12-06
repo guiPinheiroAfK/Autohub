@@ -15,9 +15,22 @@ import { type CarroDef } from "./carro"
 import { MOTOR_TESTE, type MotorDef } from "./motor"
 import type { MotorV4 } from "./som" // só o tipo: o lobby lê carros.ts sem baixar o som
 
+/**
+ * Categorias de corrida (pedido do dono, 06/12): na mesma classe todo carro fecha a volta
+ * no mesmo tempo, em média, e só o jeito muda (máxima, saída de curva, curva rápida). A
+ * referência de cada classe é um carro; os outros são acertados contra ele pelo piloto
+ * automático nas cinco pistas (balanco.test.ts).
+ */
+export type Classe = "gt" | "prototipo"
+export const CLASSES: Record<Classe, { nome: string; referencia: string }> = {
+  gt: { nome: "GT", referencia: "carcara" },
+  prototipo: { nome: "Protótipo", referencia: "zenite" },
+}
+
 export interface CarroV4 {
   id: string
   nome: string
+  classe: Classe
   resumo: string
   /** Som do motor (perfil do som antigo, som.ts). */
   motor: MotorV4
@@ -35,23 +48,26 @@ export const FAIXA_GRAVADA: Partial<Record<MotorV4, readonly [number, number]>> 
 const motor = (o: Partial<MotorDef>): MotorDef => ({ ...MOTOR_TESTE, ...o })
 
 /**
- * TORMENTA: supercarro de motor central, V8 plano de 611 cv. Anda mais na reta e na saída
- * de curva (a maior máxima, 315 km/h); pesa quase o mesmo que o CARCARÁ e tem pouca asa a
- * mais, então chega rápido nas freadas. Anda no trilho: no Gancho deriva a metade do CARCARÁ.
+ * TORMENTA: supercarro de motor central, V8 plano. O da reta: a maior máxima e a melhor
+ * saída de curva lenta, e o pneu que menos segura na curva rápida.
  * Acerto da B2 (o esboço do estudo fazia volta inválida a 92% na Serra de 3,5 km, ver
  * PROTOTIPO-V4.md): (1) freio 2,0 → 2,3 g. Mais rápido na reta, chegava à freada da
  * descida (s ≈ 1080 m) 20 km/h acima do que o pneu deixava frear com 2,0 g, e rodava;
  * (2) asa na frente 0,40 → 0,48. Com a asa mais atrás que o peso (46% na frente), a
  * frente saturava antes na curva rápida (s ≈ 2170 m) e o carro abria 2 m além do CARCARÁ.
+ * Classe GT (06/12, `tormenta-2`): era 4,6 s mais rápida que o CARCARÁ na Serra. Pneu
+ * 1,75 → 1,6, +150 kg (1530) e torque × 0,9 (611 → 549 cv) empatam a média das cinco
+ * pistas (balanco.test.ts) e mantêm o caráter: 2% mais rápida no Planalto, 2% mais lenta
+ * no Porto.
  */
 const TORMENTA: CarroDef = {
-  id: "tormenta-1", nome: "TORMENTA",
-  massa: 1380, inercia: 1750, a: 1.45, b: 1.25, altura: 0.36,
-  mu: 1.75, equilibrio: 1.14, cda: 0.82, cla: 3.2, aeroFrente: 0.48,
+  id: "tormenta-2", nome: "TORMENTA",
+  massa: 1530, inercia: 1940, a: 1.45, b: 1.25, altura: 0.36,
+  mu: 1.6, equilibrio: 1.14, cda: 0.82, cla: 3.2, aeroFrente: 0.48,
   freio: 2.3, freioFrente: 0.68, esterco: 0.55, circuloNaAssistida: true,
   largura: 2.0, comprimento: 4.5,
   motor: motor({
-    curva: [[1000, 300], [3000, 480], [5000, 580], [6500, 610], [7800, 550], [8600, 460]],
+    curva: [[1000, 270], [3000, 432], [5000, 522], [6500, 549], [7800, 495], [8600, 414]],
     rpmCorte: 8600, rpmSobe: 8350, rpmReduz: 7000, marchas: [92, 134, 176, 220, 264, 315], troca: 0.1,
   }),
 }
@@ -78,17 +94,17 @@ const ZENITE: CarroDef = {
 
 export const CARROS: CarroV4[] = [
   {
-    id: "carcara", nome: "CARCARÁ", motor: "boxer6",
+    id: "carcara", nome: "CARCARÁ", motor: "boxer6", classe: "gt",
     resumo: "GT de motor traseiro: o equilibrado; o nariz entra e a traseira mexe",
     def: ACERTO_PADRAO.def,
   },
   {
-    id: "tormenta", nome: "TORMENTA", motor: "v8-plano",
-    resumo: "motor central, 611 cv: forte na reta e na saída; chega rápido na freada",
+    id: "tormenta", nome: "TORMENTA", motor: "v8-plano", classe: "gt",
+    resumo: "motor central, 549 cv: forte na reta e na saída; o pneu segura menos na curva",
     def: TORMENTA,
   },
   {
-    id: "zenite", nome: "ZÊNITE", motor: "v12",
+    id: "zenite", nome: "ZÊNITE", motor: "v12", classe: "prototipo",
     resumo: "protótipo leve com muita asa: curva rápida e freada; o mais exigente",
     def: ZENITE,
   },

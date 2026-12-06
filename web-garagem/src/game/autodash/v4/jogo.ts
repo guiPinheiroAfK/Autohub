@@ -18,7 +18,7 @@ import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDo
 import { PASSO, PISTAS, montarPista, projetar } from "./pista"
 import { Cena3D } from "./render3d"
 import { SomMotor, descreverMotor } from "./som"
-import { CARROS, CARRO_PADRAO } from "./carros"
+import { CARROS, CARRO_PADRAO, CLASSES } from "./carros"
 import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
 import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
 import { VENTO_PADRAO } from "./vento"
@@ -328,7 +328,7 @@ export class JogoV4 {
     this.som?.trocarMotor(this.carro.motor)
     this.remontar()
     const d = descreverMotor(this.carro.motor)
-    this.aviso = { titulo: `Carro: ${this.carro.nome}`, linha: `${this.carro.resumo} · N troca`, t: performance.now() }
+    this.aviso = { titulo: `Carro: ${this.carro.nome}`, linha: `${CLASSES[this.carro.classe].nome} · ${this.carro.resumo} · N troca`, t: performance.now() }
     console.info(`[V4] carro ${this.carro.nome} (${this.def.id}) · motor ${d.nome}${d.credito ? ` (${d.credito})` : ""}`)
   }
 

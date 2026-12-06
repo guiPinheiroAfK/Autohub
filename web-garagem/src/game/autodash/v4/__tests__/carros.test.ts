@@ -111,11 +111,10 @@ describe("carros", () => {
       })
     })
 
-  it("ritmo: ZÊNITE > TORMENTA > CARCARÁ, com mais de 2 s entre cada um na Serra", () => {
+  it("ritmo: o protótipo ZÊNITE anda mais de 4 s à frente dos GT na Serra (o empate dos GT é o balanco.test)", () => {
     for (const f of [0.84, 0.92]) {
       const s = (id: string) => voltas[`${id}:${PISTA_SERRA.id}:${f}`]
-      expect(s("tormenta") + 2).toBeLessThan(s("carcara"))
-      expect(s("zenite") + 2).toBeLessThan(s("tormenta"))
+      expect(s("zenite") + 4).toBeLessThan(Math.min(s("carcara"), s("tormenta")))
     }
   })
 

@@ -2,7 +2,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowLeft, Flag, KeyRound, Keyboard, Paintbrush, Radio, Trophy, Users } from "lucide-react"
 import { ACERTOS } from "@/game/autodash/v4/acertos"
-import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
+import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
 import { type Escolhas, cartao, gravarEscolhas, lerEscolhas, miniatura, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
 import { HORAS } from "@/game/autodash/v4/hora"
 import { PISTAS } from "@/game/autodash/v4/pista"
@@ -193,7 +193,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
             aoMudar={(v) => mudar({ carro: v })}
             aoNavegar={navegar(4)}
             opcoes={CARROS.map((c) => ({ valor: c.id, rotulo: <span className="font-display font-semibold">{c.nome}</span> }))}
-            dica={carro.resumo}
+            dica={`${CLASSES[carro.classe].nome} · ${carro.resumo}`}
           />
           <Seletor
             ref={linha(5)}
