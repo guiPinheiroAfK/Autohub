@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, Flag, Keyboard, Trophy } from "lucide-react"
+import { ArrowLeft, Flag, Keyboard, Paintbrush, Trophy } from "lucide-react"
 import { ACERTOS } from "@/game/autodash/v4/acertos"
 import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
 import { type Escolhas, cartao, gravarEscolhas, lerEscolhas, miniatura, tempo } from "@/game/autodash/v4/lobby"
@@ -10,6 +10,7 @@ import { CAMERAS } from "@/game/autodash/v4/salvos"
 import { PINTURAS, lerVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
 import { Comandos } from "./Comandos"
+import { Garagem } from "./Garagem"
 import { Janela } from "./Janela"
 import { Bolinha } from "./Bolinha"
 import { Recordes } from "./Recordes"
@@ -27,11 +28,13 @@ const MODOS: (Nivel | null)[] = [null, ...NIVEIS]
  */
 export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
-  const [janela, setJanela] = useState<"recordes" | "comandos" | null>(null)
+  const [janela, setJanela] = useState<"recordes" | "comandos" | "garagem" | null>(null)
   const linhas = useRef<(HTMLElement | null)[]>([])
   const correr = useRef<HTMLButtonElement>(null)
 
   useEffect(() => { correr.current?.focus() }, [])
+  // depois que o <dialog> fecha (ele devolve o foco a quem o abriu)
+  const focarCorrer = () => setTimeout(() => correr.current?.focus(), 0)
 
   const mudar = (parcial: Partial<Escolhas>) => setE((a) => {
     const n = { ...a, ...parcial }
@@ -66,6 +69,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
         <Flag className="size-5 text-red-400" />
         <h1 className="font-display text-[17px] font-bold">AutoDash 3D <span className="font-medium text-muted-foreground">· protótipo</span></h1>
         <div className="ml-auto flex items-center gap-2">
+          <Botao onClick={() => setJanela("garagem")}><Paintbrush className="size-4" /> Garagem</Botao>
           <Botao onClick={() => setJanela("comandos")}><Keyboard className="size-4" /> Como jogar</Botao>
           <Botao onClick={() => setJanela("recordes")}><Trophy className="size-4" /> Recordes</Botao>
           <Link to="/autodash" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] text-muted-foreground outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-red-500">
@@ -178,7 +182,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
               rotulo: <span className="block size-5 rounded-full border border-black/30" style={{ background: hex(p.corpo), boxShadow: `inset -5px -5px 0 ${hex(p.detalhe)}` }}><span className="sr-only">{p.nome}</span></span>,
             }))}
             classeOpcao="rounded-full p-1"
-            dica={PINTURAS[e.pintura]?.nome}
+            dica={<>{PINTURAS[e.pintura]?.nome} · rodas, acabamento e aerofólio na <button type="button" tabIndex={-1} onClick={() => setJanela("garagem")} className="underline underline-offset-2 hover:text-foreground">Garagem</button></>}
           />
           <Seletor
             ref={linha(5)}
@@ -220,9 +224,10 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
         </section>
       </main>
 
-      {janela === "recordes" && <Recordes aoFechar={() => { setJanela(null); correr.current?.focus() }} />}
+      {janela === "garagem" && <Garagem carro={e.carro} aoFechar={() => { setJanela(null); setE(lerEscolhas()); focarCorrer() }} />}
+      {janela === "recordes" && <Recordes aoFechar={() => { setJanela(null); focarCorrer() }} />}
       {janela === "comandos" && (
-        <Janela titulo="Como jogar" aoFechar={() => { setJanela(null); correr.current?.focus() }} className="w-[min(44rem,94vw)]">
+        <Janela titulo="Como jogar" aoFechar={() => { setJanela(null); focarCorrer() }} className="w-[min(44rem,94vw)]">
           <Comandos />
           <p className="mt-3 text-[12px] text-muted-foreground">Use teclado ou controle; a V4 ainda não tem toque na tela.</p>
         </Janela>

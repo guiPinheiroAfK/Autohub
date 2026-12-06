@@ -1089,3 +1089,36 @@ As placas de freada vão para a calçada quando o muro fica perto (só muda nest
 Não verificado: diversão (só o dono jogando); a "calçada" de 2 m tem a física da grama;
 pouca disputa entre rivais (nenhuma troca de posição nas 3 sementes); celular e PC fraco
 de verdade; a mancha de luz do poste e o halo vistos só em print parado.
+
+## D2: garagem (cores, acabamento, rodas e aerofólio)
+
+Estudo `estudos-v5/02-customizacao.md`, passos 2 e 3. Commits `dc179f5` (receita) e o da
+garagem. Prints em `estudos-v5/anexos/D2-garagem.jpg` e `D2-furtivo-na-pista.jpg`.
+
+- **Receita** (`v4/visual.ts`): cor da carroceria (paleta de 12; as 8 de antes mantêm o
+  índice), cor do detalhe (faixa, asa e retrovisores: o par da cor ou qualquer das 12),
+  acabamento (brilhante, metálico, fosco), aro (5 raios, multirraios, 3 raios, disco),
+  cor do aro (prata, grafite, dourado, branco) e aerofólio (GT, baixa, alta, sem asa).
+  Quatro visuais prontos: Clássico (o carro de antes), Furtivo, Prata e ouro, Rua. Salva
+  por carro em `autodash_v4_visual`; dado velho ou estragado cai no padrão campo a campo.
+- **Física intocada** (decisão C2): o "sem asa" e a asa alta só mudam o desenho. Teste:
+  nas 192 combinações o `CarroDef` não muda, o jogador fica em ≤ 15 chamadas e ≤ 5 mil
+  triângulos e o rival em ≤ 7. O padrão continua com 8 chamadas e 1.364 triângulos.
+- **V** troca só a cor e mantém o detalhe e o acabamento escolhidos.
+- **Garagem** (`pages/autodash-v4/Garagem.tsx`), aberta pelo botão "Garagem" do lobby:
+  categorias em linhas (↑↓ muda de linha, ←→ a opção, Enter ou PRONTO fecha, Esc
+  também), prévia 3D girando (arrastar com o mouse gira), aviso de contraste com o
+  asfalto (`cosmetic/contraste.ts`). Edita o carro escolhido no lobby. Cada troca grava
+  na hora.
+- **Prévia** (`v4/vitrine.ts`): o mesmo `montarCarro` do jogo, num canvas próprio,
+  baixada só quando a garagem abre (chunk de 1,8 kB mais o Three, que o lobby não baixa).
+  Medido: 200 trocas seguidas, 1,5 ms por troca, e a memória do renderer igual antes e
+  depois (9 geometrias, 1 textura). Fechar a garagem devolve o contexto WebGL.
+
+Para o dono julgar jogando: se o metálico parece metálico, se o fosco fica bonito à
+tarde na Serra, e se o aviso de contraste ajuda. A conta do WCAG olha só a luminância, então
+o vermelho padrão aparece como "quase some" (1,1:1) mesmo se destacando pela cor.
+
+Não verificado: navegação com o controle na garagem; tema claro; as câmeras de capô e de
+dentro com a asa alta (só a de trás foi vista na pista).
+
