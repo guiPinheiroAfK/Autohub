@@ -17,6 +17,7 @@ import { eventosPublicoRoutes, eventosRoutes } from "./routes/eventos-calendario
 import { googleAuthRoutes } from "./routes/auth/google.ts"
 import { comentariosPublicoRoutes, comentariosAuthRoutes } from "./routes/comentarios.ts"
 import { autodashRoutes } from "./routes/autodash.ts"
+import { autodashV4Routes } from "./routes/autodash-v4-neon.ts"
 import { sql } from "./db/client.ts"
 import { isAdmin } from "./lib/admin.ts"
 import type { AppEnv } from "./types.ts"
@@ -47,6 +48,7 @@ app.route("/api", marketplacePublicoRoutes)
 app.route("/api", lojasPublicoRoutes)
 app.route("/api", eventosPublicoRoutes)
 app.route("/api", autodashRoutes)
+app.route("/api", autodashV4Routes)
 
 // Comentários: GET público montado antes do grupo protegido para evitar
 // que o authMiddleware em * capture e retorne 401 no GET sem token
