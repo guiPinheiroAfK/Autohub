@@ -457,16 +457,22 @@ export class JogoV4 {
   /**
    * Rivais do zero (O troca o nível; recomeçar também os põe de volta no lugar). Cada um é
    * pedido em tempo de volta contra o recorde do jogador neste carro e pista, ou o ouro se
-   * ainda não houver recorde (ritmo.ts). Os rivais andam com o carro do jogador na asa de
-   * fábrica (é ela que está na tabela; as outras asas empatam na média, balanco.test).
+   * ainda não houver recorde (ritmo.ts). Cada rival corre com um carro da classe do jogador
+   * (o seguinte na lista, depois o outro...), na asa de fábrica e pedido na tabela do carro
+   * dele: a classe é empatada (balanco.test), então o mesmo tempo vale para todos.
    */
   private criarRivais() {
     const nivel = this.online || this.temTransito ? null : this.nivelRivais, pista = this.pista.def.id, carro = this.carro.id
     const ref = this.mundo.melhor ?? MEDALHAS[pista]?.[carro]?.ouro ?? null
     const naTabela = ref !== null
     const n = lerQuantosRivais()
+    const daClasse = CARROS.filter((c) => c.classe === this.carro.classe), eu = daClasse.indexOf(this.carro)
+    const carroDo = (k: number) => daClasse[(eu + 1 + k) % daClasse.length]
     const quais = nivel && naTabela
-      ? temposDosRivais(nivel, ref, n).map((T, k) => ({ ...RIVAIS[k], fator: fatorPara(pista, carro, T) ?? RIVAIS[k].fator }))
+      ? temposDosRivais(nivel, ref, n).map((T, k) => {
+        const c = carroDo(k)
+        return { ...RIVAIS[k], idCarro: c.id, def: c.def, fator: fatorPara(pista, c.id, T) ?? RIVAIS[k].fator }
+      })
       : RIVAIS.slice(0, n)
     const semente = this.semente ?? hashSemente(pista, carro, ++this.corridas)
     // grade parada (estudo 12): o jogador numa casa, os rivais nas outras, o mais lento na frente
@@ -474,8 +480,11 @@ export class JogoV4 {
     this.rivais = nivel ? novosRivais(this.pista, this.carro.def, naGrade(quais, casa), semente, true) : []
     if (this.rivais.length) this.porNaGrade(casa)
     this.longe = []; this.toqueCarro = null
-    // os rivais correm no carro do jogador (a física de fábrica e a forma dele)
-    this.cena.montarRivais(this.rivais.map((r) => ({ nome: r.nome, pintura: r.pintura, visual: { ...VISUAL_PADRAO, forma: formaDoCarro(this.carro.id), pintura: r.pintura } })), false)
+    // cada rival com a física e a forma do seu carro
+    this.cena.montarRivais(this.rivais.map((r) => {
+      const c = CARROS.find((x) => x.id === r.idCarro) ?? this.carro
+      return { nome: r.nome, pintura: r.pintura, def: c.def, visual: { ...VISUAL_PADRAO, forma: formaDoCarro(c.id), pintura: r.pintura } }
+    }), false)
   }
 
   /** Põe o jogador parado na casa k da grade dos rivais (rivais.ts casaDaGrade). */

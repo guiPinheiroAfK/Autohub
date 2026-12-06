@@ -29,6 +29,8 @@ import { PASSO, type Pista, type Projecao, projetar } from "./pista"
 
 export interface Rival {
   nome: string
+  /** O carro do rival (carros.ts), se não for o do jogador. */
+  idCarro?: string
   /** Número do carro (na etiqueta sobre ele); 0 sem número. */
   numero: number
   carro: Carro
@@ -86,7 +88,11 @@ export const CONTATO = {
   resgate: 2.5,   // s parado ou rodado até o rival voltar à pista
 }
 
-export interface RivalDef { nome: string; numero?: number; fator: number; pintura: number; adiante: number; lado?: number; jeito?: Jeito }
+export interface RivalDef {
+  nome: string; numero?: number; fator: number; pintura: number; adiante: number; lado?: number; jeito?: Jeito
+  /** O carro do rival (carros.ts): sem dizer, o mesmo do jogador. */
+  idCarro?: string; def?: CarroDef
+}
 
 /**
  * A grade de largada (estudo 12): casas alternadas, `entre` m uma da outra, a primeira
@@ -138,15 +144,16 @@ export const JEITO_PADRAO: Jeito = { constancia: 0.005, erro: 0.1, agressao: 0.5
 export function novosRivais(p: Pista, def: CarroDef, quais: readonly RivalDef[] = RIVAIS, semente = 1, parada = false): Rival[] {
   const t = linhaGuardada(p) // uma vez por pista: recomeçar não recalcula
   return quais.map((q) => {
-    const v = perfilGuardado(t, def, q.fator)
+    const dq = q.def ?? def
+    const v = perfilGuardado(t, dq, q.fator)
     const i = ((Math.round(q.adiante / PASSO) % p.n) + p.n) % p.n
     const lado = q.lado ?? t.n[i], h = p.rumo[i]
-    const carro = novoCarro(def, p.x[i] - Math.sin(h) * lado, p.y[i] + Math.cos(h) * lado, h)
+    const carro = novoCarro(dq, p.x[i] - Math.sin(h) * lado, p.y[i] + Math.cos(h) * lado, h)
     if (!parada) carro.vx = v[i] * 0.8 // já andando: largada lançada
     const espera = parada ? REACAO.min + (REACAO.max - REACAO.min) * (hashSemente(semente, q.nome, "reacao") / 4294967296) : 0
     const mente = novaMente(t, v, q.fator, q.jeito ?? JEITO_PADRAO, hashSemente(semente, q.nome), carro, lado - t.n[i])
     return {
-      nome: q.nome, numero: q.numero ?? 0, carro, proj: projetar(p, carro.x, carro.y, i), pintura: q.pintura, fator: q.fator, parado: 0, impacto: 0,
+      nome: q.nome, numero: q.numero ?? 0, idCarro: q.idCarro, carro, proj: projetar(p, carro.x, carro.y, i), pintura: q.pintura, fator: q.fator, parado: 0, impacto: 0,
       piloto: { trajeto: t, alvo: (_w, k) => v[k] }, mente, muros: 0, saidas: 0, resgates: 0, naGrama: false, noMuro: false, espera,
     }
   })
