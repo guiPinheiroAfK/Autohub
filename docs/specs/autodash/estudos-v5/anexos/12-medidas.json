@@ -1,0 +1,1375 @@
+{
+ "largadaSerra": {
+  "gradeRivais": [
+   {
+    "s": 40.0140442780621,
+    "kmh": 180
+   },
+   {
+    "s": 52.01825756148082,
+    "kmh": 179
+   },
+   {
+    "s": 64.02247084489954,
+    "kmh": 177
+   }
+  ],
+  "jogadorS": -662,
+  "jogadorCruzaLinha": 3.0708333333333333,
+  "cruza500": [
+   13.995833333333334,
+   7.9875,
+   7.820833333333334,
+   7.666666666666667
+  ],
+  "atrasoJogador500ms": [
+   6008,
+   6175,
+   6329
+  ],
+  "vantagemSoDoLancadoMs": [
+   4396,
+   4338,
+   4262
+  ],
+  "linhaR": [
+   40.0140442780621,
+   52.01825756148082,
+   64.02247084489954
+  ]
+ },
+ "largadaAutodromo": {
+  "gradeRivais": [
+   {
+    "s": 39.99412931522261,
+    "kmh": 159
+   },
+   {
+    "s": 51.99236810978937,
+    "kmh": 160
+   },
+   {
+    "s": 63.99060690435613,
+    "kmh": 161
+   }
+  ],
+  "jogadorS": -1277,
+  "jogadorCruzaLinha": 2.9458333333333333,
+  "cruza500": [
+   14.608333333333333,
+   9.733333333333333,
+   9.329166666666667,
+   8.858333333333333
+  ],
+  "atrasoJogador500ms": [
+   4875,
+   5279,
+   5750
+  ],
+  "vantagemSoDoLancadoMs": [
+   3800,
+   3808,
+   3787
+  ],
+  "linhaR": [
+   39.99412931522261,
+   51.99236810978937,
+   63.99060690435613
+  ]
+ },
+ "tempoDono": 68.28542369979928,
+ "tempoOuro": 64.3,
+ "corridas": {
+  "dono-pareo-1": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    162,
+    162,
+    163
+   ],
+   "toques": [],
+   "toquesPorVolta": 0,
+   "rivalAtras": 0,
+   "ladoALado": 0,
+   "jogadorAtras": 0,
+   "picoRival": -23.12,
+   "picoJogador": -21.7,
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    0,
+    0,
+    2
+   ],
+   "freadasInesperadas": 15,
+   "inesperadasComJogadorAte1s": 1,
+   "piorInesperada": -7.96,
+   "causas": {
+    "erro": 2,
+    "segue": 9,
+    "fora-da-linha": 3,
+    "outro": 1
+   }
+  },
+  "piloto92-pareo-1": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    180,
+    179,
+    177
+   ],
+   "toques": [],
+   "toquesPorVolta": 0,
+   "rivalAtras": 0,
+   "ladoALado": 0,
+   "jogadorAtras": 0,
+   "picoRival": -22.32,
+   "picoJogador": -22.14,
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    1,
+    1,
+    3
+   ],
+   "freadasInesperadas": 26,
+   "inesperadasComJogadorAte1s": 0,
+   "piorInesperada": -5.73,
+   "causas": {
+    "segue": 12,
+    "fora-da-linha": 2,
+    "erro": 11,
+    "outro": 1
+   }
+  },
+  "dono-pareo-2": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    162,
+    162,
+    163
+   ],
+   "toques": [],
+   "toquesPorVolta": 0,
+   "rivalAtras": 0,
+   "ladoALado": 0,
+   "jogadorAtras": 0,
+   "picoRival": -23.16,
+   "picoJogador": -21.7,
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    0,
+    0,
+    1
+   ],
+   "freadasInesperadas": 11,
+   "inesperadasComJogadorAte1s": 0,
+   "piorInesperada": -5.81,
+   "causas": {
+    "outro": 1,
+    "segue": 8,
+    "fora-da-linha": 1,
+    "erro": 1
+   }
+  },
+  "piloto92-pareo-2": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    180,
+    179,
+    177
+   ],
+   "toques": [],
+   "toquesPorVolta": 0,
+   "rivalAtras": 0,
+   "ladoALado": 0,
+   "jogadorAtras": 0,
+   "picoRival": -22.3,
+   "picoJogador": -22.14,
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    0,
+    0,
+    1
+   ],
+   "freadasInesperadas": 14,
+   "inesperadasComJogadorAte1s": 0,
+   "piorInesperada": -11.3,
+   "causas": {
+    "segue": 10,
+    "fora-da-linha": 2,
+    "erro": 1,
+    "outro": 1
+   }
+  },
+  "dono-pareo-3": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    162,
+    162,
+    163
+   ],
+   "toques": [],
+   "toquesPorVolta": 0,
+   "rivalAtras": 0,
+   "ladoALado": 0,
+   "jogadorAtras": 0,
+   "picoRival": -23.21,
+   "picoJogador": -21.7,
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    1,
+    0,
+    0
+   ],
+   "freadasInesperadas": 12,
+   "inesperadasComJogadorAte1s": 0,
+   "piorInesperada": -7.26,
+   "causas": {
+    "outro": 2,
+    "segue": 9,
+    "erro": 1
+   }
+  },
+  "piloto92-pareo-3": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    180,
+    179,
+    177
+   ],
+   "toques": [],
+   "toquesPorVolta": 0,
+   "rivalAtras": 0,
+   "ladoALado": 0,
+   "jogadorAtras": 0,
+   "picoRival": -22.33,
+   "picoJogador": -22.14,
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    0,
+    0,
+    3
+   ],
+   "freadasInesperadas": 14,
+   "inesperadasComJogadorAte1s": 0,
+   "piorInesperada": -5.77,
+   "causas": {
+    "outro": 1,
+    "fora-da-linha": 2,
+    "segue": 7,
+    "erro": 4
+   }
+  },
+  "parada-dono-pareo-1": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    0,
+    0,
+    0
+   ],
+   "toques": [
+    {
+     "rival": "VIDAL",
+     "ds": 4.52,
+     "dl": -2.84,
+     "vn": 2.68,
+     "tipo": "toque",
+     "s": 1127,
+     "vemDeLado": -4.6,
+     "estado": "ataca",
+     "alvoDesloc": -2.76
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 4.2,
+     "dl": -1.61,
+     "vn": 1.36,
+     "tipo": "raspao",
+     "s": 1516,
+     "vemDeLado": 6.41,
+     "estado": "ataca",
+     "alvoDesloc": -3.16
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 1.48,
+     "dl": -1.91,
+     "vn": 0.95,
+     "tipo": "raspao",
+     "s": 1619,
+     "vemDeLado": 1.08,
+     "estado": "lado",
+     "alvoDesloc": 0
+    }
+   ],
+   "toquesPorVolta": 1,
+   "rivalAtras": 0,
+   "ladoALado": 1,
+   "jogadorAtras": 2,
+   "picoRival": -21.75,
+   "picoJogador": -286.18,
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    0,
+    0,
+    1
+   ],
+   "freadasInesperadas": 9,
+   "inesperadasComJogadorAte1s": 4,
+   "piorInesperada": -5.75,
+   "causas": {
+    "segue": 5,
+    "erro": 1,
+    "fora-da-linha": 1,
+    "outro": 2
+   }
+  },
+  "parada-dono-pareo-2": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    0,
+    0,
+    0
+   ],
+   "toques": [
+    {
+     "rival": "VIDAL",
+     "ds": 5.16,
+     "dl": -2.52,
+     "vn": 2.85,
+     "tipo": "toque",
+     "s": 1122,
+     "vemDeLado": -2.83,
+     "estado": "ataca",
+     "alvoDesloc": -2.77
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 5.03,
+     "dl": -2.27,
+     "vn": 1.5,
+     "tipo": "raspao",
+     "s": 1512,
+     "vemDeLado": 1.86,
+     "estado": "ataca",
+     "alvoDesloc": -3.26
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 6.02,
+     "dl": -1.25,
+     "vn": 0.43,
+     "tipo": "raspao",
+     "s": 1541,
+     "vemDeLado": 0.18,
+     "estado": "ataca",
+     "alvoDesloc": -2.92
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 3.61,
+     "dl": -2.54,
+     "vn": 0.09,
+     "tipo": "raspao",
+     "s": 1571,
+     "vemDeLado": -4.76,
+     "estado": "lado",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 4.08,
+     "dl": -1.89,
+     "vn": 0.57,
+     "tipo": "raspao",
+     "s": 1610,
+     "vemDeLado": 0.31,
+     "estado": "lado",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "KATO",
+     "ds": 0.76,
+     "dl": -1.93,
+     "vn": 1.11,
+     "tipo": "raspao",
+     "s": 1526,
+     "vemDeLado": 12.83,
+     "estado": "lado",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "KATO",
+     "ds": 0.71,
+     "dl": -1.85,
+     "vn": 0.39,
+     "tipo": "raspao",
+     "s": 1537,
+     "vemDeLado": 9.6,
+     "estado": "livre",
+     "alvoDesloc": 0
+    }
+   ],
+   "toquesPorVolta": 2.33,
+   "rivalAtras": 0,
+   "ladoALado": 2,
+   "jogadorAtras": 5,
+   "picoRival": -23.15,
+   "picoJogador": -300.57,
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    0,
+    0,
+    1
+   ],
+   "freadasInesperadas": 9,
+   "inesperadasComJogadorAte1s": 3,
+   "piorInesperada": -5.07,
+   "causas": {
+    "segue": 7,
+    "fora-da-linha": 2
+   }
+  },
+  "parada-dono-pareo-3": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    0,
+    0,
+    0
+   ],
+   "toques": [
+    {
+     "rival": "VIDAL",
+     "ds": 3.81,
+     "dl": -1.8,
+     "vn": 0.84,
+     "tipo": "raspao",
+     "s": 1175,
+     "vemDeLado": 1.23,
+     "estado": "lado",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 1.27,
+     "dl": -1.59,
+     "vn": 0.42,
+     "tipo": "raspao",
+     "s": 1527,
+     "vemDeLado": 13.51,
+     "estado": "ataca",
+     "alvoDesloc": -3.29
+    }
+   ],
+   "toquesPorVolta": 0.67,
+   "rivalAtras": 0,
+   "ladoALado": 1,
+   "jogadorAtras": 1,
+   "picoRival": -21.77,
+   "picoJogador": -22.88,
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    1,
+    0,
+    0
+   ],
+   "freadasInesperadas": 10,
+   "inesperadasComJogadorAte1s": 3,
+   "piorInesperada": -7.98,
+   "causas": {
+    "segue": 6,
+    "fora-da-linha": 1,
+    "outro": 2,
+    "erro": 1
+   }
+  },
+  "parada-dono-7-1": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "toques": [
+    {
+     "rival": "VIDAL",
+     "ds": 4.52,
+     "dl": -2.84,
+     "vn": 2.68,
+     "tipo": "toque",
+     "s": 1127,
+     "vemDeLado": -4.6,
+     "estado": "ataca",
+     "alvoDesloc": -2.76
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 4.2,
+     "dl": -1.61,
+     "vn": 1.36,
+     "tipo": "raspao",
+     "s": 1516,
+     "vemDeLado": 6.41,
+     "estado": "ataca",
+     "alvoDesloc": -3.16
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 1.48,
+     "dl": -1.91,
+     "vn": 0.95,
+     "tipo": "raspao",
+     "s": 1619,
+     "vemDeLado": 1.08,
+     "estado": "lado",
+     "alvoDesloc": 0
+    }
+   ],
+   "toquesPorVolta": 1,
+   "rivalAtras": 0,
+   "ladoALado": 1,
+   "jogadorAtras": 2,
+   "picoRival": -22.69,
+   "picoJogador": -286.18,
+   "resgates": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0
+   ],
+   "freadasInesperadas": 37,
+   "inesperadasComJogadorAte1s": 4,
+   "piorInesperada": -16.28,
+   "causas": {
+    "segue": 31,
+    "erro": 1,
+    "fora-da-linha": 2,
+    "outro": 3
+   }
+  },
+  "parada-dono-7-2": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "toques": [
+    {
+     "rival": "VIDAL",
+     "ds": 5.16,
+     "dl": -2.52,
+     "vn": 2.85,
+     "tipo": "toque",
+     "s": 1122,
+     "vemDeLado": -2.83,
+     "estado": "ataca",
+     "alvoDesloc": -2.77
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 5.03,
+     "dl": -2.27,
+     "vn": 1.5,
+     "tipo": "raspao",
+     "s": 1512,
+     "vemDeLado": 1.86,
+     "estado": "ataca",
+     "alvoDesloc": -3.26
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 6.02,
+     "dl": -1.25,
+     "vn": 0.43,
+     "tipo": "raspao",
+     "s": 1541,
+     "vemDeLado": 0.18,
+     "estado": "ataca",
+     "alvoDesloc": -2.92
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 3.61,
+     "dl": -2.54,
+     "vn": 0.09,
+     "tipo": "raspao",
+     "s": 1571,
+     "vemDeLado": -4.76,
+     "estado": "lado",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 4.08,
+     "dl": -1.89,
+     "vn": 0.57,
+     "tipo": "raspao",
+     "s": 1610,
+     "vemDeLado": 0.31,
+     "estado": "lado",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "KATO",
+     "ds": 0.76,
+     "dl": -1.93,
+     "vn": 1.11,
+     "tipo": "raspao",
+     "s": 1526,
+     "vemDeLado": 12.83,
+     "estado": "lado",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "KATO",
+     "ds": 0.71,
+     "dl": -1.85,
+     "vn": 0.39,
+     "tipo": "raspao",
+     "s": 1537,
+     "vemDeLado": 9.6,
+     "estado": "livre",
+     "alvoDesloc": 0
+    }
+   ],
+   "toquesPorVolta": 2.33,
+   "rivalAtras": 0,
+   "ladoALado": 2,
+   "jogadorAtras": 5,
+   "picoRival": -23.15,
+   "picoJogador": -300.57,
+   "resgates": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    0,
+    0,
+    1,
+    1,
+    0,
+    2,
+    0
+   ],
+   "freadasInesperadas": 35,
+   "inesperadasComJogadorAte1s": 3,
+   "piorInesperada": -16,
+   "causas": {
+    "segue": 28,
+    "fora-da-linha": 3,
+    "erro": 3,
+    "outro": 1
+   }
+  },
+  "parada-dono-dificeis-1": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    0,
+    0,
+    0
+   ],
+   "toques": [
+    {
+     "rival": "VIDAL",
+     "ds": 4.22,
+     "dl": -3.09,
+     "vn": 2.84,
+     "tipo": "toque",
+     "s": 1129,
+     "vemDeLado": -5.83,
+     "estado": "ataca",
+     "alvoDesloc": -2.79
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 4.84,
+     "dl": -1.97,
+     "vn": 1.33,
+     "tipo": "raspao",
+     "s": 1513,
+     "vemDeLado": 4.28,
+     "estado": "ataca",
+     "alvoDesloc": -3.16
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 4.2,
+     "dl": -2.58,
+     "vn": 0.39,
+     "tipo": "raspao",
+     "s": 1549,
+     "vemDeLado": -7.43,
+     "estado": "ataca",
+     "alvoDesloc": -2.67
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 2.86,
+     "dl": -2.6,
+     "vn": 0.22,
+     "tipo": "raspao",
+     "s": 1565,
+     "vemDeLado": -5.99,
+     "estado": "lado",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 3.13,
+     "dl": -1.87,
+     "vn": 0.78,
+     "tipo": "raspao",
+     "s": 1615,
+     "vemDeLado": 0.76,
+     "estado": "lado",
+     "alvoDesloc": 0
+    }
+   ],
+   "toquesPorVolta": 1.67,
+   "rivalAtras": 0,
+   "ladoALado": 1,
+   "jogadorAtras": 4,
+   "picoRival": -21.8,
+   "picoJogador": -282.12,
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    0,
+    0,
+    1
+   ],
+   "freadasInesperadas": 10,
+   "inesperadasComJogadorAte1s": 3,
+   "piorInesperada": -5.8,
+   "causas": {
+    "segue": 6,
+    "erro": 1,
+    "fora-da-linha": 1,
+    "outro": 2
+   }
+  },
+  "dono-dificeis-1": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    164,
+    164,
+    164
+   ],
+   "toques": [],
+   "toquesPorVolta": 0,
+   "rivalAtras": 0,
+   "ladoALado": 0,
+   "jogadorAtras": 0,
+   "picoRival": -23.15,
+   "picoJogador": -21.7,
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    0,
+    0,
+    3
+   ],
+   "freadasInesperadas": 16,
+   "inesperadasComJogadorAte1s": 0,
+   "piorInesperada": -7.24,
+   "causas": {
+    "erro": 3,
+    "segue": 9,
+    "fora-da-linha": 3,
+    "outro": 1
+   }
+  },
+  "dono-7rivais-1": {
+   "voltasJogador": 3,
+   "v0kmh": [
+    162,
+    162,
+    163,
+    163,
+    163,
+    164,
+    164
+   ],
+   "toques": [
+    {
+     "rival": "ROCHA",
+     "ds": 4.38,
+     "dl": -1.43,
+     "vn": 12.02,
+     "tipo": "batida",
+     "s": 2279,
+     "vemDeLado": -0.19,
+     "estado": "lado",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "ROCHA",
+     "ds": 3.97,
+     "dl": -1.89,
+     "vn": 0.8,
+     "tipo": "raspao",
+     "s": 2610,
+     "vemDeLado": 0.29,
+     "estado": "ataca",
+     "alvoDesloc": 0.6
+    },
+    {
+     "rival": "VIDAL",
+     "ds": 4.29,
+     "dl": 1.04,
+     "vn": 3.36,
+     "tipo": "toque",
+     "s": 2686,
+     "vemDeLado": -5.35,
+     "estado": "ataca",
+     "alvoDesloc": 3.5
+    },
+    {
+     "rival": "KATO",
+     "ds": 4.14,
+     "dl": -2.02,
+     "vn": 3.99,
+     "tipo": "toque",
+     "s": 3412,
+     "vemDeLado": -8.67,
+     "estado": "segue",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "KATO",
+     "ds": 4.38,
+     "dl": -1.26,
+     "vn": 5.36,
+     "tipo": "toque",
+     "s": 1009,
+     "vemDeLado": -0.44,
+     "estado": "lado",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "KATO",
+     "ds": 5.82,
+     "dl": -1.55,
+     "vn": 1.93,
+     "tipo": "raspao",
+     "s": 1119,
+     "vemDeLado": -2.56,
+     "estado": "lado",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "KATO",
+     "ds": 4.38,
+     "dl": -1.9,
+     "vn": 12.21,
+     "tipo": "batida",
+     "s": 1418,
+     "vemDeLado": -1.13,
+     "estado": "defende",
+     "alvoDesloc": -1.8
+    },
+    {
+     "rival": "KATO",
+     "ds": 3.45,
+     "dl": -1.58,
+     "vn": 0.87,
+     "tipo": "raspao",
+     "s": 1517,
+     "vemDeLado": 6.22,
+     "estado": "lado",
+     "alvoDesloc": 0
+    },
+    {
+     "rival": "KATO",
+     "ds": -1.01,
+     "dl": -1.96,
+     "vn": 0.96,
+     "tipo": "raspao",
+     "s": 1615,
+     "vemDeLado": 0.85,
+     "estado": "ataca",
+     "alvoDesloc": -3
+    },
+    {
+     "rival": "VIDAL4",
+     "ds": 4.66,
+     "dl": -0.7,
+     "vn": 3.74,
+     "tipo": "toque",
+     "s": 2700,
+     "vemDeLado": 6.45,
+     "estado": "lado",
+     "alvoDesloc": 0
+    }
+   ],
+   "toquesPorVolta": 3.33,
+   "rivalAtras": 0,
+   "ladoALado": 1,
+   "jogadorAtras": 9,
+   "picoRival": -23.19,
+   "picoJogador": -1292.66,
+   "resgates": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "saidas": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "muros": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "erros": [
+    0,
+    0,
+    3,
+    0,
+    0,
+    1,
+    0
+   ],
+   "freadasInesperadas": 66,
+   "inesperadasComJogadorAte1s": 16,
+   "piorInesperada": -8.16,
+   "causas": {
+    "segue": 50,
+    "fora-da-linha": 12,
+    "outro": 1,
+    "erro": 3
+   }
+  }
+ },
+ "parado": [
+  {
+   "onde": "reta",
+   "i": 300,
+   "ladoJogador": -0.6,
+   "kap": 14839.53,
+   "toques": [
+    {
+     "rival": "KATO",
+     "ds": -4.44,
+     "dl": -0.04,
+     "vn": 32.62,
+     "tipo": "batida",
+     "s": 296
+    },
+    {
+     "rival": "KATO",
+     "ds": -3.3,
+     "dl": 0.35,
+     "vn": 11.95,
+     "tipo": "batida",
+     "s": 302
+    },
+    {
+     "rival": "KATO",
+     "ds": -3.22,
+     "dl": 0.07,
+     "vn": 2.72,
+     "tipo": "toque",
+     "s": 307
+    },
+    {
+     "rival": "KATO",
+     "ds": -3.24,
+     "dl": 0.68,
+     "vn": 0.1,
+     "tipo": "raspao",
+     "s": 320
+    }
+   ],
+   "passou": [
+    false,
+    false,
+    true
+   ],
+   "esperouS": [
+    43.93,
+    43.86,
+    43.79
+   ],
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "menorLadoM": [
+    null,
+    null,
+    0
+   ]
+  },
+  {
+   "onde": "reta",
+   "i": 300,
+   "ladoJogador": 1.4,
+   "kap": 14839.53,
+   "toques": [
+    {
+     "rival": "KATO",
+     "ds": -4.01,
+     "dl": -2.04,
+     "vn": 44.16,
+     "tipo": "batida",
+     "s": 296
+    }
+   ],
+   "passou": [
+    true,
+    true,
+    true
+   ],
+   "esperouS": [
+    0,
+    0,
+    0
+   ],
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "menorLadoM": [
+    7.1,
+    4.69,
+    2.04
+   ]
+  },
+  {
+   "onde": "curva",
+   "i": 1118,
+   "ladoJogador": 4.2,
+   "kap": 21.05,
+   "toques": [
+    {
+     "rival": "KATO",
+     "ds": -5.79,
+     "dl": -0.5,
+     "vn": 11.87,
+     "tipo": "batida",
+     "s": 1113
+    },
+    {
+     "rival": "KATO",
+     "ds": -5.1,
+     "dl": -0.2,
+     "vn": 3.76,
+     "tipo": "toque",
+     "s": 1114
+    },
+    {
+     "rival": "VIDAL",
+     "ds": -3.86,
+     "dl": 1.9,
+     "vn": 5.19,
+     "tipo": "toque",
+     "s": 1116
+    },
+    {
+     "rival": "VIDAL",
+     "ds": -3.84,
+     "dl": 2.44,
+     "vn": 1.71,
+     "tipo": "raspao",
+     "s": 1117
+    },
+    {
+     "rival": "VIDAL",
+     "ds": -3.73,
+     "dl": 3.17,
+     "vn": 1.47,
+     "tipo": "raspao",
+     "s": 1122
+    },
+    {
+     "rival": "KATO",
+     "ds": -2.62,
+     "dl": 3.01,
+     "vn": 7.21,
+     "tipo": "batida",
+     "s": 1125
+    }
+   ],
+   "passou": [
+    true,
+    true,
+    true
+   ],
+   "esperouS": [
+    10.29,
+    9.48,
+    10.05
+   ],
+   "resgates": [
+    0,
+    0,
+    0
+   ],
+   "menorLadoM": [
+    3.1,
+    1.54,
+    0
+   ]
+  }
+ ],
+ "ladoALado": [
+  {
+   "quem": "dentro",
+   "off": 3,
+   "toques": [],
+   "folgaMinM": 1.1,
+   "saidasRival": 0,
+   "saidasJogador": 0
+  },
+  {
+   "quem": "fora",
+   "off": -3,
+   "toques": [],
+   "folgaMinM": 0.85,
+   "saidasRival": 0,
+   "saidasJogador": 1
+  }
+ ],
+ "tracadoSerra": {
+  "entreVoltasM": [
+   0,
+   0,
+   0.01
+  ],
+  "entreRivaisM": 0,
+  "maxEntreRivaisM": 0.04,
+  "mediaForaDaLinhaM": 0.45,
+  "p95ForaDaLinhaM": 1.76,
+  "larguraPistaM": 12
+ }
+}
