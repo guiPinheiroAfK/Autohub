@@ -119,7 +119,66 @@ export const CUPE: FormaCarro = {
   retrovisor: { x: 0.06, y: 0.98, z: 0.55 },
 }
 
-export const FORMAS: readonly FormaCarro[] = [CUPE]
+/**
+ * TORMENTA: cunha de motor central (supercarro dos anos 80/90). Nariz quase no chão, para-
+ * brisa seguindo a linha do capô, cabine estreita e adiantada, tampa do motor subindo até a
+ * traseira alta e reta, asa grande.
+ */
+export const CUNHA: FormaCarro = {
+  id: "cunha",
+  perfilCorpo: [
+    [0.5, 0.3], [0.5, 0.4], [0.38, 0.5], [0.2, 0.62], [0.1, 0.7], // capô em cunha
+    [-0.1, 0.8], [-0.42, 0.9], [-0.5, 0.88], [-0.5, 0.42], [-0.47, 0.3], // tampa do motor e traseira
+  ],
+  perfilCabine: [[0.18, 0.635], [0.0, 1.06], [-0.18, 1.1], [-0.36, 0.88], [-0.2, 0.82]],
+  larguraCorpo: 0.88,
+  larguraCabine: 0.72,
+  chanfro: 0.1,
+  chanfroCabine: 0.05,
+  roda: { raio: 0.34, largura: 0.32, aro: 0.7, raios: 5 },
+  paraLama: { folga: 0.08, estica: 1.2 },
+  faixa: { comprimento: 0.3, x: 0.3, y: 0.565, largura: 0.3, inclina: -0.2 },
+  asa: { x: 0.3, y: 1.14, corda: 0.42, envergadura: 0.96, suporteZ: 0.3 },
+  saia: true,
+  difusor: true,
+  farol: { y: 0.44, z: 0.38 },
+  lanterna: { y: 0.74, z: 0.38, barra: 0.5 },
+  escape: { y: 0.4, z: 0.38 * 0.5 },
+  retrovisor: { x: 0.1, y: 0.86, z: 0.55 },
+}
+
+/**
+ * ZÊNITE: protótipo de pista aberto. Carroceria baixa, para-lamas altos, bolha de cockpit
+ * pequena e recuada, traseira comprida e asa alta sobre suportes.
+ */
+export const PROTOTIPO: FormaCarro = {
+  id: "prototipo",
+  perfilCorpo: [
+    [0.5, 0.22], [0.5, 0.36], [0.42, 0.48], [0.3, 0.6], [0.15, 0.66], // bico
+    [-0.1, 0.7], [-0.4, 0.74], [-0.5, 0.7], [-0.5, 0.4], [-0.46, 0.24], // cauda baixando
+  ],
+  perfilCabine: [[0.12, 0.665], [0.02, 0.92], [-0.1, 0.97], [-0.2, 0.95], [-0.32, 0.75], [-0.05, 0.69]],
+  larguraCorpo: 0.9,
+  larguraCabine: 0.5,
+  chanfro: 0.1,
+  chanfroCabine: 0.08,
+  roda: { raio: 0.33, largura: 0.34, aro: 0.72, raios: 6 },
+  paraLama: { folga: 0.06, estica: 1.25 },
+  faixa: { comprimento: 0.3, x: 0.28, y: 0.6, largura: 0.24, inclina: -0.25 },
+  asa: { x: 0.18, y: 1.02, corda: 0.45, envergadura: 0.95, suporteZ: 0.22 },
+  saia: true,
+  difusor: true,
+  farol: { y: 0.42, z: 0.36 },
+  lanterna: { y: 0.6, z: 0.36, barra: 0.6 },
+  escape: { y: 0.36, z: 0.1 },
+  retrovisor: { x: 0.12, y: 0.78, z: 0.6 },
+}
+
+export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO]
+
+/** A forma é do carro, não da garagem (06/12): cada carro com o seu desenho. */
+export const FORMA_DO_CARRO: Readonly<Record<string, string>> = { carcara: CUPE.id, tormenta: CUNHA.id, zenite: PROTOTIPO.id }
+export const formaDoCarro = (idCarro: string) => FORMA_DO_CARRO[idCarro] ?? CUPE.id
 
 /** A receita: o que o jogador escolheu para um carro. Pequena, só índices e ids. */
 export interface VisualCarro {
@@ -202,12 +261,13 @@ function lerTudo(a: Armazem): Salvo {
 
 /** A receita salva do carro `idCarro` (ou o padrão, com a pintura antiga se houver). */
 export function lerVisual(idCarro = ID_CARRO_PADRAO, a: Armazem | null = armazemPadrao()): VisualCarro {
-  if (!a) return { ...VISUAL_PADRAO }
+  const forma = formaDoCarro(idCarro)
+  if (!a) return { ...VISUAL_PADRAO, forma }
   const salvo = lerTudo(a).carros[idCarro]
-  if (salvo) return salvo
+  if (salvo) return { ...salvo, forma }
   let antiga: string | null = null
   try { antiga = a.getItem(CHAVE_PINTURA_ANTIGA) } catch { /* sem armazém */ }
-  return normalizarVisual({ ...VISUAL_PADRAO, pintura: antiga === null ? undefined : Number(antiga) })
+  return normalizarVisual({ ...VISUAL_PADRAO, forma, pintura: antiga === null ? undefined : Number(antiga) })
 }
 
 /** Guarda a receita do carro `idCarro` sem mexer na dos outros. Falha calada (vale só nesta visita). */

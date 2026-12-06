@@ -10,7 +10,7 @@ import { type Largada, novaLargada, passoLargada, presa } from "./largada"
 import { MEDALHAS, type Medalha, ganhou } from "./medalhas"
 import { NIVEIS, NOME_NIVEL, fatorPara, temposDosRivais } from "./ritmo"
 import { PINTURAS } from "./modelo"
-import { lerVisual, salvarVisual } from "./visual"
+import { VISUAL_PADRAO, formaDoCarro, lerVisual, salvarVisual } from "./visual"
 import { CONTATO, RIVAIS, type Rival, type Toque, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
@@ -474,7 +474,8 @@ export class JogoV4 {
     this.rivais = nivel ? novosRivais(this.pista, this.carro.def, naGrade(quais, casa), semente, true) : []
     if (this.rivais.length) this.porNaGrade(casa)
     this.longe = []; this.toqueCarro = null
-    this.cena.montarRivais(this.rivais.map((r) => ({ nome: r.nome, pintura: r.pintura })), false)
+    // os rivais correm no carro do jogador (a física de fábrica e a forma dele)
+    this.cena.montarRivais(this.rivais.map((r) => ({ nome: r.nome, pintura: r.pintura, visual: { ...VISUAL_PADRAO, forma: formaDoCarro(this.carro.id), pintura: r.pintura } })), false)
   }
 
   /** Põe o jogador parado na casa k da grade dos rivais (rivais.ts casaDaGrade). */
