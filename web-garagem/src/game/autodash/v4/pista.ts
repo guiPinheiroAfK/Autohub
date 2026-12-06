@@ -170,10 +170,51 @@ export const PISTA_PORTO: PistaDef = {
 }
 
 /**
- * As pistas do protótipo, na ordem da tecla X (e dos cartões do lobby): Autódromo, Serra,
- * Rua do Porto. Só dados, sem Three: o lobby lê daqui sem carregar o 3D.
+ * A quarta pista: longa e aberta (estudo 11-pistas-longas.md, "pistas mais longas", com
+ * curvas abertas para ultrapassar e se sentir no controle). 5,4 km no planalto da serra:
+ * a Reta do Planalto sobe ~1,2 km até a crista e acaba no Gancho do Alto, a freada do
+ * máximo; desce pela Descida Grande e pela Curva Longa (raios de 160 e 220 m, para andar
+ * lado a lado) até o rio no vale, freia forte na Curva da Ponte, sobe pela Serpente e
+ * pelos Esses e volta pela Reta da Subida (~0,8 km) até o Cotovelo, a terceira freada
+ * forte. "Reta do Rio" e "Curva da Ponte" são os nomes que dão o rio e a passarela do
+ * ambiente da serra (cenario.ts).
  */
-export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO]
+export const PISTA_PLANALTO: PistaDef = {
+  id: "planalto",
+  nome: "Circuito do Planalto",
+  largura: 12,
+  grama: 9,
+  britas: ["Gancho do Alto", "Curva da Ponte", "Cotovelo"],
+  ambiente: "serra",
+  pecas: [
+    { tipo: "reta", m: 150, nome: "Reta dos Boxes", alt: 20 },
+    { tipo: "reta", m: 0, livre: true, nome: "Reta do Planalto", alt: 34 }, // ~1030 m
+    { tipo: "arco", raio: 30, graus: 100, nome: "Gancho do Alto", alt: 32 },
+    { tipo: "reta", m: 220, alt: 20 },
+    { tipo: "arco", raio: 160, graus: -60, nome: "Descida Grande", alt: 4 },
+    { tipo: "reta", m: 260, alt: -6 },
+    { tipo: "arco", raio: 220, graus: 90, nome: "Curva Longa", alt: -12 },
+    { tipo: "reta", m: 380, nome: "Reta do Rio", alt: -14 },
+    { tipo: "arco", raio: 55, graus: 80, nome: "Curva da Ponte", alt: -8 }, // r45 fazia o CARCARÁ a 100% sair de traseira (33°)
+    { tipo: "reta", m: 120, alt: -2 },
+    { tipo: "arco", raio: 70, graus: -70, nome: "Serpente", alt: 4 },
+    { tipo: "reta", m: 90, alt: 8 },
+    { tipo: "arco", raio: 70, graus: 70, alt: 10 },
+    { tipo: "reta", m: 600, alt: 12 },
+    { tipo: "arco", raio: 120, graus: -45, nome: "Esses do Planalto", alt: 14 },
+    { tipo: "arco", raio: 120, graus: 45, alt: 16 },
+    { tipo: "reta", m: 0, livre: true, nome: "Reta da Subida", alt: 22 }, // ~800 m
+    { tipo: "arco", raio: 35, graus: 110, nome: "Cotovelo", alt: 24 },
+    { tipo: "reta", m: 550, alt: 22 },
+    { tipo: "arco", raio: 250, graus: 40, nome: "Tangente do Alto", alt: 20 },
+  ],
+}
+
+/**
+ * As pistas do protótipo, na ordem da tecla X (e dos cartões do lobby): Autódromo, Serra,
+ * Rua do Porto, Planalto. Só dados, sem Three: o lobby lê daqui sem carregar o 3D.
+ */
+export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO, PISTA_PLANALTO]
 
 /** Percorre as peças com as retas livres em `livres` metros. Devolve as amostras e o erro de fechamento. */
 function percorrer(def: PistaDef, livres: number[]) {

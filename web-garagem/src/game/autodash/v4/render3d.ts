@@ -349,6 +349,11 @@ export class Cena3D {
     this.terreno = montarTerreno(pista, grama, amb.vales?.(pista) ?? [])
     const chao = new Mesh(new PlaneGeometry(6000, 6000), new MeshLambertMaterial({ map: grama }))
     chao.rotation.x = -Math.PI / 2; chao.position.y = this.terreno.malha ? this.terreno.base - 0.05 : -0.03
+    // centrado na pista (pista longa passava de ~1,7 km da largada e a borda aparecia na
+    // névoa; estudo 11-pistas-longas.md), andando em múltiplos do ladrilho de 24 m para a
+    // textura seguir alinhada com a do terreno
+    const centro = (a: Float64Array) => { let lo = Infinity, hi = -Infinity; for (const v of a) { lo = Math.min(lo, v); hi = Math.max(hi, v) } return Math.round((lo + hi) / 2 / 24) * 24 }
+    chao.position.x = centro(pista.x); chao.position.z = -centro(pista.y)
     s.add(chao)
     if (this.terreno.malha) {
       s.add(this.terreno.malha)

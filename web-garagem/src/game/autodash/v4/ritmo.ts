@@ -41,6 +41,12 @@ export const RITMO: Record<string, Record<string, readonly number[]>> = {
     tormenta: [42.66, 39.90, 38.01, 37.43, 36.92, 36.44, 36.03, 35.66],
     zenite: [41.15, 38.20, 36.14, 35.52, 34.98, 34.49, 34.08, 33.70],
   },
+  // Circuito do Planalto (estudo 11, 05/12), gerado pelo mesmo piloto
+  "planalto": {
+    carcara: [108.00, 103.48, 100.45, 99.51, 98.69, 97.89, 97.21, 96.73],
+    tormenta: [102.04, 97.02, 93.20, 91.95, 91.14, 90.35, 89.60, 88.90],
+    zenite: [94.44, 89.76, 86.49, 85.59, 85.03, 84.51, 84.06, 83.56],
+  },
 }
 
 /**

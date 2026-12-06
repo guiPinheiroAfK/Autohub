@@ -9,7 +9,7 @@ import { linhaGuardada, perfilGuardado } from "../linha"
 import { MEDALHAS } from "../medalhas"
 import { novoMundo, passoMundo } from "../mundo"
 import { comandar } from "../piloto"
-import { PISTA_SERRA, PISTA_TESTE, type Pista, montarPista, projetar } from "../pista"
+import { PISTA_PLANALTO, PISTA_SERRA, PISTA_TESTE, type Pista, montarPista, projetar } from "../pista"
 import { fatorPara, temposDosRivais } from "../ritmo"
 import { RIVAIS, type Rival, type RivalDef, colidir, colisoes, novosRivais, passoRivais } from "../rivais"
 import { VENTO_PADRAO, ventoEm } from "../vento"
@@ -232,6 +232,14 @@ describe("disputa: a corrida (Serra, 3 rivais páreo, jogador no piloto a 92%, 3
   it("no Autódromo também: sem preso, resgate ou muro", () => {
     const r = corrida(montarPista(PISTA_TESTE), 1)
     expect(r.presos + r.resgates + r.muros).toBe(0)
+  })
+
+  // a pista longa (estudo 11): 3 voltas de ~1,5 min cabem nos 400 s do laço
+  it.each([1, 2])("no Planalto (semente %i): termina, sem preso, resgate, muro ou batida por trás na reta", (sem) => {
+    const r = corrida(montarPista(PISTA_PLANALTO), sem)
+    if (process.env.MOSTRAR) console.log("planalto", sem, JSON.stringify({ ...r, rastro: r.rastro.length }))
+    expect(r.segundos).toBeLessThan(400)
+    expect(r.presos + r.resgates + r.muros + r.porTrasReta).toBe(0)
   })
 })
 

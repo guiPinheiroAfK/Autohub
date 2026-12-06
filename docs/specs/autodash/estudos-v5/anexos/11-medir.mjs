@@ -6,6 +6,7 @@
 // Método do D3-medir.mjs (modo quadros) e do A3-medir.mjs.
 //
 // Uso (na raiz do Autohub, dev server em :5174): node docs/specs/autodash/estudos-v5/anexos/11-medir.mjs [f...]
+// Um id (ex.: planalto, serra-longa) mede a pista da lista, trocando da anterior com X.
 // Sem f: 1 1.5 2 2.5 (f = 1 é uma cópia da Serra com outro id, montada do mesmo jeito). Grava em 11-medidas.json, ao lado deste arquivo. Node 22+, Chrome.
 import { spawn } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
@@ -16,7 +17,7 @@ import { fileURLToPath } from "node:url"
 const BASE = process.env.AUTODASH_URL ?? "http://localhost:5174"
 const NAVEGADOR = process.env.NAVEGADOR ?? "C:/Program Files/Google/Chrome/Application/chrome.exe"
 const AQUI = dirname(fileURLToPath(import.meta.url))
-const FS = process.argv.slice(2).length ? process.argv.slice(2).map(Number) : [1, 1.5, 2, 2.5]
+const FS = process.argv.slice(2).length ? process.argv.slice(2).map((a) => (isNaN(+a) ? a : +a)) : [1, 1.5, 2, 2.5]
 const PORTA = 9381, SEG = 8
 const espera = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -48,7 +49,9 @@ try {
   for (const f of FS) for (const cpu of [1, 4]) {
     await cdp("Emulation.setCPUThrottlingRate", { rate: 1 })
     await cdp("Page.navigate", { url: `${BASE}/favicon.svg` }); await espera(300)
-    await avaliar(`localStorage.clear(); localStorage.setItem("autodash_v4_pista", "serra-longa")`)
+    const ids = await (async () => { const t = await (await fetch(`${BASE}/src/game/autodash/v4/pista.ts`)).text(); return [...t.matchAll(/^\s+id: "([^"]+)"/gm)].map((m) => m[1]) })()
+    const antes = typeof f === "string" ? ids[(ids.indexOf(f) - 1 + ids.length) % ids.length] : "serra-longa"
+    await avaliar(`localStorage.clear(); localStorage.setItem("autodash_v4_pista", "${antes}")`)
     await cdp("Page.navigate", { url: `${BASE}/autodash/v4` })
     // o jogo abre no lobby (D1): o botão de correr fica com o foco
     for (let k = 0; k < 150; k++) {
@@ -62,9 +65,9 @@ try {
       const fonte = await (await fetch("/src/game/autodash/v4/jogo.ts")).text()
       const url = fonte.match(/from "(\\/src\\/game\\/autodash\\/v4\\/pista\\.ts[^"]*)"/)[1]
       const { PISTAS, PISTA_SERRA } = await import(url)
-      const f = ${f}, id = "serra-x" + f, j = __v4
+      const f = ${JSON.stringify(f)}, id = typeof f === "string" ? f : "serra-x" + f, j = __v4
       // logo depois da pista atual: uma troca só (trocar várias vezes seguidas perde o WebGL no headless)
-      PISTAS.splice(PISTAS.findIndex((p) => p.id === j.pista.def.id) + 1, 0, { ...PISTA_SERRA, id, nome: "Serra ×" + f, pecas: PISTA_SERRA.pecas.map((p) => p.tipo === "reta" ? { ...p, m: p.m * f } : { ...p, raio: p.raio * f }) })
+      if (typeof f === "number") PISTAS.splice(PISTAS.findIndex((p) => p.id === j.pista.def.id) + 1, 0, { ...PISTA_SERRA, id, nome: "Serra ×" + f, pecas: PISTA_SERRA.pecas.map((p) => p.tipo === "reta" ? { ...p, m: p.m * f } : { ...p, raio: p.raio * f }) })
       const t0 = performance.now(); j.trocarPista(); const ms = performance.now() - t0
       return { pista: j.pista.def.id, km: +(j.pista.comprimento / 1000).toFixed(2), montar_ms: Math.round(ms) }
     })()`)

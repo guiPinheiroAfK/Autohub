@@ -228,6 +228,9 @@ function matOutdoor(texto: string, fundo: string, cor: string): MeshBasicMateria
   const x = cv.getContext("2d")!
   x.fillStyle = fundo; x.fillRect(0, 0, 512, 96)
   x.fillStyle = cor; x.font = "bold 64px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"
+  // nome longo (a faixa da passarela leva o nome da pista) encolhe para caber
+  const larg = x.measureText(texto).width
+  if (larg > 480) x.font = `bold ${Math.floor(64 * 480 / larg)}px system-ui, sans-serif`
   x.fillText(texto, 256, 52)
   return new MeshBasicMaterial({ map: new CanvasTexture(cv), side: DoubleSide })
 }
