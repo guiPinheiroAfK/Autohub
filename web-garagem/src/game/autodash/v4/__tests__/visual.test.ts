@@ -207,3 +207,25 @@ describe("carro montado pela receita", () => {
     expect(p.detalhe.color.getHex()).toBe(PINTURAS[3].detalhe)
   })
 })
+
+describe("faixas de corrida", () => {
+  it("não passam por cima do para-brisa em nenhuma forma", async () => {
+    const { cortesY, faixasDeCorrida } = await import("../adesivos")
+    const L = 4.4
+    for (const forma of FORMAS) {
+      const [base, alto] = [forma.perfilCabine[0][0], forma.perfilCabine[1][0]]
+      let noTeto = 0
+      for (const g of faixasDeCorrida(forma, L, 0)) {
+        const p = g.getAttribute("position")
+        for (let i = 0; i < p.count; i++) {
+          const xn = p.getX(i) / L
+          const c = cortesY(forma.perfilCorpo, xn), b = cortesY(forma.perfilCabine, xn)
+          const vidro = !!b && (!c || b[1] + forma.chanfroCabine > c[1] + forma.chanfro)
+          expect(vidro && xn > alto + 0.005 && xn < base - 0.005, `${forma.id} em ${xn.toFixed(3)}`).toBe(false)
+          if (xn <= alto && xn >= forma.perfilCabine[2][0]) noTeto++
+        }
+      }
+      expect(noTeto, forma.id).toBeGreaterThan(0) // o teto continua com faixa
+    }
+  })
+})

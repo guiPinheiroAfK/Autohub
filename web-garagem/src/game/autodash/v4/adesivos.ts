@@ -34,21 +34,37 @@ export function topoEm(forma: FormaCarro, xn: number): number | null {
 }
 
 /**
+ * Se `xn` cai num vidro da cabine (para-brisa ou vigia): dentro da cabine, fora do teto, e
+ * com a cabine acima da carroceria. O teto são os pontos da cabine a até 8 cm do mais alto.
+ */
+export function noVidro(forma: FormaCarro, xn: number): boolean {
+  const cab = forma.perfilCabine
+  const xs = cab.map((p) => p[0]), topo = Math.max(...cab.map((p) => p[1]))
+  if (xn > Math.max(...xs) || xn < Math.min(...xs)) return false
+  const teto = cab.filter((p) => p[1] >= topo - 0.08).map((p) => p[0])
+  if (xn <= Math.max(...teto) && xn >= Math.min(...teto)) return false
+  const c = cortesY(forma.perfilCorpo, xn), b = cortesY(cab, xn)
+  return !!b && (!c || b[1] + forma.chanfroCabine > c[1] + forma.chanfro)
+}
+
+/**
  * Uma fita colada no teto, de `xIni` a `xFim` (fração do comprimento; `xIni` na frente) e
  * de `z0` a `z1` (m), `acima` m sobre a lataria. Segue o perfil em 48 passos e pula o vidro
- * (trecho mais íngreme que 0,8), como as faixas dos carros de verdade. Coordenadas do chassi
- * (x: frente; já com o `desloca` da carroceria). Virada para cima, sem índice.
+ * (para-brisa, vigia e qualquer trecho mais íngreme que 0,8), como as faixas dos carros de
+ * verdade. Coordenadas do chassi (x: frente; já com o `desloca` da carroceria). Virada para
+ * cima, sem índice.
  */
 export function fita(forma: FormaCarro, L: number, desloca: number, xIni: number, xFim: number, z0: number, z1: number, acima = 0.012): BufferGeometry {
-  const amostras: [number, number][] = []
+  const amostras: [number, number, number][] = []
   for (let k = 0; k <= 48; k++) {
     const xn = xIni + (k / 48) * (xFim - xIni), y = topoEm(forma, xn)
-    if (y !== null) amostras.push([desloca + xn * L, y + acima])
+    if (y !== null) amostras.push([desloca + xn * L, y + acima, xn])
   }
   const pos: number[] = []
   for (let k = 0; k + 1 < amostras.length; k++) {
-    const [xa, ya] = amostras[k], [xb, yb] = amostras[k + 1]
+    const [xa, ya, na] = amostras[k], [xb, yb, nb] = amostras[k + 1]
     if (Math.abs(yb - ya) > 0.8 * Math.abs(xb - xa)) continue
+    if (noVidro(forma, na) || noVidro(forma, nb)) continue
     // dois triângulos virados para cima: a ordem dos vértices depende de para onde vão x e z
     const q = [[xa, ya, z0], [xb, yb, z0], [xb, yb, z1], [xa, ya, z0], [xb, yb, z1], [xa, ya, z1]]
     if ((xb - xa) * (z1 - z0) > 0) { [q[1], q[2]] = [q[2], q[1]]; [q[4], q[5]] = [q[5], q[4]] }
