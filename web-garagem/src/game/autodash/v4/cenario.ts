@@ -222,15 +222,18 @@ function boxes(comp: number): Group {
   return g
 }
 
-/** Placa de patrocínio (só marcas da casa). */
-function outdoor(texto: string, fundo: string, cor: string): Mesh {
+/** Material da placa de patrocínio (só marcas da casa). */
+function matOutdoor(texto: string, fundo: string, cor: string): MeshBasicMaterial {
   const cv = document.createElement("canvas"); cv.width = 512; cv.height = 96
   const x = cv.getContext("2d")!
   x.fillStyle = fundo; x.fillRect(0, 0, 512, 96)
   x.fillStyle = cor; x.font = "bold 64px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"
   x.fillText(texto, 256, 52)
-  return new Mesh(new PlaneGeometry(10, 1.9), new MeshBasicMaterial({ map: new CanvasTexture(cv), side: DoubleSide }))
+  return new MeshBasicMaterial({ map: new CanvasTexture(cv), side: DoubleSide })
 }
+
+/** Uma placa de patrocínio solta (a faixa da passarela). */
+const outdoor = (texto: string, fundo: string, cor: string) => new Mesh(new PlaneGeometry(10, 1.9), matOutdoor(texto, fundo, cor))
 
 const MARCAS = [["AUTOHUB", "#111827", "#facc15"], ["AUTODASH", "#d11a2a", "#ffffff"], ["V4", "#1d4ed8", "#ffffff"], ["GARAGEM", "#f8fafc", "#111827"]] as const
 
@@ -285,21 +288,24 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0): { ceu:
   })
   s.add(pilha, faixa)
 
-  // placas de patrocínio nas retas, por fora
-  const rnd = sorteio(23), postes: BufferGeometry[] = []
+  // placas de patrocínio nas retas, por fora. Juntas numa malha por marca: eram uma malha,
+  // uma textura e uma chamada de desenho a cada 90 m de reta, e numa pista longa passavam
+  // do teto de chamadas (estudo 11-pistas-longas.md); assim são no máximo 4
+  const rnd = sorteio(23), postes: BufferGeometry[] = [], porMarca: BufferGeometry[][] = MARCAS.map(() => [])
+  const pl = new Object3D()
   let n = 0
   for (let i = 30; i < p.n; i += 90) {
     if (Math.abs(p.k[i]) > 1 / 300) continue
     const lado = rnd() < 0.5 ? -1 : 1, q = pontoLateral(p, i, lado * (p.muro + 3))
     if (!livre(p, q.x, q.y, p.muro + 2)) continue
-    const [t, f, c] = MARCAS[n++ % MARCAS.length]
-    const m = outdoor(t, f, c)
     const h = p.z[i]
-    m.position.set(q.x, h + 1.6, -q.y)
-    m.rotation.y = p.rumo[i] + (lado > 0 ? 0 : Math.PI) // ao longo da pista, a frente virada para ela
-    s.add(m)
+    pl.position.set(q.x, h + 1.6, -q.y)
+    pl.rotation.set(0, p.rumo[i] + (lado > 0 ? 0 : Math.PI), 0) // ao longo da pista, a frente virada para ela
+    pl.updateMatrix()
+    porMarca[n++ % MARCAS.length].push(new PlaneGeometry(10, 1.9).applyMatrix4(pl.matrix))
     for (const dx of [-4, 4]) postes.push(new BoxGeometry(0.15, 2.4, 0.15).translate(q.x + Math.cos(p.rumo[i]) * dx, h + 0.4, -(q.y + Math.sin(p.rumo[i]) * dx)))
   }
+  porMarca.forEach((gs, k) => { if (gs.length) s.add(new Mesh(mergeGeometries(gs)!, matOutdoor(MARCAS[k][0], MARCAS[k][1], MARCAS[k][2]))) })
   if (postes.length) s.add(new Mesh(mergeGeometries(postes)!, new MeshLambertMaterial({ color: 0x4b5563 })))
   // bandeiras na reta, dos dois lados: mostram o vento (rodam e esticam com ele)
   const bandeiras: Mesh[] = []
@@ -459,7 +465,7 @@ function passarela(p: Pista, i: number): Group {
   const corrimao = mergeGeometries([-1, 1].map((l) => new BoxGeometry(0.12, 1.1, vao + 1.2).translate(l * 1.45, 8.5, 0)))!
   g.add(new Mesh(pilares, escuro), new Mesh(deck, metal), new Mesh(corrimao, escuro))
   for (const l of [-1, 1]) {
-    const faixa = outdoor("CIRCUITO DA SERRA", "#111827", "#f59e0b")
+    const faixa = outdoor(p.def.nome.toUpperCase(), "#111827", "#f59e0b")
     faixa.scale.set(vao / 10.4, 0.55, 1)
     faixa.position.set(l * 1.52, 7.4, 0); faixa.rotation.y = l * Math.PI / 2 // cada face lida de quem vem por ela
     g.add(faixa)
