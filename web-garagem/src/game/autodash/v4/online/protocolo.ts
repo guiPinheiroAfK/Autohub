@@ -86,7 +86,7 @@ export interface Pacote {
   gas: number; freio: number // 0..1
   marcha: number
   rpm: number
-  volta: number   // voltas completas
+  volta: number   // linhas cruzadas (a primeira, saindo do grid, abre a volta 1)
   terminou: boolean
   mao: boolean
 }

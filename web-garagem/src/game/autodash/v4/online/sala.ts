@@ -46,6 +46,8 @@ export abstract class Sessao {
   largada: { em: number; sorte: number } | null = null
   resultado: { ordem: Ordem; final: boolean } | null = null
   readonly remotos = new Map<number, Remoto>()
+  /** Nome de cada vaga, mesmo de quem já saiu (o resultado mostra todos que largaram). */
+  readonly nomes = new Map<number, string>()
   /** O dono saiu (só no convidado): cada um termina sozinho. */
   hostSaiu = false
   /** Mensagem para mostrar (recusa, saída). */
@@ -68,7 +70,10 @@ export abstract class Sessao {
   /** Ida e volta até o host (ms) de um jogador, quando se sabe. */
   abstract ping(id: number): number | null
 
-  protected mudou() { this.aoMudar?.() }
+  protected mudou() {
+    for (const j of this.jogadores) this.nomes.set(j.id, j.nome)
+    this.aoMudar?.()
+  }
 
   protected receberPacote(p: Pacote) {
     if (p.id === this.eu) return
@@ -105,11 +110,14 @@ export class SalaHost extends Sessao {
   readonly fisica: number
   private convidados: Convidado[] = []
   private chegadas = new Map<number, number>()
+  /** Quem largou: fica no resultado mesmo se sair depois (sem tempo, se não chegou). */
+  private grid: number[] = []
 
   constructor(agenda: Agenda, eu: EuNaSala, cfg: ConfigSala) {
     super(agenda, cfg)
     this.fisica = cfg.fisica
     this.jogadores = [{ id: 0, ...eu }]
+    this.nomes.set(0, eu.nome)
     this.vigiar()
   }
 
@@ -203,6 +211,7 @@ export class SalaHost extends Sessao {
   largar(sorte = Math.random()) {
     if (this.largada) return
     this.largada = { em: this.agoraSala() + SALA.antecedencia, sorte }
+    this.grid = this.jogadores.map((j) => j.id)
     for (const c of this.convidados) if (c.jogador) c.canal.enviarEvento({ t: "largada", ...this.largada })
     this.mudou()
   }
@@ -225,17 +234,18 @@ export class SalaHost extends Sessao {
   chegada(tempo: number) { this.registrar(0, tempo) }
 
   private registrar(id: number, tempo: number) {
-    if (this.chegadas.has(id) || !this.jogadores.some((j) => j.id === id)) return
+    if (this.chegadas.has(id) || !this.grid.includes(id)) return
     this.chegadas.set(id, tempo)
     this.publicarResultado()
   }
 
   private publicarResultado() {
     if (!this.largada) return
-    const ordem: Ordem = this.jogadores
-      .map((j) => ({ id: j.id, tempo: this.chegadas.get(j.id) ?? null }))
+    const ordem: Ordem = this.grid
+      .map((id) => ({ id, tempo: this.chegadas.get(id) ?? null }))
       .sort((a, b) => (a.tempo ?? Infinity) - (b.tempo ?? Infinity) || a.id - b.id)
-    const final = ordem.every((o) => o.tempo !== null)
+    // fecha quando todos que ainda estão na sala chegaram (quem saiu fica sem tempo)
+    const final = this.jogadores.every((j) => this.chegadas.has(j.id))
     this.resultado = { ordem, final }
     for (const c of this.convidados) if (c.jogador) c.canal.enviarEvento({ t: "resultado", ordem, final })
     this.mudou()
@@ -258,6 +268,9 @@ export class SalaConvidado extends Sessao {
   private rtt: number | null = null
   private pingsFeitos = 0
   private vistoHost: number
+  private readonly ola: Evento
+  /** O host já respondeu ao "ola" (com a sala ou com recusa). */
+  private entrou = false
   /** O relógio já foi acertado com pelo menos `SALA.pings / 2` trocas. */
   get sincronizado() { return this.pingsFeitos >= SALA.pings / 2 }
 
@@ -268,10 +281,13 @@ export class SalaConvidado extends Sessao {
     canal.aoEvento = (e) => this.evento(e)
     canal.aoEstado = (b) => { this.vistoHost = this.agenda.agora(); for (const p of lerPacotes(b)) this.receberPacote(p) }
     canal.aoFechar = () => this.perdeuHost()
-    canal.enviarEvento({ t: "ola", v: VERSAO_PROTOCOLO, fisica: cfg.fisica, pista: cfg.pista, ...eu })
+    this.ola = { t: "ola", v: VERSAO_PROTOCOLO, fisica: cfg.fisica, pista: cfg.pista, ...eu }
+    canal.enviarEvento(this.ola)
     this.pingar()
     const vigia = () => {
       if (this.agenda.agora() - this.vistoHost > SALA.hostSumiu) { this.perdeuHost(); return }
+      // o primeiro "ola" pode chegar antes de o host ligar o canal: repete até ele responder
+      if (!this.entrou) this.canal.enviarEvento(this.ola)
       this.desligar.push(this.agenda.depois(1000, vigia))
     }
     this.desligar.push(this.agenda.depois(1000, vigia))
@@ -299,9 +315,11 @@ export class SalaConvidado extends Sessao {
     } else if (e.t === "ping") {
       this.canal.enviarEvento({ t: "pong", a: e.a, h: 0 })
     } else if (e.t === "sala") {
+      this.entrou = true
       this.eu = e.voce; this.jogadores = e.jogadores; this.voltas = e.voltas; this.pista = e.pista
       this.mudou()
     } else if (e.t === "recusa") {
+      this.entrou = true
       this.aviso = e.motivo
       this.fechar()
       this.mudou()

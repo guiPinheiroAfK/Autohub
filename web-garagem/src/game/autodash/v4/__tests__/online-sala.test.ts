@@ -181,6 +181,29 @@ describe("sala ao vivo com rede falsa", () => {
     }
   })
 
+  it("quem largou fica no resultado: com o tempo se chegou antes de cair, sem tempo se caiu antes", () => {
+    const m = montar({ atrasoMs: 60, jitterMs: 20, perda: 0.05 })
+    const Q = 1000 / 60
+    for (let t = 0; t < 2500; t += Q) quadro(m, Q)
+    m.host.largar(0.5)
+    const [, ana, beto] = m.clientes
+    let cortouAna = false, cortouBeto = false
+    for (let t = 0; t < 200_000 && !m.host.resultado?.final; t += Q) {
+      quadro(m, Q)
+      // BETO cai no meio da volta; ANA cai logo depois de chegar (aba fechada)
+      if (!cortouBeto && t > 20_000) { cortouBeto = true; m.ladoHost[1].cortar() }
+      if (!cortouAna && ana.corrida.meuTempo !== null) { cortouAna = true; m.rel.avancar(m.rel.t + 500); m.ladoHost[0].cortar() }
+    }
+    const ordem = m.host.resultado!.ordem
+    const de = (c: Cliente) => ordem.find((o) => o.id === c.sessao.eu)
+    console.info(`[E2] saídas: ${ordem.map((o) => `${m.clientes.find((c) => c.sessao.eu === o.id)!.nome} ${o.tempo === null ? "—" : o.tempo.toFixed(3)}`).join(", ")}`)
+    expect(m.host.resultado!.final).toBe(true)
+    expect(ordem.length).toBe(4)
+    expect(de(ana)!.tempo).toBeCloseTo(ana.corrida.meuTempo!, 6)
+    expect(de(beto)!.tempo).toBeNull()
+    expect(m.host.jogadores.some((j) => j.id === beto.sessao.eu)).toBe(false)
+  }, 120_000)
+
   it("recusa quem chega com outra física, outra pista ou depois da largada, e a quinta pessoa", () => {
     const rel = new RelogioVirtual(), rede = { atrasoMs: 30, jitterMs: 0, perda: 0 }
     const eu = { nome: "X", idFisica: def.id, carro: "padrao", pintura: 0 }

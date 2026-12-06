@@ -24,6 +24,7 @@ import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTel
 import { VENTO_PADRAO } from "./vento"
 import { DesafioNoJogo } from "./online/desafio"
 import { type Desafio, lerNome, publicar } from "./online/fantasma-amigo"
+import type { CorridaOnline } from "./online/corrida"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
@@ -32,6 +33,8 @@ import {
 } from "./salvos"
 
 export type { ResumoVolta }
+/** Na sala ao vivo, a cor vem da vaga (0 a 3): cada jogador vê os outros com as mesmas cores. */
+const corDoJogador = (id: number) => (id + 1) % PINTURAS.length
 const arredondar = (_k: string, v: unknown) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v)
 
 const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltando do fundo)
@@ -42,6 +45,8 @@ export interface OpcoesJogo {
   aoPausar?: (pausado: boolean) => void
   /** Desafio de amigo (online/fantasma-amigo.ts): trava pista e carro e mostra o fantasma dele. */
   desafio?: Desafio
+  /** Corrida ao vivo (online/corrida.ts): pista da sala, sem rivais do computador, sem pausa de verdade. */
+  online?: CorridaOnline
 }
 
 /** O que o menu de pausa mostra: onde se está correndo e as chaves que ele liga e desliga. */
@@ -130,6 +135,9 @@ export class JogoV4 {
   private readonly opcoes: OpcoesJogo
   /** Fantasma do amigo (separado de `mundo.fantasma`, que é o seu recorde). */
   private desafio: DesafioNoJogo | null = null
+  /** Corrida ao vivo (E2): os outros jogadores no lugar dos rivais. */
+  private online: CorridaOnline | null = null
+  private versaoOnline = -1
 
   // campos explícitos: `erasableSyntaxOnly` proíbe propriedades no construtor
   constructor(gl: HTMLCanvasElement, hud: HTMLCanvasElement, caixa: HTMLElement, opcoes: OpcoesJogo = {}) {
@@ -141,6 +149,12 @@ export class JogoV4 {
       const d = opcoes.desafio
       this.desafio = new DesafioNoJogo(d)
       this.pista = montarPista(d.pista); this.carro = d.carro; this.acerto = d.acerto; this.def = defDe(d.carro, d.acerto)
+    }
+    if (opcoes.online) {
+      // a sala escolhe a pista; o carro é o de cada um; o semáforo é o da sala
+      this.online = opcoes.online
+      this.pista = opcoes.online.pista
+      this.largada = null
     }
     this.chave = chaveFantasma(this.pista.def.id, this.def.id)
     this.chaveTel = chaveTelemetria(this.pista.def.id, this.def.id)
@@ -195,6 +209,7 @@ export class JogoV4 {
     const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y", "1": "1", "2": "2" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
     if (this.desafio && (k === "n" || k === "x" || k === "u")) { this.aviso = { titulo: `Desafio do ${this.desafio.d.nome}`, linha: "Pista e carro travados no desafio (Esc → lobby)", t: performance.now() }; return }
+    if (this.online && ["enter", "o", "x", "n", "u", "2", "y"].includes(k)) { this.aviso = { titulo: "Corrida ao vivo", linha: "Pista, carro e rivais travados na sala (Esc → sair)", t: performance.now() }; return }
     if (k === "escape" || k === "p") { e.preventDefault(); this.pausar(true) }
     else if (k === "2") void this.publicarDesafio()
     else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
@@ -275,7 +290,7 @@ export class JogoV4 {
   get estadoPausa(): EstadoPausa {
     return {
       pista: this.pista.def.nome, carro: this.carro.nome, acerto: this.carro === CARRO_PADRAO ? this.acerto.nome : null,
-      rivais: this.nivelRivais ? `rivais ${NOME_NIVEL[this.nivelRivais]}` : "contra o relógio",
+      rivais: this.online ? "corrida ao vivo (não pausa)" : this.nivelRivais ? `rivais ${NOME_NIVEL[this.nivelRivais]}` : "contra o relógio",
       melhor: this.mundo.melhor, fantasma: this.fantasmaLigado, linha: this.cena.linhaVisivel, som: this.som ? !this.som.mudo : true,
     }
   }
@@ -416,7 +431,7 @@ export class JogoV4 {
    * ainda não houver recorde (ritmo.ts). Sem tabela (acerto do laboratório), o fator fixo.
    */
   private criarRivais() {
-    const nivel = this.nivelRivais, pista = this.pista.def.id, carro = this.carro.id
+    const nivel = this.online ? null : this.nivelRivais, pista = this.pista.def.id, carro = this.carro.id
     const ref = this.mundo.melhor ?? MEDALHAS[pista]?.[carro]?.ouro ?? null
     const naTabela = this.def === this.carro.def && ref !== null
     const quais = nivel && naTabela
@@ -429,6 +444,7 @@ export class JogoV4 {
   }
 
   private recomecar() {
+    if (this.online) return // na sala ao vivo não há recomeço: a largada é uma só
     this.criarRivais()
     descartarVolta(this.telemetria)
     zerarVolta(this.setores)
@@ -445,13 +461,14 @@ export class JogoV4 {
     const dt = 1 / HZ
     for (let i = 0; i < n; i++) {
       let cmd = this.autopiloto ? this.autopiloto(this.mundo) : lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt, this.pad)
-      const segura = this.passoLargada(dt, cmd.gas)
+      const segura = this.passoLargada(dt, cmd.gas) || (this.online?.preso ?? false)
       if (segura) { cmd = { ...cmd, freio: 1 }; this.mundo.carro.cambio.re = false } // preso no freio até as luzes apagarem (o gás só ronca); a ré não engata no grid
       this.freando = cmd.freio > 0.05
       this.gas = cmd.gas
       this.cmd = cmd
       const w = this.mundo, antes = w.voltaIni, sAntes = w.proj.s, melhorAntes = w.melhor
       passoMundo(w, cmd)
+      this.online?.passo(w, cmd)
       if (this.rivais.length && !segura) this.passoRivais(dt)
       if (w.voltaIni !== antes) this.cruzouLinha(antes !== null, melhorAntes)
       else if (passoSetores(this.setores, sAntes, w.proj.s, w.t, w.invalida)?.cor === "roxo") this.som?.aviso("roxo")
@@ -594,7 +611,9 @@ export class JogoV4 {
     // no desafio, o fantasma na pista é o do amigo
     const pose = !this.fantasmaLigado ? null : this.desafio ? this.desafio.pose(w) : w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
     this.cena.luzesLargada(this.largada && !this.largada.apagou ? this.largada.acesas : 0)
-    this.cena.desenharRivais(this.rivais.map((r) => r.carro), dt, this.rivais.map((r) => r.proj.i))
+    const on = this.online?.carros()
+    if (on) this.cena.desenharRivais(on.carros, dt, on.is)
+    else this.cena.desenharRivais(this.rivais.map((r) => r.carro), dt, this.rivais.map((r) => r.proj.i))
     this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
     // sugere o [R] quando o carro está parado fora do traçado
@@ -609,7 +628,9 @@ export class JogoV4 {
       telemetria: this.mostrarTelemetria ? this.telemetria : null,
       setores: this.setores,
       controle: this.leitorPad.ativo && this.pad !== null,
-      rivais: this.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
+      rivais: this.online
+        ? this.online.outros().flatMap((j) => { const c = this.online!.sessao.remotos.get(j.id)?.carro; return c ? [{ x: c.x, y: c.y, cor: PINTURAS[corDoJogador(j.id)].corpo }] : [] })
+        : this.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
       vizinhos: this.rivais.length ? this.vizinhos() : null,
       spotter: this.rivais.length ? spotter(w.carro, this.rivais.map((r) => r.carro)) : null,
       fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 ? this.fimVolta : null,
@@ -620,6 +641,7 @@ export class JogoV4 {
       carro: this.carro.id,
     }, this.freando, pose)
     this.desafio?.desenhar(this.hud, hc.width, hc.height, w, this.fantasmaLigado)
+    this.online?.desenharHud(this.hud, hc.width, hc.height, w)
     return performance.now() - t0
   }
 
@@ -648,7 +670,8 @@ export class JogoV4 {
     const dt = this.ultimoT ? Math.min(0.25, intervalo / 1000) : 1 / 60
     this.ultimoT = t
     this.lerPad()
-    if (!this.pausado) {
+    // ao vivo a corrida não para: com o menu aberto o carro segue sem comando
+    if (!this.pausado || this.online) {
       this.sobra += dt * HZ
       const n = Math.min(MAX_PASSOS, Math.floor(this.sobra))
       this.sobra -= n
@@ -668,11 +691,23 @@ export class JogoV4 {
     this.cena.sentir(chao.zebra, chao.grama + chao.brita, w.impacto, w.ar, chao.brita, raspa, toque)
     this.leitorPad.vibrar(this.pausado ? 0 : forcaDaBatida(w.impacto), this.pausado ? 0 : toque ? forcaDaRaspa(raspa) : 0)
     w.impacto = 0
+    if (this.online) this.quadroOnline(dt)
     const ms = this.desenhar(dt)
     guardar(this.quadros, dt * 1000); guardar(this.custo, ms)
     if (intervalo > 0) { this.janelaIntervalo.push(intervalo); this.janelaCusto.push(ms) }
     if (this.janelaIntervalo.length >= ESCALA.janela) this.ajustarEscala()
     this.raf = requestAnimationFrame((tt) => this.quadro(tt))
+  }
+
+  /** Sala ao vivo: semáforo na hora da sala, estado a 30 Hz e os carros dos outros. */
+  private quadroOnline(dt: number) {
+    const on = this.online!
+    const sorte = on.quadro(this.mundo, dt)
+    if (sorte !== null) this.largada = novaLargada(sorte)
+    if (on.versao !== this.versaoOnline) {
+      this.versaoOnline = on.versao
+      this.cena.montarRivais(on.outros().map((j) => ({ nome: j.nome, pintura: corDoJogador(j.id) })))
+    }
   }
 
   /**

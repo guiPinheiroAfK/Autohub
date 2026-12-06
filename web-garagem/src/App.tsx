@@ -33,6 +33,7 @@ const AutoDashPage      = lazy(() => import("@/pages/AutoDashPage"))
 const AutoDashV4Page    = lazy(() => import("@/pages/AutoDashV4Page"))
 const AutoDashV4AmigosPage = lazy(() => import("@/pages/AutoDashV4AmigosPage"))
 const AutoDashV4SondaPage = lazy(() => import("@/pages/AutoDashV4SondaPage"))
+const AutoDashV4SalaPage = lazy(() => import("@/pages/AutoDashV4SalaPage"))
 
 const Spinner = () => (
     <div className="flex min-h-[60vh] items-center justify-center">
@@ -75,6 +76,7 @@ export default function App() {
               <Route path="/autodash/v4" element={<S><AutoDashV4Page /></S>} />
               <Route path="/autodash/v4/amigos" element={<S><AutoDashV4AmigosPage /></S>} />
               <Route path="/autodash/v4/sonda" element={<S><AutoDashV4SondaPage /></S>} />
+              <Route path="/autodash/v4/sala" element={<S><AutoDashV4SalaPage /></S>} />
               <Route path="/convite" element={<Layout />}>
                 <Route index element={<S><ConvitePage /></S>} />
               </Route>

@@ -88,7 +88,7 @@ export class CorridaOnline {
       x: c.x, y: c.y, psi: c.psi, vx: c.vx, vy: c.vy, r: c.r, delta: c.delta, s: w.proj.s,
       gas: cmd?.gas ?? 0, freio: cmd?.freio ?? 0, mao: cmd?.mao ?? false,
       marcha: c.cambio.re ? -1 : c.cambio.marcha, rpm: c.cambio.rpm,
-      volta: this.voltasFeitas, terminou: this.meuTempo !== null,
+      volta: this.linhas, terminou: this.meuTempo !== null,
     }
   }
 
@@ -113,10 +113,11 @@ export class CorridaOnline {
   /** Posição na prova: voltas e metros (minha e dos outros). */
   private ordemAoVivo(w: Mundo) {
     const L = this.pista.comprimento
-    const lista = [{ id: this.sessao.eu, d: this.meuTempo !== null ? Infinity : this.voltasFeitas * L + (this.linhas ? w.proj.s : w.proj.s - L) }]
+    // metros desde a primeira linha: antes dela (no grid) fica negativo
+    const lista = [{ id: this.sessao.eu, d: this.meuTempo !== null ? Infinity : (this.linhas - 1) * L + w.proj.s }]
     for (const j of this.outros()) {
       const u = this.sessao.remotos.get(j.id)?.ultimo
-      if (u) lista.push({ id: j.id, d: u.terminou ? Infinity : u.volta * L + u.s })
+      if (u) lista.push({ id: j.id, d: u.terminou ? Infinity : (u.volta - 1) * L + u.s })
     }
     return lista.sort((a, b) => b.d - a.d)
   }
@@ -124,7 +125,7 @@ export class CorridaOnline {
   /** Painel da sala por cima do HUD (escala 960×540, como o HUD). */
   desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w: Mundo) {
     const s = this.sessao, esc = H / 540, L = W / esc
-    const nome = (id: number) => s.jogadores.find((j) => j.id === id)?.nome ?? "?"
+    const nome = (id: number) => s.nomes.get(id) ?? "?"
     x.save(); x.scale(esc, esc)
     x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
     // posições ao vivo

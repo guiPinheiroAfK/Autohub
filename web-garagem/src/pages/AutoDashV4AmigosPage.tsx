@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { ArrowLeft, Copy, Radio, Send, Users } from "lucide-react"
+import { ArrowLeft, Copy, Flag, Radio, Send, Users } from "lucide-react"
 import { ACERTOS } from "@/game/autodash/v4/acertos"
 import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
 import { formatar } from "@/game/autodash/v4/hud"
@@ -116,6 +116,7 @@ export default function AutoDashV4AmigosPage() {
           <h2 className="font-display text-lg font-bold">Correr junto</h2>
           <p className="text-sm text-muted-foreground">Sala ao vivo de 2 a 4, sem batida entre jogadores. Antes, a sonda diz se o seu PC e o do amigo conectam direto.</p>
           <div className="flex flex-wrap gap-2">
+            <Link to="/autodash/v4/sala" className={`${botao} bg-red-600 text-white hover:bg-red-500`}><Flag className="size-4" /> Criar sala</Link>
             <Link to="/autodash/v4/sonda" className={`${botao} bg-surface-2 hover:bg-background`}><Radio className="size-4" /> Sonda de conexão</Link>
           </div>
         </section>
