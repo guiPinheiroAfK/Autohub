@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { ACERTOS, ACERTO_PADRAO } from "../acertos"
 import { CARROS } from "../carros"
+import { CHAVE_HORA, CHAVE_NEVOA } from "../hora"
 import { MEDALHAS } from "../medalhas"
 import { VARIANTES, cartao, gravarEscolhas, lerEscolhas, miniatura, quadroDeRecordes, recorde, recordeTransito, tempo } from "../lobby"
 import { PISTAS } from "../pista"
@@ -65,14 +66,20 @@ describe("chaves salvas", () => {
 
 describe("escolhas do lobby", () => {
   it("grava nas chaves que o jogo lê, e lê de volta o que as teclas gravaram", () => {
-    gravarEscolhas({ pista: "serra-longa", carro: "tormenta", acerto: "atual", rivais: "pareo", transito: false, camera: 1, sequencial: true, pintura: 6 })
+    gravarEscolhas({ pista: "serra-longa", carro: "tormenta", acerto: "atual", rivais: "pareo", transito: false, camera: 1, sequencial: true, pintura: 6, hora: "noite", nevoa: true })
     expect(m.get(CHAVE_PISTA)).toBe("serra-longa"); expect(m.get(CHAVE_CARRO)).toBe("tormenta"); expect(m.get(CHAVE_ACERTO)).toBe("atual")
     expect(m.get(CHAVE_RIVAIS)).toBe("pareo"); expect(m.get(CHAVE_CAMERA)).toBe("1"); expect(m.get(CHAVE_CAMBIO)).toBe("sequencial")
     expect(lerVisual("tormenta").pintura).toBe(6)
-    expect(lerEscolhas()).toEqual({ pista: "serra-longa", carro: "tormenta", acerto: "atual", rivais: "pareo", transito: false, camera: 1, sequencial: true, pintura: 6 })
+    expect(m.get(CHAVE_HORA)).toBe("noite"); expect(m.get(CHAVE_NEVOA)).toBe("1")
+    expect(lerEscolhas()).toEqual({ pista: "serra-longa", carro: "tormenta", acerto: "atual", rivais: "pareo", transito: false, camera: 1, sequencial: true, pintura: 6, hora: "noite", nevoa: true })
     // a tecla O do jogo grava "0" (pista livre); X grava a pista
     m.set(CHAVE_RIVAIS, "0"); m.set(CHAVE_PISTA, "proto-1")
     expect(lerEscolhas()).toMatchObject({ rivais: null, pista: "proto-1" })
+  })
+
+  it("hora e névoa: só desenho, com chave própria; valor estranho volta para a hora da pista", () => {
+    m.set(CHAVE_HORA, "meia-noite"); m.set(CHAVE_NEVOA, "sim")
+    expect(lerEscolhas()).toMatchObject({ hora: "pista", nevoa: false })
   })
 
   it("o Trânsito tem chave própria e guarda o nível dos rivais para quando sair dele", () => {

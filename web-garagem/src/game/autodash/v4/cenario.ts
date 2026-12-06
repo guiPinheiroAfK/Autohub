@@ -8,6 +8,7 @@ import {
   RepeatWrapping, type Scene, SphereGeometry,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { type Hora, LUZES, type Luz, comNevoa } from "./hora"
 import { type NomeAmbiente, type Pista, pontoLateral } from "./pista"
 
 export const CEU = { zenite: 0x4f8fd6, horizonte: 0xcfe4f4, morro: 0x7f9fae, morroLonge: 0xa9c2cf }
@@ -23,15 +24,15 @@ export type Altura = (x: number, y: number) => number
  * Tudo o que muda de uma pista para outra mora aqui (estudo 01-cenarios.md, passo 1):
  * quem desenha lê o ambiente e não pergunta o nome da pista.
  */
-export interface Ambiente {
-  zenite: number; horizonte: number; morro: number; morroLonge: number
+export interface Ambiente extends Luz {
+  /** A hora em que a pista foi desenhada (a "Da pista" do lobby). */
+  hora: Exclude<Hora, "pista">
+  /** A hora não muda (a Rua do Porto é sempre noite). */
+  horaFixa?: boolean
   alturaMorro: [number, number]   // perto, longe (m)
   distanciaMorro: [number, number] // além do raio da pista (m)
   aspero: number                   // 0 morro redondo, 1 serra recortada
-  sol: { cor: number; forca: number; pos: [number, number, number] }
-  ceuLuz: number; chaoLuz: number; hemisferio: number; ambiente: number
-  neblina: [number, number]
-  arvores: number; copa: number; nuvem: number; nuvens: number
+  arvores: number; copa: number; nuvens: number
   /** Textura do chão em volta da pista (o plano, a faixa até o muro e o terreno). */
   chao: "grama" | "concreto"
   /** Horizonte de morros (redondos ou serra, por `aspero`) ou de prédios (cidade). */
@@ -53,14 +54,14 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     ...CEU, alturaMorro: [140, 230], distanciaMorro: [600, 900], aspero: 0,
     sol: { cor: 0xffffff, forca: 1.6, pos: [300, 500, 200] }, ceuLuz: 0xdcefff, chaoLuz: 0x3c5a2a, hemisferio: 1.6, ambiente: 0.35,
     neblina: [300, 1400], arvores: 260, copa: 0x2f6b2f, nuvem: 0xffffff, nuvens: 14,
-    chao: "grama", alcanceArvores: 60,
+    chao: "grama", alcanceArvores: 60, hora: "tarde",
   },
   serra: {
     zenite: 0x35558f, horizonte: 0xf3c592, morro: 0x4a6158, morroLonge: 0x8f8aa3,
     alturaMorro: [190, 420], distanciaMorro: [380, 800], aspero: 0.75,
     sol: { cor: 0xffd29e, forca: 2.1, pos: [-420, 170, 260] }, ceuLuz: 0xffe0bd, chaoLuz: 0x31452a, hemisferio: 1.25, ambiente: 0.28,
     neblina: [260, 1300], arvores: 620, copa: 0x24502e, nuvem: 0xffe4cf, nuvens: 9,
-    chao: "grama", alcanceArvores: 110, vales: leitoDoRio, extras: serra,
+    chao: "grama", alcanceArvores: 110, vales: leitoDoRio, extras: serra, hora: "por",
   },
   // Rua do Porto à noite (estudo 01-cenarios.md e paleta de CENARIOS.md §1.2). Sem luz
   // pontual e sem tone mapping (frentes 1 e 5): a lua é o "sol" fraco e azul, o céu e o
@@ -72,10 +73,23 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     sol: { cor: 0xa9bcff, forca: 0.75, pos: [-250, 400, 150] }, ceuLuz: 0x5b6fb0, chaoLuz: 0x2a2433, hemisferio: 1.35, ambiente: 0.45,
     neblina: [140, 820], arvores: 0, copa: 0x1d3a2a, nuvem: 0x2a3560, nuvens: 0,
     chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0xb4b9c2, 0xe8eaee], extras: porto,
+    hora: "noite", horaFixa: true, escuro: true,
   },
 }
 
-export const ambienteDe = (p: Pista): Ambiente => AMBIENTES[p.def.ambiente ?? "dia"]
+/**
+ * O ambiente da pista na `hora` escolhida no lobby, com ou sem névoa leve (hora.ts). A hora
+ * troca só céu, luz e névoa; morros, árvores, chão e peças continuam os da pista.
+ */
+export function ambienteDe(p: Pista, hora: Hora = "pista", nevoa = false): Ambiente {
+  const base = AMBIENTES[p.def.ambiente ?? "dia"]
+  let a = base
+  if (hora !== "pista" && hora !== base.hora && !base.horaFixa) {
+    const { fracaoNuvens = 1, ...luz } = LUZES[hora]
+    a = { ...base, estrelas: false, escuro: false, ...luz, nuvens: Math.round(base.nuvens * fracaoNuvens) }
+  }
+  return nevoa ? comNevoa(a) : a
+}
 
 /** Gerador com semente: o cenário sai igual em toda visita. */
 function sorteio(semente: number) {
@@ -149,6 +163,20 @@ function skyline(cx: number, cy: number, raio: number, cor: number, alt: number,
   g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
   g.setIndex(idx)
   return new Mesh(g, new MeshBasicMaterial({ color: cor, side: DoubleSide, fog: false }))
+}
+
+/** Estrelas: pontos no alto do céu, presos à esfera do céu (andam com a câmera). Uma chamada. */
+function estrelas(raio: number): Points {
+  const rnd = sorteio(301), pos: number[] = []
+  for (let k = 0; k < 700; k++) {
+    const t = rnd() * Math.PI * 2, h = 0.12 + Math.pow(rnd(), 0.7) * 0.88 // mais perto do zênite que do horizonte
+    const r = Math.sqrt(1 - h * h)
+    pos.push(Math.cos(t) * r * raio, h * raio, Math.sin(t) * r * raio)
+  }
+  const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(pos, 3))
+  const m = new Points(g, new PointsMaterial({ color: 0xdfe6ff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85, depthWrite: false }))
+  m.renderOrder = -1
+  return m
 }
 
 /** Nuvens: bolas brancas achatadas, em grupos. */
@@ -244,9 +272,10 @@ const MARCAS = [["AUTOHUB", "#111827", "#facc15"], ["AUTODASH", "#d11a2a", "#fff
  * Monta tudo em volta da pista. Devolve o que precisa acompanhar a câmera (céu).
  * `alt` assenta cada coisa no chão (com relevo a pista sobe e desce).
  */
-export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0): { ceu: Mesh; bandeiras: Mesh[]; evitar: (x: number, y: number) => boolean } {
-  const { cx, cy, raio } = caixa(p), amb = ambienteDe(p)
+export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Ambiente = ambienteDe(p)): { ceu: Mesh; bandeiras: Mesh[]; evitar: (x: number, y: number) => boolean } {
+  const { cx, cy, raio } = caixa(p)
   const ceuM = ceu(2200, amb); ceuM.renderOrder = -1
+  if (amb.estrelas) ceuM.add(estrelas(2000))
   s.add(ceuM)
   const [dPerto, dLonge] = amb.distanciaMorro, [hPerto, hLonge] = amb.alturaMorro
   const predios = amb.silhueta === "predios"

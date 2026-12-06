@@ -5,6 +5,7 @@
 // gravam nas mesmas chaves, então o lobby reflete o que foi trocado dentro da corrida.
 import { ACERTOS, ACERTO_PADRAO, type Acerto } from "./acertos"
 import { CARROS, CARRO_PADRAO, type CarroV4 } from "./carros"
+import { type Hora, gravarHora, gravarNevoa, lerHora, lerNevoa } from "./hora"
 import { MEDALHAS, type Medalha, metas } from "./medalhas"
 import { PISTAS, type PistaDef, montarPista } from "./pista"
 import { type Nivel } from "./ritmo"
@@ -20,6 +21,8 @@ export interface Escolhas {
   /** Modo Trânsito (trafego.ts): manda sobre os rivais. */
   transito: boolean
   camera: number; sequencial: boolean; pintura: number
+  /** Hora do dia e névoa leve (hora.ts): só desenho. */
+  hora: Hora; nevoa: boolean
 }
 
 export function lerEscolhas(): Escolhas {
@@ -27,6 +30,7 @@ export function lerEscolhas(): Escolhas {
   return {
     pista: lerPista().id, carro: carro.id, acerto: lerAcerto().id, rivais: lerNivelRivais(), transito: lerTransito(),
     camera: lerCamera(), sequencial: lerSequencial(), pintura: lerVisual(carro.id).pintura,
+    hora: lerHora(), nevoa: lerNevoa(),
   }
 }
 
@@ -39,6 +43,8 @@ export function gravarEscolhas(e: Escolhas) {
   gravarTransito(e.transito)
   gravar(CHAVE_CAMERA, String(e.camera))
   gravar(CHAVE_CAMBIO, e.sequencial ? "sequencial" : "automatico")
+  gravarHora(e.hora)
+  gravarNevoa(e.nevoa)
   const v = lerVisual(e.carro)
   if (v.pintura !== e.pintura) salvarVisual(e.carro, { ...v, pintura: e.pintura })
 }

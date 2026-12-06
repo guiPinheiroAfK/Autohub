@@ -4,6 +4,7 @@ import { ArrowLeft, Flag, Keyboard, Paintbrush, Trophy, Users } from "lucide-rea
 import { ACERTOS } from "@/game/autodash/v4/acertos"
 import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
 import { type Escolhas, cartao, gravarEscolhas, lerEscolhas, miniatura, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
+import { HORAS } from "@/game/autodash/v4/hora"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import { NIVEIS, NOME_NIVEL, type Nivel } from "@/game/autodash/v4/ritmo"
 import { CAMERAS } from "@/game/autodash/v4/salvos"
@@ -50,6 +51,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
   const carro = CARROS.find((c) => c.id === e.carro) ?? CARRO_PADRAO
   const recTransito = useMemo(() => recordeTransito(e.pista, e.carro), [e.pista, e.carro])
   const acerto = ACERTOS.find((a) => a.id === e.acerto)
+  const pistaSempreNoite = PISTAS.find((p) => p.id === e.pista)?.ambiente === "porto"
 
   const trocarPista = (d: number) => {
     const i = PISTAS.findIndex((p) => p.id === e.pista)
@@ -207,6 +209,27 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
             aoNavegar={navegar(6)}
             opcoes={[{ valor: false, rotulo: "Automático" }, { valor: true, rotulo: "Sequencial (E / Q)" }]}
           />
+          {/* hora e névoa (hora.ts): só desenho; recorde e medalha valem igual */}
+          <Seletor
+            ref={linha(7)}
+            nome="Hora"
+            valor={e.hora}
+            aoMudar={(v) => mudar({ hora: v })}
+            aoNavegar={navegar(7)}
+            opcoes={HORAS.map((h) => ({ valor: h.id, rotulo: h.nome }))}
+            classeOpcao="px-2.5 py-1 text-[12px]"
+            desligado={pistaSempreNoite ? "A Rua do Porto é sempre à noite." : undefined}
+          />
+          <Seletor
+            ref={linha(8)}
+            nome="Névoa"
+            valor={e.nevoa}
+            aoMudar={(v) => mudar({ nevoa: v })}
+            aoNavegar={navegar(8)}
+            opcoes={[{ valor: false, rotulo: "Sem névoa" }, { valor: true, rotulo: "Névoa leve" }]}
+            classeOpcao="px-2.5 py-1 text-[12px]"
+            dica={e.nevoa ? "O fim das retas some na névoa; a física não muda." : undefined}
+          />
 
           <div className="mt-auto flex flex-col items-stretch gap-2 pt-2">
             <button
@@ -215,7 +238,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
               onClick={ir}
               onKeyDown={(ev) => {
                 if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); trocarPista(ev.key === "ArrowRight" ? 1 : -1) }
-                else if (ev.key === "ArrowUp") { ev.preventDefault(); linhas.current[6]?.focus() }
+                else if (ev.key === "ArrowUp") { ev.preventDefault(); linhas.current[8]?.focus() }
               }}
               className="flex items-center justify-between rounded-2xl bg-red-600 px-6 py-4 text-white shadow-lg shadow-red-900/30 outline-none ring-offset-2 ring-offset-background transition-colors hover:bg-red-500 focus:ring-4 focus:ring-red-400"
             >

@@ -14,6 +14,7 @@ import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type CarroDef, G, aderencia, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { type Ambiente, ambienteDe, montarCenario } from "./cenario"
+import { lerHora, lerNevoa } from "./hora"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
 import { VISUAL_PADRAO, type VisualCarro } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
@@ -339,7 +340,8 @@ export class Cena3D {
     this.def = def
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
-    const s = this.scene, amb = ambienteDe(pista)
+    // a hora e a névoa do lobby (hora.ts): só desenho, lidas ao montar a cena
+    const s = this.scene, amb = ambienteDe(pista, lerHora(), lerNevoa())
     s.background = new Color(amb.horizonte)
     s.fog = new Fog(amb.horizonte, amb.neblina[0], amb.neblina[1])
     s.add(new HemisphereLight(amb.ceuLuz, amb.chaoLuz, amb.hemisferio), new AmbientLight(0xffffff, amb.ambiente))
@@ -404,7 +406,7 @@ export class Cena3D {
         s.add(pl)
       }
     }
-    const cen = montarCenario(s, pista, this.terreno.altura)
+    const cen = montarCenario(s, pista, this.terreno.altura, amb)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
     this.arvores(s, amb.arvores, amb.copa, cen.evitar, amb.alcanceArvores)
     this.portico(s)

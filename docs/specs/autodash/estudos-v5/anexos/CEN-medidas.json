@@ -1,0 +1,113 @@
+[
+ {
+  "etiqueta": "antes",
+  "quando": "2026-12-06T06:02:58.010Z",
+  "res": [
+   {
+    "alvo": "proto-1",
+    "cpu": 1,
+    "pista": "proto-1",
+    "fps": 127.8,
+    "mediana_ms": 7.7,
+    "p95_ms": 8.1,
+    "pior_ms": 117,
+    "custo_ms": 1.78,
+    "escala": 1,
+    "chamadas_media": 92,
+    "chamadas_pico": 131
+   },
+   {
+    "alvo": "proto-1",
+    "cpu": 4,
+    "pista": "proto-1",
+    "fps": 79.2,
+    "mediana_ms": 14.8,
+    "p95_ms": 16.1,
+    "pior_ms": 39.8,
+    "custo_ms": 8.7,
+    "escala": 1,
+    "chamadas_media": 91,
+    "chamadas_pico": 123
+   },
+   {
+    "alvo": "serra-longa",
+    "cpu": 1,
+    "pista": "serra-longa",
+    "fps": 130.2,
+    "mediana_ms": 7.6,
+    "p95_ms": 8.2,
+    "pior_ms": 8.9,
+    "custo_ms": 2.16,
+    "escala": 1,
+    "chamadas_media": 112,
+    "chamadas_pico": 148
+   },
+   {
+    "alvo": "serra-longa",
+    "cpu": 4,
+    "pista": "serra-longa",
+    "fps": 65.3,
+    "mediana_ms": 15.3,
+    "p95_ms": 23.2,
+    "pior_ms": 44.8,
+    "custo_ms": 12.64,
+    "escala": 1,
+    "chamadas_media": 111,
+    "chamadas_pico": 148
+   },
+   {
+    "alvo": "porto",
+    "cpu": 1,
+    "pista": "porto",
+    "fps": 130,
+    "mediana_ms": 7.6,
+    "p95_ms": 8.2,
+    "pior_ms": 14.9,
+    "custo_ms": 2.21,
+    "escala": 1,
+    "chamadas_media": 96,
+    "chamadas_pico": 131
+   },
+   {
+    "alvo": "porto",
+    "cpu": 4,
+    "pista": "porto",
+    "fps": 64.5,
+    "mediana_ms": 15.3,
+    "p95_ms": 23,
+    "pior_ms": 88.6,
+    "custo_ms": 8.76,
+    "escala": 1,
+    "chamadas_media": 63,
+    "chamadas_pico": 82
+   },
+   {
+    "alvo": "planalto",
+    "cpu": 1,
+    "pista": "planalto",
+    "fps": 129.6,
+    "mediana_ms": 7.7,
+    "p95_ms": 8.2,
+    "pior_ms": 9.1,
+    "custo_ms": 2.55,
+    "escala": 1,
+    "chamadas_media": 109,
+    "chamadas_pico": 143
+   },
+   {
+    "alvo": "planalto",
+    "cpu": 4,
+    "pista": "planalto",
+    "fps": 67,
+    "mediana_ms": 15.3,
+    "p95_ms": 22.9,
+    "pior_ms": 29.6,
+    "custo_ms": 10.21,
+    "escala": 1,
+    "chamadas_media": 110,
+    "chamadas_pico": 147
+   }
+  ],
+  "erros": []
+ }
+]
