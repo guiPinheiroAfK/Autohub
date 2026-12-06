@@ -18,7 +18,7 @@ import {
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { CarroDef } from "./carro"
-import { CORES, type Perfil, PINTURAS, VISUAL_PADRAO, type VisualCarro, formaDe, pinturaDe } from "./visual"
+import { AROS, ASAS, CORES, type Perfil, PINTURAS, VISUAL_PADRAO, type VisualCarro, coresDe, formaDe, normalizarVisual } from "./visual"
 
 export { PINTURAS } from "./visual"
 
@@ -209,13 +209,15 @@ const juntar = (gs: BufferGeometry[]) => mergeGeometries(gs, false)!
  */
 export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, papel: Papel = "jogador"): Group {
   const fantasma = papel === "fantasma"
-  const forma = formaDe(visual), pt = pinturaDe(visual)
+  visual = normalizarVisual(visual)
+  const forma = formaDe(visual), cor = coresDe(visual)
   const g = new Group()
   const chassi = new Group(); g.add(chassi)
   const W = def.largura, L = def.comprimento
   const fant = () => new MeshBasicMaterial({ color: CORES.fantasma, transparent: true, opacity: 0.3, depthWrite: false })
-  const tinta = fantasma ? fant() : new MeshPhongMaterial({ color: pt.corpo, shininess: 90, specular: 0x666666 })
-  const detalhe = fantasma ? tinta : new MeshPhongMaterial({ color: pt.detalhe, shininess: 60 })
+  const tinta = fantasma ? fant() : new MeshPhongMaterial()
+  const detalhe = fantasma ? tinta : new MeshPhongMaterial({ shininess: 60 })
+  if (!fantasma) tingir(tinta as MeshPhongMaterial, detalhe as MeshPhongMaterial, visual)
   const vidro = fantasma ? tinta : new MeshPhongMaterial({ color: CORES.vidro, shininess: 120, specular: 0xaaaaaa })
 
   // centrado no centro de massa: o perfil vai de -L/2 a L/2, um pouco para trás (motor
@@ -240,13 +242,15 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // faixa no meio do capô
     const f = forma.faixa
     if (f) pDetalhe.push(peca(new BoxGeometry(L * f.comprimento, 0.012, f.largura), [desloca + L * f.x, f.y, 0], { rz: f.inclina }))
-    // asa: lâmina sobre dois suportes
-    const a = forma.asa
-    if (a) {
-      pDetalhe.push(peca(new BoxGeometry(a.corda, 0.05, W * a.envergadura), [tras + a.x, a.y, 0]))
-      const suporte = new BoxGeometry(0.12, 0.3, 0.04)
-      for (const z of [-W * a.suporteZ, W * a.suporteZ]) pFosco.push(peca(suporte, [tras + a.x + 0.03, a.y - 0.16, z], { cor: CORES.plastico }))
-    }
+    // asa: lâmina sobre dois suportes, na altura e no tamanho do aerofólio escolhido
+    // (ASAS); "sem asa" deixa um lábio na tampa traseira, na cor do detalhe
+    const a = forma.asa, va = ASAS[visual.asa] ?? ASAS[0]
+    if (a && va.corda > 0) {
+      const y = a.y + va.dy, alto = 0.3 * va.suporte + Math.max(0, va.dy) * 0.6
+      pDetalhe.push(peca(new BoxGeometry(a.corda * va.corda, 0.05, W * a.envergadura * va.envergadura), [tras + a.x, y, 0]))
+      const suporte = new BoxGeometry(0.12, alto, 0.04)
+      for (const z of [-W * a.suporteZ, W * a.suporteZ]) pFosco.push(peca(suporte, [tras + a.x + 0.03, y - alto / 2 - 0.01, z], { cor: CORES.plastico }))
+    } else if (a) pDetalhe.push(peca(new BoxGeometry(0.16, 0.05, Wc * 0.9), [tras + 0.12, 0.88, 0], { rz: 0.25 }))
     // saia e difusor em plástico escuro
     if (forma.saia) pFosco.push(peca(new BoxGeometry(L * 0.96, 0.12, Wc + 0.12), [desloca, 0.3, 0], { cor: CORES.plastico }))
     if (forma.difusor) pFosco.push(peca(new BoxGeometry(0.3, 0.16, Wc * 0.9), [tras + 0.1, 0.34, 0], { cor: CORES.plastico }))
@@ -292,9 +296,13 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   let roda: BufferGeometry
   if (fantasma) roda = peca(pneu, [0, 0, 0])
   else {
+    // desenho e cor do aro da receita (AROS, CORES_ARO). O fundo do aro fica escuro para
+    // os raios aparecerem; no disco, o próprio fundo leva a cor
+    const ar = AROS[visual.aro] ?? AROS[0]
     const aroCil = new CylinderGeometry(R * forma.roda.aro, R * forma.roda.aro, larguraPneu + 0.01, 14); aroCil.rotateX(Math.PI / 2)
-    const raios = Array.from({ length: forma.roda.raios }, (_, k) => peca(new BoxGeometry(R * 1.25, 0.06, larguraPneu + 0.02), [0, 0, 0], { rz: (k * Math.PI) / forma.roda.raios, cor: CORES.aro }))
-    roda = juntar([peca(pneu, [0, 0, 0], { cor: CORES.pneu }), peca(aroCil, [0, 0, 0], { cor: CORES.aro }), ...raios])
+    const raios = Array.from({ length: ar.raios }, (_, k) => peca(new BoxGeometry(R * 1.25, ar.largura, larguraPneu + 0.02), [0, 0, 0], { rz: (k * Math.PI) / ar.raios, cor: cor.aro }))
+    const fundo = ar.disco ? cor.aro : visual.aro === 0 ? cor.aro : CORES.pneu
+    roda = juntar([peca(pneu, [0, 0, 0], { cor: CORES.pneu }), peca(aroCil, [0, 0, 0], { cor: fundo }), ...raios])
   }
   const malhaRodas = new InstancedMesh(roda, fantasma ? tinta : new MeshLambertMaterial({ vertexColors: true }), 4)
   g.add(malhaRodas)
@@ -310,6 +318,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   g.userData.chassi = chassi
   g.userData.carroceria = chassi.children.filter((o) => !o.userData.retrovisor && !((g.userData.chamas ?? []) as Mesh[]).includes(o as Mesh)) // some na câmera de dentro (tapava o painel)
   g.userData.pintura = { tinta, detalhe }
+  g.userData.visual = visual
   posarRodas(g, 0, 0)
   return g
 }
@@ -338,12 +347,27 @@ export function acenderFreio(g: Group, acesa: boolean) {
   pintarVertices(l.geo, acesa ? CORES.lanternaAcesa : CORES.lanterna, l.ini, l.fim)
 }
 
-/** Troca a pintura de um carro já montado (sem remontar). */
+/** Cor e acabamento da receita nos materiais da tinta e do detalhe. */
+function tingir(tinta: MeshPhongMaterial, detalhe: MeshPhongMaterial, v: VisualCarro) {
+  const c = coresDe(v), ac = c.acabamento
+  tinta.color.setHex(c.corpo)
+  tinta.shininess = ac.brilho
+  // metálico: o reflexo leva a cor da tinta (clareada) e a base escurece um pouco
+  if (ac.reflexo < 0) { tinta.specular.setHex(c.corpo).lerp(new Color(0xffffff), 0.35); tinta.color.multiplyScalar(0.8) }
+  else tinta.specular.setHex(ac.reflexo)
+  detalhe.color.setHex(c.detalhe)
+}
+
+/**
+ * Troca a cor de um carro já montado (V no jogo), sem remontar. Mantém o detalhe e o
+ * acabamento escolhidos na garagem.
+ */
 export function pintar(g: Group, pintura: number) {
   const p = g.userData.pintura as { tinta: MeshPhongMaterial; detalhe: MeshPhongMaterial } | undefined
   if (!p || !("specular" in p.tinta)) return // fantasma: não tem pintura
-  const pt = PINTURAS[pintura % PINTURAS.length]
-  p.tinta.color.setHex(pt.corpo); p.detalhe.color.setHex(pt.detalhe)
+  const v = { ...((g.userData.visual as VisualCarro | undefined) ?? VISUAL_PADRAO), pintura: ((pintura % PINTURAS.length) + PINTURAS.length) % PINTURAS.length }
+  g.userData.visual = v
+  tingir(p.tinta, p.detalhe, v)
 }
 
 /**

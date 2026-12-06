@@ -5,8 +5,9 @@
 // cores) fica aqui. `VisualCarro` é a receita que o jogador escolhe e que fica salva; a
 // `FormaCarro` é o modelo 3D descrito em números. Sem Three: dá para testar e salvar.
 //
-// Ainda não há opção nova: a receita padrão reproduz o carro de antes deste arquivo, e a
-// única escolha é a pintura (V), que agora mora na receita.
+// D2 (estudo 02, passos 2 e 3): a receita ganhou cor do detalhe, acabamento, aro, cor do
+// aro e aerofólio, escolhidos na garagem do lobby. A receita padrão continua reproduzindo
+// o carro de antes; V segue trocando a cor. Nada daqui entra na física (decisão C2).
 
 /** Pinturas: cor da carroceria e do detalhe (faixa, asa, retrovisores). */
 export const PINTURAS = [
@@ -18,6 +19,44 @@ export const PINTURAS = [
   { nome: "Branco", corpo: 0xf0f0f0, detalhe: 0xd11a2a },
   { nome: "Preto", corpo: 0x161616, detalhe: 0xf2c014 },
   { nome: "Prata", corpo: 0xa9adb3, detalhe: 0x1d5fd6 },
+  // D2: a paleta vai a 12 (as 8 de antes mantêm o índice salvo)
+  { nome: "Grafite", corpo: 0x3a3e45, detalhe: 0xf26b1d },
+  { nome: "Vinho", corpo: 0x6b1424, detalhe: 0xe9d9a8 },
+  { nome: "Azul-petróleo", corpo: 0x0f4c5c, detalhe: 0xf4f4f4 },
+  { nome: "Lilás", corpo: 0x7f77dd, detalhe: 0x161616 },
+] as const
+
+/** Acabamento da tinta: o brilho (Phong) muda, a cor não. */
+export const ACABAMENTOS = [
+  { id: "brilhante", nome: "Brilhante", brilho: 90, reflexo: 0x666666 },
+  { id: "metalico", nome: "Metálico", brilho: 140, reflexo: -1 }, // -1: o reflexo puxa a própria cor
+  { id: "fosco", nome: "Fosco", brilho: 6, reflexo: 0x161616 },
+] as const
+export type Acabamento = (typeof ACABAMENTOS)[number]["id"]
+
+/** Desenho do aro: quantos raios e quão largos; `disco` fecha o aro (sem raios). */
+export const AROS = [
+  { id: "cinco", nome: "5 raios", raios: 5, largura: 0.06, disco: false },
+  { id: "multi", nome: "Multirraios", raios: 10, largura: 0.028, disco: false },
+  { id: "tres", nome: "3 raios", raios: 3, largura: 0.1, disco: false },
+  { id: "disco", nome: "Disco", raios: 0, largura: 0, disco: true },
+] as const
+export const CORES_ARO = [
+  { nome: "Prata", cor: 0xc9ccd1 },
+  { nome: "Grafite", cor: 0x34373c },
+  { nome: "Dourado", cor: 0xc9a227 },
+  { nome: "Branco", cor: 0xf0f0f0 },
+] as const
+
+/**
+ * Aerofólio: posição sobre a forma (`FormaCarro.asa`) e o quanto muda. `null` é sem asa.
+ * Só o desenho: a física do carro (pressão, arrasto) continua a do `CarroDef`.
+ */
+export const ASAS = [
+  { id: "gt", nome: "GT", dy: 0, corda: 1, envergadura: 1, suporte: 1 },
+  { id: "baixa", nome: "Baixa", dy: -0.14, corda: 0.85, envergadura: 0.9, suporte: 0.55 },
+  { id: "alta", nome: "Alta", dy: 0.18, corda: 1.1, envergadura: 1.04, suporte: 1.6 },
+  { id: "sem", nome: "Sem asa", dy: 0, corda: 0, envergadura: 0, suporte: 0 },
 ] as const
 
 /** Cores fixas das peças (as que a pintura não muda). */
@@ -85,16 +124,41 @@ export const FORMAS: readonly FormaCarro[] = [CUPE]
 /** A receita: o que o jogador escolheu para um carro. Pequena, só índices e ids. */
 export interface VisualCarro {
   forma: string
+  /** Cor da carroceria (índice de `PINTURAS`; V troca). */
   pintura: number
+  /** Cor do detalhe (faixa, asa, retrovisores): índice de `PINTURAS` (o `corpo`), ou -1 = o par da pintura. */
+  detalhe: number
+  acabamento: Acabamento
+  aro: number      // índice de AROS
+  corAro: number   // índice de CORES_ARO
+  asa: number      // índice de ASAS
 }
 
-export const VISUAL_PADRAO: Readonly<VisualCarro> = { forma: CUPE.id, pintura: 0 }
+export const VISUAL_PADRAO: Readonly<VisualCarro> = { forma: CUPE.id, pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0 }
+
+/** Quatro visuais prontos para a garagem (receitas completas, sem a forma). */
+export const PRONTOS: readonly { nome: string; visual: Omit<VisualCarro, "forma"> }[] = [
+  { nome: "Clássico", visual: { pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0 } },
+  { nome: "Furtivo", visual: { pintura: 6, detalhe: 8, acabamento: "fosco", aro: 3, corAro: 1, asa: 1 } },
+  { nome: "Prata e ouro", visual: { pintura: 7, detalhe: 6, acabamento: "metalico", aro: 1, corAro: 2, asa: 2 } },
+  { nome: "Rua", visual: { pintura: 1, detalhe: 5, acabamento: "metalico", aro: 2, corAro: 3, asa: 3 } },
+]
 
 /** Carro de hoje (o CARCARÁ de `carros.ts`); a receita é guardada pelo id do carro, não do acerto. */
 export const ID_CARRO_PADRAO = "carcara"
 
 export const formaDe = (v: VisualCarro): FormaCarro => FORMAS.find((f) => f.id === v.forma) ?? CUPE
 export const pinturaDe = (v: VisualCarro) => PINTURAS[((v.pintura % PINTURAS.length) + PINTURAS.length) % PINTURAS.length]
+/** Cores finais da receita: corpo, detalhe (o escolhido ou o par da pintura), aro e acabamento. */
+export function coresDe(v: VisualCarro) {
+  const pt = pinturaDe(v)
+  return {
+    corpo: pt.corpo,
+    detalhe: v.detalhe >= 0 && v.detalhe < PINTURAS.length ? PINTURAS[v.detalhe].corpo : pt.detalhe,
+    aro: (CORES_ARO[v.corAro] ?? CORES_ARO[0]).cor,
+    acabamento: ACABAMENTOS.find((a) => a.id === v.acabamento) ?? ACABAMENTOS[0],
+  }
+}
 
 /** Lê uma receita de qualquer coisa: campo ausente ou fora da faixa vira o padrão. */
 export function normalizarVisual(x: unknown): VisualCarro {
@@ -102,7 +166,12 @@ export function normalizarVisual(x: unknown): VisualCarro {
   const forma = typeof o.forma === "string" && FORMAS.some((f) => f.id === o.forma) ? o.forma : VISUAL_PADRAO.forma
   const n = o.pintura
   const pintura = typeof n === "number" && Number.isInteger(n) && n >= 0 && n < PINTURAS.length ? n : VISUAL_PADRAO.pintura
-  return { forma, pintura }
+  const indice = (x: unknown, max: number, padrao: number, min = 0) => (typeof x === "number" && Number.isInteger(x) && x >= min && x < max ? x : padrao)
+  const acabamento = ACABAMENTOS.some((a) => a.id === o.acabamento) ? (o.acabamento as Acabamento) : VISUAL_PADRAO.acabamento
+  return {
+    forma, pintura, detalhe: indice(o.detalhe, PINTURAS.length, VISUAL_PADRAO.detalhe, -1), acabamento,
+    aro: indice(o.aro, AROS.length, VISUAL_PADRAO.aro), corAro: indice(o.corAro, CORES_ARO.length, VISUAL_PADRAO.corAro), asa: indice(o.asa, ASAS.length, VISUAL_PADRAO.asa),
+  }
 }
 
 // ---------- onde fica salvo ----------

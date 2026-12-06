@@ -6,7 +6,8 @@ import { type BufferGeometry, Color, type Group, type InstancedMesh, Matrix4, ty
 import { CARRO_TESTE } from "../carro"
 import { acenderFreio, montarCarro, pintar, posarRodas } from "../modelo"
 import {
-  CHAVE_PINTURA_ANTIGA, CHAVE_VISUAL, CORES, CUPE, ID_CARRO_PADRAO, PINTURAS, VISUAL_PADRAO, formaDe, lerVisual, normalizarVisual, salvarVisual,
+  ACABAMENTOS, AROS, ASAS, CHAVE_PINTURA_ANTIGA, CHAVE_VISUAL, CORES, CORES_ARO, CUPE, ID_CARRO_PADRAO, PINTURAS, PRONTOS, VISUAL_PADRAO, type VisualCarro,
+  formaDe, lerVisual, normalizarVisual, salvarVisual,
 } from "../visual"
 
 // a sombra do carro pinta as manchas num canvas: no Node basta um canvas de mentira
@@ -37,7 +38,7 @@ function contar(raiz: Object3D) {
 
 describe("receita do visual", () => {
   it("o padrão é o cupê de hoje com a primeira pintura", () => {
-    expect(VISUAL_PADRAO).toEqual({ forma: "cupe", pintura: 0 })
+    expect(VISUAL_PADRAO).toEqual({ forma: "cupe", pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0 })
     expect(formaDe(VISUAL_PADRAO)).toBe(CUPE)
     expect(lerVisual(ID_CARRO_PADRAO, armazem())).toEqual(VISUAL_PADRAO)
   })
@@ -46,7 +47,7 @@ describe("receita do visual", () => {
     const a = armazem()
     salvarVisual("carcara", { forma: "cupe", pintura: 3 }, a)
     salvarVisual("tormenta", { forma: "cupe", pintura: 5 }, a)
-    expect(JSON.parse(a.m.get(CHAVE_VISUAL)!)).toEqual({ v: 1, carros: { carcara: { forma: "cupe", pintura: 3 }, tormenta: { forma: "cupe", pintura: 5 } } })
+    expect(JSON.parse(a.m.get(CHAVE_VISUAL)!)).toEqual({ v: 1, carros: { carcara: { ...VISUAL_PADRAO, pintura: 3 }, tormenta: { ...VISUAL_PADRAO, pintura: 5 } } })
     expect(lerVisual("carcara", a).pintura).toBe(3)
     expect(lerVisual("tormenta", a).pintura).toBe(5)
     expect(a.m.has(CHAVE_PINTURA_ANTIGA)).toBe(false)
@@ -62,8 +63,11 @@ describe("receita do visual", () => {
   it("dado ausente, corrompido ou fora da faixa carrega o padrão sem erro", () => {
     for (const bruto of ["{", "null", "42", '{"v":1,"carros":7}', '{"v":1,"carros":{"carcara":{"forma":"nave","pintura":99}}}', '{"v":1,"carros":{"carcara":{"pintura":-1}}}', '{"v":1,"carros":{"carcara":{"pintura":1.5}}}'])
       expect(lerVisual("carcara", armazem({ [CHAVE_VISUAL]: bruto }))).toEqual(VISUAL_PADRAO)
-    for (const antiga of ["x", "-2", "8", "2.5", ""]) expect(lerVisual("carcara", armazem({ [CHAVE_PINTURA_ANTIGA]: antiga }))).toEqual(VISUAL_PADRAO)
-    expect(normalizarVisual({ forma: "cupe", pintura: PINTURAS.length - 1, sobra: 1 })).toEqual({ forma: "cupe", pintura: PINTURAS.length - 1 })
+    for (const antiga of ["x", "-2", "12", "2.5", ""]) expect(lerVisual("carcara", armazem({ [CHAVE_PINTURA_ANTIGA]: antiga }))).toEqual(VISUAL_PADRAO)
+    expect(normalizarVisual({ forma: "cupe", pintura: PINTURAS.length - 1, sobra: 1 })).toEqual({ ...VISUAL_PADRAO, pintura: PINTURAS.length - 1 })
+    // campos novos fora da faixa ou de tipo errado voltam ao padrão, cada um por si
+    expect(normalizarVisual({ pintura: 2, detalhe: -2, acabamento: "cromado", aro: 4, corAro: 1.5, asa: "gt" })).toEqual({ ...VISUAL_PADRAO, pintura: 2 })
+    expect(normalizarVisual({ pintura: 2, detalhe: 11, acabamento: "fosco", aro: 3, corAro: 3, asa: 3 })).toEqual({ forma: "cupe", pintura: 2, detalhe: 11, acabamento: "fosco", aro: 3, corAro: 3, asa: 3 })
     const quebrado = { getItem: () => { throw new Error("bloqueado") }, setItem: () => { throw new Error("cheio") } }
     expect(lerVisual("carcara", quebrado)).toEqual(VISUAL_PADRAO)
     expect(() => salvarVisual("carcara", VISUAL_PADRAO, quebrado)).not.toThrow()
@@ -87,6 +91,37 @@ describe("carro montado pela receita", () => {
     const acesa = contar(g)
     expect(acesa.chamadas).toBeLessThanOrEqual(15)
     expect(acesa.triangulos).toBeLessThanOrEqual(5000)
+  })
+
+  it("todas as combinações de acabamento, aro, cor do aro e asa: ≤ 15 chamadas, ≤ 5 mil triângulos, física intocada", () => {
+    const antes = JSON.stringify(CARRO_TESTE)
+    for (const ac of ACABAMENTOS) for (let aro = 0; aro < AROS.length; aro++) for (let corAro = 0; corAro < CORES_ARO.length; corAro++) for (let asa = 0; asa < ASAS.length; asa++) {
+      const v: VisualCarro = { forma: "cupe", pintura: 4, detalhe: 9, acabamento: ac.id, aro, corAro, asa }
+      const g = montarCarro(CARRO_TESTE, v, "jogador")
+      for (const m of g.userData.chamas as Mesh[]) m.visible = true
+      const n = contar(g)
+      expect(n.chamadas).toBeLessThanOrEqual(15)
+      expect(n.triangulos).toBeLessThanOrEqual(5000)
+      expect(contar(montarCarro(CARRO_TESTE, v, "rival")).chamadas).toBeLessThanOrEqual(7)
+    }
+    expect(JSON.stringify(CARRO_TESTE)).toBe(antes)
+  })
+
+  it("os visuais prontos são receitas válidas e diferentes entre si", () => {
+    expect(PRONTOS).toHaveLength(4)
+    for (const p of PRONTOS) expect(normalizarVisual({ forma: "cupe", ...p.visual })).toEqual({ forma: "cupe", ...p.visual })
+    expect(new Set(PRONTOS.map((p) => JSON.stringify(p.visual))).size).toBe(4)
+  })
+
+  it("acabamento e detalhe: metálico reflete a cor, fosco quase não brilha; V troca a cor e mantém o resto", () => {
+    const g = montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, pintura: 1, detalhe: 2, acabamento: "fosco" })
+    const p = g.userData.pintura as { tinta: { color: Color; shininess: number; specular: Color }; detalhe: { color: Color } }
+    expect(p.tinta.shininess).toBeLessThan(10); expect(p.detalhe.color.getHex()).toBe(PINTURAS[2].corpo)
+    pintar(g, 5)
+    expect(p.tinta.color.getHex()).toBe(PINTURAS[5].corpo); expect(p.tinta.shininess).toBeLessThan(10); expect(p.detalhe.color.getHex()).toBe(PINTURAS[2].corpo)
+    const m = montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, pintura: 1, acabamento: "metalico" }).userData.pintura as typeof p
+    expect(m.tinta.shininess).toBeGreaterThan(100)
+    expect(m.tinta.specular.b).toBeGreaterThan(m.tinta.specular.r) // o azul da pintura no reflexo
   })
 
   it("rival: ≤ 7 chamadas (+ o nome = 8); fantasma: 2", () => {
