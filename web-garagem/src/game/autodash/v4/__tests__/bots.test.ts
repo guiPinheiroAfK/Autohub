@@ -186,11 +186,69 @@ export function corridaComDono(p: Pista, n: number, nivel: Nivel, semente: numbe
 }
 
 describe("bots: corrida com o jogador no meio", () => {
-  it.each([1, 2, 3])("semente %i: o rival não vem de lado para cima do jogador nem bate por trás", (s) => {
-    const r = corridaComDono(serra, 3, "pareo", s)
-    if (process.env.DBG) console.error("CORRIDA", s, JSON.stringify({ ...r, toques: r.toques.map((x) => [x.vn.toFixed(1), x.ds.toFixed(1), x.vemDeLado.toFixed(1), x.estado].join(" ")) }))
-    expect(r.porTras).toBe(0)
-    expect(r.rivalDeLado).toBeLessThan(0.5)
-    expect(r.presos).toBe(0)
+  // Seis corridas de 3 voltas somadas: uma semente sozinha muda muito com qualquer ajuste
+  // (o grampo da Serra decide quem toca em quem). Antes do estudo 12, nas mesmas sementes:
+  // ~0,4 toque por volta, até 2,9 m/s, alguns por trás.
+  it("o rival não bate por trás, não vem de lado para cima do jogador e não fica preso", () => {
+    let voltas = 0, porTras = 0, deLado = 0, fortes = 0, presos = 0, toques = 0
+    for (const s of [1, 2, 3, 4, 5, 6]) {
+      const r = corridaComDono(serra, 3, "pareo", s)
+      if (process.env.DBG) console.error("CORRIDA", s, JSON.stringify({ ...r, toques: r.toques.map((x) => [x.vn.toFixed(1), x.ds.toFixed(1), x.vemDeLado.toFixed(1), x.estado].join(" ")) }))
+      voltas += r.voltas; presos += r.presos; toques += r.toques.length
+      porTras += r.toques.filter((x) => x.ds < -3 && x.vn > 1).length
+      deLado += r.toques.filter((x) => x.vemDeLado > 0.5).length
+      fortes += r.toques.filter((x) => x.vn > 3).length
+    }
+    expect(porTras).toBe(0) // por trás, só raspão (< 1 m/s)
+    expect(fortes).toBe(0)
+    expect(deLado / voltas).toBeLessThan(0.3)
+    expect(toques / voltas).toBeLessThan(0.4)
+    expect(presos).toBe(0)
+  }, 120000)
+})
+
+/** Um rival sozinho por 4 voltas: o lado (m da linha) a cada 10 m de cada volta e os tempos. */
+function sozinho(p: Pista, q: (typeof RIVAIS)[number], fator: number, semFeitio = false) {
+  const L = p.comprimento, t = linhaGuardada(p), N = t.x.length, M = Math.floor(N / 10)
+  const jeito = semFeitio ? { ...q.jeito, linha: { entrada: 0, apice: 0, saida: 0, amp: 0 } } : q.jeito
+  const [r] = novosRivais(p, def, [{ ...q, jeito, fator, adiante: 0, lado: undefined }], 5)
+  const voltas: Float64Array[] = [], tempos: number[] = []
+  let atual = new Float64Array(M).fill(NaN), u = r.proj.s, t0 = 0
+  for (let k = 0; k < 4 * 140 * HZ && voltas.length < 4; k++) {
+    passoRivais([r], p, null, dt)
+    const j = Math.floor(r.proj.i / 10); if (j < M) atual[j] = r.proj.lado - t.n[j * 10]
+    if (u > L - 60 && r.proj.s < 60) { voltas.push(atual); tempos.push(k * dt - t0); t0 = k * dt; atual = new Float64Array(M).fill(NaN) }
+    u = r.proj.s
+  }
+  // a 1ª volta sai do lugar da largada
+  return { voltas: voltas.slice(1), tempos: tempos.slice(1), saidas: r.saidas, muros: r.muros }
+}
+const dp = (l: number[]) => { const m = l.reduce((a, b) => a + b, 0) / l.length; return Math.sqrt(l.reduce((a, b) => a + (b - m) ** 2, 0) / l.length) }
+const media = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length
+
+describe("bots: traçado com personalidade", () => {
+  const ref = MEDALHAS[serra.def.id].carcara.ouro
+  const fatores = temposDosRivais("pareo", ref, 3).map((T, k) => fatorPara(serra.def.id, "carcara", T) ?? RIVAIS[k].fator)
+  const cada = RIVAIS.slice(0, 3).map((q, k) => ({ nome: q.nome, com: sozinho(serra, q, fatores[k]), sem: sozinho(serra, q, fatores[k], true) }))
+
+  it("cada um anda num traçado seu, que muda um pouco por volta, dentro da pista", () => {
+    const M = cada[0].com.voltas[0].length
+    const entreRivais: number[] = []
+    for (let j = 0; j < M; j++) { const l = cada.map((c) => c.com.voltas[0][j]).filter((x) => !isNaN(x)); if (l.length > 1) entreRivais.push(dp(l)) }
+    const entreVoltas = cada.map((c) => { const d: number[] = []; for (let j = 0; j < M; j++) { const l = c.com.voltas.map((v) => v[j]).filter((x) => !isNaN(x)); if (l.length > 1) d.push(dp(l)) } return media(d) })
+    // só nas curvas o traçado muda: a média da volta inteira fica abaixo do pico
+    const picoRivais = [...entreRivais].sort((a, b) => a - b)[Math.floor(entreRivais.length * 0.9)]
+    if (process.env.DBG) console.error("TRACADO", JSON.stringify({ entreRivais: media(entreRivais).toFixed(2), p90: picoRivais.toFixed(2), entreVoltas: entreVoltas.map((x) => x.toFixed(2)) }))
+    expect(picoRivais).toBeGreaterThan(0.3)
+    expect(picoRivais).toBeLessThan(0.9)
+    for (const v of entreVoltas) expect(v).toBeGreaterThan(0.03)
+    for (const c of cada) { expect(c.com.saidas).toBe(c.sem.saidas); expect(c.com.muros).toBe(c.sem.muros) }
+  })
+
+  it("o traçado dele custa menos de 0,1 s por volta", () => {
+    for (const c of cada) {
+      if (process.env.DBG) console.error("VOLTA", c.nome, media(c.com.tempos).toFixed(2), media(c.sem.tempos).toFixed(2))
+      expect(Math.abs(media(c.com.tempos) - media(c.sem.tempos))).toBeLessThan(0.1)
+    }
   })
 })

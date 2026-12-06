@@ -83,6 +83,7 @@ export const DISPUTA = {
   vDesvia: 1.5,        // m/s de lado desviando de um obstáculo dentro da curva
   folgaObstaculo: 8,   // m que ele para atrás de um obstáculo (espaço para esterçar e contornar)
   passo: 1.8,          // m/s: contornando o obstáculo, nunca abaixo disto
+  aliviaPressao: 0.93, // correção de um erro com alguém a menos de 1 s atrás: só tira o pé
 }
 
 /** A personalidade (estudo 08, passo 6). O `ritmo` é o fator do rival (Rival.fator). */
@@ -93,7 +94,19 @@ export interface Jeito {
   erro: number
   /** 0..1: gap para atacar, espaço que deixa ao lado e se defende (≥ 0,5). */
   agressao: number
+  /**
+   * Traçado (estudo 12): metros para dentro da curva (> 0) ou para fora (< 0) na entrada, no
+   * ápice e na saída de cada curva, mais um sorteio de até `amp` m em cada ponto, por volta.
+   * Sem ele, o traçado padrão (`TRACADO_PADRAO`).
+   */
+  linha?: Tracado
 }
+
+export interface Tracado { entrada: number; apice: number; saida: number; amp: number }
+/** Quem não diz o seu: a linha de corrida, variando até 0,3 m por volta. */
+export const TRACADO_PADRAO: Tracado = { entrada: 0, apice: 0, saida: 0, amp: 0.3 }
+/** Teto do deslocamento do traçado (m): andar mais fora da linha custa caro e chega na borda. */
+const TRACADO_MAX = 0.8
 
 export type Estado = "livre" | "segue" | "ataca" | "lado" | "defende" | "cede" | "desvia"
 export type TipoErro = "freiaTarde" | "gasCedo" | "zebra"
@@ -143,16 +156,22 @@ export interface Mente {
   /** Para o teto adiante: o espaço até o da frente (m), a velocidade dele e onde ele estava. */
   gap: number
   vF: number
+  /** Freada que ele vê no da frente (m/s², ≥ DISPUTA.freada). */
+  aF: number
   iTeto: number
   passo: number
   volta: number
   ultS: number
+  /** Deslocamento do traçado em cada curva nesta volta: entrada, ápice e saída (m, > 0 para dentro). */
+  tracado: Float64Array
   /** Multiplicador do ritmo em cada curva nesta volta (constância). */
   mult: Float64Array
   erro: PlanoErro
   /** Erros que aconteceram (para medir). */
   erros: number
   semente: number
+  /** Semente do traçado (fixa por rival e corrida). */
+  sementeTracado: number
   // fixos por pista e fator
   trajeto: Trajeto
   v: Float64Array
@@ -283,8 +302,8 @@ export function novaMente(t: Trajeto, v: Float64Array, fator: number, jeito: Jei
   const kap = curvaturas(t), { curvas, prox } = curvasDoPerfil(v, kap)
   const m: Mente = {
     jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, ladoDesvio: 0, ladoVai: 0, obstaculo: null, porFora: false, frente: null, adiante: [], perto: [], defesas: 0, cautela: 0, pressao: false,
-    teto: Infinity, tetoMin: 0, gap: 0, vF: 0, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1),
-    erro: { curva: -1, tipo: "freiaTarde", u: 1, mais: 1, decidido: true, ativo: false }, erros: 0, semente: semente >>> 0,
+    teto: Infinity, tetoMin: 0, gap: 0, vF: 0, aF: DISPUTA.freada, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1), tracado: new Float64Array(3 * Math.max(1, curvas.length)),
+    erro: { curva: -1, tipo: "freiaTarde", u: 1, mais: 1, decidido: true, ativo: false }, erros: 0, semente: semente >>> 0, sementeTracado: hashSemente(semente, "tracado"),
     trajeto: t, v, kap, curvas, prox, fator,
     piloto: { trajeto: t, alvo: () => 0 },
     vista: { carro, proj: { i: 0, s: 0, lado: 0, rumo: 0 } },
@@ -301,6 +320,13 @@ function novaVolta(m: Mente) {
     // uniforme com desvio padrão `constancia`
     const u = (sortear(m) * 2 - 1) * Math.sqrt(3)
     m.mult[k] = Math.min(teto, 1 + J.constancia * u)
+  }
+  // o traçado desta volta, num sorteio à parte (hash da semente da mente, da volta e da
+  // curva): não mexe na sequência da constância e dos erros
+  const T = J.linha ?? TRACADO_PADRAO, base = [T.entrada, T.apice, T.saida]
+  for (let k = 0; k < m.curvas.length; k++) for (let p = 0; p < 3; p++) {
+    const u = hashSemente(m.sementeTracado, m.volta, k, p) / 4294967296
+    m.tracado[3 * k + p] = Math.max(-TRACADO_MAX, Math.min(TRACADO_MAX, base[p] + T.amp * (u * 2 - 1)))
   }
   // sempre os mesmos quatro sorteios: a sequência não depende do que aconteceu
   const u = sortear(m), qual = sortear(m), tipo = sortear(m), forca = sortear(m)
@@ -340,10 +366,45 @@ function alvoBase(m: Mente, k: number): number {
       // a correção em rampa (um degrau no alvo freava forte com o carro de lado e rodava)
       const a = (c.apice + E.corrige) % N, len = E.segura * m.v[c.apice]
       const x = ((((k - a) % N) + N) % N) / len
-      if (x <= 1) v *= 1 - (1 - E.alivia) * Math.min(1, x / 0.3, (1 - x) / 0.3)
+      // com alguém a menos de 1 s atrás (pressão), a correção é só tirar o pé: frear forte na
+      // saída da curva na frente dele era o "brake check" que o dono sentiu (estudo 12)
+      const alivia = m.pressao ? DISPUTA.aliviaPressao : E.alivia
+      if (x <= 1) v *= 1 - (1 - alivia) * Math.min(1, x / 0.3, (1 - x) / 0.3)
     }
   }
   return v
+}
+
+/**
+ * O deslocamento do traçado na amostra k (m, > 0 à esquerda): sobe até a entrada nos 40 m
+ * antes da freada da curva, vai ao ápice e à saída, e volta a zero 40 m depois.
+ */
+export function tracadoEm(m: Mente, k: number): number {
+  const N = m.v.length, n = m.curvas.length
+  if (!n) return 0
+  const ci = m.prox[k], c = m.curvas[ci], tr = m.tracado
+  const ate = (a: number) => (((a - k) % N) + N) % N // amostras de k até a (adiante)
+  const desde = (a: number) => (((k - a) % N) + N) % N
+  const e = tr[3 * ci], a = tr[3 * ci + 1], s = tr[3 * ci + 2]
+  let d = 0
+  const dIni = ate(c.ini), dAp = ate(c.apice), dFim = ate(c.fim)
+  if (dFim <= dAp) {
+    // entre o ápice e a saída
+    const L = Math.max(1, desde(c.apice) + dFim)
+    d = a + (s - a) * (desde(c.apice) / L)
+  } else if (dAp <= dIni || dIni > N / 2) {
+    // entre a entrada (freada) e o ápice
+    const L = Math.max(1, desde(c.ini) + dAp)
+    d = e + (a - e) * Math.min(1, desde(c.ini) / L)
+  } else if (dIni <= 40) {
+    d = e * (1 - dIni / 40) // chegando na freada
+  } else {
+    // depois da saída da curva anterior: volta a zero
+    const cp = m.curvas[(ci - 1 + n) % n]
+    const fora = desde(cp.fim)
+    if (fora < 40) d = tr[3 * ((ci - 1 + n) % n) + 2] * (1 - fora / 40) * Math.sign(cp.sinal) * Math.sign(c.sinal)
+  }
+  return d * c.sinal
 }
 
 /** Lado (m, > 0 à esquerda) que ele quer na amostra k, dentro do asfalto. */
@@ -379,7 +440,7 @@ export function alvoDaMente(m: Mente, k: number): number {
   const N = m.v.length, dist = ((k - m.iTeto) % N + N) % N
   const vv = Math.max(m.teto, 1), fecha = Math.max(0, 1 - m.vF / vv)
   const gap = m.gap - dist * fecha
-  return Math.min(v, Math.max(m.tetoMin, gap > 0 ? Math.sqrt(m.vF * m.vF + 2 * DISPUTA.freada * gap) : Math.max(0, m.vF - 2)))
+  return Math.min(v, Math.max(m.tetoMin, gap > 0 ? Math.sqrt(m.vF * m.vF * DISPUTA.freada / m.aF + 2 * DISPUTA.freada * gap) : Math.max(0, m.vF - 2)))
 }
 
 // ---------- decidir (20 Hz) ----------
@@ -621,6 +682,7 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
   let lado = ladoAlvo(m, i, m.desloc, lim)
   m.estado = m.estado === "lado" ? "segue" : m.estado
   m.porFora = false
+  let aperto = Infinity // espremido contra a borda por quem vai na frente: a velocidade dele
   for (const o of m.perto) {
     const ds = Math.abs(difS(o.proj.s - eu.proj.s, L))
     if (ds > comp + D.zona) continue
@@ -631,7 +693,9 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
     // cuida é o seguir
     if (!junto && Math.abs(dl) < meiaLargura(eu) + meiaLargura(o)) continue
     if (junto && Math.abs(dl) < 4.5 && s === -curvaJa(m, i)) m.porFora = true
-    const sep = separacao(eu, o)
+    // na curva fechada o lado medido em pontos diferentes da pista engana: o bico de quem vem
+    // atrás varre ds²·κ/2 para o lado de fora (no grampo da Serra, 4 m atrás são 0,4 m)
+    const sep = separacao(eu, o) + 0.5 * ds * ds * Math.abs(m.kap[i])
     const minimo = o.proj.lado + s * (junto ? sep : Math.min(sep, Math.abs(dl)))
     if (s * (lado - minimo) < 0) {
       // o mínimo do lado dele; anda para lá no máximo vAfasta (e nunca no sentido do outro)
@@ -641,6 +705,9 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
       m.desloc = novo
       lado = ladoAlvo(m, i, m.desloc, lim)
       if (m.estado === "segue" || m.estado === "livre") m.estado = "lado"
+      // sem asfalto para abrir e o outro na frente: tira o pé e entra atrás dele (estudo 12:
+      // na saída do grampo o dono abriu, o rival foi espremido para fora e voltou nele)
+      if (Math.abs(lado) >= lim - 0.05 && s * (lado - minimo) < 0 && difS(o.proj.s - eu.proj.s, L) > 0) aperto = Math.min(aperto, Math.max(0, vAoLongo(o)))
     }
   }
   // o deslocamento não passa da borda (senão ele "enrola" além do asfalto)
@@ -656,18 +723,25 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
     // os dois podem estar freando: ele precisa parar no espaço que sobra além de onde o
     // outro para (√(vF² + 2·a·gap), não vF + √(2·a·gap), que supõe o outro sem frear)
     const gap = ds - comp - (f === m.obstaculo ? D.folgaObstaculo : D.folga), vF = Math.max(0, vAoLongo(f))
-    let teto = gap > 0 ? Math.sqrt(vF * vF + 2 * D.freada * gap) : Math.max(0, vF - 2)
+    // o da frente freando forte: ele para antes (vF²/2·aF) do que o teto supunha; o de trás
+    // começa a frear junto, e não de repente quando o espaço acaba (estudo 12)
+    const aF = m.estado === "ataca" ? D.freada : Math.max(D.freada, -f.carro.ax)
+    let teto = gap > 0 ? Math.sqrt(2 * D.freada * (gap + vF * vF / (2 * aF))) : Math.max(0, vF - 2)
     // contornando quem está parado: anda a passo (raspar a isso é um raspão), senão ele para
     // atrás sem espaço para esterçar e fica ali
     // (só com espaço para esterçar ou já de lado: a passo, empurrando, ele também não passa)
     const passo = desviando && f === m.obstaculo && (ds > comp + 2 || Math.abs(eu.proj.lado - f.proj.lado) > meiaLargura(eu) + meiaLargura(f) - 0.3)
     if (passo) teto = Math.max(teto, D.passo)
-    if (teto < m.teto) { m.teto = teto; m.gap = gap; m.vF = vF; m.iTeto = i; m.tetoMin = passo ? D.passo : 0 }
+    if (teto < m.teto) { m.teto = teto; m.gap = gap; m.vF = vF; m.aF = aF; m.iTeto = i; m.tetoMin = passo ? D.passo : 0 }
   }
+  if (aperto - 5 < m.teto) { m.teto = Math.max(0, aperto - 5); m.gap = 0; m.vF = aperto - 3; m.aF = D.freada; m.iTeto = i; m.tetoMin = 0 }
 
   const vp = m.vista.proj
   vp.i = i; vp.s = eu.proj.s; vp.rumo = eu.proj.rumo
-  vp.lado = eu.proj.lado - (lado - t.n[i]) // o piloto mira a linha: desloca o carro ao contrário
+  // o traçado dele (personalidade e volta), só sem disputa: suave (rampas de 40 m) e longe das
+  // bordas (por dentro na entrada e na saída, por fora no ápice), então basta a borda daqui
+  const mira = m.estado === "livre" || m.estado === "segue" ? ladoAlvo(m, i, lado - t.n[i] + tracadoEm(m, i), lim) : lado
+  vp.lado = eu.proj.lado - (mira - t.n[i]) // o piloto mira a linha: desloca o carro ao contrário
   return m.vista
 }
 

@@ -58,9 +58,9 @@ export interface Rival {
  * ROCHA ataca de longe e defende; VIDAL é constante e quase não erra; KATO erra.
  */
 export const RIVAIS: readonly RivalDef[] = [
-  { nome: "ROCHA", fator: 0.86, pintura: 1, adiante: 40, lado: -2.2, jeito: { constancia: 0.006, erro: 0.1, agressao: 0.9 } },
-  { nome: "VIDAL", fator: 0.83, pintura: 2, adiante: 52, lado: 2.2, jeito: { constancia: 0.003, erro: 0.03, agressao: 0.4 } },
-  { nome: "KATO", fator: 0.8, pintura: 4, adiante: 64, lado: -2.2, jeito: { constancia: 0.015, erro: 0.3, agressao: 0.6 } },
+  { nome: "ROCHA", fator: 0.86, pintura: 1, adiante: 40, lado: -2.2, jeito: { constancia: 0.006, erro: 0.1, agressao: 0.9, linha: { entrada: 0.8, apice: 0, saida: 0.6, amp: 0.35 } } },
+  { nome: "VIDAL", fator: 0.83, pintura: 2, adiante: 52, lado: 2.2, jeito: { constancia: 0.003, erro: 0.03, agressao: 0.4, linha: { entrada: 0.2, apice: -0.1, saida: 0.2, amp: 0.3 } } },
+  { nome: "KATO", fator: 0.8, pintura: 4, adiante: 64, lado: -2.2, jeito: { constancia: 0.015, erro: 0.3, agressao: 0.6, linha: { entrada: 0, apice: -0.8, saida: 0.3, amp: 0.45 } } },
 ]
 
 /** Colisão entre carros e resgate. */
