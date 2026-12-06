@@ -10,6 +10,7 @@ import { agendaReal, canalRtc } from "@/game/autodash/v4/online/transporte"
 import { MAX_JOGADORES } from "@/game/autodash/v4/online/protocolo"
 import { PISTAS, montarPista } from "@/game/autodash/v4/pista"
 import { FISICA, defDe, lerAcerto, lerCarro, lerPista } from "@/game/autodash/v4/salvos"
+import { lerVisual } from "@/game/autodash/v4/visual"
 import { TelaJogo } from "./autodash-v4/TelaJogo"
 
 const botao = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
@@ -17,10 +18,10 @@ const campo = "rounded-lg border border-border-strong bg-background px-2 py-1 ou
 /** Até o canal abrir depois da resposta (s): passou, a rede não deixou conectar direto. */
 const ESPERA_CONEXAO = 15_000
 
-/** O meu carro como vai no "ola" (o mesmo que o jogo vai usar: a escolha salva no lobby). */
+/** O meu carro como vai no "ola" (o mesmo que o jogo vai usar: a escolha salva no lobby e na garagem). */
 function euNaSala(nome: string) {
-  const carro = lerCarro(), def = defDe(carro, lerAcerto())
-  return { nome: nome.trim().slice(0, 12) || "PILOTO", idFisica: def.id, carro: carro.id, pintura: 0 }
+  const carro = lerCarro(), def = defDe(carro, lerAcerto()), visual = lerVisual(carro.id)
+  return { nome: nome.trim().slice(0, 12) || "PILOTO", idFisica: def.id, carro: carro.id, pintura: visual.pintura, visual }
 }
 
 interface Ligado { sessao: Sessao; corrida: CorridaOnline; sinal: SinalHost | null; link: string | null }

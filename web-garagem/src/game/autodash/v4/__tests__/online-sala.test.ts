@@ -11,7 +11,8 @@ import { type Mundo, novoMundo, passoMundo } from "../mundo"
 import { type Piloto, comandar } from "../piloto"
 import { PISTA_TESTE, montarPista } from "../pista"
 import { FISICA } from "../salvos"
-import { CorridaOnline } from "../online/corrida"
+import { CorridaOnline, irParaGrid } from "../online/corrida"
+import { VISUAL_PADRAO } from "../visual"
 import { SalaConvidado, SalaHost, type Sessao } from "../online/sala"
 import { type CanalFalso, RelogioVirtual, type Rede, comDesvio, parFalso } from "../online/transporte"
 
@@ -41,7 +42,7 @@ interface Montagem { rel: RelogioVirtual; host: SalaHost; clientes: Cliente[]; l
 function montar(rede: Rede, n = 4): Montagem {
   const rel = new RelogioVirtual()
   const nomes = ["HOST", "ANA", "BETO", "CAIO"]
-  const eu = (k: number) => ({ nome: nomes[k], idFisica: def.id, carro: "padrao", pintura: k })
+  const eu = (k: number) => ({ nome: nomes[k], idFisica: def.id, carro: "padrao", pintura: k, visual: { ...VISUAL_PADRAO, pintura: k } })
   const host = new SalaHost(comDesvio(rel, 0), eu(0), CFG)
   const sessoes: Sessao[] = [host], ladoHost: CanalFalso[] = []
   // relógios das máquinas bem diferentes: quem acerta é o ping
@@ -108,6 +109,8 @@ function correr(rede: Rede) {
   const m = montar(rede)
   const Q = 1000 / 60
   for (let t = 0; t < 2500; t += Q) quadro(m, Q) // entram e acertam o relógio
+  // cada um na sua vaga da grade (o jogo faz o mesmo quando a vaga chega)
+  for (const c of m.clientes) irParaGrid(c.w, c.sessao.eu)
   const sincronizados = m.clientes.slice(1).every((c) => (c.sessao as SalaConvidado).sincronizado)
   const desvioRelogio = m.clientes.slice(1).map((c) => Math.abs(c.sessao.agoraSala() - m.host.agoraSala()))
   m.host.largar(0.5)
@@ -134,6 +137,8 @@ describe("sala ao vivo com rede falsa", () => {
     const errP95 = p95(erros), saltoMax = Math.max(...saltos)
     console.info(`[E2] 60 ms ±20, 5% perda: erro do remoto p95 ${errP95.toFixed(2)} m (máx ${Math.max(...erros).toFixed(2)} m, ${erros.length} amostras); maior salto ${saltoMax.toFixed(2)} m; largadas espalhadas em ${espalhoLargada.toFixed(1)} ms; relógios a ${desvioRelogio.map((d) => d.toFixed(1)).join("/")} ms do host; upload do host ${kBs.toFixed(1)} kB/s em ${segundos.toFixed(0)} s (dados + ${CABECALHO} B por mensagem)`)
     expect(sincronizados).toBe(true)
+    // o visual de cada um chegou a todos (neste teste a pintura é a ordem do nome)
+    for (const c of m.clientes) for (const j of c.sessao.jogadores) expect(j.visual.pintura).toBe(m.clientes.findIndex((o) => o.nome === j.nome))
     expect(errP95).toBeLessThanOrEqual(1.5)
     expect(saltoMax).toBeLessThanOrEqual(3)
     expect(espalhoLargada).toBeLessThanOrEqual(30)
@@ -206,7 +211,7 @@ describe("sala ao vivo com rede falsa", () => {
 
   it("recusa quem chega com outra física, outra pista ou depois da largada, e a quinta pessoa", () => {
     const rel = new RelogioVirtual(), rede = { atrasoMs: 30, jitterMs: 0, perda: 0 }
-    const eu = { nome: "X", idFisica: def.id, carro: "padrao", pintura: 0 }
+    const eu = { nome: "X", idFisica: def.id, carro: "padrao", pintura: 0, visual: VISUAL_PADRAO }
     const host = new SalaHost(rel, eu, CFG)
     const esperar = (ms: number) => rel.avancar(rel.t + ms)
     const entrar = (cfg = CFG) => { const [a, b] = parFalso(rel, rede); host.adicionar(a); return new SalaConvidado(rel, b, eu, cfg) }

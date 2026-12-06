@@ -42,7 +42,7 @@ describe("eventos", () => {
   it("lê os eventos válidos", () => {
     expect(lerEvento(JSON.stringify({ t: "largada", em: 5000, sorte: 0.5 }))).toEqual({ t: "largada", em: 5000, sorte: 0.5 })
     expect(lerEvento(JSON.stringify({ t: "resultado", ordem: [{ id: 0, tempo: 48.9 }, { id: 1, tempo: null }], final: false }))?.t).toBe("resultado")
-    const sala = { t: "sala", voce: 1, voltas: 2, pista: "proto-1", jogadores: [{ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0 }] }
+    const sala = { t: "sala", voce: 1, voltas: 2, pista: "proto-1", jogadores: [{ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0, visual: { forma: "cupe", pintura: 3, detalhe: -1, acabamento: "fosco", aro: 1, corAro: 0, asa: 0 } }] }
     expect(lerEvento(JSON.stringify(sala))).toEqual(sala)
   })
 
@@ -52,10 +52,18 @@ describe("eventos", () => {
       JSON.stringify({ t: "largada", em: 5000, sorte: 1 }),
       JSON.stringify({ t: "chegada", tempo: -1 }),
       JSON.stringify({ t: "ola", v: 1, fisica: 1, pista: "p", idFisica: "f", carro: "c", nome: "NOME COMPRIDO DEMAIS", pintura: 0 }),
-      JSON.stringify({ t: "sala", voce: 1, voltas: 2, pista: "p", jogadores: Array(5).fill({ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0 }) }),
+      JSON.stringify({ t: "sala", voce: 1, voltas: 2, pista: "p", jogadores: Array(5).fill({ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0, visual: { forma: "cupe", pintura: 3, detalhe: -1, acabamento: "fosco", aro: 1, corAro: 0, asa: 0 } }) }),
       JSON.stringify({ t: "saiu", id: 7 }),
       "x".repeat(5000),
     ]
     for (const r of ruins) expect(lerEvento(r)).toBeNull()
+  })
+
+  it("ola leva o visual do carro; sem visual não entra, campo estranho vira o padrão", () => {
+    const ola = { t: "ola", v: 2, fisica: 7, pista: "proto-1", idFisica: "f", carro: "tormenta", nome: "ANA", pintura: 3 }
+    expect(lerEvento(JSON.stringify(ola))).toBeNull()
+    expect(lerEvento(JSON.stringify({ ...ola, visual: "vermelho" }))).toBeNull()
+    const e = lerEvento(JSON.stringify({ ...ola, visual: { forma: "cupe", pintura: 3, detalhe: 9999, acabamento: "ouro", aro: 1, corAro: 0, asa: 0, extra: "x" } }))
+    expect(e?.t === "ola" && e.visual).toEqual({ forma: "cupe", pintura: 3, detalhe: -1, acabamento: "brilhante", aro: 1, corAro: 0, asa: 0 })
   })
 })

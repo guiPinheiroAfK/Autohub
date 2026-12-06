@@ -5,6 +5,7 @@
 // carro. O convidado acerta o relógio com o do host (pings; fica a troca de menor ida e volta).
 import { ACERTO_PADRAO } from "../acertos"
 import { type CarroDef } from "../carro"
+import type { VisualCarro } from "../visual"
 import { defDe } from "../salvos"
 import { carroDaFisica } from "./fantasma-amigo"
 import { type Evento, type Jogador, MAX_JOGADORES, type Pacote, VERSAO_PROTOCOLO, escreverPacote, juntarPacotes, lerPacote, lerPacotes } from "./protocolo"
@@ -12,7 +13,7 @@ import { REMOTO, Remoto } from "./remoto"
 import type { Agenda, Canal } from "./transporte"
 
 /** Quem eu sou na sala (vai no "ola"). */
-export interface EuNaSala { nome: string; idFisica: string; carro: string; pintura: number }
+export interface EuNaSala { nome: string; idFisica: string; carro: string; pintura: number; visual: VisualCarro }
 export interface ConfigSala { pista: string; voltas: number; fisica: number }
 
 export const SALA = {
@@ -122,6 +123,8 @@ export class SalaHost extends Sessao {
   }
 
   get host() { return true }
+  /** Conexões abertas (inclui quem ainda não mandou o "ola"): para não convidar além da vaga. */
+  get conexoes() { return this.convidados.length }
   agoraSala() { return this.agenda.agora() }
   ping(id: number) { return id === 0 ? 0 : this.convidados.find((c) => c.jogador?.id === id)?.rtt ?? null }
 
@@ -161,7 +164,7 @@ export class SalaHost extends Sessao {
       if (this.largada) return this.recusar(c, "A corrida já começou.")
       const livre = [1, 2, 3].find((id) => !this.jogadores.some((j) => j.id === id))
       if (livre === undefined || this.jogadores.length >= MAX_JOGADORES) return this.recusar(c, "Sala cheia (4 jogadores).")
-      c.jogador = { id: livre, nome: e.nome, idFisica: e.idFisica, carro: e.carro, pintura: e.pintura }
+      c.jogador = { id: livre, nome: e.nome, idFisica: e.idFisica, carro: e.carro, pintura: e.pintura, visual: e.visual }
       this.jogadores.push(c.jogador)
       this.anunciarSala()
     } else if (e.t === "ping") {

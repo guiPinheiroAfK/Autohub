@@ -30,7 +30,8 @@ import {
 import { CORES_TRANSITO } from "./trafego3d"
 import { DesafioNoJogo } from "./online/desafio"
 import { type Desafio, lerNome, publicar } from "./online/fantasma-amigo"
-import type { CorridaOnline } from "./online/corrida"
+import { type CorridaOnline, irParaGrid } from "./online/corrida"
+import { defDoJogador } from "./online/sala"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
@@ -39,8 +40,6 @@ import {
 } from "./salvos"
 
 export type { ResumoVolta }
-/** Na sala ao vivo, a cor vem da vaga (0 a 3): cada jogador vê os outros com as mesmas cores. */
-const corDoJogador = (id: number) => (id + 1) % PINTURAS.length
 const arredondar = (_k: string, v: unknown) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v)
 
 const MAX_PASSOS = HZ / 4 // no máximo 0,25 s de física por quadro (aba voltando do fundo)
@@ -150,6 +149,8 @@ export class JogoV4 {
   /** Corrida ao vivo (E2): os outros jogadores no lugar dos rivais. */
   private online: CorridaOnline | null = null
   private versaoOnline = -1
+  /** Vaga da grade em que o carro foi posto (a vaga do convidado chega com a lista da sala). */
+  private gradeDe = -1
 
   // campos explícitos: `erasableSyntaxOnly` proíbe propriedades no construtor
   constructor(gl: HTMLCanvasElement, hud: HTMLCanvasElement, caixa: HTMLElement, opcoes: OpcoesJogo = {}) {
@@ -711,7 +712,7 @@ export class JogoV4 {
       setores: this.setores,
       controle: this.leitorPad.ativo && this.pad !== null,
       rivais: this.online
-        ? this.online.outros().flatMap((j) => { const c = this.online!.sessao.remotos.get(j.id)?.carro; return c ? [{ x: c.x, y: c.y, cor: PINTURAS[corDoJogador(j.id)].corpo }] : [] })
+        ? this.online.outros().flatMap((j) => { const c = this.online!.sessao.remotos.get(j.id)?.carro; return c ? [{ x: c.x, y: c.y, cor: PINTURAS[j.visual.pintura % PINTURAS.length].corpo }] : [] })
         : this.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
       vizinhos: this.rivais.length ? this.vizinhos() : null,
       spotter: this.rivais.length ? spotter(w.carro, this.rivais.map((r) => r.carro)) : null,
@@ -788,9 +789,11 @@ export class JogoV4 {
     const on = this.online!
     const sorte = on.quadro(this.mundo, dt)
     if (sorte !== null) this.largada = novaLargada(sorte)
+    if (on.preso && this.gradeDe !== on.sessao.eu) { this.gradeDe = on.sessao.eu; irParaGrid(this.mundo, on.sessao.eu) }
     if (on.versao !== this.versaoOnline) {
       this.versaoOnline = on.versao
-      this.cena.montarRivais(on.outros().map((j) => ({ nome: j.nome, pintura: corDoJogador(j.id) })))
+      // cada um com o carro e a pintura que escolheu na garagem
+      this.cena.montarRivais(on.outros().map((j) => ({ nome: j.nome, pintura: j.visual.pintura, def: defDoJogador(j.idFisica) ?? undefined, visual: j.visual })))
     }
   }
 

@@ -7,11 +7,34 @@ import { type Carro, type Comando, novoCarro } from "../carro"
 import { formatar } from "../hud"
 import { novaLargada } from "../largada"
 import type { Mundo } from "../mundo"
-import { type Pista, projetar } from "../pista"
+import { PASSO, type Pista, projetar } from "../pista"
 import type { Pacote } from "./protocolo"
 import type { Sessao } from "./sala"
 
 export const CORRIDA = { hz: 30 }
+
+/**
+ * A grade da sala: os quatro lado a lado no ponto da pista 40 m antes da linha, todos à
+ * mesma distância dela (ninguém larga atrás). 2,3 m entre eles: na pista mais estreita
+ * (10 m) o de fora fica a ~0,5 m da borda. O ponto é o da pista (não o prolongamento da
+ * reta, como em `novoMundo`): em pista cuja linha sai de uma curva, o prolongamento cai
+ * fora do eixo e o carro de fora ficaria na grama.
+ */
+export const GRADE = { atras: 40, lados: [1.15, -1.15, 3.45, -3.45] }
+
+export function posicaoNoGrid(p: Pista, id: number) {
+  const i = (((p.n - Math.round(GRADE.atras / PASSO)) % p.n) + p.n) % p.n
+  const r = p.rumo[i], lado = GRADE.lados[id] ?? 0
+  return { x: p.x[i] - Math.sin(r) * lado, y: p.y[i] + Math.cos(r) * lado, psi: r }
+}
+
+/** Põe o carro parado na vaga da grade. */
+export function irParaGrid(w: Mundo, id: number) {
+  const g = posicaoNoGrid(w.pista, id), c = w.carro
+  c.x = g.x; c.y = g.y; c.psi = g.psi
+  c.vx = 0; c.vy = 0; c.r = 0; c.delta = 0
+  w.proj = projetar(w.pista, c.x, c.y)
+}
 
 export class CorridaOnline {
   readonly sessao: Sessao
@@ -146,7 +169,7 @@ export class CorridaOnline {
       x.font = "bold 22px system-ui"; x.fillStyle = "#fff"
       x.fillText(`Largada em ${Math.max(0, Math.ceil((s.largada.em - agora) / 1000))}`, L / 2, 250)
     } else if (!s.largada && !s.hostSaiu) {
-      x.font = "bold 20px system-ui"; x.fillStyle = "#e5e7eb"; x.fillText("Esperando o dono da sala largar", L / 2, 250)
+      x.font = "bold 20px system-ui"; x.fillStyle = "#e5e7eb"; x.fillText(s.host ? "Largue pelo painel da sala" : "Esperando o dono da sala largar", L / 2, 250)
     }
     if (s.hostSaiu) {
       x.font = "bold 18px system-ui"; x.fillStyle = "#fbbf24"

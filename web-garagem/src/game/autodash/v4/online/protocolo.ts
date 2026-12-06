@@ -2,17 +2,19 @@
 // Dois canais: `evento` (JSON, confiável e em ordem) e `estado` (binário de 52 bytes, 30 Hz,
 // sem retransmissão). Tudo que chega de outro jogador é dado de fora: validado aqui, e o que
 // não passa é jogado fora sem lançar exceção.
+import { type VisualCarro, normalizarVisual } from "../visual"
 
-/** Sobe quando o formato muda: versões diferentes não entram na mesma sala. */
-export const VERSAO_PROTOCOLO = 1
+/** Sobe quando o formato muda: versões diferentes não entram na mesma sala. 2: visual do carro no "ola". */
+export const VERSAO_PROTOCOLO = 2
 /** Jogadores por sala (decisão C1: grade de até 4 carros). */
 export const MAX_JOGADORES = 4
 
-export interface Jogador { id: number; nome: string; idFisica: string; carro: string; pintura: number }
+/** `visual`: a receita do carro dele (visual.ts), para cada um ver o carro do outro como ele é. */
+export interface Jogador { id: number; nome: string; idFisica: string; carro: string; pintura: number; visual: VisualCarro }
 
 export type Evento =
   /** convidado → host, logo ao conectar */
-  | { t: "ola"; v: number; fisica: number; pista: string; idFisica: string; carro: string; nome: string; pintura: number }
+  | { t: "ola"; v: number; fisica: number; pista: string; idFisica: string; carro: string; nome: string; pintura: number; visual: VisualCarro }
   /** host → convidado: não pode entrar (e fecha) */
   | { t: "recusa"; motivo: string }
   /** host → todos: quem está na sala; `voce` é o id de quem recebe */
@@ -35,12 +37,15 @@ const texto = (v: unknown, max: number): v is string => typeof v === "string" &&
 const inteiro = (v: unknown, lo: number, hi: number): v is number => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi
 const numero = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v)
 const tempo = (v: unknown): v is number => numero(v) && v >= 0 && v < 3600
+/** A receita vem de fora: tem de ser um objeto; campo estranho vira o padrão (normalizarVisual). */
+const visual = (v: unknown): VisualCarro | null => (v && typeof v === "object" && !Array.isArray(v) ? normalizarVisual(v) : null)
 
 function jogador(j: unknown): Jogador | null {
   const o = j as Record<string, unknown>
   if (!o || typeof o !== "object") return null
-  return inteiro(o.id, 0, MAX_JOGADORES - 1) && texto(o.nome, 12) && texto(o.idFisica, 40) && texto(o.carro, 40) && inteiro(o.pintura, 0, 99)
-    ? { id: o.id, nome: o.nome, idFisica: o.idFisica, carro: o.carro, pintura: o.pintura } : null
+  const vis = visual(o.visual)
+  return inteiro(o.id, 0, MAX_JOGADORES - 1) && texto(o.nome, 12) && texto(o.idFisica, 40) && texto(o.carro, 40) && inteiro(o.pintura, 0, 99) && vis
+    ? { id: o.id, nome: o.nome, idFisica: o.idFisica, carro: o.carro, pintura: o.pintura, visual: vis } : null
 }
 
 /** Texto de um canal → evento válido, ou null. */
@@ -50,9 +55,11 @@ export function lerEvento(dado: unknown): Evento | null {
   try { o = JSON.parse(dado) } catch { return null }
   if (!o || typeof o !== "object") return null
   switch (o.t) {
-    case "ola":
-      return inteiro(o.v, 0, 999) && inteiro(o.fisica, 0, 999) && texto(o.pista, 40) && texto(o.idFisica, 40) && texto(o.carro, 40) && texto(o.nome, 12) && inteiro(o.pintura, 0, 99)
-        ? { t: "ola", v: o.v, fisica: o.fisica, pista: o.pista, idFisica: o.idFisica, carro: o.carro, nome: o.nome, pintura: o.pintura } : null
+    case "ola": {
+      const vis = visual(o.visual)
+      return inteiro(o.v, 0, 999) && inteiro(o.fisica, 0, 999) && texto(o.pista, 40) && texto(o.idFisica, 40) && texto(o.carro, 40) && texto(o.nome, 12) && inteiro(o.pintura, 0, 99) && vis
+        ? { t: "ola", v: o.v, fisica: o.fisica, pista: o.pista, idFisica: o.idFisica, carro: o.carro, nome: o.nome, pintura: o.pintura, visual: vis } : null
+    }
     case "recusa": return texto(o.motivo, 200) ? { t: "recusa", motivo: o.motivo } : null
     case "sala": {
       if (!inteiro(o.voce, 0, MAX_JOGADORES - 1) || !inteiro(o.voltas, 1, 9) || !texto(o.pista, 40) || !Array.isArray(o.jogadores) || o.jogadores.length > MAX_JOGADORES) return null

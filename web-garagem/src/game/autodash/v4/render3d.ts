@@ -751,12 +751,15 @@ export class Cena3D {
     if (muro) this.batidaNova = Math.max(this.batidaNova, b)
   }
 
-  /** Monta (ou desmonta, com lista vazia) os carros dos rivais, com o nome em cima. */
-  montarRivais(quais: { nome: string; pintura: number }[]) {
+  /**
+   * Monta (ou desmonta, com lista vazia) os carros dos rivais, com o nome em cima. Na sala ao
+   * vivo cada um vem com o próprio carro (`def`) e a própria receita (`visual`).
+   */
+  montarRivais(quais: { nome: string; pintura: number; def?: CarroDef; visual?: VisualCarro }[]) {
     // cada carro tem os próprios materiais e texturas (modelo.ts), então solta tudo
     for (const g of this.rivais) { this.scene.remove(g); soltar(g) }
     this.rivais = quais.map((q) => {
-      const g = montarCarro(this.def, { ...VISUAL_PADRAO, pintura: q.pintura }, "rival")
+      const g = montarCarro(q.def ?? this.def, q.visual ?? { ...VISUAL_PADRAO, pintura: q.pintura }, "rival")
       g.add(etiqueta(q.nome))
       this.scene.add(g)
       return g
