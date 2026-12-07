@@ -6,13 +6,15 @@ import { type BufferGeometry, Color, type Group, type InstancedMesh, Matrix4, ty
 import { CARRO_TESTE } from "../carro"
 import { acenderFreio, montarCarro, pintar, posarRodas } from "../modelo"
 import {
-  ACABAMENTOS, AROS, ASAS, CHAVE_PINTURA_ANTIGA, CHAVE_VISUAL, CORES, CORES_ARO, CUPE, ID_CARRO_PADRAO, PINTURAS, PRONTOS, VISUAL_PADRAO, type VisualCarro,
-  formaDe, lerVisual, normalizarVisual, salvarVisual,
+  ACABAMENTOS, ADESIVOS, AROS, ASAS, CAPOS, KITS, CHAVE_PINTURA_ANTIGA, CHAVE_VISUAL, CORES, CORES_ARO, CUPE, ID_CARRO_PADRAO, PINTURAS, PRONTOS, VISUAL_PADRAO, type VisualCarro,
+  FORMAS, formaDe, lerVisual, normalizarVisual, salvarVisual,
 } from "../visual"
 
 // a sombra do carro pinta as manchas num canvas: no Node basta um canvas de mentira
 beforeAll(() => {
-  const ctx = { createImageData: (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }), putImageData() {} }
+  // o resto da API 2D (os adesivos pintam com ela) vira função que não faz nada
+  const base = { createImageData: (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }), putImageData() {}, createLinearGradient: () => ({ addColorStop() {} }) }
+  const ctx = new Proxy(base as Record<string, unknown>, { get: (o, k) => (k in o ? o[k as string] : () => {}), set: () => true })
   ;(globalThis as { document?: unknown }).document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) }
 })
 
@@ -38,7 +40,7 @@ function contar(raiz: Object3D) {
 
 describe("receita do visual", () => {
   it("o padrão é o cupê de hoje com a primeira pintura", () => {
-    expect(VISUAL_PADRAO).toEqual({ forma: "cupe", pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0 })
+    expect(VISUAL_PADRAO).toEqual({ forma: "cupe", pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0 })
     expect(formaDe(VISUAL_PADRAO)).toBe(CUPE)
     expect(lerVisual(ID_CARRO_PADRAO, armazem())).toEqual(VISUAL_PADRAO)
   })
@@ -67,7 +69,10 @@ describe("receita do visual", () => {
     expect(normalizarVisual({ forma: "cupe", pintura: PINTURAS.length - 1, sobra: 1 })).toEqual({ ...VISUAL_PADRAO, pintura: PINTURAS.length - 1 })
     // campos novos fora da faixa ou de tipo errado voltam ao padrão, cada um por si
     expect(normalizarVisual({ pintura: 2, detalhe: -2, acabamento: "cromado", aro: 4, corAro: 1.5, asa: "gt" })).toEqual({ ...VISUAL_PADRAO, pintura: 2 })
-    expect(normalizarVisual({ pintura: 2, detalhe: 11, acabamento: "fosco", aro: 3, corAro: 3, asa: 3 })).toEqual({ forma: "cupe", pintura: 2, detalhe: 11, acabamento: "fosco", aro: 3, corAro: 3, asa: 3 })
+    expect(normalizarVisual({ pintura: 2, detalhe: 11, acabamento: "fosco", aro: 3, corAro: 3, asa: 3 })).toEqual({ ...VISUAL_PADRAO, pintura: 2, detalhe: 11, acabamento: "fosco", aro: 3, corAro: 3, asa: 3 })
+    // bodykit, capô, adesivo e número (06/12): receita salva antes deles carrega sem nenhum
+    expect(normalizarVisual({ pintura: 2, kit: 4, capo: -1, adesivo: 1.5, numero: 100 })).toEqual({ ...VISUAL_PADRAO, pintura: 2 })
+    expect(normalizarVisual({ kit: KITS.length - 1, capo: CAPOS.length - 1, adesivo: ADESIVOS.length - 1, numero: 99 })).toEqual({ ...VISUAL_PADRAO, kit: KITS.length - 1, capo: CAPOS.length - 1, adesivo: ADESIVOS.length - 1, numero: 99 })
     const quebrado = { getItem: () => { throw new Error("bloqueado") }, setItem: () => { throw new Error("cheio") } }
     expect(lerVisual("carcara", quebrado)).toEqual(VISUAL_PADRAO)
     expect(() => salvarVisual("carcara", VISUAL_PADRAO, quebrado)).not.toThrow()
@@ -86,7 +91,7 @@ describe("carro montado pela receita", () => {
     const g = montarCarro(CARRO_TESTE, VISUAL_PADRAO, "jogador")
     const apagada = contar(g)
     expect(apagada.chamadas).toBe(8)
-    expect(apagada.triangulos).toBe(1364) // o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais
+    expect(apagada.triangulos).toBe(1352) // o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais; a faixa do capô (12, enterrada na lataria) virou adesivo em 06/12
     for (const m of g.userData.chamas as Mesh[]) m.visible = true
     const acesa = contar(g)
     expect(acesa.chamadas).toBeLessThanOrEqual(15)
@@ -107,10 +112,42 @@ describe("carro montado pela receita", () => {
     expect(JSON.stringify(CARRO_TESTE)).toBe(antes)
   })
 
+  it("bodykit, capô, adesivo e número em todas as formas: ≤ 15 chamadas, ≤ 5 mil triângulos; rival ≤ 7; física intocada", () => {
+    const antes = JSON.stringify(CARRO_TESTE)
+    // cada forma com todo kit × capô, e com todo adesivo (o kit e o capô variando junto): 192 carros
+    const casos: VisualCarro[] = []
+    for (const [fi, forma] of FORMAS.entries()) {
+      for (let kit = 0; kit < KITS.length; kit++) for (let capo = 0; capo < CAPOS.length; capo++) casos.push({ ...VISUAL_PADRAO, forma: forma.id, kit, capo })
+      for (let adesivo = 0; adesivo < ADESIVOS.length; adesivo++) casos.push({ ...VISUAL_PADRAO, forma: forma.id, kit: adesivo % KITS.length, capo: (adesivo + fi) % CAPOS.length, adesivo, numero: adesivo % 2 ? 0 : 23 })
+    }
+    for (const v of casos) {
+      const adesivo = v.adesivo
+      const g = montarCarro(CARRO_TESTE, v, "jogador")
+      for (const m of g.userData.chamas as Mesh[]) m.visible = true
+      const n = contar(g)
+      expect(n.chamadas).toBeLessThanOrEqual(15)
+      expect(n.triangulos).toBeLessThanOrEqual(5000)
+      expect(contar(montarCarro(CARRO_TESTE, v, "rival")).chamadas).toBeLessThanOrEqual(7)
+      // o adesivo de lado é uma malha só, e só quando há o que pintar
+      const lateral = !["nenhum", "faixas", "capo"].includes(ADESIVOS[adesivo].id)
+      expect(Boolean(g.userData.adesivo)).toBe(lateral || v.numero > 0)
+    }
+    expect(JSON.stringify(CARRO_TESTE)).toBe(antes)
+  })
+
+  it("adesivo de lado: dentro da largura da carroceria e com a textura nas duas metades", () => {
+    const g = montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, adesivo: ADESIVOS.findIndex((a) => a.id === "chamas"), numero: 7 })
+    const m = g.userData.adesivo as Mesh, pos = m.geometry.getAttribute("position"), uv = m.geometry.getAttribute("uv")
+    let zMax = 0, vBaixo = 0, vAlto = 0
+    for (let k = 0; k < pos.count; k++) { zMax = Math.max(zMax, Math.abs(pos.getZ(k))); if (uv.getY(k) < 0.5 - 1e-6) vBaixo++; if (uv.getY(k) > 0.5 + 1e-6) vAlto++ }
+    expect(zMax).toBeLessThan(CARRO_TESTE.largura / 2) // colado na lataria, por dentro das rodas
+    expect(vBaixo).toBeGreaterThan(0); expect(vAlto).toBeGreaterThan(0)
+  })
+
   it("os visuais prontos são receitas válidas e diferentes entre si", () => {
-    expect(PRONTOS).toHaveLength(4)
+    expect(PRONTOS).toHaveLength(8)
     for (const p of PRONTOS) expect(normalizarVisual({ forma: "cupe", ...p.visual })).toEqual({ forma: "cupe", ...p.visual })
-    expect(new Set(PRONTOS.map((p) => JSON.stringify(p.visual))).size).toBe(4)
+    expect(new Set(PRONTOS.map((p) => JSON.stringify(p.visual))).size).toBe(8)
   })
 
   it("acabamento e detalhe: metálico reflete a cor, fosco quase não brilha; V troca a cor e mantém o resto", () => {
@@ -168,5 +205,27 @@ describe("carro montado pela receita", () => {
     const p = g.userData.pintura as { tinta: { color: Color }; detalhe: { color: Color } }
     expect(p.tinta.color.getHex()).toBe(PINTURAS[3].corpo)
     expect(p.detalhe.color.getHex()).toBe(PINTURAS[3].detalhe)
+  })
+})
+
+describe("faixas de corrida", () => {
+  it("não passam por cima do para-brisa em nenhuma forma", async () => {
+    const { cortesY, faixasDeCorrida } = await import("../adesivos")
+    const L = 4.4
+    for (const forma of FORMAS) {
+      const [base, alto] = [forma.perfilCabine[0][0], forma.perfilCabine[1][0]]
+      let noTeto = 0
+      for (const g of faixasDeCorrida(forma, L, 0)) {
+        const p = g.getAttribute("position")
+        for (let i = 0; i < p.count; i++) {
+          const xn = p.getX(i) / L
+          const c = cortesY(forma.perfilCorpo, xn), b = cortesY(forma.perfilCabine, xn)
+          const vidro = !!b && (!c || b[1] + forma.chanfroCabine > c[1] + forma.chanfro)
+          expect(vidro && xn > alto + 0.005 && xn < base - 0.005, `${forma.id} em ${xn.toFixed(3)}`).toBe(false)
+          if (xn <= alto && xn >= forma.perfilCabine[2][0]) noTeto++
+        }
+      }
+      expect(noTeto, forma.id).toBeGreaterThan(0) // o teto continua com faixa
+    }
   })
 })

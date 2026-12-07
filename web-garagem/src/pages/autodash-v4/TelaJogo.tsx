@@ -3,6 +3,8 @@ import type { EstadoPausa, JogoV4 } from "@/game/autodash/v4/jogo"
 import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
 import type { CorridaOnline } from "@/game/autodash/v4/online/corrida"
 import { Pausa } from "./Pausa"
+import { Toque } from "./Toque"
+import { useToque } from "./useToque"
 
 /**
  * A corrida: o jogo (e o Three.js) só é baixado aqui, quando alguém aperta CORRER; o
@@ -20,6 +22,26 @@ export function TelaJogo({ aoVoltar, desafio, online }: { aoVoltar: () => void; 
   const [pausa, setPausa] = useState<EstadoPausa | null>(null)
   const [pronto, setPronto] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const toque = useToque()
+  const [empe, setEmpe] = useState(() => typeof matchMedia === "function" && matchMedia("(orientation: portrait)").matches)
+
+  // celular em pé: a pista 16:9 vira uma faixa. Avisa para girar e, no toque, tenta tela
+  // cheia na horizontal (o CORRER acabou de ser tocado, então o navegador ainda aceita o gesto)
+  useEffect(() => {
+    const m = matchMedia("(orientation: portrait)")
+    const mudou = () => setEmpe(m.matches)
+    m.addEventListener("change", mudou)
+    return () => m.removeEventListener("change", mudou)
+  }, [])
+  useEffect(() => {
+    if (!toque) return
+    const tela = document.documentElement
+    const orient = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }
+    tela.requestFullscreen?.({ navigationUI: "hide" })
+      .then(() => orient.lock?.("landscape"))
+      .catch(() => { /* iPhone e navegadores sem tela cheia: segue com o aviso de girar */ })
+    return () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}) }
+  }, [toque])
 
   useEffect(() => {
     let vivo = true
@@ -31,6 +53,7 @@ export function TelaJogo({ aoVoltar, desafio, online }: { aoVoltar: () => void; 
           aoPausar: (p) => setPausa(p ? jogo.estadoPausa : null),
           desafio: desafioInicial.current ?? undefined,
           online: onlineInicial.current,
+          toque: typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
         })
         jogoRef.current = jogo
         if (import.meta.env.DEV) (globalThis as { __v4?: JogoV4 }).__v4 = jogo
@@ -59,7 +82,7 @@ export function TelaJogo({ aoVoltar, desafio, online }: { aoVoltar: () => void; 
 
   return (
     <div className="fixed inset-0 flex items-center justify-center bg-black">
-      <div ref={caixaRef} className="relative" style={{ aspectRatio: "16 / 9", width: "min(100vw, 177.8vh)" }}>
+      <div ref={caixaRef} className="relative" style={{ aspectRatio: "16 / 9", width: "min(100vw, 177.8dvh)" }}>
         <canvas ref={glRef} className="absolute inset-0 h-full w-full" />
         <canvas ref={hudRef} className="pointer-events-none absolute inset-0 h-full w-full" />
         {!pronto && (
@@ -67,7 +90,13 @@ export function TelaJogo({ aoVoltar, desafio, online }: { aoVoltar: () => void; 
             {erro ? <span>Não deu para abrir o jogo: {erro}</span> : "Montando a pista…"}
           </div>
         )}
+        {toque && pronto && !pausa && (
+          <Toque tocar={(t, a) => jogoRef.current?.tocar(t, a)} acao={(a) => jogoRef.current?.acaoToque(a)} />
+        )}
       </div>
+      {toque && empe && !pausa && (
+        <div className="pointer-events-none absolute inset-x-0 top-6 text-center font-display text-white/80">Gire o celular para jogar deitado ↻</div>
+      )}
       {pausa && (
         <Pausa
           estado={pausa}
