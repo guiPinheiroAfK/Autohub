@@ -51,7 +51,10 @@ export const DISPUTA = {
   faixa: 2.2,          // |Δlado| abaixo disto: mesma faixa (segue em vez de passar ao lado)
   folga: 3,            // m entre para-choques que ele mantém seguindo
   freada: 6,           // m/s² que ele supõe para frear atrás de alguém (sobra sobre o pneu)
+  acompanha: 0.8,      // ... ou esta fração da freada do da frente, se for maior
   ataque: 25,          // m: de quão perto ele ataca (× 0,6 + 0,8·agressão)
+  mergulho: 0.05,      // atacando outro rival, ele pede este tanto a mais na freada (freia por último)
+  mergulhoRampa: 1,    // s para o mergulho entrar ou sair inteiro (um degrau no alvo freava de repente)
   ataqueMax: 10,       // s: um ataque que não dá em nada desiste
   preso: 0.3,          // m/s: mais rápido que o da frente por isto (no ritmo dele) já é "preso atrás"
   foraDaLinha: 0.5,    // quanto andar fora da linha fecha a curva: v·√(1 − k·|desl|·|κ|)
@@ -108,8 +111,12 @@ export interface Jeito {
 export interface Tracado { entrada: number; apice: number; saida: number; amp: number }
 /** Quem não diz o seu: a linha de corrida, variando até 0,3 m por volta. */
 export const TRACADO_PADRAO: Tracado = { entrada: 0, apice: 0, saida: 0, amp: 0.3 }
-/** Teto do deslocamento do traçado (m): andar mais fora da linha custa caro e chega na borda. */
-const TRACADO_MAX = 0.8
+/**
+ * Teto do deslocamento do traçado (m): andar mais fora da linha custa caro e chega na borda.
+ * Era 0,8 até os muscle cars (07/12): pesados, eles seguem o desvio pedido com menos folga e
+ * os traçados dos rivais ficavam parecidos demais (bots.test).
+ */
+const TRACADO_MAX = 0.85
 
 export type Estado = "livre" | "segue" | "ataca" | "lado" | "defende" | "cede" | "desvia"
 export type TipoErro = "freiaTarde" | "gasCedo" | "zebra"
@@ -165,6 +172,12 @@ export interface Mente {
   vF: number
   /** Freada que ele vê no da frente (m/s², ≥ DISPUTA.freada). */
   aF: number
+  /** Freada que ele supõe para si mesmo atrás do da frente (m/s², ≥ DISPUTA.freada). */
+  aEu: number
+  /** Atacando outro rival e já fora da faixa dele: freia por último (`DISPUTA.mergulho`). */
+  mergulha: boolean
+  /** O quanto ele está freando por último agora (sobe e desce em rampa até `DISPUTA.mergulho`). */
+  mergulho: number
   iTeto: number
   passo: number
   volta: number
@@ -309,7 +322,7 @@ export function novaMente(t: Trajeto, v: Float64Array, fator: number, jeito: Jei
   const kap = curvaturas(t), { curvas, prox } = curvasDoPerfil(v, kap)
   const m: Mente = {
     jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, ladoDesvio: 0, ladoVai: 0, obstaculo: null, porFora: false, frente: null, adiante: [], perto: [], defesas: 0, cautela: 0, andou: 0, bravo: 0, pressao: false,
-    teto: Infinity, tetoMin: 0, gap: 0, vF: 0, aF: DISPUTA.freada, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1), tracado: new Float64Array(3 * Math.max(1, curvas.length)),
+    teto: Infinity, tetoMin: 0, gap: 0, vF: 0, aF: DISPUTA.freada, aEu: DISPUTA.freada, mergulha: false, mergulho: 0, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1), tracado: new Float64Array(3 * Math.max(1, curvas.length)),
     erro: { curva: -1, tipo: "freiaTarde", u: 1, mais: 1, decidido: true, ativo: false }, erros: 0, semente: semente >>> 0, sementeTracado: hashSemente(semente, "tracado"),
     trajeto: t, v, kap, curvas, prox, fator,
     piloto: { trajeto: t, alvo: () => 0 },
@@ -425,7 +438,7 @@ function ladoAlvo(m: Mente, k: number, desloc: number, lim: number) {
  * de quem ele segue.
  */
 export function alvoDaMente(m: Mente, k: number): number {
-  let v = alvoBase(m, k)
+  let v = alvoBase(m, k) * (1 + m.mergulho)
   if (Math.abs(m.desloc) > 0.3 || m.porFora) {
     // fora da linha a faixa que sobra é mais estreita e a curva fica mais fechada: perde
     // velocidade quem anda deslocado de verdade (pouco). Emparelhado, a curva é de quem está
@@ -447,7 +460,7 @@ export function alvoDaMente(m: Mente, k: number): number {
   const N = m.v.length, dist = ((k - m.iTeto) % N + N) % N
   const vv = Math.max(m.teto, 1), fecha = Math.max(0, 1 - m.vF / vv)
   const gap = m.gap - dist * fecha
-  return Math.min(v, Math.max(m.tetoMin, gap > 0 ? Math.sqrt(m.vF * m.vF * DISPUTA.freada / m.aF + 2 * DISPUTA.freada * gap) : Math.max(0, m.vF - 2)))
+  return Math.min(v, Math.max(m.tetoMin, gap > 0 ? Math.sqrt(m.vF * m.vF * m.aEu / m.aF + 2 * m.aEu * gap) : Math.max(0, m.vF - 2)))
 }
 
 // ---------- decidir (20 Hz) ----------
@@ -497,6 +510,7 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
   // tocado pelo jogador há pouco: mais agressivo por `bravo` s (estudo 12, mais vida)
   const comp = eu.carro.def.comprimento, J = m.bravo > 0 ? { ...m.jeito, agressao: Math.min(1, m.jeito.agressao + DISPUTA.bravoMais) } : m.jeito
   m.lim = lim
+  m.mergulha = false
   const meuTotal = totalDe(eu, L)
   // vê adiante o bastante para parar atrás de um carro parado (60 m não bastava a 160 km/h)
   const alcanceFrente = Math.max(D.frente, v * v / (2 * D.freada) + D.alcanceMais)
@@ -587,6 +601,8 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
       // na reta acompanha o outro; na curva mantém a faixa
       if (kAqui < D.curvaK) m.deslocAlvo = lugar(o, m.ladoAtaque)
       m.estado = "ataca"
+      // só contra outro rival: o jogador não espera o mergulho (era o toque forte medido)
+      m.mergulha = "mente" in o && !mesmaFaixa(eu, o, Math.abs(o.proj.lado - eu.proj.lado))
       return
     }
   }
@@ -662,6 +678,9 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
 
   if ((m.passo++ + fase) % D.decide === 0) decidir(m, eu, todos, p)
   if (m.cautela > 0) m.cautela -= dt
+  // o mergulho entra na reta e na freada e sai em rampa ao entrar na curva (no limite do pneu)
+  { const alvoM = m.mergulha && Math.abs(m.kap[i]) < D.curvaK ? D.mergulho : 0, passoM = D.mergulho * dt / D.mergulhoRampa
+    m.mergulho = alvoM > m.mergulho ? Math.min(alvoM, m.mergulho + passoM) : Math.max(alvoM, m.mergulho - passoM) }
   m.andou += dt
   if (m.bravo > 0) m.bravo -= dt
 
@@ -737,15 +756,18 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
     // o da frente freando forte: ele para antes (vF²/2·aF) do que o teto supunha; o de trás
     // começa a frear junto, e não de repente quando o espaço acaba (estudo 12)
     const aF = m.estado === "ataca" ? D.freada : Math.max(D.freada, -f.carro.ax)
-    let teto = gap > 0 ? Math.sqrt(2 * D.freada * (gap + vF * vF / (2 * aF))) : Math.max(0, vF - 2)
+    // atrás de outro rival ele confia em frear quase como o da frente (sem isso a fila inteira
+    // freava 100 m antes da curva e ninguém chegava perto para atacar); atrás do jogador, não
+    const aEu = "mente" in f ? Math.max(D.freada, D.acompanha * aF) : D.freada
+    let teto = gap > 0 ? Math.sqrt(2 * aEu * (gap + vF * vF / (2 * aF))) : Math.max(0, vF - 2)
     // contornando quem está parado: anda a passo (raspar a isso é um raspão), senão ele para
     // atrás sem espaço para esterçar e fica ali
     // (só com espaço para esterçar ou já de lado: a passo, empurrando, ele também não passa)
     const passo = desviando && f === m.obstaculo && (ds > comp + 2 || Math.abs(eu.proj.lado - f.proj.lado) > meiaLargura(eu) + meiaLargura(f) - 0.3)
     if (passo) teto = Math.max(teto, D.passo)
-    if (teto < m.teto) { m.teto = teto; m.gap = gap; m.vF = vF; m.aF = aF; m.iTeto = i; m.tetoMin = passo ? D.passo : 0 }
+    if (teto < m.teto) { m.teto = teto; m.gap = gap; m.vF = vF; m.aF = aF; m.aEu = aEu; m.iTeto = i; m.tetoMin = passo ? D.passo : 0 }
   }
-  if (aperto - 5 < m.teto) { m.teto = Math.max(0, aperto - 5); m.gap = 0; m.vF = aperto - 3; m.aF = D.freada; m.iTeto = i; m.tetoMin = 0 }
+  if (aperto - 5 < m.teto) { m.teto = Math.max(0, aperto - 5); m.gap = 0; m.vF = aperto - 3; m.aF = D.freada; m.aEu = D.freada; m.iTeto = i; m.tetoMin = 0 }
 
   const vp = m.vista.proj
   vp.i = i; vp.s = eu.proj.s; vp.rumo = eu.proj.rumo

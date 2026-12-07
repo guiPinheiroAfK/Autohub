@@ -202,12 +202,14 @@ export function corridaComDono(p: Pista, n: number, nivel: Nivel, semente: numbe
 }
 
 describe("bots: corrida com o jogador no meio", () => {
-  // Seis corridas de 3 voltas somadas: uma semente sozinha muda muito com qualquer ajuste
+  // Oito corridas de 3 voltas somadas: uma semente sozinha muda muito com qualquer ajuste
   // (o grampo da Serra decide quem toca em quem). Antes do estudo 12, nas mesmas sementes:
-  // ~0,4 toque por volta, até 2,9 m/s, alguns por trás.
+  // ~0,4 toque por volta, até 2,9 m/s, alguns por trás. Eram seis até os muscle cars (07/12):
+  // com seis, um toque a mais ou a menos (0,056 por volta) decidia o teste. Em 12 sementes a
+  // taxa ficou em 0,25 antes e 0,28 depois do `acompanha` e do `mergulho` (disputa.ts).
   it("o rival não bate por trás, não vem de lado para cima do jogador e não fica preso", () => {
     let voltas = 0, porTras = 0, deLado = 0, fortes = 0, presos = 0, toques = 0
-    for (const s of [1, 2, 3, 4, 5, 6]) {
+    for (const s of [1, 2, 3, 4, 5, 6, 7, 8]) {
       const r = corridaComDono(serra, 3, "pareo", s)
       if (process.env.DBG) console.error("CORRIDA", s, JSON.stringify({ ...r, toques: r.toques.map((x) => [x.vn.toFixed(1), x.ds.toFixed(1), x.vemDeLado.toFixed(1), x.estado].join(" ")) }))
       voltas += r.voltas; presos += r.presos; toques += r.toques.length
