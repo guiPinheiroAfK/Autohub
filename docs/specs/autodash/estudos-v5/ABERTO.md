@@ -47,6 +47,10 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
 
 ## Riscos e lacunas técnicas
 
+- **Toque no celular (06/12):** lobby e garagem cabem na tela, e a corrida tem botões
+  (◀ ▶, GÁS, FREIO, pausa, câmera, resgate) e pede para girar o celular. Visto só no
+  navegador emulando o celular; ninguém jogou num celular de verdade. Dá para fazer curva
+  com ◀ ▶ (liga/desliga, com a mesma rampa do teclado) ou precisa de volante inclinando?
 - **Celular e PC fraco de verdade:** nada foi medido. Só o navegador com a CPU desacelerada
   4×, que chega a 15–16 ms por quadro na Serra com 7 rivais.
 - **Montar o Planalto** leva 6,1 s com a CPU 4× mais lenta, sem aviso de "carregando".
