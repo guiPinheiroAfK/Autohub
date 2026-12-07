@@ -36,7 +36,7 @@ const DICA_TRASEIRA = {
  * CORRER. Cada troca grava na hora as chaves que o jogo lê (salvos.ts); CORRER grava de
  * novo e só então a página cria o jogo.
  */
-export function Lobby({ aoCorrer, aoTutorial }: { aoCorrer: () => void; aoTutorial?: () => void }) {
+export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => void; aoTutorial?: () => void; aoArrancada?: () => void }) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
   const [janela, setJanela] = useState<"recordes" | "comandos" | "controles" | "garagem" | null>(null)
   const linhas = useRef<(HTMLElement | null)[]>([])
@@ -318,6 +318,15 @@ export function Lobby({ aoCorrer, aoTutorial }: { aoCorrer: () => void; aoTutori
                 className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 px-4 py-2.5 text-[13px] font-semibold text-fuchsia-200 transition-colors hover:bg-fuchsia-500/20"
               >
                 Tutorial de drift · zerinho, entrar de lado e segurar (repete até acertar)
+              </button>
+            )}
+            {aoArrancada && (
+              <button
+                type="button"
+                onClick={() => { gravarEscolhas(e); aoArrancada() }}
+                className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-2.5 text-[13px] font-semibold text-amber-200 transition-colors hover:bg-amber-500/20"
+              >
+                Arrancada · 402 m lado a lado com um rival, no carro escolhido
               </button>
             )}
             <p className="text-center text-[12px] text-muted-foreground [@media(pointer:coarse)]:hidden">

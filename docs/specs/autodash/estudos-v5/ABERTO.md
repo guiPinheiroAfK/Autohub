@@ -122,8 +122,9 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   piloto (`balanco.test.ts`). Não há som de motor rotativo.
 - **Medalhas por classe ou por carro:** hoje são por carro; as asas usam as da asa média.
 - **A V4 entra no menu do AutoDash?** Hoje só se chega por URL.
-- **Arrancada (`13-modos.md`):** só o quarto de milha (402 m) ou também o oitavo? Rival lado
-  a lado já na primeira versão?
+- **Arrancada (07/12, `13-modos.md`):** feita com o quarto de milha e um rival lado a lado, numa
+  reta própria (botão "Arrancada" no lobby). O rival está no ponto? Ele usa o mesmo carro e
+  reação de 0,25 a 0,45 s. Falta tirar o HUD de volta da tela?
 - **Chicane do Mirante:** ainda invalida a maioria das voltas do dono. Ele mandou não mexer.
 
 ## Riscos e lacunas técnicas

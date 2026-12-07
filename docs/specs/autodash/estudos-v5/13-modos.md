@@ -1,5 +1,5 @@
 # Modos novos: Drift e Arrancada
-Status: Drift implementado (07/12), com acerto de drift e tutorial depois do 1º teste; Arrancada planejada
+Status: Drift implementado (07/12), com acerto de drift e tutorial depois do 1º teste; Arrancada implementada (07/12)
 
 ## Propósito
 
@@ -143,33 +143,42 @@ perco sequência ou tomo volta inválida na track? isso não faz sentido".
   freio de mão e o painel mostrou "ESPAÇO · freio de mão". O botão do controle não foi testado
   com um controle de verdade.
 
-## Arrancada (plano)
+## Arrancada (feita, 07/12)
 
-**Ideia:** 402 m (o quarto de milha) saindo parado, sozinho ou contra um rival lado a lado. O
-semáforo é a "árvore" do drag: três amarelas e a verde. Saiu antes da verde, queimou. Conta o
-tempo de reação e o tempo dos 402 m, mais a velocidade na passagem.
+O dono mandou partir para a Arrancada sem responder às duas perguntas do plano. Ficou assim:
+- **Quarto de milha:** 402 m, com o oitavo (201 m) e os 60 pés como parciais.
+- **Rival lado a lado** desde a primeira versão.
 
-**Onde correr:** as pistas são voltas fechadas (`pista.ts`), e uma faixa reta aberta pediria um
-modelo de pista novo. A saída barata é usar **a maior reta de cada pista** (`Trecho` já tem os
-nomes): larga no começo dela, a chegada fica 402 m à frente (ou 201 m, o oitavo de milha, onde a
-reta não dá) e depois vem a freada. O Planalto e o Litoral têm retas longas; a Serra e o Porto,
-só o oitavo.
+**Onde:** numa reta própria (`PISTA_ARRANCADA`, fora de PISTAS, como o Pátio), e não na maior
+reta de cada pista como dizia o plano. Assim a prova é sempre de 402 m, cabem duas faixas e
+sobra área de frenagem. A reta tem 1 km, 24 m de largura e um triângulo de retorno de curvas
+largas para fechar o traçado. Entra pelo botão "Arrancada" no lobby, no carro e acerto
+escolhidos. N, X, U, O, Y e 2 ficam travados; Esc volta ao lobby.
 
-**O que reaproveita:**
-- `largada.ts` já tem semáforo, reação e queima. Falta o jeito da árvore de drag (amarelas em
-  sequência rápida, 0,4 s cada).
-- O câmbio sequencial (opção Câmbio no lobby) já deixa trocar na mão. É aí que a arrancada tem
-  graça: trocar no corte ganha décimos. O automático segue valendo, com aviso de que perde tempo.
-- `rivais.ts` põe um rival na faixa do lado, pedido em tempo pela tabela, como nos níveis de hoje.
+**A prova** (`arrancada.ts`):
+- **Árvore:** depois de 1,2 a 2,4 s sorteados, três amarelas, meio segundo cada, e a verde.
+- **Ninguém segura o carro:** andar 15 cm antes da verde é queimar (luz vermelha) e perder. Com
+  a embreagem dá para subir o giro parado e soltar na verde, a largada no tranco.
+- **Reação:** da verde até o carro andar 15 cm. Por isso inclui uns 0,2 s do carro arrancar.
+- **ET:** conta da saída, com 60 pés, 201 m, 402 m e a velocidade na passagem.
+- **Quem ganha:** reação + ET. O recorde é o menor ET por carro e acerto
+  (`autodash_v4_arrancada_<carro>`); queimar não vale recorde.
+- **O rival:** o mesmo carro, câmbio automático e controle de tração, na faixa da direita.
+  Pisa 0,05 a 0,25 s depois da verde (a reação medida fica entre 0,25 e 0,45 s) e segue o meio
+  da faixa.
 
-**Passos:**
-1. `arrancada.ts` (sem desenho): estado da prova (árvore → corrida → chegada), reação, queima,
-   tempo e velocidade nos 402 m, e o recorde por pista e carro. Testes como os do drift.
-2. Onde larga e onde chega em cada pista (a reta mais longa; 402 ou 201 m).
-3. HUD: a árvore grande no meio, o tempo correndo e o placar (reação · 60 pés · 201 m · 402 m ·
-   velocidade).
-4. Modo no lobby e na tecla O, como o Drift.
-5. O rival lado a lado.
+**HUD** (`hud-arrancada.ts`): a árvore à direita do retrovisor, o tempo correndo, a reação, as
+duas faixas até os 402 m e, no fim, o placar VOCÊ × RIVAL.
 
-**Para o dono decidir:** só o quarto de milha ou também o oitavo? Rival lado a lado já na
-primeira versão ou só contra o relógio?
+**Medido** (`arrancada.test.ts`):
+- O CARCARÁ faz os 402 m em 10,8 s a ~208 km/h (60 pés em 1,72 s).
+- Sair na verde ganha do rival; sair 0,8 s depois perde; sair antes queima e perde.
+- A embreagem segura o giro parado sem queimar.
+- O rival anda reto na faixa com os oito carros.
+
+**No jogo**, pelo navegador: a prova inteira, com W apertado 0,15 s depois da verde. Reação de
+0,465 s e 10,805 s a 207 km/h; o rival venceu por 0,238 s, e o placar e o recorde apareceram.
+Ninguém jogou com as mãos.
+
+**Sobra:** o HUD de volta (ATÉ A LINHA, melhor, setores) continua na tela e não serve para
+nada na arrancada.
