@@ -357,7 +357,8 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     chassi.add(chama)
     g.userData.chamas = [chama]
     g.userData.luz = { geo: luzes, ini: iniLuz, fim: luzes.getAttribute("position").count, acesa: false }
-    const sb = sombra(L, W); g.add(sb); g.userData.sombra = sb
+    // a sombra segue a pegada da física, não o desenho (que com `medidas` é mais comprido)
+    const sb = sombra(def.comprimento, W); g.add(sb); g.userData.sombra = sb
   }
 
   // rodas: pneu, aro claro e raios para ver o giro, rente à borda do carro. Uma malha

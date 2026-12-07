@@ -173,32 +173,39 @@ export interface Estilo {
   janelaAte?: number
 }
 
-/** O cupê de hoje: frente baixa em cunha, teto em fastback, asa sobre dois suportes. */
+/**
+ * CARCARÁ (estilo Mustang S550; dono, 07/12: "muscle car, tipo Camaro e Mustang"): capô
+ * comprido e alto, para-brisa recuado, teto em fastback descendo até a tampa curta com o
+ * lábio. Traçado sobre a foto de lado de um Mustang GT 2015 (Wikimedia Commons, "White Ford
+ * Mustang GT 5.0 (side) 2015 (2).jpg", Fiver, der Hellseher, CC BY-SA 4.0).
+ */
 export const CUPE: FormaCarro = {
   id: "cupe",
   perfilCorpo: [
-    [0.5, 0.32], [0.5, 0.48], [0.44, 0.6], [0.3, 0.7], [0.12, 0.78], // capô
-    [-0.3, 0.84], [-0.45, 0.86], [-0.5, 0.76], [-0.5, 0.42], [-0.47, 0.3], // traseira
+    [0.49, 0.285], [0.5, 0.36], [0.5, 0.553], [0.499, 0.669], [0.371, 0.836], [0.257, 0.931], [0.171, 0.972], // bico e capô
+    [0.091, 0.884], [-0.173, 0.947], [-0.354, 0.994], [-0.487, 0.931], // cintura subindo até a tampa
+    [-0.5, 0.86], [-0.5, 0.648], [-0.5, 0.363], [-0.483, 0.333], // traseira
   ],
-  perfilCabine: [[0.12, 0.78], [-0.02, 1.2], [-0.22, 1.24], [-0.42, 0.88], [-0.3, 0.84]],
-  larguraCorpo: 0.84,
-  larguraCabine: 0.86,
+  perfilCabine: [[0.171, 0.972], [0.025, 1.299], [-0.074, 1.327], [-0.173, 1.267], [-0.259, 1.125], [-0.354, 0.994], [-0.173, 0.947], [0.091, 0.884]],
+  larguraCorpo: 0.88,
+  larguraCabine: 0.78,
   chanfro: 0.08,
   chanfroCabine: 0.06,
-  roda: { raio: 0.34, largura: 0.3, aro: 0.68, raios: 5 },
-  paraLama: { folga: 0.1, estica: 1.15 },
-  faixa: { comprimento: 0.42, x: 0.22, y: 0.765, largura: 0.32, inclina: -0.19 },
-  asa: { x: 0.25, y: 1.14, corda: 0.36, envergadura: 0.94, suporteZ: 0.26 },
-  saia: true,
-  difusor: true,
-  farol: { y: 0.55 },
-  lanterna: { y: 0.7 },
-  escape: { y: 0.36 },
-  retrovisor: { x: 0.06, y: 0.98, z: 0.55 },
+  roda: { raio: 0.34, largura: 0.3, aro: 0.7, raios: 5 },
+  paraLama: { folga: 0.07, estica: 1.15 },
+  faixa: { comprimento: 0.42, x: 0.22, y: 0.9, largura: 0.32, inclina: -0.12 },
+  asa: { x: 0.15, y: 1.0, corda: 0.3, envergadura: 0.92, suporteZ: 0.26 },
+  saia: false,
+  difusor: false,
+  farol: { y: 0.68 },
+  lanterna: { y: 0.86 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.085, y: 0.98, z: 0.55 },
   estilo: {
-    farol: "redondo", boca: "tres", lanterna: "fina", asa: "postes", escape: "centro", colunas: [-0.22],
-    afina: { nariz: 0.12, cauda: 0.08, ombro: 0.1, teto: 0.26 },
+    farol: "angular", boca: "larga", lanterna: "grelha", asa: "labio", escape: "dois", colunas: [-0.133], janelaAte: -0.24,
+    afina: { nariz: 0.08, cauda: 0.05, ombro: 0.08, teto: 0.24 },
   },
+  medidas: { comprimento: 4.784, frente: 0.93 },
 }
 
 /**

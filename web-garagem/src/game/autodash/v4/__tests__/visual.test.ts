@@ -90,8 +90,8 @@ describe("carro montado pela receita", () => {
   it("jogador: ≤ 15 chamadas e ≤ 5 mil triângulos, com a chama acesa ou não; mesmos triângulos de antes da junção", () => {
     const g = montarCarro(CARRO_TESTE, VISUAL_PADRAO, "jogador")
     const apagada = contar(g)
-    expect(apagada.chamadas).toBe(8)
-    expect(apagada.triangulos).toBe(1898) // o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais; a faixa do capô (12, enterrada na lataria) virou adesivo em 06/12; a feição (vidros, faróis e lanternas redondos, boca) pôs 290 em 06/12, noite; o chanfro em 5 passos e o braço e o espelho dos retrovisores, 168 em 07/12; as caixas de roda (meio disco escuro e o vão até a saia), 88 em 07/12
+    expect(apagada.chamadas).toBe(7)
+    expect(apagada.triangulos).toBe(1842) // o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais; a faixa do capô (12, enterrada na lataria) virou adesivo em 06/12; a feição (vidros, faróis e lanternas redondos, boca) pôs 290 em 06/12, noite; o chanfro em 5 passos e o braço e o espelho dos retrovisores, 168 em 07/12; as caixas de roda (meio disco escuro e o vão até a saia), 88 em 07/12; o padrão (CARCARÁ) virou Mustang em 07/12: lábio na tampa em vez da asa nos postes, sem saia nem difusor, -56 triângulos e uma chamada a menos (sem peça de detalhe)
     for (const m of g.userData.chamas as Mesh[]) m.visible = true
     const acesa = contar(g)
     expect(acesa.chamadas).toBeLessThanOrEqual(15)
