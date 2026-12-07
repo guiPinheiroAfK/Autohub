@@ -60,8 +60,14 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   não mudou: o entre-eixos continua o da física (diferença de até 4 cm para o real). O cockpit
   continua no lugar antigo (de dentro a lataria some, então não se vê). Conferido só de lado,
   na vista ortográfica; ninguém olhou correndo. Ficaram parecidos?
-- **GTs (CARCARÁ, TORMENTA, ZÊNITE):** ficaram de fora porque não se sabe em que carro real
-  cada um se inspira. O dono diz qual é e eles passam pelo mesmo processo.
+- **GTs viram muscle cars (07/12; dono: "Carcará e Tormenta podia ser tipo muscle car, Camaro
+  e Mustang"):** CARCARÁ ganhou a carroceria de um Mustang S550 ("White Ford Mustang GT 5.0
+  (side) 2015 (2).jpg", Fiver, der Hellseher, CC BY-SA 4.0) e TORMENTA a de um Camaro VI
+  ("Chevrolet Camaro VI 02 China 2019-03-13.jpg", Navigator84, CC BY-SA 4.0). A troca da ordem
+  foi pelo entre-eixos: o do CARCARÁ (2,70 m) bate com o do Mustang (2,72) e o da TORMENTA
+  (2,85) com o do Camaro (2,81). Só o desenho mudou: a física, o som (boxer de seis e V8 de
+  virabrequim plano) e o texto do lobby ("motor traseiro", "motor central") continuam os de
+  antes e agora não combinam com a cara. O ZÊNITE fica protótipo, sem inspiração.
 - **Garagem nova (06/12, noite):** bodykit (Rua, Widebody, Time attack), capô (tomada de ar,
   respiros, carbono), adesivos (faixas de corrida, faixa no capô, faixa lateral, dois tons,
   chamas, raio, xadrez) e número na porta; 8 visuais prontos. Os rivais também ganharam kit,
