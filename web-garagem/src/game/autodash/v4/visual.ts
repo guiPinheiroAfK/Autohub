@@ -317,23 +317,27 @@ export const ARREDONDADO: FormaCarro = {
 /** KITSUNE (estilo 350Z): capô comprido, cabine recuada, teto em arco até a traseira curta e alta. */
 export const LONGO: FormaCarro = {
   ...DE_RUA, id: "longo",
+  // traçado sobre a foto de lado de um 350Z 2003 (Wikimedia Commons, TeEmKah, CC BY-SA 4.0):
+  // bico curto, capô que sobe até o para-brisa, teto em arco que desce direto até o pato
   perfilCorpo: [
-    [0.5, 0.32], [0.5, 0.55], [0.42, 0.66], [0.2, 0.74], [0.05, 0.78], // capô comprido
-    [-0.32, 0.86], [-0.46, 0.88], [-0.5, 0.82], [-0.5, 0.42], [-0.47, 0.3], // traseira alta
+    [0.496, 0.245], [0.5, 0.35], [0.5, 0.56], [0.479, 0.62], [0.385, 0.719], [0.263, 0.802], [0.168, 0.845], // nariz e capô
+    [0.082, 0.876], [-0.109, 0.932], [-0.195, 0.945], [-0.451, 0.95], // cintura subindo até a tampa
+    [-0.493, 0.815], [-0.5, 0.55], [-0.5, 0.33], [-0.477, 0.254], // traseira
   ],
-  perfilCabine: [[0.05, 0.78], [-0.1, 1.16], [-0.24, 1.2], [-0.44, 0.9], [-0.32, 0.86]],
-  chanfro: 0.1, chanfroCabine: 0.08, larguraCorpo: 0.9, larguraCabine: 0.78,
-  roda: { raio: 0.33, largura: 0.29, aro: 0.7, raios: 5 }, paraLama: { folga: 0.06, estica: 1.2 },
-  faixa: { comprimento: 0.3, x: 0.25, y: 0.71, largura: 0.2, inclina: -0.1 },
-  asa: { x: 0.1, y: 0.95, corda: 0.22, envergadura: 0.86, suporteZ: 0.28 },
-  farol: { y: 0.56 },
+  perfilCabine: [[0.168, 0.845], [-0.014, 1.235], [-0.071, 1.265], [-0.166, 1.213], [-0.262, 1.104], [-0.36, 1.017], [-0.451, 0.95], [-0.195, 0.945], [-0.109, 0.932], [0.082, 0.876]],
+  chanfro: 0.08, chanfroCabine: 0.06, larguraCorpo: 0.9, larguraCabine: 0.78,
+  roda: { raio: 0.32, largura: 0.29, aro: 0.7, raios: 5 }, paraLama: { folga: 0.06, estica: 1.2 },
+  faixa: { comprimento: 0.3, x: 0.25, y: 0.8, largura: 0.2, inclina: -0.1 },
+  asa: { x: 0.12, y: 1.1, corda: 0.22, envergadura: 0.86, suporteZ: 0.28 },
+  farol: { y: 0.6 },
   lanterna: { y: 0.76 },
-  escape: { y: 0.34 },
-  retrovisor: { x: 0.02, y: 0.92, z: 0.56 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.12, y: 1.0, z: 0.56 },
   estilo: {
-    farol: "vertical", boca: "larga", lanterna: "bumerangue", asa: "labio", escape: "dois", colunas: [],
+    farol: "vertical", boca: "larga", lanterna: "bumerangue", asa: "labio", escape: "dois", colunas: [-0.12], janelaAte: -0.2,
     afina: { nariz: 0.1, cauda: 0.04, ombro: 0.08, teto: 0.24 },
   },
+  medidas: { comprimento: 4.315, frente: 0.67 },
 }
 
 /** TAIFU (estilo Supra): comprido e liso, nariz redondo, bolha de vidro e asa em arco bem alta. */
