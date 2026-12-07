@@ -22,7 +22,7 @@ import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } fro
 import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
 import { VENTO_PADRAO } from "./vento"
 import { desenharTransito } from "./hud-transito"
-import { type Corrida, EU, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, resultado, voltaAtual } from "./corrida"
+import { CORRIDA, type Corrida, EU, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
 import { desenharCorrida } from "./hud-corrida"
 import {
   type Placar, type RecordeTransito, type Transito, fecharVoltaPlacar, lerRecordeTransito, novoPlacar, novoTransito, passoPlacar, passoTransito,
@@ -516,7 +516,7 @@ export class JogoV4 {
     // na corrida, pela classificação (o mais rápido na pole)
     let casa = casaDoJogador(lerPosicaoLargada(), quais.length + 1, semente), naCasa = naGrade(quais, casa)
     if (this.corrida && nivel) {
-      const tempos = naTabela ? temposDosRivais(nivel, ref, quais.length) : quais.map((_, k) => (this.corrida!.melhorClass ?? 120) * (1 + 0.004 * (k - quais.length / 2)))
+      const tempos = naTabela ? temposDosRivais(nivel, ref, quais.length) : quais.map((_, k) => (this.corrida!.melhorClass ?? CORRIDA.semVolta) * (1 + CORRIDA.espalha * (k - quais.length / 2)))
       const grade = montarGrade(this.corrida, quais.map((q, k) => ({ nome: q.nome, tempo: tempos[k] })), semente)
       casa = casaNaGrade(this.corrida)
       naCasa = quais.map((q) => { const g = casaDaGrade(grade.findIndex((x) => x.nome === q.nome)); return { ...q, adiante: g.s, lado: g.lado } })
@@ -585,7 +585,7 @@ export class JogoV4 {
     if (t - o.t < 0.25) return
     o.t = t
     const todos = this.naCorrida(), L = this.pista.comprimento
-    const pos = [...todos].sort((a, b) => b.m - a.m).findIndex((x) => x.nome === EU) + 1, volta = voltaAtual(c, todos[0].m, L)
+    const pos = posicaoDoJogador(todos), volta = voltaAtual(c, todos[0].m, L)
     if (o.pos && pos !== o.pos && t - o.ultimoSom > 1.5 && c.inicio !== null && t - c.inicio > 3) { this.som?.evento(pos < o.pos ? "ganhou" : "perdeu"); o.ultimoSom = t }
     if (o.volta && volta !== o.volta && volta === c.voltas && c.voltas > 1) this.som?.evento("ultima")
     o.pos = pos; o.volta = volta
@@ -600,7 +600,7 @@ export class JogoV4 {
     console.info(`[V4] corrida ${this.pista.def.id} ${c.voltas} voltas: P${pos} de ${r.length} · ${tempoCorrida(eu.tempo)}${eu.penal ? ` (+${eu.penal} s de corte)` : ""} · largou em P${casaNaGrade(c) + 1}`)
   }
 
-  /** Metros desde a largada de cada um (o jogador como VOCÊ) e a velocidade agora. */
+  /** Metros desde a largada de cada um (o jogador como VOCÊ, sempre o primeiro) e a velocidade agora. */
   private naCorrida() {
     const L = this.pista.comprimento
     return [{ nome: EU, m: distanciaCorrida(this.mundo, L), v: velocidade(this.mundo.carro) }, ...this.rivais.map((r) => ({ nome: r.nome, m: distanciaCorrida(r, L), v: velocidade(r.carro) }))]
@@ -642,7 +642,8 @@ export class JogoV4 {
       this.online?.passo(w, cmd)
       if (this.rivais.length && !segura) this.passoRivais(dt)
       if (this.transito && !segura) this.passoTransito(dt)
-      if (this.corrida && this.corrida.inicio !== null) {
+      // só monta a lista de quem corre (240 Hz) quando alguém ainda pode cruzar a chegada
+      if (this.corrida && this.corrida.inicio !== null && (this.corrida.fase === "corrida" || (this.corrida.fase === "fim" && this.corrida.chegada.size <= this.rivais.length))) {
         const c = this.corrida, fase = c.fase
         passoCorrida(c, w.t, this.pista.comprimento, this.naCorrida())
         if (fase === "corrida" && c.fase === "fim") this.bandeirada()
@@ -889,10 +890,10 @@ export class JogoV4 {
     this.desafio?.desenhar(this.hud, hc.width, hc.height, w, this.fantasmaLigado)
     if (this.corrida) {
       const c = this.corrida, L = this.pista.comprimento, todos = this.naCorrida()
-      const ordem = [...todos].sort((a, b) => b.m - a.m), eu = todos[0]
+      const eu = todos[0]
       desenharCorrida(this.hud, hc.width, hc.height, {
         corrida: c, t: w.t, foraDaLinha: w.voltaIni === null,
-        volta: voltaAtual(c, eu.m, L), posicao: ordem.findIndex((x) => x.nome === EU) + 1, total: todos.length,
+        volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
         penal: penalidade(c, w.cortes), resultado: c.fase === "fim" ? resultado(c, w.t, L, todos, w.cortes) : null,
       })
     }

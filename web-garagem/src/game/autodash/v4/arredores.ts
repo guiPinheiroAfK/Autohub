@@ -8,7 +8,7 @@ import {
   MeshLambertMaterial, Object3D, PlaneGeometry, RepeatWrapping, type Scene,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { type Altura, type Ambiente } from "./cenario"
+import { type Altura, type Ambiente, sorteio } from "./cenario"
 import { type Pista, pontoLateral } from "./pista"
 
 /** Marcas das placas (inventadas ou da casa): texto, fundo, letra. */
@@ -25,8 +25,6 @@ export const PATROCINIOS = [
 
 /** Placa no muro: comprimento (m), altura do pé e do topo (o muro tem 0,9 m) e curvatura máxima. */
 export const PLACA_MURO = { comp: 12, vao: 2, pe: 0.12, topo: 0.8, curvatura: 1 / 120 }
-
-const sorteio = (semente: number) => { let s = semente; return () => ((s = (s * 16807) % 2147483647) / 2147483647) }
 
 /** Atlas das marcas: uma faixa por marca, de cima para baixo. */
 function texPatrocinios(): CanvasTexture {

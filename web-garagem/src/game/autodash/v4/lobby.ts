@@ -15,7 +15,7 @@ import {
   gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
   lerQuantosRivais, lerSequencial, lerTransito, lerVoltasCorrida, gravarVoltasCorrida,
 } from "./salvos"
-import { type VoltasCorrida } from "./corrida"
+import { type VoltasCorrida, tempoCorrida } from "./corrida"
 import { lerRecordeTransito } from "./trafego"
 import { lerVisual, salvarVisual } from "./visual"
 
@@ -144,9 +144,10 @@ export function miniatura(def: PistaDef): Miniatura {
 }
 
 /** Tempo de volta como o HUD escreve: 1:04,49 ou 43,98. */
-export function tempo(s: number | null): string {
-  if (s === null) return "—"
-  const m = Math.floor(s / 60), r = s - m * 60
-  const seg = r.toFixed(2).replace(".", ",")
-  return m ? `${m}:${r < 10 ? "0" : ""}${seg}` : seg
-}
+export const tempo = (s: number | null): string => (s === null ? "—" : tempoCorrida(s))
+
+/** Cor do three (0xRRGGBB) como o CSS escreve. */
+export const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`
+
+/** Metros como o lobby escreve: 3,42 km. */
+export const km = (m: number) => `${(m / 1000).toFixed(2).replace(".", ",")} km`

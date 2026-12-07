@@ -153,7 +153,7 @@ function texMancha(): CanvasTexture {
 }
 
 /** Gerador com semente: o cenário sai igual em toda visita. */
-function sorteio(semente: number) {
+export function sorteio(semente: number) {
   let s = semente
   return () => ((s = (s * 16807) % 2147483647) / 2147483647)
 }

@@ -2,13 +2,13 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { AlertTriangle } from "lucide-react"
 import { leituraPintura } from "@/game/autodash/cosmetic/contraste"
 import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
+import { hex } from "@/game/autodash/v4/lobby"
 import type { Vitrine } from "@/game/autodash/v4/vitrine"
 import { ACABAMENTOS, ADESIVOS, AROS, ASAS, CAPOS, CORES_ARO, KITS, NUMEROS, PINTURAS, PRONTOS, type VisualCarro, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
 import { Janela } from "./Janela"
 import { Seletor } from "./Seletor"
 
-const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`
 const Bola = ({ cor, nome }: { cor: number; nome: string }) => (
   <span className="block size-5 rounded-full border border-black/30" style={{ background: hex(cor) }}><span className="sr-only">{nome}</span></span>
 )

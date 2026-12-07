@@ -2,7 +2,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowLeft, Flag, KeyRound, Keyboard, Paintbrush, Radio, Trophy, Users } from "lucide-react"
 import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
-import { type Escolhas, cartao, gravarEscolhas, lerEscolhas, miniatura, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
+import { type Escolhas, cartao, gravarEscolhas, hex, km, lerEscolhas, miniatura, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
 import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
 import { HORAS } from "@/game/autodash/v4/hora"
 import { PISTAS } from "@/game/autodash/v4/pista"
@@ -18,8 +18,6 @@ import { Bolinha } from "./Bolinha"
 import { Recordes } from "./Recordes"
 import { Seletor } from "./Seletor"
 
-const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`
-const km = (m: number) => `${(m / 1000).toFixed(2).replace(".", ",")} km`
 const AMBIENTE: Record<string, string> = { dia: "dia claro", serra: "morro · tarde", porto: "rua · noite", litoral: "praia · pôr do sol" }
 /** Contra o relógio, os três níveis de rivais e o Trânsito (estudo 10-trafego.md). */
 type Modo = Nivel | null | "transito"

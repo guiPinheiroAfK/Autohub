@@ -9,7 +9,8 @@ interface Props<T> {
   valor: T
   aoMudar: (v: T) => void
   /** ↑ e ↓: a página move o foco entre as linhas. */
-  aoNavegar: (e: KeyboardEvent<HTMLDivElement>) => void
+  /** Teclas que o seletor não usa (setas para cima/baixo, Enter): o lobby navega entre linhas. */
+  aoNavegar?: (e: KeyboardEvent<HTMLDivElement>) => void
   dica?: ReactNode
   desligado?: ReactNode
   className?: string
@@ -31,7 +32,7 @@ export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desl
       aoMudar(validas[(i + d + validas.length) % validas.length].valor)
       return
     }
-    aoNavegar(e)
+    aoNavegar?.(e)
   }
   return (
     <div className={cn("grid grid-cols-1 items-center gap-1 sm:grid-cols-[6.5rem_1fr] sm:gap-3", className)}>

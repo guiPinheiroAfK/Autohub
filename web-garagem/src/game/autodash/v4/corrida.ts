@@ -13,6 +13,8 @@ export const CORRIDA = {
   penalidade: 3,
   /** Espalhamento do tempo de classificação de cada rival em torno do tempo pedido (fração). */
   espalha: 0.004,
+  /** Tempo de classificação (s) dos rivais fora da tabela quando o jogador não fechou volta válida. */
+  semVolta: 120,
 }
 
 /** 0 é a sessão livre de sempre (sem fim); o resto, corrida com essas voltas. */
@@ -88,6 +90,15 @@ export function passoCorrida(c: Corrida, t: number, L: number, quem: readonly { 
     c.chegada.set(q.nome, t - c.inicio)
     if (q.nome === EU) c.fase = "fim"
   }
+}
+
+/** Posição do jogador (1 = na frente): conta quem tem mais metros, sem copiar nem ordenar a lista. */
+export function posicaoDoJogador(quem: readonly { nome: string; m: number }[]) {
+  const eu = quem.find((q) => q.nome === EU)
+  if (!eu) return 0
+  let p = 1
+  for (const q of quem) if (q !== eu && q.m > eu.m) p++
+  return p
 }
 
 /** A volta em que o jogador está (1..voltas), pelos metros desde a largada. */

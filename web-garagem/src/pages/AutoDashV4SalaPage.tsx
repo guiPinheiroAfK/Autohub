@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowLeft, Copy, Flag, KeyRound, Users } from "lucide-react"
 import { CLASSES } from "@/game/autodash/v4/carros"
-import { miniatura } from "@/game/autodash/v4/lobby"
+import { hex, km, miniatura } from "@/game/autodash/v4/lobby"
 import { gravarNome, lerNome } from "@/game/autodash/v4/online/fantasma-amigo"
 import { ConvitesHost, type Convite, criarResposta, lerChave, linkDoConvite } from "@/game/autodash/v4/online/chave"
 import { CorridaOnline } from "@/game/autodash/v4/online/corrida"
@@ -19,14 +19,15 @@ import { Seletor } from "./autodash-v4/Seletor"
 import { TelaJogo } from "./autodash-v4/TelaJogo"
 
 const botao = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
-const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`
-const km = (m: number) => `${(m / 1000).toFixed(2).replace(".", ",")} km`
 const VOLTAS_SALA = [1, 2, 3, 5]
 const campo = "rounded-lg border border-border-strong bg-background px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-red-500"
 /** Até o canal abrir depois da resposta (ms): passou, a rede não deixou conectar direto. */
 const ESPERA_CONEXAO = 15_000
 /** Sem API, o convidado espera o dono colar a resposta dele (ms). */
 const ESPERA_DONO = 10 * 60_000
+
+/** O rótulo pequeno em caixa alta de cada bloco do formulário. */
+const ROTULO = "text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground"
 
 /** O meu carro como vai no "ola" (o mesmo que o jogo vai usar: a escolha salva no lobby e na garagem). */
 function euNaSala(nome: string) {
@@ -285,7 +286,6 @@ export default function AutoDashV4SalaPage() {
 
   const carro = lerCarro(), acerto = lerAcerto(carro), visual = lerVisual(carro.id)
   const tinta = PINTURAS[visual.pintura] ?? PINTURAS[0]
-  const nada = () => {}
   return (
     <div className="flex min-h-dvh flex-col bg-background font-sans text-foreground">
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 lg:px-6">
@@ -297,20 +297,20 @@ export default function AutoDashV4SalaPage() {
       <main className="mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 gap-x-8 gap-y-6 px-4 py-5 md:grid-cols-[1fr_18rem] lg:grid-cols-[1fr_20rem] lg:px-6">
         <section className="flex min-w-0 flex-col gap-5">
           <label className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[6.5rem_1fr] sm:gap-3">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Apelido</span>
+            <span className={ROTULO}>Apelido</span>
             <input value={nome} maxLength={12} onChange={(e) => setNome(e.target.value)} className={`${campo} w-full max-w-56 py-1.5 font-display font-bold uppercase tracking-wide`} placeholder="PILOTO" />
           </label>
 
           {entrando ? (
             <label className="flex flex-col gap-1.5">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Chave da sala</span>
+              <span className={ROTULO}>Chave da sala</span>
               <textarea value={chave} onChange={(e) => setChave(e.target.value)} rows={chave.length > 20 ? 4 : 1} className={`${campo} w-full py-2 font-mono ${chave.length > 20 ? "text-[11px]" : "text-xl tracking-[0.3em] uppercase"}`} placeholder="ABCD" />
               <span className="text-[12px] text-muted-foreground">O código de 4 letras ou o convite (começa com AD4C.) que o dono da sala mandou.</span>
             </label>
           ) : (
             <>
               <div className="flex flex-col gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Pista</span>
+                <span className={ROTULO}>Pista</span>
                 <div role="radiogroup" aria-label="Pista" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {PISTAS.map((def) => {
                     const ativa = def.id === pista, mini = miniatura(def)
@@ -328,7 +328,7 @@ export default function AutoDashV4SalaPage() {
                   })}
                 </div>
               </div>
-              <Seletor nome="Voltas" valor={voltas} aoMudar={setVoltas} aoNavegar={nada}
+              <Seletor nome="Voltas" valor={voltas} aoMudar={setVoltas}
                 opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: `${n} ${n === 1 ? "volta" : "voltas"}` }))}
                 classeOpcao="px-2.5 py-1 text-[12px]" />
             </>
@@ -337,7 +337,7 @@ export default function AutoDashV4SalaPage() {
 
         <aside className="flex flex-col gap-3 md:sticky md:top-5 md:self-start">
           <div className="rounded-2xl border border-border bg-surface p-4">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Seu carro</span>
+            <span className={ROTULO}>Seu carro</span>
             <div className="mt-2 flex items-center gap-3">
               <span className="size-9 shrink-0 rounded-lg border border-border-strong" style={{ background: `linear-gradient(135deg, ${hex(tinta.corpo)} 60%, ${hex(tinta.detalhe)} 60%)` }} aria-hidden />
               <div className="min-w-0">
