@@ -49,7 +49,7 @@ export const ACERTO_DRIFT = {
 
 /** O carro com o acerto de drift. O id muda: fantasma e telemetria não se misturam com os de pista. */
 export function defDrift(def: CarroDef, traseira: Traseira): CarroDef {
-  return { ...def, id: `${def.id}~drift-${traseira}`, esterco: Math.max(def.esterco, ACERTO_DRIFT.esterco), maoLat: ACERTO_DRIFT.mao, tracaoFrente: 0, equilibrio: ACERTO_DRIFT.equilibrio[traseira] }
+  return { ...def, id: `${def.id}~drift-${traseira}`, esterco: Math.max(def.esterco, ACERTO_DRIFT.esterco), maoLat: ACERTO_DRIFT.mao, maoComGas: true, tracaoFrente: 0, equilibrio: ACERTO_DRIFT.equilibrio[traseira] }
 }
 
 export interface Drift {

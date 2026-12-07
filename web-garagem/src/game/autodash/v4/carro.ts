@@ -42,6 +42,8 @@ export interface CarroDef {
   tracaoFrente?: number
   /** Aderência de lado que sobra atrás com o freio de mão puxado (0,6 se não disser; o acerto de drift solta mais). */
   maoLat?: number
+  /** Freio de mão com gás não corta a tração atrás (acerto de drift: segurar Shift + gás gira). */
+  maoComGas?: boolean
   largura: number    // m (desenho e muro)
   comprimento: number
 }
@@ -223,7 +225,13 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // freio de mão: freia a traseira e tira 40% da aderência de lado dela, sem travar
   // de vez. Um toque solta a traseira; segurar muito roda (playtest: travar roda sempre).
   let maoLat = 1
-  if (cmd.mao && anda) { pedeR = Math.min(pedeR, 0) - 0.3 * capR * Math.sign(c.vx); maoLat = d.maoLat ?? 0.6 }
+  // No acerto de drift, com gás o freio de mão só solta a traseira: o motor segue empurrando
+  // (playtest 07/12: segurando Shift + gás no zerinho o carro ficava parado).
+  const maoSoSolta = d.maoComGas && cmd.gas > 0.3
+  if (cmd.mao && (anda || maoSoSolta)) {
+    if (!maoSoSolta) pedeR = Math.min(pedeR, 0) - 0.3 * capR * Math.sign(c.vx)
+    maoLat = d.maoLat ?? 0.6
+  }
   // ajudas: o pedido para no que sobra do círculo de atrito com a curva
   c.ajudou = false
   const sobra = (cap: number, fy: number) => 0.97 * Math.sqrt(Math.max(0, cap * cap - fy * fy))

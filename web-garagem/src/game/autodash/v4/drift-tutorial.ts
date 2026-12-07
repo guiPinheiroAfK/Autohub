@@ -4,6 +4,7 @@
 // com o carro posto no mesmo lugar a cada tentativa: errou, volta para lá; acertou, a próxima.
 // Sem desenho e sem Three: roda igual no teste e no jogo.
 import { deriva, velocidade } from "./carro"
+import { type Analogico } from "./gamepad"
 import { DRIFT, type Drift, type Falta, novoDrift, passoDrift } from "./drift"
 import { type Mundo, resgatar } from "./mundo"
 import { PASSO, type PistaDef, projetar } from "./pista"
@@ -58,7 +59,7 @@ export const TUTORIAL = {
 export const LICOES: readonly Licao[] = [
   {
     id: "zerinho", titulo: "1 · Zerinho",
-    como: ["Parado: segure GÁS e ← juntos.", "Um toque no freio de mão (Shift) solta a traseira. Duas voltas!"],
+    como: ["Parado: segure GÁS, ← e o freio de mão (Shift) juntos.", "A traseira solta e o carro gira de lado no lugar. Duas voltas!"],
     largada: { fracao: 0.5, lado: 0, kmh: 0 }, tempo: 15,
   },
   {
@@ -89,9 +90,11 @@ export interface Tutorial {
   deLado: number
   /** O placar de drift da tentativa (lição 3 e os pontos que aparecem em todas). */
   drift: Drift
+  /** O piloto de teste está mostrando a lição (tecla 3): não conta tentativa nem passa de lição. */
+  demo: boolean
 }
 
-export const novoTutorial = (t = 0): Tutorial => ({ licao: 0, fase: "tentando", desde: t, tentativa: 1, motivo: null, giro: 0, deLado: 0, drift: novoDrift() })
+export const novoTutorial = (t = 0): Tutorial => ({ licao: 0, fase: "tentando", desde: t, tentativa: 1, motivo: null, giro: 0, deLado: 0, drift: novoDrift(), demo: false })
 
 export const licaoAtual = (tu: Tutorial) => LICOES[Math.min(tu.licao, LICOES.length - 1)]
 
@@ -132,6 +135,8 @@ export function passoTutorial(tu: Tutorial, w: Mundo, falta: Falta, dt: number):
   if (tu.fase === "fim") return false
   if (tu.fase !== "tentando") {
     if (t - tu.desde < TUTORIAL.pausa) return false
+    // a demonstração acaba e a lição volta para o jogador, do jeito que estava
+    if (tu.demo) { tu.demo = false; tu.fase = "tentando"; tu.desde = t; return true }
     if (tu.fase === "acertou") {
       tu.licao++
       tu.tentativa = 1
@@ -164,4 +169,41 @@ export function passoTutorial(tu: Tutorial, w: Mundo, falta: Falta, dt: number):
   }
   if (t - tu.desde > l.tempo) errou(tu, "Acabou o tempo", t)
   return false
+}
+
+/** O piloto de teste mostra a lição de agora do começo (sem contar tentativa). */
+export function mostrarComoFaz(w: Mundo, tu: Tutorial) {
+  if (tu.fase === "fim") return
+  tu.demo = true; tu.fase = "tentando"; tu.desde = w.t; tu.motivo = null
+  posicionar(w, tu)
+}
+
+/**
+ * O piloto de teste de cada lição, no analógico (o mesmo dos testes, que provam que a lição dá
+ * para fazer). Zerinho: volante no fundo, um toque no freio de mão e o gás dosado abaixo de
+ * ~25 km/h. Curva e sequência: reto até a Curva 1; lá, um toque de 0,35 s no freio de mão com o
+ * volante no fundo, e depois mira um ponto 12 amostras à frente (a direção de drift aponta as
+ * rodas para onde o carro anda) e dosa o gás para segurar ~30° de lado. Na sequência, tira o
+ * pé quando ela já vale o bastante, para fechar.
+ */
+export function pilotoDeTeste(tu: Tutorial, t0: number): (w: Mundo) => Analogico {
+  const l = licaoAtual(tu)
+  if (l.id === "zerinho") return (w) => {
+    const t = w.t - t0
+    return { volante: 1, gas: velocidade(w.carro) < 7 ? 1 : 0, freio: 0, mao: t > 0.6 && t < 1 }
+  }
+  const kmh = l.largada.kmh, basta = l.id === "sequencia" ? TUTORIAL.pontosSequencia * 1.05 : Infinity
+  let puxou = -1
+  return (w) => {
+    const c = w.carro, p = w.pista, t = w.t - t0
+    const curva1 = p.curvas.find((k) => k.nome === "Curva 1")
+    if (puxou < 0 && curva1 && w.proj.i < curva1.ini - 12) return { volante: 0, gas: velocidade(c) < kmh / 3.6 ? 1 : 0, freio: 0, mao: false }
+    if (puxou < 0) puxou = t
+    if (t - puxou < 0.35) return { volante: 1, gas: 0, freio: 0, mao: true }
+    const j = (w.proj.i + 12) % p.n, mira = Math.atan2(p.y[j] - c.y, p.x[j] - c.x)
+    const erro = mira - (c.psi + deriva(c)), volante = Math.max(-1, Math.min(1, 2.5 * Math.atan2(Math.sin(erro), Math.cos(erro))))
+    // já vale o bastante: segue mirando e tira o pé, e o carro endireita
+    if (tu.drift.atual * tu.drift.mult >= basta) return { volante, gas: 0, freio: 0, mao: false }
+    return { volante, gas: velocidade(c) < 8 || Math.abs(deriva(c)) < 0.5 ? 1 : 0.25, freio: 0, mao: false }
+  }
 }

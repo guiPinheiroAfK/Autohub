@@ -16,7 +16,7 @@ export function desenharTutorial(x: CanvasRenderingContext2D, W: number, H: numb
   x.fillStyle = "#c084fc"; x.fillRect(px, py, w * progresso(tu), 3)
   x.shadowBlur = 6
   x.font = "bold 11px system-ui"; x.fillStyle = "#e9d5ff"
-  x.fillText(`TUTORIAL DE DRIFT · LIÇÃO ${tu.licao + 1} DE ${LICOES.length} · TENTATIVA ${tu.tentativa}`, L / 2, py + 20)
+  x.fillText(`TUTORIAL DE DRIFT · LIÇÃO ${tu.licao + 1} DE ${LICOES.length} · ${tu.demo ? "PILOTO DE TESTE MOSTRANDO" : `TENTATIVA ${tu.tentativa}`}`, L / 2, py + 20)
   x.font = "bold 20px system-ui"; x.fillStyle = "#fff"
   x.fillText(l.titulo, L / 2, py + 44)
   x.font = "13px system-ui"; x.fillStyle = "#e5e7eb"
@@ -28,14 +28,17 @@ export function desenharTutorial(x: CanvasRenderingContext2D, W: number, H: numb
     : l.id === "curva" ? `${tu.deLado.toFixed(1).replace(".", ",")} de ${TUTORIAL.deLadoNaCurva.toString().replace(".", ",")} s de lado na curva`
       : `${Math.round(tu.drift.atual * tu.drift.mult).toLocaleString("pt-BR")} de ${TUTORIAL.pontosSequencia.toLocaleString("pt-BR")} pontos`
   x.fillText(`${feito} · ${Math.round(tu.drift.angulo)}° de lado`, L / 2, py + 106)
+  x.font = "12px system-ui"; x.fillStyle = tu.demo ? "#facc15" : "rgba(229,231,235,.75)"
+  x.fillText(tu.demo ? "Olhe o volante e os pedais no painel de teclas · 3 devolve o carro" : "3 · ver o piloto de teste fazer", L / 2, py + 124)
   // entre tentativas: acertou ou errou
   if (tu.fase === "acertou" || tu.fase === "errou") {
     const a = Math.min(1, (t - tu.desde) * 4)
     x.globalAlpha = a
     x.font = "bold 40px system-ui"; x.fillStyle = tu.fase === "acertou" ? "#4ade80" : "#f87171"
-    x.fillText(tu.fase === "acertou" ? "BOA!" : "DE NOVO", L / 2, 280)
+    x.fillText(tu.demo ? (tu.fase === "acertou" ? "É ASSIM!" : "O PILOTO ERROU") : tu.fase === "acertou" ? "BOA!" : "DE NOVO", L / 2, 280)
     x.font = "15px system-ui"; x.fillStyle = "#fff"
-    x.fillText(tu.fase === "acertou" ? (tu.licao + 1 < LICOES.length ? "Próxima lição…" : "Última lição feita!") : `${tu.motivo ?? ""} · o carro volta para o começo`, L / 2, 306)
+    x.fillText(tu.demo ? (tu.fase === "acertou" ? "Agora é você" : `${tu.motivo ?? ""} · agora é você`)
+      : tu.fase === "acertou" ? (tu.licao + 1 < LICOES.length ? "Próxima lição…" : "Última lição feita!") : `${tu.motivo ?? ""} · o carro volta para o começo`, L / 2, 306)
     x.globalAlpha = 1
   }
   x.restore()

@@ -23,7 +23,7 @@ import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTel
 import { VENTO_PADRAO } from "./vento"
 import { desenharTransito } from "./hud-transito"
 import { desenharDrift } from "./hud-drift"
-import { type Tutorial, PISTA_PATIO, novoTutorial, passoTutorial, posicionar } from "./drift-tutorial"
+import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeTeste, posicionar } from "./drift-tutorial"
 import { desenharTutorial } from "./hud-tutorial"
 import { DRIFT, type Drift, type RecordeDrift, defDrift, faltaDe, fecharVoltaDrift, lerRecordeDrift, novoDrift, passoDrift, resumoDrift } from "./drift"
 import { CORRIDA, type Corrida, EU, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
@@ -68,6 +68,10 @@ export interface EstadoPausa {
   pista: string; carro: string; acerto: string | null; rivais: string
   melhor: number | null; fantasma: boolean; linha: boolean; som: boolean
 }
+
+const SEM_TECLA: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false }
+/** O piloto de teste dirige sempre com a direção de drift ligada (ele conta com ela). */
+const AJUDAS_DEMO: Ajudas = { ...AJUDAS_PADRAO, tc: false, drift: true }
 
 export class JogoV4 {
   private pista = montarPista(lerPista())
@@ -135,6 +139,8 @@ export class JogoV4 {
   /** As ajudas do jogador sem o controle de tração (o drift desliga só ele). */
   /** Tutorial de drift (drift-tutorial.ts): só quando a página abre o jogo nele. */
   tutorial: Tutorial | null = null
+  /** O piloto de teste dirigindo a lição (tecla 3): o analógico dele no lugar do teclado. */
+  private demo: ((w: Mundo) => Analogico) | null = null
   private ajudasDrift: Ajudas = { ...AJUDAS_PADRAO, tc: false, drift: true }
   /** A traseira do acerto de drift (lobby). */
   private traseira = lerTraseira()
@@ -255,14 +261,15 @@ export class JogoV4 {
     // Tab segurado: olha para trás (vê o carro de frente); solta, volta
     if (k === "tab") { this.cena.olharTras = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
-    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y", "1": "1", "2": "2" }
+    const NOMES: Record<string, string> = { "3": "3", escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y", "1": "1", "2": "2" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
     if (this.desafio && (k === "n" || k === "x" || k === "u")) { this.aviso = { titulo: `Desafio do ${this.desafio.d.nome}`, linha: "Pista e carro travados no desafio (Esc → lobby)", t: performance.now() }; return }
     if (this.tutorial && ["o", "x", "n", "u", "2", "y"].includes(k)) { this.aviso = { titulo: "Tutorial de drift", linha: "Carro e modo travados no tutorial (Esc → lobby)", t: performance.now() }; return }
     if (this.online && ["enter", "o", "x", "n", "u", "2", "y"].includes(k)) { this.aviso = { titulo: "Corrida ao vivo", linha: "Pista, carro e rivais travados na sala (Esc → sair)", t: performance.now() }; return }
     if (k === "escape" || k === "p") { e.preventDefault(); this.pausar(true) }
     else if (k === "2") void this.publicarDesafio()
-    else if (k === "r") { if (this.tutorial) posicionar(this.mundo, this.tutorial); else resgatar(this.mundo); this.paradoT = 0 }
+    else if (k === "r") { if (this.tutorial) { this.pararDemo(); posicionar(this.mundo, this.tutorial) } else resgatar(this.mundo); this.paradoT = 0 }
+    else if (k === "3" && this.tutorial) this.alternarDemo()
     else if (k === "enter") this.recomecar()
     else if (k === "c") this.trocarCamera()
     else if (k === "g") this.fantasmaLigado = !this.fantasmaLigado
@@ -589,6 +596,7 @@ export class JogoV4 {
     this.criarTransito()
     this.criarDrift()
     if (this.tutorial) {
+      this.pararDemo()
       // Enter: a lição de agora de novo (no fim, o tutorial do começo); o relógio do mundo zerou
       const tu = this.tutorial.fase === "fim" ? novoTutorial() : this.tutorial
       tu.fase = "tentando"; tu.desde = 0
@@ -676,6 +684,22 @@ export class JogoV4 {
     this.cena.montarTrafego(this.transito ? this.transito.carros.map((c) => CORES_TRANSITO[c.cor % CORES_TRANSITO.length]) : [])
   }
 
+  /** Tecla 3 no tutorial: o piloto de teste mostra a lição (de novo: devolve o carro). */
+  private alternarDemo() {
+    const tu = this.tutorial
+    if (!tu || tu.fase === "fim") return
+    if (tu.demo) { this.pararDemo(); tu.fase = "tentando"; tu.desde = this.mundo.t; posicionar(this.mundo, tu); return }
+    mostrarComoFaz(this.mundo, tu)
+    this.ct = novoControle(); this.cena.limparMarcas()
+    this.demo = pilotoDeTeste(tu, this.mundo.t)
+  }
+
+  private pararDemo() {
+    this.demo = null
+    if (this.tutorial) this.tutorial.demo = false
+    this.ct = novoControle()
+  }
+
   /** Avança a física `n` passos (usado pelo laço e pelas medidas). */
   passos(n: number) {
     const dt = 1 / HZ
@@ -683,7 +707,10 @@ export class JogoV4 {
       if (this.irParaGradeEm !== null && this.mundo.t >= this.irParaGradeEm) { this.irParaGradeEm = null; this.irParaGrade() }
       const driftando = this.temDrift
       if (driftando) { this.ajudasDrift.abs = this.ajudas.abs; this.ajudasDrift.contra = this.ajudas.contra }
-      let cmd = this.autopiloto ? this.autopiloto(this.mundo) : lerTeclas(this.ct, this.teclas, this.mundo.carro, driftando ? this.ajudasDrift : this.ajudas, dt, this.pad)
+      if (this.demo && !this.tutorial?.demo) this.demo = null // a demonstração acabou: o carro volta para o jogador
+      let cmd = this.autopiloto ? this.autopiloto(this.mundo)
+        : this.demo ? lerTeclas(this.ct, SEM_TECLA, this.mundo.carro, AJUDAS_DEMO, dt, this.demo(this.mundo))
+          : lerTeclas(this.ct, this.teclas, this.mundo.carro, driftando ? this.ajudasDrift : this.ajudas, dt, this.pad)
       const segura = this.passoLargada(dt, cmd.gas) || (this.online?.preso ?? false)
       if (segura) { cmd = { ...cmd, freio: 1 }; this.mundo.carro.cambio.re = false } // preso no freio até as luzes apagarem (o gás só ronca); a ré não engata no grid
       this.freando = cmd.freio > 0.05

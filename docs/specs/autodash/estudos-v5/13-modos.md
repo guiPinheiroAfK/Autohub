@@ -81,6 +81,15 @@ para ficar a ~30° e dá um toque de 0,35 s no freio de mão. Na Presa, seis dos
 O CARCARÁ faz as três lições. No jogo, pelo navegador: o zerinho passou em 6,8 s e a lição 2
 começou a 60 km/h; ir reto na curva deu "DE NOVO · Saiu do asfalto". Ninguém jogou com as mãos.
 
+**2º teste do dono (07/12):** "não consegui fazer zerinho… deixa eu ver o piloto de teste
+fazendo". Duas mudanças:
+- **Tecla 3 no tutorial:** o piloto de teste mostra a lição de agora (o mesmo dos testes,
+  agora em `drift-tutorial.ts`). Não conta tentativa e devolve o carro no fim.
+- **Freio de mão com gás** (`maoComGas`, só no acerto de drift): antes, segurar Shift com gás
+  deixava o carro parado, porque o freio de mão cortava a tração atrás. Agora, com gás, ele só
+  solta a traseira. Medido no teclado (gás + ← + Shift seguros): zerinho em 6 a 7 s com os oito
+  carros. Antes, todos ficavam parados.
+
 ## Arrancada (plano)
 
 **Ideia:** 402 m (o quarto de milha) saindo parado, sozinho ou contra um rival lado a lado. O
