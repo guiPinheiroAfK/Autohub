@@ -70,4 +70,17 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
 - **Rua do Porto:** a "calçada" de 2 m tem a física da grama.
 - **Faróis:** só o jogador tem facho de farol; os rivais não.
 - **Disputa entre rivais:** há poucas trocas de posição entre eles no Porto e no Planalto.
+- **Rivais freando em bloco nas retas (dono, 06/12):** medido na Serra com 7 rivais, 3 voltas.
+  - Cerca de 6% do tempo de cada rival é freada em reta causada pelo carro da frente, não pela
+    curva. Por volta de 17 s por corrida têm 3 ou mais freando juntos.
+  - Causa: para seguir, o rival supõe frear a 6 m/s², mas o da frente freia a 16–22 m/s².
+    A 230 km/h, quem está a menos de ~150 m de um carro freando tem de frear também, e a fila
+    inteira freia junto (sanfona).
+  - Tentativas que não ficaram:
+    - Acompanhar 85% da freada do rival da frente: a sanfona caiu pela metade e os ataques
+      triplicaram, mas os toques no jogador e a batida forte passaram do limite dos testes.
+    - Frações 0,6 e 0,7: sem ganho e com os testes falhando.
+    - Só para freada "normal": nada mudou.
+  - Precisa de um estudo próprio: o seguir e o ataque juntos, mais o playtest do dono.
+
 - **Som:** a buzina e o som do "QUASE" não foram ouvidos.
