@@ -36,6 +36,20 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   asa dupla, CARCARÁ com os olhos redondos e a faixa atrás, TORMENTA com as aletas de lado e a
   grade, ZÊNITE com os LEDs e a barbatana. Lembram as inspirações? Visto na galeria e numa
   largada na Serra; ninguém jogou com eles.
+- **Limite da pista com meio-termo (07/12):** sair do asfalto só invalida a volta quando corta
+  caminho (mais de 1,5 m ganhos sobre a borda, por dentro da curva). Abrir por fora, escapar
+  na reta ou ser empurrado custa tempo na grama e a volta vale. O 1,5 m está bom? A Chicane do
+  Mirante ainda invalida as voltas do dono?
+- **Arredores (07/12):** placas de patrocínio no muro reto, arquibancadas por fora das curvas
+  lentas, tendas e postos de fiscal. Visto só em vistas paradas e numa volta de teste.
+- **Corrida com classificação (07/12):** VOLTAS no lobby (Livre, 3, 5, 8). Duas voltas sozinho
+  decidem a grade, depois semáforo e N voltas; cada corte soma 3 s. Testado só com o piloto
+  automático (venceu da pole no Autódromo de Teste). As duas voltas de classificação são
+  demais? Os 3 s pesam?
+- **Sons de evento (07/12):** corte, ganhar e perder posição, sino da última volta, torcida
+  na bandeirada e fanfarra da vitória. Ninguém ouviu: só se viu que tocam sem erro.
+- **Carros (07/12):** lataria lisa (chanfro em 5 passos, luz escorrendo nas curvas) e
+  retrovisores presos na porta. Lembram mais as inspirações?
 - **Garagem nova (06/12, noite):** bodykit (Rua, Widebody, Time attack), capô (tomada de ar,
   respiros, carbono), adesivos (faixas de corrida, faixa no capô, faixa lateral, dois tons,
   chamas, raio, xadrez) e número na porta; 8 visuais prontos. Os rivais também ganharam kit,

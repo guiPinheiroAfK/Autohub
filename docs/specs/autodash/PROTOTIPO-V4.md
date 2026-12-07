@@ -959,7 +959,7 @@ não mudaram.
   - **Efeitos:** o jogador recebe o mesmo impacto do muro (som, tranco, vibração) e
     faíscas no ponto de contato quando não está no muro. O rival tocado (toque ou
     batida) fica cauteloso por 2 s.
-  - **Volta:** encostar num rival não invalida a volta; só o muro e a grama invalidam
+  - **Volta:** encostar num rival não invalida a volta; só o muro e o corte de caminho invalidam (07/12: a grama sozinha não)
     (teste).
 
 Medido no navegador: Chrome headless, dev server 5174, Serra, CARCARÁ, 3 rivais páreo,
