@@ -15,6 +15,8 @@ export const formatar = (s: number | null) =>
 const sinal = (d: number) => `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(2).replace(".", ",")}`
 
 export interface EstadoHud {
+  /** Sem o motivo do erro em letras grandes (o tutorial de drift tem o seu "DE NOVO"). */
+  semErro?: boolean
   ajudas: Ajudas
   fantasmaLigado: boolean
   pausado: boolean
@@ -421,7 +423,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   // motivo do erro, grande, por 2,5 s
   const ultimo = w.eventos[w.eventos.length - 1]
-  if (ultimo && w.t - ultimo.t < 2.5) {
+  if (ultimo && w.t - ultimo.t < 2.5 && !e.semErro) {
     x.textAlign = "center"; x.font = "bold 24px system-ui"
     x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 330, 150, 660, 40)
     x.fillStyle = "#fbbf24"; x.fillText(TEXTO_ERRO[ultimo.erro], L / 2, 178)

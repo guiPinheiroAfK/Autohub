@@ -1,5 +1,5 @@
 # Modos novos: Drift e Arrancada
-Status: Drift implementado (07/12); Arrancada planejada
+Status: Drift implementado (07/12), com acerto de drift e tutorial depois do 1º teste; Arrancada planejada
 
 ## Propósito
 
@@ -35,6 +35,51 @@ no freio de mão sem TC) e `lobby.test.ts` (chave própria, nunca junto com o Tr
 entre as variantes). No jogo, pelo navegador: uma deriva de 25° a 94 km/h somou 179 pontos e
 entrou no placar quando o carro endireitou; o placar final e o recorde salvaram. **Ninguém
 jogou o modo de verdade ainda**: os números (10°, 0,8 s, 1,5 s, x5) são chute de partida.
+
+### Depois do primeiro teste do dono (07/12)
+
+> "o drift ta estranho ainda… falta uma parte de setup pra drift, e tb o carro não tinha que
+> ficar 'Rodou!!!'… falta esterçar mais e tals, e seria bom um tutorial no começo de como fazer
+> um zerinho ou como entrar de lado numa curva simples… pique aqueles mapas de tutorial do
+> Rocket League que ficam repetindo até você acertar"
+
+O que estava errado, medido:
+- **A direção assistida brigava com o drift.** Ela endireita o carro sozinha (é para isso que
+  serve na pista); no drift, solto o freio de mão, ela matava a derrapagem.
+- **31° de roda no batente**, como num carro de pista.
+- **RODOU a 69°**, um ângulo normal de drift.
+
+O que mudou:
+- **Direção de drift** (`controle.ts`, `anguloDrift`): no modo Drift, com a direção (K) ligada,
+  as rodas apontam para onde a frente do carro anda (o contraesterço sai sozinho) e a tecla soma
+  17° para um lado ou para o outro. Passando de 40° de lado ela contraesterça mais e segura o
+  giro, só acima de ~22 km/h (no zerinho o carro gira de lado, e é para girar). Sem isso, um
+  toque de 0,35 s no freio de mão a 60 km/h passava de 80° e o carro dava meia-volta.
+- **Acerto de drift** (`drift.ts`, `defDrift`), posto por cima do carro no modo Drift:
+  - volante de 52°;
+  - tração só atrás (os de Rua com tração integral não saíam de lado);
+  - freio de mão que solta mais (sobram 35% de aderência de lado atrás, contra 60%);
+  - traseira escolhida no lobby, **Presa, Média ou Solta**, igual em todo carro (o ONI, de
+    traseira 1,22, não saía de lado com a traseira dele).
+
+  Fantasma e telemetria do Drift não se misturam com os da pista.
+- **RODOU só passando de 100°** no modo Drift (e a sequência só se perde aí).
+- **Tutorial** (`drift-tutorial.ts`, botão "Tutorial de drift" no lobby com o modo Drift): o
+  **Pátio**, um triângulo de cantos redondos com 40 m de asfalto e curvas de 45 m de raio, fora
+  da lista de pistas. Três lições:
+  1. **Zerinho:** 2 voltas do carro de lado, parado.
+  2. **Entrar de lado:** 1,5 s com mais de 20° de lado na Curva 1, chegando a 60 km/h.
+  3. **Segurar a sequência:** 2.000 pontos numa derrapagem só.
+
+  Errou (saiu, bateu, rodou, passou da curva, acabou o tempo), aparece "DE NOVO" com o motivo
+  e o carro volta ao começo da lição. Acertou, "BOA!" e a próxima. Enter repete a lição, R
+  também. No fim, o Pátio fica livre.
+
+Medido (`drift-tutorial.test.ts`): um piloto de teste faz o zerinho e entra de lado na Curva 1
+com **os oito carros** na traseira Média. Ele mira um ponto à frente com o analógico, dosa o gás
+para ficar a ~30° e dá um toque de 0,35 s no freio de mão. Na Presa, seis dos oito conseguem.
+O CARCARÁ faz as três lições. No jogo, pelo navegador: o zerinho passou em 6,8 s e a lição 2
+começou a 60 km/h; ir reto na curva deu "DE NOVO · Saiu do asfalto". Ninguém jogou com as mãos.
 
 ## Arrancada (plano)
 

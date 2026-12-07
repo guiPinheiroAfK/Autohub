@@ -13,10 +13,10 @@ import { type PosicaoLargada, type QuantosRivais } from "./rivais"
 import {
   CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, chaveRecordeTransito, defDe, gravar, gravarNivelRivais,
   gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
-  lerQuantosRivais, lerSequencial, lerTransito, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, gravarDrift, lerDrift,
+  lerQuantosRivais, lerSequencial, lerTransito, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, gravarDrift, gravarTraseira, lerDrift, lerTraseira,
 } from "./salvos"
 import { type VoltasCorrida, tempoCorrida } from "./corrida"
-import { lerRecordeDrift } from "./drift"
+import { type Traseira, lerRecordeDrift } from "./drift"
 import { lerRecordeTransito } from "./trafego"
 import { lerVisual, salvarVisual } from "./visual"
 
@@ -26,6 +26,8 @@ export interface Escolhas {
   transito: boolean
   /** Modo Drift (drift.ts): também manda sobre os rivais; nunca junto com o Trânsito. */
   drift: boolean
+  /** A traseira do acerto de drift. */
+  traseira: Traseira
   /** Onde o jogador larga entre os rivais (rivais.ts). */
   largada: PosicaoLargada
   /** Quantos rivais na pista. */
@@ -40,7 +42,7 @@ export interface Escolhas {
 export function lerEscolhas(): Escolhas {
   const carro = lerCarro()
   return {
-    pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), drift: lerDrift() && !lerTransito(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
+    pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
     camera: lerCamera(), sequencial: lerSequencial(), pintura: lerVisual(carro.id).pintura,
     hora: lerHora(), nevoa: lerNevoa(),
   }
@@ -54,6 +56,7 @@ export function gravarEscolhas(e: Escolhas) {
   gravarNivelRivais(e.rivais)
   gravarTransito(e.transito)
   gravarDrift(e.drift && !e.transito)
+  gravarTraseira(e.traseira)
   gravarPosicaoLargada(e.largada)
   gravarQuantosRivais(e.quantos)
   gravarVoltasCorrida(e.voltas)

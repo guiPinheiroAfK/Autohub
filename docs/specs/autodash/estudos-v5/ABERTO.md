@@ -107,10 +107,11 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   310 km/h, o 0–100 foi de 3,1 para 3,2 s e o raio a 100 km/h caiu 3% (45,6 → 44,2 m; a
   TORMENTA faz 42,2). A TORMENTA ganhou um pouco de asa (3,0 → 3,4) para empatar de novo.
   Curva o bastante? Ainda dá para ir além, mas aí a classe toda fica mais rápida.
-- **Modo Drift (07/12, `13-modos.md`):** Modo "Drift" no lobby (ou O no jogo), 3 voltas sem
-  rivais e sem controle de tração. Andar de lado soma pontos; a sequência entra quando o carro
-  endireita, e muro, grama ou rodar perdem tudo. Os números são chute de partida: pontua fácil
-  demais ou difícil demais? O freio de mão (Shift/Espaço) basta para provocar?
+- **Drift, 2ª rodada (07/12, `13-modos.md`):** direção de drift (não endireita sozinha),
+  volante de 52°, acerto de drift com traseira Presa/Média/Solta no lobby e RODOU só depois de
+  100°. **Tutorial de drift** no lobby (com o modo Drift): zerinho, entrar de lado e segurar a
+  sequência, repetindo até acertar. Ficou natural? As lições estão no ponto (fáceis ou difíceis
+  demais)? A pontuação do modo Drift nas pistas está boa?
 
 ### Decidir
 - **Os carros que faltam do plano de 06/12:** FAÍSCA e TROPEIRO (Rua), SUÇUARANA, BRASA e

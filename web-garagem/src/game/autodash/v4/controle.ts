@@ -28,7 +28,11 @@ export const RAMPA = {
 /** Direção assistida: o quanto corrige o erro de giro (rad de deriva do pneu por rad/s). */
 export const ASSISTIDA = { ganho: 0.6, margemGrip: 0.95, manobra: 4 }
 
-export interface Ajudas { tc: boolean; abs: boolean; contra: boolean }
+export interface Ajudas {
+  tc: boolean; abs: boolean; contra: boolean
+  /** Modo Drift (drift.ts): com `contra` ligada, a direção é a de drift (anguloDrift), não a que endireita. */
+  drift?: boolean
+}
 export const AJUDAS_PADRAO: Ajudas = { tc: true, abs: true, contra: true }
 
 export interface Teclas { esq: boolean; dir: boolean; gas: boolean; freio: boolean; mao: boolean }
@@ -66,6 +70,30 @@ export function anguloAssistido(c: Carro, pedido: number): number {
 }
 
 /**
+ * Direção de drift (dono, 07/12: "o drift tá estranho… falta esterçar mais"). A assistida de
+ * sempre endireita o carro sozinha, e isso briga com quem quer andar de lado. Aqui as rodas
+ * apontam para onde a frente do carro está indo (o contraesterço sai sozinho, como o cáster
+ * de um carro de verdade) e a tecla soma `DIRECAO_DRIFT.angulo` para um lado ou para o
+ * outro: segurar a tecla fecha o drift, soltar deixa o carro seguir de lado. Passando de
+ * `limite` de deriva (40°), ela contraesterça mais (`ganho` rad de roda por rad a mais) e, de
+ * lado, segura o giro (`giro` rad de roda por rad/s): sem isso, um toque de 0,35 s no freio de
+ * mão a 60 km/h passava de 80° e o carro dava meia-volta (as rodas param no batente de 52°).
+ * Essas duas correções somem devagar (abaixo de `ateVel` m/s, nada abaixo de `deVel`): no
+ * zerinho o carro gira de lado no lugar, e é para girar.
+ */
+export const DIRECAO_DRIFT = { angulo: 0.3, limite: 0.7, ganho: 2, giro: 0.2, deVel: 6, ateVel: 12 }
+
+export function anguloDrift(c: Carro, pedido: number): number {
+  const d = c.def, v = velocidade(c)
+  if (v < ASSISTIDA.manobra || c.vx <= 0) return pedido * d.esterco
+  const eixoFrente = Math.atan2(c.vy + d.a * c.r, c.vx), b = Math.atan2(c.vy, c.vx)
+  const D = DIRECAO_DRIFT, pesa = Math.min(1, Math.max(0, (v - D.deVel) / (D.ateVel - D.deVel)))
+  const alem = Math.max(0, Math.abs(b) - D.limite) * Math.sign(b)
+  const amortece = Math.abs(b) > 0.1 ? -D.giro * c.r : 0
+  return limitar(eixoFrente + pedido * D.angulo + pesa * (D.ganho * alem + amortece), d.esterco)
+}
+
+/**
  * Um passo: teclas (e o controle, se houver) → comando do carro. `ct` guarda as rampas
  * entre os passos. O controle já é proporcional, então passa sem rampa; tecla de
  * direção apertada manda no volante, e gás e freio valem o maior dos dois.
@@ -88,7 +116,8 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
   } else if (parado && gas > 0.3 && freio < 0.05) { cb.re = false; cb.marcha = 1 }
   if (cb.re) [gas, freio] = [freio, gas]
   return {
-    volante: ct.volante, angulo: aj.contra && !mao ? anguloAssistido(carro, ct.volante) : undefined,
+    volante: ct.volante,
+    angulo: aj.contra && aj.drift ? anguloDrift(carro, ct.volante) : aj.contra && !mao ? anguloAssistido(carro, ct.volante) : undefined,
     gas: freio > 0.05 ? 0 : gas, freio, mao, tc: aj.tc, abs: aj.abs,
   }
 }

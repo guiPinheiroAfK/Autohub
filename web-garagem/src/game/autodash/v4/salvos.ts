@@ -4,6 +4,7 @@
 // sem carregar o jogo. Nenhum texto de chave mudou. Sem Three e sem som: este arquivo e o
 // que ele importa entram no pacote do lobby (estudo 03-lobby.md e 04-otimizacao.md).
 import { type Acerto } from "./acertos"
+import type { Traseira } from "./drift"
 import { CARROS, CARRO_PADRAO, type CarroV4 } from "./carros"
 import type { Ajudas } from "./controle"
 import type { Fantasma } from "./mundo"
@@ -122,6 +123,10 @@ export const chaveRecordeTransito = (pista: string, idFisica: string) => `autoda
 export const CHAVE_DRIFT = "autodash_v4_drift"
 export const lerDrift = (): boolean => ler(CHAVE_DRIFT) === "1"
 export const gravarDrift = (sim: boolean) => gravar(CHAVE_DRIFT, sim ? "1" : "0")
+/** A traseira do acerto de drift (drift.ts); média de início. */
+export const CHAVE_DRIFT_TRASEIRA = "autodash_v4_drift_traseira"
+export const lerTraseira = (): Traseira => { const t = ler(CHAVE_DRIFT_TRASEIRA); return t === "presa" || t === "solta" ? t : "media" }
+export const gravarTraseira = (t: Traseira) => gravar(CHAVE_DRIFT_TRASEIRA, t)
 export const chaveRecordeDrift = (pista: string, idFisica: string) => `autodash_v4_drift_recorde:f${FISICA}:${pista}:${idFisica}`
 
 /** Onde o jogador larga na grade dos rivais (rivais.ts): sorteio pela semente, pole, meio ou último. */

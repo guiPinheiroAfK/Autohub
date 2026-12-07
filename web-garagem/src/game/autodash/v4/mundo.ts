@@ -72,6 +72,8 @@ export interface Mundo {
   contatoMuro: { x: number; y: number; nx: number; ny: number } | null
   /** Toques no muro desde o começo (um por contato, não por passo). */
   toquesMuro: number
+  /** rad de deriva em que o carro "rodou" (aviso RODOU); o modo Drift deixa ir mais longe. */
+  rodouEm: number
   /** s desde o último passo encostado no muro. */
   semMuro: number
   /** Vento (null = ar parado, como nos testes de critério). */
@@ -93,13 +95,16 @@ export function novoMundo(pista: Pista, def: CarroDef, fantasma: Fantasma | null
   return {
     pista, carro, t: 0, proj: projetar(pista, carro.x, carro.y),
     voltaIni: null, voltas: [], invalida: false, melhor: fantasma?.tempo ?? null, ultima: null, ultimaValida: false,
-    gravando: novoFantasma(), fantasma, naGrama: false, fora: null, cortes: 0, eventos: [], alarme: 0, recorde: false, impacto: 0, raspa: 0, contatoMuro: null, toquesMuro: 0, semMuro: Infinity, vento: null, ar: { x: 0, y: 0 },
+    gravando: novoFantasma(), fantasma, naGrama: false, fora: null, cortes: 0, eventos: [], alarme: 0, recorde: false, impacto: 0, raspa: 0, contatoMuro: null, toquesMuro: 0, semMuro: Infinity, vento: null, ar: { x: 0, y: 0 }, rodouEm: RODOU_EM,
   }
 }
 
+/** rad de deriva (~69°) em que o carro rodou, fora do modo Drift. */
+export const RODOU_EM = 1.2
+
 /** Por que o carro saiu: lido do estado dos pneus no instante da saída. */
-export function motivo(c: Carro): Erro {
-  if (Math.abs(deriva(c)) > 1.2) return "rodou"
+export function motivo(c: Carro, rodouEm = RODOU_EM): Erro {
+  if (Math.abs(deriva(c)) > rodouEm) return "rodou"
   if (c.travouF) return "travou"
   if (Math.abs(deriva(c)) > 0.2 || (c.usoR >= 1 && c.usoR > c.usoF)) return "traseira"
   return "frente"
@@ -126,7 +131,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   w.proj = projetar(p, c.x, c.y, w.proj.i)
 
   // limite da pista: fora do asfalto o motivo aparece na tela; só o atalho invalida a volta
-  if (grama && !w.naGrama) { anunciar(w, motivo(c)); w.fora ??= { ganho: 0, cortou: false, dentro: 0 } }
+  if (grama && !w.naGrama) { anunciar(w, motivo(c, w.rodouEm)); w.fora ??= { ganho: 0, cortou: false, dentro: 0 } }
   if (grama && w.fora) {
     w.fora.dentro = 0
     w.fora.ganho += ganhoForaDaPista(p, w.proj.i, w.proj.lado, avanco(p, sAntes, w.proj.s), velocidade(c) * dt, c.def.largura)
@@ -139,7 +144,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   // a saída só acaba com 1 s de asfalto: entrar e sair da borda em zigue-zague não zera o ganho
   if (!grama && w.fora && (w.fora.dentro += dt) > 1) w.fora = null
   w.naGrama = grama
-  if (Math.abs(deriva(c)) > 1.2 && velocidade(c) > 5 && !c.cambio.re) anunciar(w, "rodou") // de ré, andar "de costas" é o certo
+  if (Math.abs(deriva(c)) > w.rodouEm && velocidade(c) > 5 && !c.cambio.re) anunciar(w, "rodou") // de ré, andar "de costas" é o certo
 
   // muro: um toque é um contato novo (longe do muro por MURO.solta antes); encostar invalida
   const m = segurarNoMuro(p, c, w.proj, dt)

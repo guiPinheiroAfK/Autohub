@@ -4,6 +4,7 @@ import { ArrowLeft, Flag, KeyRound, Keyboard, Paintbrush, Radio, Trophy, Users }
 import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
 import { type Escolhas, cartao, gravarEscolhas, hex, km, lerEscolhas, miniatura, recordeDrift, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
 import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
+import { NOME_TRASEIRA, TRASEIRAS } from "@/game/autodash/v4/drift"
 import { HORAS } from "@/game/autodash/v4/hora"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import { NIVEIS, NOME_NIVEL, type Nivel } from "@/game/autodash/v4/ritmo"
@@ -23,13 +24,18 @@ const AMBIENTE: Record<string, string> = { dia: "dia claro", serra: "morro · ta
 type Modo = Nivel | null | "transito" | "drift"
 const NOME_LARGADA = { sorteio: "Sorteio", pole: "Pole", meio: "Meio", ultimo: "Último" } as const
 const MODOS: Modo[] = [null, ...NIVEIS, "transito", "drift"]
+const DICA_TRASEIRA = {
+  presa: "Segura mais: sai de lado só com o freio de mão e gás firme. Para quem já pegou o jeito.",
+  media: "O meio-termo, bom para começar: sai de lado no freio de mão e segura no gás.",
+  solta: "Sai de lado com pouco; segurar é com você.",
+} as const
 
 /**
  * Lobby da V4 (estudo 03-lobby.md): uma tela, a última escolha já marcada e o foco em
  * CORRER. Cada troca grava na hora as chaves que o jogo lê (salvos.ts); CORRER grava de
  * novo e só então a página cria o jogo.
  */
-export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
+export function Lobby({ aoCorrer, aoTutorial }: { aoCorrer: () => void; aoTutorial?: () => void }) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
   const [janela, setJanela] = useState<"recordes" | "comandos" | "garagem" | null>(null)
   const linhas = useRef<(HTMLElement | null)[]>([])
@@ -179,17 +185,30 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
               : "Sem fim: os rivais andam enquanto você quiser."}
           />
           {/* grade parada (estudo 12): onde o jogador larga entre os rivais */}
-          <Seletor
-            ref={linha(3)}
-            nome="Largada"
-            valor={e.largada}
-            aoMudar={(v) => mudar({ largada: v })}
-            aoNavegar={navegar(3)}
-            opcoes={POSICOES_LARGADA.map((p) => ({ valor: p, rotulo: NOME_LARGADA[p] }))}
-            classeOpcao="px-2.5 py-1 text-[12px]"
-            desligado={semRivais ? "Só com rivais." : e.voltas ? "Na corrida, a classificação decide." : undefined}
-            dica={semRivais || e.voltas ? undefined : "Todos largam parados na grade; ninguém sai antes do verde."}
-          />
+          {e.drift ? (
+            <Seletor
+              ref={linha(3)}
+              nome="Traseira (drift)"
+              valor={e.traseira}
+              aoMudar={(v) => mudar({ traseira: v })}
+              aoNavegar={navegar(3)}
+              opcoes={TRASEIRAS.map((t) => ({ valor: t, rotulo: NOME_TRASEIRA[t] }))}
+              classeOpcao="px-2.5 py-1 text-[12px]"
+              dica={DICA_TRASEIRA[e.traseira]}
+            />
+          ) : (
+            <Seletor
+              ref={linha(3)}
+              nome="Largada"
+              valor={e.largada}
+              aoMudar={(v) => mudar({ largada: v })}
+              aoNavegar={navegar(3)}
+              opcoes={POSICOES_LARGADA.map((p) => ({ valor: p, rotulo: NOME_LARGADA[p] }))}
+              classeOpcao="px-2.5 py-1 text-[12px]"
+              desligado={semRivais ? "Só com rivais." : e.voltas ? "Na corrida, a classificação decide." : undefined}
+              dica={semRivais || e.voltas ? undefined : "Todos largam parados na grade; ninguém sai antes do verde."}
+            />
+          )}
           <Seletor
             ref={linha(4)}
             nome="Rivais na pista"
@@ -290,6 +309,15 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
                 {PISTAS.find((p) => p.id === e.pista)?.nome} · <kbd className="font-mono">Enter</kbd>
               </span>
             </button>
+            {e.drift && aoTutorial && (
+              <button
+                type="button"
+                onClick={() => { gravarEscolhas(e); aoTutorial() }}
+                className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 px-4 py-2.5 text-[13px] font-semibold text-fuchsia-200 transition-colors hover:bg-fuchsia-500/20"
+              >
+                Tutorial de drift · zerinho, entrar de lado e segurar (repete até acertar)
+              </button>
+            )}
             <p className="text-center text-[12px] text-muted-foreground [@media(pointer:coarse)]:hidden">
               ↑ ↓ muda de linha · ← → muda a opção (em CORRER, a pista) · Enter corre · as teclas do jogo seguem valendo na corrida
             </p>

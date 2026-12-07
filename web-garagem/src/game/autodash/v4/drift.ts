@@ -5,15 +5,17 @@
 // vale quando o carro endireita: aí os pontos entram no placar. Rodar, bater no muro ou pôr as
 // quatro rodas fora perde a sequência inteira.
 // Sem desenho e sem Three: roda igual no teste e no jogo.
-import { type Carro, deriva, velocidade } from "./carro"
+import { type Carro, type CarroDef, deriva, velocidade } from "./carro"
+import { type Mundo, piso } from "./mundo"
 
 export const DRIFT = {
   /** rad de deriva para contar como drift (~10°). */
   anguloMin: 0.17,
   /** m/s mínimos (30 km/h): parado de lado não vale. */
   vMin: 30 / 3.6,
-  /** rad: passou disso, rodou (~75°) e perde a sequência. */
-  rodou: 1.3,
+  /** rad: passou disso, rodou (~100°) e perde a sequência. Também é o RODOU do aviso no modo
+   * Drift (fora dele são 69°: "o carro não tinha que ficar Rodou!!!", dono, 07/12). */
+  rodou: 1.75,
   /** Pontos por segundo = graus × m/s × base. 30° a 90 km/h ≈ 750 por segundo. */
   base: 1,
   /** s de lado para o multiplicador subir um. */
@@ -22,6 +24,32 @@ export const DRIFT = {
   /** s com o carro reto para a sequência fechar e os pontos entrarem. */
   janela: 0.8,
   voltas: 3,
+}
+
+/**
+ * Acerto de drift (dono, 07/12: "falta uma parte de setup pra drift… falta esterçar mais"): o
+ * modo põe por cima do acerto do carro o que um carro de drift tem: volante de 52° de roda
+ * (contra 31° de pista), tração só atrás (os de Rua com tração integral não saíam de lado), o
+ * freio de mão que solta mais a traseira (sobram 35% de aderência de lado, contra 60%) e a
+ * traseira que o jogador escolhe, igual em todo carro (aderência de trás ÷ da frente): presa
+ * pede mais braço para sair de lado, solta sai com pouco. Com a média, o piloto de teste faz a
+ * lição "entrar de lado" do tutorial com os oito carros; com a presa, seis (drift-tutorial.test).
+ */
+export type Traseira = "presa" | "media" | "solta"
+export const TRASEIRAS: readonly Traseira[] = ["presa", "media", "solta"]
+export const NOME_TRASEIRA: Record<Traseira, string> = { presa: "Presa", media: "Média", solta: "Solta" }
+export const ACERTO_DRIFT = {
+  /** rad de roda no batente (52°). */
+  esterco: 0.9,
+  /** Aderência de trás ÷ da frente (no lugar da do carro: o ONI de 1,22 não saía de lado). */
+  equilibrio: { presa: 1, media: 0.94, solta: 0.87 } as Record<Traseira, number>,
+  /** Aderência de lado que sobra atrás com o freio de mão (0,6 no carro de pista). */
+  mao: 0.35,
+}
+
+/** O carro com o acerto de drift. O id muda: fantasma e telemetria não se misturam com os de pista. */
+export function defDrift(def: CarroDef, traseira: Traseira): CarroDef {
+  return { ...def, id: `${def.id}~drift-${traseira}`, esterco: Math.max(def.esterco, ACERTO_DRIFT.esterco), maoLat: ACERTO_DRIFT.mao, tracaoFrente: 0, equilibrio: ACERTO_DRIFT.equilibrio[traseira] }
 }
 
 export interface Drift {
@@ -57,6 +85,12 @@ export const novoDrift = (): Drift => ({
 /** O que pode acabar com a sequência neste passo. */
 export interface Falta { fora: boolean; muro: boolean }
 
+/** O que o mundo diz neste passo: quatro rodas na grama ou na brita, ou um toque novo no muro. */
+export function faltaDe(w: Mundo, murosAntes: number): Falta {
+  const chao = piso(w)
+  return { fora: chao.grama >= 1 || chao.brita >= 1, muro: w.toquesMuro > murosAntes }
+}
+
 /** Fecha a sequência em andamento e põe os pontos no placar. */
 function fechar(d: Drift, t: number) {
   if (d.atual > 0) {
@@ -82,7 +116,8 @@ function zerar(d: Drift) { d.atual = 0; d.mult = 1; d.deLado = 0; d.reto = 0; d.
 /** Um passo do placar do drift. `t` é o relógio do mundo (para o HUD). */
 export function passoDrift(d: Drift, c: Carro, falta: Falta, dt: number, t: number) {
   if (d.fim) { d.angulo = 0; return }
-  const b = c.vx > 0 ? deriva(c) : 0, v = velocidade(c), ang = Math.abs(b)
+  // de ré engatada, andar "de costas" é o certo; fora isso, de costas é ter rodado
+  const b = c.cambio.re ? 0 : deriva(c), v = velocidade(c), ang = Math.abs(b)
   d.angulo = (ang * 180) / Math.PI
   if (falta.fora || falta.muro || ang > DRIFT.rodou) { d.lado = 0; perder(d, t); return }
   const deLado = ang >= DRIFT.anguloMin && v >= DRIFT.vMin

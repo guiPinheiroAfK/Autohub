@@ -12,7 +12,9 @@ import { TelaJogo } from "./autodash-v4/TelaJogo"
 export default function AutoDashV4Page() {
   const [tela, setTela] = useState<"lobby" | "jogo">("lobby")
   const [desafio, setDesafio] = useState<Desafio | null>(null)
+  /** O tutorial de drift (drift-tutorial.ts) abre o jogo no Pátio, com as lições. */
+  const [tutorial, setTutorial] = useState(false)
   return tela === "lobby"
-    ? <><Lobby aoCorrer={() => { setDesafio(null); setTela("jogo") }} /><CartaoDesafio aoAceitar={(d) => { setDesafio(d); setTela("jogo") }} /></>
-    : <TelaJogo desafio={desafio} aoVoltar={() => { setDesafio(null); setTela("lobby") }} />
+    ? <><Lobby aoCorrer={() => { setDesafio(null); setTutorial(false); setTela("jogo") }} aoTutorial={() => { setDesafio(null); setTutorial(true); setTela("jogo") }} /><CartaoDesafio aoAceitar={(d) => { setDesafio(d); setTutorial(false); setTela("jogo") }} /></>
+    : <TelaJogo desafio={desafio} tutorial={tutorial} aoVoltar={() => { setDesafio(null); setTutorial(false); setTela("lobby") }} />
 }

@@ -40,6 +40,8 @@ export interface CarroDef {
    * o pneu que viraria: o carro sai de frente acelerando, e não de traseira.
    */
   tracaoFrente?: number
+  /** Aderência de lado que sobra atrás com o freio de mão puxado (0,6 se não disser; o acerto de drift solta mais). */
+  maoLat?: number
   largura: number    // m (desenho e muro)
   comprimento: number
 }
@@ -221,7 +223,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // freio de mão: freia a traseira e tira 40% da aderência de lado dela, sem travar
   // de vez. Um toque solta a traseira; segurar muito roda (playtest: travar roda sempre).
   let maoLat = 1
-  if (cmd.mao && anda) { pedeR = Math.min(pedeR, 0) - 0.3 * capR * Math.sign(c.vx); maoLat = 0.6 }
+  if (cmd.mao && anda) { pedeR = Math.min(pedeR, 0) - 0.3 * capR * Math.sign(c.vx); maoLat = d.maoLat ?? 0.6 }
   // ajudas: o pedido para no que sobra do círculo de atrito com a curva
   c.ajudou = false
   const sobra = (cap: number, fy: number) => 0.97 * Math.sqrt(Math.max(0, cap * cap - fy * fy))

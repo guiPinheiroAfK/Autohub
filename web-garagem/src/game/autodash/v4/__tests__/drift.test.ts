@@ -50,7 +50,7 @@ describe("drift: o placar", () => {
   })
 
   it("muro, quatro rodas fora ou rodar perdem a sequência inteira", () => {
-    for (const [falta, graus] of [[{ fora: true, muro: false }, 30], [{ fora: false, muro: true }, 30], [ok, 90]] as const) {
+    for (const [falta, graus] of [[{ fora: true, muro: false }, 30], [{ fora: false, muro: true }, 30], [ok, 110]] as const) {
       const d = novoDrift()
       por(d, deLado(90, 30), 1)
       expect(d.atual).toBeGreaterThan(0)
