@@ -380,23 +380,28 @@ export const LISO: FormaCarro = {
 /** ONI (estilo Evo): sedã de quatro portas, alto e quadrado, porta-malas reto e asa enorme. */
 export const SEDA: FormaCarro = {
   ...DE_RUA, id: "seda",
+  // traçado sobre a foto de lado de um Evo IX (Wikimedia Commons, "EVO9.jpg", Accord14,
+  // CC BY-SA 4.0; um pouco de 3/4, corrigido pelo chão inclinado): bico comprido, capô alto,
+  // cabine alta de sedã e porta-malas curto e alto sob a asa
   perfilCorpo: [
-    [0.5, 0.32], [0.5, 0.66], [0.46, 0.74], [0.22, 0.8], [0.16, 0.82], // capô alto
-    [-0.32, 0.86], [-0.47, 0.86], [-0.5, 0.8], [-0.5, 0.42], [-0.47, 0.3], // porta-malas reto
+    [0.5, 0.293], [0.5, 0.496], [0.5, 0.6], [0.49, 0.66], [0.403, 0.787], [0.302, 0.868], [0.241, 0.895], // bico e capô
+    [0.156, 0.836], [-0.091, 0.877], [-0.301, 0.903], [-0.373, 0.988], [-0.486, 0.912], // cintura e porta-malas
+    [-0.5, 0.781], [-0.5, 0.452], [-0.49, 0.33], // traseira
   ],
-  perfilCabine: [[0.16, 0.82], [0.03, 1.3], [-0.2, 1.32], [-0.32, 0.88], [-0.28, 0.86]],
-  chanfro: 0.06, chanfroCabine: 0.04, saia: true,
-  roda: { raio: 0.32, largura: 0.27, aro: 0.66, raios: 6 },
-  faixa: { comprimento: 0.24, x: 0.3, y: 0.81, largura: 0.2, inclina: -0.06 },
-  asa: { x: 0.22, y: 1.14, corda: 0.4, envergadura: 0.96, suporteZ: 0.32 },
+  perfilCabine: [[0.241, 0.895], [0.051, 1.35], [-0.086, 1.391], [-0.217, 1.346], [-0.282, 1.15], [-0.373, 0.988], [-0.301, 0.903], [-0.091, 0.877], [0.156, 0.836]],
+  chanfro: 0.08, chanfroCabine: 0.06, saia: true,
+  roda: { raio: 0.32, largura: 0.27, aro: 0.7, raios: 6 },
+  faixa: { comprimento: 0.24, x: 0.3, y: 0.85, largura: 0.2, inclina: -0.08 },
+  asa: { x: 0.44, y: 1.24, corda: 0.4, envergadura: 0.96, suporteZ: 0.32 },
   farol: { y: 0.64 },
-  lanterna: { y: 0.74 },
-  escape: { y: 0.34 },
-  retrovisor: { x: 0.12, y: 0.98, z: 0.56 },
+  lanterna: { y: 0.77 },
+  escape: { y: 0.32 },
+  retrovisor: { x: 0.17, y: 0.97, z: 0.56 },
   estilo: {
-    farol: "angular", boca: "bocao", lanterna: "blocos", asa: "dupla", escape: "um", colunas: [-0.06, -0.24],
+    farol: "angular", boca: "bocao", lanterna: "blocos", asa: "dupla", escape: "um", colunas: [-0.097], janelaAte: -0.29,
     afina: { nariz: 0.04, cauda: 0.02, ombro: 0.04, teto: 0.12 }, extra: "respiro",
   },
+  medidas: { comprimento: 4.49, frente: 1.08 },
 }
 
 export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA]
