@@ -51,6 +51,8 @@ export interface OpcoesJogo {
   desafio?: Desafio
   /** Corrida ao vivo (online/corrida.ts): pista da sala, sem rivais do computador, sem pausa de verdade. */
   online?: CorridaOnline
+  /** Jogando no toque (celular): a ajuda do teclado e o painel de teclas começam escondidos. */
+  toque?: boolean
 }
 
 /** O que o menu de pausa mostra: onde se está correndo e as chaves que ele liga e desliga. */
@@ -156,6 +158,7 @@ export class JogoV4 {
     this.gl = gl
     this.caixa = caixa
     this.opcoes = opcoes
+    if (opcoes.toque) { this.mostrarAjuda = false; this.mostrarTeclas = false }
     if (opcoes.desafio) {
       // o desafio escolhe pista e carro só nesta corrida (não grava como escolha do lobby)
       const d = opcoes.desafio
@@ -299,6 +302,24 @@ export class JogoV4 {
 
   /** Menu de pausa: recomeça do grid e continua. */
   recomecarDoGrid() { this.recomecar(); this.pausar(false) }
+
+  /**
+   * Toque na tela (celular): os botões da TelaJogo seguram as mesmas "teclas" do teclado,
+   * com as mesmas rampas. O primeiro toque também liga o som (o navegador pede um gesto).
+   */
+  tocar(tecla: keyof Teclas, apertada: boolean) {
+    if (apertada && !this.som) { try { this.som = new SomMotor(this.carro.motor) } catch { /* sem Web Audio: segue mudo */ } }
+    if (this.pausado) return
+    this.teclas[tecla] = apertada
+  }
+
+  /** Botões de ação do toque: pausa, câmera e resgate (o mesmo que Esc, C e R). */
+  acaoToque(a: "pausa" | "camera" | "resgate") {
+    if (a === "pausa") { this.pausar(!this.pausado); return }
+    if (this.pausado) return
+    if (a === "camera") this.trocarCamera()
+    else { resgatar(this.mundo); this.paradoT = 0 }
+  }
   alternarFantasma() { this.fantasmaLigado = !this.fantasmaLigado }
   alternarLinha() { this.cena.linhaVisivel = !this.cena.linhaVisivel }
   /** Liga ou desliga o som (o clique no menu é o gesto que deixa o navegador tocar). */
