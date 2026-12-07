@@ -2,7 +2,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowLeft, Flag, KeyRound, Keyboard, Paintbrush, Radio, Trophy, Users } from "lucide-react"
 import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
-import { type Escolhas, cartao, gravarEscolhas, hex, km, lerEscolhas, miniatura, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
+import { type Escolhas, cartao, gravarEscolhas, hex, km, lerEscolhas, miniatura, recordeDrift, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
 import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
 import { HORAS } from "@/game/autodash/v4/hora"
 import { PISTAS } from "@/game/autodash/v4/pista"
@@ -19,10 +19,10 @@ import { Recordes } from "./Recordes"
 import { Seletor } from "./Seletor"
 
 const AMBIENTE: Record<string, string> = { dia: "dia claro", serra: "morro · tarde", porto: "rua · noite", litoral: "praia · pôr do sol" }
-/** Contra o relógio, os três níveis de rivais e o Trânsito (estudo 10-trafego.md). */
-type Modo = Nivel | null | "transito"
+/** Contra o relógio, os três níveis de rivais, o Trânsito (estudo 10-trafego.md) e o Drift (drift.ts). */
+type Modo = Nivel | null | "transito" | "drift"
 const NOME_LARGADA = { sorteio: "Sorteio", pole: "Pole", meio: "Meio", ultimo: "Último" } as const
-const MODOS: Modo[] = [null, ...NIVEIS, "transito"]
+const MODOS: Modo[] = [null, ...NIVEIS, "transito", "drift"]
 
 /**
  * Lobby da V4 (estudo 03-lobby.md): uma tela, a última escolha já marcada e o foco em
@@ -50,6 +50,9 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
   const cartoes = useMemo(() => PISTAS.map((p) => ({ def: p, mini: miniatura(p), info: cartao(p.id, e.carro) })), [e.carro])
   const carro = CARROS.find((c) => c.id === e.carro) ?? CARRO_PADRAO
   const recTransito = useMemo(() => recordeTransito(e.pista, e.carro), [e.pista, e.carro])
+  const recDrift = useMemo(() => recordeDrift(e.pista, e.carro), [e.pista, e.carro])
+  /** Trânsito, Drift e pista livre andam sem rivais: os seletores dos rivais ficam desligados. */
+  const semRivais = e.transito || e.drift || e.rivais === null
   const acerto = carro.acertos.find((a) => a.id === e.acerto) ?? carro.acertos[0]
   const pistaSempreNoite = PISTAS.find((p) => p.id === e.pista)?.ambiente === "porto"
 
@@ -151,12 +154,14 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
           <Seletor
             ref={linha(1)}
             nome="Modo"
-            valor={(e.transito ? "transito" : e.rivais) as Modo}
-            aoMudar={(v) => mudar(v === "transito" ? { transito: true } : { transito: false, rivais: v })}
+            valor={(e.transito ? "transito" : e.drift ? "drift" : e.rivais) as Modo}
+            aoMudar={(v) => mudar(v === "transito" ? { transito: true, drift: false } : v === "drift" ? { transito: false, drift: true } : { transito: false, drift: false, rivais: v })}
             aoNavegar={navegar(1)}
-            opcoes={MODOS.map((m) => ({ valor: m, rotulo: m === null ? "Contra o relógio" : m === "transito" ? "Trânsito" : `Rivais ${NOME_NIVEL[m]}` }))}
+            opcoes={MODOS.map((m) => ({ valor: m, rotulo: m === null ? "Contra o relógio" : m === "transito" ? "Trânsito" : m === "drift" ? "Drift" : `Rivais ${NOME_NIVEL[m]}` }))}
             dica={e.transito
               ? `3 voltas no meio de carros de rua: passe raspando e mais rápido para somar QUASE em combo; encostar zera o combo.${recTransito !== null ? ` Recorde: ${recTransito.toLocaleString("pt-BR")} pontos.` : ""}`
+              : e.drift
+              ? `3 voltas sozinho: ande de lado (freio de mão e gás) para somar pontos; a sequência entra quando o carro endireita, e muro, grama ou rodar perdem tudo. Sem controle de tração.${recDrift !== null ? ` Recorde: ${recDrift.toLocaleString("pt-BR")} pontos.` : ""}`
               : e.rivais === null ? "Pista livre: você, o cronômetro e o fantasma." : `${e.quantos} rivais, pedidos em tempo contra o seu recorde. A volta com toque também vale.`}
           />
           {/* corrida no jeito do kart (corrida.ts): classificação, grade e N voltas */}
@@ -168,8 +173,8 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
             aoNavegar={navegar(2)}
             opcoes={VOLTAS_CORRIDA.map((n) => ({ valor: n, rotulo: n ? `${n} voltas` : "Livre" }))}
             classeOpcao="px-2.5 py-1 text-[12px]"
-            desligado={e.transito || e.rivais === null ? "Só com rivais." : undefined}
-            dica={e.transito || e.rivais === null ? undefined : e.voltas
+            desligado={semRivais ? "Só com rivais." : undefined}
+            dica={semRivais ? undefined : e.voltas
               ? `${CORRIDA.classificacao} voltas sozinho valem a classificação: a melhor válida põe você na grade. Depois, ${e.voltas} voltas; cada corte de caminho soma ${CORRIDA.penalidade} s.`
               : "Sem fim: os rivais andam enquanto você quiser."}
           />
@@ -182,8 +187,8 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
             aoNavegar={navegar(3)}
             opcoes={POSICOES_LARGADA.map((p) => ({ valor: p, rotulo: NOME_LARGADA[p] }))}
             classeOpcao="px-2.5 py-1 text-[12px]"
-            desligado={e.transito || e.rivais === null ? "Só com rivais." : e.voltas ? "Na corrida, a classificação decide." : undefined}
-            dica={e.transito || e.rivais === null || e.voltas ? undefined : "Todos largam parados na grade; ninguém sai antes do verde."}
+            desligado={semRivais ? "Só com rivais." : e.voltas ? "Na corrida, a classificação decide." : undefined}
+            dica={semRivais || e.voltas ? undefined : "Todos largam parados na grade; ninguém sai antes do verde."}
           />
           <Seletor
             ref={linha(4)}
@@ -193,7 +198,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
             aoNavegar={navegar(4)}
             opcoes={QUANTOS_RIVAIS.map((n) => ({ valor: n, rotulo: String(n) }))}
             classeOpcao="px-2.5 py-1 text-[12px]"
-            desligado={e.transito || e.rivais === null ? "Só com rivais." : undefined}
+            desligado={semRivais ? "Só com rivais." : undefined}
           />
         </section>
 

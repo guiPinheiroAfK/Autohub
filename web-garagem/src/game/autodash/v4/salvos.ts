@@ -118,6 +118,11 @@ export const CHAVE_TRANSITO = "autodash_v4_transito"
 export const lerTransito = (): boolean => ler(CHAVE_TRANSITO) === "1"
 export const gravarTransito = (sim: boolean) => gravar(CHAVE_TRANSITO, sim ? "1" : "0")
 export const chaveRecordeTransito = (pista: string, idFisica: string) => `autodash_v4_transito_recorde:f${FISICA}:${pista}:${idFisica}`
+/** Modo Drift (drift.ts): como o Trânsito, manda sobre os rivais; os dois não ligam juntos. */
+export const CHAVE_DRIFT = "autodash_v4_drift"
+export const lerDrift = (): boolean => ler(CHAVE_DRIFT) === "1"
+export const gravarDrift = (sim: boolean) => gravar(CHAVE_DRIFT, sim ? "1" : "0")
+export const chaveRecordeDrift = (pista: string, idFisica: string) => `autodash_v4_drift_recorde:f${FISICA}:${pista}:${idFisica}`
 
 /** Onde o jogador larga na grade dos rivais (rivais.ts): sorteio pela semente, pole, meio ou último. */
 export const CHAVE_LARGADA = "autodash_v4_largada"

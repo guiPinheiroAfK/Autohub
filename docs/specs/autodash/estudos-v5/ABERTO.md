@@ -107,6 +107,10 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   310 km/h, o 0–100 foi de 3,1 para 3,2 s e o raio a 100 km/h caiu 3% (45,6 → 44,2 m; a
   TORMENTA faz 42,2). A TORMENTA ganhou um pouco de asa (3,0 → 3,4) para empatar de novo.
   Curva o bastante? Ainda dá para ir além, mas aí a classe toda fica mais rápida.
+- **Modo Drift (07/12, `13-modos.md`):** Modo "Drift" no lobby (ou O no jogo), 3 voltas sem
+  rivais e sem controle de tração. Andar de lado soma pontos; a sequência entra quando o carro
+  endireita, e muro, grama ou rodar perdem tudo. Os números são chute de partida: pontua fácil
+  demais ou difícil demais? O freio de mão (Shift/Espaço) basta para provocar?
 
 ### Decidir
 - **Os carros que faltam do plano de 06/12:** FAÍSCA e TROPEIRO (Rua), SUÇUARANA, BRASA e
@@ -114,6 +118,8 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   piloto (`balanco.test.ts`). Não há som de motor rotativo.
 - **Medalhas por classe ou por carro:** hoje são por carro; as asas usam as da asa média.
 - **A V4 entra no menu do AutoDash?** Hoje só se chega por URL.
+- **Arrancada (`13-modos.md`):** só o quarto de milha (402 m) ou também o oitavo? Rival lado
+  a lado já na primeira versão?
 - **Chicane do Mirante:** ainda invalida a maioria das voltas do dono. Ele mandou não mexer.
 
 ## Riscos e lacunas técnicas

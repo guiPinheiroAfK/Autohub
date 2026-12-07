@@ -13,9 +13,10 @@ import { type PosicaoLargada, type QuantosRivais } from "./rivais"
 import {
   CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, chaveRecordeTransito, defDe, gravar, gravarNivelRivais,
   gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
-  lerQuantosRivais, lerSequencial, lerTransito, lerVoltasCorrida, gravarVoltasCorrida,
+  lerQuantosRivais, lerSequencial, lerTransito, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, gravarDrift, lerDrift,
 } from "./salvos"
 import { type VoltasCorrida, tempoCorrida } from "./corrida"
+import { lerRecordeDrift } from "./drift"
 import { lerRecordeTransito } from "./trafego"
 import { lerVisual, salvarVisual } from "./visual"
 
@@ -23,6 +24,8 @@ export interface Escolhas {
   pista: string; carro: string; acerto: string; rivais: Nivel | null
   /** Modo Trânsito (trafego.ts): manda sobre os rivais. */
   transito: boolean
+  /** Modo Drift (drift.ts): também manda sobre os rivais; nunca junto com o Trânsito. */
+  drift: boolean
   /** Onde o jogador larga entre os rivais (rivais.ts). */
   largada: PosicaoLargada
   /** Quantos rivais na pista. */
@@ -37,7 +40,7 @@ export interface Escolhas {
 export function lerEscolhas(): Escolhas {
   const carro = lerCarro()
   return {
-    pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
+    pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), drift: lerDrift() && !lerTransito(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
     camera: lerCamera(), sequencial: lerSequencial(), pintura: lerVisual(carro.id).pintura,
     hora: lerHora(), nevoa: lerNevoa(),
   }
@@ -50,6 +53,7 @@ export function gravarEscolhas(e: Escolhas) {
   gravar(CHAVE_ACERTO, e.acerto)
   gravarNivelRivais(e.rivais)
   gravarTransito(e.transito)
+  gravarDrift(e.drift && !e.transito)
   gravarPosicaoLargada(e.largada)
   gravarQuantosRivais(e.quantos)
   gravarVoltasCorrida(e.voltas)
@@ -73,6 +77,17 @@ export function recordeTransito(pista: string, carro: string): number | null {
   for (const v of VARIANTES) {
     if (v.carro.id !== carro) continue
     const r = lerRecordeTransito(ler(chaveRecordeTransito(pista, v.idFisica)))
+    if (r && (melhor === null || r.pontos > melhor)) melhor = r.pontos
+  }
+  return melhor
+}
+
+/** O melhor placar do Drift do carro nesta pista (entre as variantes dele), ou null. */
+export function recordeDrift(pista: string, carro: string): number | null {
+  let melhor: number | null = null
+  for (const v of VARIANTES) {
+    if (v.carro.id !== carro) continue
+    const r = lerRecordeDrift(ler(chaveRecordeDrift(pista, v.idFisica)))
     if (r && (melhor === null || r.pontos > melhor)) melhor = r.pontos
   }
   return melhor

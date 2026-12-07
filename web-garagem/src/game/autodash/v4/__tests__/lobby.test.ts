@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { CARROS } from "../carros"
 import { CHAVE_HORA, CHAVE_NEVOA } from "../hora"
 import { MEDALHAS } from "../medalhas"
-import { VARIANTES, cartao, gravarEscolhas, lerEscolhas, miniatura, quadroDeRecordes, recorde, recordeTransito, tempo } from "../lobby"
+import { VARIANTES, cartao, gravarEscolhas, lerEscolhas, miniatura, quadroDeRecordes, recorde, recordeDrift, recordeTransito, tempo } from "../lobby"
 import { PISTAS } from "../pista"
 import {
-  CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_LARGADA, CHAVE_PISTA, CHAVE_QUANTOS, CHAVE_RETROVISOR, CHAVE_RIVAIS, CHAVE_SEMENTE,
-  CHAVE_TRANSITO, CHAVE_VOLTAS, FISICA, chaveFantasma, chaveRecordeTransito, chaveTelemetria, lerAcerto, lerCarro, lerNivelRivais, lerPista,
+  CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_DRIFT, CHAVE_HISTORICO, CHAVE_LARGADA, CHAVE_PISTA, CHAVE_QUANTOS, CHAVE_RETROVISOR, CHAVE_RIVAIS, CHAVE_SEMENTE,
+  CHAVE_TRANSITO, CHAVE_VOLTAS, FISICA, chaveFantasma, chaveRecordeDrift, chaveRecordeTransito, chaveTelemetria, lerAcerto, lerCarro, lerNivelRivais, lerPista,
 } from "../salvos"
 import { CHAVE_VISUAL, CHAVE_VISUAL_DIVIDIDA, lerVisual, salvarVisual } from "../visual"
 
@@ -65,14 +65,14 @@ describe("chaves salvas", () => {
 
 describe("escolhas do lobby", () => {
   it("grava nas chaves que o jogo lê, e lê de volta o que as teclas gravaram", () => {
-    gravarEscolhas({ pista: "serra-longa", carro: "tormenta", acerto: "alta", rivais: "pareo", transito: false, largada: "meio", quantos: 7, voltas: 5, camera: 1, sequencial: true, pintura: 6, hora: "noite", nevoa: true })
+    gravarEscolhas({ pista: "serra-longa", carro: "tormenta", acerto: "alta", rivais: "pareo", transito: false, drift: false, largada: "meio", quantos: 7, voltas: 5, camera: 1, sequencial: true, pintura: 6, hora: "noite", nevoa: true })
     expect(m.get(CHAVE_LARGADA)).toBe("meio")
     expect(m.get(CHAVE_QUANTOS)).toBe("7")
     expect(m.get(CHAVE_PISTA)).toBe("serra-longa"); expect(m.get(CHAVE_CARRO)).toBe("tormenta"); expect(m.get(CHAVE_ACERTO)).toBe("alta")
     expect(m.get(CHAVE_RIVAIS)).toBe("pareo"); expect(m.get(CHAVE_CAMERA)).toBe("1"); expect(m.get(CHAVE_CAMBIO)).toBe("sequencial")
     expect(lerVisual("tormenta").pintura).toBe(6)
     expect(m.get(CHAVE_HORA)).toBe("noite"); expect(m.get(CHAVE_NEVOA)).toBe("1")
-    expect(lerEscolhas()).toEqual({ pista: "serra-longa", carro: "tormenta", acerto: "alta", rivais: "pareo", transito: false, largada: "meio", quantos: 7, voltas: 5, camera: 1, sequencial: true, pintura: 6, hora: "noite", nevoa: true })
+    expect(lerEscolhas()).toEqual({ pista: "serra-longa", carro: "tormenta", acerto: "alta", rivais: "pareo", transito: false, drift: false, largada: "meio", quantos: 7, voltas: 5, camera: 1, sequencial: true, pintura: 6, hora: "noite", nevoa: true })
     // a tecla O do jogo grava "0" (pista livre); X grava a pista
     m.set(CHAVE_RIVAIS, "0"); m.set(CHAVE_PISTA, "proto-1")
     expect(lerEscolhas()).toMatchObject({ rivais: null, pista: "proto-1" })
@@ -89,6 +89,25 @@ describe("escolhas do lobby", () => {
     expect(lerEscolhas()).toMatchObject({ transito: true, rivais: "dificeis" })
     m.set(CHAVE_TRANSITO, "0")
     expect(lerEscolhas().transito).toBe(false)
+  })
+
+  it("o Drift tem chave própria, também guarda o nível dos rivais e nunca liga junto com o Trânsito", () => {
+    gravarEscolhas({ ...lerEscolhas(), rivais: "pareo", transito: false, drift: true })
+    expect(m.get(CHAVE_DRIFT)).toBe("1"); expect(m.get(CHAVE_RIVAIS)).toBe("pareo")
+    expect(lerEscolhas()).toMatchObject({ drift: true, transito: false })
+    gravarEscolhas({ ...lerEscolhas(), transito: true, drift: true })
+    expect(m.get(CHAVE_DRIFT)).toBe("0")
+    m.set(CHAVE_DRIFT, "1")
+    expect(lerEscolhas().drift).toBe(false) // o Trânsito manda
+  })
+
+  it("recorde do Drift: o melhor entre as variantes do carro", () => {
+    expect(recordeDrift("serra-longa", "carcara")).toBeNull()
+    const [a, b] = VARIANTES.filter((v) => v.carro.id === "carcara")
+    m.set(chaveRecordeDrift("serra-longa", a.idFisica), JSON.stringify({ pontos: 9000, tempo: 200, maior: 3000, sequencias: 12 }))
+    m.set(chaveRecordeDrift("serra-longa", b.idFisica), JSON.stringify({ pontos: 12000, tempo: 210, maior: 4000, sequencias: 15 }))
+    expect(recordeDrift("serra-longa", "carcara")).toBe(12000)
+    expect(recordeDrift("serra-longa", "tormenta")).toBeNull()
   })
 
   it("recorde do Trânsito: o melhor entre as variantes do carro; estragado não conta", () => {
