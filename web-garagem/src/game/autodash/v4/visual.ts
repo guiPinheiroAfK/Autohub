@@ -301,22 +301,28 @@ export const QUADRADO: FormaCarro = {
 /** HAYATE (estilo Eclipse): cupê arredondado, nariz baixo, bolha de vidro descendo até a tampa traseira e asa alta. */
 export const ARREDONDADO: FormaCarro = {
   ...DE_RUA, id: "arredondado",
+  // montado pelas medidas do Eclipse 1997 (4,375 m, entre-eixos 2,51 m, 1,31 m de altura) e
+  // pela foto 3/4 de IFCAR (Wikimedia Commons, "2nd-Mitsubishi-Eclipse.jpg", domínio público):
+  // não há foto de lado limpa do 2G no Commons. Bico baixo e comprido, para-brisa deitado,
+  // teto que cai em vidro até a tampa alta
   perfilCorpo: [
-    [0.5, 0.3], [0.5, 0.5], [0.4, 0.62], [0.22, 0.7], [0.15, 0.72], // nariz baixo
-    [-0.3, 0.82], [-0.46, 0.84], [-0.5, 0.78], [-0.5, 0.42], [-0.47, 0.3], // tampa traseira
+    [0.5, 0.28], [0.5, 0.44], [0.49, 0.52], [0.436, 0.6], [0.289, 0.71], [0.151, 0.8], // nariz baixo e capô
+    [-0.098, 0.84], [-0.288, 0.88], [-0.406, 0.91], [-0.48, 0.9], // cintura subindo até a tampa
+    [-0.5, 0.8], [-0.5, 0.6], [-0.5, 0.4], [-0.49, 0.3], // traseira
   ],
-  perfilCabine: [[0.15, 0.72], [0.0, 1.12], [-0.15, 1.17], [-0.35, 1.0], [-0.46, 0.85], [-0.3, 0.82]],
-  chanfro: 0.12, chanfroCabine: 0.1,
-  faixa: { comprimento: 0.22, x: 0.3, y: 0.64, largura: 0.24, inclina: -0.17 },
-  asa: { x: 0.18, y: 1.0, corda: 0.3, envergadura: 0.9, suporteZ: 0.3 },
-  farol: { y: 0.5 },
-  lanterna: { y: 0.72 },
-  escape: { y: 0.34 },
-  retrovisor: { x: 0.1, y: 0.88, z: 0.56 },
+  perfilCabine: [[0.151, 0.8], [-0.027, 1.21], [-0.086, 1.25], [-0.157, 1.23], [-0.276, 1.08], [-0.406, 0.91], [-0.288, 0.88], [-0.098, 0.84]],
+  chanfro: 0.08, chanfroCabine: 0.06,
+  faixa: { comprimento: 0.22, x: 0.3, y: 0.69, largura: 0.24, inclina: -0.15 },
+  asa: { x: 0.2, y: 1.08, corda: 0.3, envergadura: 0.9, suporteZ: 0.3 },
+  farol: { y: 0.55 },
+  lanterna: { y: 0.8 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.1, y: 0.92, z: 0.56 },
   estilo: {
-    farol: "fino", boca: "oval", lanterna: "barra", asa: "postes", escape: "um", colunas: [-0.24],
+    farol: "fino", boca: "oval", lanterna: "barra", asa: "postes", escape: "um", colunas: [-0.18], janelaAte: -0.32,
     afina: { nariz: 0.14, cauda: 0.06, ombro: 0.1, teto: 0.22 },
   },
+  medidas: { comprimento: 4.375, frente: 0.97 },
 }
 
 /** KITSUNE (estilo 350Z): capô comprido, cabine recuada, teto em arco até a traseira curta e alta. */
