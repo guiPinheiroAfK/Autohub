@@ -121,6 +121,28 @@ perco sequência ou tomo volta inválida na track? isso não faz sentido".
 - Testes: `embreagem.test.ts`. No jogo, pelo navegador: sem a embreagem a troca foi recusada,
   com ela entrou, e soltar armou o tranco. Ninguém jogou com as mãos.
 
+## Controles personalizados (feito, 07/12)
+
+> "deixar o player alterar os controles com controle personalizado"
+
+- **Lobby → Controles:** cada ação de dirigir tem duas teclas e um botão do controle. As ações
+  são gás, freio e ré, esquerda, direita, freio de mão, embreagem, subir e reduzir marcha.
+  Clique na vaga e aperte; Esc cancela. Salva na hora (`autodash_v4_controles`), e há um botão
+  "Voltar ao padrão".
+- **Padrão:** WASD e as setas; Shift é o freio de mão, Espaço a embreagem, E/Q as marchas. No
+  controle: RT/LT, A freio de mão, B embreagem, RB/LB marchas. A cruz agora também vira
+  quando o analógico está parado.
+- **Fora:** Ctrl, Alt e ⌘ (Ctrl+W fecha a aba), F5, e Esc/P, Enter e Tab, que são do jogo.
+- **Conflitos:** uma tecla de dirigir em cima de outra do jogo (C câmera, J telemetria…) manda
+  nela, e o editor avisa. Um botão de dirigir em cima de Y, X, Start ou Back tira a função fixa
+  dele. Trocar uma tecla tira ela de quem já a usava; trocar um botão troca com o outro.
+- O painel de teclas, a ajuda (H), a lista de comandos e os avisos do câmbio mostram as teclas
+  escolhidas.
+- Testes: `controles.test.ts`. No navegador: o Espaço foi para o freio de mão (a embreagem
+  ficou sem tecla), o Esc cancelou a escolha sem fechar a janela, e no jogo o Espaço puxou o
+  freio de mão e o painel mostrou "ESPAÇO · freio de mão". O botão do controle não foi testado
+  com um controle de verdade.
+
 ## Arrancada (plano)
 
 **Ideia:** 402 m (o quarto de milha) saindo parado, sozinho ou contra um rival lado a lado. O

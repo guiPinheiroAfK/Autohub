@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, Flag, KeyRound, Keyboard, Paintbrush, Radio, Trophy, Users } from "lucide-react"
+import { ArrowLeft, Flag, Gamepad2, KeyRound, Keyboard, Paintbrush, Radio, Trophy, Users } from "lucide-react"
 import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
 import { type Escolhas, cartao, gravarEscolhas, hex, km, lerEscolhas, miniatura, recordeDrift, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
 import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
@@ -13,6 +13,7 @@ import { CAMERAS } from "@/game/autodash/v4/salvos"
 import { PINTURAS, lerVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
 import { Comandos } from "./Comandos"
+import { Controles } from "./Controles"
 import { Garagem } from "./Garagem"
 import { Janela } from "./Janela"
 import { Bolinha } from "./Bolinha"
@@ -37,7 +38,7 @@ const DICA_TRASEIRA = {
  */
 export function Lobby({ aoCorrer, aoTutorial }: { aoCorrer: () => void; aoTutorial?: () => void }) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
-  const [janela, setJanela] = useState<"recordes" | "comandos" | "garagem" | null>(null)
+  const [janela, setJanela] = useState<"recordes" | "comandos" | "controles" | "garagem" | null>(null)
   const linhas = useRef<(HTMLElement | null)[]>([])
   const correr = useRef<HTMLButtonElement>(null)
 
@@ -85,6 +86,7 @@ export function Lobby({ aoCorrer, aoTutorial }: { aoCorrer: () => void; aoTutori
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Botao onClick={() => setJanela("garagem")}><Paintbrush className="size-4" /> Garagem</Botao>
           <Botao onClick={() => setJanela("comandos")}><Keyboard className="size-4" /> Como jogar</Botao>
+          <Botao onClick={() => setJanela("controles")}><Gamepad2 className="size-4" /> Controles</Botao>
           <Botao onClick={() => setJanela("recordes")}><Trophy className="size-4" /> Recordes</Botao>
           {/* fase E (decisão C5): o desafio, a sonda e a sala moram na tela de amigos */}
           <Link to="/autodash/v4/amigos" className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px] text-muted-foreground outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-red-500"><Users className="size-4" /> Amigos</Link>
@@ -269,7 +271,7 @@ export function Lobby({ aoCorrer, aoTutorial }: { aoCorrer: () => void; aoTutori
             valor={e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico"}
             aoMudar={(v) => mudar({ sequencial: v !== "automatico", embreagem: v === "embreagem" })}
             aoNavegar={navegar(9)}
-            opcoes={[{ valor: "automatico", rotulo: "Automático" }, { valor: "sequencial", rotulo: "Sequencial (E / Q)" }, { valor: "embreagem", rotulo: "Manual com embreagem (Espaço + E / Q)" }]}
+            opcoes={[{ valor: "automatico", rotulo: "Automático" }, { valor: "sequencial", rotulo: "Sequencial (E / Q)" }, { valor: "embreagem", rotulo: "Manual com embreagem" }]}
           />
           {/* hora e névoa (hora.ts): só desenho; recorde e medalha valem igual */}
           <Seletor
@@ -327,6 +329,11 @@ export function Lobby({ aoCorrer, aoTutorial }: { aoCorrer: () => void; aoTutori
 
       {janela === "garagem" && <Garagem carro={e.carro} aoFechar={() => { setJanela(null); setE(lerEscolhas()); focarCorrer() }} />}
       {janela === "recordes" && <Recordes aoFechar={() => { setJanela(null); focarCorrer() }} />}
+      {janela === "controles" && (
+        <Janela titulo="Controles" aoFechar={() => { setJanela(null); focarCorrer() }} className="w-[min(46rem,94vw)]">
+          <Controles />
+        </Janela>
+      )}
       {janela === "comandos" && (
         <Janela titulo="Como jogar" aoFechar={() => { setJanela(null); focarCorrer() }} className="w-[min(44rem,94vw)]">
           <Comandos />

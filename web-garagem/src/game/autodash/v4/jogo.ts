@@ -1,4 +1,5 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
+import { type AcaoControle, ACOES, mapaTeclas, rotuloAcao } from "./controles"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerRoda, lerTeclas, novaRodaMarcha, novoControle } from "./controle"
@@ -41,7 +42,7 @@ import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
   gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente, lerVoltasCorrida,
-  lerSequencial, lerComEmbreagem, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, gravarDrift, lerDrift, lerTraseira,
+  lerSequencial, lerComEmbreagem, lerControlesSalvos, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, gravarDrift, lerDrift, lerTraseira,
 } from "./salvos"
 
 export type { ResumoVolta }
@@ -124,6 +125,10 @@ export class JogoV4 {
   /** Semáforo da largada (null depois que já mostrou a reação). */
   largada: Largada | null = novaLargada()
   private leitorPad = new LeitorPad()
+  /** Controles personalizados (controles.ts), lidos ao abrir o jogo. */
+  private controles = lerControlesSalvos()
+  private teclaAcao: Record<string, AcaoControle> = mapaTeclas(this.controles)
+  private rotulos = Object.fromEntries(ACOES.map((a) => [a, rotuloAcao(this.controles, a)])) as Record<AcaoControle, string>
   private nivelRivais = lerNivelRivais()
   /** Modo Trânsito (trafego.ts): 3 voltas no meio de carros de rua, pontos por QUASE. */
   private modoTransito = lerTransito()
@@ -187,6 +192,7 @@ export class JogoV4 {
 
   // campos explícitos: `erasableSyntaxOnly` proíbe propriedades no construtor
   constructor(gl: HTMLCanvasElement, hud: HTMLCanvasElement, caixa: HTMLElement, opcoes: OpcoesJogo = {}) {
+    this.leitorPad.usar(this.controles.botoes)
     this.gl = gl
     this.caixa = caixa
     this.opcoes = opcoes
@@ -258,8 +264,15 @@ export class JogoV4 {
       if (desce && !e.repeat && (k === "escape" || k === "p")) { e.preventDefault(); this.pausar(false) }
       return
     }
-    const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "embreagem" }
-    if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
+    // as teclas de dirigir (controles personalizados) mandam sobre as outras funções
+    const acao = this.teclaAcao[k]
+    if (acao) {
+      e.preventDefault()
+      if (acao === "sobe" || acao === "reduz") {
+        if (desce && !e.repeat) { this.acao = { nome: (this.rotulos[acao].split(" / ")[0] ?? "").toUpperCase(), t: performance.now() }; this.trocarMarcha(acao === "sobe" ? 1 : -1) }
+      } else this.teclas[acao] = desce
+      return
+    }
     // Tab segurado: olha para trás (vê o carro de frente); solta, volta
     if (k === "tab") { this.cena.olharTras = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
@@ -306,8 +319,6 @@ export class JogoV4 {
     else if (k === "x") this.trocarPista()
     else if (k === "u") this.trocarAcerto()
     else if (k === "y") this.baixarVoltas()
-    else if (k === "e") this.trocarMarcha(1)
-    else if (k === "q") this.trocarMarcha(-1)
     else if (k === "z" && this.sequencial) this.usarSequencial(false)
     else if (k === "i") this.mostrarTeclas = !this.mostrarTeclas
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
@@ -513,8 +524,8 @@ export class JogoV4 {
     this.mundo.carro.cambio.comEmbreagem = this.comEmbreagem
     salvar(CHAVE_CAMBIO, this.comEmbreagem ? "embreagem" : sim ? "sequencial" : "automatico")
     this.aviso = sim
-      ? { titulo: "Câmbio sequencial", linha: "E sobe · Q reduz (RB/LB no controle) · Z volta ao automático", t: performance.now() }
-      : { titulo: "Câmbio automático", linha: "E ou Q liga o sequencial de novo", t: performance.now() }
+      ? { titulo: "Câmbio sequencial", linha: `${this.rotulos.sobe} sobe · ${this.rotulos.reduz} reduz · Z volta ao automático`, t: performance.now() }
+      : { titulo: "Câmbio automático", linha: `${this.rotulos.sobe} ou ${this.rotulos.reduz} liga o sequencial de novo`, t: performance.now() }
   }
 
   /** Mundo novo com o vento do jogo (os testes de critério correm sem vento). */
@@ -968,6 +979,7 @@ export class JogoV4 {
       ajudas: this.ajudas, fantasmaLigado: this.fantasmaLigado && !this.desafio && !this.transito && !this.temDrift, pausado: this.pausado,
       ajuda: this.mostrarAjuda || this.paradoT > RESGATE.parado,
       fps: this.mostrarFps ? 1000 / media(this.quadros) : null, msPorQuadro: media(this.custo),
+      rotulos: this.rotulos,
       teclas: this.mostrarTeclas ? {
         apertadas: this.teclas, cmd: this.cmd,
         acao: this.acao && performance.now() - this.acao.t < 800 ? this.acao.nome : null,

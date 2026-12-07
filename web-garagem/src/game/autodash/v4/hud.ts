@@ -1,4 +1,5 @@
 // AutoDash V4 — HUD num canvas 2D por cima do 3D: tempo, delta, pneus, ajudas e o motivo do erro.
+import { type AcaoControle } from "./controles"
 import { type Carro, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
@@ -25,6 +26,8 @@ export interface EstadoHud {
   msPorQuadro: number
   /** Painel de teclas (para gravar a tela e ver mão e resposta juntas); null = escondido. */
   teclas: { apertadas: Teclas; cmd: Comando | null; acao: string | null } | null
+  /** As teclas de cada ação de dirigir, para o painel e a ajuda ("W / ↑"; controles.ts). */
+  rotulos: Record<AcaoControle, string>
   /** Aviso curto no alto da tela (ex.: motor trocado), já com o tempo de vida resolvido. */
   aviso: { titulo: string; linha: string } | null
   /** Gráfico da telemetria (J); null = escondido. */
@@ -185,7 +188,7 @@ function letreiroVolta(x: CanvasRenderingContext2D, L: number, f: NonNullable<Es
  * Painel de teclas: as que têm ação, acesas quando apertadas, e o que o jogo mandou
  * de fato ao carro (volante pedido, ângulo real da roda, gás e freio depois das rampas).
  */
-function painelTeclas(x: CanvasRenderingContext2D, px: number, py: number, c: Carro, p: NonNullable<EstadoHud["teclas"]>) {
+function painelTeclas(x: CanvasRenderingContext2D, px: number, py: number, c: Carro, p: NonNullable<EstadoHud["teclas"]>, r: EstadoHud["rotulos"]) {
   const t = p.apertadas, q = 34, e = 4
   const tecla = (rot: string, sub: string, cx: number, cy: number, w: number, on: boolean) => {
     x.fillStyle = on ? "#facc15" : "rgba(0,0,0,.5)"; x.fillRect(cx, cy, w, q)
@@ -194,12 +197,14 @@ function painelTeclas(x: CanvasRenderingContext2D, px: number, py: number, c: Ca
     x.font = "bold 14px system-ui"; x.fillText(rot, cx + w / 2, cy + 17)
     x.font = "10px system-ui"; x.fillText(sub, cx + w / 2, cy + 29)
   }
-  tecla("W ↑", "gás", px + q + e, py, q, t.gas)
-  tecla("A ←", "esq.", px, py + q + e, q, t.esq)
-  tecla("S ↓", "freio", px + q + e, py + q + e, q, t.freio)
-  tecla("D →", "dir.", px + 2 * (q + e), py + q + e, q, t.dir)
-  tecla("SHIFT", "freio de mão", px, py + 2 * (q + e), q + 20, t.mao)
-  tecla("ESPAÇO", "embreagem", px + q + 20 + e, py + 2 * (q + e), 2 * q + e - 20, !!t.embreagem)
+  // o rótulo é a primeira tecla de cada ação (curto, para caber), em maiúsculas
+  const um = (a: AcaoControle) => (r[a].split(" / ")[0] ?? "—").toUpperCase()
+  tecla(um("gas"), "gás", px + q + e, py, q, t.gas)
+  tecla(um("esq"), "esq.", px, py + q + e, q, t.esq)
+  tecla(um("freio"), "freio", px + q + e, py + q + e, q, t.freio)
+  tecla(um("dir"), "dir.", px + 2 * (q + e), py + q + e, q, t.dir)
+  tecla(um("mao"), "freio de mão", px, py + 2 * (q + e), q + 20, t.mao)
+  tecla(um("embreagem"), "embreagem", px + q + 20 + e, py + 2 * (q + e), 2 * q + e - 20, !!t.embreagem)
   if (p.acao) tecla(p.acao, "apertou", px + q + e, py - q - e, q + 18, true)
 
   // barras: volante pedido e roda de verdade (centro = reto, cheio à esquerda = esquerda)
@@ -364,7 +369,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.font = "bold 26px system-ui"; x.fillText(cb.re ? "R" : `${cb.marcha}ª`, L - 36, 452)
   // sequencial: o modo embaixo da barra, e a redução recusada pisca em vermelho
   x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 || cb.semEmbreagem > 0 ? "#ef4444" : cb.embreagem ? "#facc15" : "rgba(229,231,235,.8)"
-  x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.semEmbreagem > 0 ? "APERTE A EMBREAGEM (ESPAÇO)" : cb.embreagem ? "EMBREAGEM" : cb.comEmbreagem ? "MANUAL · ESPAÇO + E/Q" : cb.manual ? "SEQUENCIAL · E/Q/RODA" : "AUTOMÁTICO", L - 86, 464)
+  x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.semEmbreagem > 0 ? "APERTE A EMBREAGEM" : cb.embreagem ? "EMBREAGEM" : cb.comEmbreagem ? "MANUAL · EMBREAGEM + MARCHA" : cb.manual ? "SEQUENCIAL" : "AUTOMÁTICO", L - 86, 464)
   if (e.acerto) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
   x.fillStyle = "#fff"
   x.shadowBlur = 0
@@ -460,12 +465,13 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillText(esq ? "◀ CARRO À ESQUERDA" : "CARRO À DIREITA ▶", esq ? 30 : L - 30, 275)
     x.restore()
   }
-  if (e.teclas) { x.shadowBlur = 0; painelTeclas(x, 24, 250, c, e.teclas) }
+  if (e.teclas) { x.shadowBlur = 0; painelTeclas(x, 24, 250, c, e.teclas, e.rotulos) }
   if (e.telemetria) graficoTelemetria(x, L / 2 - 230, 56, 460, 90, e.telemetria, w.pista.comprimento) // no alto: embaixo cobria o carro
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia (parado, segure para a ré) · A D/← → volante · Shift freio de mão · Espaço embreagem", "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · E/Q ou roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A freio de mão · B embreagem · RB/LB marchas · Y volta à pista · X câmera · Start pausa"]
+    const r = e.rotulos
+    const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas`, "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
     linhas.forEach((l, i) => x.fillText(l, 246, 462 + i * 16))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }

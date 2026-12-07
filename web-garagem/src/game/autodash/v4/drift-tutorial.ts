@@ -59,12 +59,12 @@ export const TUTORIAL = {
 export const LICOES: readonly Licao[] = [
   {
     id: "zerinho", titulo: "1 · Zerinho",
-    como: ["Parado: segure GÁS, ← e o freio de mão (Shift) juntos.", "A traseira solta e o carro gira de lado no lugar. Duas voltas!"],
+    como: ["Parado: segure gás, esquerda e o freio de mão juntos.", "A traseira solta e o carro gira de lado no lugar. Duas voltas!"],
     largada: { fracao: 0.5, lado: 0, kmh: 0 }, tempo: 15,
   },
   {
     id: "curva", titulo: "2 · Entrar de lado na curva",
-    como: ["Chegando na curva: vire ← e dê um toque no freio de mão.", "Depois GÁS para segurar a traseira de lado (1,5 s)."],
+    como: ["Chegando na curva: vire à esquerda e dê um toque no freio de mão.", "Depois gás para segurar a traseira de lado (1,5 s)."],
     largada: { fracao: 0.1, lado: -8, kmh: 60 }, tempo: 12,
   },
   {

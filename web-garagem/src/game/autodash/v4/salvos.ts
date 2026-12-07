@@ -3,6 +3,7 @@
 // Antes moravam dentro de jogo.ts; agora o lobby (página React) lê e grava as mesmas chaves
 // sem carregar o jogo. Nenhum texto de chave mudou. Sem Three e sem som: este arquivo e o
 // que ele importa entram no pacote do lobby (estudo 03-lobby.md e 04-otimizacao.md).
+import { type Controles, lerControles } from "./controles"
 import { type Acerto } from "./acertos"
 import type { Traseira } from "./drift"
 import { CARROS, CARRO_PADRAO, type CarroV4 } from "./carros"
@@ -161,3 +162,8 @@ export function lerSemente(): number | null {
   const v = ler(CHAVE_SEMENTE)
   return v === null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v)
 }
+
+/** Controles personalizados (controles.ts): teclas e botões de dirigir. */
+export const CHAVE_CONTROLES = "autodash_v4_controles"
+export const lerControlesSalvos = (): Controles => lerControles(ler(CHAVE_CONTROLES))
+export const gravarControles = (c: Controles) => gravar(CHAVE_CONTROLES, JSON.stringify(c))
