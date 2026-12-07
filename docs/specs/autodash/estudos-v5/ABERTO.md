@@ -50,6 +50,18 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   na bandeirada e fanfarra da vitória. Ninguém ouviu: só se viu que tocam sem erro.
 - **Carros (07/12):** lataria lisa (chanfro em 5 passos, luz escorrendo nas curvas) e
   retrovisores presos na porta. Lembram mais as inspirações?
+- **Carros de rua pela foto (07/12; "a frente tá muito longa"):** a causa eram os dois
+  balanços forçados iguais. Agora cada carro de rua tem o comprimento e o balanço dianteiro do
+  carro real, o perfil traçado sobre uma foto de lado do Wikimedia Commons e caixas de roda
+  escuras. KITSUNE: 350Z 2003 (TeEmKah, CC BY-SA 4.0). TAIFU: Supra JZA80 RZ. RAIJIN: GT-R R32
+  ("Skyline r32.jpg", Accord14, CC BY-SA 4.0). ONI: Evo IX ("EVO9.jpg", Accord14, CC BY-SA 4.0,
+  um pouco de 3/4). O HAYATE não tem foto de lado limpa do Eclipse 2G no Commons: foi montado
+  pelas medidas e por uma foto 3/4 (IFCAR, domínio público), então é o menos fiel. A física
+  não mudou: o entre-eixos continua o da física (diferença de até 4 cm para o real). O cockpit
+  continua no lugar antigo (de dentro a lataria some, então não se vê). Conferido só de lado,
+  na vista ortográfica; ninguém olhou correndo. Ficaram parecidos?
+- **GTs (CARCARÁ, TORMENTA, ZÊNITE):** ficaram de fora porque não se sabe em que carro real
+  cada um se inspira. O dono diz qual é e eles passam pelo mesmo processo.
 - **Garagem nova (06/12, noite):** bodykit (Rua, Widebody, Time attack), capô (tomada de ar,
   respiros, carbono), adesivos (faixas de corrida, faixa no capô, faixa lateral, dois tons,
   chamas, raio, xadrez) e número na porta; 8 visuais prontos. Os rivais também ganharam kit,
