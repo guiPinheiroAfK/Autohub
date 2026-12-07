@@ -493,6 +493,7 @@ export class JogoV4 {
     const nivel = this.online || this.temTransito ? null : this.nivelRivais, pista = this.pista.def.id, carro = this.carro.id
     // corrida (corrida.ts): primeiro a classificação, sozinho e sem semáforo; a grade vem depois
     if (!daGrade) this.irParaGradeEm = null
+    this.ouvido = { pos: 0, volta: 0, t: 0, ultimoSom: -Infinity }
     if (!daGrade) this.corrida = nivel && this.voltasCorrida && !this.desafio ? novaCorrida(this.voltasCorrida) : null
     if (this.corrida?.fase === "classificacao") {
       this.rivais = []; this.longe = []; this.toqueCarro = null; this.largada = null
@@ -571,11 +572,31 @@ export class JogoV4 {
     this.aviso = { titulo: `Classificação: P${casa + 1} de ${c.grade.length}`, linha: c.melhorClass === null ? "Sem volta válida: larga em último" : `Sua melhor: ${tempoCorrida(c.melhorClass)} · ${c.voltas} voltas, valendo`, t: performance.now() }
   }
 
+  /** Posição e volta da última vez que o som olhou (ganhou/perdeu posição, sino da última volta). */
+  private ouvido = { pos: 0, volta: 0, t: 0, ultimoSom: -Infinity }
+
+  /**
+   * Na corrida, a cada 0,25 s: o som de ganhar ou perder posição (só se a nova durar esse
+   * tempo, e no máximo um a cada 1,5 s: emparelhado, a ordem troca e destroca) e o sino ao
+   * entrar na última volta.
+   */
+  private sonsDaCorrida(t: number) {
+    const o = this.ouvido, c = this.corrida!
+    if (t - o.t < 0.25) return
+    o.t = t
+    const todos = this.naCorrida(), L = this.pista.comprimento
+    const pos = [...todos].sort((a, b) => b.m - a.m).findIndex((x) => x.nome === EU) + 1, volta = voltaAtual(c, todos[0].m, L)
+    if (o.pos && pos !== o.pos && t - o.ultimoSom > 1.5 && c.inicio !== null && t - c.inicio > 3) { this.som?.evento(pos < o.pos ? "ganhou" : "perdeu"); o.ultimoSom = t }
+    if (o.volta && volta !== o.volta && volta === c.voltas && c.voltas > 1) this.som?.evento("ultima")
+    o.pos = pos; o.volta = volta
+  }
+
   /** O jogador recebeu a bandeirada: o som da melhor volta se ganhou, e a linha do registro. */
   private bandeirada() {
     const c = this.corrida!, r = resultado(c, this.mundo.t, this.pista.comprimento, this.naCorrida(), this.mundo.cortes)
     const pos = r.findIndex((x) => x.eu) + 1, eu = r[pos - 1]
-    this.som?.aviso(pos === 1 ? "melhor" : "volta")
+    this.som?.evento("chegada")
+    if (pos === 1) this.som?.evento("vitoria")
     console.info(`[V4] corrida ${this.pista.def.id} ${c.voltas} voltas: P${pos} de ${r.length} · ${tempoCorrida(eu.tempo)}${eu.penal ? ` (+${eu.penal} s de corte)` : ""} · largou em P${casaNaGrade(c) + 1}`)
   }
 
@@ -615,8 +636,9 @@ export class JogoV4 {
       this.freando = cmd.freio > 0.05
       this.gas = cmd.gas
       this.cmd = cmd
-      const w = this.mundo, antes = w.voltaIni, sAntes = w.proj.s, melhorAntes = w.melhor
+      const w = this.mundo, antes = w.voltaIni, sAntes = w.proj.s, melhorAntes = w.melhor, cortesAntes = w.cortes
       passoMundo(w, cmd)
+      if (w.cortes > cortesAntes) this.som?.evento("corte")
       this.online?.passo(w, cmd)
       if (this.rivais.length && !segura) this.passoRivais(dt)
       if (this.transito && !segura) this.passoTransito(dt)
@@ -624,6 +646,7 @@ export class JogoV4 {
         const c = this.corrida, fase = c.fase
         passoCorrida(c, w.t, this.pista.comprimento, this.naCorrida())
         if (fase === "corrida" && c.fase === "fim") this.bandeirada()
+        else if (c.fase === "corrida") this.sonsDaCorrida(w.t)
       }
       if (w.voltaIni !== antes) this.cruzouLinha(antes !== null, melhorAntes)
       else if (passoSetores(this.setores, sAntes, w.proj.s, w.t, w.invalida)?.cor === "roxo") this.som?.aviso("roxo")

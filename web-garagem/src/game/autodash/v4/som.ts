@@ -40,7 +40,23 @@ export interface Ambiente {
 }
 
 /** Volumes de cada camada (0..1 no mestre). */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, rival: 0.18, buzina: 0.22 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, rival: 0.18, buzina: 0.22, evento: 0.22, torcida: 0.3 }
+
+/**
+ * Momentos da corrida que pedem um som próprio (dono, 07/12: "alguns efeitos sonoros quando
+ * acontece coisas específicas"): o corte de caminho (a sirene curta da direção de prova),
+ * ganhar e perder posição, a última volta (o sino), a bandeirada (a torcida) e a vitória.
+ */
+export type EventoSom = "corte" | "ganhou" | "perdeu" | "ultima" | "chegada" | "vitoria"
+
+/** As notas de cada evento: frequência (Hz), início e duração (s), onda. Sem arquivo de áudio. */
+export const NOTAS_EVENTO: Record<Exclude<EventoSom, "chegada">, { f: number; em: number; dur: number; onda: OscillatorType }[]> = {
+  corte: [{ f: 150, em: 0, dur: 0.22, onda: "square" }, { f: 118, em: 0.26, dur: 0.3, onda: "square" }],
+  ganhou: [{ f: 660, em: 0, dur: 0.09, onda: "triangle" }, { f: 990, em: 0.08, dur: 0.16, onda: "triangle" }],
+  perdeu: [{ f: 523, em: 0, dur: 0.1, onda: "triangle" }, { f: 392, em: 0.09, dur: 0.2, onda: "triangle" }],
+  ultima: [{ f: 1318, em: 0, dur: 1.1, onda: "sine" }, { f: 1318, em: 0.45, dur: 1.2, onda: "sine" }],
+  vitoria: [{ f: 523, em: 0, dur: 0.14, onda: "sawtooth" }, { f: 659, em: 0.14, dur: 0.14, onda: "sawtooth" }, { f: 784, em: 0.28, dur: 0.14, onda: "sawtooth" }, { f: 1046, em: 0.42, dur: 0.6, onda: "sawtooth" }],
+}
 
 /** Curva de saturação (tanh): dá o "rasgado" do motor em vez de um zumbido limpo. */
 function curvaSaturacao(forca: number): Float32Array<ArrayBuffer> {
@@ -280,6 +296,37 @@ export class SomMotor {
     if (tipo === "luz") this.bus.semaphoreRed()
     else if (tipo === "vai") this.bus.semaphoreGreen()
     else this.bus.perfectLaunch()
+  }
+
+  /** Um dos momentos da corrida (EventoSom). A bandeirada é a torcida: ruído que cresce e some. */
+  evento(tipo: EventoSom) {
+    if (this.mudo) return
+    const c = this.ctx, t = c.currentTime
+    if (tipo === "chegada") {
+      const s = c.createBufferSource(); s.buffer = this.ruido; s.loop = true
+      const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1100; f.Q.value = 0.7
+      // o "aaah" da arquibancada: a banda passeia um pouco, como vozes
+      f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(1400, t + 1.2); f.frequency.linearRampToValueAtTime(1000, t + 3)
+      const g = c.createGain(), v = MIXAGEM.torcida
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.5); g.gain.setValueAtTime(v, t + 1.8); g.gain.linearRampToValueAtTime(0, t + 3.2)
+      s.connect(f).connect(g).connect(this.mestre); s.start(t, Math.random()); s.stop(t + 3.3)
+      return
+    }
+    const sino = tipo === "ultima"
+    for (const n of NOTAS_EVENTO[tipo]) {
+      const o = c.createOscillator(), g = c.createGain(), t0 = t + n.em, v = MIXAGEM.evento * (n.onda === "square" || n.onda === "sawtooth" ? 0.5 : 1)
+      o.type = n.onda; o.frequency.value = n.f
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(v, t0 + 0.01)
+      // o sino morre devagar; o resto é curto e seco
+      if (sino) g.gain.exponentialRampToValueAtTime(0.001, t0 + n.dur)
+      else { g.gain.setValueAtTime(v, t0 + n.dur * 0.7); g.gain.linearRampToValueAtTime(0, t0 + n.dur) }
+      o.connect(g).connect(this.mestre); o.start(t0); o.stop(t0 + n.dur + 0.05)
+      if (sino) { // o harmônico do sino (2,76× a nota) dá o metal
+        const h = c.createOscillator(), hg = c.createGain(); h.frequency.value = n.f * 2.76
+        hg.gain.setValueAtTime(v * 0.3, t0); hg.gain.exponentialRampToValueAtTime(0.001, t0 + n.dur * 0.5)
+        h.connect(hg).connect(this.mestre); h.start(t0); h.stop(t0 + n.dur)
+      }
+    }
   }
 
   alternar() { this.mudo = !this.mudo; this.bus?.setMuted(this.mudo) }

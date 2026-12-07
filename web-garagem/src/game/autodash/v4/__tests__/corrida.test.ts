@@ -56,3 +56,15 @@ describe("corrida com classificação", () => {
     expect(tempoCorrida(252.35)).toBe("4:12,35")
   })
 })
+
+describe("sons da corrida", () => {
+  it("cada momento tem notas audíveis e curtas; o sino é o mais longo", async () => {
+    const { NOTAS_EVENTO } = await import("../som")
+    for (const [nome, notas] of Object.entries(NOTAS_EVENTO)) {
+      expect(notas.length, nome).toBeGreaterThan(0)
+      for (const n of notas) { expect(n.f, nome).toBeGreaterThan(80); expect(n.f, nome).toBeLessThan(4000); expect(n.em + n.dur, nome).toBeLessThan(2) }
+    }
+    const fim = (k: keyof typeof NOTAS_EVENTO) => Math.max(...NOTAS_EVENTO[k].map((n) => n.em + n.dur))
+    expect(fim("ultima")).toBeGreaterThan(fim("ganhou"))
+  })
+})
