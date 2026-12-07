@@ -81,7 +81,12 @@ export function TelaJogo({ aoVoltar, desafio, online }: { aoVoltar: () => void; 
   }
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black">
+    <div
+      className="fixed inset-0 flex select-none items-center justify-center bg-black"
+      // toque longo no celular: sem o menu de copiar/colar nem a lupa de seleção
+      style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
+      onContextMenu={(e) => { if (!pausa) e.preventDefault() }}
+    >
       <div ref={caixaRef} className="relative" style={{ aspectRatio: "16 / 9", width: "min(100vw, 177.8dvh)" }}>
         <canvas ref={glRef} className="absolute inset-0 h-full w-full" />
         <canvas ref={hudRef} className="pointer-events-none absolute inset-0 h-full w-full" />
