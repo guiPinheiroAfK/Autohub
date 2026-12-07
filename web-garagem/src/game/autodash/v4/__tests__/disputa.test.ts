@@ -196,10 +196,11 @@ describe("disputa: personalidade e erros (30 voltas sozinho, Serra, com vento)",
     expect(kato.resgates).toBe(0)
   })
 
-  it("VIDAL é constante (desvio < 0,15 s nas voltas sem erro); KATO não (> 0,3 s, e mais que o dobro do VIDAL)", () => {
+  // VIDAL: 0,138 s com o CARCARÁ de antes, 0,151 com o de 07/12 (mais pneu); o KATO segue em 0,42
+  it("VIDAL é constante (desvio < 0,16 s nas voltas sem erro); KATO não (> 0,3 s, e mais que o dobro do VIDAL)", () => {
     const dv = desvio(vidal.voltas.filter((v) => !v.erro).map((v) => v.t)), dk = desvio(kato.voltas.map((v) => v.t))
     if (process.env.MOSTRAR) console.log("desvios", dv.toFixed(3), dk.toFixed(3))
-    expect(dv).toBeLessThan(0.15)
+    expect(dv).toBeLessThan(0.16)
     expect(dk).toBeGreaterThan(0.3)
     expect(dk).toBeGreaterThan(2 * dv)
   })

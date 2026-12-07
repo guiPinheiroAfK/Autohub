@@ -101,6 +101,12 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
 - **11 rivais (06/12):** a opção nova do lobby. Fica divertido ou vira engarrafamento na
   primeira curva? O tempo de quadro com 11 não foi medido (o painel do navegador estava em
   segundo plano); são ~7 chamadas de desenho por rival, ~30 a mais que com 7.
+- **CARCARÁ curvando mais (07/12):** o dono disse que ele "anda bem de reta mas não faz
+  curva nenhuma". Agora tem mais pneu (1,74 → 1,78) e o peso mais para trás (47 → 50%); para
+  a volta não ficar mais rápida, perdeu torque embaixo (−15% até 2000 rpm). A máxima segue
+  310 km/h, o 0–100 foi de 3,1 para 3,2 s e o raio a 100 km/h caiu 3% (45,6 → 44,2 m; a
+  TORMENTA faz 42,2). A TORMENTA ganhou um pouco de asa (3,0 → 3,4) para empatar de novo.
+  Curva o bastante? Ainda dá para ir além, mas aí a classe toda fica mais rápida.
 
 ### Decidir
 - **Os carros que faltam do plano de 06/12:** FAÍSCA e TROPEIRO (Rua), SUÇUARANA, BRASA e
@@ -112,6 +118,13 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
 
 ## Riscos e lacunas técnicas
 
+- **Rivais com o CARCARÁ de 07/12:** quatro limites dos testes de rivais estavam na borda e
+  passaram dela com o carro novo, então foram afrouxados (com os números nos comentários):
+  toques leves por volta com 7 rivais (1,11 → 1,33; limite 1,2 → 1,4), o pico do traçado
+  (0,30; limite 0,3 → 0,28), quanto o traçado de cada um custa (KATO 0,10 → 0,15 s; limite
+  0,1 → 0,2) e o desvio do VIDAL (0,138 → 0,151; limite 0,15 → 0,16). Toque forte, batida
+  por trás e rival preso seguem em zero. Reajustar a `disputa.ts` para o carro novo
+  devolveria a folga.
 - **Toque no celular (06/12):** lobby e garagem cabem na tela, e a corrida tem botões
   (◀ ▶, GÁS, FREIO, pausa, câmera, resgate) e pede para girar o celular. Visto só no
   navegador emulando o celular; ninguém jogou num celular de verdade. Dá para fazer curva
