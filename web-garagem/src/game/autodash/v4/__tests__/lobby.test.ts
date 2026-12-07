@@ -1,7 +1,6 @@
 // Lobby (estudo 03-lobby.md): as chaves salvas são as de antes, o lobby lê e grava as
 // mesmas que o jogo, e o cartão e os recordes aguentam dado salvo, vazio e estragado.
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { ACERTO_PADRAO } from "../acertos"
 import { CARROS } from "../carros"
 import { CHAVE_HORA, CHAVE_NEVOA } from "../hora"
 import { MEDALHAS } from "../medalhas"
@@ -54,7 +53,7 @@ describe("chaves salvas", () => {
 
   it("sem armazenamento, valor estranho ou antigo: o padrão, sem erro", () => {
     delete (globalThis as { localStorage?: unknown }).localStorage
-    expect(lerPista()).toBe(PISTAS[0]); expect(lerAcerto(CARROS[0])).toBe(CARROS[0].acertos[0]); expect(CARROS[0].acertos[0].def).toBe(ACERTO_PADRAO.def); expect(lerNivelRivais()).toBe("tranquilos")
+    expect(lerPista()).toBe(PISTAS[0]); expect(lerAcerto(CARROS[0])).toBe(CARROS[0].acertos[0]); expect(CARROS[0].acertos[0].def).toBe(CARROS[0].def); expect(lerNivelRivais()).toBe("tranquilos")
     ;(globalThis as { localStorage?: unknown }).localStorage = { getItem: () => { throw new Error("bloqueado") }, setItem: () => { throw new Error("cheio") } }
     expect(lerCarro()).toBe(CARROS[0])
     expect(() => gravarEscolhas(lerEscolhas())).not.toThrow()
@@ -114,7 +113,7 @@ describe("cartão e recordes", () => {
     for (const p of DUAS) {
       const md = MEDALHAS[p].carcara
       const alta = CARROS[0].acertos.find((a) => a.id === "alta")!
-      m.set(chaveFantasma(p, ACERTO_PADRAO.def.id), fantasma(md.bronze - 0.1))
+      m.set(chaveFantasma(p, CARROS[0].def.id), fantasma(md.bronze - 0.1))
       m.set(chaveFantasma(p, alta.def.id), fantasma(md.ouro - 0.1))
       const k = cartao(p, "carcara")
       expect(k.melhor).toBeCloseTo(md.ouro - 0.1); expect(k.com).toBe(alta.nome); expect(k.tem).toBe("ouro"); expect(k.proxima).toBeNull()
@@ -123,7 +122,7 @@ describe("cartão e recordes", () => {
     }
     const linhas = quadroDeRecordes()
     expect(linhas).toHaveLength(CARROS.length * 3)
-    const padrao = linhas.find((l) => l.variante.idFisica === ACERTO_PADRAO.def.id)!
+    const padrao = linhas.find((l) => l.variante.idFisica === CARROS[0].def.id)!
     for (const [i, p] of PISTAS.entries()) if (DUAS.includes(p.id)) expect(padrao.tempos[i].medalha).toBe("bronze")
   })
 

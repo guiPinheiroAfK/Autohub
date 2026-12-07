@@ -17,7 +17,7 @@ import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDo
 import { PASSO, PISTAS, montarPista, projetar } from "./pista"
 import { Cena3D } from "./render3d"
 import { SomMotor, descreverMotor } from "./som"
-import { CARROS, CARRO_PADRAO, CLASSES } from "./carros"
+import { CARROS, CLASSES } from "./carros"
 import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
 import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
 import { VENTO_PADRAO } from "./vento"
@@ -362,12 +362,12 @@ export class JogoV4 {
 
   /**
    * Nome do que está na pista para os registros (analisar-voltas.test): na asa de fábrica, o
-   * de antes (o acerto do laboratório no CARCARÁ, o id do carro nos outros); nas outras
-   * asas, o id do carro com a asa (`tormenta-asa-alta`).
+   * id do carro (até 07/12 o CARCARÁ saía como o acerto do laboratório, "traseira-aderente");
+   * nas outras asas, o id do carro com a asa (`tormenta-asa-alta`).
    */
   private get idAcerto() {
     if (this.acerto !== this.carro.acertos[0]) return `${this.carro.id}-asa-${this.acerto.id}`
-    return this.carro === CARRO_PADRAO ? "traseira-aderente" : this.carro.id
+    return this.carro.id
   }
 
   /** V: próxima pintura. Fica salva para a próxima visita. */

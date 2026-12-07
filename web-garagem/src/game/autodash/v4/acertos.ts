@@ -35,5 +35,9 @@ export const ACERTOS: Acerto[] = [
   },
 ]
 
-/** O acerto de quem abre o jogo (05/12: o mais rápido e regular nas voltas do dono). As medalhas do CARCARÁ são as dele. */
+/**
+ * O acerto preferido do laboratório (05/12: o mais rápido e regular nas voltas do dono). Foi
+ * a física do CARCARÁ até 07/12, quando ele virou muscle car (carros.ts); segue como o carro
+ * de reserva do online.
+ */
 export const ACERTO_PADRAO = ACERTOS.find((a) => a.id === "traseira-aderente")!

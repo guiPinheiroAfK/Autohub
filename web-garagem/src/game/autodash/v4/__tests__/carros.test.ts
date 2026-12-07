@@ -47,11 +47,11 @@ const gancho = (def: CarroDef) => {
 const por = <K extends string>(f: (d: CarroDef) => number) => Object.fromEntries(CARROS.map((c) => [c.id, f(c.def)])) as Record<K, number>
 
 describe("carros", () => {
-  it("começa no CARCARÁ, que é o acerto padrão sem mudar um número nem o id (recordes e medalhas seguem valendo)", () => {
+  it("começa no CARCARÁ, que desde 07/12 é muscle car com física própria (o acerto do laboratório segue lá)", () => {
     expect(CARRO_PADRAO).toBe(CARROS[0])
     expect(CARRO_PADRAO.id).toBe("carcara")
-    expect(CARRO_PADRAO.def).toBe(ACERTO_PADRAO.def)
-    expect(CARRO_PADRAO.def.id).toBe("proto-gt-traseira-aderente")
+    expect(CARRO_PADRAO.def.id).toBe("carcara-v8")
+    expect(CARRO_PADRAO.def.id).not.toBe(ACERTO_PADRAO.def.id)
   })
 
   it("cada carro tem recordes próprios (id do carro e da física diferentes) e um som que existe", () => {
@@ -123,9 +123,10 @@ describe("carros", () => {
     // ZÊNITE: a curva rápida mais fechada e o melhor 0–100
     expect(r160.zenite).toBeLessThan(Math.min(r160.carcara, r160.tormenta) - 5)
     expect(a.zenite).toBeLessThan(Math.min(a.carcara, a.tormenta))
-    // TORMENTA: a maior máxima
-    expect(vmax.tormenta).toBeGreaterThan(Math.max(vmax.carcara, vmax.zenite) + 8)
-    // CARCARÁ: o nariz entra e a traseira mexe (a maior deriva no Gancho)
+    // TORMENTA: o muscle car de pista faz a curva rápida mais fechada que o CARCARÁ
+    expect(r160.tormenta).toBeLessThan(r160.carcara - 5)
+    // CARCARÁ: o muscle car da reta tem a maior máxima e a traseira que mais mexe no Gancho
+    expect(vmax.carcara).toBeGreaterThan(Math.max(vmax.tormenta, vmax.zenite) + 8)
     expect(g.carcara).toBeGreaterThan(Math.max(g.tormenta, g.zenite) + 0.04)
   })
 })

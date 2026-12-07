@@ -3,7 +3,7 @@
 // Critérios do prompt B (06-online-host.md, seção 8): 1 erro do remoto, 2 mesma ordem com 150 ms,
 // 3 largada junta, 6 host que sai, 8 upload do host. Os números saem no console.
 import { describe, expect, it } from "vitest"
-import { ACERTO_PADRAO } from "../acertos"
+import { CARRO_PADRAO } from "../carros"
 import { HZ } from "../carro"
 import { type Largada, novaLargada, passoLargada, presa } from "../largada"
 import { linhaDeCorrida, perfil } from "../linha"
@@ -17,7 +17,7 @@ import { SalaConvidado, SalaHost, type Sessao } from "../online/sala"
 import { type CanalFalso, RelogioVirtual, type Rede, comDesvio, parFalso } from "../online/transporte"
 
 const pista = montarPista(PISTA_TESTE)
-const def = ACERTO_PADRAO.def
+const def = CARRO_PADRAO.def
 const linha = linhaDeCorrida(pista)
 const piloto = (fator: number): Piloto => { const v = perfil(linha, def, { fator }); return { trajeto: linha, alvo: (_w, i) => v[i] } }
 const CFG = { pista: PISTA_TESTE.id, voltas: 1, fisica: FISICA }

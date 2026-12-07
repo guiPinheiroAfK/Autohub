@@ -120,7 +120,7 @@ describe("carro × carro", () => {
   })
 
   it("encostado por 2 s é um evento só; separar e voltar é outro", () => {
-    const a = novoCarro(def, 0, 0, 0), b = novoCarro(def, 0.8, 2.2, 0)
+    const a = novoCarro(def, 0, 0, 0), b = novoCarro(def, 0.8, def.largura + 0.15, 0) // 15 cm de vão
     a.vx = b.vx = 30
     const longe: number[] = []
     let novos = 0, passos = 0
