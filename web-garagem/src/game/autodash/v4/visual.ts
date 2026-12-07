@@ -343,23 +343,27 @@ export const LONGO: FormaCarro = {
 /** TAIFU (estilo Supra): comprido e liso, nariz redondo, bolha de vidro e asa em arco bem alta. */
 export const LISO: FormaCarro = {
   ...DE_RUA, id: "liso",
+  // traçado sobre a foto de lado de um JZA80 RZ (Wikimedia Commons, "Toyota E-JZA80 Supra RZ
+  // (20122615530)"): bico comprido e baixo, cintura reta, vigia longa até a tampa curta
   perfilCorpo: [
-    [0.5, 0.3], [0.5, 0.48], [0.42, 0.6], [0.25, 0.7], [0.1, 0.76], // nariz redondo
-    [-0.3, 0.82], [-0.46, 0.84], [-0.5, 0.8], [-0.5, 0.42], [-0.47, 0.3],
+    [0.5, 0.238], [0.5, 0.42], [0.495, 0.56], [0.486, 0.6], [0.46, 0.662], [0.396, 0.725], [0.273, 0.804], [0.152, 0.859], // nariz e capô
+    [-0.123, 0.871], [-0.199, 0.879], [-0.367, 0.938], // cintura e tampa
+    [-0.472, 0.875], [-0.488, 0.773], [-0.5, 0.623], [-0.5, 0.45], [-0.489, 0.404], // traseira
   ],
-  perfilCabine: [[0.1, 0.76], [-0.05, 1.14], [-0.2, 1.18], [-0.4, 0.92], [-0.3, 0.82]],
-  chanfro: 0.12, chanfroCabine: 0.1, larguraCorpo: 0.9,
+  perfilCabine: [[0.152, 0.859], [0.03, 1.148], [-0.042, 1.211], [-0.132, 1.203], [-0.199, 1.148], [-0.276, 1.069], [-0.367, 0.938], [-0.199, 0.879], [-0.123, 0.871]],
+  chanfro: 0.08, chanfroCabine: 0.06, larguraCorpo: 0.9,
   roda: { raio: 0.33, largura: 0.29, aro: 0.68, raios: 5 },
-  faixa: { comprimento: 0.26, x: 0.3, y: 0.66, largura: 0.22, inclina: -0.12 },
-  asa: { x: 0.22, y: 1.12, corda: 0.28, envergadura: 0.98, suporteZ: 0.42 },
-  farol: { y: 0.5 },
-  lanterna: { y: 0.74 },
-  escape: { y: 0.34 },
-  retrovisor: { x: 0.04, y: 0.9, z: 0.56 },
+  faixa: { comprimento: 0.26, x: 0.3, y: 0.75, largura: 0.22, inclina: -0.12 },
+  asa: { x: 0.32, y: 1.2, corda: 0.28, envergadura: 0.98, suporteZ: 0.42 },
+  farol: { y: 0.6 },
+  lanterna: { y: 0.76 },
+  escape: { y: 0.32 },
+  retrovisor: { x: 0.08, y: 0.93, z: 0.56 },
   estilo: {
-    farol: "triplo", boca: "oval", lanterna: "duplas", asa: "arco", escape: "duplo", colunas: [-0.26],
+    farol: "triplo", boca: "oval", lanterna: "duplas", asa: "arco", escape: "duplo", colunas: [-0.127], janelaAte: -0.2,
     afina: { nariz: 0.15, cauda: 0.06, ombro: 0.1, teto: 0.22 },
   },
+  medidas: { comprimento: 4.52, frente: 0.91 },
 }
 
 /** ONI (estilo Evo): sedã de quatro portas, alto e quadrado, porta-malas reto e asa enorme. */
