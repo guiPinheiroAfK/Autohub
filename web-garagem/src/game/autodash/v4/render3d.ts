@@ -13,6 +13,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type CarroDef, G, aderencia, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
+import { montarArredores } from "./arredores"
 import { type Ambiente, type Mancha, ambienteDe, direcaoDaSombra, malhaDeManchas, montarCenario, opacidadeDaSombra } from "./cenario"
 import { lerHora, lerNevoa } from "./hora"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
@@ -472,7 +473,10 @@ export class Cena3D {
     }
     const cen = montarCenario(s, pista, this.terreno.altura, amb)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
-    this.arvores(s, amb.arvores, amb.copa, cen.evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore)
+    // placas no muro, arquibancadas nas curvas lentas, tendas e postos de fiscal (arredores.ts)
+    const arredor = montarArredores(s, pista, amb, this.terreno.altura, cen.evitar)
+    const evitar = (x: number, y: number) => cen.evitar(x, y) || arredor(x, y)
+    this.arvores(s, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore)
     // sombras pintadas (estudo 05, passos 2 e 3): árvores, pneus e passarela numa malha só,
     // e a faixa escura ao pé do muro em outra (sem shadow map)
     const opac = opacidadeDaSombra(amb)
