@@ -136,6 +136,20 @@ export interface FormaCarro {
   retrovisor: { x: number; y: number; z: number }
   /** O que faz reconhecer a inspiração (feicao.ts). */
   estilo: Estilo
+  /**
+   * Medidas do carro de verdade (07/12: "a frente tá muito longa"): comprimento de ponta a
+   * ponta e balanço dianteiro (m, da roda da frente ao bico). Sem elas, o desenho tem o
+   * comprimento da física e os dois balanços iguais. O entre-eixos é sempre o da física.
+   */
+  medidas?: { comprimento: number; frente: number }
+}
+
+/** Comprimento do perfil (sem o chanfro) e onde fica o centro dele no chassi (x, m). */
+export function corpoDoCarro(forma: FormaCarro, def: { comprimento: number; a: number; b: number }): { L: number; desloca: number } {
+  const m = forma.medidas
+  if (!m) return { L: def.comprimento, desloca: (def.a - def.b) / 2 }
+  const L = m.comprimento - 2 * forma.chanfro
+  return { L, desloca: def.a + m.frente - forma.chanfro - L / 2 }
 }
 
 /**
@@ -155,6 +169,8 @@ export interface Estilo {
   afina: { nariz: number; cauda: number; ombro: number; teto: number }
   extra?: "tomadas" | "barbatana" | "respiro"
   cabineVidro?: boolean
+  /** A janela de lado acaba aqui (fração do comprimento); atrás, a coluna é pintada (fastback). */
+  janelaAte?: number
 }
 
 /** O cupê de hoje: frente baixa em cunha, teto em fastback, asa sobre dois suportes. */

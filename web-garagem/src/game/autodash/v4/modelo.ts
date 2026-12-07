@@ -14,14 +14,14 @@
 // pintura na corrida; estudo 12). As peças que
 // mudam de cor sozinhas (lanterna na freada) usam cor por vértice.
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
+  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, PlaneGeometry, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
   InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, Shape, Sphere, TorusGeometry, Vector3,
 } from "three"
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js"
 import type { CarroDef } from "./carro"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
 import { feicao, moldador, peca, pintarVertices, vidros } from "./feicao"
-import { ADESIVOS, AROS, ASAS, CAPOS, CORES, KITS, type Perfil, PINTURAS, VISUAL_PADRAO, type VisualCarro, coresDe, formaDe, normalizarVisual } from "./visual"
+import { ADESIVOS, AROS, ASAS, CAPOS, CORES, KITS, type Perfil, PINTURAS, VISUAL_PADRAO, type VisualCarro, coresDe, corpoDoCarro, formaDe, normalizarVisual } from "./visual"
 
 export { PINTURAS } from "./visual"
 
@@ -198,7 +198,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   const forma = formaDe(visual), cor = coresDe(visual)
   const g = new Group()
   const chassi = new Group(); g.add(chassi)
-  const W = def.largura, L = def.comprimento
+  const W = def.largura
   const fant = () => new MeshBasicMaterial({ color: CORES.fantasma, transparent: true, opacity: 0.3, depthWrite: false })
   const tinta = fantasma ? fant() : new MeshPhongMaterial()
   const detalhe = fantasma ? tinta : new MeshPhongMaterial({ shininess: 60 })
@@ -208,7 +208,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   // centrado no centro de massa: o perfil vai de -L/2 a L/2, um pouco para trás (motor
   // na frente, cabine recuada). A carroceria é mais estreita que as rodas: os
   // para-lamas saltam por cima delas, e é isso que dá forma ao carro visto de trás.
-  const desloca = (def.a - def.b) / 2, CH = forma.chanfro
+  const { L, desloca } = corpoDoCarro(forma, def), CH = forma.chanfro
   const Wc = W * forma.larguraCorpo
   const frente = desloca + L / 2 + CH, tras = desloca - L / 2 - CH
   const R = forma.roda.raio, larguraPneu = forma.roda.largura, zRoda = W / 2 - larguraPneu / 2
@@ -280,6 +280,21 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
         }
       }
     } else if (a) pDetalhe.push(peca(new BoxGeometry(0.16, 0.05, Wc * 0.9), [tras + 0.12, 0.88, 0], { rz: 0.25 }))
+    // caixa de roda: o fundo escuro atrás de cada pneu, na lateral (07/12: sem ela o lado era
+    // uma placa só e o carro parecia um bloco). Meio disco por cima do eixo e o vão até a saia
+    const rCaixa = R + forma.paraLama.folga + al * 0.5
+    for (const x of [def.a, -def.b]) {
+      const baixo = Math.max(0.05, (cortesY(forma.perfilCorpo, (x - desloca) / L)?.[0] ?? 0.3) - CH - 0.01), alto = R + 0.02 - baixo
+      const fundo = juntar([
+        peca(new CircleGeometry(rCaixa, 20, 0, Math.PI), [0, 0, 0], { sx: forma.paraLama.estica }),
+        peca(new PlaneGeometry(2 * rCaixa * forma.paraLama.estica, Math.max(0.01, alto)), [0, -alto / 2, 0]),
+      ])
+      for (const sz of [-1, 1]) {
+        const g = fundo.clone()
+        if (sz < 0) g.rotateY(Math.PI)
+        pFosco.push(peca(g, [x, R + 0.02, sz * (Wc / 2 + 0.006)], { cor: CORES.plastico }))
+      }
+    }
     // saia e difusor em plástico escuro
     if (forma.saia) pFosco.push(peca(new BoxGeometry(L * 0.96, 0.12, Wc + 0.12), [desloca, 0.3, 0], { cor: CORES.plastico }))
     if (forma.difusor) pFosco.push(peca(new BoxGeometry(0.3, 0.16, Wc * 0.9), [tras + 0.1, 0.34, 0], { cor: CORES.plastico }))

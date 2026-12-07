@@ -158,6 +158,8 @@ export function vidros(forma: FormaCarro, L: number, desloca: number, Wc: number
     const cx = (Math.max(...bx) + Math.min(...bx)) / 2, cy = (Math.max(...by) + Math.min(...by)) / 2
     const sx = Math.max(0.3, 1 - 0.14 / w), sy = Math.max(0.3, 1 - 0.06 / h)
     jan = jan.map(([x, y]) => [cx + (x - cx) * sx, cy + (y - cy) * sy])
+    // fastback: atrás de `janelaAte` a coluna é pintada
+    if (forma.estilo.janelaAte !== undefined) jan = cortar(jan, 1, 0, -(desloca + forma.estilo.janelaAte * L))
     const cortes = [...forma.estilo.colunas].map((xn) => desloca + xn * L).sort((a, b) => b - a)
     const pedacos: P2[][] = []
     let resto = jan
