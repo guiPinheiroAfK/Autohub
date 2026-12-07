@@ -89,6 +89,11 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   tinha a altura da janela e cortava o resto); agora a parte de baixo rola com o cabeçalho
   parado. Os nomes sobre os rivais ficaram menores (9 px na tela de 540 linhas, eram 14). Visto
   numa largada no Autódromo de Teste. Ficaram legíveis?
+- **Tela de criar sala (07/12, noite; dono: "dar uma revisada no front"):** agora no jeito do
+  lobby: pistas em cartões com o mapa, voltas em botões e o cartão "Seu carro" com o botão
+  grande ao lado (duas colunas a partir do tablet). "Entrar com chave" segue o mesmo desenho.
+  Visto no PC, no tablet e no celular emulado, e criando a sala sem a API (copiar e colar).
+  O painel da sala, já na pista, não mudou.
 - **Garagem nova (06/12, noite):** bodykit (Rua, Widebody, Time attack), capô (tomada de ar,
   respiros, carbono), adesivos (faixas de corrida, faixa no capô, faixa lateral, dois tons,
   chamas, raio, xadrez) e número na porta; 8 visuais prontos. Os rivais também ganharam kit,
