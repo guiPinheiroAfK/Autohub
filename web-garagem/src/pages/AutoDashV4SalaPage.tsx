@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowLeft, Copy, Flag, KeyRound, Users } from "lucide-react"
+import { CLASSES } from "@/game/autodash/v4/carros"
+import { miniatura } from "@/game/autodash/v4/lobby"
 import { gravarNome, lerNome } from "@/game/autodash/v4/online/fantasma-amigo"
 import { ConvitesHost, type Convite, criarResposta, lerChave, linkDoConvite } from "@/game/autodash/v4/online/chave"
 import { CorridaOnline } from "@/game/autodash/v4/online/corrida"
@@ -11,10 +13,15 @@ import { agendaReal, canalRtc } from "@/game/autodash/v4/online/transporte"
 import { MAX_JOGADORES } from "@/game/autodash/v4/online/protocolo"
 import { PISTAS, montarPista } from "@/game/autodash/v4/pista"
 import { FISICA, defDe, lerAcerto, lerCarro, lerPista } from "@/game/autodash/v4/salvos"
-import { lerVisual } from "@/game/autodash/v4/visual"
+import { PINTURAS, lerVisual } from "@/game/autodash/v4/visual"
+import { cn } from "@/lib/utils"
+import { Seletor } from "./autodash-v4/Seletor"
 import { TelaJogo } from "./autodash-v4/TelaJogo"
 
 const botao = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
+const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`
+const km = (m: number) => `${(m / 1000).toFixed(2).replace(".", ",")} km`
+const VOLTAS_SALA = [1, 2, 3, 5]
 const campo = "rounded-lg border border-border-strong bg-background px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-red-500"
 /** Até o canal abrir depois da resposta (ms): passou, a rede não deixou conectar direto. */
 const ESPERA_CONEXAO = 15_000
@@ -276,54 +283,92 @@ export default function AutoDashV4SalaPage() {
     )
   }
 
+  const carro = lerCarro(), acerto = lerAcerto(carro), visual = lerVisual(carro.id)
+  const tinta = PINTURAS[visual.pintura] ?? PINTURAS[0]
+  const nada = () => {}
   return (
-    <div className="min-h-dvh bg-background px-4 py-6 text-foreground">
-      <div className="mx-auto max-w-md space-y-6">
-        <div className="flex items-center justify-between">
-          <h1 className="flex items-center gap-2 font-display text-2xl font-bold">{entrando ? <><KeyRound className="size-6" /> Entrar com chave</> : <><Users className="size-6" /> Criar sala</>}</h1>
-          <Link to="/autodash/v4" className={`${botao} text-muted-foreground hover:bg-surface-2`}><ArrowLeft className="size-4" /> Lobby</Link>
-        </div>
-        <section className="space-y-3 rounded-2xl border border-border-strong bg-surface p-4">
-          <p className="text-sm text-muted-foreground">Corrida ao vivo de 2 a 4, cada um no carro escolhido no lobby, sem batida entre vocês. A conexão é direta entre os navegadores.</p>
-          <label className="flex items-center gap-2 text-sm">Seu apelido
-            <input value={nome} maxLength={12} onChange={(e) => setNome(e.target.value)} className={`${campo} w-40`} placeholder="PILOTO" />
+    <div className="flex min-h-dvh flex-col bg-background font-sans text-foreground">
+      <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 lg:px-6">
+        {entrando ? <KeyRound className="size-5 text-red-400" /> : <Users className="size-5 text-red-400" />}
+        <h1 className="font-display text-[17px] font-bold">{entrando ? "Entrar com chave" : "Criar sala"} <span className="font-medium text-muted-foreground">· ao vivo</span></h1>
+        <Link to="/autodash/v4" className={`${botao} ml-auto text-[13px] text-muted-foreground hover:bg-surface-2 hover:text-foreground`}><ArrowLeft className="size-4" /> Lobby</Link>
+      </header>
+
+      <main className="mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 gap-x-8 gap-y-6 px-4 py-5 md:grid-cols-[1fr_18rem] lg:grid-cols-[1fr_20rem] lg:px-6">
+        <section className="flex min-w-0 flex-col gap-5">
+          <label className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[6.5rem_1fr] sm:gap-3">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Apelido</span>
+            <input value={nome} maxLength={12} onChange={(e) => setNome(e.target.value)} className={`${campo} w-full max-w-56 py-1.5 font-display font-bold uppercase tracking-wide`} placeholder="PILOTO" />
           </label>
+
           {entrando ? (
-            <>
-              <label className="block space-y-1 text-sm">
-                <span>Chave da sala: o código de 4 letras ou o convite (AD4C.…) que o dono mandou</span>
-                <textarea value={chave} onChange={(e) => setChave(e.target.value)} rows={chave.length > 20 ? 3 : 1} className={`${campo} w-full font-mono text-[12px]`} placeholder="ABCD" />
-              </label>
-              <button type="button" disabled={!chave.trim() || estado !== null} onClick={() => void entrar()} className={`${botao} bg-red-600 text-white hover:bg-red-500`}><KeyRound className="size-4" /> Entrar</button>
-              {minhaResposta && (
-                <div className="space-y-1 rounded-xl bg-surface-2 p-2">
-                  <p className="text-sm"><b>Mande esta resposta ao dono da sala</b> ({minhaResposta.length} caracteres). Quando ele colar, a pista abre sozinha.</p>
-                  <textarea readOnly value={minhaResposta} rows={3} className={`${campo} w-full break-all font-mono text-[10px]`} onFocus={(e) => e.currentTarget.select()} />
-                  <BotaoCopiar texto={minhaResposta} rotulo="Copiar resposta" />
-                </div>
-              )}
-              <p className="text-[12px] text-muted-foreground">Quer criar a sua? <Link to="/autodash/v4/sala" className="underline">Criar sala</Link></p>
-            </>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Chave da sala</span>
+              <textarea value={chave} onChange={(e) => setChave(e.target.value)} rows={chave.length > 20 ? 4 : 1} className={`${campo} w-full py-2 font-mono ${chave.length > 20 ? "text-[11px]" : "text-xl tracking-[0.3em] uppercase"}`} placeholder="ABCD" />
+              <span className="text-[12px] text-muted-foreground">O código de 4 letras ou o convite (começa com AD4C.) que o dono da sala mandou.</span>
+            </label>
           ) : (
             <>
-              <label className="flex items-center gap-2 text-sm">Pista
-                <select value={pista} onChange={(e) => setPista(e.target.value)} className={campo}>
-                  {PISTAS.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-                </select>
-              </label>
-              <label className="flex items-center gap-2 text-sm">Voltas
-                <select value={voltas} onChange={(e) => setVoltas(Number(e.target.value))} className={campo}>
-                  {[1, 2, 3, 5].map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </label>
-              <button type="button" disabled={estado !== null} onClick={() => void criar()} className={`${botao} bg-red-600 text-white hover:bg-red-500`}><Flag className="size-4" /> Criar sala</button>
-              <p className="text-[12px] text-muted-foreground">Recebeu uma chave? <Link to="/autodash/v4/sala?entrar" className="underline">Entrar com chave</Link></p>
+              <div className="flex flex-col gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Pista</span>
+                <div role="radiogroup" aria-label="Pista" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  {PISTAS.map((def) => {
+                    const ativa = def.id === pista, mini = miniatura(def)
+                    return (
+                      <button key={def.id} type="button" role="radio" aria-checked={ativa} onClick={() => setPista(def.id)}
+                        className={cn("flex flex-col gap-1.5 rounded-xl border p-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-red-500",
+                          ativa ? "border-red-500/60 bg-red-500/10" : "border-border bg-surface hover:border-border-strong")}>
+                        <svg viewBox={`-60 -60 ${mini.largura + 120} ${mini.altura + 120}`} className="h-16 w-full" aria-hidden>
+                          <path d={mini.caminho} fill="none" stroke={ativa ? "#ef4444" : "var(--muted-foreground)"} strokeWidth={Math.max(mini.largura, mini.altura) / 40} strokeLinejoin="round" />
+                        </svg>
+                        <span className="font-display text-[13px] font-bold leading-tight">{def.nome}</span>
+                        <span className="text-[11px] text-muted-foreground">{km(mini.comprimento)}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <Seletor nome="Voltas" valor={voltas} aoMudar={setVoltas} aoNavegar={nada}
+                opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: `${n} ${n === 1 ? "volta" : "voltas"}` }))}
+                classeOpcao="px-2.5 py-1 text-[12px]" />
             </>
           )}
-          {estado && <p className="text-sm text-muted-foreground">{estado}</p>}
-          {erro && <p className="text-sm text-red-400">{erro}</p>}
         </section>
-      </div>
+
+        <aside className="flex flex-col gap-3 md:sticky md:top-5 md:self-start">
+          <div className="rounded-2xl border border-border bg-surface p-4">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Seu carro</span>
+            <div className="mt-2 flex items-center gap-3">
+              <span className="size-9 shrink-0 rounded-lg border border-border-strong" style={{ background: `linear-gradient(135deg, ${hex(tinta.corpo)} 60%, ${hex(tinta.detalhe)} 60%)` }} aria-hidden />
+              <div className="min-w-0">
+                <div className="font-display text-[17px] font-bold leading-tight">{carro.nome}</div>
+                <div className="text-[12px] text-muted-foreground">{CLASSES[carro.classe].nome} · {acerto.nome.toLowerCase()} · {tinta.nome}</div>
+              </div>
+            </div>
+            <p className="mt-2 text-[12px] text-muted-foreground">Cada um corre no carro escolhido no lobby. <Link to="/autodash/v4" className="underline hover:text-foreground">Trocar no lobby</Link></p>
+          </div>
+
+          {entrando
+            ? <button type="button" disabled={!chave.trim() || estado !== null} onClick={() => void entrar()} className={`${botao} w-full justify-center bg-red-600 py-3 font-display text-base font-bold text-white hover:bg-red-500`}><KeyRound className="size-5" /> Entrar na sala</button>
+            : <button type="button" disabled={estado !== null} onClick={() => void criar()} className={`${botao} w-full justify-center bg-red-600 py-3 font-display text-base font-bold text-white hover:bg-red-500`}><Flag className="size-5" /> Criar sala</button>}
+          {estado && <p className="text-sm text-muted-foreground">{estado}</p>}
+          {erro && <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{erro}</p>}
+          {minhaResposta && (
+            <div className="space-y-1.5 rounded-xl border border-border bg-surface p-3">
+              <p className="text-sm"><b>Mande esta resposta ao dono da sala</b> ({minhaResposta.length} caracteres). Quando ele colar, a pista abre sozinha.</p>
+              <textarea readOnly value={minhaResposta} rows={3} className={`${campo} w-full break-all font-mono text-[10px]`} onFocus={(e) => e.currentTarget.select()} />
+              <BotaoCopiar texto={minhaResposta} rotulo="Copiar resposta" />
+            </div>
+          )}
+
+          <p className="text-[12px] text-muted-foreground">De 2 a 4 pilotos, sem batida entre vocês. A conexão é direta entre os navegadores.</p>
+          <p className="text-[12px] text-muted-foreground">
+            {entrando
+              ? <>Quer criar a sua? <Link to="/autodash/v4/sala" className="underline hover:text-foreground">Criar sala</Link></>
+              : <>Recebeu uma chave? <Link to="/autodash/v4/sala?entrar" className="underline hover:text-foreground">Entrar com chave</Link></>}
+          </p>
+        </aside>
+      </main>
     </div>
   )
 }
