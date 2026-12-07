@@ -209,35 +209,38 @@ export const CUPE: FormaCarro = {
 }
 
 /**
- * TORMENTA: cunha de motor central (supercarro dos anos 80/90). Nariz quase no chão, para-
- * brisa seguindo a linha do capô, cabine estreita e adiantada, tampa do motor subindo até a
- * traseira alta e reta, asa grande.
+ * TORMENTA (estilo Camaro de sexta geração; dono, 07/12): cintura alta, vidros baixos e
+ * estreitos, capô comprido e teto curto caindo até a tampa com o lábio. Traçado sobre a foto
+ * de lado de um Camaro VI (Wikimedia Commons, "Chevrolet Camaro VI 02 China 2019-03-13.jpg",
+ * Navigator84, CC BY-SA 4.0).
  */
 export const CUNHA: FormaCarro = {
   id: "cunha",
   perfilCorpo: [
-    [0.5, 0.3], [0.5, 0.4], [0.38, 0.5], [0.2, 0.62], [0.1, 0.7], // capô em cunha
-    [-0.1, 0.8], [-0.42, 0.9], [-0.5, 0.88], [-0.5, 0.42], [-0.47, 0.3], // tampa do motor e traseira
+    [0.49, 0.261], [0.5, 0.361], [0.5, 0.651], [0.476, 0.78], [0.352, 0.878], [0.247, 0.939], [0.179, 0.961], // bico e capô
+    [0.089, 0.914], [-0.121, 0.932], [-0.329, 0.997], [-0.495, 1.022], // cintura alta subindo até a tampa
+    [-0.5, 0.92], [-0.5, 0.795], [-0.5, 0.506], [-0.474, 0.351], // traseira
   ],
-  perfilCabine: [[0.18, 0.635], [0.0, 1.06], [-0.18, 1.1], [-0.36, 0.88], [-0.2, 0.82]],
+  perfilCabine: [[0.179, 0.961], [0.052, 1.241], [-0.031, 1.284], [-0.143, 1.277], [-0.241, 1.133], [-0.329, 0.997], [-0.121, 0.932], [0.089, 0.914]],
   larguraCorpo: 0.88,
-  larguraCabine: 0.72,
-  chanfro: 0.1,
-  chanfroCabine: 0.05,
-  roda: { raio: 0.34, largura: 0.32, aro: 0.7, raios: 5 },
-  paraLama: { folga: 0.08, estica: 1.2 },
-  faixa: { comprimento: 0.3, x: 0.3, y: 0.565, largura: 0.3, inclina: -0.2 },
-  asa: { x: 0.3, y: 1.14, corda: 0.42, envergadura: 0.96, suporteZ: 0.3 },
-  saia: true,
-  difusor: true,
-  farol: { y: 0.44 },
-  lanterna: { y: 0.74 },
-  escape: { y: 0.4 },
-  retrovisor: { x: 0.1, y: 0.86, z: 0.55 },
+  larguraCabine: 0.76,
+  chanfro: 0.08,
+  chanfroCabine: 0.06,
+  roda: { raio: 0.34, largura: 0.32, aro: 0.72, raios: 5 },
+  paraLama: { folga: 0.07, estica: 1.15 },
+  faixa: { comprimento: 0.36, x: 0.24, y: 0.9, largura: 0.3, inclina: -0.1 },
+  asa: { x: 0.3, y: 1.12, corda: 0.3, envergadura: 0.92, suporteZ: 0.3 },
+  saia: false,
+  difusor: false,
+  farol: { y: 0.77 },
+  lanterna: { y: 0.9 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.097, y: 1.04, z: 0.55 },
   estilo: {
-    farol: "chapado", boca: "fenda", lanterna: "grelha", asa: "postes", escape: "tres", colunas: [-0.2],
-    afina: { nariz: 0.08, cauda: 0, ombro: 0.05, teto: 0.2 }, extra: "tomadas",
+    farol: "fino", boca: "larga", lanterna: "fina", asa: "labio", escape: "duplo", colunas: [-0.125], janelaAte: -0.21,
+    afina: { nariz: 0.08, cauda: 0.04, ombro: 0.06, teto: 0.22 },
   },
+  medidas: { comprimento: 4.784, frente: 0.886 },
 }
 
 /**
