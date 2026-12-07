@@ -59,7 +59,9 @@ export function lerPista(): PistaDef {
 }
 
 export const CHAVE_CAMBIO = "autodash_v4_cambio"
-export const lerSequencial = (): boolean => ler(CHAVE_CAMBIO) === "sequencial"
+/** Câmbio salvo: "automatico", "sequencial" ou "embreagem" (Manual com embreagem: troca no sequencial, só com a embreagem). */
+export const lerSequencial = (): boolean => ler(CHAVE_CAMBIO) === "sequencial" || ler(CHAVE_CAMBIO) === "embreagem"
+export const lerComEmbreagem = (): boolean => ler(CHAVE_CAMBIO) === "embreagem"
 
 // chave nova (06/12): o acerto virou a asa de cada carro (média, baixa, alta). Os acertos
 // do laboratório (acertos.ts) saíram do jogo; quem tinha um salvo começa na asa média

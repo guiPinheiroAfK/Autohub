@@ -107,6 +107,9 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   310 km/h, o 0–100 foi de 3,1 para 3,2 s e o raio a 100 km/h caiu 3% (45,6 → 44,2 m; a
   TORMENTA faz 42,2). A TORMENTA ganhou um pouco de asa (3,0 → 3,4) para empatar de novo.
   Curva o bastante? Ainda dá para ir além, mas aí a classe toda fica mais rápida.
+- **Embreagem (07/12, `13-modos.md`):** o Espaço virou embreagem (o freio de mão ficou só no
+  Shift) e o lobby ganhou o câmbio "Manual com embreagem". O tranco do clutch kick está no ponto,
+  forte demais ou fraco? O motor deveria morrer quando a embreagem é solta sem gás?
 - **Drift, 2ª rodada (07/12, `13-modos.md`):** direção de drift (não endireita sozinha),
   volante de 52°, acerto de drift com traseira Presa/Média/Solta no lobby e RODOU só depois de
   100°. **Tutorial de drift** no lobby (com o modo Drift): zerinho, entrar de lado e segurar a

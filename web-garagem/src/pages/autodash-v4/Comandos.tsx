@@ -3,7 +3,8 @@ const TECLAS: [string, string][] = [
   ["W / ↑", "acelera"],
   ["S / ↓", "freia (parado, segure para a ré)"],
   ["A D / ← →", "volante"],
-  ["Shift ou Espaço", "freio de mão"],
+  ["Shift", "freio de mão"],
+  ["Espaço", "embreagem (apertada, o motor gira solto; soltar com giro alto dá o tranco: clutch kick)"],
   ["E / Q ou roda do mouse", "sobe e reduz marcha (liga o sequencial) · Z volta ao automático"],
   ["R", "volta para a pista (a volta não vale)"],
   ["Enter", "recomeça do grid"],
@@ -14,7 +15,7 @@ const TECLAS: [string, string][] = [
   ["X · N · U · O · V", "pista · carro · asa · modo (rivais, trânsito) · pintura"],
   ["M · J · I · F · H", "som · telemetria · painel de teclas · fps · ajuda"],
   ["Y", "baixa as voltas guardadas"],
-  ["Controle", "analógico volante · RT gás · LT freio · A freio de mão · RB/LB marchas · Y volta à pista · X câmera · Start pausa · Back recomeça"],
+  ["Controle", "analógico volante · RT gás · LT freio · A freio de mão · B embreagem · RB/LB marchas · Y volta à pista · X câmera · Start pausa · Back recomeça"],
 ]
 
 export function Comandos({ className }: { className?: string }) {

@@ -41,7 +41,7 @@ import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
   gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente, lerVoltasCorrida,
-  lerSequencial, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, gravarDrift, lerDrift, lerTraseira,
+  lerSequencial, lerComEmbreagem, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, gravarDrift, lerDrift, lerTraseira,
 } from "./salvos"
 
 export type { ResumoVolta }
@@ -82,7 +82,7 @@ export class JogoV4 {
   private cena: Cena3D
   private hud: CanvasRenderingContext2D
   private ct = novoControle()
-  private teclas: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false }
+  private teclas: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false, embreagem: false }
   private ajudas: Ajudas = { ...AJUDAS_PADRAO }
   private fantasmaLigado = true
   private pausado = false
@@ -145,6 +145,8 @@ export class JogoV4 {
   /** A traseira do acerto de drift (lobby). */
   private traseira = lerTraseira()
   private sequencial = lerSequencial()
+  /** Manual com embreagem: E/Q só trocam com a embreagem (Espaço) apertada. */
+  private comEmbreagem = lerComEmbreagem()
   /** Corrida com classificação e N voltas (corrida.ts); null na sessão livre. */
   corrida: Corrida | null = null
   /** Relógio do mundo em que o carro vai da classificação para a grade (null fora disso). */
@@ -256,7 +258,7 @@ export class JogoV4 {
       if (desce && !e.repeat && (k === "escape" || k === "p")) { e.preventDefault(); this.pausar(false) }
       return
     }
-    const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
+    const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "embreagem" }
     if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
     // Tab segurado: olha para trás (vê o carro de frente); solta, volta
     if (k === "tab") { this.cena.olharTras = desce; e.preventDefault(); return }
@@ -506,8 +508,10 @@ export class JogoV4 {
   /** Sequencial (o jogador troca) ou automático. Fica salvo para a próxima visita. */
   private usarSequencial(sim: boolean) {
     this.sequencial = sim
+    if (!sim) this.comEmbreagem = false
     this.mundo.carro.cambio.manual = sim
-    salvar(CHAVE_CAMBIO, sim ? "sequencial" : "automatico")
+    this.mundo.carro.cambio.comEmbreagem = this.comEmbreagem
+    salvar(CHAVE_CAMBIO, this.comEmbreagem ? "embreagem" : sim ? "sequencial" : "automatico")
     this.aviso = sim
       ? { titulo: "Câmbio sequencial", linha: "E sobe · Q reduz (RB/LB no controle) · Z volta ao automático", t: performance.now() }
       : { titulo: "Câmbio automático", linha: "E ou Q liga o sequencial de novo", t: performance.now() }
@@ -520,6 +524,7 @@ export class JogoV4 {
     if (this.temDrift) w.rodouEm = DRIFT.rodou
     w.vento = VENTO_PADRAO
     w.carro.cambio.manual = this.sequencial
+    w.carro.cambio.comEmbreagem = this.comEmbreagem
     return w
   }
 

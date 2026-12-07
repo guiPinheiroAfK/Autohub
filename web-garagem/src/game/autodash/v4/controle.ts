@@ -35,7 +35,7 @@ export interface Ajudas {
 }
 export const AJUDAS_PADRAO: Ajudas = { tc: true, abs: true, contra: true }
 
-export interface Teclas { esq: boolean; dir: boolean; gas: boolean; freio: boolean; mao: boolean }
+export interface Teclas { esq: boolean; dir: boolean; gas: boolean; freio: boolean; mao: boolean; embreagem?: boolean }
 
 export interface Controle { volante: number; gas: number; freio: number; paradoNoFreio: number }
 export const novoControle = (): Controle => ({ volante: 0, gas: 0, freio: 0, paradoNoFreio: 0 })
@@ -118,7 +118,7 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
   return {
     volante: ct.volante,
     angulo: aj.contra && aj.drift ? anguloDrift(carro, ct.volante) : aj.contra && !mao ? anguloAssistido(carro, ct.volante) : undefined,
-    gas: freio > 0.05 ? 0 : gas, freio, mao, tc: aj.tc, abs: aj.abs,
+    gas: freio > 0.05 ? 0 : gas, freio, mao, embreagem: !!t.embreagem || !!pad?.embreagem, tc: aj.tc, abs: aj.abs,
   }
 }
 

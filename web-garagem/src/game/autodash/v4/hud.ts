@@ -198,7 +198,8 @@ function painelTeclas(x: CanvasRenderingContext2D, px: number, py: number, c: Ca
   tecla("A ←", "esq.", px, py + q + e, q, t.esq)
   tecla("S ↓", "freio", px + q + e, py + q + e, q, t.freio)
   tecla("D →", "dir.", px + 2 * (q + e), py + q + e, q, t.dir)
-  tecla("SHIFT / ESPAÇO", "freio de mão", px, py + 2 * (q + e), 3 * q + 2 * e, t.mao)
+  tecla("SHIFT", "freio de mão", px, py + 2 * (q + e), q + 20, t.mao)
+  tecla("ESPAÇO", "embreagem", px + q + 20 + e, py + 2 * (q + e), 2 * q + e - 20, !!t.embreagem)
   if (p.acao) tecla(p.acao, "apertou", px + q + e, py - q - e, q + 18, true)
 
   // barras: volante pedido e roda de verdade (centro = reto, cheio à esquerda = esquerda)
@@ -362,8 +363,8 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   const cb = c.cambio, mt = c.def.motor
   x.font = "bold 26px system-ui"; x.fillText(cb.re ? "R" : `${cb.marcha}ª`, L - 36, 452)
   // sequencial: o modo embaixo da barra, e a redução recusada pisca em vermelho
-  x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 ? "#ef4444" : "rgba(229,231,235,.8)"
-  x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.manual ? "SEQUENCIAL · E/Q/RODA" : "AUTOMÁTICO", L - 86, 464)
+  x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 || cb.semEmbreagem > 0 ? "#ef4444" : cb.embreagem ? "#facc15" : "rgba(229,231,235,.8)"
+  x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.semEmbreagem > 0 ? "APERTE A EMBREAGEM (ESPAÇO)" : cb.embreagem ? "EMBREAGEM" : cb.comEmbreagem ? "MANUAL · ESPAÇO + E/Q" : cb.manual ? "SEQUENCIAL · E/Q/RODA" : "AUTOMÁTICO", L - 86, 464)
   if (e.acerto) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
   x.fillStyle = "#fff"
   x.shadowBlur = 0
@@ -464,7 +465,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia (parado, segure para a ré) · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · E/Q ou roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A freio de mão · RB/LB marchas · Y volta à pista · X câmera · Start pausa"]
+    const linhas = ["W/↑ acelera · S/↓ freia (parado, segure para a ré) · A D/← → volante · Shift freio de mão · Espaço embreagem", "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · E/Q ou roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A freio de mão · B embreagem · RB/LB marchas · Y volta à pista · X câmera · Start pausa"]
     linhas.forEach((l, i) => x.fillText(l, 246, 462 + i * 16))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }

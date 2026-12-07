@@ -266,10 +266,10 @@ export function Lobby({ aoCorrer, aoTutorial }: { aoCorrer: () => void; aoTutori
           <Seletor
             ref={linha(9)}
             nome="Câmbio"
-            valor={e.sequencial}
-            aoMudar={(v) => mudar({ sequencial: v })}
+            valor={e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico"}
+            aoMudar={(v) => mudar({ sequencial: v !== "automatico", embreagem: v === "embreagem" })}
             aoNavegar={navegar(9)}
-            opcoes={[{ valor: false, rotulo: "Automático" }, { valor: true, rotulo: "Sequencial (E / Q)" }]}
+            opcoes={[{ valor: "automatico", rotulo: "Automático" }, { valor: "sequencial", rotulo: "Sequencial (E / Q)" }, { valor: "embreagem", rotulo: "Manual com embreagem (Espaço + E / Q)" }]}
           />
           {/* hora e névoa (hora.ts): só desenho; recorde e medalha valem igual */}
           <Seletor

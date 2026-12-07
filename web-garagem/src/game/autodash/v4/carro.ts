@@ -87,6 +87,8 @@ export interface Comando {
   gas: number       // 0..1
   freio: number     // 0..1
   mao: boolean      // freio de mão (solta a traseira; não trava de vez)
+  /** Embreagem apertada (motor.ts, EMBREAGEM): o motor solta das rodas. */
+  embreagem?: boolean
   /** Ajudas (padrão ligadas): o controle de tração e o ABS cortam o pedido no que o pneu aguenta. */
   tc?: boolean
   abs?: boolean
@@ -218,7 +220,9 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const anda = Math.abs(c.vx) > 0.3
   const freio = anda ? cmd.freio * d.freio * m * G * Math.sign(c.vx) : 0 // freio segura para onde o carro anda
   // motor e câmbio (sem gás o motor segura: freio-motor)
-  const motor = passoMotor(d.motor, c.cambio, c.vx, cmd.freio > 0 ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15)
+  // com a embreagem apertada o gás chega ao motor mesmo freando: no grid (preso no freio até a
+  // verde) dá para subir o giro e largar soltando a embreagem
+  const motor = passoMotor(d.motor, c.cambio, c.vx, cmd.freio > 0 && !cmd.embreagem ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, !!cmd.embreagem)
   const tf = d.tracaoFrente ?? 0
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = -freio * (1 - d.freioFrente) + motor * (1 - tf)

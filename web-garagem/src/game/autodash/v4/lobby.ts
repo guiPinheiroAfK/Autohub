@@ -13,7 +13,7 @@ import { type PosicaoLargada, type QuantosRivais } from "./rivais"
 import {
   CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, chaveRecordeTransito, defDe, gravar, gravarNivelRivais,
   gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
-  lerQuantosRivais, lerSequencial, lerTransito, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, gravarDrift, gravarTraseira, lerDrift, lerTraseira,
+  lerQuantosRivais, lerSequencial, lerComEmbreagem, lerTransito, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, gravarDrift, gravarTraseira, lerDrift, lerTraseira,
 } from "./salvos"
 import { type VoltasCorrida, tempoCorrida } from "./corrida"
 import { type Traseira, lerRecordeDrift } from "./drift"
@@ -34,7 +34,7 @@ export interface Escolhas {
   quantos: QuantosRivais
   /** Voltas da corrida com classificação (corrida.ts); 0 = sessão livre. */
   voltas: VoltasCorrida
-  camera: number; sequencial: boolean; pintura: number
+  camera: number; sequencial: boolean; embreagem: boolean; pintura: number
   /** Hora do dia e névoa leve (hora.ts): só desenho. */
   hora: Hora; nevoa: boolean
 }
@@ -43,7 +43,7 @@ export function lerEscolhas(): Escolhas {
   const carro = lerCarro()
   return {
     pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
-    camera: lerCamera(), sequencial: lerSequencial(), pintura: lerVisual(carro.id).pintura,
+    camera: lerCamera(), sequencial: lerSequencial(), embreagem: lerComEmbreagem(), pintura: lerVisual(carro.id).pintura,
     hora: lerHora(), nevoa: lerNevoa(),
   }
 }
@@ -61,7 +61,7 @@ export function gravarEscolhas(e: Escolhas) {
   gravarQuantosRivais(e.quantos)
   gravarVoltasCorrida(e.voltas)
   gravar(CHAVE_CAMERA, String(e.camera))
-  gravar(CHAVE_CAMBIO, e.sequencial ? "sequencial" : "automatico")
+  gravar(CHAVE_CAMBIO, e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico")
   gravarHora(e.hora)
   gravarNevoa(e.nevoa)
   const v = lerVisual(e.carro)

@@ -90,6 +90,26 @@ fazendo". Duas mudanças:
   solta a traseira. Medido no teclado (gás + ← + Shift seguros): zerinho em 6 a 7 s com os oito
   carros. Antes, todos ficavam parados.
 
+## Embreagem (feito, 07/12)
+
+> "falta um botão para embreagem (ou ctrl ou espaço, para poder fazer clutch kick ou dirigir o
+> carro no manual de verdade não sequencial)"
+
+- **Espaço = embreagem** (B no controle); o freio de mão ficou só no Shift. O Ctrl ficou de
+  fora: Ctrl+W (gás + embreagem) fecha a aba do navegador, e a página não consegue impedir.
+- **Apertada** (`motor.ts`, `EMBREAGEM`): o motor solta das rodas e o gás sobe o giro até o corte.
+- **Clutch kick:** soltando com o giro alto, o giro cai em ~0,2 s até o das rodas, e o volante
+  do motor (0,3 kg·m²) despeja essa energia na roda por 0,3 s. Nesse tempo o automático não troca.
+  Medido no acerto de drift, a 60 km/h em 2ª com um pouco de volante: o carro vai a ~72° de lado
+  contra ~34° só no gás. Reto, ou com pouco volante, o tranco só empurra.
+- **No grid**, preso no freio até a verde: com a embreagem, o gás sobe o giro. Soltar na verde é
+  largar no tranco.
+- **Câmbio "Manual com embreagem"** no lobby: E/Q (ou a roda do mouse) só trocam com a
+  embreagem apertada; sem ela, o HUD pisca "APERTE A EMBREAGEM". Com ela, a troca entra na hora
+  e sem o corte da troca. A redução que passaria do corte segue recusada. O motor não morre.
+- Testes: `embreagem.test.ts`. No jogo, pelo navegador: sem a embreagem a troca foi recusada,
+  com ela entrou, e soltar armou o tranco. Ninguém jogou com as mãos.
+
 ## Arrancada (plano)
 
 **Ideia:** 402 m (o quarto de milha) saindo parado, sozinho ou contra um rival lado a lado. O
