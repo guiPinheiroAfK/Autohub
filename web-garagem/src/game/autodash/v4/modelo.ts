@@ -17,7 +17,7 @@ import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
   InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, Shape, Sphere, TorusGeometry, Vector3,
 } from "three"
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js"
 import type { CarroDef } from "./carro"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
 import { feicao, moldador, peca, pintarVertices, vidros } from "./feicao"
@@ -28,11 +28,18 @@ export { PINTURAS } from "./visual"
 /** Quem é o carro: o jogador tem cockpit (retrovisores à parte); o fantasma é um vulto. */
 export type Papel = "jogador" | "rival" | "fantasma"
 
+/**
+ * Lataria lisa (dono, 07/12: "sacrificar um pouco de desempenho para ser mais fiel"): o
+ * chanfro em mais passos e a luz que escorre pelas curvas (normais suavizadas até `dobra`
+ * rad entre faces; acima disso a quina fica viva, como a do capô e a da tampa).
+ */
+export const LISO = { chanfro: 5, dobra: 0.62 }
+
 function extrudar(pontos: Perfil, L: number, largura: number, chanfro: number) {
   const s = new Shape()
   pontos.forEach(([x, y], i) => (i ? s.lineTo(x * L, y) : s.moveTo(x * L, y)))
   s.closePath()
-  const g = new ExtrudeGeometry(s, { depth: largura - 2 * chanfro, bevelEnabled: true, bevelThickness: chanfro, bevelSize: chanfro, bevelSegments: 3, curveSegments: 4 })
+  const g = new ExtrudeGeometry(s, { depth: largura - 2 * chanfro, bevelEnabled: true, bevelThickness: chanfro, bevelSize: chanfro, bevelSegments: LISO.chanfro, curveSegments: 4 })
   g.translate(0, 0, -(largura - 2 * chanfro) / 2) // centrada na largura (z)
   g.computeVertexNormals()
   return g
@@ -302,15 +309,25 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     const fogo = new ConeGeometry(0.09, 0.55, 8, 1, true); fogo.rotateZ(Math.PI / 2); fogo.translate(-0.27, 0, 0)
     const pChama = fe.escapes.map((z) => peca(fogo, [0, 0, z]))
     // retrovisores: à parte no jogador (ficam na câmera de dentro, quando a carroceria some)
-    const retro = new BoxGeometry(0.16, 0.1, 0.14), r = forma.retrovisor
-    for (const s of [-1, 1]) (papel === "jogador" ? pRetro : pDetalhe).push(peca(retro, [desloca + L * r.x, r.y, s * Wc * r.z]))
+    // a capa e o braço que a prende na porta, na base da janela (até 07/12 era só a capa, e
+    // de fora parecia uma caixinha solta no ar), e o espelho escuro virado para trás
+    // na base da coluna do para-brisa: o primeiro x (vindo da frente) em que a cabine passa da altura do espelho
+    let xn = 0.5
+    while (xn > -0.3 && (cortesY(forma.perfilCabine, xn)?.[1] ?? 0) + forma.chanfroCabine < forma.retrovisor.y + 0.05) xn -= 0.005
+    const r = forma.retrovisor, xr = desloca + Math.min(L * r.x, xn * L - 0.1), zCab = Wc * forma.larguraCabine / 2, zr = Math.min(Wc * r.z, zCab + 0.17)
+    const capa = new BoxGeometry(0.12, 0.09, 0.17), braco = new BoxGeometry(0.06, 0.025, Math.max(0.04, zr - zCab + 0.04))
+    for (const s of [-1, 1]) {
+      const lista = papel === "jogador" ? pRetro : pDetalhe
+      lista.push(peca(capa, [xr, r.y, s * zr]), peca(braco, [xr + 0.01, r.y - 0.04, s * (zCab + zr) / 2]))
+      pFosco.push(peca(new BoxGeometry(0.01, 0.065, 0.14), [xr - 0.062, r.y, s * zr], { cor: CORES.vidro }))
+    }
 
     // rival (estudo 12): a pintura não muda na corrida, então o detalhe vai junto com as peças
     // foscas, com a cor no vértice (1 chamada a menos por carro: 7 rivais passavam o pico)
     if (papel === "rival") { for (const d of pDetalhe) { pintarVertices(d, cor.detalhe); pFosco.push(d) } pDetalhe.length = 0 }
     for (const lista of [pMolde, pDetalhe, pFosco, pLuz, pRetro]) for (const x of lista) molda(x)
     const luzes = juntar(pLuz)
-    chassi.add(new Mesh(juntar([...pTinta, ...pMolde, ...pArcos]), tinta))
+    chassi.add(new Mesh(toCreasedNormals(juntar([...pTinta, ...pMolde, ...pArcos]), LISO.dobra), tinta))
     if (pDetalhe.length) chassi.add(new Mesh(juntar(pDetalhe), detalhe))
     chassi.add(
       new Mesh(juntar(pFosco), new MeshLambertMaterial({ vertexColors: true })),
