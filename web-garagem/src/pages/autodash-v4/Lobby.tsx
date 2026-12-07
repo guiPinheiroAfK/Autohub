@@ -90,7 +90,8 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
         </div>
       </header>
 
-      <main className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 grid-cols-1 gap-x-8 gap-y-6 px-4 py-4 lg:grid-cols-[1.05fr_1fr] lg:px-6">
+      {/* no PC a página tem a altura da janela: o que não cabe rola aqui, com o cabeçalho parado */}
+      <main className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 grid-cols-1 gap-x-8 gap-y-6 px-4 py-4 lg:grid-cols-[1.05fr_1fr] lg:overflow-y-auto lg:px-6">
         <section className="flex min-h-0 flex-col gap-3">
           <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Pista</span>
           <div
