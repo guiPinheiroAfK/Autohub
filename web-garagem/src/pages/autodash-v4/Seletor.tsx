@@ -34,7 +34,7 @@ export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desl
     aoNavegar(e)
   }
   return (
-    <div className={cn("grid grid-cols-[6.5rem_1fr] items-center gap-3", className)}>
+    <div className={cn("grid grid-cols-1 items-center gap-1 sm:grid-cols-[6.5rem_1fr] sm:gap-3", className)}>
       <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">{nome}</span>
       <div
         ref={ref}
@@ -43,7 +43,7 @@ export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desl
         aria-disabled={desligado ? true : undefined}
         tabIndex={0}
         onKeyDown={tecla}
-        className="group rounded-xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
+        className="group min-w-0 rounded-xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
       >
         {desligado ? (
           <p className="px-2 py-1.5 text-[13px] text-muted-foreground">{desligado}</p>

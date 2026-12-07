@@ -71,7 +71,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
 
   return (
     <Janela titulo={<>Garagem <span className="font-medium text-muted-foreground">· {carro.nome}</span></>} aoFechar={aoFechar} className="w-[min(68rem,96vw)]">
-      <div className="grid grid-cols-[1fr_1.1fr] gap-5">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-[1fr_1.1fr]">
         <div className="flex flex-col gap-2">
           <canvas
             ref={canvas}
@@ -82,7 +82,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
           <p className="text-[12px] text-muted-foreground">Arraste para girar. Só o desenho muda: a física do carro é a mesma.</p>
         </div>
 
-        <div className="flex max-h-[min(40rem,78vh)] flex-col gap-2 overflow-y-auto pr-1">
+        <div className="flex flex-col gap-2 pr-1 md:max-h-[min(40rem,78vh)] md:overflow-y-auto">
           <Seletor ref={linha(0)} nome="Prontos" valor={prontoAtual} aoNavegar={navegar(0)}
             aoMudar={(i) => { if (i >= 0) mudar(PRONTOS[i].visual) }}
             opcoes={PRONTOS.map((p, i) => ({ valor: i, rotulo: p.nome }))} />

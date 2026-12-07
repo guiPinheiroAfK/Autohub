@@ -70,11 +70,11 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
   const linha = (k: number) => (el: HTMLElement | null) => { linhas.current[k] = el }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-background font-sans text-foreground">
-      <header className="flex shrink-0 items-center gap-3 border-b border-border px-6 py-3">
+    <div className="flex min-h-dvh flex-col bg-background lg:h-dvh lg:overflow-hidden font-sans text-foreground">
+      <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border px-4 py-3 lg:px-6">
         <Flag className="size-5 text-red-400" />
         <h1 className="font-display text-[17px] font-bold">AutoDash 3D <span className="font-medium text-muted-foreground">· protótipo</span></h1>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <Botao onClick={() => setJanela("garagem")}><Paintbrush className="size-4" /> Garagem</Botao>
           <Botao onClick={() => setJanela("comandos")}><Keyboard className="size-4" /> Como jogar</Botao>
           <Botao onClick={() => setJanela("recordes")}><Trophy className="size-4" /> Recordes</Botao>
@@ -89,7 +89,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
         </div>
       </header>
 
-      <main className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 grid-cols-[1.05fr_1fr] gap-x-8 px-6 py-4">
+      <main className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 grid-cols-1 gap-x-8 gap-y-6 px-4 py-4 lg:grid-cols-[1.05fr_1fr] lg:px-6">
         <section className="flex min-h-0 flex-col gap-3">
           <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Pista</span>
           <div
@@ -100,8 +100,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
             onKeyDown={(ev) => {
               if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); trocarPista(ev.key === "ArrowRight" ? 1 : -1) } else navegar(0)(ev)
             }}
-            style={{ gridTemplateColumns: `repeat(${Math.min(3, PISTAS.length)}, minmax(0, 1fr))` }}
-            className="grid gap-3 rounded-2xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
+            className="grid grid-cols-2 gap-3 sm:grid-cols-3 rounded-2xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
           >
             {cartoes.map(({ def, mini, info }) => {
               const ativa = def.id === e.pista
@@ -272,7 +271,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
                 {PISTAS.find((p) => p.id === e.pista)?.nome} · <kbd className="font-mono">Enter</kbd>
               </span>
             </button>
-            <p className="text-center text-[12px] text-muted-foreground">
+            <p className="text-center text-[12px] text-muted-foreground [@media(pointer:coarse)]:hidden">
               ↑ ↓ muda de linha · ← → muda a opção (em CORRER, a pista) · Enter corre · as teclas do jogo seguem valendo na corrida
             </p>
           </div>
@@ -284,7 +283,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
       {janela === "comandos" && (
         <Janela titulo="Como jogar" aoFechar={() => { setJanela(null); focarCorrer() }} className="w-[min(44rem,94vw)]">
           <Comandos />
-          <p className="mt-3 text-[12px] text-muted-foreground">Use teclado ou controle; a V4 ainda não tem toque na tela.</p>
+          <p className="mt-3 text-[12px] text-muted-foreground">Use teclado ou controle. No celular aparecem botões na tela: ◀ ▶ para virar, GÁS e FREIO, e pausa, câmera e resgate no alto.</p>
         </Janela>
       )}
     </div>
