@@ -22,6 +22,8 @@ import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } fro
 import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
 import { VENTO_PADRAO } from "./vento"
 import { desenharTransito } from "./hud-transito"
+import { type Corrida, EU, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, resultado, voltaAtual } from "./corrida"
+import { desenharCorrida } from "./hud-corrida"
 import {
   type Placar, type RecordeTransito, type Transito, fecharVoltaPlacar, lerRecordeTransito, novoPlacar, novoTransito, passoPlacar, passoTransito,
   perderCombo, resumo,
@@ -34,7 +36,7 @@ import { defDoJogador } from "./online/sala"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
-  gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente,
+  gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente, lerVoltasCorrida,
   lerSequencial, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito,
 } from "./salvos"
 
@@ -120,6 +122,11 @@ export class JogoV4 {
   private recordeTransito: RecordeTransito | null = null
   private novoRecordeTransito = false
   private sequencial = lerSequencial()
+  /** Corrida com classificação e N voltas (corrida.ts); null na sessão livre. */
+  corrida: Corrida | null = null
+  /** Relógio do mundo em que o carro vai da classificação para a grade (null fora disso). */
+  private irParaGradeEm: number | null = null
+  private voltasCorrida = lerVoltasCorrida()
   rivais: Rival[] = []
   /**
    * Semente da corrida dos rivais (disputa.ts): a mesma semente dá a mesma corrida. Cada
@@ -482,8 +489,16 @@ export class JogoV4 {
    * (o seguinte na lista, depois o outro...), na asa de fábrica e pedido na tabela do carro
    * dele: a classe é empatada (balanco.test), então o mesmo tempo vale para todos.
    */
-  private criarRivais() {
+  private criarRivais(daGrade = false) {
     const nivel = this.online || this.temTransito ? null : this.nivelRivais, pista = this.pista.def.id, carro = this.carro.id
+    // corrida (corrida.ts): primeiro a classificação, sozinho e sem semáforo; a grade vem depois
+    if (!daGrade) this.irParaGradeEm = null
+    if (!daGrade) this.corrida = nivel && this.voltasCorrida && !this.desafio ? novaCorrida(this.voltasCorrida) : null
+    if (this.corrida?.fase === "classificacao") {
+      this.rivais = []; this.longe = []; this.toqueCarro = null; this.largada = null
+      this.cena.montarRivais([], false)
+      return
+    }
     const ref = this.mundo.melhor ?? MEDALHAS[pista]?.[carro]?.ouro ?? null
     const naTabela = ref !== null
     const n = lerQuantosRivais()
@@ -496,9 +511,16 @@ export class JogoV4 {
       })
       : RIVAIS.slice(0, n)
     const semente = this.semente ?? hashSemente(pista, carro, ++this.corridas)
-    // grade parada (estudo 12): o jogador numa casa, os rivais nas outras, o mais lento na frente
-    const casa = casaDoJogador(lerPosicaoLargada(), quais.length + 1, semente)
-    this.rivais = nivel ? novosRivais(this.pista, this.carro.def, naGrade(quais, casa), semente, true) : []
+    // grade parada (estudo 12): o jogador numa casa, os rivais nas outras, o mais lento na frente;
+    // na corrida, pela classificação (o mais rápido na pole)
+    let casa = casaDoJogador(lerPosicaoLargada(), quais.length + 1, semente), naCasa = naGrade(quais, casa)
+    if (this.corrida && nivel) {
+      const tempos = naTabela ? temposDosRivais(nivel, ref, quais.length) : quais.map((_, k) => (this.corrida!.melhorClass ?? 120) * (1 + 0.004 * (k - quais.length / 2)))
+      const grade = montarGrade(this.corrida, quais.map((q, k) => ({ nome: q.nome, tempo: tempos[k] })), semente)
+      casa = casaNaGrade(this.corrida)
+      naCasa = quais.map((q) => { const g = casaDaGrade(grade.findIndex((x) => x.nome === q.nome)); return { ...q, adiante: g.s, lado: g.lado } })
+    }
+    this.rivais = nivel ? novosRivais(this.pista, this.carro.def, naCasa, semente, true) : []
     if (this.rivais.length) this.porNaGrade(casa)
     this.longe = []; this.toqueCarro = null
     // cada rival com a física e a forma do seu carro
@@ -532,6 +554,37 @@ export class JogoV4 {
     this.criarTransito()
   }
 
+  /**
+   * A classificação acabou: mundo novo na grade (a ordem pela melhor volta), rivais nas casas
+   * deles e o semáforo. O fantasma e os recordes ficam.
+   */
+  private irParaGrade() {
+    descartarVolta(this.telemetria)
+    zerarVolta(this.setores)
+    this.fimVolta = null; this.dicaEng = null
+    this.mundo = this.novo(this.mundo.fantasma)
+    this.criarRivais(true)
+    this.ct = novoControle()
+    this.largada = novaLargada()
+    this.cena.limparMarcas()
+    const c = this.corrida!, casa = casaNaGrade(c)
+    this.aviso = { titulo: `Classificação: P${casa + 1} de ${c.grade.length}`, linha: c.melhorClass === null ? "Sem volta válida: larga em último" : `Sua melhor: ${tempoCorrida(c.melhorClass)} · ${c.voltas} voltas, valendo`, t: performance.now() }
+  }
+
+  /** O jogador recebeu a bandeirada: o som da melhor volta se ganhou, e a linha do registro. */
+  private bandeirada() {
+    const c = this.corrida!, r = resultado(c, this.mundo.t, this.pista.comprimento, this.naCorrida(), this.mundo.cortes)
+    const pos = r.findIndex((x) => x.eu) + 1, eu = r[pos - 1]
+    this.som?.aviso(pos === 1 ? "melhor" : "volta")
+    console.info(`[V4] corrida ${this.pista.def.id} ${c.voltas} voltas: P${pos} de ${r.length} · ${tempoCorrida(eu.tempo)}${eu.penal ? ` (+${eu.penal} s de corte)` : ""} · largou em P${casaNaGrade(c) + 1}`)
+  }
+
+  /** Metros desde a largada de cada um (o jogador como VOCÊ) e a velocidade agora. */
+  private naCorrida() {
+    const L = this.pista.comprimento
+    return [{ nome: EU, m: distanciaCorrida(this.mundo, L), v: velocidade(this.mundo.carro) }, ...this.rivais.map((r) => ({ nome: r.nome, m: distanciaCorrida(r, L), v: velocidade(r.carro) }))]
+  }
+
   /** O modo Trânsito vale aqui? (não no desafio de amigo nem na sala ao vivo) */
   private get temTransito() { return this.modoTransito && !this.online && !this.desafio }
 
@@ -555,6 +608,7 @@ export class JogoV4 {
   passos(n: number) {
     const dt = 1 / HZ
     for (let i = 0; i < n; i++) {
+      if (this.irParaGradeEm !== null && this.mundo.t >= this.irParaGradeEm) { this.irParaGradeEm = null; this.irParaGrade() }
       let cmd = this.autopiloto ? this.autopiloto(this.mundo) : lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt, this.pad)
       const segura = this.passoLargada(dt, cmd.gas) || (this.online?.preso ?? false)
       if (segura) { cmd = { ...cmd, freio: 1 }; this.mundo.carro.cambio.re = false } // preso no freio até as luzes apagarem (o gás só ronca); a ré não engata no grid
@@ -566,6 +620,11 @@ export class JogoV4 {
       this.online?.passo(w, cmd)
       if (this.rivais.length && !segura) this.passoRivais(dt)
       if (this.transito && !segura) this.passoTransito(dt)
+      if (this.corrida && this.corrida.inicio !== null) {
+        const c = this.corrida, fase = c.fase
+        passoCorrida(c, w.t, this.pista.comprimento, this.naCorrida())
+        if (fase === "corrida" && c.fase === "fim") this.bandeirada()
+      }
       if (w.voltaIni !== antes) this.cruzouLinha(antes !== null, melhorAntes)
       else if (passoSetores(this.setores, sAntes, w.proj.s, w.t, w.invalida)?.cor === "roxo") this.som?.aviso("roxo")
       if (w.voltaIni !== null) {
@@ -639,7 +698,10 @@ export class JogoV4 {
     if (!l) return false
     for (const e of passoLargada(l, dt, gas)) {
       if (e.tipo === "luz") this.som?.semaforo("luz")
-      else if (e.tipo === "apagou") this.som?.semaforo("vai")
+      else if (e.tipo === "apagou") {
+        this.som?.semaforo("vai")
+        if (this.corrida?.fase === "grade") largar(this.corrida, this.mundo.t, this.mundo.cortes)
+      }
       else {
         if (e.perfeita) this.som?.semaforo("perfeita")
         console.info(`[V4] largada: reação ${e.reacao.toFixed(3)} s${e.perfeita ? " (perfeita)" : ""}`)
@@ -704,6 +766,7 @@ export class JogoV4 {
     const sv = cruzarLinha(this.setores, w.voltaIni!, fechou ? w.ultima : null, w.ultimaValida)
     if (!fechou || w.ultima === null) { descartarVolta(this.telemetria); return }
     this.desafio?.fechouVolta(w)
+    const daClass = this.corrida?.fase === "classificacao" && fecharVoltaClass(this.corrida, w.ultima, w.ultimaValida)
     if (this.placar && !this.placar.fim) {
       fecharVoltaPlacar(this.placar, w.ultima)
       if (this.placar.fim) this.fimDoTransito()
@@ -732,6 +795,8 @@ export class JogoV4 {
     if (this.historico.length > MAX_HISTORICO) this.historico.splice(0, this.historico.length - MAX_HISTORICO)
     salvar(CHAVE_HISTORICO, JSON.stringify(this.historico))
     console.info(`[V4] ${this.pista.def.id} ${this.idAcerto} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
+    // a 2ª volta de classificação fechou: o tempo fica na tela um instante e o carro vai para a grade
+    if (daClass) this.irParaGradeEm = w.t + 2.5
   }
 
   /** A 3ª volta fechou: o placar congela e, se for o melhor, vira o recorde desta pista e carro. */
@@ -799,6 +864,15 @@ export class JogoV4 {
       carro: this.carro.id,
     }, this.freando, pose)
     this.desafio?.desenhar(this.hud, hc.width, hc.height, w, this.fantasmaLigado)
+    if (this.corrida) {
+      const c = this.corrida, L = this.pista.comprimento, todos = this.naCorrida()
+      const ordem = [...todos].sort((a, b) => b.m - a.m), eu = todos[0]
+      desenharCorrida(this.hud, hc.width, hc.height, {
+        corrida: c, t: w.t, foraDaLinha: w.voltaIni === null,
+        volta: voltaAtual(c, eu.m, L), posicao: ordem.findIndex((x) => x.nome === EU) + 1, total: todos.length,
+        penal: penalidade(c, w.cortes), resultado: c.fase === "fim" ? resultado(c, w.t, L, todos, w.cortes) : null,
+      })
+    }
     if (this.placar) desenharTransito(this.hud, hc.width, hc.height, { placar: this.placar, recorde: this.recordeTransito, novo: this.novoRecordeTransito, t: w.t })
     this.online?.desenharHud(this.hud, hc.width, hc.height, w)
     return performance.now() - t0

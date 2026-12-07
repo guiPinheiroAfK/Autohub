@@ -9,6 +9,7 @@ import type { Ajudas } from "./controle"
 import type { Fantasma } from "./mundo"
 import { PISTAS, type PistaDef } from "./pista"
 import { NIVEIS, type Nivel } from "./ritmo"
+import { VOLTAS_CORRIDA, type VoltasCorrida } from "./corrida"
 import { POSICOES_LARGADA, type PosicaoLargada, QUANTOS_RIVAIS, type QuantosRivais } from "./rivais"
 import type { Telemetria } from "./telemetria"
 
@@ -133,6 +134,14 @@ export function lerQuantosRivais(): QuantosRivais {
   return QUANTOS_RIVAIS.includes(v as QuantosRivais) ? (v as QuantosRivais) : 3
 }
 export const gravarQuantosRivais = (n: QuantosRivais) => gravar(CHAVE_QUANTOS, String(n))
+
+/** Voltas da corrida (corrida.ts): 0 é a sessão livre de sempre. */
+export const CHAVE_VOLTAS_CORRIDA = "autodash_v4_voltas_corrida"
+export function lerVoltasCorrida(): VoltasCorrida {
+  const v = Number(ler(CHAVE_VOLTAS_CORRIDA))
+  return VOLTAS_CORRIDA.includes(v as VoltasCorrida) ? (v as VoltasCorrida) : 0
+}
+export const gravarVoltasCorrida = (n: VoltasCorrida) => gravar(CHAVE_VOLTAS_CORRIDA, String(n))
 
 /** Só para medir no dev server: semente fixa dos rivais (sem ela, cada corrida tem a sua). */
 export const CHAVE_SEMENTE = "autodash_v4_semente"

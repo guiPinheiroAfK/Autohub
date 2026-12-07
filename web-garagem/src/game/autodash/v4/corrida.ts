@@ -1,0 +1,118 @@
+// AutoDash V4 — corrida de verdade, no jeito do kart (dono, 07/12: "um modo com quantidade de
+// voltas definidas e 2 voltas de reconhecimento + posição no grid, tipo kart"). Antes da
+// largada, duas voltas sozinho na pista valem a classificação; a melhor volta válida põe o
+// jogador na grade entre os rivais (o mais rápido na pole). Depois, semáforo e N voltas. Quem
+// corta caminho na corrida leva segundos no tempo final em vez de perder a volta.
+// Sem desenho e sem Three: roda igual no teste e no jogo.
+import { hashSemente } from "./disputa"
+
+export const CORRIDA = {
+  /** Voltas de classificação (sozinho, antes da grade). */
+  classificacao: 2,
+  /** s somados ao tempo final por corte de caminho na corrida. */
+  penalidade: 3,
+  /** Espalhamento do tempo de classificação de cada rival em torno do tempo pedido (fração). */
+  espalha: 0.004,
+}
+
+/** 0 é a sessão livre de sempre (sem fim); o resto, corrida com essas voltas. */
+export type VoltasCorrida = 0 | 3 | 5 | 8
+export const VOLTAS_CORRIDA: readonly VoltasCorrida[] = [0, 3, 5, 8]
+
+/** Classificação (sozinho), grade (parado esperando o verde), corrida e fim (passou a bandeirada). */
+export type Fase = "classificacao" | "grade" | "corrida" | "fim"
+
+export interface Inscrito { nome: string; eu: boolean; tempo: number | null }
+
+export interface Corrida {
+  voltas: number
+  fase: Fase
+  /** Voltas de classificação fechadas e a melhor válida (null sem nenhuma válida). */
+  voltasClass: number
+  melhorClass: number | null
+  /** A grade, da pole para trás, com o tempo de classificação de cada um. */
+  grade: Inscrito[]
+  /** Relógio do mundo no verde (null antes de apagar as luzes). */
+  inicio: number | null
+  /** Cortes de caminho do jogador desde o verde. */
+  cortes: number
+  /** Tempo de corrida (s, sem a penalidade) de quem já recebeu a bandeirada. */
+  chegada: Map<string, number>
+}
+
+export const EU = "VOCÊ"
+
+export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, grade: [], inicio: null, cortes: 0, chegada: new Map() })
+
+/** Uma volta de classificação fechou. Devolve true quando a classificação acabou. */
+export function fecharVoltaClass(c: Corrida, tempo: number, valida: boolean): boolean {
+  if (c.fase !== "classificacao") return false
+  c.voltasClass++
+  if (valida && (c.melhorClass === null || tempo < c.melhorClass)) c.melhorClass = tempo
+  if (c.voltasClass < CORRIDA.classificacao) return false
+  c.fase = "grade"
+  return true
+}
+
+/**
+ * A grade pela classificação: cada rival com o tempo pedido a ele (ritmo.ts) espalhado um
+ * pouco pela semente, o jogador com a melhor volta válida dele (sem volta válida, larga em
+ * último). Do mais rápido (pole) ao mais lento; empate fica com quem marcou antes, o rival.
+ */
+export function montarGrade(c: Corrida, rivais: readonly { nome: string; tempo: number }[], semente: number): Inscrito[] {
+  const lista: Inscrito[] = rivais.map((r) => {
+    const u = (hashSemente(semente, r.nome, "class") % 1000) / 1000 - 0.5
+    return { nome: r.nome, eu: false, tempo: r.tempo * (1 + 2 * CORRIDA.espalha * u) }
+  })
+  lista.push({ nome: EU, eu: true, tempo: c.melhorClass })
+  lista.sort((a, b) => (a.tempo ?? Infinity) - (b.tempo ?? Infinity) || Number(a.eu) - Number(b.eu))
+  c.grade = lista
+  return lista
+}
+
+/** A casa do jogador na grade (0 = pole). */
+export const casaNaGrade = (c: Corrida) => Math.max(0, c.grade.findIndex((g) => g.eu))
+
+/** O verde: a corrida começa a contar daqui, e os cortes também. */
+export function largar(c: Corrida, t: number, cortesAgora: number) {
+  c.fase = "corrida"; c.inicio = t; c.cortes = -cortesAgora
+}
+
+/**
+ * Um passo da corrida: `quem` são os metros que cada um já andou desde a largada (a linha é
+ * 0, a chegada é voltas·L). Marca a bandeirada de quem passou; a do jogador encerra a prova.
+ */
+export function passoCorrida(c: Corrida, t: number, L: number, quem: readonly { nome: string; m: number }[]) {
+  if (c.inicio === null || (c.fase !== "corrida" && c.fase !== "fim")) return
+  for (const q of quem) if (!c.chegada.has(q.nome) && q.m >= c.voltas * L) {
+    c.chegada.set(q.nome, t - c.inicio)
+    if (q.nome === EU) c.fase = "fim"
+  }
+}
+
+/** A volta em que o jogador está (1..voltas), pelos metros desde a largada. */
+export const voltaAtual = (c: Corrida, m: number, L: number) => Math.min(c.voltas, Math.max(1, Math.floor(m / L) + 1))
+
+export const penalidade = (c: Corrida, cortesAgora: number) => Math.max(0, c.cortes + cortesAgora) * CORRIDA.penalidade
+
+export interface Resultado { nome: string; eu: boolean; tempo: number; penal: number; estimado: boolean }
+
+/**
+ * A classificação final: o tempo de cada um mais a penalidade (só o jogador corta caminho).
+ * Quem ainda não chegou entra com o tempo estimado pelo que falta e a velocidade de agora.
+ */
+export function resultado(c: Corrida, t: number, L: number, quem: readonly { nome: string; m: number; v: number }[], cortesAgora: number): Resultado[] {
+  const ini = c.inicio ?? t, fim = c.voltas * L
+  const lista = quem.map((q): Resultado => {
+    const eu = q.nome === EU, penal = eu ? penalidade(c, cortesAgora) : 0, chegou = c.chegada.get(q.nome)
+    const tempo = chegou ?? (t - ini) + Math.max(0, fim - q.m) / Math.max(15, q.v)
+    return { nome: q.nome, eu, tempo: tempo + penal, penal, estimado: chegou === undefined }
+  })
+  return lista.sort((a, b) => a.tempo - b.tempo)
+}
+
+/** Tempo de corrida como o HUD escreve: 4:12,35 ou 43,98. */
+export function tempoCorrida(s: number): string {
+  const m = Math.floor(s / 60), r = s - m * 60, seg = r.toFixed(2).replace(".", ",")
+  return m ? `${m}:${r < 10 ? "0" : ""}${seg}` : seg
+}
