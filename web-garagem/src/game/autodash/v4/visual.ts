@@ -274,23 +274,28 @@ const DE_RUA = {
 /** RAIJIN (estilo R32): cupê quadrado de três volumes, capô reto, para-brisa em pé, porta-malas curto com asinha. */
 export const QUADRADO: FormaCarro = {
   ...DE_RUA, id: "quadrado",
+  // traçado sobre a foto de lado de um GT-R R32 (Wikimedia Commons, "Skyline r32.jpg",
+  // Accord14, CC BY-SA 4.0): bico comprido e quadrado, capô que sobe até o para-brisa em pé,
+  // cintura reta e porta-malas curto
   perfilCorpo: [
-    [0.5, 0.3], [0.5, 0.62], [0.47, 0.7], [0.2, 0.76], [0.12, 0.78], // capô reto
-    [-0.3, 0.8], [-0.46, 0.82], [-0.5, 0.78], [-0.5, 0.4], [-0.47, 0.3], // porta-malas
+    [0.49, 0.271], [0.5, 0.44], [0.5, 0.58], [0.488, 0.657], [0.426, 0.771], [0.321, 0.847], [0.211, 0.892], [0.154, 0.904], // bico e capô
+    [0.011, 0.841], [-0.269, 0.841], [-0.354, 0.873], [-0.48, 0.815], // cintura e porta-malas
+    [-0.5, 0.666], [-0.5, 0.56], [-0.5, 0.4], [-0.493, 0.296], // traseira
   ],
-  perfilCabine: [[0.12, 0.78], [0.0, 1.2], [-0.22, 1.22], [-0.33, 0.84], [-0.28, 0.8]],
-  chanfro: 0.06, chanfroCabine: 0.04, saia: true,
+  perfilCabine: [[0.154, 0.904], [0.025, 1.236], [-0.09, 1.28], [-0.205, 1.267], [-0.24, 1.223], [-0.305, 1.051], [-0.354, 0.873], [-0.269, 0.841], [0.011, 0.841]],
+  chanfro: 0.08, chanfroCabine: 0.06, saia: true,
   roda: { raio: 0.32, largura: 0.27, aro: 0.66, raios: 6 },
-  faixa: { comprimento: 0.24, x: 0.3, y: 0.77, largura: 0.22, inclina: -0.05 },
-  asa: { x: 0.12, y: 0.95, corda: 0.26, envergadura: 0.9, suporteZ: 0.32 },
-  farol: { y: 0.62 },
-  lanterna: { y: 0.7 },
-  escape: { y: 0.34 },
-  retrovisor: { x: 0.08, y: 0.92, z: 0.56 },
+  faixa: { comprimento: 0.24, x: 0.3, y: 0.83, largura: 0.22, inclina: -0.1 },
+  asa: { x: 0.42, y: 1.0, corda: 0.26, envergadura: 0.9, suporteZ: 0.32 },
+  farol: { y: 0.66 },
+  lanterna: { y: 0.68 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.06, y: 0.95, z: 0.56 },
   estilo: {
-    farol: "retangular", boca: "fenda", lanterna: "redondas", asa: "postes", escape: "um", colunas: [-0.2],
+    farol: "retangular", boca: "fenda", lanterna: "redondas", asa: "postes", escape: "um", colunas: [-0.17], janelaAte: -0.27,
     afina: { nariz: 0.03, cauda: 0.02, ombro: 0.03, teto: 0.12 },
   },
+  medidas: { comprimento: 4.545, frente: 1.12 },
 }
 
 /** HAYATE (estilo Eclipse): cupê arredondado, nariz baixo, bolha de vidro descendo até a tampa traseira e asa alta. */
