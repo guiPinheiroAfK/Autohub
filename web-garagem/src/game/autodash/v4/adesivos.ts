@@ -10,7 +10,7 @@
 //   pintada com a frente do carro do lado certo, para o número ler direito dos dois lados.
 import { BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Mesh, MeshPhongMaterial, Shape, ShapeGeometry } from "three"
 import type { CarroDef } from "./carro"
-import { ADESIVOS, type FormaCarro, type Perfil, type VisualCarro } from "./visual"
+import { ADESIVOS, type FormaCarro, type Perfil, type VisualCarro, corpoDoCarro } from "./visual"
 
 /** Onde a vertical `xn` (fração do comprimento) corta o perfil: [mais baixo, mais alto] (m), ou null. */
 export function cortesY(perfil: Perfil, xn: number): [number, number] | null {
@@ -163,7 +163,7 @@ function pintarLado(
 export function adesivoLateral(forma: FormaCarro, def: CarroDef, v: VisualCarro, cor: number, px = 512): Mesh | null {
   const id = ADESIVOS[v.adesivo]?.id ?? "nenhum"
   if ((id === "nenhum" || id === "faixas" || id === "capo") && !(v.numero > 0)) return null
-  const L = def.comprimento, Wc = def.largura * forma.larguraCorpo
+  const L = corpoDoCarro(forma, def).L, Wc = def.largura * forma.larguraCorpo
   const ys = forma.perfilCorpo.map(([, y]) => y), yMax = Math.max(...ys) + 0.02
   const w = px, h = px / 2, meia = h / 2
   const cv = document.createElement("canvas"); cv.width = w; cv.height = h

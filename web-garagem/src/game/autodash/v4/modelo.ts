@@ -14,25 +14,32 @@
 // pintura na corrida; estudo 12). As peças que
 // mudam de cor sozinhas (lanterna na freada) usam cor por vértice.
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
+  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, PlaneGeometry, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
   InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, Shape, Sphere, TorusGeometry, Vector3,
 } from "three"
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js"
 import type { CarroDef } from "./carro"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
 import { feicao, moldador, peca, pintarVertices, vidros } from "./feicao"
-import { ADESIVOS, AROS, ASAS, CAPOS, CORES, KITS, type Perfil, PINTURAS, VISUAL_PADRAO, type VisualCarro, coresDe, formaDe, normalizarVisual } from "./visual"
+import { ADESIVOS, AROS, ASAS, CAPOS, CORES, KITS, type Perfil, PINTURAS, VISUAL_PADRAO, type VisualCarro, coresDe, corpoDoCarro, formaDe, normalizarVisual } from "./visual"
 
 export { PINTURAS } from "./visual"
 
 /** Quem é o carro: o jogador tem cockpit (retrovisores à parte); o fantasma é um vulto. */
 export type Papel = "jogador" | "rival" | "fantasma"
 
+/**
+ * Lataria lisa (dono, 07/12: "sacrificar um pouco de desempenho para ser mais fiel"): o
+ * chanfro em mais passos e a luz que escorre pelas curvas (normais suavizadas até `dobra`
+ * rad entre faces; acima disso a quina fica viva, como a do capô e a da tampa).
+ */
+export const LISO = { chanfro: 5, dobra: 0.62 }
+
 function extrudar(pontos: Perfil, L: number, largura: number, chanfro: number) {
   const s = new Shape()
   pontos.forEach(([x, y], i) => (i ? s.lineTo(x * L, y) : s.moveTo(x * L, y)))
   s.closePath()
-  const g = new ExtrudeGeometry(s, { depth: largura - 2 * chanfro, bevelEnabled: true, bevelThickness: chanfro, bevelSize: chanfro, bevelSegments: 3, curveSegments: 4 })
+  const g = new ExtrudeGeometry(s, { depth: largura - 2 * chanfro, bevelEnabled: true, bevelThickness: chanfro, bevelSize: chanfro, bevelSegments: LISO.chanfro, curveSegments: 4 })
   g.translate(0, 0, -(largura - 2 * chanfro) / 2) // centrada na largura (z)
   g.computeVertexNormals()
   return g
@@ -191,7 +198,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   const forma = formaDe(visual), cor = coresDe(visual)
   const g = new Group()
   const chassi = new Group(); g.add(chassi)
-  const W = def.largura, L = def.comprimento
+  const W = def.largura
   const fant = () => new MeshBasicMaterial({ color: CORES.fantasma, transparent: true, opacity: 0.3, depthWrite: false })
   const tinta = fantasma ? fant() : new MeshPhongMaterial()
   const detalhe = fantasma ? tinta : new MeshPhongMaterial({ shininess: 60 })
@@ -201,7 +208,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   // centrado no centro de massa: o perfil vai de -L/2 a L/2, um pouco para trás (motor
   // na frente, cabine recuada). A carroceria é mais estreita que as rodas: os
   // para-lamas saltam por cima delas, e é isso que dá forma ao carro visto de trás.
-  const desloca = (def.a - def.b) / 2, CH = forma.chanfro
+  const { L, desloca } = corpoDoCarro(forma, def), CH = forma.chanfro
   const Wc = W * forma.larguraCorpo
   const frente = desloca + L / 2 + CH, tras = desloca - L / 2 - CH
   const R = forma.roda.raio, larguraPneu = forma.roda.largura, zRoda = W / 2 - larguraPneu / 2
@@ -273,6 +280,21 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
         }
       }
     } else if (a) pDetalhe.push(peca(new BoxGeometry(0.16, 0.05, Wc * 0.9), [tras + 0.12, 0.88, 0], { rz: 0.25 }))
+    // caixa de roda: o fundo escuro atrás de cada pneu, na lateral (07/12: sem ela o lado era
+    // uma placa só e o carro parecia um bloco). Meio disco por cima do eixo e o vão até a saia
+    const rCaixa = R + forma.paraLama.folga + al * 0.5
+    for (const x of [def.a, -def.b]) {
+      const baixo = Math.max(0.05, (cortesY(forma.perfilCorpo, (x - desloca) / L)?.[0] ?? 0.3) - CH - 0.01), alto = R + 0.02 - baixo
+      const fundo = juntar([
+        peca(new CircleGeometry(rCaixa, 20, 0, Math.PI), [0, 0, 0], { sx: forma.paraLama.estica }),
+        peca(new PlaneGeometry(2 * rCaixa * forma.paraLama.estica, Math.max(0.01, alto)), [0, -alto / 2, 0]),
+      ])
+      for (const sz of [-1, 1]) {
+        const g = fundo.clone()
+        if (sz < 0) g.rotateY(Math.PI)
+        pFosco.push(peca(g, [x, R + 0.02, sz * (Wc / 2 + 0.006)], { cor: CORES.plastico }))
+      }
+    }
     // saia e difusor em plástico escuro
     if (forma.saia) pFosco.push(peca(new BoxGeometry(L * 0.96, 0.12, Wc + 0.12), [desloca, 0.3, 0], { cor: CORES.plastico }))
     if (forma.difusor) pFosco.push(peca(new BoxGeometry(0.3, 0.16, Wc * 0.9), [tras + 0.1, 0.34, 0], { cor: CORES.plastico }))
@@ -302,15 +324,25 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     const fogo = new ConeGeometry(0.09, 0.55, 8, 1, true); fogo.rotateZ(Math.PI / 2); fogo.translate(-0.27, 0, 0)
     const pChama = fe.escapes.map((z) => peca(fogo, [0, 0, z]))
     // retrovisores: à parte no jogador (ficam na câmera de dentro, quando a carroceria some)
-    const retro = new BoxGeometry(0.16, 0.1, 0.14), r = forma.retrovisor
-    for (const s of [-1, 1]) (papel === "jogador" ? pRetro : pDetalhe).push(peca(retro, [desloca + L * r.x, r.y, s * Wc * r.z]))
+    // a capa e o braço que a prende na porta, na base da janela (até 07/12 era só a capa, e
+    // de fora parecia uma caixinha solta no ar), e o espelho escuro virado para trás
+    // na base da coluna do para-brisa: o primeiro x (vindo da frente) em que a cabine passa da altura do espelho
+    let xn = 0.5
+    while (xn > -0.3 && (cortesY(forma.perfilCabine, xn)?.[1] ?? 0) + forma.chanfroCabine < forma.retrovisor.y + 0.05) xn -= 0.005
+    const r = forma.retrovisor, xr = desloca + Math.min(L * r.x, xn * L - 0.1), zCab = Wc * forma.larguraCabine / 2, zr = Math.min(Wc * r.z, zCab + 0.17)
+    const capa = new BoxGeometry(0.12, 0.09, 0.17), braco = new BoxGeometry(0.06, 0.025, Math.max(0.04, zr - zCab + 0.04))
+    for (const s of [-1, 1]) {
+      const lista = papel === "jogador" ? pRetro : pDetalhe
+      lista.push(peca(capa, [xr, r.y, s * zr]), peca(braco, [xr + 0.01, r.y - 0.04, s * (zCab + zr) / 2]))
+      pFosco.push(peca(new BoxGeometry(0.01, 0.065, 0.14), [xr - 0.062, r.y, s * zr], { cor: CORES.vidro }))
+    }
 
     // rival (estudo 12): a pintura não muda na corrida, então o detalhe vai junto com as peças
     // foscas, com a cor no vértice (1 chamada a menos por carro: 7 rivais passavam o pico)
     if (papel === "rival") { for (const d of pDetalhe) { pintarVertices(d, cor.detalhe); pFosco.push(d) } pDetalhe.length = 0 }
     for (const lista of [pMolde, pDetalhe, pFosco, pLuz, pRetro]) for (const x of lista) molda(x)
     const luzes = juntar(pLuz)
-    chassi.add(new Mesh(juntar([...pTinta, ...pMolde, ...pArcos]), tinta))
+    chassi.add(new Mesh(toCreasedNormals(juntar([...pTinta, ...pMolde, ...pArcos]), LISO.dobra), tinta))
     if (pDetalhe.length) chassi.add(new Mesh(juntar(pDetalhe), detalhe))
     chassi.add(
       new Mesh(juntar(pFosco), new MeshLambertMaterial({ vertexColors: true })),
@@ -325,7 +357,8 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     chassi.add(chama)
     g.userData.chamas = [chama]
     g.userData.luz = { geo: luzes, ini: iniLuz, fim: luzes.getAttribute("position").count, acesa: false }
-    const sb = sombra(L, W); g.add(sb); g.userData.sombra = sb
+    // a sombra segue a pegada da física, não o desenho (que com `medidas` é mais comprido)
+    const sb = sombra(def.comprimento, W); g.add(sb); g.userData.sombra = sb
   }
 
   // rodas: pneu, aro claro e raios para ver o giro, rente à borda do carro. Uma malha

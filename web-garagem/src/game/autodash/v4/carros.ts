@@ -5,8 +5,8 @@
 // nova. Cada `CarroDef.id` é próprio, então recordes, fantasma e telemetria ficam separados
 // (como no laboratório de acertos, acertos.ts).
 //
-// O CARCARÁ é o acerto padrão de hoje (Motor atrás + aderência), sem mudar um número nem o
-// `id`: os recordes e a sensação já aprovada continuam valendo. Cada carro tem medalhas
+// Até 07/12 o CARCARÁ era o acerto padrão do laboratório (Motor atrás + aderência); virou
+// muscle car com física e `id` próprios (o acerto segue em acertos.ts). Cada carro tem medalhas
 // próprias em cada pista, geradas pelo piloto (medalhas.ts e ritmo.ts, pelo `id` daqui).
 // Nomes inventados, sem marca nem modelo copiado. Formas 3D próprias ficam para depois:
 // por ora o desenho só segue `largura`, `comprimento`, `a` e `b`.
@@ -46,7 +46,7 @@ export interface CarroV4 {
  * carro fica dentro dela; acima, a síntese assume e o som perde o timbre gravado.
  */
 export const FAIXA_GRAVADA: Partial<Record<MotorV4, readonly [number, number]>> = {
-  boxer6: [890, 7920], "v8-plano": [990, 8860], v12: [940, 11690],
+  boxer6: [890, 7920], "v8-plano": [990, 8860], v12: [940, 11690], "v8-cruzado": [720, 6250], "v8-cruzado-ford": [710, 5450],
   "i6-corrida": [1000, 7900], i6: [1000, 5900], v6: [715, 7430], i4: [1000, 8400], "i4-turbo": [1000, 8400],
 }
 
@@ -78,27 +78,49 @@ function acertosDe(def: CarroDef, cdaBaixa: number, cdaAlta: number): Acerto[] {
 }
 
 /**
- * TORMENTA: supercarro de motor central, V8 plano. O da reta: a maior máxima e a melhor
- * saída de curva lenta, e o pneu que menos segura na curva rápida.
- * Acerto da B2 (o esboço do estudo fazia volta inválida a 92% na Serra de 3,5 km, ver
- * PROTOTIPO-V4.md): (1) freio 2,0 → 2,3 g. Mais rápido na reta, chegava à freada da
- * descida (s ≈ 1080 m) 20 km/h acima do que o pneu deixava frear com 2,0 g, e rodava;
- * (2) asa na frente 0,40 → 0,48. Com a asa mais atrás que o peso (46% na frente), a
- * frente saturava antes na curva rápida (s ≈ 2170 m) e o carro abria 2 m além do CARCARÁ.
- * Classe GT (06/12, `tormenta-2`): era 4,6 s mais rápida que o CARCARÁ na Serra. Pneu
- * 1,75 → 1,6, +150 kg (1530) e torque × 0,9 (611 → 549 cv) empatam a média das cinco
- * pistas (balanco.test.ts) e mantêm o caráter: 2% mais rápida no Planalto, 2% mais lenta
- * no Porto.
+ * Classe GT como muscle cars (dono, 07/12: "Carcará e Tormenta podia ser tipo muscle car,
+ * Camaro e Mustang"): V8 na frente, tração traseira, pesados e de giro baixo, com mais
+ * torque e menos pneu e asa que os GT de antes. O ritmo médio da classe ficou o mesmo do
+ * CARCARÁ antigo (+0,2% nas cinco pistas, piloto a 100%), e o Rua e o ZÊNITE não mudam.
+ * Achados pelo piloto automático (balanco.test).
+ */
+/**
+ * CARCARÁ (estilo Mustang): V8 de 840 N·m que corta a 5400 (a gravação do V8 cruzado vai até
+ * 5450), 1620 kg, 47% do peso atrás, pneu 1,74 e pouca asa. O da reta: a maior máxima da GT (310 na
+ * 6ª), 1% mais rápido no Planalto e 1% mais lento no Porto que a TORMENTA; a traseira mexe
+ * no gás. Centro de gravidade baixo (0,40 m): com 0,46 ele rodava freando em curva.
+ * Até 07/12 era o acerto do laboratório (Motor atrás + aderência, `proto-gt-traseira-
+ * aderente`, que continua em acertos.ts); a física nova tem `id` próprio, então os recordes
+ * do CARCARÁ recomeçam.
+ */
+const CARCARA: CarroDef = {
+  ...ACERTO_PADRAO.def, id: "carcara-v8", nome: "CARCARÁ",
+  massa: 1620, inercia: 2450, a: 1.28, b: 1.42, altura: 0.4,
+  mu: 1.74, equilibrio: 1.1, cda: 0.88, cla: 2.2, aeroFrente: 0.44,
+  freio: 2.1, freioFrente: 0.66, esterco: 0.55, circuloNaAssistida: true,
+  largura: 1.95, comprimento: 4.75,
+  motor: motor({
+    curva: [[900, 456], [2000, 672], [3000, 792], [4200, 840], [4800, 828], [5400, 720]],
+    rpmLenta: 900, rpmCorte: 5400, rpmSobe: 5250, rpmReduz: 4300, marchas: [84, 124, 166, 210, 256, 310], troca: 0.14, freioMotor: 120,
+  }),
+}
+
+/**
+ * TORMENTA (estilo Camaro): V8 de 618 N·m que corta a 6200 (a gravação do LS vai até 6250),
+ * 1600 kg, o pneu mais grudento da classe (1,82) e mais asa. O da curva: 0,9% mais rápido no
+ * Porto e 1% mais lento no Planalto que o CARCARÁ. Freio um pouco mais na frente (0,70) e
+ * traseira mais presa (1,18) para não rodar freando em curva.
+ * Até 07/12 era um supercarro de motor central (`tormenta-2`, V8 plano de 549 cv).
  */
 const TORMENTA: CarroDef = {
-  id: "tormenta-2", nome: "TORMENTA",
-  massa: 1530, inercia: 1940, a: 1.45, b: 1.25, altura: 0.36,
-  mu: 1.6, equilibrio: 1.14, cda: 0.82, cla: 3.2, aeroFrente: 0.48,
-  freio: 2.3, freioFrente: 0.68, esterco: 0.55, circuloNaAssistida: true,
-  largura: 2.0, comprimento: 4.5,
+  id: "tormenta-v8", nome: "TORMENTA",
+  massa: 1600, inercia: 2350, a: 1.38, b: 1.47, altura: 0.44,
+  mu: 1.82, equilibrio: 1.18, cda: 0.9, cla: 3.0, aeroFrente: 0.46,
+  freio: 2.3, freioFrente: 0.7, esterco: 0.55, circuloNaAssistida: true,
+  largura: 1.95, comprimento: 4.75,
   motor: motor({
-    curva: [[1000, 270], [3000, 432], [5000, 522], [6500, 549], [7800, 495], [8600, 414]],
-    rpmCorte: 8600, rpmSobe: 8350, rpmReduz: 7000, marchas: [92, 134, 176, 220, 264, 315], troca: 0.1,
+    curva: [[900, 314], [2500, 513], [3800, 608], [5000, 618], [5800, 580], [6200, 532]],
+    rpmLenta: 900, rpmCorte: 6200, rpmSobe: 6000, rpmReduz: 4900, marchas: [82, 120, 160, 202, 246, 290], troca: 0.12, freioMotor: 110,
   }),
 }
 
@@ -182,14 +204,14 @@ const ONI: CarroDef = {
 
 export const CARROS: CarroV4[] = [
   {
-    id: "carcara", nome: "CARCARÁ", motor: "boxer6", classe: "gt",
-    resumo: "GT de motor traseiro: o equilibrado; o nariz entra e a traseira mexe",
-    def: ACERTO_PADRAO.def, acertos: acertosDe(ACERTO_PADRAO.def, 0.68, 1.04),
+    id: "carcara", nome: "CARCARÁ", motor: "v8-cruzado-ford", classe: "gt",
+    resumo: "muscle car de V8 na frente, 570 cv: forte na reta, a traseira mexe no gás",
+    def: CARCARA, acertos: acertosDe(CARCARA, 0.68, 1.14),
   },
   {
-    id: "tormenta", nome: "TORMENTA", motor: "v8-plano", classe: "gt",
-    resumo: "motor central, 549 cv: forte na reta e na saída; o pneu segura menos na curva",
-    def: TORMENTA, acertos: acertosDe(TORMENTA, 0.55, 1.17),
+    id: "tormenta", nome: "TORMENTA", motor: "v8-cruzado", classe: "gt",
+    resumo: "muscle car de pista, V8 na frente: mais pneu e asa, ganha na curva e perde na reta",
+    def: TORMENTA, acertos: acertosDe(TORMENTA, 0.68, 1.07),
   },
   {
     id: "zenite", nome: "ZÊNITE", motor: "v12", classe: "prototipo",

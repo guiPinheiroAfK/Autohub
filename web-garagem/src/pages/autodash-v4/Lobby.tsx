@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import { ArrowLeft, Flag, KeyRound, Keyboard, Paintbrush, Radio, Trophy, Users } from "lucide-react"
 import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
 import { type Escolhas, cartao, gravarEscolhas, lerEscolhas, miniatura, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
+import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
 import { HORAS } from "@/game/autodash/v4/hora"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import { NIVEIS, NOME_NIVEL, type Nivel } from "@/game/autodash/v4/ritmo"
@@ -89,7 +90,8 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
         </div>
       </header>
 
-      <main className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 grid-cols-1 gap-x-8 gap-y-6 px-4 py-4 lg:grid-cols-[1.05fr_1fr] lg:px-6">
+      {/* no PC a página tem a altura da janela: o que não cabe rola aqui, com o cabeçalho parado */}
+      <main className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 grid-cols-1 gap-x-8 gap-y-6 px-4 py-4 lg:grid-cols-[1.05fr_1fr] lg:overflow-y-auto lg:px-6">
         <section className="flex min-h-0 flex-col gap-3">
           <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Pista</span>
           <div
@@ -159,24 +161,38 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
               ? `3 voltas no meio de carros de rua: passe raspando e mais rápido para somar QUASE em combo; encostar zera o combo.${recTransito !== null ? ` Recorde: ${recTransito.toLocaleString("pt-BR")} pontos.` : ""}`
               : e.rivais === null ? "Pista livre: você, o cronômetro e o fantasma." : `${e.quantos} rivais, pedidos em tempo contra o seu recorde. A volta com toque também vale.`}
           />
-          {/* grade parada (estudo 12): onde o jogador larga entre os rivais */}
+          {/* corrida no jeito do kart (corrida.ts): classificação, grade e N voltas */}
           <Seletor
             ref={linha(2)}
+            nome="Voltas"
+            valor={e.voltas}
+            aoMudar={(v) => mudar({ voltas: v })}
+            aoNavegar={navegar(2)}
+            opcoes={VOLTAS_CORRIDA.map((n) => ({ valor: n, rotulo: n ? `${n} voltas` : "Livre" }))}
+            classeOpcao="px-2.5 py-1 text-[12px]"
+            desligado={e.transito || e.rivais === null ? "Só com rivais." : undefined}
+            dica={e.transito || e.rivais === null ? undefined : e.voltas
+              ? `${CORRIDA.classificacao} voltas sozinho valem a classificação: a melhor válida põe você na grade. Depois, ${e.voltas} voltas; cada corte de caminho soma ${CORRIDA.penalidade} s.`
+              : "Sem fim: os rivais andam enquanto você quiser."}
+          />
+          {/* grade parada (estudo 12): onde o jogador larga entre os rivais */}
+          <Seletor
+            ref={linha(3)}
             nome="Largada"
             valor={e.largada}
             aoMudar={(v) => mudar({ largada: v })}
-            aoNavegar={navegar(2)}
+            aoNavegar={navegar(3)}
             opcoes={POSICOES_LARGADA.map((p) => ({ valor: p, rotulo: NOME_LARGADA[p] }))}
             classeOpcao="px-2.5 py-1 text-[12px]"
-            desligado={e.transito || e.rivais === null ? "Só com rivais." : undefined}
-            dica={e.transito || e.rivais === null ? undefined : "Todos largam parados na grade; ninguém sai antes do verde."}
+            desligado={e.transito || e.rivais === null ? "Só com rivais." : e.voltas ? "Na corrida, a classificação decide." : undefined}
+            dica={e.transito || e.rivais === null || e.voltas ? undefined : "Todos largam parados na grade; ninguém sai antes do verde."}
           />
           <Seletor
-            ref={linha(3)}
+            ref={linha(4)}
             nome="Rivais na pista"
             valor={e.quantos}
             aoMudar={(v) => mudar({ quantos: v })}
-            aoNavegar={navegar(3)}
+            aoNavegar={navegar(4)}
             opcoes={QUANTOS_RIVAIS.map((n) => ({ valor: n, rotulo: String(n) }))}
             classeOpcao="px-2.5 py-1 text-[12px]"
             desligado={e.transito || e.rivais === null ? "Só com rivais." : undefined}
@@ -185,30 +201,30 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
 
         <section className="flex min-h-0 flex-col gap-2.5">
           <Seletor
-            ref={linha(4)}
+            ref={linha(5)}
             nome="Carro"
             valor={e.carro}
             aoMudar={(v) => mudar({ carro: v })}
-            aoNavegar={navegar(4)}
+            aoNavegar={navegar(5)}
             opcoes={CARROS.map((c) => ({ valor: c.id, rotulo: <span className="font-display font-semibold">{c.nome}</span> }))}
             dica={`${CLASSES[carro.classe].nome} · ${carro.resumo}`}
           />
           <Seletor
-            ref={linha(5)}
+            ref={linha(6)}
             nome="Acerto"
             valor={acerto.id}
             aoMudar={(v) => mudar({ acerto: v })}
-            aoNavegar={navegar(5)}
+            aoNavegar={navegar(6)}
             opcoes={carro.acertos.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))}
             classeOpcao="px-2.5 py-1 text-[12px]"
             dica={acerto.resumo}
           />
           <Seletor
-            ref={linha(6)}
+            ref={linha(7)}
             nome="Pintura"
             valor={e.pintura}
             aoMudar={(v) => mudar({ pintura: v })}
-            aoNavegar={navegar(6)}
+            aoNavegar={navegar(7)}
             opcoes={PINTURAS.map((p, i) => ({
               valor: i,
               titulo: p.nome,
@@ -218,38 +234,38 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
             dica={<>{PINTURAS[e.pintura]?.nome} · rodas, acabamento e aerofólio na <button type="button" tabIndex={-1} onClick={() => setJanela("garagem")} className="underline underline-offset-2 hover:text-foreground">Garagem</button></>}
           />
           <Seletor
-            ref={linha(7)}
+            ref={linha(8)}
             nome="Câmera"
             valor={e.camera}
             aoMudar={(v) => mudar({ camera: v })}
-            aoNavegar={navegar(7)}
+            aoNavegar={navegar(8)}
             opcoes={CAMERAS.map((c, i) => ({ valor: i, rotulo: c }))}
           />
           <Seletor
-            ref={linha(8)}
+            ref={linha(9)}
             nome="Câmbio"
             valor={e.sequencial}
             aoMudar={(v) => mudar({ sequencial: v })}
-            aoNavegar={navegar(8)}
+            aoNavegar={navegar(9)}
             opcoes={[{ valor: false, rotulo: "Automático" }, { valor: true, rotulo: "Sequencial (E / Q)" }]}
           />
           {/* hora e névoa (hora.ts): só desenho; recorde e medalha valem igual */}
           <Seletor
-            ref={linha(9)}
+            ref={linha(10)}
             nome="Hora"
             valor={e.hora}
             aoMudar={(v) => mudar({ hora: v })}
-            aoNavegar={navegar(9)}
+            aoNavegar={navegar(10)}
             opcoes={HORAS.map((h) => ({ valor: h.id, rotulo: h.nome }))}
             classeOpcao="px-2.5 py-1 text-[12px]"
             desligado={pistaSempreNoite ? "A Rua do Porto é sempre à noite." : undefined}
           />
           <Seletor
-            ref={linha(10)}
+            ref={linha(11)}
             nome="Névoa"
             valor={e.nevoa}
             aoMudar={(v) => mudar({ nevoa: v })}
-            aoNavegar={navegar(10)}
+            aoNavegar={navegar(11)}
             opcoes={[{ valor: false, rotulo: "Sem névoa" }, { valor: true, rotulo: "Névoa leve" }]}
             classeOpcao="px-2.5 py-1 text-[12px]"
             dica={e.nevoa ? "O fim das retas some na névoa; a física não muda." : undefined}
@@ -262,7 +278,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
               onClick={ir}
               onKeyDown={(ev) => {
                 if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); trocarPista(ev.key === "ArrowRight" ? 1 : -1) }
-                else if (ev.key === "ArrowUp") { ev.preventDefault(); linhas.current[8]?.focus() }
+                else if (ev.key === "ArrowUp") { ev.preventDefault(); linhas.current[linhas.current.length - 1]?.focus() }
               }}
               className="flex items-center justify-between rounded-2xl bg-red-600 px-6 py-4 text-white shadow-lg shadow-red-900/30 outline-none ring-offset-2 ring-offset-background transition-colors hover:bg-red-500 focus:ring-4 focus:ring-red-400"
             >

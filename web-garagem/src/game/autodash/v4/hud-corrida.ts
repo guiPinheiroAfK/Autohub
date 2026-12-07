@@ -1,0 +1,77 @@
+// AutoDash V4 — HUD da corrida (corrida.ts), por cima do HUD de sempre e na mesma escala
+// (960×540): a classificação (volta n/2 e a melhor), a grade (em que casa larga), a corrida
+// (volta n/N, posição e a penalidade de corte) e a classificação final na bandeirada.
+import { CORRIDA, type Corrida, type Resultado, tempoCorrida } from "./corrida"
+
+export interface EstadoCorrida {
+  corrida: Corrida
+  t: number
+  /** Antes de cruzar a linha a primeira vez (a volta de saída da classificação). */
+  foraDaLinha: boolean
+  volta: number
+  posicao: number
+  total: number
+  /** s de penalidade somados até agora. */
+  penal: number
+  resultado: Resultado[] | null
+}
+
+export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoCorrida) {
+  const s = H / 540, L = W / s, c = e.corrida
+  x.save(); x.scale(s, s)
+  x.textAlign = "center"; x.textBaseline = "alphabetic"
+  x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
+  // logo abaixo do retrovisor (que ocupa o alto do meio até ~78)
+  const y = 106
+  if (c.fase === "classificacao") {
+    x.font = "bold 12px system-ui"; x.fillStyle = "#c4b5fd"
+    x.fillText("CLASSIFICAÇÃO", L / 2, y - 8)
+    x.font = "bold 22px system-ui"; x.fillStyle = "#fff"
+    x.fillText(e.foraDaLinha ? "VOLTA DE SAÍDA" : `VOLTA ${Math.min(CORRIDA.classificacao, c.voltasClass + 1)}/${CORRIDA.classificacao}`, L / 2, y + 16)
+    x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
+    x.fillText(c.melhorClass === null ? "a melhor volta válida decide a sua casa na grade" : `melhor ${tempoCorrida(c.melhorClass)}`, L / 2, y + 34)
+  } else if (c.fase === "grade") {
+    const casa = c.grade.findIndex((g) => g.eu)
+    x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
+    x.fillText(`LARGA EM P${casa + 1} DE ${c.grade.length}`, L / 2, y + 16)
+    x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
+    x.fillText(`${c.voltas} voltas · cada corte de caminho soma ${CORRIDA.penalidade} s`, L / 2, y + 34)
+  } else if (c.fase === "corrida") {
+    x.font = "bold 30px ui-monospace, monospace"; x.fillStyle = "#fde047"
+    x.fillText(`P${e.posicao}`, L / 2 - 60, y + 18)
+    x.fillStyle = "#fff"
+    x.fillText(`${e.volta}/${c.voltas}`, L / 2 + 50, y + 18)
+    x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"
+    x.fillText(`DE ${e.total}`, L / 2 - 60, y + 32); x.fillText(e.volta === c.voltas ? "ÚLTIMA VOLTA" : "VOLTA", L / 2 + 50, y + 32)
+    if (e.penal > 0) { x.font = "bold 13px system-ui"; x.fillStyle = "#f87171"; x.fillText(`+${e.penal} s de penalidade (corte)`, L / 2, y + 52) }
+  }
+  if (e.resultado) final(x, L, c, e.resultado)
+  x.restore()
+}
+
+function final(x: CanvasRenderingContext2D, L: number, c: Corrida, r: Resultado[]) {
+  const linhas = r.length, w = 380, h = 92 + linhas * 19, px = L / 2 - w / 2, py = Math.max(96, 270 - h / 2)
+  const pos = r.findIndex((q) => q.eu) + 1, largou = c.grade.findIndex((g) => g.eu) + 1
+  x.shadowBlur = 0
+  x.fillStyle = "rgba(0,0,0,.78)"; x.fillRect(px, py, w, h)
+  // faixa xadrez em cima
+  for (let k = 0; k < w / 8; k++) for (const f of [0, 1]) { x.fillStyle = (k + f) % 2 ? "#fff" : "#111"; x.fillRect(px + k * 8, py + f * 4, 8, 4) }
+  x.textAlign = "center"; x.font = "bold 18px system-ui"; x.fillStyle = pos === 1 ? "#4ade80" : "#fff"
+  x.fillText(pos === 1 ? "VITÓRIA!" : `P${pos} DE ${linhas}`, L / 2, py + 32)
+  x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
+  const ganhou = largou - pos
+  x.fillText(`largou em P${largou}${ganhou > 0 ? ` · ganhou ${ganhou} posiç${ganhou === 1 ? "ão" : "ões"}` : ganhou < 0 ? ` · perdeu ${-ganhou}` : ""}`, L / 2, py + 50)
+  const vencedor = r[0].tempo
+  x.font = "13px ui-monospace, monospace"
+  r.forEach((q, k) => {
+    const yy = py + 74 + k * 19
+    if (q.eu) { x.fillStyle = "rgba(250,204,21,.18)"; x.fillRect(px + 10, yy - 13, w - 20, 18) }
+    x.fillStyle = q.eu ? "#fde047" : "#e5e7eb"
+    x.textAlign = "left"; x.fillText(`${k + 1}`.padStart(2, " ") + `  ${q.nome}`, px + 20, yy)
+    x.textAlign = "right"
+    const dif = k ? `+${(q.tempo - vencedor).toFixed(2).replace(".", ",")}` : tempoCorrida(q.tempo)
+    x.fillText(`${q.estimado ? "~" : ""}${dif}${q.penal ? ` (+${q.penal}s)` : ""}`, px + w - 20, yy)
+  })
+  x.textAlign = "center"; x.fillStyle = "rgba(229,231,235,.75)"; x.font = "12px system-ui"
+  x.fillText("Enter corre de novo (com classificação) · Esc lobby", L / 2, py + h - 10)
+}

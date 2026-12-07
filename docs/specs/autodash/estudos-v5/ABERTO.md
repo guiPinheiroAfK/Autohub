@@ -25,8 +25,8 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
 - **ZÊNITE:** fica rápida demais para o teclado? Se ficar, `cla` 3,8 e `mu` 1,7.
 
 - **Classes (06/12):** Rua (RAIJIN, HAYATE, KITSUNE, TAIFU, ONI), GT (CARCARÁ, TORMENTA) e
-  Protótipo (ZÊNITE). Cada um tem três asas e forma própria, e a TORMENTA ficou mais lenta para
-  empatar na GT. Os japoneses estão bons de dirigir no teclado? A asa baixa ou a alta vale a
+  Protótipo (ZÊNITE). Cada um tem três asas e forma própria. (A GT mudou em 07/12: ver
+  "Muscle cars por dentro".) Os japoneses estão bons de dirigir no teclado? A asa baixa ou a alta vale a
   troca? As formas lembram as inspirações?
 
 - **Feição de cada carro (06/12, noite; "parece tudo igual"):** teto na cor do carro com vidros
@@ -36,6 +36,64 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   asa dupla, CARCARÁ com os olhos redondos e a faixa atrás, TORMENTA com as aletas de lado e a
   grade, ZÊNITE com os LEDs e a barbatana. Lembram as inspirações? Visto na galeria e numa
   largada na Serra; ninguém jogou com eles.
+- **Limite da pista com meio-termo (07/12):** sair do asfalto só invalida a volta quando corta
+  caminho (mais de 1,5 m ganhos sobre a borda, por dentro da curva). Abrir por fora, escapar
+  na reta ou ser empurrado custa tempo na grama e a volta vale. O 1,5 m está bom? A Chicane do
+  Mirante ainda invalida as voltas do dono?
+- **Arredores (07/12):** placas de patrocínio no muro reto, arquibancadas por fora das curvas
+  lentas, tendas e postos de fiscal. Visto só em vistas paradas e numa volta de teste.
+- **Corrida com classificação (07/12):** VOLTAS no lobby (Livre, 3, 5, 8). Duas voltas sozinho
+  decidem a grade, depois semáforo e N voltas; cada corte soma 3 s. Testado só com o piloto
+  automático (venceu da pole no Autódromo de Teste). As duas voltas de classificação são
+  demais? Os 3 s pesam?
+- **Sons de evento (07/12):** corte, ganhar e perder posição, sino da última volta, torcida
+  na bandeirada e fanfarra da vitória. Ninguém ouviu: só se viu que tocam sem erro.
+- **Carros (07/12):** lataria lisa (chanfro em 5 passos, luz escorrendo nas curvas) e
+  retrovisores presos na porta. Lembram mais as inspirações?
+- **Carros de rua pela foto (07/12; "a frente tá muito longa"):** a causa eram os dois
+  balanços forçados iguais. Agora cada carro de rua tem o comprimento e o balanço dianteiro do
+  carro real, o perfil traçado sobre uma foto de lado do Wikimedia Commons e caixas de roda
+  escuras. KITSUNE: 350Z 2003 (TeEmKah, CC BY-SA 4.0). TAIFU: Supra JZA80 RZ. RAIJIN: GT-R R32
+  ("Skyline r32.jpg", Accord14, CC BY-SA 4.0). ONI: Evo IX ("EVO9.jpg", Accord14, CC BY-SA 4.0,
+  um pouco de 3/4). O HAYATE não tem foto de lado limpa do Eclipse 2G no Commons: foi montado
+  pelas medidas e por uma foto 3/4 (IFCAR, domínio público), então é o menos fiel. A física
+  não mudou: o entre-eixos continua o da física (diferença de até 4 cm para o real). O cockpit
+  continua no lugar antigo (de dentro a lataria some, então não se vê). Conferido só de lado,
+  na vista ortográfica; ninguém olhou correndo. Ficaram parecidos?
+- **GTs viram muscle cars (07/12; dono: "Carcará e Tormenta podia ser tipo muscle car, Camaro
+  e Mustang"):** CARCARÁ ganhou a carroceria de um Mustang S550 ("White Ford Mustang GT 5.0
+  (side) 2015 (2).jpg", Fiver, der Hellseher, CC BY-SA 4.0) e TORMENTA a de um Camaro VI
+  ("Chevrolet Camaro VI 02 China 2019-03-13.jpg", Navigator84, CC BY-SA 4.0). A troca da ordem
+  foi pelo entre-eixos: o do CARCARÁ (2,70 m) bate com o do Mustang (2,72) e o da TORMENTA
+  (2,85) com o do Camaro (2,81). O ZÊNITE fica protótipo, sem inspiração.
+- **Muscle cars por dentro (07/12, noite; dono: "ajusto som, texto e comportamento"):** os dois
+  viraram V8 na frente com tração atrás, com o som do V8 de virabrequim cruzado (CARCARÁ com a
+  ordem de ignição da Ford, TORMENTA com a gravação do LS) e o texto novo no lobby. CARCARÁ é o
+  da reta: a maior máxima da GT (310 km/h) e a traseira que mais mexe freando em curva.
+  TORMENTA é o da curva: mais pneu e asa. Empatam na média das cinco pistas (balanco.test),
+  com até 1% de diferença em cada uma. A física nova tem `id` novo (`carcara-v8`,
+  `tormenta-v8`): **os recordes dos dois recomeçam**, e as medalhas saem da tabela refeita. O
+  acerto antigo do laboratório (`proto-gt-traseira-aderente`) continua só como reserva online.
+  Ninguém dirigiu nem ouviu. A traseira mexendo dá gosto ou irrita no teclado?
+- **Rivais com os muscle cars (07/12, noite):** com o carro novo eles quase não trocavam de
+  posição (1 troca em 8 corridas na Serra). A causa era a fila: atrás de outro rival, cada um
+  supunha frear a 6 m/s² contra os ~14 do da frente e ficava 30–40 m para trás, longe demais
+  para atacar. Agora, atrás de outro rival, ele confia em frear a 80% do da frente
+  (`acompanha`), e atacando outro rival já fora da faixa dele freia por último, 5% a mais, com
+  rampa de 1 s (`mergulho`). Contra o jogador nada mudou. Os toques no jogador ficaram iguais
+  em 12 sementes (0,25 → 0,28 por volta) e com 7 rivais caíram (1,33 → 1,22). O traçado de
+  cada rival pode ir até 0,85 m da linha (era 0,8). Ficou no limite dos testes: a diferença
+  entre os traçados (0,30) e o custo do traçado do KATO (~0,1 s por volta). As ultrapassagens
+  entre rivais parecem justas na pista?
+- **Lobby no PC e nomes dos rivais (07/12, noite):** o lobby não rolava em tela baixa (a página
+  tinha a altura da janela e cortava o resto); agora a parte de baixo rola com o cabeçalho
+  parado. Os nomes sobre os rivais ficaram menores (9 px na tela de 540 linhas, eram 14). Visto
+  numa largada no Autódromo de Teste. Ficaram legíveis?
+- **Tela de criar sala (07/12, noite; dono: "dar uma revisada no front"):** agora no jeito do
+  lobby: pistas em cartões com o mapa, voltas em botões e o cartão "Seu carro" com o botão
+  grande ao lado (duas colunas a partir do tablet). "Entrar com chave" segue o mesmo desenho.
+  Visto no PC, no tablet e no celular emulado, e criando a sala sem a API (copiar e colar).
+  O painel da sala, já na pista, não mudou.
 - **Garagem nova (06/12, noite):** bodykit (Rua, Widebody, Time attack), capô (tomada de ar,
   respiros, carbono), adesivos (faixas de corrida, faixa no capô, faixa lateral, dois tons,
   chamas, raio, xadrez) e número na porta; 8 visuais prontos. Os rivais também ganharam kit,
@@ -89,5 +147,7 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
     - Frações 0,6 e 0,7: sem ganho e com os testes falhando.
     - Só para freada "normal": nada mudou.
   - Precisa de um estudo próprio: o seguir e o ataque juntos, mais o playtest do dono.
+  - 07/12, noite: o `acompanha` (80% da freada do da frente) entrou, mas só atrás de outro
+    rival; atrás do jogador continua 6 m/s². Não foi medido de novo quanto a sanfona caiu.
 
 - **Som:** a buzina e o som do "QUASE" não foram ouvidos.

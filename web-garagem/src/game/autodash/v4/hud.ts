@@ -57,10 +57,11 @@ export interface EstadoHud {
 function etiquetas(x: CanvasRenderingContext2D, L: number, es: { u: number; v: number; d: number; texto: string }[]) {
   x.save(); x.shadowBlur = 0; x.textAlign = "center"; x.textBaseline = "middle"
   for (const e of [...es].sort((a, b) => b.d - a.d)) {
-    const k = Math.max(0.55, Math.min(1, 30 / Math.max(1, e.d))), tam = Math.round(14 * k)
+    // 9 px na tela de 540 linhas (era 14, grande demais para o dono): de longe até 6 px
+    const k = Math.max(0.65, Math.min(1, 30 / Math.max(1, e.d))), tam = Math.round(9 * k)
     x.globalAlpha = Math.max(0.35, Math.min(1, 1.4 - e.d / 160))
     x.font = `bold ${tam}px system-ui`
-    const lw = x.measureText(e.texto).width + 10, px = e.u * L, py = e.v * 540
+    const lw = x.measureText(e.texto).width + 6, px = e.u * L, py = e.v * 540
     x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(px - lw / 2, py - tam * 0.7, lw, tam * 1.4)
     x.fillStyle = "#fff"; x.fillText(e.texto, px, py)
   }
@@ -381,7 +382,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.fillText(`MELHOR ${formatar(w.melhor)}`, 24, 70)
   x.fillStyle = w.ultima !== null && !w.ultimaValida ? "#f87171" : "#e5e7eb"
   x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
-  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (4 rodas fora ou batida)", 24, 110) }
+  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (cortou caminho ou bateu no muro)", 24, 110) }
   caixasSetores(x, 24, 118, e.setores)
   linhaMedalhas(x, 24, 154, w.pista.def.id, e.carro, w.melhor)
   if (e.posicoes && !e.teclas) faixaPosicoes(x, 24, 180, e.posicoes)

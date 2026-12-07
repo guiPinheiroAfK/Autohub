@@ -136,6 +136,20 @@ export interface FormaCarro {
   retrovisor: { x: number; y: number; z: number }
   /** O que faz reconhecer a inspiração (feicao.ts). */
   estilo: Estilo
+  /**
+   * Medidas do carro de verdade (07/12: "a frente tá muito longa"): comprimento de ponta a
+   * ponta e balanço dianteiro (m, da roda da frente ao bico). Sem elas, o desenho tem o
+   * comprimento da física e os dois balanços iguais. O entre-eixos é sempre o da física.
+   */
+  medidas?: { comprimento: number; frente: number }
+}
+
+/** Comprimento do perfil (sem o chanfro) e onde fica o centro dele no chassi (x, m). */
+export function corpoDoCarro(forma: FormaCarro, def: { comprimento: number; a: number; b: number }): { L: number; desloca: number } {
+  const m = forma.medidas
+  if (!m) return { L: def.comprimento, desloca: (def.a - def.b) / 2 }
+  const L = m.comprimento - 2 * forma.chanfro
+  return { L, desloca: def.a + m.frente - forma.chanfro - L / 2 }
 }
 
 /**
@@ -155,66 +169,78 @@ export interface Estilo {
   afina: { nariz: number; cauda: number; ombro: number; teto: number }
   extra?: "tomadas" | "barbatana" | "respiro"
   cabineVidro?: boolean
-}
-
-/** O cupê de hoje: frente baixa em cunha, teto em fastback, asa sobre dois suportes. */
-export const CUPE: FormaCarro = {
-  id: "cupe",
-  perfilCorpo: [
-    [0.5, 0.32], [0.5, 0.48], [0.44, 0.6], [0.3, 0.7], [0.12, 0.78], // capô
-    [-0.3, 0.84], [-0.45, 0.86], [-0.5, 0.76], [-0.5, 0.42], [-0.47, 0.3], // traseira
-  ],
-  perfilCabine: [[0.12, 0.78], [-0.02, 1.2], [-0.22, 1.24], [-0.42, 0.88], [-0.3, 0.84]],
-  larguraCorpo: 0.84,
-  larguraCabine: 0.86,
-  chanfro: 0.08,
-  chanfroCabine: 0.06,
-  roda: { raio: 0.34, largura: 0.3, aro: 0.68, raios: 5 },
-  paraLama: { folga: 0.1, estica: 1.15 },
-  faixa: { comprimento: 0.42, x: 0.22, y: 0.765, largura: 0.32, inclina: -0.19 },
-  asa: { x: 0.25, y: 1.14, corda: 0.36, envergadura: 0.94, suporteZ: 0.26 },
-  saia: true,
-  difusor: true,
-  farol: { y: 0.55 },
-  lanterna: { y: 0.7 },
-  escape: { y: 0.36 },
-  retrovisor: { x: 0.06, y: 0.98, z: 0.55 },
-  estilo: {
-    farol: "redondo", boca: "tres", lanterna: "fina", asa: "postes", escape: "centro", colunas: [-0.22],
-    afina: { nariz: 0.12, cauda: 0.08, ombro: 0.1, teto: 0.26 },
-  },
+  /** A janela de lado acaba aqui (fração do comprimento); atrás, a coluna é pintada (fastback). */
+  janelaAte?: number
 }
 
 /**
- * TORMENTA: cunha de motor central (supercarro dos anos 80/90). Nariz quase no chão, para-
- * brisa seguindo a linha do capô, cabine estreita e adiantada, tampa do motor subindo até a
- * traseira alta e reta, asa grande.
+ * CARCARÁ (estilo Mustang S550; dono, 07/12: "muscle car, tipo Camaro e Mustang"): capô
+ * comprido e alto, para-brisa recuado, teto em fastback descendo até a tampa curta com o
+ * lábio. Traçado sobre a foto de lado de um Mustang GT 2015 (Wikimedia Commons, "White Ford
+ * Mustang GT 5.0 (side) 2015 (2).jpg", Fiver, der Hellseher, CC BY-SA 4.0).
+ */
+export const CUPE: FormaCarro = {
+  id: "cupe",
+  perfilCorpo: [
+    [0.49, 0.285], [0.5, 0.36], [0.5, 0.553], [0.499, 0.669], [0.371, 0.836], [0.257, 0.931], [0.171, 0.972], // bico e capô
+    [0.091, 0.884], [-0.173, 0.947], [-0.354, 0.994], [-0.487, 0.931], // cintura subindo até a tampa
+    [-0.5, 0.86], [-0.5, 0.648], [-0.5, 0.363], [-0.483, 0.333], // traseira
+  ],
+  perfilCabine: [[0.171, 0.972], [0.025, 1.299], [-0.074, 1.327], [-0.173, 1.267], [-0.259, 1.125], [-0.354, 0.994], [-0.173, 0.947], [0.091, 0.884]],
+  larguraCorpo: 0.88,
+  larguraCabine: 0.78,
+  chanfro: 0.08,
+  chanfroCabine: 0.06,
+  roda: { raio: 0.34, largura: 0.3, aro: 0.7, raios: 5 },
+  paraLama: { folga: 0.07, estica: 1.15 },
+  faixa: { comprimento: 0.42, x: 0.22, y: 0.9, largura: 0.32, inclina: -0.12 },
+  asa: { x: 0.15, y: 1.0, corda: 0.3, envergadura: 0.92, suporteZ: 0.26 },
+  saia: false,
+  difusor: false,
+  farol: { y: 0.68 },
+  lanterna: { y: 0.86 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.085, y: 0.98, z: 0.55 },
+  estilo: {
+    farol: "angular", boca: "larga", lanterna: "grelha", asa: "labio", escape: "dois", colunas: [-0.133], janelaAte: -0.24,
+    afina: { nariz: 0.08, cauda: 0.05, ombro: 0.08, teto: 0.24 },
+  },
+  medidas: { comprimento: 4.784, frente: 0.93 },
+}
+
+/**
+ * TORMENTA (estilo Camaro de sexta geração; dono, 07/12): cintura alta, vidros baixos e
+ * estreitos, capô comprido e teto curto caindo até a tampa com o lábio. Traçado sobre a foto
+ * de lado de um Camaro VI (Wikimedia Commons, "Chevrolet Camaro VI 02 China 2019-03-13.jpg",
+ * Navigator84, CC BY-SA 4.0).
  */
 export const CUNHA: FormaCarro = {
   id: "cunha",
   perfilCorpo: [
-    [0.5, 0.3], [0.5, 0.4], [0.38, 0.5], [0.2, 0.62], [0.1, 0.7], // capô em cunha
-    [-0.1, 0.8], [-0.42, 0.9], [-0.5, 0.88], [-0.5, 0.42], [-0.47, 0.3], // tampa do motor e traseira
+    [0.49, 0.261], [0.5, 0.361], [0.5, 0.651], [0.476, 0.78], [0.352, 0.878], [0.247, 0.939], [0.179, 0.961], // bico e capô
+    [0.089, 0.914], [-0.121, 0.932], [-0.329, 0.997], [-0.495, 1.022], // cintura alta subindo até a tampa
+    [-0.5, 0.92], [-0.5, 0.795], [-0.5, 0.506], [-0.474, 0.351], // traseira
   ],
-  perfilCabine: [[0.18, 0.635], [0.0, 1.06], [-0.18, 1.1], [-0.36, 0.88], [-0.2, 0.82]],
+  perfilCabine: [[0.179, 0.961], [0.052, 1.241], [-0.031, 1.284], [-0.143, 1.277], [-0.241, 1.133], [-0.329, 0.997], [-0.121, 0.932], [0.089, 0.914]],
   larguraCorpo: 0.88,
-  larguraCabine: 0.72,
-  chanfro: 0.1,
-  chanfroCabine: 0.05,
-  roda: { raio: 0.34, largura: 0.32, aro: 0.7, raios: 5 },
-  paraLama: { folga: 0.08, estica: 1.2 },
-  faixa: { comprimento: 0.3, x: 0.3, y: 0.565, largura: 0.3, inclina: -0.2 },
-  asa: { x: 0.3, y: 1.14, corda: 0.42, envergadura: 0.96, suporteZ: 0.3 },
-  saia: true,
-  difusor: true,
-  farol: { y: 0.44 },
-  lanterna: { y: 0.74 },
-  escape: { y: 0.4 },
-  retrovisor: { x: 0.1, y: 0.86, z: 0.55 },
+  larguraCabine: 0.76,
+  chanfro: 0.08,
+  chanfroCabine: 0.06,
+  roda: { raio: 0.34, largura: 0.32, aro: 0.72, raios: 5 },
+  paraLama: { folga: 0.07, estica: 1.15 },
+  faixa: { comprimento: 0.36, x: 0.24, y: 0.9, largura: 0.3, inclina: -0.1 },
+  asa: { x: 0.3, y: 1.12, corda: 0.3, envergadura: 0.92, suporteZ: 0.3 },
+  saia: false,
+  difusor: false,
+  farol: { y: 0.77 },
+  lanterna: { y: 0.9 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.097, y: 1.04, z: 0.55 },
   estilo: {
-    farol: "chapado", boca: "fenda", lanterna: "grelha", asa: "postes", escape: "tres", colunas: [-0.2],
-    afina: { nariz: 0.08, cauda: 0, ombro: 0.05, teto: 0.2 }, extra: "tomadas",
+    farol: "fino", boca: "larga", lanterna: "fina", asa: "labio", escape: "duplo", colunas: [-0.125], janelaAte: -0.21,
+    afina: { nariz: 0.08, cauda: 0.04, ombro: 0.06, teto: 0.22 },
   },
+  medidas: { comprimento: 4.784, frente: 0.886 },
 }
 
 /**
@@ -258,110 +284,134 @@ const DE_RUA = {
 /** RAIJIN (estilo R32): cupê quadrado de três volumes, capô reto, para-brisa em pé, porta-malas curto com asinha. */
 export const QUADRADO: FormaCarro = {
   ...DE_RUA, id: "quadrado",
+  // traçado sobre a foto de lado de um GT-R R32 (Wikimedia Commons, "Skyline r32.jpg",
+  // Accord14, CC BY-SA 4.0): bico comprido e quadrado, capô que sobe até o para-brisa em pé,
+  // cintura reta e porta-malas curto
   perfilCorpo: [
-    [0.5, 0.3], [0.5, 0.62], [0.47, 0.7], [0.2, 0.76], [0.12, 0.78], // capô reto
-    [-0.3, 0.8], [-0.46, 0.82], [-0.5, 0.78], [-0.5, 0.4], [-0.47, 0.3], // porta-malas
+    [0.49, 0.271], [0.5, 0.44], [0.5, 0.58], [0.488, 0.657], [0.426, 0.771], [0.321, 0.847], [0.211, 0.892], [0.154, 0.904], // bico e capô
+    [0.011, 0.841], [-0.269, 0.841], [-0.354, 0.873], [-0.48, 0.815], // cintura e porta-malas
+    [-0.5, 0.666], [-0.5, 0.56], [-0.5, 0.4], [-0.493, 0.296], // traseira
   ],
-  perfilCabine: [[0.12, 0.78], [0.0, 1.2], [-0.22, 1.22], [-0.33, 0.84], [-0.28, 0.8]],
-  chanfro: 0.06, chanfroCabine: 0.04, saia: true,
+  perfilCabine: [[0.154, 0.904], [0.025, 1.236], [-0.09, 1.28], [-0.205, 1.267], [-0.24, 1.223], [-0.305, 1.051], [-0.354, 0.873], [-0.269, 0.841], [0.011, 0.841]],
+  chanfro: 0.08, chanfroCabine: 0.06, saia: true,
   roda: { raio: 0.32, largura: 0.27, aro: 0.66, raios: 6 },
-  faixa: { comprimento: 0.24, x: 0.3, y: 0.77, largura: 0.22, inclina: -0.05 },
-  asa: { x: 0.12, y: 0.95, corda: 0.26, envergadura: 0.9, suporteZ: 0.32 },
-  farol: { y: 0.62 },
-  lanterna: { y: 0.7 },
-  escape: { y: 0.34 },
-  retrovisor: { x: 0.08, y: 0.92, z: 0.56 },
+  faixa: { comprimento: 0.24, x: 0.3, y: 0.83, largura: 0.22, inclina: -0.1 },
+  asa: { x: 0.42, y: 1.0, corda: 0.26, envergadura: 0.9, suporteZ: 0.32 },
+  farol: { y: 0.66 },
+  lanterna: { y: 0.68 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.06, y: 0.95, z: 0.56 },
   estilo: {
-    farol: "retangular", boca: "fenda", lanterna: "redondas", asa: "postes", escape: "um", colunas: [-0.2],
+    farol: "retangular", boca: "fenda", lanterna: "redondas", asa: "postes", escape: "um", colunas: [-0.17], janelaAte: -0.27,
     afina: { nariz: 0.03, cauda: 0.02, ombro: 0.03, teto: 0.12 },
   },
+  medidas: { comprimento: 4.545, frente: 1.12 },
 }
 
 /** HAYATE (estilo Eclipse): cupê arredondado, nariz baixo, bolha de vidro descendo até a tampa traseira e asa alta. */
 export const ARREDONDADO: FormaCarro = {
   ...DE_RUA, id: "arredondado",
+  // montado pelas medidas do Eclipse 1997 (4,375 m, entre-eixos 2,51 m, 1,31 m de altura) e
+  // pela foto 3/4 de IFCAR (Wikimedia Commons, "2nd-Mitsubishi-Eclipse.jpg", domínio público):
+  // não há foto de lado limpa do 2G no Commons. Bico baixo e comprido, para-brisa deitado,
+  // teto que cai em vidro até a tampa alta
   perfilCorpo: [
-    [0.5, 0.3], [0.5, 0.5], [0.4, 0.62], [0.22, 0.7], [0.15, 0.72], // nariz baixo
-    [-0.3, 0.82], [-0.46, 0.84], [-0.5, 0.78], [-0.5, 0.42], [-0.47, 0.3], // tampa traseira
+    [0.5, 0.28], [0.5, 0.44], [0.49, 0.52], [0.436, 0.6], [0.289, 0.71], [0.151, 0.8], // nariz baixo e capô
+    [-0.098, 0.84], [-0.288, 0.88], [-0.406, 0.91], [-0.48, 0.9], // cintura subindo até a tampa
+    [-0.5, 0.8], [-0.5, 0.6], [-0.5, 0.4], [-0.49, 0.3], // traseira
   ],
-  perfilCabine: [[0.15, 0.72], [0.0, 1.12], [-0.15, 1.17], [-0.35, 1.0], [-0.46, 0.85], [-0.3, 0.82]],
-  chanfro: 0.12, chanfroCabine: 0.1,
-  faixa: { comprimento: 0.22, x: 0.3, y: 0.64, largura: 0.24, inclina: -0.17 },
-  asa: { x: 0.18, y: 1.0, corda: 0.3, envergadura: 0.9, suporteZ: 0.3 },
-  farol: { y: 0.5 },
-  lanterna: { y: 0.72 },
-  escape: { y: 0.34 },
-  retrovisor: { x: 0.1, y: 0.88, z: 0.56 },
+  perfilCabine: [[0.151, 0.8], [-0.027, 1.21], [-0.086, 1.25], [-0.157, 1.23], [-0.276, 1.08], [-0.406, 0.91], [-0.288, 0.88], [-0.098, 0.84]],
+  chanfro: 0.08, chanfroCabine: 0.06,
+  faixa: { comprimento: 0.22, x: 0.3, y: 0.69, largura: 0.24, inclina: -0.15 },
+  asa: { x: 0.2, y: 1.08, corda: 0.3, envergadura: 0.9, suporteZ: 0.3 },
+  farol: { y: 0.55 },
+  lanterna: { y: 0.8 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.1, y: 0.92, z: 0.56 },
   estilo: {
-    farol: "fino", boca: "oval", lanterna: "barra", asa: "postes", escape: "um", colunas: [-0.24],
+    farol: "fino", boca: "oval", lanterna: "barra", asa: "postes", escape: "um", colunas: [-0.18], janelaAte: -0.32,
     afina: { nariz: 0.14, cauda: 0.06, ombro: 0.1, teto: 0.22 },
   },
+  medidas: { comprimento: 4.375, frente: 0.97 },
 }
 
 /** KITSUNE (estilo 350Z): capô comprido, cabine recuada, teto em arco até a traseira curta e alta. */
 export const LONGO: FormaCarro = {
   ...DE_RUA, id: "longo",
+  // traçado sobre a foto de lado de um 350Z 2003 (Wikimedia Commons, TeEmKah, CC BY-SA 4.0):
+  // bico curto, capô que sobe até o para-brisa, teto em arco que desce direto até o pato
   perfilCorpo: [
-    [0.5, 0.32], [0.5, 0.55], [0.42, 0.66], [0.2, 0.74], [0.05, 0.78], // capô comprido
-    [-0.32, 0.86], [-0.46, 0.88], [-0.5, 0.82], [-0.5, 0.42], [-0.47, 0.3], // traseira alta
+    [0.496, 0.245], [0.5, 0.35], [0.5, 0.56], [0.479, 0.62], [0.385, 0.719], [0.263, 0.802], [0.168, 0.845], // nariz e capô
+    [0.082, 0.876], [-0.109, 0.932], [-0.195, 0.945], [-0.451, 0.95], // cintura subindo até a tampa
+    [-0.493, 0.815], [-0.5, 0.55], [-0.5, 0.33], [-0.477, 0.254], // traseira
   ],
-  perfilCabine: [[0.05, 0.78], [-0.1, 1.16], [-0.24, 1.2], [-0.44, 0.9], [-0.32, 0.86]],
-  chanfro: 0.1, chanfroCabine: 0.08, larguraCorpo: 0.9, larguraCabine: 0.78,
-  roda: { raio: 0.33, largura: 0.29, aro: 0.7, raios: 5 }, paraLama: { folga: 0.06, estica: 1.2 },
-  faixa: { comprimento: 0.3, x: 0.25, y: 0.71, largura: 0.2, inclina: -0.1 },
-  asa: { x: 0.1, y: 0.95, corda: 0.22, envergadura: 0.86, suporteZ: 0.28 },
-  farol: { y: 0.56 },
+  perfilCabine: [[0.168, 0.845], [-0.014, 1.235], [-0.071, 1.265], [-0.166, 1.213], [-0.262, 1.104], [-0.36, 1.017], [-0.451, 0.95], [-0.195, 0.945], [-0.109, 0.932], [0.082, 0.876]],
+  chanfro: 0.08, chanfroCabine: 0.06, larguraCorpo: 0.9, larguraCabine: 0.78,
+  roda: { raio: 0.32, largura: 0.29, aro: 0.7, raios: 5 }, paraLama: { folga: 0.06, estica: 1.2 },
+  faixa: { comprimento: 0.3, x: 0.25, y: 0.8, largura: 0.2, inclina: -0.1 },
+  asa: { x: 0.12, y: 1.1, corda: 0.22, envergadura: 0.86, suporteZ: 0.28 },
+  farol: { y: 0.6 },
   lanterna: { y: 0.76 },
-  escape: { y: 0.34 },
-  retrovisor: { x: 0.02, y: 0.92, z: 0.56 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.12, y: 1.0, z: 0.56 },
   estilo: {
-    farol: "vertical", boca: "larga", lanterna: "bumerangue", asa: "labio", escape: "dois", colunas: [],
+    farol: "vertical", boca: "larga", lanterna: "bumerangue", asa: "labio", escape: "dois", colunas: [-0.12], janelaAte: -0.2,
     afina: { nariz: 0.1, cauda: 0.04, ombro: 0.08, teto: 0.24 },
   },
+  medidas: { comprimento: 4.315, frente: 0.67 },
 }
 
 /** TAIFU (estilo Supra): comprido e liso, nariz redondo, bolha de vidro e asa em arco bem alta. */
 export const LISO: FormaCarro = {
   ...DE_RUA, id: "liso",
+  // traçado sobre a foto de lado de um JZA80 RZ (Wikimedia Commons, "Toyota E-JZA80 Supra RZ
+  // (20122615530)"): bico comprido e baixo, cintura reta, vigia longa até a tampa curta
   perfilCorpo: [
-    [0.5, 0.3], [0.5, 0.48], [0.42, 0.6], [0.25, 0.7], [0.1, 0.76], // nariz redondo
-    [-0.3, 0.82], [-0.46, 0.84], [-0.5, 0.8], [-0.5, 0.42], [-0.47, 0.3],
+    [0.5, 0.238], [0.5, 0.42], [0.495, 0.56], [0.486, 0.6], [0.46, 0.662], [0.396, 0.725], [0.273, 0.804], [0.152, 0.859], // nariz e capô
+    [-0.123, 0.871], [-0.199, 0.879], [-0.367, 0.938], // cintura e tampa
+    [-0.472, 0.875], [-0.488, 0.773], [-0.5, 0.623], [-0.5, 0.45], [-0.489, 0.404], // traseira
   ],
-  perfilCabine: [[0.1, 0.76], [-0.05, 1.14], [-0.2, 1.18], [-0.4, 0.92], [-0.3, 0.82]],
-  chanfro: 0.12, chanfroCabine: 0.1, larguraCorpo: 0.9,
+  perfilCabine: [[0.152, 0.859], [0.03, 1.148], [-0.042, 1.211], [-0.132, 1.203], [-0.199, 1.148], [-0.276, 1.069], [-0.367, 0.938], [-0.199, 0.879], [-0.123, 0.871]],
+  chanfro: 0.08, chanfroCabine: 0.06, larguraCorpo: 0.9,
   roda: { raio: 0.33, largura: 0.29, aro: 0.68, raios: 5 },
-  faixa: { comprimento: 0.26, x: 0.3, y: 0.66, largura: 0.22, inclina: -0.12 },
-  asa: { x: 0.22, y: 1.12, corda: 0.28, envergadura: 0.98, suporteZ: 0.42 },
-  farol: { y: 0.5 },
-  lanterna: { y: 0.74 },
-  escape: { y: 0.34 },
-  retrovisor: { x: 0.04, y: 0.9, z: 0.56 },
+  faixa: { comprimento: 0.26, x: 0.3, y: 0.75, largura: 0.22, inclina: -0.12 },
+  asa: { x: 0.32, y: 1.2, corda: 0.28, envergadura: 0.98, suporteZ: 0.42 },
+  farol: { y: 0.6 },
+  lanterna: { y: 0.76 },
+  escape: { y: 0.32 },
+  retrovisor: { x: 0.08, y: 0.93, z: 0.56 },
   estilo: {
-    farol: "triplo", boca: "oval", lanterna: "duplas", asa: "arco", escape: "duplo", colunas: [-0.26],
+    farol: "triplo", boca: "oval", lanterna: "duplas", asa: "arco", escape: "duplo", colunas: [-0.127], janelaAte: -0.2,
     afina: { nariz: 0.15, cauda: 0.06, ombro: 0.1, teto: 0.22 },
   },
+  medidas: { comprimento: 4.52, frente: 0.91 },
 }
 
 /** ONI (estilo Evo): sedã de quatro portas, alto e quadrado, porta-malas reto e asa enorme. */
 export const SEDA: FormaCarro = {
   ...DE_RUA, id: "seda",
+  // traçado sobre a foto de lado de um Evo IX (Wikimedia Commons, "EVO9.jpg", Accord14,
+  // CC BY-SA 4.0; um pouco de 3/4, corrigido pelo chão inclinado): bico comprido, capô alto,
+  // cabine alta de sedã e porta-malas curto e alto sob a asa
   perfilCorpo: [
-    [0.5, 0.32], [0.5, 0.66], [0.46, 0.74], [0.22, 0.8], [0.16, 0.82], // capô alto
-    [-0.32, 0.86], [-0.47, 0.86], [-0.5, 0.8], [-0.5, 0.42], [-0.47, 0.3], // porta-malas reto
+    [0.5, 0.293], [0.5, 0.496], [0.5, 0.6], [0.49, 0.66], [0.403, 0.787], [0.302, 0.868], [0.241, 0.895], // bico e capô
+    [0.156, 0.836], [-0.091, 0.877], [-0.301, 0.903], [-0.373, 0.988], [-0.486, 0.912], // cintura e porta-malas
+    [-0.5, 0.781], [-0.5, 0.452], [-0.49, 0.33], // traseira
   ],
-  perfilCabine: [[0.16, 0.82], [0.03, 1.3], [-0.2, 1.32], [-0.32, 0.88], [-0.28, 0.86]],
-  chanfro: 0.06, chanfroCabine: 0.04, saia: true,
-  roda: { raio: 0.32, largura: 0.27, aro: 0.66, raios: 6 },
-  faixa: { comprimento: 0.24, x: 0.3, y: 0.81, largura: 0.2, inclina: -0.06 },
-  asa: { x: 0.22, y: 1.14, corda: 0.4, envergadura: 0.96, suporteZ: 0.32 },
+  perfilCabine: [[0.241, 0.895], [0.051, 1.35], [-0.086, 1.391], [-0.217, 1.346], [-0.282, 1.15], [-0.373, 0.988], [-0.301, 0.903], [-0.091, 0.877], [0.156, 0.836]],
+  chanfro: 0.08, chanfroCabine: 0.06, saia: true,
+  roda: { raio: 0.32, largura: 0.27, aro: 0.7, raios: 6 },
+  faixa: { comprimento: 0.24, x: 0.3, y: 0.85, largura: 0.2, inclina: -0.08 },
+  asa: { x: 0.44, y: 1.24, corda: 0.4, envergadura: 0.96, suporteZ: 0.32 },
   farol: { y: 0.64 },
-  lanterna: { y: 0.74 },
-  escape: { y: 0.34 },
-  retrovisor: { x: 0.12, y: 0.98, z: 0.56 },
+  lanterna: { y: 0.77 },
+  escape: { y: 0.32 },
+  retrovisor: { x: 0.17, y: 0.97, z: 0.56 },
   estilo: {
-    farol: "angular", boca: "bocao", lanterna: "blocos", asa: "dupla", escape: "um", colunas: [-0.06, -0.24],
+    farol: "angular", boca: "bocao", lanterna: "blocos", asa: "dupla", escape: "um", colunas: [-0.097], janelaAte: -0.29,
     afina: { nariz: 0.04, cauda: 0.02, ombro: 0.04, teto: 0.12 }, extra: "respiro",
   },
+  medidas: { comprimento: 4.49, frente: 1.08 },
 }
 
 export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA]

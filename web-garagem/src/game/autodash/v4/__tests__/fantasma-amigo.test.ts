@@ -6,7 +6,6 @@ import { FANTASMA_HZ, type Fantasma } from "../mundo"
 import { carroDaFisica, codificar, decodificar, desafioNoEndereco } from "../online/fantasma-amigo"
 import { deltaContra } from "../online/desafio"
 import { FISICA } from "../salvos"
-import { ACERTO_PADRAO } from "../acertos"
 
 /** Volta sintética parecida com uma de verdade: oval de ~4,4 km, 100 s, com ruído de pilotagem. */
 function voltaDe(segundos: number): Fantasma {
@@ -23,7 +22,7 @@ function voltaDe(segundos: number): Fantasma {
   return f
 }
 
-const META = { nome: "GUI", pista: "serra-longa", idFisica: ACERTO_PADRAO.def.id }
+const META = { nome: "GUI", pista: "serra-longa", idFisica: CARRO_PADRAO.def.id }
 
 describe("fantasma de amigo: formato compacto", () => {
   it("volta de 100 s: até 5 cm em posição, 0,5° em rumo e até 40 KB", async () => {
@@ -73,7 +72,7 @@ describe("fantasma de amigo: formato compacto", () => {
   })
 
   it("carro pelo id da física e endereço", () => {
-    expect(carroDaFisica(ACERTO_PADRAO.def.id)?.carro).toBe(CARRO_PADRAO)
+    expect(carroDaFisica(CARRO_PADRAO.def.id)?.carro).toBe(CARRO_PADRAO)
     expect(carroDaFisica("nada")).toBeNull()
     expect(desafioNoEndereco("?desafio=ABC234", "")).toEqual({ codigo: "ABC234" })
     expect(desafioNoEndereco("", "#d=abc")).toEqual({ texto: "abc" })

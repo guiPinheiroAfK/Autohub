@@ -16,6 +16,7 @@ export type Erro =
   | "rodou"
   | "muro"   // bateu: o canto chegou ao muro a mais de MURO.bateu m/s
   | "raspou" // encostou devagar
+  | "cortou" // ganhou caminho por fora do asfalto (por dentro da curva)
 
 export const TEXTO_ERRO: Record<Erro, string> = {
   frente: "ENTROU RÁPIDO DEMAIS: A FRENTE NÃO VIROU",
@@ -24,7 +25,17 @@ export const TEXTO_ERRO: Record<Erro, string> = {
   rodou: "RODOU",
   muro: "BATEU NO MURO",
   raspou: "RASPOU NO MURO",
+  cortou: "CORTOU CAMINHO: A VOLTA NÃO VALE",
 }
+
+/**
+ * Limite da pista com meio-termo (dono, 07/12: "pisei 75% na grama no último segundo e a volta
+ * foi invalidada"). Sair do asfalto só invalida quando dá vantagem: enquanto o carro está fora,
+ * soma-se quanto ele andou de verdade contra quanto teria andado na borda da pista para avançar
+ * o mesmo trecho. Abrir por fora, escapar numa reta ou ser empurrado já custa tempo na grama;
+ * cortar por dentro da curva ganha metros, e passar de `ganho` invalida a volta.
+ */
+export const LIMITE_PISTA = { ganho: 1.5 }
 
 export interface Evento { t: number; erro: Erro; s: number }
 
@@ -45,6 +56,10 @@ export interface Mundo {
   fantasma: Fantasma | null
   // leitura do erro
   naGrama: boolean
+  /** Saída do asfalto em andamento: metros ganhos (> 0) sobre a borda da pista, se já valeu corte e há quanto tempo (s) voltou ao asfalto. */
+  fora: { ganho: number; cortou: boolean; dentro: number } | null
+  /** Cortes de caminho desde o começo (a corrida transforma cada um em segundos). */
+  cortes: number
   eventos: Evento[]
   alarme: number           // s até poder anunciar outro erro
   /** Volta mais rápida mudou neste passo (para salvar o fantasma). */
@@ -78,7 +93,7 @@ export function novoMundo(pista: Pista, def: CarroDef, fantasma: Fantasma | null
   return {
     pista, carro, t: 0, proj: projetar(pista, carro.x, carro.y),
     voltaIni: null, voltas: [], invalida: false, melhor: fantasma?.tempo ?? null, ultima: null, ultimaValida: false,
-    gravando: novoFantasma(), fantasma, naGrama: false, eventos: [], alarme: 0, recorde: false, impacto: 0, raspa: 0, contatoMuro: null, toquesMuro: 0, semMuro: Infinity, vento: null, ar: { x: 0, y: 0 },
+    gravando: novoFantasma(), fantasma, naGrama: false, fora: null, cortes: 0, eventos: [], alarme: 0, recorde: false, impacto: 0, raspa: 0, contatoMuro: null, toquesMuro: 0, semMuro: Infinity, vento: null, ar: { x: 0, y: 0 },
   }
 }
 
@@ -110,8 +125,19 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   if (w.alarme > 0) w.alarme -= dt
   w.proj = projetar(p, c.x, c.y, w.proj.i)
 
-  // limite da pista: as quatro rodas fora invalidam a volta, e o motivo aparece na tela
-  if (grama && !w.naGrama) { if (w.voltaIni !== null) w.invalida = true; anunciar(w, motivo(c)) }
+  // limite da pista: fora do asfalto o motivo aparece na tela; só o atalho invalida a volta
+  if (grama && !w.naGrama) { anunciar(w, motivo(c)); w.fora ??= { ganho: 0, cortou: false, dentro: 0 } }
+  if (grama && w.fora) {
+    w.fora.dentro = 0
+    w.fora.ganho += ganhoForaDaPista(p, w.proj.i, w.proj.lado, avanco(p, sAntes, w.proj.s), velocidade(c) * dt, c.def.largura)
+    if (!w.fora.cortou && w.fora.ganho > LIMITE_PISTA.ganho) {
+      w.fora.cortou = true; w.cortes++
+      if (w.voltaIni !== null) w.invalida = true
+      anunciar(w, "cortou", true)
+    }
+  }
+  // a saída só acaba com 1 s de asfalto: entrar e sair da borda em zigue-zague não zera o ganho
+  if (!grama && w.fora && (w.fora.dentro += dt) > 1) w.fora = null
   w.naGrama = grama
   if (Math.abs(deriva(c)) > 1.2 && velocidade(c) > 5 && !c.cambio.re) anunciar(w, "rodou") // de ré, andar "de costas" é o certo
 
@@ -151,6 +177,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
     }
     w.voltaIni = tLinha
     w.invalida = false
+    if (w.fora) w.fora = { ganho: 0, cortou: false, dentro: w.fora.dentro } // o atalho de antes da linha fica na volta que fechou
     w.gravando = novoFantasma()
   }
 
@@ -161,6 +188,25 @@ export function passoMundo(w: Mundo, cmd: Comando) {
     const s = w.proj.s > p.comprimento / 2 && tv < 3 ? 0 : w.proj.s
     while (g.x.length <= tv * FANTASMA_HZ) { g.x.push(c.x); g.y.push(c.y); g.psi.push(c.psi); g.s.push(s) }
   }
+}
+
+/** Quanto s andou neste passo (m), atravessando a linha de chegada sem dar a volta inteira. */
+export function avanco(p: Pista, antes: number, depois: number): number {
+  let d = depois - antes
+  if (d < -p.comprimento / 2) d += p.comprimento
+  else if (d > p.comprimento / 2) d -= p.comprimento
+  return d
+}
+
+/**
+ * Metros ganhos num passo fora do asfalto: o caminho que a borda da pista (do lado em que o
+ * carro está) faria para avançar `ds` na linha central, menos o que o carro andou (`andou`).
+ * Por dentro da curva a borda é mais curta que o centro e o carro mais curto ainda: ganha.
+ * Por fora, ou na reta, o carro anda mais que a borda: perde.
+ */
+export function ganhoForaDaPista(p: Pista, i: number, lado: number, ds: number, andou: number, largura: number): number {
+  const borda = Math.sign(lado) * (p.meia + largura / 2)
+  return ds * (1 - p.k[i] * borda) - andou
 }
 
 export const RESGATE = { parado: 1.5, kmh: 5 } // s quase parado longe da linha antes do jogo oferecer [R]
@@ -174,6 +220,7 @@ export function resgatar(w: Mundo) {
   w.proj = projetar(p, c.x, c.y, i)
   if (w.voltaIni !== null) w.invalida = true
   w.naGrama = false
+  w.fora = null
 }
 
 /** Relevo sob o carro (null na pista plana: a física fica exatamente a de antes). */
