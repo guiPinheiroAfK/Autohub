@@ -1118,7 +1118,7 @@ function etiqueta(nome: string): Sprite {
   x.fillStyle = "#fff"; x.font = "bold 34px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"
   x.fillText(nome, 128, 34)
   const sp = new Sprite(new SpriteMaterial({ map: new CanvasTexture(cv), depthWrite: false, transparent: true }))
-  sp.scale.set(2.6, 0.65, 1); sp.position.y = 2.1
+  sp.scale.set(1.6, 0.4, 1); sp.position.y = 1.9 // era 2,6 × 0,65 m: grande demais
   return sp
 }
 
