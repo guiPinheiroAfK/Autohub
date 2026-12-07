@@ -381,7 +381,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.fillText(`MELHOR ${formatar(w.melhor)}`, 24, 70)
   x.fillStyle = w.ultima !== null && !w.ultimaValida ? "#f87171" : "#e5e7eb"
   x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
-  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (4 rodas fora ou batida)", 24, 110) }
+  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (cortou caminho ou bateu no muro)", 24, 110) }
   caixasSetores(x, 24, 118, e.setores)
   linhaMedalhas(x, 24, 154, w.pista.def.id, e.carro, w.melhor)
   if (e.posicoes && !e.teclas) faixaPosicoes(x, 24, 180, e.posicoes)
