@@ -29,6 +29,13 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   empatar na GT. Os japoneses estão bons de dirigir no teclado? A asa baixa ou a alta vale a
   troca? As formas lembram as inspirações?
 
+- **Feição de cada carro (06/12, noite; "parece tudo igual"):** teto na cor do carro com vidros
+  e colunas, e faróis, boca, lanternas, asa e escapamento de cada inspiração (`feicao.ts`):
+  RAIJIN com 4 lanternas redondas, HAYATE com a barra, KITSUNE com o bumerangue e o pato,
+  TAIFU com as redondas duplas e a asa em arco, ONI sedã de 4 portas com o bocão, o respiro e a
+  asa dupla, CARCARÁ com os olhos redondos e a faixa atrás, TORMENTA com as aletas de lado e a
+  grade, ZÊNITE com os LEDs e a barbatana. Lembram as inspirações? Visto na galeria e numa
+  largada na Serra; ninguém jogou com eles.
 - **Garagem nova (06/12, noite):** bodykit (Rua, Widebody, Time attack), capô (tomada de ar,
   respiros, carbono), adesivos (faixas de corrida, faixa no capô, faixa lateral, dois tons,
   chamas, raio, xadrez) e número na porta; 8 visuais prontos. Os rivais também ganharam kit,

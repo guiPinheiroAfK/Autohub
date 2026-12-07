@@ -102,7 +102,7 @@ export const NUMEROS = [0, 1, 2, 3, 4, 5, 7, 8, 9, 11, 13, 17, 21, 23, 27, 33, 4
 /** Cores fixas das peças (as que a pintura não muda). */
 export const CORES = {
   vidro: 0x14181f, pneu: 0x161616, aro: 0xc9ccd1, farol: 0xfff6d8, fantasma: 0x7dd3fc, plastico: 0x1b1b1b, carbono: 0x2a2c30, escape: 0x8a8f96,
-  chama: 0xff8a2a, lanterna: 0x550000, lanternaAcesa: 0xff2222,
+  chama: 0xff8a2a, lanterna: 0x7a0c0c, lanternaAcesa: 0xff2222,
 } as const
 
 export type Perfil = readonly (readonly [number, number])[]
@@ -129,10 +129,32 @@ export interface FormaCarro {
   asa: { x: number; y: number; corda: number; envergadura: number; suporteZ: number } | null
   saia: boolean
   difusor: boolean
-  farol: { y: number; z: number }
-  lanterna: { y: number; z: number; barra: number }
-  escape: { y: number; z: number }
+  /** Alturas (m) de faróis, lanternas e escapamentos; o desenho de cada um é do `estilo`. */
+  farol: { y: number }
+  lanterna: { y: number }
+  escape: { y: number }
   retrovisor: { x: number; y: number; z: number }
+  /** O que faz reconhecer a inspiração (feicao.ts). */
+  estilo: Estilo
+}
+
+/**
+ * A feição (06/12, noite: "parece tudo igual"). Faróis, boca e lanternas do jeito de cada
+ * inspiração; o tipo de asa; os escapamentos; onde a janela de lado é cortada pelas colunas
+ * (fração do comprimento); o afinamento (bico e cauda na planta, ombro da carroceria e teto
+ * da cabine caindo para dentro, em fração da largura); e o que só um carro tem.
+ * `cabineVidro`: a cabine inteira de vidro (a bolha do protótipo); senão o teto é pintado.
+ */
+export interface Estilo {
+  farol: "retangular" | "fino" | "vertical" | "redondo" | "triplo" | "angular" | "chapado" | "led"
+  boca: "fenda" | "oval" | "larga" | "tres" | "bocao" | "splitter"
+  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led"
+  asa: "postes" | "labio" | "arco" | "dupla"
+  escape: "dois" | "um" | "duplo" | "centro" | "tres"
+  colunas: readonly number[]
+  afina: { nariz: number; cauda: number; ombro: number; teto: number }
+  extra?: "tomadas" | "barbatana" | "respiro"
+  cabineVidro?: boolean
 }
 
 /** O cupê de hoje: frente baixa em cunha, teto em fastback, asa sobre dois suportes. */
@@ -153,10 +175,14 @@ export const CUPE: FormaCarro = {
   asa: { x: 0.25, y: 1.14, corda: 0.36, envergadura: 0.94, suporteZ: 0.26 },
   saia: true,
   difusor: true,
-  farol: { y: 0.55, z: 0.36 },
-  lanterna: { y: 0.7, z: 0.36, barra: 0.4 },
-  escape: { y: 0.36, z: 0.36 * 0.55 },
+  farol: { y: 0.55 },
+  lanterna: { y: 0.7 },
+  escape: { y: 0.36 },
   retrovisor: { x: 0.06, y: 0.98, z: 0.55 },
+  estilo: {
+    farol: "redondo", boca: "tres", lanterna: "fina", asa: "postes", escape: "centro", colunas: [-0.22],
+    afina: { nariz: 0.12, cauda: 0.08, ombro: 0.1, teto: 0.26 },
+  },
 }
 
 /**
@@ -181,10 +207,14 @@ export const CUNHA: FormaCarro = {
   asa: { x: 0.3, y: 1.14, corda: 0.42, envergadura: 0.96, suporteZ: 0.3 },
   saia: true,
   difusor: true,
-  farol: { y: 0.44, z: 0.38 },
-  lanterna: { y: 0.74, z: 0.38, barra: 0.5 },
-  escape: { y: 0.4, z: 0.38 * 0.5 },
+  farol: { y: 0.44 },
+  lanterna: { y: 0.74 },
+  escape: { y: 0.4 },
   retrovisor: { x: 0.1, y: 0.86, z: 0.55 },
+  estilo: {
+    farol: "chapado", boca: "fenda", lanterna: "grelha", asa: "postes", escape: "tres", colunas: [-0.2],
+    afina: { nariz: 0.08, cauda: 0, ombro: 0.05, teto: 0.2 }, extra: "tomadas",
+  },
 }
 
 /**
@@ -208,10 +238,14 @@ export const PROTOTIPO: FormaCarro = {
   asa: { x: 0.18, y: 1.02, corda: 0.45, envergadura: 0.95, suporteZ: 0.22 },
   saia: true,
   difusor: true,
-  farol: { y: 0.42, z: 0.36 },
-  lanterna: { y: 0.6, z: 0.36, barra: 0.6 },
-  escape: { y: 0.36, z: 0.1 },
+  farol: { y: 0.42 },
+  lanterna: { y: 0.6 },
+  escape: { y: 0.36 },
   retrovisor: { x: 0.12, y: 0.78, z: 0.6 },
+  estilo: {
+    farol: "led", boca: "splitter", lanterna: "led", asa: "postes", escape: "centro", colunas: [],
+    afina: { nariz: 0.16, cauda: 0.04, ombro: 0.06, teto: 0.3 }, extra: "barbatana", cabineVidro: true,
+  },
 }
 
 /** Base dos carros de rua: sem saia nem difusor de pista, para-lama justo, roda menor. */
@@ -233,10 +267,14 @@ export const QUADRADO: FormaCarro = {
   roda: { raio: 0.32, largura: 0.27, aro: 0.66, raios: 6 },
   faixa: { comprimento: 0.24, x: 0.3, y: 0.77, largura: 0.22, inclina: -0.05 },
   asa: { x: 0.12, y: 0.95, corda: 0.26, envergadura: 0.9, suporteZ: 0.32 },
-  farol: { y: 0.62, z: 0.36 },
-  lanterna: { y: 0.7, z: 0.36, barra: 0.5 },
-  escape: { y: 0.34, z: 0.3 },
+  farol: { y: 0.62 },
+  lanterna: { y: 0.7 },
+  escape: { y: 0.34 },
   retrovisor: { x: 0.08, y: 0.92, z: 0.56 },
+  estilo: {
+    farol: "retangular", boca: "fenda", lanterna: "redondas", asa: "postes", escape: "um", colunas: [-0.2],
+    afina: { nariz: 0.03, cauda: 0.02, ombro: 0.03, teto: 0.12 },
+  },
 }
 
 /** HAYATE (estilo Eclipse): cupê arredondado, nariz baixo, bolha de vidro descendo até a tampa traseira e asa alta. */
@@ -250,10 +288,14 @@ export const ARREDONDADO: FormaCarro = {
   chanfro: 0.12, chanfroCabine: 0.1,
   faixa: { comprimento: 0.22, x: 0.3, y: 0.64, largura: 0.24, inclina: -0.17 },
   asa: { x: 0.18, y: 1.0, corda: 0.3, envergadura: 0.9, suporteZ: 0.3 },
-  farol: { y: 0.5, z: 0.38 },
-  lanterna: { y: 0.72, z: 0.38, barra: 0.7 },
-  escape: { y: 0.34, z: 0.3 },
+  farol: { y: 0.5 },
+  lanterna: { y: 0.72 },
+  escape: { y: 0.34 },
   retrovisor: { x: 0.1, y: 0.88, z: 0.56 },
+  estilo: {
+    farol: "fino", boca: "oval", lanterna: "barra", asa: "postes", escape: "um", colunas: [-0.24],
+    afina: { nariz: 0.14, cauda: 0.06, ombro: 0.1, teto: 0.22 },
+  },
 }
 
 /** KITSUNE (estilo 350Z): capô comprido, cabine recuada, teto em arco até a traseira curta e alta. */
@@ -268,10 +310,14 @@ export const LONGO: FormaCarro = {
   roda: { raio: 0.33, largura: 0.29, aro: 0.7, raios: 5 }, paraLama: { folga: 0.06, estica: 1.2 },
   faixa: { comprimento: 0.3, x: 0.25, y: 0.71, largura: 0.2, inclina: -0.1 },
   asa: { x: 0.1, y: 0.95, corda: 0.22, envergadura: 0.86, suporteZ: 0.28 },
-  farol: { y: 0.56, z: 0.38 },
-  lanterna: { y: 0.76, z: 0.38, barra: 0.3 },
-  escape: { y: 0.34, z: 0.3 },
+  farol: { y: 0.56 },
+  lanterna: { y: 0.76 },
+  escape: { y: 0.34 },
   retrovisor: { x: 0.02, y: 0.92, z: 0.56 },
+  estilo: {
+    farol: "vertical", boca: "larga", lanterna: "bumerangue", asa: "labio", escape: "dois", colunas: [],
+    afina: { nariz: 0.1, cauda: 0.04, ombro: 0.08, teto: 0.24 },
+  },
 }
 
 /** TAIFU (estilo Supra): comprido e liso, nariz redondo, bolha de vidro e asa em arco bem alta. */
@@ -286,10 +332,14 @@ export const LISO: FormaCarro = {
   roda: { raio: 0.33, largura: 0.29, aro: 0.68, raios: 5 },
   faixa: { comprimento: 0.26, x: 0.3, y: 0.66, largura: 0.22, inclina: -0.12 },
   asa: { x: 0.22, y: 1.12, corda: 0.28, envergadura: 0.98, suporteZ: 0.42 },
-  farol: { y: 0.5, z: 0.38 },
-  lanterna: { y: 0.74, z: 0.4, barra: 0.6 },
-  escape: { y: 0.34, z: 0.3 },
+  farol: { y: 0.5 },
+  lanterna: { y: 0.74 },
+  escape: { y: 0.34 },
   retrovisor: { x: 0.04, y: 0.9, z: 0.56 },
+  estilo: {
+    farol: "triplo", boca: "oval", lanterna: "duplas", asa: "arco", escape: "duplo", colunas: [-0.26],
+    afina: { nariz: 0.15, cauda: 0.06, ombro: 0.1, teto: 0.22 },
+  },
 }
 
 /** ONI (estilo Evo): sedã de quatro portas, alto e quadrado, porta-malas reto e asa enorme. */
@@ -304,10 +354,14 @@ export const SEDA: FormaCarro = {
   roda: { raio: 0.32, largura: 0.27, aro: 0.66, raios: 6 },
   faixa: { comprimento: 0.24, x: 0.3, y: 0.81, largura: 0.2, inclina: -0.06 },
   asa: { x: 0.22, y: 1.14, corda: 0.4, envergadura: 0.96, suporteZ: 0.32 },
-  farol: { y: 0.64, z: 0.36 },
-  lanterna: { y: 0.74, z: 0.38, barra: 0.3 },
-  escape: { y: 0.34, z: 0.3 },
+  farol: { y: 0.64 },
+  lanterna: { y: 0.74 },
+  escape: { y: 0.34 },
   retrovisor: { x: 0.12, y: 0.98, z: 0.56 },
+  estilo: {
+    farol: "angular", boca: "bocao", lanterna: "blocos", asa: "dupla", escape: "um", colunas: [-0.06, -0.24],
+    afina: { nariz: 0.04, cauda: 0.02, ombro: 0.04, teto: 0.12 }, extra: "respiro",
+  },
 }
 
 export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA]
