@@ -2,8 +2,9 @@
 // Três voltas em qualquer pista: andar de lado soma pontos. Cada derrapagem é uma sequência:
 // enquanto o carro escorrega, os pontos crescem com o ângulo e a velocidade, e o multiplicador
 // sobe com o tempo de lado e com cada troca de lado (o "vai e volta" do drift). A sequência só
-// vale quando o carro endireita: aí os pontos entram no placar. Rodar, bater no muro ou pôr as
-// quatro rodas fora perde a sequência inteira.
+// vale quando o carro endireita: aí os pontos entram no placar. Bater no muro, pôr as quatro
+// rodas fora ou ficar de costas perde a sequência inteira. Rodar e voltar (o 360) não perde:
+// sobe o multiplicador (dono, 07/12: "por que quando eu faço um 360… eu perco sequência?").
 // Sem desenho e sem Three: roda igual no teste e no jogo.
 import { type Carro, type CarroDef, deriva, velocidade } from "./carro"
 import { type Mundo, piso } from "./mundo"
@@ -13,9 +14,14 @@ export const DRIFT = {
   anguloMin: 0.17,
   /** m/s mínimos (30 km/h): parado de lado não vale. */
   vMin: 30 / 3.6,
-  /** rad: passou disso, rodou (~100°) e perde a sequência. Também é o RODOU do aviso no modo
-   * Drift (fora dele são 69°: "o carro não tinha que ficar Rodou!!!", dono, 07/12). */
+  /** rad: passou disso (~100°) o carro está rodando: não pontua, e se ficar assim por `costas`
+   * s ou parar, perde a sequência. Volta para a frente e segue valendo. */
   rodou: 1.75,
+  costas: 1.5,
+  /** m/s: rodando abaixo disso, parou de costas (perde). */
+  vParou: 2,
+  /** s depois de rodar em que trocar de lado não sobe o multiplicador (o 360 já subiu). */
+  posGiro: 0.6,
   /** Pontos por segundo = graus × m/s × base. 30° a 90 km/h ≈ 750 por segundo. */
   base: 1,
   /** s de lado para o multiplicador subir um. */
@@ -75,11 +81,22 @@ export interface Drift {
   fim: boolean
   /** A última sequência que fechou ou se perdeu (o HUD mostra um instante). */
   ultimo: { pontos: number; mult: number; perdeu: boolean; t: number } | null
+  /** rad que a deriva já girou na sequência (desenrolada): uma volta inteira é um 360. */
+  rot: number
+  bAntes: number
+  /** s seguidos rodando (além de `DRIFT.rodou`). */
+  rodando: number
+  /** s desde que parou de rodar (troca de lado logo depois não conta). */
+  desdeGiro: number
+  /** 360s feitos na prova e o instante do último (o HUD mostra "360!"). */
+  giros: number
+  ultimoGiro: number | null
 }
 
 export const novoDrift = (): Drift => ({
   pontos: 0, atual: 0, mult: 1, deLado: 0, reto: 0, lado: 0, ultimoLado: 0, angulo: 0,
   sequencias: 0, perdidas: 0, maior: 0, voltas: [], fim: false, ultimo: null,
+  rot: 0, bAntes: 0, rodando: 0, desdeGiro: Infinity, giros: 0, ultimoGiro: null,
 })
 
 /** O que pode acabar com a sequência neste passo. */
@@ -111,7 +128,7 @@ function perder(d: Drift, t: number) {
   zerar(d)
 }
 
-function zerar(d: Drift) { d.atual = 0; d.mult = 1; d.deLado = 0; d.reto = 0; d.ultimoLado = 0 }
+function zerar(d: Drift) { d.atual = 0; d.mult = 1; d.deLado = 0; d.reto = 0; d.ultimoLado = 0; d.rot = 0; d.rodando = 0 }
 
 /** Um passo do placar do drift. `t` é o relógio do mundo (para o HUD). */
 export function passoDrift(d: Drift, c: Carro, falta: Falta, dt: number, t: number) {
@@ -119,7 +136,25 @@ export function passoDrift(d: Drift, c: Carro, falta: Falta, dt: number, t: numb
   // de ré engatada, andar "de costas" é o certo; fora isso, de costas é ter rodado
   const b = c.cambio.re ? 0 : deriva(c), v = velocidade(c), ang = Math.abs(b)
   d.angulo = (ang * 180) / Math.PI
-  if (falta.fora || falta.muro || ang > DRIFT.rodou) { d.lado = 0; perder(d, t); return }
+  if (falta.fora || falta.muro) { d.lado = 0; perder(d, t); return }
+  // a deriva desenrolada: dar a volta inteira (de frente → de costas → de frente) é um 360
+  if (v > DRIFT.vParou) {
+    const db = Math.atan2(Math.sin(b - d.bAntes), Math.cos(b - d.bAntes))
+    if (d.atual > 0 || ang >= DRIFT.anguloMin) d.rot += db
+    if (Math.abs(d.rot) >= 2 * Math.PI) {
+      d.rot -= Math.sign(d.rot) * 2 * Math.PI
+      d.giros++; d.ultimoGiro = t
+      if (d.atual > 0) d.mult = Math.min(DRIFT.multMax, d.mult + 1)
+    }
+  }
+  d.bAntes = b
+  if (ang > DRIFT.rodou) {
+    // rodando: não pontua; de costas por muito tempo, ou parado, perde
+    d.rodando += dt; d.lado = 0; d.reto = 0; d.desdeGiro = 0
+    if (d.rodando > DRIFT.costas || v < DRIFT.vParou) perder(d, t)
+    return
+  }
+  d.rodando = 0; d.desdeGiro += dt
   const deLado = ang >= DRIFT.anguloMin && v >= DRIFT.vMin
   if (!deLado) {
     d.lado = 0
@@ -129,7 +164,7 @@ export function passoDrift(d: Drift, c: Carro, falta: Falta, dt: number, t: numb
   d.reto = 0
   d.lado = Math.sign(b)
   // trocou de lado no meio da sequência: o multiplicador sobe na hora
-  if (d.ultimoLado !== 0 && d.lado !== d.ultimoLado) { d.mult = Math.min(DRIFT.multMax, d.mult + 1); d.deLado = 0 }
+  if (d.ultimoLado !== 0 && d.lado !== d.ultimoLado && d.desdeGiro > DRIFT.posGiro) { d.mult = Math.min(DRIFT.multMax, d.mult + 1); d.deLado = 0 }
   d.ultimoLado = d.lado
   d.deLado += dt
   if (d.deLado >= DRIFT.multCada) { d.mult = Math.min(DRIFT.multMax, d.mult + 1); d.deLado = 0 }

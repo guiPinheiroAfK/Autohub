@@ -6,7 +6,7 @@ import { type CarroDef, HZ, velocidade } from "../carro"
 import { CARROS, CARRO_PADRAO } from "../carros"
 import { AJUDAS_PADRAO, lerTeclas, novoControle, type Teclas } from "../controle"
 import { type Analogico } from "../gamepad"
-import { DRIFT, type Traseira, defDrift, faltaDe } from "../drift"
+import { type Traseira, defDrift, faltaDe } from "../drift"
 import { LICOES, PISTA_PATIO, TUTORIAL, type Tutorial, licaoAtual, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeTeste, posicionar, progresso } from "../drift-tutorial"
 import { type Mundo, novoMundo, passoMundo } from "../mundo"
 import { PISTAS, montarPista } from "../pista"
@@ -17,7 +17,7 @@ const SOLTO: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: f
 const curva1 = patio.curvas.find((c) => c.nome === "Curva 1")!
 
 function comecar(def: CarroDef = CARRO_PADRAO.def, traseira: Traseira = "media", licao = 0) {
-  const w = novoMundo(patio, defDrift(def, traseira)); w.rodouEm = DRIFT.rodou
+  const w = novoMundo(patio, defDrift(def, traseira)); w.rodouEm = Infinity
   const tu = novoTutorial(); tu.licao = licao; posicionar(w, tu)
   return { w, tu, ct: novoControle() }
 }

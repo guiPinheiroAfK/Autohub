@@ -5,7 +5,7 @@
 // Sem desenho e sem Three: roda igual no teste e no jogo.
 import { deriva, velocidade } from "./carro"
 import { type Analogico } from "./gamepad"
-import { DRIFT, type Drift, type Falta, novoDrift, passoDrift } from "./drift"
+import { type Drift, type Falta, novoDrift, passoDrift } from "./drift"
 import { type Mundo, resgatar } from "./mundo"
 import { PASSO, type PistaDef, projetar } from "./pista"
 
@@ -154,7 +154,8 @@ export function passoTutorial(tu: Tutorial, w: Mundo, falta: Falta, dt: number):
     if (Math.abs(b) > TUTORIAL.derivaZerinho || velocidade(c) < 3) tu.giro += c.r * dt
     if (Math.abs(tu.giro) >= TUTORIAL.voltasZerinho * 2 * Math.PI) { acertou(tu, t); return false }
   } else {
-    if (ang > DRIFT.rodou && velocidade(c) > 5) { errou(tu, "Rodou: menos gás ou menos volante", t); return false }
+    // rodar e voltar vale (o 360): a lição 2 só pede o tempo de lado na curva, e a 3 erra quando
+    // a sequência se perde (de costas por 1,5 s ou parado rodado)
     if (l.id === "curva") {
       const curva = w.pista.curvas.find((k) => k.nome === "Curva 1")
       const dentro = curva ? w.proj.i >= curva.ini && w.proj.i <= curva.fim : Math.abs(w.pista.k[w.proj.i]) > 0
@@ -164,7 +165,7 @@ export function passoTutorial(tu: Tutorial, w: Mundo, falta: Falta, dt: number):
     } else {
       const u = tu.drift.ultimo
       if (u && !u.perdeu && u.pontos >= TUTORIAL.pontosSequencia) { acertou(tu, t); return false }
-      if (u?.perdeu) { errou(tu, "Perdeu a sequência", t); return false }
+      if (u?.perdeu) { errou(tu, "Perdeu a sequência (ficou de costas ou parou)", t); return false }
     }
   }
   if (t - tu.desde > l.tempo) errou(tu, "Acabou o tempo", t)

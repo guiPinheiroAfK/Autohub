@@ -90,6 +90,17 @@ fazendo". Duas mudanças:
   solta a traseira. Medido no teclado (gás + ← + Shift seguros): zerinho em 6 a 7 s com os oito
   carros. Antes, todos ficavam parados.
 
+**Rodar não é erro (07/12):** "por que quando eu faço um 360, um cavalinho de pau ou giro eu
+perco sequência ou tomo volta inválida na track? isso não faz sentido".
+- **Na pista**, rodar nunca invalidou a volta: só invalidam encostar no muro, cortar caminho
+  pela grama e o R. Um 360 no asfalto, medido nas cinco pistas, não invalida; no Porto, o
+  carro encosta no muro.
+- **No Drift**, passar de 100° perdia a sequência na hora. Agora a deriva é contada
+  desenrolada: dar a volta inteira e seguir andando é um **360**, que sobe o multiplicador e
+  mostra "360!" no HUD. Durante o giro não pontua. Perde só quem fica de costas por 1,5 s ou
+  para rodado (abaixo de 7 km/h). O aviso RODOU sai do modo Drift.
+- **Tutorial:** a lição 2 só pede o tempo de lado na curva. A 3 erra quando a sequência se perde.
+
 ## Embreagem (feito, 07/12)
 
 > "falta um botão para embreagem (ou ctrl ou espaço, para poder fazer clutch kick ou dirigir o

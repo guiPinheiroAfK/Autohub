@@ -39,6 +39,14 @@ export function desenharDrift(x: CanvasRenderingContext2D, W: number, H: number,
     x.fillStyle = "#c084fc"; x.fillRect(L / 2 - 60, y + 64, d.mult >= DRIFT.multMax ? 120 : 120 * Math.min(1, d.deLado / DRIFT.multCada), 5)
     x.shadowBlur = 6
   }
+  // 360: um instante no meio da tela
+  if (d.ultimoGiro !== null && e.t - d.ultimoGiro < 1.2) {
+    const ig = e.t - d.ultimoGiro
+    x.globalAlpha = Math.max(0, 1 - ig / 1.2)
+    x.font = "bold 34px system-ui"; x.fillStyle = "#facc15"; x.textAlign = "center"
+    x.fillText(d.atual > 0 ? "360!  +1 no multiplicador" : "360!", L / 2, 190 - ig * 20)
+    x.globalAlpha = 1
+  }
   // a última sequência, subindo e sumindo
   const u = d.ultimo, idade = u ? e.t - u.t : Infinity
   if (u && idade < 1.2 && !d.fim) {

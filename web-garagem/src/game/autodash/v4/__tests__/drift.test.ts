@@ -49,8 +49,8 @@ describe("drift: o placar", () => {
     expect(d.mult).toBe(DRIFT.multMax)
   })
 
-  it("muro, quatro rodas fora ou rodar perdem a sequência inteira", () => {
-    for (const [falta, graus] of [[{ fora: true, muro: false }, 30], [{ fora: false, muro: true }, 30], [ok, 110]] as const) {
+  it("muro ou quatro rodas fora perdem a sequência inteira", () => {
+    for (const [falta, graus] of [[{ fora: true, muro: false }, 30], [{ fora: false, muro: true }, 30]] as const) {
       const d = novoDrift()
       por(d, deLado(90, 30), 1)
       expect(d.atual).toBeGreaterThan(0)
@@ -60,6 +60,33 @@ describe("drift: o placar", () => {
       expect(d.perdidas).toBe(1)
       expect(d.ultimo?.perdeu).toBe(true)
     }
+  })
+
+  it("360: rodar a deriva inteira e voltar de frente não perde a sequência, e sobe o multiplicador", () => {
+    const d = novoDrift()
+    por(d, deLado(70, 30), 0.5)
+    const antes = d.atual, mult = d.mult
+    // a deriva dá a volta inteira em 1 s, sempre andando
+    for (let i = 0; i <= HZ; i++) passoDrift(d, deLado(70, 30 + (360 * i) / HZ), ok, dt, 0.5 + i * dt)
+    expect(d.perdidas).toBe(0)
+    expect(d.giros).toBe(1)
+    expect(d.mult).toBe(mult + 1)
+    expect(d.atual).toBeGreaterThanOrEqual(antes)
+    por(d, deLado(70, 0), DRIFT.janela + 0.1, ok, 2)
+    expect(d.sequencias).toBe(1); expect(d.ultimo?.perdeu).toBe(false)
+  })
+
+  it("rodar e ficar de costas (ou parar rodado) perde", () => {
+    const d = novoDrift()
+    por(d, deLado(70, 30), 0.5)
+    por(d, deLado(70, 150), DRIFT.costas - 0.2, ok, 0.5)
+    expect(d.perdidas).toBe(0) // ainda dá para voltar
+    por(d, deLado(70, 150), 0.4, ok, 2)
+    expect(d.perdidas).toBe(1)
+    const e = novoDrift()
+    por(e, deLado(70, 30), 0.5)
+    por(e, deLado(5, 150), dt, ok, 0.5)
+    expect(e.perdidas).toBe(1)
   })
 
   it("a prova acaba na 3ª volta com a sequência em andamento dentro, e o recorde sai do resumo", () => {

@@ -25,7 +25,7 @@ import { desenharTransito } from "./hud-transito"
 import { desenharDrift } from "./hud-drift"
 import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeTeste, posicionar } from "./drift-tutorial"
 import { desenharTutorial } from "./hud-tutorial"
-import { DRIFT, type Drift, type RecordeDrift, defDrift, faltaDe, fecharVoltaDrift, lerRecordeDrift, novoDrift, passoDrift, resumoDrift } from "./drift"
+import { type Drift, type RecordeDrift, defDrift, faltaDe, fecharVoltaDrift, lerRecordeDrift, novoDrift, passoDrift, resumoDrift } from "./drift"
 import { CORRIDA, type Corrida, EU, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
 import { desenharCorrida } from "./hud-corrida"
 import {
@@ -521,7 +521,7 @@ export class JogoV4 {
   private novo(fantasma: Fantasma | null): Mundo {
     // no Drift o carro anda com o acerto de drift por cima (volante de 52°, a traseira escolhida)
     const w = this.temDrift ? novoMundo(this.pista, defDrift(this.def, this.traseira), null) : novoMundo(this.pista, this.def, fantasma)
-    if (this.temDrift) w.rodouEm = DRIFT.rodou
+    if (this.temDrift) w.rodouEm = Infinity // no drift rodar é manobra: sem o aviso RODOU
     w.vento = VENTO_PADRAO
     w.carro.cambio.manual = this.sequencial
     w.carro.cambio.comEmbreagem = this.comEmbreagem
