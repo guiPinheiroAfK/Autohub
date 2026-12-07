@@ -15,7 +15,7 @@ interface Props {
  */
 export function Toque({ tocar, acao }: Props) {
   return (
-    <div className="pointer-events-none absolute inset-0 select-none" style={{ touchAction: "none", WebkitUserSelect: "none" }}>
+    <div className="pointer-events-none absolute inset-0 select-none" style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
       <div className="absolute bottom-3 left-3 flex gap-3">
         <Segura tecla="esq" tocar={tocar} rotulo="Esquerda">◀</Segura>
         <Segura tecla="dir" tocar={tocar} rotulo="Direita">▶</Segura>
@@ -50,8 +50,9 @@ function Segura({ tecla, tocar, rotulo, className, children }: { tecla: keyof Te
       onPointerCancel={solta}
       onLostPointerCapture={solta}
       onContextMenu={(e) => e.preventDefault()}
+      style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", touchAction: "none" }}
       className={cn(
-        "pointer-events-auto flex h-20 w-20 items-center justify-center rounded-2xl border border-white/25 font-display text-2xl font-bold text-white/90 backdrop-blur-sm transition-colors",
+        "pointer-events-auto flex h-20 w-20 select-none items-center justify-center rounded-2xl border border-white/25 font-display text-2xl font-bold text-white/90 backdrop-blur-sm transition-colors",
         apertado ? "bg-white/35" : "bg-black/30",
         className,
       )}
