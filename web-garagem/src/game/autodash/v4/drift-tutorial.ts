@@ -208,3 +208,62 @@ export function pilotoDeTeste(tu: Tutorial, t0: number): (w: Mundo) => Analogico
     return { volante, gas: velocidade(c) < 8 || Math.abs(deriva(c)) < 0.5 ? 1 : 0.25, freio: 0, mao: false }
   }
 }
+
+/**
+ * Piloto de drift da volta inteira (dono, 08/12: "eu queria ver um bot conseguindo fazer a volta
+ * completa, comigo spectando igual o tutorial"). O mesmo jeito do piloto de teste, curva a curva:
+ * na reta acelera e freia para chegar à curva em `entrada` (a raiz de `lateral` × raio); a
+ * `antes` m dela, um toque de `puxa` s no freio de mão com o volante para o lado da curva; dentro,
+ * mira um ponto `mira` m à frente e dosa o gás para segurar a deriva perto de `deriva` rad. Nas
+ * curvas emendadas (o S) não puxa de novo: a troca de lado sai do próprio peso do carro.
+ */
+export const PILOTO_DRIFT = { lateral: 5, maxima: 33, antes: 12, puxa: 0.35, solta: 0.35, prever: 0.25, mira: 12, dentro: 4, deriva: 0.5, freia: 6, ganho: 2.5 }
+
+export function pilotoDeDrift(): (w: Mundo) => Analogico {
+  const P = PILOTO_DRIFT
+  let puxou = -1, curvaPuxada = -1, bAntes = 0, tAntes = -1
+  return (w) => {
+    const c = w.carro, p = w.pista, i = w.proj.i, v = velocidade(c), b = deriva(c)
+    // para onde a deriva vai: o gás olha `prever` s à frente (o V8 abre o ângulo rápido)
+    const abre = tAntes >= 0 && w.t > tAntes ? (Math.abs(b) - bAntes) / (w.t - tAntes) : 0
+    bAntes = Math.abs(b); tAntes = w.t
+    const bLogo = Math.abs(b) + Math.max(0, abre) * P.prever
+    // a curva onde está e a próxima (pelas amostras, dando a volta)
+    const frente = (k: number) => (k - i + p.n) % p.n
+    const dentro = p.curvas.findIndex((k) => frente(k.ini) > frente(k.fim) || i === k.ini)
+    // mira um ponto à frente; na curva, até `dentro` m para o lado de dentro (de lado o carro abre)
+    // (pela curvatura média em volta do ponto: na troca de lado do S a mira passa de um lado ao outro aos poucos)
+    const j = (i + Math.round(P.mira / PASSO)) % p.n
+    let km = 0
+    for (let d = -10; d <= 10; d++) km += p.k[(j + d + p.n) % p.n] / 21
+    const lado = Math.max(-1, Math.min(1, km * 120)) * Math.min(P.dentro, p.meia - 3)
+    const alvo = Math.atan2(p.y[j] + Math.cos(p.rumo[j]) * lado - c.y, p.x[j] - Math.sin(p.rumo[j]) * lado - c.x)
+    const erro = alvo - (c.psi + b)
+    const volante = Math.max(-1, Math.min(1, P.ganho * Math.atan2(Math.sin(erro), Math.cos(erro))))
+    let prox = -1
+    for (let k = 0; k < p.curvas.length; k++) if (k !== dentro && (prox < 0 || frente(p.curvas[k].ini) < frente(p.curvas[prox].ini))) prox = k
+    const cp = p.curvas[prox], ate = frente(cp.ini) * PASSO
+    // o toque no freio de mão, uma vez por curva, se ela não emenda na de agora
+    const emenda = dentro >= 0 && frente(p.curvas[dentro].fim) * PASSO < P.antes + 5
+    if (puxou < 0 && curvaPuxada !== prox && ate < P.antes && !emenda && Math.abs(b) < 0.3) { puxou = w.t; curvaPuxada = prox }
+    if (puxou >= 0 && w.t - puxou < P.puxa && Math.abs(b) < P.solta) return { volante: cp.lado, gas: 0, freio: 0, mao: true }
+    puxou = -1
+    // depois do toque o carro já está de lado, mesmo que a curva ainda não tenha começado
+    const naCurva = dentro >= 0 ? dentro : curvaPuxada === prox && ate < P.antes + 2 ? prox : -1
+    if (naCurva >= 0) {
+      // de lado: segura a deriva perto da meta (mais gás abre, menos fecha)
+      // o gás cai com a deriva passando da meta; devagar e quase reto, um mínimo para não parar
+      // de lado para o lado errado (a troca do S): pouco gás, o peso vira o carro
+      const certo = -b * p.curvas[naCurva].lado
+      // e acima da velocidade de entrada desta curva, sem gás (na emendada o carro chega embalado)
+      const rapido = v > 1.1 * Math.min(P.maxima, Math.sqrt(P.lateral * p.curvas[naCurva].raio))
+      const gas = rapido ? 0 : certo < -0.15 ? 0.2 : Math.max(0, Math.min(1, (P.deriva + 0.25 - bLogo) / 0.5))
+      return { volante, gas: v < 6 && Math.abs(b) < 0.6 ? Math.max(gas, 0.5) : gas, freio: 0, mao: false }
+    }
+    // na reta: endireita e chega na próxima na velocidade de entrada
+    const entrada = Math.min(P.maxima, Math.sqrt(P.lateral * cp.raio))
+    const freiaJa = v > entrada && v * v - entrada * entrada > 2 * P.freia * Math.max(0, ate - P.antes)
+    if (freiaJa) return { volante, gas: 0, freio: 1, mao: false }
+    return { volante, gas: v < entrada || ate > 60 ? (Math.abs(b) > 0.35 ? 0.3 : 1) : 0, freio: 0, mao: false }
+  }
+}

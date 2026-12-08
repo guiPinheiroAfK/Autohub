@@ -116,6 +116,9 @@ export function torque(m: MotorDef, rpm: number): number {
   return c[c.length - 1][1]
 }
 
+/** Fração do corte abaixo da qual o automático reduz mesmo com o carro de lado (motor afogado). */
+const AFOGADO = 0.4
+
 /** Giro na marcha `g` a `v` m/s; na 1ª a embreagem patina para o carro sair do lugar. */
 function giro(m: MotorDef, g: number, v: number, gas: number): number {
   const r = Math.abs(v) / m.raioRoda * reducao(m, g) * RAD
@@ -167,9 +170,11 @@ export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt:
         else { cb.marcha = g; cb.trocando = m.troca * TROCA_SEQUENCIAL; cb.desde = 0 }
       }
     }
-  } else if (cb.desde > 0.35 && !segura && cb.kick === 0) { // `segura`: carro de lado, o câmbio não troca no meio da derrapagem (nem no tranco da embreagem)
+  } else if (cb.desde > 0.35 && (!segura || giro(m, cb.marcha, v, 0) < m.rpmCorte * AFOGADO) && cb.kick === 0) {
+    // `segura`: carro de lado, o câmbio não troca no meio da derrapagem (nem no tranco da
+    // embreagem), a não ser para reduzir com o motor afogado (abaixo de AFOGADO do corte)
     let melhor = cb.marcha, fMelhor = -1
-    for (let g = 1; g <= m.marchas.length; g++) {
+    for (let g = 1; g <= (segura ? cb.marcha : m.marchas.length); g++) {
       if (giro(m, g, v, 1) > (g < cb.marcha ? m.rpmReduz : m.rpmSobe)) continue
       const f = forcaNaMarcha(m, g, v) * (g === cb.marcha ? 1.04 : 1) // um pouco de preferência pela atual
       if (f > fMelhor) { fMelhor = f; melhor = g }

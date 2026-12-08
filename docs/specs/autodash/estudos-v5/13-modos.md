@@ -266,3 +266,16 @@ Pedido do dono (08/12): "drift melhorou, só estamos sem espaço por causa do ma
 - No lobby, o modo Drift lista o Parque como primeira pista. Ele é o padrão, gravado em `autodash_v4_drift_parque`, e escolhê-lo não muda a pista salva das outras modalidades.
 - No jogo, o Drift com o Parque escolhido monta essa pista. O e X ficam travados lá (Esc volta ao lobby). Não tem grid pintado. O recorde é por pista (`chaveRecordeDrift`).
 - Teste `parque-drift.test.ts`: a volta fecha, a pista não passa perto de si mesma e é larga. No teclado, ZÊNITE e TAIFU atravessam a Primeira de lado sem rodar nem bater.
+
+## Piloto de drift, motor de lado e ZÊNITE (08/12)
+
+- **"Sabão nas rodas"** ("acelera, faz clutch kick e nada, o carro continua indo pro lado, mesmo lento"): o giro do motor vinha só da parte da velocidade para a frente. A 70° de deriva e 30 km/h, o motor ficava na lenta na 3ª e não empurrava. O câmbio também não reduzia com o carro de lado.
+  - Agora, de lado com gás, o motor gira com a velocidade do carro (carro.ts, `vMotor`).
+  - O automático reduz mesmo de lado quando o motor afoga, abaixo de 40% do corte (motor.ts, `AFOGADO`).
+- **ZÊNITE** ("a traseira escapa DEMAIS"): quem tem motor demais para o pneu no acerto de drift ganha inércia de giro na mesma proporção do corte de torque (`inercia / k`). Na prática só o ZÊNITE (~1,84 kg·m²/kg) e um pouco o TAIFU. Um jogador que corrige atrasado deixou de passar de 70° a 60 km/h.
+- **Piloto de drift** (tecla 3 no modo Drift, drift-tutorial.ts, `pilotoDeDrift`): dá a volta inteira de lado, curva a curva.
+  - Freia para a entrada (√(5 × raio)) e dá um toque no freio de mão, que solta assim que o carro está de lado.
+  - Mira por dentro da curva e dosa o gás pela deriva que vem (olha 0,25 s à frente).
+  - Na curva emendada não puxa de novo.
+  - A prova em que ele dirigiu não vale recorde.
+  - Teste: os oito carros dão a volta no Parque sem passar de 100° e sem bater, mais de 8 s de lado por volta.

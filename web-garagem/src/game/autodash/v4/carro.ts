@@ -222,7 +222,11 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // motor e câmbio (sem gás o motor segura: freio-motor)
   // com a embreagem apertada o gás chega ao motor mesmo freando: no grid (preso no freio até a
   // verde) dá para subir o giro e largar soltando a embreagem
-  const motor = passoMotor(d.motor, c.cambio, c.vx, cmd.freio > 0 && !cmd.embreagem ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, !!cmd.embreagem)
+  // de lado com gás a roda de trás gira na velocidade do carro, não só na parte dela para a frente
+  // (dono, 08/12: "o carro parece que tem sabão nas rodas… faz clutch kick e nada"): sem isso,
+  // a 70° de deriva o motor caía para a lenta na 3ª, não empurrava e o tranco não tinha giro
+  const vMotor = c.vx > 0 && cmd.gas > 0.1 && Math.abs(beta) > 0.15 ? vel : c.vx
+  const motor = passoMotor(d.motor, c.cambio, vMotor, cmd.freio > 0 && !cmd.embreagem ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, !!cmd.embreagem)
   const tf = d.tracaoFrente ?? 0
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = -freio * (1 - d.freioFrente) + motor * (1 - tf)

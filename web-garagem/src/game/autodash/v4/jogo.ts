@@ -24,7 +24,7 @@ import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTel
 import { VENTO_PADRAO } from "./vento"
 import { desenharTransito } from "./hud-transito"
 import { desenharDrift } from "./hud-drift"
-import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeTeste, posicionar } from "./drift-tutorial"
+import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeDrift, pilotoDeTeste, posicionar } from "./drift-tutorial"
 import { desenharTutorial } from "./hud-tutorial"
 import { ARRANCADA, type Arrancada, PISTA_ARRANCADA, type RecordeArrancada, RivalArrancada, andado, lerRecordeArrancada, novaArrancada, passoArrancada, porNaFaixa, recordeDe } from "./arrancada"
 import { desenharArrancada } from "./hud-arrancada"
@@ -157,6 +157,8 @@ export class JogoV4 {
   private novoRecordeArrancada = false
   /** O piloto de teste dirigindo a lição (tecla 3): o analógico dele no lugar do teclado. */
   private demo: ((w: Mundo) => Analogico) | null = null
+  /** No modo Drift o piloto de drift pegou o carro nesta prova: ela não vale recorde. */
+  private driftDoBot = false
   /** As ajudas do jogador sem o controle de tração e com a direção de drift (o drift troca só essas). */
   private ajudasDrift: Ajudas = { ...AJUDAS_PADRAO, tc: false, drift: true }
   /** A traseira do acerto de drift (lobby). */
@@ -316,6 +318,7 @@ export class JogoV4 {
     else if (k === "r" && this.arrancada) this.recomecar()
     else if (k === "r") { if (this.tutorial) { this.pararDemo(); posicionar(this.mundo, this.tutorial) } else resgatar(this.mundo); this.paradoT = 0 }
     else if (k === "3" && this.tutorial) this.alternarDemo()
+    else if (k === "3" && this.drift) this.alternarBotDrift()
     else if (k === "enter") this.recomecar()
     else if (k === "c") this.trocarCamera()
     else if (k === "g") this.fantasmaLigado = !this.fantasmaLigado
@@ -759,6 +762,8 @@ export class JogoV4 {
   /** Placar do drift zerado e o recorde desta pista e carro (só no modo Drift). */
   private criarDrift() {
     this.drift = null; this.novoRecordeDrift = false
+    if (!this.tutorial && this.demo) this.demo = pilotoDeDrift() // recomeçou com o piloto dirigindo: ele segue, do zero
+    this.driftDoBot = this.demo !== null && !this.tutorial
     if (!this.temDrift || this.tutorial) return
     this.drift = novoDrift()
     this.recordeDrift = lerRecordeDrift(ler(chaveRecordeDrift(this.pista.def.id, this.def.id)))
@@ -790,6 +795,21 @@ export class JogoV4 {
     this.demo = pilotoDeTeste(tu, this.mundo.t)
   }
 
+  /**
+   * Tecla 3 no modo Drift (dono, 08/12: "eu queria ver um bot conseguindo fazer a volta completa,
+   * comigo spectando igual o tutorial"): o piloto de drift pega o carro de onde ele está; de novo,
+   * devolve. A prova em que ele dirigiu não vale recorde.
+   */
+  private alternarBotDrift() {
+    if (this.demo) {
+      this.demo = null; this.ct = novoControle()
+      this.aviso = { titulo: "Carro de volta", linha: "Esta prova não vale recorde (Enter recomeça)", t: performance.now() }
+      return
+    }
+    this.demo = pilotoDeDrift(); this.driftDoBot = true
+    this.aviso = { titulo: "Piloto de drift", linha: "Assista e veja onde ele puxa o freio de mão · 3 devolve o carro", t: performance.now() }
+  }
+
   private pararDemo() {
     this.demo = null
     if (this.tutorial) this.tutorial.demo = false
@@ -803,7 +823,7 @@ export class JogoV4 {
       if (this.irParaGradeEm !== null && this.mundo.t >= this.irParaGradeEm) { this.irParaGradeEm = null; this.irParaGrade() }
       const driftando = this.temDrift
       if (driftando) { this.ajudasDrift.abs = this.ajudas.abs; this.ajudasDrift.contra = this.ajudas.contra }
-      if (this.demo && !this.tutorial?.demo) this.demo = null // a demonstração acabou: o carro volta para o jogador
+      if (this.demo && this.tutorial && !this.tutorial.demo) this.demo = null // a demonstração acabou: o carro volta para o jogador
       // a prova acabou para o jogador: o carro sai das mãos dele (volta de desaceleração)
       const acabou = !this.autopiloto && this.acabou
       let cmd = this.autopiloto ? this.autopiloto(this.mundo)
@@ -1043,7 +1063,7 @@ export class JogoV4 {
   /** A 3ª volta do drift fechou: o placar congela e, se for o melhor, vira o recorde. */
   private fimDoDrift() {
     const r = resumoDrift(this.drift!)
-    this.novoRecordeDrift = r.pontos > 0 && (!this.recordeDrift || r.pontos > this.recordeDrift.pontos)
+    this.novoRecordeDrift = !this.driftDoBot && r.pontos > 0 && (!this.recordeDrift || r.pontos > this.recordeDrift.pontos)
     if (this.novoRecordeDrift) salvar(chaveRecordeDrift(this.pista.def.id, this.def.id), JSON.stringify(r, arredondar))
     this.som?.aviso("melhor")
     console.info(`[V4] drift ${this.pista.def.id} ${this.idAcerto}: ${r.pontos} pontos · ${r.sequencias} sequências · maior ${r.maior}${this.novoRecordeDrift ? " · recorde" : ""}`)
@@ -1129,7 +1149,7 @@ export class JogoV4 {
     }
     if (this.tutorial) desenharTutorial(this.hud, hc.width, hc.height, this.tutorial, w.t)
     if (this.arrancada) desenharArrancada(this.hud, hc.width, hc.height, { a: this.arrancada, recorde: this.recordeArrancada, novoRecorde: this.novoRecordeArrancada, rival: "RIVAL" })
-    if (this.drift) desenharDrift(this.hud, hc.width, hc.height, { drift: this.drift, recorde: this.recordeDrift, novo: this.novoRecordeDrift, t: w.t })
+    if (this.drift) desenharDrift(this.hud, hc.width, hc.height, { drift: this.drift, recorde: this.recordeDrift, novo: this.novoRecordeDrift, t: w.t, piloto: this.demo !== null && !this.tutorial, bot: this.driftDoBot })
     if (this.placar) desenharTransito(this.hud, hc.width, hc.height, { placar: this.placar, recorde: this.recordeTransito, novo: this.novoRecordeTransito, t: w.t })
     this.online?.desenharHud(this.hud, hc.width, hc.height, w)
     return performance.now() - t0

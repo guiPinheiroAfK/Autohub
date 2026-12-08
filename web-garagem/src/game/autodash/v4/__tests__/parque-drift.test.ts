@@ -2,10 +2,11 @@
 // causa do mapa"). A pista fecha, não passa perto de si mesma, tem o dobro da largura das de
 // corrida e um jogador de teclado entra de lado na Primeira sem rodar nem bater no muro.
 import { describe, expect, it } from "vitest"
-import { HZ, velocidade } from "../carro"
+import { HZ, deriva, velocidade } from "../carro"
 import { CARROS } from "../carros"
 import { AJUDAS_PADRAO, lerTeclas, novoControle, type Teclas } from "../controle"
 import { PISTA_PARQUE, defDrift } from "../drift"
+import { pilotoDeDrift } from "../drift-tutorial"
 import { novoMundo, passoMundo } from "../mundo"
 import { PASSO, PISTAS, montarPista } from "../pista"
 
@@ -61,6 +62,28 @@ describe("Parque de Drift", () => {
       expect(rodou, id).toBe(false)
       expect(deLado, id).toBeGreaterThan(2)
       expect(maisLonge, id).toBeLessThan(parque.muro)
+    }
+  })
+
+  // dono, 08/12: "eu queria ver um bot conseguindo fazer a volta completa". O piloto de drift
+  // (tecla 3) dá a volta inteira com cada carro, de lado nas curvas, sem rodar nem bater.
+  it("o piloto de drift dá a volta com os oito carros, de lado, sem rodar nem bater", () => {
+    const SEM = { esq: false, dir: false, gas: false, freio: false, mao: false }
+    for (const cc of CARROS) {
+      const w = novoMundo(parque, defDrift(cc.def, "media")); w.rodouEm = Infinity
+      const ct = novoControle(), bot = pilotoDeDrift()
+      let voltas = 0, ant = w.proj.i, deLado = 0, maior = 0
+      for (let i = 0; i < 150 * HZ && voltas < 2; i++) {
+        passoMundo(w, lerTeclas(ct, SEM, w.carro, aj, 1 / HZ, bot(w)))
+        if (ant > parque.n - 30 && w.proj.i < 30) voltas++
+        ant = w.proj.i
+        const b = Math.abs(deriva(w.carro))
+        if (voltas === 1) { if (b > 0.26) deLado += 1 / HZ; maior = Math.max(maior, b) }
+      }
+      expect(voltas, cc.id).toBe(2)
+      expect(maior * 180 / Math.PI, cc.id).toBeLessThan(100)
+      expect(w.toquesMuro, cc.id).toBe(0)
+      expect(deLado, cc.id).toBeGreaterThan(8)
     }
   })
 })

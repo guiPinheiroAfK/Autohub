@@ -86,7 +86,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
   const pontos = (n: number | null) => n === null ? "" : ` Recorde: ${n.toLocaleString("pt-BR")} pontos.`
   const dicaModo = e.modo === "corrida" ? `${e.quantos} rivais ${NOME_NIVEL[e.rivais ?? nivel.current].toLowerCase()}, pedidos em tempo contra o seu recorde.`
     : e.modo === "relogio" ? "Você, o cronômetro e o fantasma da sua melhor volta."
-    : e.modo === "drift" ? `3 voltas sozinho: ande de lado para somar pontos; a sequência entra quando o carro endireita. Sem controle de tração.${pontos(recDrift)}`
+    : e.modo === "drift" ? `3 voltas sozinho: ande de lado para somar pontos; a sequência entra quando o carro endireita. Sem controle de tração. No jogo, a tecla 3 mostra o piloto de drift fazendo a volta.${pontos(recDrift)}`
     : e.modo === "transito" ? `3 voltas no meio de carros de rua: passe raspando para somar QUASE em combo; encostar zera.${pontos(recTransito)}`
     : e.modo === "arrancada" ? "402 m saindo parado, lado a lado com um rival no mesmo carro."
     : "Aprenda o drift em três lições, no Pátio."

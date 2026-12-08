@@ -14,6 +14,9 @@ export interface EstadoDrift {
   novo: boolean
   /** Relógio do mundo (o último resultado fica 1,2 s na tela). */
   t: number
+  /** O piloto de drift está dirigindo (tecla 3); `bot` pegou o carro nesta prova (não vale recorde). */
+  piloto?: boolean
+  bot?: boolean
 }
 
 export function desenharDrift(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoDrift) {
@@ -27,6 +30,11 @@ export function desenharDrift(x: CanvasRenderingContext2D, W: number, H: number,
   x.font = "bold 11px system-ui"; x.fillStyle = "#e5e7eb"
   const volta = Math.min(DRIFT.voltas, d.voltas.length + 1)
   x.fillText(`DRIFT · VOLTA ${volta}/${DRIFT.voltas}${e.recorde ? ` · RECORDE ${pts(e.recorde.pontos)}` : ""}`, L / 2, y + 16)
+  // o piloto de drift (tecla 3): quem dirige agora, e se a prova ainda vale recorde
+  if (!d.fim) {
+    x.font = "bold 10px system-ui"; x.fillStyle = e.piloto ? "#facc15" : "rgba(229,231,235,.6)"
+    x.fillText(e.piloto ? "PILOTO DE DRIFT DIRIGINDO · 3 DEVOLVE O CARRO" : e.bot ? "O PILOTO DIRIGIU: ESTA PROVA NÃO VALE RECORDE · ENTER RECOMEÇA" : "3 · VER O PILOTO DE DRIFT FAZER A VOLTA", L / 2, y + 86)
+  }
   // a sequência em andamento: pontos, multiplicador e o ângulo de agora
   if (d.atual > 0 && !d.fim) {
     x.font = "bold 20px ui-monospace, monospace"; x.fillStyle = "#f0abfc"

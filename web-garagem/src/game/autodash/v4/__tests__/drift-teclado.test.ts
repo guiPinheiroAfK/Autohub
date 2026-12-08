@@ -79,4 +79,24 @@ describe("drift no teclado", () => {
     if (sem < 40) expect(angulo(d, true)).toBeGreaterThan(sem + 4)
     if (sem80 < 40) expect(angulo(d, true, 80, 3)).toBeGreaterThan(sem80 + 10)
   })
+
+  // dono, 08/12: "o carro parece que tem sabão nas rodas… você acelera, faz clutch kick e nada,
+  // o carro continua indo pro lado, mesmo lento". De lado, o giro vinha só da parte da velocidade
+  // para a frente: a 70° o motor ficava na lenta na 3ª e não empurrava.
+  it("de lado e devagar, o gás empurra: o motor sobe de giro e o carro não perde velocidade", () => {
+    const parado = def("kitsune"), w = novoMundo(patio, defDrift(parado, "media")); w.rodouEm = Infinity
+    const c = w.carro, b = 70 * Math.PI / 180, v = 30 / 3.6
+    c.vx = v * Math.cos(b); c.vy = v * Math.sin(b); c.cambio.marcha = 3
+    const ct = novoControle()
+    for (let i = 0; i < HZ / 2; i++) passoMundo(w, lerTeclas(ct, { esq: false, dir: false, gas: true, freio: false, mao: false }, w.carro, aj, 1 / HZ))
+    expect(c.cambio.rpm).toBeGreaterThan(2500)
+    expect(velocidade(c) * 3.6).toBeGreaterThan(25)
+  })
+
+  // dono, 08/12: "a traseira escapa DEMAIS no ZÊNITE". Quem tem motor demais para o pneu no
+  // acerto de drift ganha inércia de giro na mesma proporção: a traseira sai mais devagar.
+  it("o ZÊNITE gira mais devagar no acerto de drift (inércia por kg acima dos outros)", () => {
+    const porKg = (id: string) => { const d = defDrift(def(id), "media"); return d.inercia / d.massa }
+    expect(porKg("zenite")).toBeGreaterThan(1.2 * porKg("kitsune"))
+  })
 })
