@@ -5,7 +5,7 @@
 // Sem desenho e sem Three: roda igual no teste e no jogo.
 import { deriva, velocidade } from "./carro"
 import { type Analogico } from "./gamepad"
-import { type Drift, type Falta, novoDrift, passoDrift } from "./drift"
+import { ACERTO_DRIFT, type Drift, type Falta, novoDrift, passoDrift } from "./drift"
 import { type Mundo, resgatar } from "./mundo"
 import { PASSO, type PistaDef, projetar } from "./pista"
 
@@ -225,8 +225,14 @@ export function pilotoDeTeste(tu: Tutorial, t0: number): (w: Mundo) => Analogico
  * - entre curvas a menos de `liga` m segue de lado até a próxima (o drift emendado), e nas
  *   emendadas (o S, a Onda) não puxa de novo: a troca de lado sai do peso do carro.
  * Com `ganho` 2,5 o HAYATE entrava num pêndulo na Onda; com 1,6 quase não andava de lado.
+ * Com a traseira Solta o carro gira com pouco: o piloto mira `soltaDeriva` rad a menos, põe até
+ * `soltaGas` menos de gás e puxa o freio de mão `soltaPuxa` mais curto (sem isso o ZÊNITE rodava
+ * oito vezes em três voltas).
+ * Na reta, saindo de lado, o volante amortece o giro (`amortece`) e o gás alivia enquanto o carro
+ * chicoteia (`chicote` rad/s); de lado para o lado errado na curva, idem (`amorteceErrado`). Com o
+ * vento do jogo o piloto virava a favor do chicote e rodava (25 rodadas em 216 voltas; agora 3).
  */
-export const PILOTO_DRIFT = { lateral: 9, maxima: 45, antes: 12, liga: 60, puxa: 0.35, solta: 0.35, giro: 1.9, prever: 0.25, mira: 12, dentro: 8, deriva: 0.7, freia: 12, longa: 90, rapido: 1.05, fora: 0.6, ganho: 2 }
+export const PILOTO_DRIFT = { lateral: 9, maxima: 45, antes: 12, liga: 60, puxa: 0.35, solta: 0.35, giro: 1.9, prever: 0.25, mira: 12, dentro: 8, deriva: 0.7, freia: 12, longa: 90, rapido: 1.05, fora: 0.6, soltaDeriva: 0.3, soltaGas: 0.45, soltaPuxa: 0.4, amortece: 0.4, chicote: 0.8, amorteceErrado: 0.3, ganho: 2 }
 
 export function pilotoDeDrift(): (w: Mundo) => Analogico {
   const P = PILOTO_DRIFT
@@ -237,6 +243,10 @@ export function pilotoDeDrift(): (w: Mundo) => Analogico {
     const abre = tAntes >= 0 && w.t > tAntes ? (Math.abs(b) - bAntes) / (w.t - tAntes) : 0
     bAntes = Math.abs(b); tAntes = w.t
     const bLogo = Math.abs(b) + Math.max(0, abre) * P.prever
+    // traseira mais solta que a média (drift.ts, ACERTO_DRIFT.equilibrio): menos ângulo, menos gás
+    // e um toque mais curto no freio de mão (dono, 08/12: "se perdeu algumas vezes com o ZÊNITE")
+    const solto = Math.max(0, Math.min(1, (ACERTO_DRIFT.equilibrio.media - c.def.equilibrio) / (ACERTO_DRIFT.equilibrio.media - ACERTO_DRIFT.equilibrio.solta)))
+    const meta = P.deriva - P.soltaDeriva * solto, teto = 1 - P.soltaGas * solto
     // a curva onde está e a próxima (pelas amostras, dando a volta)
     const frente = (k: number) => (k - i + p.n) % p.n
     const dentro = p.curvas.findIndex((k) => frente(k.ini) > frente(k.fim) || i === k.ini)
@@ -255,7 +265,7 @@ export function pilotoDeDrift(): (w: Mundo) => Analogico {
     // o toque no freio de mão, uma vez por curva, se ela não emenda na de agora
     const emenda = dentro >= 0 && frente(p.curvas[dentro].fim) * PASSO < P.antes + 5
     if (puxou < 0 && curvaPuxada !== prox && ate < P.antes && !emenda && Math.abs(b) < 0.3) { puxou = w.t; curvaPuxada = prox }
-    if (puxou >= 0 && w.t - puxou < P.puxa && Math.abs(b) < P.solta && Math.abs(c.r) < P.giro) return { volante: cp.lado, gas: 0, freio: 0, mao: true }
+    if (puxou >= 0 && w.t - puxou < P.puxa * (1 - P.soltaPuxa * solto) && Math.abs(b) < P.solta && Math.abs(c.r) < P.giro) return { volante: cp.lado, gas: 0, freio: 0, mao: true }
     puxou = -1
     // depois do toque o carro já está de lado, mesmo que a curva ainda não tenha começado
     // e nas retas curtas entre duas curvas segue de lado até a próxima (o drift longo, emendado)
@@ -267,22 +277,28 @@ export function pilotoDeDrift(): (w: Mundo) => Analogico {
       const certo = -b * p.curvas[naCurva].lado
       // e acima da velocidade de entrada desta curva, sem gás (na emendada o carro chega embalado)
       const rapido = v > P.rapido * Math.min(P.maxima, Math.sqrt(P.lateral * p.curvas[naCurva].raio))
-      const gas = rapido ? 0 : certo < -0.15 ? 0.2 : Math.max(0, Math.min(1, (P.deriva + 0.25 - bLogo) / 0.5))
+      const gas = rapido ? 0 : certo < -0.15 ? 0.2 : teto * Math.max(0, Math.min(1, (meta + 0.25 - bLogo) / 0.5))
       // girando além da conta: contraesterço todo para fora
-      const ld = p.curvas[naCurva].lado, segura = certo > P.deriva + 0.15 && bLogo > P.deriva + 0.35 ? -ld : volante
+      // de lado para o lado errado (o chicote no meio da curva): amortece o giro, não vira a favor dele
+      const ld = p.curvas[naCurva].lado, amortecido = Math.max(-1, Math.min(1, volante - P.amorteceErrado * c.r))
+      const segura = certo > meta + 0.15 && bLogo > meta + 0.35 ? -ld : certo < -0.15 ? amortecido : volante
       // abriu para a área de escape: tira o pé (o carro fecha a linha e não chega ao muro)
       const fora = Math.abs(w.proj.lado) > p.meia ? P.fora : 1
       return { volante: segura, gas: (v < 6 && Math.abs(b) < 0.6 ? Math.max(gas, 0.5) : gas) * fora, freio: 0, mao: false }
     }
-    // na reta: endireita e chega na próxima na velocidade de entrada
+    // na reta: endireita e chega na próxima na velocidade de entrada. Saindo de lado, a traseira
+    // volta com força e o carro chicoteia para o outro lado: o volante amortece o giro (`amortece`
+    // rad/s por volante) e o gás alivia enquanto ele gira rápido (no vento, o ZÊNITE rodava ali)
+    const reta = Math.max(-1, Math.min(1, volante - P.amortece * c.r))
+    const chicote = Math.abs(c.r) > P.chicote
     const entrada = Math.min(P.maxima, Math.sqrt(P.lateral * cp.raio))
     const freiaJa = v > entrada && v * v - entrada * entrada > 2 * P.freia * Math.max(0, ate - P.antes)
-    if (freiaJa) return { volante, gas: 0, freio: 1, mao: false }
+    if (freiaJa) return { volante: reta, gas: 0, freio: 1, mao: false }
     // nas retas longas, gás no fundo até o ponto de frear (dono: "ser mais bruto"); nas curtas
     // entre curvas, chega embalado só até a entrada (ali o carro vem de lado e roda fácil)
     const anterior = p.curvas[(prox - 1 + p.curvas.length) % p.curvas.length]
     const longa = ((cp.ini - anterior.fim + p.n) % p.n) * PASSO > P.longa
     const pe = longa || v < entrada || ate > 60 ? 1 : 0
-    return { volante, gas: Math.abs(b) > 0.35 ? 0.3 * pe : pe, freio: 0, mao: false }
+    return { volante: reta, gas: Math.abs(b) > 0.35 || chicote ? 0.3 * pe : pe, freio: 0, mao: false }
   }
 }

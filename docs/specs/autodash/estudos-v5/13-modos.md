@@ -292,4 +292,12 @@ Pedido do dono (08/12): "drift melhorou, só estamos sem espaço por causa do ma
   - O Kitsune chega a 124 km/h na Reta do Meio (antes 117) e a 136 antes da Primeira (antes 127).
 - **"O carro voltou a ser manco"**: a correção do sabão só valia com gás. Ao tirar o pé no meio do drift (55°, 85 km/h, 3ª), o câmbio lia o giro pela velocidade para a frente e descia para a 1ª. O gás voltava com o motor no corte (8.565 rpm) e o carro caía de 85 para 69 km/h. Agora, de lado, o giro usa a velocidade do carro com ou sem gás (carro.ts, `vMotor`). O piloto de drift foi reacertado depois da mudança, por varredura (deriva 0,7, `rapido` 1,05): os oito carros seguem limpos.
 - **O piloto não trocava marcha no sequencial** ("ele não tá deixando o câmbio automático, continua sequencial… não troca de marcha por nada"): o bot não pede marcha. Com o piloto de teste ou o de drift no volante, o câmbio passa a ser o automático, e volta a ser o do jogador (sequencial, com ou sem embreagem) quando o carro volta (jogo.ts, `passos`).
+- **O piloto se perdia com o ZÊNITE** (dono: "se perdeu algumas vezes"): o piloto foi acertado só com a traseira Média. Com a Solta, o ZÊNITE rodava 8 vezes em 3 voltas (e ficava 21 s parado), e o KITSUNE batia 4 vezes.
+  - Agora o piloto lê a traseira do carro. Com a Solta, mira 0,3 rad a menos, põe até 45% menos gás e dá um toque 40% mais curto no freio de mão.
+  - Nas 24 combinações (8 carros × 3 traseiras), 3 voltas cada: zero batidas, e só o HAYATE com Solta roda uma vez.
+  - No jogo ele ainda rodava: o jogo tem vento (`VENTO_PADRAO`, 5 m/s com rajadas) e os testes não tinham.
+    - Com vento, em 216 voltas (8 carros × 3 traseiras × 3 momentos do vento × 3 voltas), o piloto rodava 25 vezes e batia 12, quase sempre na saída das curvas: a traseira voltava num chicote e ele virava a favor do giro.
+    - Agora amortece o giro na reta e quando está de lado para o lado errado, e alivia o gás no chicote: 3 rodadas e 2 batidas nas mesmas 216 voltas.
+    - O custo é menos tempo de lado (~11 s por volta, antes ~15).
+    - O teste do ZÊNITE roda com o vento do jogo.
 

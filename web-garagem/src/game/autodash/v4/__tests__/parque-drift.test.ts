@@ -9,6 +9,7 @@ import { PISTA_PARQUE, defDrift } from "../drift"
 import { pilotoDeDrift } from "../drift-tutorial"
 import { novoMundo, passoMundo } from "../mundo"
 import { PASSO, PISTAS, montarPista } from "../pista"
+import { VENTO_PADRAO } from "../vento"
 
 const parque = montarPista(PISTA_PARQUE)
 const aj = { ...AJUDAS_PADRAO, tc: false, drift: true }
@@ -85,9 +86,36 @@ describe("Parque de Drift", () => {
       expect(w.toquesMuro, cc.id).toBe(0)
       // (o TORMENTA, carro de pista, agarra mais e fica ~6 s de lado; os outros de 13 a 29 s)
       expect(deLado, cc.id).toBeGreaterThan(5)
-      // e não é o drift de passeio: de lado a mais de 70 km/h, a volta em menos de 47 s
-      expect(vLado / deLado * 3.6, cc.id).toBeGreaterThan(70)
-      expect(w.t - t1, cc.id).toBeLessThan(47)
+      // e não é o drift de passeio: de lado a mais de 65 km/h, a volta em menos de 50 s
+      expect(vLado / deLado * 3.6, cc.id).toBeGreaterThan(65)
+      expect(w.t - t1, cc.id).toBeLessThan(50)
     }
+  })
+
+  // dono, 08/12: "o piloto de drift se perdeu algumas vezes com o ZÊNITE". Com a traseira Solta
+  // ele rodava oito vezes em três voltas, e no jogo (com o vento) rodava também com a Média: o carro
+  // saía de lado, a traseira voltava num chicote e o piloto virava a favor do giro. Agora, com o
+  // vento do jogo em três momentos e as três traseiras (27 voltas), o ZÊNITE quase não roda.
+  it("com o vento do jogo e qualquer traseira, o ZÊNITE dá as voltas quase sem rodar e sem bater", () => {
+    const SEM = { esq: false, dir: false, gas: false, freio: false, mao: false }
+    let rodadas = 0, muros = 0
+    for (const fase of [0, 23, 61]) for (const tr of ["presa", "media", "solta"] as const) {
+      const w = novoMundo(parque, defDrift(CARROS.find((c) => c.id === "zenite")!.def, tr)); w.rodouEm = Infinity
+      w.vento = VENTO_PADRAO; w.t = fase
+      const ct = novoControle(), bot = pilotoDeDrift()
+      let voltas = 0, ant = w.proj.i, girando = false
+      for (let i = 0; i < 200 * HZ && voltas < 4; i++) {
+        passoMundo(w, lerTeclas(ct, SEM, w.carro, aj, 1 / HZ, bot(w)))
+        if (ant > parque.n - 30 && w.proj.i < 30) voltas++
+        ant = w.proj.i
+        const b = Math.abs(deriva(w.carro))
+        if (b > 1.75 && !girando) rodadas++
+        girando = b > 1.75
+      }
+      expect(voltas, `${tr} ${fase}`).toBe(4)
+      muros += w.toquesMuro
+    }
+    expect(rodadas).toBeLessThanOrEqual(2)
+    expect(muros).toBe(0)
   })
 })
