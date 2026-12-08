@@ -451,3 +451,47 @@ Ideias, da mais física para a mais visual:
 Cuidado: as contas de "por que 25% e 250 m" acima valem para o pano reto. Com o vento mexendo,
 medir de novo onde cada carro para (o pior caso com vento contra e a favor) antes de mudar a
 área de frenagem.
+
+## Lote 4: pinturas de equipe e pódio (08/12)
+
+**Pinturas de equipe** (`EQUIPES` em `visual.ts`, desenho em `adesivos.ts`): oito equipes
+inventadas, com patrocínios inventados (nenhuma marca de verdade): Escuderia Ipê, Tucano Racing,
+Maré Alta GP, Pampa Corse, Jaguatirica Motorsport, Cerrado Racing, Aurora F e Sucata Corse.
+- Cada uma tem três cores (carroceria, detalhe e acento) e um desenho: flecha, onda, diagonal
+  ou bico.
+- A lateral leva o desenho, um filete de acento na cintura, o nome da equipe na porta da frente
+  e dois patrocínios em placas entre o número e a roda de trás. As placas e o nome ficam claros ou
+  escuros pelo que está por baixo.
+- A receita ganhou `equipe` (−1 = nenhuma). Uma receita salva antes, ou que chega de outra versão
+  pela sala ao vivo, vem sem equipe.
+- Na garagem, a linha "Equipe" fica logo abaixo de "Prontos". Escolher cor, detalhe ou adesivo
+  tira a equipe; o V na pista também (a lateral da equipe some).
+- Os rivais correm em dupla por equipe (`VISUAIS_RIVAIS`), como na F1. Continua uma malha só por
+  lateral (≤ 15 chamadas no jogador, ≤ 7 no rival).
+
+**Pódio e piloto** (`podio.ts`): 3 s depois da bandeirada da corrida com rivais (fora da sala ao
+vivo), os três primeiros sobem no pódio. Quem não chegou entra pelo tempo estimado.
+- O pódio fica 40 m depois da largada, na pista, de frente para a largada. O 1º sobe no degrau do
+  meio, o 2º à esquerda e o 3º à direita, com faixas de ouro, prata e bronze e uma placa com os
+  nomes.
+- O piloto é feito de caixas e esferas, com ~1,8 m. O macacão leva a cor do carro e o capacete a
+  do detalhe (com equipe, as cores dela). O vencedor ergue os dois braços e os outros acenam.
+- O carro do 1º fica na frente; os do 2º e do 3º, dos lados, virados para a câmera.
+- A câmera vai e volta devagar na frente do pódio. Os carros da corrida e a linha somem. O Enter
+  recomeça e tira o pódio.
+
+Visto no navegador: as equipes na garagem (Pampa Corse, Tucano e Maré Alta) e o pódio, chamado pelo
+`__v4` de dev com dois rivais e o jogador. Não visto: o pódio chegando por uma corrida inteira
+(3 voltas), nem o painel final da corrida por cima dele.
+
+Fica para depois no lote 4: garagem 3D (a vitrine é um palco simples), mais acertos, modelos 3D
+novos, o piloto sentado dentro do carro e uma pintura de equipe própria do jogador (cores livres).
+
+## Próximo depois do lote 4: rivais que ultrapassam (pedido do dono, 08/12)
+
+O dono: "tá na hora deles ultrapassarem, se não a corrida fica decidida nas posições do grid…
+depois que eu passo os NPCs uma vez, eles não têm mais chance, não por serem ruins, mas porque
+eles simplesmente não ultrapassam, só se eu estiver parado; se eu estiver lento mas não bater
+neles nem parar, não fazem nada". Rival mais rápido atrás do jogador (ou de outro rival) tem que
+buscar o lado, emparelhar e passar na freada ou na saída da curva, como já fazem uns com os outros
+quando um para.

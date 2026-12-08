@@ -17,6 +17,7 @@ import { montarArredores } from "./arredores"
 import { type Ambiente, type Mancha, ambienteDe, direcaoDaSombra, malhaDeManchas, montarCenario, opacidadeDaSombra } from "./cenario"
 import { lerHora, lerNevoa } from "./hora"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
+import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
 import { VISUAL_PADRAO, type VisualCarro } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { type Terreno, montarTerreno } from "./terreno"
@@ -390,11 +391,14 @@ export class Cena3D {
   private escondidos: Object3D[] = []
   private tela = new Vector2()
   private q = new Quaternion(); private qv = new Quaternion(); private eu = new Euler()
+  private v3 = new Vector3()
   escala = 1     // resolução interna (cai sozinha se o quadro pesar)
   private pista: Pista
   private ceu: Mesh
   private def: CarroDef
   private rivais: Group[] = []
+  private podio: Group | null = null // pódio depois da bandeirada (podio.ts)
+  private podioT = 0
   /** O trânsito (trafego3d.ts): duas malhas instanciadas para todos os carros de rua. */
   private transito: DesenhoTransito | null = null
   private poseTransito = new Group()
@@ -1084,6 +1088,7 @@ export class Cena3D {
       fov = VISTA.dentro.fov + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) * 0.6
     }
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
+    if (this.podio) fov = this.olharPodio(h)
     // bandeiras: apontam para onde o ar vai, esticam com a força e tremulam
     const fa = Math.hypot(this.ar.x, this.ar.y), ang = Math.atan2(this.ar.y, this.ar.x)
     this.bandeiras.forEach((b, k) => {
@@ -1094,7 +1099,7 @@ export class Cena3D {
     })
     this.ceu.position.copy(this.camera.position) // o céu acompanha: nunca se chega perto dele
     this.renderer.render(this.scene, this.camera)
-    if (this.retrovisorLigado && !vista) this.desenharRetrovisor(c, i)
+    if (this.retrovisorLigado && !vista && !this.podio) this.desenharRetrovisor(c, i)
     else this.retroValido = false
   }
 
@@ -1138,6 +1143,50 @@ export class Cena3D {
     r.render(this.retroCena, this.retroCam)
     r.setViewport(0, 0, tela.x, tela.y)
     r.autoClear = auto
+  }
+
+  /**
+   * Pódio (lote 4): monta os três primeiros na reta, 40 m depois da largada, de frente para
+   * quem vem pela pista, e esconde os carros da corrida. A câmera passa a balançar na frente
+   * dele (`olharPodio`) até `esconderPodio`.
+   */
+  mostrarPodio(top: readonly NoPodio[]) {
+    this.esconderPodio()
+    const p = this.pista, i = Math.round(40 / PASSO) % p.n, h = p.rumo[i]
+    const g = montarPodio(top)
+    g.position.set(p.x[i], p.z[i], -p.y[i])
+    // +z do grupo (a frente do pódio) apontando para a largada: quem olha vem pela pista
+    g.rotation.y = Math.atan2(-Math.cos(h), Math.sin(h))
+    this.scene.add(g)
+    this.podio = g; this.podioT = 0
+  }
+
+  esconderPodio() {
+    if (!this.podio) return
+    this.scene.remove(this.podio); soltar(this.podio)
+    this.podio = null
+    this.carro.visible = true
+    for (const r of this.rivais) r.visible = true
+  }
+
+  get noPodio() { return this.podio !== null }
+
+  /** A câmera na frente do pódio, indo e voltando devagar de um lado ao outro; devolve o fov. */
+  private olharPodio(h: number): number {
+    const g = this.podio!, c = PODIO.cam
+    this.podioT += h
+    animarPodio(g, this.podioT)
+    this.carro.visible = false; this.fantasma.visible = false; this.cockpit.visible = false; this.linhaMesh.visible = false
+    for (const m of this.carro.userData.carroceria as Mesh[]) m.visible = true
+    for (const r of this.rivais) r.visible = false
+    const a = c.balanco * Math.sin(this.podioT * c.vel)
+    // um pouco mais longe no começo: a câmera chega perto do pódio nos primeiros segundos
+    const d = c.dist + 10 * Math.exp(-this.podioT * 0.8)
+    this.camera.position.set(Math.sin(a) * d, c.alto, Math.cos(a) * d).applyMatrix4(g.matrixWorld)
+    this.camPos.copy(this.camera.position)
+    this.camera.up.set(0, 1, 0)
+    this.camera.lookAt(this.v3.set(0, g.userData.centro as number, 0).applyMatrix4(g.matrixWorld))
+    return 48
   }
 
   destruir() {

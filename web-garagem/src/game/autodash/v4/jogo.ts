@@ -38,6 +38,7 @@ import {
 import { DesafioNoJogo } from "./online/desafio"
 import { type Desafio, lerNome, publicar } from "./online/fantasma-amigo"
 import { type CorridaOnline, irParaGrid } from "./online/corrida"
+import type { NoPodio } from "./podio"
 import { defDoJogador } from "./online/sala"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
@@ -75,6 +76,8 @@ export interface EstadoPausa {
 
 /** Volta de desaceleração (`desacelerar`): m/s enquanto os outros correm, e a dose de freio. */
 const FIM_DE_PROVA = { ritmo: 18, freio: 0.3 }
+/** Pódio: segundos entre a bandeirada do jogador e os três primeiros no pódio. */
+const JOGO_PODIO = { espera: 3 }
 
 const SEM_TECLA: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false }
 /** O piloto de teste dirige sempre com a direção de drift ligada (ele conta com ela). */
@@ -173,6 +176,10 @@ export class JogoV4 {
   private irParaGradeEm: number | null = null
   private voltasCorrida = lerVoltasCorrida()
   rivais: Rival[] = []
+  /** O carro e a receita de cada rival, pelo nome (para o pódio). */
+  private carrosDosRivais = new Map<string, NoPodio>()
+  /** Tempo do mundo em que o pódio aparece (3 s depois da bandeirada), ou null. */
+  private podioEm: number | null = null
   /**
    * Semente da corrida dos rivais (disputa.ts): a mesma semente dá a mesma corrida. Cada
    * corrida (recomeçar, O, N, X) sorteia a sua pelo número da corrida; `semente` fixa uma
@@ -628,11 +635,13 @@ export class JogoV4 {
     if (this.rivais.length) this.porNaGrade(casa)
     this.longe = []; this.toqueCarro = null
     // cada rival com a física e a forma do seu carro
-    this.cena.montarRivais(this.rivais.map((r) => {
+    const montados = this.rivais.map((r) => {
       const c = CARROS.find((x) => x.id === r.idCarro) ?? this.carro
       const k = RIVAIS.findIndex((q) => q.nome === r.nome), estilo = VISUAIS_RIVAIS[k] ?? {}
       return { nome: r.nome, pintura: r.pintura, def: c.def, visual: { ...VISUAL_PADRAO, ...estilo, forma: formaDoCarro(c.id), pintura: r.pintura, numero: r.numero } }
-    }), false)
+    })
+    this.carrosDosRivais = new Map(montados.map((m) => [m.nome, m]))
+    this.cena.montarRivais(montados, false)
   }
 
   /** Põe o jogador parado na casa k da grade dos rivais (rivais.ts casaDaGrade). */
@@ -646,6 +655,8 @@ export class JogoV4 {
 
   private recomecar() {
     if (this.online) return // na sala ao vivo não há recomeço: a largada é uma só
+    this.podioEm = null
+    this.cena.esconderPodio()
     descartarVolta(this.telemetria)
     zerarVolta(this.setores)
     this.fimVolta = null
@@ -704,8 +715,21 @@ export class JogoV4 {
     o.pos = pos; o.volta = volta
   }
 
+  /**
+   * Pódio (lote 4): 3 s depois da bandeirada do jogador, os três primeiros (pelo resultado de
+   * agora; quem não chegou entra pelo tempo estimado) sobem no pódio com os seus carros.
+   */
+  private subirAoPodio() {
+    const c = this.corrida
+    if (!c) return
+    const r = resultado(c, this.mundo.t, this.pista.comprimento, this.naCorrida(), this.mundo.cortes)
+    const top = r.slice(0, 3).map((x): NoPodio | undefined => x.eu ? { nome: "VOCÊ", def: this.def, visual: this.visual } : this.carrosDosRivais.get(x.nome))
+    this.cena.mostrarPodio(top.filter((x): x is NoPodio => !!x))
+  }
+
   /** O jogador recebeu a bandeirada: o som da melhor volta se ganhou, e a linha do registro. */
   private bandeirada() {
+    if (this.rivais.length && !this.online) this.podioEm = this.mundo.t + JOGO_PODIO.espera
     const c = this.corrida!, r = resultado(c, this.mundo.t, this.pista.comprimento, this.naCorrida(), this.mundo.cortes)
     const pos = r.findIndex((x) => x.eu) + 1, eu = r[pos - 1]
     this.som?.evento("chegada")
@@ -883,6 +907,7 @@ export class JogoV4 {
         if (fase === "corrida" && c.fase === "fim") this.bandeirada()
         else if (c.fase === "corrida") this.sonsDaCorrida(w.t)
       }
+      if (this.podioEm !== null && w.t >= this.podioEm) { this.podioEm = null; this.subirAoPodio() }
       if (acabou) continue // depois da chegada nada conta: nem volta, nem setor, nem telemetria
       if (w.voltaIni !== antes) this.cruzouLinha(antes !== null, melhorAntes)
       else if (passoSetores(this.setores, sAntes, w.proj.s, w.t, w.invalida)?.cor === "roxo") this.som?.aviso("roxo")
