@@ -285,3 +285,8 @@ Pedido do dono (08/12): "drift melhorou, só estamos sem espaço por causa do ma
   - Segue de lado nas retas de menos de 60 m entre curvas e mira até 8 m por dentro.
   - Contraesterça tudo quando gira além da conta.
   - No Parque: volta de 39 a 45 s (antes 52 a 61), de lado a 77–93 km/h (antes 30–57), de 12 a 29 s de lado por volta, sem rodar nem bater com os oito carros.
+- **Mais bruto nas retas** (dono: "andou muito reto… poderia continuar reto, só que acelerar e frear mais"):
+  - Na Reta do Meio e na reta da chegada (as de mais de 90 m), o gás fica no fundo até o ponto de frear, e a freada é calculada para 12 m/s² em vez de 6.
+  - Nas retas curtas entre curvas segue como antes.
+  - Dentro da curva tira o pé a 8% acima da velocidade de entrada. Na área de escape, o gás cai para 60%.
+  - O Kitsune chega a 124 km/h na Reta do Meio (antes 117) e a 136 antes da Primeira (antes 127).

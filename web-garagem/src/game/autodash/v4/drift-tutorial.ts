@@ -213,18 +213,20 @@ export function pilotoDeTeste(tu: Tutorial, t0: number): (w: Mundo) => Analogico
  * Piloto de drift da volta inteira (dono, 08/12: "eu queria ver um bot conseguindo fazer a volta
  * completa, comigo spectando igual o tutorial"; e depois: "nem tem graça… tem que fazer drift
  * longo, acelerar, tem reta que dá para pegar +120 km/h"). Curva a curva:
- * - na reta acelera até `maxima` e freia para chegar à curva em √(`lateral` × raio) (~85 km/h na
- *   Primeira do Parque);
+ * - na reta acelera até `maxima` e freia forte (`freia` m/s²), em cima, para chegar à curva em
+ *   √(`lateral` × raio) (~85 km/h na Primeira do Parque); nas retas de mais de `longa` m o gás
+ *   fica no fundo até o ponto de frear (dono, 08/12: "acelerar e frear mais, ser mais bruto");
  * - a `antes` m dela, um toque de até `puxa` s no freio de mão com o volante para o lado da
  *   curva; solta assim que o carro está de lado (`solta` rad) ou girando rápido (`giro` rad/s);
  * - de lado, mira `mira` m à frente e até `dentro` m para dentro da curva, e dosa o gás pela
  *   deriva que vem (`prever` s à frente) para segurar perto de `deriva` rad; girando além da
- *   conta, contraesterça tudo;
+ *   conta, contraesterça tudo; acima de 8% da velocidade de entrada tira o pé, e na área de
+ *   escape o gás cai para `fora`;
  * - entre curvas a menos de `liga` m segue de lado até a próxima (o drift emendado), e nas
  *   emendadas (o S, a Onda) não puxa de novo: a troca de lado sai do peso do carro.
  * Com `ganho` 2,5 o HAYATE entrava num pêndulo na Onda; com 1,6 quase não andava de lado.
  */
-export const PILOTO_DRIFT = { lateral: 9, maxima: 45, antes: 12, liga: 60, puxa: 0.35, solta: 0.35, giro: 1.9, prever: 0.25, mira: 12, dentro: 8, deriva: 0.65, freia: 6, ganho: 2 }
+export const PILOTO_DRIFT = { lateral: 9, maxima: 45, antes: 12, liga: 60, puxa: 0.35, solta: 0.35, giro: 1.9, prever: 0.25, mira: 12, dentro: 8, deriva: 0.65, freia: 12, longa: 90, fora: 0.6, ganho: 2 }
 
 export function pilotoDeDrift(): (w: Mundo) => Analogico {
   const P = PILOTO_DRIFT
@@ -264,16 +266,23 @@ export function pilotoDeDrift(): (w: Mundo) => Analogico {
       // de lado para o lado errado (a troca do S): pouco gás, o peso vira o carro
       const certo = -b * p.curvas[naCurva].lado
       // e acima da velocidade de entrada desta curva, sem gás (na emendada o carro chega embalado)
-      const rapido = v > 1.1 * Math.min(P.maxima, Math.sqrt(P.lateral * p.curvas[naCurva].raio))
+      const rapido = v > 1.08 * Math.min(P.maxima, Math.sqrt(P.lateral * p.curvas[naCurva].raio))
       const gas = rapido ? 0 : certo < -0.15 ? 0.2 : Math.max(0, Math.min(1, (P.deriva + 0.25 - bLogo) / 0.5))
       // girando além da conta: contraesterço todo para fora
       const ld = p.curvas[naCurva].lado, segura = certo > P.deriva + 0.15 && bLogo > P.deriva + 0.35 ? -ld : volante
-      return { volante: segura, gas: v < 6 && Math.abs(b) < 0.6 ? Math.max(gas, 0.5) : gas, freio: 0, mao: false }
+      // abriu para a área de escape: tira o pé (o carro fecha a linha e não chega ao muro)
+      const fora = Math.abs(w.proj.lado) > p.meia ? P.fora : 1
+      return { volante: segura, gas: (v < 6 && Math.abs(b) < 0.6 ? Math.max(gas, 0.5) : gas) * fora, freio: 0, mao: false }
     }
     // na reta: endireita e chega na próxima na velocidade de entrada
     const entrada = Math.min(P.maxima, Math.sqrt(P.lateral * cp.raio))
     const freiaJa = v > entrada && v * v - entrada * entrada > 2 * P.freia * Math.max(0, ate - P.antes)
     if (freiaJa) return { volante, gas: 0, freio: 1, mao: false }
-    return { volante, gas: v < entrada || ate > 60 ? (Math.abs(b) > 0.35 ? 0.3 : 1) : 0, freio: 0, mao: false }
+    // nas retas longas, gás no fundo até o ponto de frear (dono: "ser mais bruto"); nas curtas
+    // entre curvas, chega embalado só até a entrada (ali o carro vem de lado e roda fácil)
+    const anterior = p.curvas[(prox - 1 + p.curvas.length) % p.curvas.length]
+    const longa = ((cp.ini - anterior.fim + p.n) % p.n) * PASSO > P.longa
+    const pe = longa || v < entrada || ate > 60 ? 1 : 0
+    return { volante, gas: Math.abs(b) > 0.35 ? 0.3 * pe : pe, freio: 0, mao: false }
   }
 }
