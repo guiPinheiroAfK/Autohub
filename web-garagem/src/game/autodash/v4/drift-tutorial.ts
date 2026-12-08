@@ -211,13 +211,20 @@ export function pilotoDeTeste(tu: Tutorial, t0: number): (w: Mundo) => Analogico
 
 /**
  * Piloto de drift da volta inteira (dono, 08/12: "eu queria ver um bot conseguindo fazer a volta
- * completa, comigo spectando igual o tutorial"). O mesmo jeito do piloto de teste, curva a curva:
- * na reta acelera e freia para chegar à curva em `entrada` (a raiz de `lateral` × raio); a
- * `antes` m dela, um toque de `puxa` s no freio de mão com o volante para o lado da curva; dentro,
- * mira um ponto `mira` m à frente e dosa o gás para segurar a deriva perto de `deriva` rad. Nas
- * curvas emendadas (o S) não puxa de novo: a troca de lado sai do próprio peso do carro.
+ * completa, comigo spectando igual o tutorial"; e depois: "nem tem graça… tem que fazer drift
+ * longo, acelerar, tem reta que dá para pegar +120 km/h"). Curva a curva:
+ * - na reta acelera até `maxima` e freia para chegar à curva em √(`lateral` × raio) (~85 km/h na
+ *   Primeira do Parque);
+ * - a `antes` m dela, um toque de até `puxa` s no freio de mão com o volante para o lado da
+ *   curva; solta assim que o carro está de lado (`solta` rad) ou girando rápido (`giro` rad/s);
+ * - de lado, mira `mira` m à frente e até `dentro` m para dentro da curva, e dosa o gás pela
+ *   deriva que vem (`prever` s à frente) para segurar perto de `deriva` rad; girando além da
+ *   conta, contraesterça tudo;
+ * - entre curvas a menos de `liga` m segue de lado até a próxima (o drift emendado), e nas
+ *   emendadas (o S, a Onda) não puxa de novo: a troca de lado sai do peso do carro.
+ * Com `ganho` 2,5 o HAYATE entrava num pêndulo na Onda; com 1,6 quase não andava de lado.
  */
-export const PILOTO_DRIFT = { lateral: 5, maxima: 33, antes: 12, puxa: 0.35, solta: 0.35, prever: 0.25, mira: 12, dentro: 4, deriva: 0.5, freia: 6, ganho: 2.5 }
+export const PILOTO_DRIFT = { lateral: 9, maxima: 45, antes: 12, liga: 60, puxa: 0.35, solta: 0.35, giro: 1.9, prever: 0.25, mira: 12, dentro: 8, deriva: 0.65, freia: 6, ganho: 2 }
 
 export function pilotoDeDrift(): (w: Mundo) => Analogico {
   const P = PILOTO_DRIFT
@@ -246,10 +253,11 @@ export function pilotoDeDrift(): (w: Mundo) => Analogico {
     // o toque no freio de mão, uma vez por curva, se ela não emenda na de agora
     const emenda = dentro >= 0 && frente(p.curvas[dentro].fim) * PASSO < P.antes + 5
     if (puxou < 0 && curvaPuxada !== prox && ate < P.antes && !emenda && Math.abs(b) < 0.3) { puxou = w.t; curvaPuxada = prox }
-    if (puxou >= 0 && w.t - puxou < P.puxa && Math.abs(b) < P.solta) return { volante: cp.lado, gas: 0, freio: 0, mao: true }
+    if (puxou >= 0 && w.t - puxou < P.puxa && Math.abs(b) < P.solta && Math.abs(c.r) < P.giro) return { volante: cp.lado, gas: 0, freio: 0, mao: true }
     puxou = -1
     // depois do toque o carro já está de lado, mesmo que a curva ainda não tenha começado
-    const naCurva = dentro >= 0 ? dentro : curvaPuxada === prox && ate < P.antes + 2 ? prox : -1
+    // e nas retas curtas entre duas curvas segue de lado até a próxima (o drift longo, emendado)
+    const naCurva = dentro >= 0 ? dentro : (curvaPuxada === prox && ate < P.antes + 2) || (Math.abs(b) > 0.25 && ate < P.liga) ? prox : -1
     if (naCurva >= 0) {
       // de lado: segura a deriva perto da meta (mais gás abre, menos fecha)
       // o gás cai com a deriva passando da meta; devagar e quase reto, um mínimo para não parar
@@ -258,7 +266,9 @@ export function pilotoDeDrift(): (w: Mundo) => Analogico {
       // e acima da velocidade de entrada desta curva, sem gás (na emendada o carro chega embalado)
       const rapido = v > 1.1 * Math.min(P.maxima, Math.sqrt(P.lateral * p.curvas[naCurva].raio))
       const gas = rapido ? 0 : certo < -0.15 ? 0.2 : Math.max(0, Math.min(1, (P.deriva + 0.25 - bLogo) / 0.5))
-      return { volante, gas: v < 6 && Math.abs(b) < 0.6 ? Math.max(gas, 0.5) : gas, freio: 0, mao: false }
+      // girando além da conta: contraesterço todo para fora
+      const ld = p.curvas[naCurva].lado, segura = certo > P.deriva + 0.15 && bLogo > P.deriva + 0.35 ? -ld : volante
+      return { volante: segura, gas: v < 6 && Math.abs(b) < 0.6 ? Math.max(gas, 0.5) : gas, freio: 0, mao: false }
     }
     // na reta: endireita e chega na próxima na velocidade de entrada
     const entrada = Math.min(P.maxima, Math.sqrt(P.lateral * cp.raio))

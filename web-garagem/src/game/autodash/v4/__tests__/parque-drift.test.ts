@@ -67,23 +67,26 @@ describe("Parque de Drift", () => {
 
   // dono, 08/12: "eu queria ver um bot conseguindo fazer a volta completa". O piloto de drift
   // (tecla 3) dá a volta inteira com cada carro, de lado nas curvas, sem rodar nem bater.
-  it("o piloto de drift dá a volta com os oito carros, de lado, sem rodar nem bater", () => {
+  it("o piloto de drift dá a volta rápida com os oito carros, de lado, sem rodar nem bater", () => {
     const SEM = { esq: false, dir: false, gas: false, freio: false, mao: false }
     for (const cc of CARROS) {
       const w = novoMundo(parque, defDrift(cc.def, "media")); w.rodouEm = Infinity
       const ct = novoControle(), bot = pilotoDeDrift()
-      let voltas = 0, ant = w.proj.i, deLado = 0, maior = 0
+      let voltas = 0, ant = w.proj.i, deLado = 0, maior = 0, t1 = 0, vLado = 0
       for (let i = 0; i < 150 * HZ && voltas < 2; i++) {
         passoMundo(w, lerTeclas(ct, SEM, w.carro, aj, 1 / HZ, bot(w)))
-        if (ant > parque.n - 30 && w.proj.i < 30) voltas++
+        if (ant > parque.n - 30 && w.proj.i < 30 && ++voltas === 1) t1 = w.t
         ant = w.proj.i
         const b = Math.abs(deriva(w.carro))
-        if (voltas === 1) { if (b > 0.26) deLado += 1 / HZ; maior = Math.max(maior, b) }
+        if (voltas === 1) { if (b > 0.26) { deLado += 1 / HZ; vLado += velocidade(w.carro) / HZ } maior = Math.max(maior, b) }
       }
       expect(voltas, cc.id).toBe(2)
       expect(maior * 180 / Math.PI, cc.id).toBeLessThan(100)
       expect(w.toquesMuro, cc.id).toBe(0)
-      expect(deLado, cc.id).toBeGreaterThan(8)
+      expect(deLado, cc.id).toBeGreaterThan(10)
+      // e não é o drift de passeio: de lado a mais de 70 km/h, a volta em menos de 47 s
+      expect(vLado / deLado * 3.6, cc.id).toBeGreaterThan(70)
+      expect(w.t - t1, cc.id).toBeLessThan(47)
     }
   })
 })

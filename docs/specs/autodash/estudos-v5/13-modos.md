@@ -279,3 +279,9 @@ Pedido do dono (08/12): "drift melhorou, só estamos sem espaço por causa do ma
   - Na curva emendada não puxa de novo.
   - A prova em que ele dirigiu não vale recorde.
   - Teste: os oito carros dão a volta no Parque sem passar de 100° e sem bater, mais de 8 s de lado por volta.
+- **Piloto mais agressivo** (dono: "nem tem graça… tem que fazer drift longo, acelerar, tem reta que dá para pegar +120 km/h"):
+  - Entra a √(9 × raio), ~85 km/h na Primeira, e vai a até 140 km/h na reta.
+  - Mira a deriva de 0,65 rad e solta o freio de mão pelo ângulo ou pelo giro (1,9 rad/s).
+  - Segue de lado nas retas de menos de 60 m entre curvas e mira até 8 m por dentro.
+  - Contraesterça tudo quando gira além da conta.
+  - No Parque: volta de 39 a 45 s (antes 52 a 61), de lado a 77–93 km/h (antes 30–57), de 12 a 29 s de lado por volta, sem rodar nem bater com os oito carros.
