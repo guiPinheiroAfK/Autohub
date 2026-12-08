@@ -99,4 +99,22 @@ describe("drift no teclado", () => {
     const porKg = (id: string) => { const d = defDrift(def(id), "media"); return d.inercia / d.massa }
     expect(porKg("zenite")).toBeGreaterThan(1.2 * porKg("kitsune"))
   })
+
+  // dono, 08/12: "o carro voltou a ser manco". Tirar o pé no meio do drift (55°, 85 km/h, na 3ª)
+  // fazia o câmbio descer para a 1ª; o gás voltava com o motor no corte e o carro perdia embalo.
+  it("tirar o pé no meio do drift não joga o câmbio para a 1ª (nem deixa o motor no corte)", () => {
+    const w = novoMundo(patio, defDrift(def("kitsune"), "media")); w.rodouEm = Infinity
+    const c = w.carro, b = 55 * Math.PI / 180, v = 85 / 3.6
+    c.vx = v * Math.cos(b); c.vy = v * Math.sin(b); c.cambio.marcha = 3; c.cambio.rpm = 5000
+    const ct = novoControle()
+    let corte = 0, menor = 3
+    for (let i = 0; i < HZ; i++) {
+      passoMundo(w, lerTeclas(ct, { esq: false, dir: false, gas: i > 0.4 * HZ, freio: false, mao: false }, c, aj, 1 / HZ))
+      if (c.cambio.cortou) corte += 1 / HZ
+      menor = Math.min(menor, c.cambio.marcha)
+    }
+    expect(menor).toBeGreaterThanOrEqual(2)
+    expect(corte).toBe(0)
+  })
 })
+

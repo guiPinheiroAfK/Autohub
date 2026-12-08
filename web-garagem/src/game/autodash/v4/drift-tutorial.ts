@@ -220,13 +220,13 @@ export function pilotoDeTeste(tu: Tutorial, t0: number): (w: Mundo) => Analogico
  *   curva; solta assim que o carro está de lado (`solta` rad) ou girando rápido (`giro` rad/s);
  * - de lado, mira `mira` m à frente e até `dentro` m para dentro da curva, e dosa o gás pela
  *   deriva que vem (`prever` s à frente) para segurar perto de `deriva` rad; girando além da
- *   conta, contraesterça tudo; acima de 8% da velocidade de entrada tira o pé, e na área de
+ *   conta, contraesterça tudo; acima de `rapido` × a velocidade de entrada tira o pé, e na área de
  *   escape o gás cai para `fora`;
  * - entre curvas a menos de `liga` m segue de lado até a próxima (o drift emendado), e nas
  *   emendadas (o S, a Onda) não puxa de novo: a troca de lado sai do peso do carro.
  * Com `ganho` 2,5 o HAYATE entrava num pêndulo na Onda; com 1,6 quase não andava de lado.
  */
-export const PILOTO_DRIFT = { lateral: 9, maxima: 45, antes: 12, liga: 60, puxa: 0.35, solta: 0.35, giro: 1.9, prever: 0.25, mira: 12, dentro: 8, deriva: 0.65, freia: 12, longa: 90, fora: 0.6, ganho: 2 }
+export const PILOTO_DRIFT = { lateral: 9, maxima: 45, antes: 12, liga: 60, puxa: 0.35, solta: 0.35, giro: 1.9, prever: 0.25, mira: 12, dentro: 8, deriva: 0.7, freia: 12, longa: 90, rapido: 1.05, fora: 0.6, ganho: 2 }
 
 export function pilotoDeDrift(): (w: Mundo) => Analogico {
   const P = PILOTO_DRIFT
@@ -266,7 +266,7 @@ export function pilotoDeDrift(): (w: Mundo) => Analogico {
       // de lado para o lado errado (a troca do S): pouco gás, o peso vira o carro
       const certo = -b * p.curvas[naCurva].lado
       // e acima da velocidade de entrada desta curva, sem gás (na emendada o carro chega embalado)
-      const rapido = v > 1.08 * Math.min(P.maxima, Math.sqrt(P.lateral * p.curvas[naCurva].raio))
+      const rapido = v > P.rapido * Math.min(P.maxima, Math.sqrt(P.lateral * p.curvas[naCurva].raio))
       const gas = rapido ? 0 : certo < -0.15 ? 0.2 : Math.max(0, Math.min(1, (P.deriva + 0.25 - bLogo) / 0.5))
       // girando além da conta: contraesterço todo para fora
       const ld = p.curvas[naCurva].lado, segura = certo > P.deriva + 0.15 && bLogo > P.deriva + 0.35 ? -ld : volante

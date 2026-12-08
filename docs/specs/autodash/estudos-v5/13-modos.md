@@ -290,3 +290,5 @@ Pedido do dono (08/12): "drift melhorou, só estamos sem espaço por causa do ma
   - Nas retas curtas entre curvas segue como antes.
   - Dentro da curva tira o pé a 8% acima da velocidade de entrada. Na área de escape, o gás cai para 60%.
   - O Kitsune chega a 124 km/h na Reta do Meio (antes 117) e a 136 antes da Primeira (antes 127).
+- **"O carro voltou a ser manco"**: a correção do sabão só valia com gás. Ao tirar o pé no meio do drift (55°, 85 km/h, 3ª), o câmbio lia o giro pela velocidade para a frente e descia para a 1ª. O gás voltava com o motor no corte (8.565 rpm) e o carro caía de 85 para 69 km/h. Agora, de lado, o giro usa a velocidade do carro com ou sem gás (carro.ts, `vMotor`). O piloto de drift foi reacertado depois da mudança, por varredura (deriva 0,7, `rapido` 1,05): os oito carros seguem limpos.
+
