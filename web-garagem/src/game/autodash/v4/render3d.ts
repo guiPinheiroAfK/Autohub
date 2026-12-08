@@ -21,6 +21,7 @@ import { VISUAL_PADRAO, type VisualCarro } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { type Terreno, montarTerreno } from "./terreno"
 import { DesenhoTransito } from "./trafego3d"
+import { casaDaGrade } from "./rivais"
 
 const COR = {
   grama: 0x4f8a3c, asfalto: 0x5a5d63, linha: 0xf1f1f1, zebraA: 0xd92b2b, zebraB: 0xf4f4f4,
@@ -258,7 +259,8 @@ function placa(texto: string): Mesh {
 }
 
 /** Suspensão só de desenho: quanto a carroceria inclina por g e a mola que a leva até lá. */
-const SUSPENSAO = { rolagemPorG: 4 * Math.PI / 180, arfagemPorG: 2.2 * Math.PI / 180, mola: 11, amortece: 0.45 }
+// rolagem 4°/g → 2,5°/g (08/12): carro esportivo rola uns 1,5–3°/g; com 4° parecia um sedã mole
+const SUSPENSAO = { rolagemPorG: 2.5 * Math.PI / 180, arfagemPorG: 2.2 * Math.PI / 180, mola: 11, amortece: 0.45 }
 
 
 const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
@@ -293,7 +295,7 @@ const rodaNaTela = (c: Carro) => Math.max(-0.6, Math.min(0.6, fracaoDoLimite(c) 
  * tela (fração da largura), com ângulo aberto para mostrar os lados.
  */
 const VISTA = {
-  dentro: { fov: 66, olhaBaixo: 0.05, tremor: 0.5 },
+  dentro: { fov: 72, olhaBaixo: 0.04, tremor: 0.5 },
   tras: { dist: 6, alto: 1.5, mira: 0, miraAlto: 0.7, fov: 62 },
   re: { dist: 6.5, alto: 3.6, mira: -7, miraAlto: 0.3, fov: 62 },
   // `cada`: o espelho é redesenhado a cada 2 quadros (no outro fica a imagem anterior);
@@ -458,6 +460,10 @@ export class Cena3D {
     larg.rotation.y = pista.rumo[0]
     larg.position.set(pista.x[0], pista.z[0] + 0.02, -pista.y[0])
     s.add(larg)
+    // grade de largada pintada (dono, 08/12: "falta marcações de grid na pista"): uma caixa por
+    // casa da corrida (rivais.ts, casaDaGrade), aberta para trás, com a linha na frente do bico.
+    // Na reta de arrancada e no Pátio não tem grade.
+    if (pista.def.id !== "reta-arrancada" && pista.def.id !== "patio-drift") s.add(gradePintada(pista))
     // placas de freada por fora de cada curva fechada
     for (const c of pista.curvas) {
       if (c.raio > 120 || c.nome.endsWith("(saída)")) continue
@@ -978,8 +984,12 @@ export class Cena3D {
     // a rampa, então a pista à frente aparece subindo ou despencando. A do capô inclina
     // com o carro pela metade (a cabeça do piloto compensa um pouco)
     const zDe = (m: number) => p.z[(i + Math.round(m / PASSO) + p.n * 4) % p.n]
-    const zCam = capo ? p.z[i] - p.inclina[i] * atras : p.z[i]
-    const zOlha = capo ? p.z[i] + (zDe(frente) - p.z[i]) * CAPO.rampa : p.z[i]
+    // A do capô parte da altura do carro (`assentar`, suave). Antes partia de `p.z[i]`, que sobe
+    // em degraus de 1 m: na subida a câmera pulava uns 10 cm a cada metro e o capô tremia na
+    // tela (dono, 08/12: "convulsões… nas subidas abaixo de 100 km/h").
+    const zCarro = g.position.y
+    const zCam = capo ? zCarro - p.inclina[i] * atras : p.z[i]
+    const zOlha = capo ? zCarro + (zDe(frente) - p.z[i]) * CAPO.rampa : p.z[i]
     const alvo = new Vector3(c.x - cx * atras - cy * fora, alto + zCam, -(c.y - cy * atras + cx * fora))
     if (capo) { const cp = Math.cos(c.psi), sp = Math.sin(c.psi); alvo.set(c.x - cp * atras, alto + zCam, -(c.y - sp * atras)) }
     this.camPos.lerp(alvo, capo ? 1 : Math.min(1, dt * 12))
@@ -998,7 +1008,10 @@ export class Cena3D {
     const olhaRumo = capo ? c.psi + this.olhar : this.camRumo
     this.camera.lookAt(c.x + Math.cos(olhaRumo) * frente, (capo ? CAPO.olhaY : 0.9) + zOlha, -(c.y + Math.sin(olhaRumo) * frente))
     // a câmera deita um pouco para dentro da curva
-    this.camera.rotateZ(Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
+    // (no capô a câmera rola com a carroceria, como a cabeça de quem está dentro: o capô fica
+    // parado na tela e o horizonte é que inclina. Antes ela deitava para dentro enquanto o capô
+    // rolava para fora, e um lado do capô parecia levantar: dono, 08/12)
+    this.camera.rotateZ(capo ? -this.rol : Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
     let fov = EMOCAO.fovBase + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) + (capo ? CAPO.fovExtra : 0)
     this.cockpit.visible = dentro && !vista
     for (const m of g.userData.carroceria as Mesh[]) m.visible = !this.cockpit.visible
@@ -1121,6 +1134,26 @@ function etiqueta(nome: string): Sprite {
   sp.scale.set(1.6, 0.4, 1); sp.position.y = 1.9 // era 2,6 × 0,65 m: grande demais
   return sp
 }
+
+/** As caixas da grade, num desenho só: linha na frente de cada casa e as duas laterais. */
+function gradePintada(p: Pista): Mesh {
+  const G = GRADE_PINTADA, partes: BufferGeometry[] = []
+  for (let k = 0; k < G.casas; k++) {
+    const c = casaDaGrade(k), s = c.s + G.bico
+    const i = ((Math.round(s / PASSO) % p.n) + p.n) % p.n, r = p.rumo[i], q = pontoLateral(p, i, c.lado)
+    // no plano da casa: x para a frente (ao longo da pista), z para o lado
+    const pecas: [number, number, number, number][] = [
+      [G.traco, G.largura, 0, 0],
+      [G.lateral, G.traco, -G.lateral / 2, G.largura / 2],
+      [G.lateral, G.traco, -G.lateral / 2, -G.largura / 2],
+    ]
+    for (const [dx, dz, ox, oz] of pecas) {
+      partes.push(new PlaneGeometry(dx, dz).rotateX(-Math.PI / 2).translate(ox, 0, oz).rotateZ(Math.atan(p.inclina[i])).rotateY(r).translate(q.x, p.z[i] + 0.022, -q.y))
+    }
+  }
+  return new Mesh(mergeGeometries(partes), new MeshBasicMaterial({ color: COR.linha }))
+}
+const GRADE_PINTADA = { casas: 12, bico: 2.7, largura: 2.4, traco: 0.18, lateral: 1.6 }
 
 function quadriculado(): CanvasTexture {
   const cv = document.createElement("canvas")

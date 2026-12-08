@@ -93,7 +93,8 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada }: { a
     >
       <div ref={caixaRef} className="relative" style={{ aspectRatio: "16 / 9", width: "min(100vw, 177.8dvh)" }}>
         <canvas ref={glRef} className="absolute inset-0 h-full w-full" />
-        <canvas ref={hudRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+        {/* na pausa o HUD some: os painéis dele (placar, resultado, avisos) ficavam embolados atrás do menu (dono, 08/12) */}
+        <canvas ref={hudRef} className={`pointer-events-none absolute inset-0 h-full w-full ${pausa ? "invisible" : ""}`} />
         {!pronto && (
           <div className="absolute inset-0 flex items-center justify-center font-display text-white/70">
             {erro ? <span>Não deu para abrir o jogo: {erro}</span> : "Montando a pista…"}

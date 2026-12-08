@@ -76,7 +76,8 @@ function placar(x: CanvasRenderingContext2D, L: number, e: EstadoArrancada) {
   x.fillText(titulo, L / 2, py + 36)
   const dif = total(a.jog) - total(a.rival)
   x.font = "13px system-ui"; x.fillStyle = "#e5e7eb"
-  if (Number.isFinite(dif)) x.fillText(`por ${seg(Math.abs(dif))} s (reação + tempo)`, L / 2, py + 56)
+  if (a.rival.queimou && !a.jog.queimou) x.fillText("o rival queimou a largada (luz vermelha)", L / 2, py + 56)
+  else if (Number.isFinite(dif)) x.fillText(`por ${seg(Math.abs(dif))} s (reação + tempo)`, L / 2, py + 56)
   // a tabela
   const c1 = px + 150, c2 = px + 290, c3 = px + 400
   x.font = "bold 11px system-ui"; x.fillStyle = "rgba(229,231,235,.7)"

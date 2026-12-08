@@ -82,7 +82,7 @@ export class LeitorPad {
       if (b.pressed && !this.antes[i] && this.acaoDoBotao[i]) acoes.push(this.acaoDoBotao[i])
       this.antes[i] = b.pressed
     })
-    if (cmd.volante !== 0 || cmd.gas > 0 || cmd.freio > 0 || cmd.mao) this.ativo = true
+    if (cmd.volante !== 0 || cmd.gas > 0 || cmd.freio > 0 || cmd.mao || cmd.embreagem) this.ativo = true
     return { cmd, acoes }
   }
 

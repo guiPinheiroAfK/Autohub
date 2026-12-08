@@ -108,6 +108,14 @@ export function sombras(c: Controles): { tecla: string; funcao: string }[] {
   return ACOES.flatMap((a) => c.teclas[a]).filter((k) => k in TECLAS_DO_JOGO).map((k) => ({ tecla: k, funcao: TECLAS_DO_JOGO[k] }))
 }
 
+/** Os botões fixos do controle (gamepad.ts, BOTAO_FIXO): pôr uma ação de dirigir neles tira a função. */
+export const BOTOES_DO_JOGO: Record<number, string> = { 9: "pausa", 3: "voltar para a pista", 2: "câmera", 8: "recomeça" }
+
+/** Botões de dirigir em cima de um botão fixo (o editor avisa, como nas teclas). */
+export function sombrasBotoes(c: Controles): { botao: number; funcao: string }[] {
+  return ACOES.flatMap((a) => c.botoes[a] === null || !(c.botoes[a]! in BOTOES_DO_JOGO) ? [] : [{ botao: c.botoes[a]!, funcao: BOTOES_DO_JOGO[c.botoes[a]!] }])
+}
+
 const NOMES_TECLA: Record<string, string> = {
   " ": "Espaço", arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", shift: "Shift",
   backspace: "Backspace", capslock: "Caps Lock", delete: "Del", insert: "Ins", home: "Home", end: "End",

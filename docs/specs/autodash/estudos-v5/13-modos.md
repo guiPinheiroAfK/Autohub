@@ -162,7 +162,7 @@ escolhidos. N, X, U, O, Y e 2 ficam travados; Esc volta ao lobby.
 - **Reação:** da verde até o carro andar 15 cm. Por isso inclui uns 0,2 s do carro arrancar.
 - **ET:** conta da saída, com 60 pés, 201 m, 402 m e a velocidade na passagem.
 - **Quem ganha:** reação + ET. O recorde é o menor ET por carro e acerto
-  (`autodash_v4_arrancada_<carro>`); queimar não vale recorde.
+  (`autodash_v4_arrancada_recorde:f<FISICA>:<carro>` desde 08/12); queimar não vale recorde.
 - **O rival:** o mesmo carro, câmbio automático e controle de tração, na faixa da direita.
   Pisa 0,05 a 0,25 s depois da verde (a reação medida fica entre 0,25 e 0,45 s) e segue o meio
   da faixa.
@@ -182,3 +182,30 @@ Ninguém jogou com as mãos.
 
 **08/12:** o painel de volta (ATÉ A LINHA, melhor, última, setores, medalhas) saiu da arrancada
 e do tutorial (`semVolta` no HUD). Ali não há volta.
+
+## Revisão do dono (08/12) — lote 1: bugs e acabamento
+
+O dono jogou tudo e listou o que sentiu. Este lote fecha os bugs e o acabamento; o resto
+(drift por carro, arrancada completa com pista e paraquedas, trânsito no jeito do AutoDash 1,
+batidas com dano, garagem 3D, mais acertos, modelos) fica para os próximos.
+
+- **Capô tremendo nas subidas:** a câmera do capô subia pela altura da amostra da pista
+  (degraus de 1 m), e o carro pela altura suave. Numa subida de 12% a diferença ia a ~12 cm em
+  dente de serra; agora varia 0,03 cm (medido no navegador, na Serra). Não era o câmbio.
+- **"O outro lado levanta":** a câmera do capô rola com a carroceria (o capô fica nivelado na
+  tela: 0,06° com o carro rolando 3,6°), e a rolagem caiu de 4°/g para 2,5°/g.
+- **Câmera do volante:** olho 9 cm mais alto, volante mais baixo e mais perto, campo de visão
+  66° → 72°. A pista aparece por cima do aro.
+- **Rival da arrancada:** reação de pé entre 0,15 e 0,42 s (medida ~0,35–0,6 s), queima em 6%
+  das provas e, na largada, às vezes erra o pé (até 0,6 s com 45% de gás). O tempo muda de prova
+  para prova. Bate no jogador que invade a faixa (antes atravessava).
+- **Fim de prova:** acabou a corrida (bandeirada, também na sala ao vivo), a 3ª volta do drift
+  ou do trânsito, ou os 402 m da arrancada, o carro sai das mãos do jogador: anda a 65 km/h pela
+  direita enquanto alguém ainda corre e, sem ninguém, freia até parar. Nada mais conta (volta,
+  setor, telemetria). A sessão livre e a corrida "Livre" não acabam.
+- **Grade pintada:** 12 caixas brancas na reta da largada, nas casas de `casaDaGrade`.
+- **Lobby e pausa:** Arrancada e Tutorial viraram cartões lado a lado; na pausa o HUD some.
+- **Da revisão do código:** o Z não esquece o Manual com embreagem; Alt+Tab solta as teclas;
+  recorde da arrancada com a versão da física (`autodash_v4_arrancada_recorde:f<FISICA>:<carro>`,
+  o salvo antigo some); o 3 funciona com Shift; a embreagem acorda o controle; o editor avisa
+  quando um botão de dirigir tira a função de um botão fixo.

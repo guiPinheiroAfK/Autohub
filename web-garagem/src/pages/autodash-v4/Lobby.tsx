@@ -271,7 +271,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
             valor={e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico"}
             aoMudar={(v) => mudar({ sequencial: v !== "automatico", embreagem: v === "embreagem" })}
             aoNavegar={navegar(9)}
-            opcoes={[{ valor: "automatico", rotulo: "Automático" }, { valor: "sequencial", rotulo: "Sequencial (E / Q)" }, { valor: "embreagem", rotulo: "Manual com embreagem" }]}
+            opcoes={[{ valor: "automatico", rotulo: "Automático" }, { valor: "sequencial", rotulo: "Sequencial" }, { valor: "embreagem", rotulo: "Manual com embreagem" }]}
           />
           {/* hora e névoa (hora.ts): só desenho; recorde e medalha valem igual */}
           <Seletor
@@ -311,23 +311,26 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                 {PISTAS.find((p) => p.id === e.pista)?.nome} · <kbd className="font-mono">Enter</kbd>
               </span>
             </button>
-            {e.drift && aoTutorial && (
-              <button
-                type="button"
-                onClick={() => { gravarEscolhas(e); aoTutorial() }}
-                className="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 px-4 py-2.5 text-[13px] font-semibold text-fuchsia-200 transition-colors hover:bg-fuchsia-500/20"
-              >
-                Tutorial de drift · zerinho, entrar de lado e segurar (repete até acertar)
-              </button>
-            )}
-            {aoArrancada && (
-              <button
-                type="button"
-                onClick={() => { gravarEscolhas(e); aoArrancada() }}
-                className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-2.5 text-[13px] font-semibold text-amber-200 transition-colors hover:bg-amber-500/20"
-              >
-                Arrancada · 402 m lado a lado com um rival, no carro escolhido
-              </button>
+            {/* os modos à parte (dono, 08/12: "os botões estão amontoados"): cartões lado a lado */}
+            {(aoTutorial || aoArrancada) && (
+              <div className="grid grid-cols-2 gap-2">
+                {aoArrancada && (
+                  <ModoExtra
+                    titulo="Arrancada"
+                    texto="402 m lado a lado com um rival"
+                    cor="amber"
+                    onClick={() => { gravarEscolhas(e); aoArrancada() }}
+                  />
+                )}
+                {aoTutorial && (
+                  <ModoExtra
+                    titulo="Tutorial de drift"
+                    texto="zerinho, entrar de lado e segurar"
+                    cor="fuchsia"
+                    onClick={() => { gravarEscolhas(e); aoTutorial() }}
+                  />
+                )}
+              </div>
             )}
             <p className="text-center text-[12px] text-muted-foreground [@media(pointer:coarse)]:hidden">
               ↑ ↓ muda de linha · ← → muda a opção (em CORRER, a pista) · Enter corre · as teclas do jogo seguem valendo na corrida
@@ -350,6 +353,19 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
         </Janela>
       )}
     </div>
+  )
+}
+
+/** Cartão de um modo à parte (arrancada, tutorial): título e uma linha, no carro escolhido. */
+function ModoExtra({ titulo, texto, cor, onClick }: { titulo: string; texto: string; cor: "amber" | "fuchsia"; onClick: () => void }) {
+  const tom = cor === "amber"
+    ? "border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200"
+    : "border-fuchsia-400/35 bg-fuchsia-500/10 hover:bg-fuchsia-500/20 text-fuchsia-200"
+  return (
+    <button type="button" onClick={onClick} className={cn("flex flex-col items-start gap-0.5 rounded-xl border px-3.5 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-red-500", tom)}>
+      <span className="font-display text-[15px] font-bold tracking-wide">{titulo}</span>
+      <span className="text-[12px] text-foreground/70">{texto}</span>
+    </button>
   )
 }
 

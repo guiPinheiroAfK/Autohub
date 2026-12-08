@@ -40,7 +40,7 @@ export interface Cambio {
   re: boolean
   /** Embreagem apertada neste passo: o motor gira solto (o gás só sobe o giro). */
   embreagem: boolean
-  /** Câmbio Manual com embreagem: E/Q só trocam com a embreagem apertada. */
+  /** Câmbio Manual com embreagem: as marchas só trocam com a embreagem apertada. */
   comEmbreagem: boolean
   /** s que faltam da janela depois de soltar a embreagem (o giro a mais vira força: clutch kick). */
   kick: number

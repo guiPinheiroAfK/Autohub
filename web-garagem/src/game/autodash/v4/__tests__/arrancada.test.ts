@@ -13,8 +13,8 @@ const dt = 1 / HZ
 const NADA: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false }
 
 /** Uma prova inteira: o jogador sai `atraso` s depois da verde (negativo: antes), no teclado. */
-function correr(def = CARRO_PADRAO.def, atraso = 0.2, embreagem = false) {
-  const w = novoMundo(reta, def), a = novaArrancada(0, 0.5), r = new RivalArrancada(reta, def), ct = novoControle()
+function correr(def = CARRO_PADRAO.def, atraso = 0.2, embreagem = false, sorteRival = 0.5, sorteLargada = 0.5) {
+  const w = novoMundo(reta, def), a = novaArrancada(0, sorteRival, sorteLargada), r = new RivalArrancada(reta, def), ct = novoControle()
   w.proj = porNaFaixa(reta, w.carro, ARRANCADA.faixa)
   for (let i = 0; i < 40 * HZ && a.fase !== "fim"; i++) {
     const vai = a.t >= a.verdeEm + atraso
@@ -67,6 +67,17 @@ describe("arrancada", () => {
   it("reagir rápido ganha do mesmo carro; reagir devagar perde", () => {
     expect(correr(CARRO_PADRAO.def, 0.0).a.vencedor).toBe("jogador")
     expect(correr(CARRO_PADRAO.def, 0.8).a.vencedor).toBe("rival")
+  })
+
+  it("o rival é gente: a reação e o tempo mudam de prova para prova, e às vezes ele queima", () => {
+    const provas = [0.1, 0.3, 0.5, 0.7, 0.95].map((q, k) => correr(CARRO_PADRAO.def, 0.3, false, q, [0.05, 0.2, 0.5, 0.8, 0.99][k]).a.rival)
+    const reacoes = provas.map((c) => c.reacao!), ets = provas.map((c) => c.t402!)
+    expect(Math.max(...reacoes) - Math.min(...reacoes)).toBeGreaterThan(0.15)
+    expect(Math.min(...reacoes)).toBeGreaterThan(0.25) // ninguém no teclado reage abaixo disso
+    expect(Math.max(...ets) - Math.min(...ets)).toBeGreaterThan(0.1) // o pé errado na largada custa
+    const queima = correr(CARRO_PADRAO.def, 0.3, false, 0.01).a
+    expect(queima.rival.queimou).toBe(true)
+    expect(queima.vencedor).toBe("jogador")
   })
 
   it("com a embreagem dá para subir o giro parado sem queimar", () => {

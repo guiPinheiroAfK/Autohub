@@ -47,8 +47,18 @@ export const ARRANCADA = {
   amarelas: 3,
   /** m que o carro anda para contar como saiu (o feixe da linha). */
   saiu: 0.15,
-  /** s do rival entre a verde e o gás, sorteado (a reação medida soma ~0,2 s do carro até andar 15 cm). */
-  rivalReacao: [0.05, 0.25] as const,
+  /**
+   * O rival é gente (dono, 08/12: "parece que ele já sabe quando pisca o verde… o tempo é sempre
+   * o mesmo"). `rivalReacao`: s entre a verde e o pé dele, sorteado; a reação medida soma ~0,2 s
+   * do carro até andar 15 cm, então fica entre ~0,35 e ~0,6 s, a de quem joga no teclado. Em
+   * `rivalQueima` das provas ele chuta a verde e queima. Na largada ele às vezes erra o pé:
+   * `rivalHesita` s com `rivalHesitaGas` de gás (o carro afoga ou patina e perde uns décimos);
+   * numa em quatro o erro é grande.
+   */
+  rivalReacao: [0.15, 0.42] as const,
+  rivalQueima: 0.06,
+  rivalHesita: { pequeno: 0.12, grande: [0.25, 0.6] as const, chanceGrande: 0.25 },
+  rivalHesitaGas: 0.45,
   /** s depois da verde em que a prova acaba mesmo sem todo mundo chegar. */
   limite: 25,
   /** Reação até aqui é "perfeita". */
@@ -83,8 +93,10 @@ export interface Arrancada {
   verde: boolean
   jog: Corredor
   rival: Corredor
-  /** Reação sorteada do rival (s depois da verde). */
+  /** Reação sorteada do rival (s depois da verde; negativa: ele vai queimar). */
   reacaoRival: number
+  /** s em que o rival sai com o pé errado (gás `rivalHesitaGas`) antes de pisar fundo. */
+  hesitaRival: number
   /** Quem ganhou, quando acabar ("empate" só se os dois queimarem ou ninguém sair). */
   vencedor: "jogador" | "rival" | "empate" | null
 }
@@ -93,12 +105,19 @@ export type EventoArrancada = { tipo: "amarela"; n: number } | { tipo: "verde" }
 
 const corredor = (): Corredor => ({ s: 0, saiuEm: null, reacao: null, queimou: false, t60: null, t201: null, t402: null, v402: null })
 
-/** `sorte` e `sorteRival` em [0, 1): a espera antes das amarelas e a reação do rival. */
-export function novaArrancada(sorte = Math.random(), sorteRival = Math.random()): Arrancada {
+/**
+ * `sorte`, `sorteRival` e `sorteLargada` em [0, 1): a espera antes das amarelas, a reação do
+ * rival (abaixo de `rivalQueima`, ele queima) e o pé dele na largada.
+ */
+export function novaArrancada(sorte = Math.random(), sorteRival = Math.random(), sorteLargada = Math.random()): Arrancada {
   const A = ARRANCADA, amarelaEm = A.prepararMin + sorte * (A.prepararMax - A.prepararMin)
+  const q = A.rivalQueima, [r0, r1] = A.rivalReacao, H = A.rivalHesita
+  const reacaoRival = sorteRival < q ? -0.24 - sorteRival * 2 : r0 + ((sorteRival - q) / (1 - q)) * (r1 - r0)
+  const grande = sorteLargada < H.chanceGrande
+  const hesitaRival = grande ? H.grande[0] + (sorteLargada / H.chanceGrande) * (H.grande[1] - H.grande[0]) : ((sorteLargada - H.chanceGrande) / (1 - H.chanceGrande)) * H.pequeno
   return {
     fase: "preparar", t: 0, amarelaEm, verdeEm: amarelaEm + A.amarelas * A.intervalo, acesas: 0, verde: false,
-    jog: corredor(), rival: corredor(), reacaoRival: A.rivalReacao[0] + sorteRival * (A.rivalReacao[1] - A.rivalReacao[0]), vencedor: null,
+    jog: corredor(), rival: corredor(), reacaoRival, hesitaRival, vencedor: null,
   }
 }
 
@@ -171,7 +190,8 @@ export const andado = (proj: Projecao) => proj.s - ARRANCADA.largada
 
 /**
  * O rival: o mesmo carro, câmbio automático e controle de tração, na faixa da direita. Fica no
- * freio até a verde mais a reação dele; aí gás no fundo, mirando o meio da faixa.
+ * freio até a verde mais a reação dele (às vezes chuta e sai antes); aí gás, com o pé errado
+ * no começo por `hesitaRival` s, e no fundo, mirando o meio da faixa.
  */
 export class RivalArrancada {
   carro: Carro
@@ -185,13 +205,15 @@ export class RivalArrancada {
 
   passo(a: Arrancada, dt: number) {
     const c = this.carro, p = this.pista
-    const vai = a.verde && a.t >= a.verdeEm + a.reacaoRival && a.fase !== "fim"
+    // vai na reação dele (que pode ser antes da verde: queima), com o pé errado no começo
+    const pe = a.verdeEm + a.reacaoRival, vai = a.acesas + (a.verde ? 1 : 0) > 0 && a.t >= pe && a.fase !== "fim"
+    const gas = a.t < pe + a.hesitaRival ? ARRANCADA.rivalHesitaGas : 1
     const passou = a.rival.t402 !== null
     // segue o meio da faixa: erro de lado e de rumo, como um volante de verdade
     const erroLado = this.proj.lado - -ARRANCADA.faixa
     const erroRumo = Math.atan2(Math.sin(c.psi - p.rumo[this.proj.i]), Math.cos(c.psi - p.rumo[this.proj.i]))
     const volante = Math.max(-1, Math.min(1, -0.08 * erroLado - 2.5 * erroRumo))
-    const cmd: Comando = vai && !passou ? { volante, gas: 1, freio: 0, mao: false } : { volante, gas: 0, freio: passou || !vai ? 1 : 0, mao: false }
+    const cmd: Comando = vai && !passou ? { volante, gas, freio: 0, mao: false } : { volante, gas: 0, freio: passou || !vai ? 1 : 0, mao: false }
     passoCarro(c, cmd, ASFALTO, dt)
     this.proj = projetar(p, c.x, c.y, this.proj.i)
   }

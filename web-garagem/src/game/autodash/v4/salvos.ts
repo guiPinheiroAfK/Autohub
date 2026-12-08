@@ -130,6 +130,8 @@ export const gravarDrift = (sim: boolean) => gravar(CHAVE_DRIFT, sim ? "1" : "0"
 export const CHAVE_DRIFT_TRASEIRA = "autodash_v4_drift_traseira"
 export const lerTraseira = (): Traseira => { const t = ler(CHAVE_DRIFT_TRASEIRA); return t === "presa" || t === "solta" ? t : "media" }
 export const gravarTraseira = (t: Traseira) => gravar(CHAVE_DRIFT_TRASEIRA, t)
+/** Recorde da arrancada (arrancada.ts), por carro e acerto, com a versão da física como os outros. */
+export const chaveRecordeArrancada = (idFisica: string) => `autodash_v4_arrancada_recorde:f${FISICA}:${idFisica}`
 export const chaveRecordeDrift = (pista: string, idFisica: string) => `autodash_v4_drift_recorde:f${FISICA}:${pista}:${idFisica}`
 
 /** Onde o jogador larga na grade dos rivais (rivais.ts): sorteio pela semente, pole, meio ou último. */

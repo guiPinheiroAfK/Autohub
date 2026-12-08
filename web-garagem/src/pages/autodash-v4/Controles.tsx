@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { X } from "lucide-react"
 import {
   ACOES, type AcaoControle, CONTROLES_PADRAO, type Controles as Mapa, NOME_ACAO, RESERVADAS,
-  atribuirBotao, atribuirTecla, limparTecla, nomeBotao, nomeTecla, sombras,
+  atribuirBotao, atribuirTecla, limparTecla, nomeBotao, nomeTecla, sombras, sombrasBotoes,
 } from "@/game/autodash/v4/controles"
 import { gravarControles, lerControlesSalvos } from "@/game/autodash/v4/salvos"
 
@@ -58,7 +58,7 @@ export function Controles() {
     return () => { cancelAnimationFrame(id); removeEventListener("keydown", esc, true) }
   }, [esperando, c])
 
-  const s = sombras(c)
+  const s = sombras(c), sb = sombrasBotoes(c)
   const vaga = (acao: AcaoControle, onde: 0 | 1 | "pad", rotulo: string, limpar?: () => void) => {
     const ativo = esperando?.acao === acao && esperando.onde === onde
     return (
@@ -103,6 +103,11 @@ export function Controles() {
       {s.length > 0 && (
         <p className="text-[12px] text-amber-300/90">
           {s.map((x) => `${nomeTecla(x.tecla)} deixa de ser ${x.funcao}`).join(" · ")} (a tecla de dirigir manda).
+        </p>
+      )}
+      {sb.length > 0 && (
+        <p className="text-[12px] text-amber-300/90">
+          {sb.map((x) => `${nomeBotao(x.botao)} deixa de ser ${x.funcao}`).join(" · ")} no controle (o botão de dirigir manda; Esc segue pausando).
         </p>
       )}
       <p className="text-[12px] text-muted-foreground">Ctrl, Alt, Esc, P, Enter e Tab ficam de fora: Ctrl + W fecha a aba do navegador, e as outras já são do jogo (pausa, recomeçar, olhar para trás).</p>
