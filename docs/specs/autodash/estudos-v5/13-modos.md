@@ -238,3 +238,22 @@ gás, corrigindo pelo ângulo entre 25° e 45°), em `drift-teclado.test.ts`:
   de subir marcha também solta a traseira um instante (como no carro de verdade).
 
 Não verificado com as mãos: a sensação no teclado é do dono.
+
+## Lobby por modo (08/12)
+
+"O lobby está mais feio que antes, parece que uniu as coisas ruins dos dois modos." A fileira
+"Modo" misturava níveis de rival, Trânsito e Drift, e a Arrancada e o Tutorial eram cartões
+soltos embaixo do CORRER. Agora a tela segue a ordem de quem vai jogar:
+
+1. **Modo**, em seis cartões no topo: Corrida, Contra o relógio, Drift, Trânsito, Arrancada e
+   Tutorial de drift (`ModoLobby`, lembrado em `autodash_v4_modo_lobby`; os quatro primeiros
+   também saem das chaves de sempre).
+2. **Onde e as opções do modo:** as pistas numa fileira (desenho e nome; os detalhes e as metas só
+   da escolhida, embaixo) e só o que o modo usa: rivais, voltas, largada e quantos na Corrida; a
+   traseira no Drift. Arrancada e Tutorial mostram o lugar deles (a reta e o recorde do carro; o
+   Pátio e as três lições).
+3. **Com o quê:** carro, acerto, pintura, câmera, câmbio, hora e névoa; o botão diz o que vai
+   acontecer (CORRER, ARRANCAR, COMEÇAR).
+
+Em 1280×800 cabe tudo sem rolar. Visto no navegador nos modos Corrida, Drift e Arrancada (que
+abre a reta direto do botão).
