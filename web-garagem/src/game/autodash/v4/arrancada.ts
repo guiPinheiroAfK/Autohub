@@ -1,0 +1,340 @@
+// AutoDash V4 — Arrancada (dono, 07/12: "modos novos… Arrancada"). Um quarto de milha (402 m)
+// saindo parado, numa reta de arrancada própria, lado a lado com um rival no mesmo carro. A
+// largada é a "árvore" do drag: três amarelas, meio segundo cada, e a verde. Ninguém segura o
+// carro: andar antes da verde é queimar (luz vermelha). A reação é da verde até o carro sair
+// do lugar; o tempo da prova (ET) conta de quando o carro sai até a chegada, com as parciais
+// de 60 pés (18,3 m) e do oitavo de milha (201 m), e a velocidade na passagem dos 402 m.
+// Ganha quem cruza primeiro: reação + ET. Com a embreagem dá para subir o giro parado e soltar
+// na verde (motor.ts): a largada no tranco.
+//
+// O que separa a arrancada de "andar reto" (dono, 08/12: "pista própria… divisões de track,
+// punições por escorregadas, freiada bruta com paraquedas para nível profissional"):
+// - cada um tem a sua faixa: passar da linha do meio ou da borda é desclassificar;
+// - escorregar de lado no meio da prova (a traseira sai mais que `escorrega.graus`) custa
+//   `escorrega.s` s no total, uma vez por escorregada;
+// - o freio é de carro de arrancada (pneu fino na frente, disco leve): `freio` do pedal depois
+//   da saída. Depois da chegada é o paraquedas (freio de mão) que segura o carro rápido; quem
+//   não para até o fim da área de frenagem (`frenagem` m depois da chegada) é desclassificado.
+// Sem desenho e sem Three: roda igual no teste e no jogo.
+import { ASFALTO, type Carro, type CarroDef, type Comando, deriva, novoCarro, passoCarro, velocidade } from "./carro"
+import { PASSO, type Pista, type PistaDef, projetar, type Projecao } from "./pista"
+
+/**
+ * A reta de arrancada: 1 km reto (a prova e a área de frenagem) e a volta de retorno, um
+ * triângulo de curvas largas que fecha o traçado. Duas faixas em 24 m de asfalto. Fica fora de
+ * PISTAS, como o Pátio do tutorial.
+ */
+export const PISTA_ARRANCADA: PistaDef = {
+  id: "reta-arrancada",
+  nome: "Reta da Arrancada",
+  largura: 20,
+  grama: 2,
+  pecas: [
+    { tipo: "reta", m: 1000, nome: "Reta da Arrancada" },
+    { tipo: "arco", raio: 80, graus: 120, nome: "Retorno 1" },
+    { tipo: "reta", m: 0, livre: true, nome: "Volta 1" },
+    { tipo: "arco", raio: 80, graus: 120, nome: "Retorno 2" },
+    { tipo: "reta", m: 0, livre: true, nome: "Volta 2" },
+    { tipo: "arco", raio: 80, graus: 120, nome: "Retorno 3" },
+  ],
+}
+
+export const ARRANCADA = {
+  /** m: o quarto de milha, o oitavo e os 60 pés. */
+  distancia: 402.336,
+  oitavo: 201.168,
+  pes60: 18.288,
+  /** m do começo da reta até a linha de largada. */
+  largada: 60,
+  /** m do meio da pista ao meio de cada faixa (o jogador na esquerda, o rival na direita). */
+  faixa: 5,
+  /** s parado antes da primeira amarela: sorteado entre um e outro (não dá para adivinhar). */
+  prepararMin: 1.2,
+  prepararMax: 2.4,
+  /** s entre as amarelas e da última até a verde (a árvore "esportiva"). */
+  intervalo: 0.5,
+  amarelas: 3,
+  /** m que o carro anda para contar como saiu (o feixe da linha). */
+  saiu: 0.15,
+  /**
+   * O rival é gente (dono, 08/12: "parece que ele já sabe quando pisca o verde… o tempo é sempre
+   * o mesmo"). `rivalReacao`: s entre a verde e o pé dele, sorteado; a reação medida soma ~0,2 s
+   * do carro até andar 15 cm, então fica entre ~0,35 e ~0,6 s, a de quem joga no teclado. Em
+   * `rivalQueima` das provas ele chuta a verde e queima. Na largada ele às vezes erra o pé:
+   * `rivalHesita` s com `rivalHesitaGas` de gás (o carro afoga ou patina e perde uns décimos);
+   * numa em quatro o erro é grande.
+   */
+  rivalReacao: [0.15, 0.42] as const,
+  rivalQueima: 0.06,
+  rivalHesita: { pequeno: 0.12, grande: [0.25, 0.6] as const, chanceGrande: 0.25 },
+  rivalHesitaGas: 0.45,
+  /** s depois da verde em que a prova acaba mesmo sem todo mundo chegar (e parar). */
+  limite: 40,
+  /** Escorregada: deriva acima de `graus` (volta a contar abaixo de `solta`) a mais de `kmh`; custa `s`. */
+  escorrega: { graus: 4, solta: 2, kmh: 30, s: 0.2 },
+  /** Fração do freio do carro que o pedal dá depois da saída (o freio leve de arrancada). */
+  freio: 0.25,
+  /**
+   * O paraquedas: `cda` m² de arrasto a mais, cheio `enche` s depois de `atraso` s do puxão.
+   * O rival puxa `rival` s depois da chegada, se passou dela acima de `rivalKmh`.
+   */
+  paraquedas: { cda: 8, atraso: 0.3, enche: 0.5, rival: 0.35, rivalKmh: 150 },
+  /** m depois da chegada até o fim da área de frenagem: quem passa dele andando é desclassificado. */
+  frenagem: 250,
+  /** m/s abaixo dos quais o carro conta como parado. */
+  parado: 0.5,
+  /** Reação até aqui é "perfeita". */
+  perfeita: 0.05,
+}
+
+export type FaseArrancada = "preparar" | "arvore" | "correndo" | "fim"
+
+export type Falta = "faixa" | "frenagem"
+
+export interface Corredor {
+  /** Lado da faixa: +1 a esquerda (o jogador), -1 a direita (o rival). */
+  lado: 1 | -1
+  /** m andados desde a linha de largada (ao longo da reta). */
+  s: number
+  /** Instante (relógio da prova) em que saiu do lugar, e a reação (negativa: queimou). */
+  saiuEm: number | null
+  reacao: number | null
+  queimou: boolean
+  /** Tempos desde a saída (ET) em cada marca, e a velocidade (km/h) nos 402 m. */
+  t60: number | null
+  t201: number | null
+  t402: number | null
+  v402: number | null
+  /** Desclassificado: saiu da faixa ou não parou na área de frenagem. */
+  falta: Falta | null
+  /** Escorregadas e os s que custaram. */
+  escorregadas: number
+  punicao: number
+  escorregando: boolean
+  /** Relógio da prova em que puxou o paraquedas. */
+  paraquedas: number | null
+  /** m depois da chegada em que parou. */
+  parou: number | null
+}
+
+/** O que a prova precisa saber de cada carro a cada passo. */
+export interface Medida {
+  /** m desde a linha, m/s, m do meio da pista (> 0 à esquerda), deriva (rad) e largura do carro (m). */
+  s: number; v: number; lado: number; deriva: number; largura: number
+}
+
+/** A medida do carro na reta. */
+export const medir = (proj: Projecao, c: Carro): Medida => ({ s: andado(proj), v: velocidade(c), lado: proj.lado, deriva: deriva(c), largura: c.def.largura })
+
+export interface Arrancada {
+  fase: FaseArrancada
+  /** s desde o começo (relógio da prova). */
+  t: number
+  /** Instante da primeira amarela e da verde. */
+  amarelaEm: number
+  verdeEm: number
+  /** Amarelas acesas agora (0..3) e se a verde acendeu. */
+  acesas: number
+  verde: boolean
+  jog: Corredor
+  rival: Corredor
+  /** Reação sorteada do rival (s depois da verde; negativa: ele vai queimar). */
+  reacaoRival: number
+  /** s em que o rival sai com o pé errado (gás `rivalHesitaGas`) antes de pisar fundo. */
+  hesitaRival: number
+  /** Quem ganhou, quando acabar ("empate" só se os dois queimarem ou ninguém sair). */
+  vencedor: "jogador" | "rival" | "empate" | null
+}
+
+export type Quem = "jogador" | "rival"
+export type EventoArrancada = { tipo: "amarela"; n: number } | { tipo: "verde" } | { tipo: "saiu"; quem: Quem; reacao: number; queimou: boolean } | { tipo: "chegou"; quem: Quem }
+  | { tipo: "escorregou"; quem: Quem } | { tipo: "falta"; quem: Quem; falta: Falta } | { tipo: "paraquedas"; quem: Quem } | { tipo: "fim" }
+
+const corredor = (lado: 1 | -1): Corredor => ({
+  lado, s: 0, saiuEm: null, reacao: null, queimou: false, t60: null, t201: null, t402: null, v402: null,
+  falta: null, escorregadas: 0, punicao: 0, escorregando: false, paraquedas: null, parou: null,
+})
+
+/**
+ * `sorte`, `sorteRival` e `sorteLargada` em [0, 1): a espera antes das amarelas, a reação do
+ * rival (abaixo de `rivalQueima`, ele queima) e o pé dele na largada.
+ */
+export function novaArrancada(sorte = Math.random(), sorteRival = Math.random(), sorteLargada = Math.random()): Arrancada {
+  const A = ARRANCADA, amarelaEm = A.prepararMin + sorte * (A.prepararMax - A.prepararMin)
+  const q = A.rivalQueima, [r0, r1] = A.rivalReacao, H = A.rivalHesita
+  const reacaoRival = sorteRival < q ? -0.24 - sorteRival * 2 : r0 + ((sorteRival - q) / (1 - q)) * (r1 - r0)
+  const grande = sorteLargada < H.chanceGrande
+  const hesitaRival = grande ? H.grande[0] + (sorteLargada / H.chanceGrande) * (H.grande[1] - H.grande[0]) : ((sorteLargada - H.chanceGrande) / (1 - H.chanceGrande)) * H.pequeno
+  return {
+    fase: "preparar", t: 0, amarelaEm, verdeEm: amarelaEm + A.amarelas * A.intervalo, acesas: 0, verde: false,
+    jog: corredor(1), rival: corredor(-1), reacaoRival, hesitaRival, vencedor: null,
+  }
+}
+
+/** Total de quem correu (reação + ET + escorregadas), ou Infinity se queimou, foi desclassificado ou não chegou. */
+export const total = (c: Corredor) => c.queimou || c.falta !== null || c.t402 === null || c.reacao === null ? Infinity : c.reacao + c.t402 + c.punicao
+
+/** O corredor já fez a parte dele: chegou e parou, ou está fora (queimou ou desclassificado). */
+const feito = (c: Corredor) => c.queimou || c.falta !== null || (c.t402 !== null && c.parou !== null)
+
+/** Puxa o paraquedas (uma vez, depois de sair do lugar). */
+export function abrirParaquedas(a: Arrancada, c: Corredor, quem: Quem): EventoArrancada | null {
+  if (c.paraquedas !== null || c.saiuEm === null || a.fase === "fim") return null
+  c.paraquedas = a.t
+  return { tipo: "paraquedas", quem }
+}
+
+/** m² de arrasto do paraquedas agora (0 fechado; enche depois do atraso). */
+export function arrastoDoParaquedas(a: Arrancada, c: Corredor): number {
+  if (c.paraquedas === null) return 0
+  const P = ARRANCADA.paraquedas, t = a.t - c.paraquedas - P.atraso
+  return t <= 0 ? 0 : P.cda * Math.min(1, t / P.enche)
+}
+
+/** O pedal do freio na arrancada: o freio leve depois da saída. */
+export const freioDaArrancada = (c: Corredor, freio: number) => c.saiuEm === null ? freio : freio * ARRANCADA.freio
+
+/**
+ * O comando do jogador na arrancada: depois de sair do lugar o freio de mão puxa o paraquedas
+ * (e não trava a traseira) e o pedal do freio é o leve; o arrasto do paraquedas vai para o carro.
+ */
+export function comandoDaArrancada(a: Arrancada, c: Carro, cmd: Comando, ev: EventoArrancada[] = []): Comando {
+  const j = a.jog
+  if (j.saiuEm === null) return cmd
+  if (cmd.mao) { const e = abrirParaquedas(a, j, "jogador"); if (e) ev.push(e) }
+  c.paraquedas = arrastoDoParaquedas(a, j)
+  return { ...cmd, mao: false, freio: freioDaArrancada(j, cmd.freio) }
+}
+
+/** Avança o corredor (`m`: onde está e como anda) e marca saída, parciais, punições e a parada. */
+function andar(a: Arrancada, c: Corredor, quem: Quem, m: Medida, dt: number, ev: EventoArrancada[]) {
+  const antes = c.s, s = m.s, v = m.v
+  c.s = s
+  if (c.saiuEm === null && s > ARRANCADA.saiu) {
+    c.saiuEm = a.t; c.reacao = a.t - a.verdeEm; c.queimou = c.reacao < 0
+    ev.push({ tipo: "saiu", quem, reacao: c.reacao, queimou: c.queimou })
+  }
+  if (c.saiuEm === null) return
+  // o instante exato em que passou cada marca, pela fração do passo
+  const marca = (m: number) => antes < m && s >= m ? a.t - dt * ((s - m) / Math.max(1e-9, s - antes)) - c.saiuEm! : null
+  c.t60 ??= marca(ARRANCADA.pes60)
+  c.t201 ??= marca(ARRANCADA.oitavo)
+  if (c.t402 === null) {
+    const t = marca(ARRANCADA.distancia)
+    if (t !== null) { c.t402 = t; c.v402 = v * 3.6; ev.push({ tipo: "chegou", quem }) }
+  }
+  if (c.queimou || c.falta !== null) return
+  const falta = (f: Falta) => { c.falta = f; ev.push({ tipo: "falta", quem, falta: f }) }
+  const A = ARRANCADA
+  if (c.t402 === null) {
+    // a faixa: do meio da pista (a linha) até a borda, com o carro inteiro dentro
+    const dentro = c.lado * m.lado, meia = PISTA_ARRANCADA.largura / 2
+    if (dentro - m.largura / 2 < 0 || dentro + m.largura / 2 > meia) { falta("faixa"); return }
+    const graus = Math.abs(m.deriva) * 180 / Math.PI
+    if (!c.escorregando && graus > A.escorrega.graus && v * 3.6 > A.escorrega.kmh) {
+      c.escorregando = true; c.escorregadas++; c.punicao += A.escorrega.s
+      ev.push({ tipo: "escorregou", quem })
+    } else if (graus < A.escorrega.solta) c.escorregando = false
+  } else if (c.parou === null) {
+    if (v < A.parado) c.parou = s - A.distancia
+    else if (s > A.distancia + A.frenagem) falta("frenagem")
+  }
+}
+
+/**
+ * Um passo da prova: a árvore, e onde está e como anda cada um. Devolve o que aconteceu (para
+ * o som e o HUD).
+ */
+export function passoArrancada(a: Arrancada, dt: number, jog: Medida, riv: Medida): EventoArrancada[] {
+  const ev: EventoArrancada[] = []
+  if (a.fase === "fim") return ev
+  a.t += dt
+  const A = ARRANCADA
+  if (!a.verde) {
+    const n = a.t < a.amarelaEm ? 0 : Math.min(A.amarelas, 1 + Math.floor((a.t - a.amarelaEm) / A.intervalo))
+    if (n > 0 && a.fase === "preparar") a.fase = "arvore"
+    while (a.acesas < n) { a.acesas++; ev.push({ tipo: "amarela", n: a.acesas }) }
+    if (a.t >= a.verdeEm) { a.verde = true; a.acesas = 0; a.fase = "correndo"; ev.push({ tipo: "verde" }) }
+  }
+  andar(a, a.jog, "jogador", jog, dt, ev)
+  andar(a, a.rival, "rival", riv, dt, ev)
+  // o jogador chega e para (o paraquedas e o freio são parte da prova); o rival só precisa chegar
+  const acabou = feito(a.jog) && (a.rival.t402 !== null || a.rival.falta !== null)
+  if (acabou || (a.verde && a.t - a.verdeEm > A.limite)) {
+    a.fase = "fim"
+    const tj = total(a.jog), tr = total(a.rival)
+    a.vencedor = tj === tr ? "empate" : tj < tr ? "jogador" : "rival"
+    ev.push({ tipo: "fim" })
+  }
+  return ev
+}
+
+/** Onde cada faixa começa: amostra da linha de largada e o lado (m, > 0 à esquerda). */
+export function pontoDeLargada(p: Pista, lado: number) {
+  const i = Math.round(ARRANCADA.largada / PASSO), h = p.rumo[i]
+  return { i, x: p.x[i] - Math.sin(h) * lado, y: p.y[i] + Math.cos(h) * lado, psi: h }
+}
+
+/** Põe o carro parado na linha, na faixa `lado`. */
+export function porNaFaixa(p: Pista, c: Carro, lado: number): Projecao {
+  const g = pontoDeLargada(p, lado)
+  c.x = g.x; c.y = g.y; c.psi = g.psi
+  c.vx = 0; c.vy = 0; c.r = 0; c.delta = 0; c.ax = 0; c.ay = 0; c.paraquedas = 0
+  c.cambio.marcha = 1; c.cambio.re = false; c.cambio.rpm = c.def.motor.rpmLenta; c.cambio.trocando = 0; c.cambio.pedido = 0; c.cambio.kick = 0
+  return projetar(p, c.x, c.y, g.i)
+}
+
+/** m andados desde a linha, ao longo da reta (a projeção, que não conta o zigue-zague). */
+export const andado = (proj: Projecao) => proj.s - ARRANCADA.largada
+
+/**
+ * O rival: o mesmo carro, câmbio automático e controle de tração, na faixa da direita. Fica no
+ * freio até a verde mais a reação dele (às vezes chuta e sai antes); aí gás, com o pé errado
+ * no começo por `hesitaRival` s, e no fundo, mirando o meio da faixa.
+ */
+export class RivalArrancada {
+  carro: Carro
+  proj: Projecao
+  private pista: Pista
+  constructor(pista: Pista, def: CarroDef) {
+    this.pista = pista
+    this.carro = novoCarro(def)
+    this.proj = porNaFaixa(pista, this.carro, -ARRANCADA.faixa)
+  }
+
+  passo(a: Arrancada, dt: number) {
+    const c = this.carro, p = this.pista
+    // vai na reação dele (que pode ser antes da verde: queima), com o pé errado no começo
+    const pe = a.verdeEm + a.reacaoRival, vai = a.acesas + (a.verde ? 1 : 0) > 0 && a.t >= pe && a.fase !== "fim"
+    const gas = a.t < pe + a.hesitaRival ? ARRANCADA.rivalHesitaGas : 1
+    const R = a.rival, passou = R.t402 !== null, P = ARRANCADA.paraquedas
+    if (passou && R.v402! > P.rivalKmh && a.t - (R.saiuEm! + R.t402!) > P.rival) abrirParaquedas(a, R, "rival")
+    c.paraquedas = arrastoDoParaquedas(a, R)
+    // segue o meio da faixa: erro de lado e de rumo, como um volante de verdade
+    const erroLado = this.proj.lado - -ARRANCADA.faixa
+    const erroRumo = Math.atan2(Math.sin(c.psi - p.rumo[this.proj.i]), Math.cos(c.psi - p.rumo[this.proj.i]))
+    const volante = Math.max(-1, Math.min(1, -0.08 * erroLado - 2.5 * erroRumo))
+    const cmd: Comando = vai && !passou ? { volante, gas, freio: 0, mao: false } : { volante, gas: 0, freio: freioDaArrancada(R, passou || !vai ? 1 : 0), mao: false }
+    passoCarro(c, cmd, ASFALTO, dt)
+    this.proj = projetar(p, c.x, c.y, this.proj.i)
+  }
+
+  get s() { return andado(this.proj) }
+  get v() { return velocidade(this.carro) }
+  get medida() { return medir(this.proj, this.carro) }
+}
+
+/** O que fica salvo da melhor arrancada (por carro e acerto). */
+export interface RecordeArrancada { et: number; reacao: number; t60: number; t201: number; v402: number }
+
+export function recordeDe(c: Corredor): RecordeArrancada | null {
+  if (c.queimou || c.falta !== null || c.t402 === null || c.reacao === null || c.t60 === null || c.t201 === null || c.v402 === null) return null
+  return { et: c.t402, reacao: c.reacao, t60: c.t60, t201: c.t201, v402: c.v402 }
+}
+
+export function lerRecordeArrancada(txt: string | null): RecordeArrancada | null {
+  try {
+    const r = JSON.parse(txt ?? "null") as RecordeArrancada | null
+    return r && Number.isFinite(r.et) && Number.isFinite(r.v402) ? r : null
+  } catch { return null }
+}

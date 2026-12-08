@@ -1,4 +1,5 @@
 // AutoDash V4 — HUD num canvas 2D por cima do 3D: tempo, delta, pneus, ajudas e o motivo do erro.
+import { type AcaoControle } from "./controles"
 import { type Carro, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
@@ -15,6 +16,10 @@ export const formatar = (s: number | null) =>
 const sinal = (d: number) => `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(2).replace(".", ",")}`
 
 export interface EstadoHud {
+  /** Sem o motivo do erro em letras grandes (o tutorial de drift tem o seu "DE NOVO"). */
+  semErro?: boolean
+  /** Sem o painel de volta (tempo, melhor, última, setores, medalhas): o tutorial e a arrancada não têm volta. */
+  semVolta?: boolean
   ajudas: Ajudas
   fantasmaLigado: boolean
   pausado: boolean
@@ -23,6 +28,8 @@ export interface EstadoHud {
   msPorQuadro: number
   /** Painel de teclas (para gravar a tela e ver mão e resposta juntas); null = escondido. */
   teclas: { apertadas: Teclas; cmd: Comando | null; acao: string | null } | null
+  /** As teclas de cada ação de dirigir, para o painel e a ajuda ("W / ↑"; controles.ts). */
+  rotulos: Record<AcaoControle, string>
   /** Aviso curto no alto da tela (ex.: motor trocado), já com o tempo de vida resolvido. */
   aviso: { titulo: string; linha: string } | null
   /** Gráfico da telemetria (J); null = escondido. */
@@ -104,6 +111,23 @@ function linhaMedalhas(x: CanvasRenderingContext2D, px: number, py: number, pist
 
 const COR_SETOR: Record<CorSetor, string> = { roxo: "#c084fc", verde: "#4ade80", amarelo: "#facc15", invalido: "#9ca3af" }
 
+/** Tempo da volta, melhor, última, a volta inválida, os setores e as medalhas (no alto à esquerda). */
+function painelVolta(x: CanvasRenderingContext2D, L: number, w: Mundo, e: EstadoHud) {
+  const tv = tempoDaVolta(w)
+  x.font = "bold 30px ui-monospace, monospace"
+  x.fillStyle = w.invalida ? "#f87171" : "#fff"
+  x.fillText(tv === null ? "ATÉ A LINHA" : formatar(tv), 24, 46)
+  x.font = "bold 15px ui-monospace, monospace"
+  x.fillStyle = "#e5e7eb"
+  x.fillText(`MELHOR ${formatar(w.melhor)}`, 24, 70)
+  x.fillStyle = w.ultima !== null && !w.ultimaValida ? "#f87171" : "#e5e7eb"
+  x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
+  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (cortou caminho ou bateu no muro)", 24, 110) }
+  caixasSetores(x, 24, 118, e.setores)
+  linhaMedalhas(x, 24, 154, w.pista.def.id, e.carro, w.melhor)
+  letreiroSetor(x, L, e.setores, w.t)
+}
+
 /** Três caixinhas dos setores da volta em andamento, coloridas quando fecham. */
 function caixasSetores(x: CanvasRenderingContext2D, px: number, py: number, st: Setores) {
   x.save(); x.shadowBlur = 0; x.font = "bold 11px ui-monospace, monospace"; x.textAlign = "center"
@@ -183,7 +207,7 @@ function letreiroVolta(x: CanvasRenderingContext2D, L: number, f: NonNullable<Es
  * Painel de teclas: as que têm ação, acesas quando apertadas, e o que o jogo mandou
  * de fato ao carro (volante pedido, ângulo real da roda, gás e freio depois das rampas).
  */
-function painelTeclas(x: CanvasRenderingContext2D, px: number, py: number, c: Carro, p: NonNullable<EstadoHud["teclas"]>) {
+function painelTeclas(x: CanvasRenderingContext2D, px: number, py: number, c: Carro, p: NonNullable<EstadoHud["teclas"]>, r: EstadoHud["rotulos"]) {
   const t = p.apertadas, q = 34, e = 4
   const tecla = (rot: string, sub: string, cx: number, cy: number, w: number, on: boolean) => {
     x.fillStyle = on ? "#facc15" : "rgba(0,0,0,.5)"; x.fillRect(cx, cy, w, q)
@@ -192,11 +216,14 @@ function painelTeclas(x: CanvasRenderingContext2D, px: number, py: number, c: Ca
     x.font = "bold 14px system-ui"; x.fillText(rot, cx + w / 2, cy + 17)
     x.font = "10px system-ui"; x.fillText(sub, cx + w / 2, cy + 29)
   }
-  tecla("W ↑", "gás", px + q + e, py, q, t.gas)
-  tecla("A ←", "esq.", px, py + q + e, q, t.esq)
-  tecla("S ↓", "freio", px + q + e, py + q + e, q, t.freio)
-  tecla("D →", "dir.", px + 2 * (q + e), py + q + e, q, t.dir)
-  tecla("SHIFT / ESPAÇO", "freio de mão", px, py + 2 * (q + e), 3 * q + 2 * e, t.mao)
+  // o rótulo é a primeira tecla de cada ação (curto, para caber), em maiúsculas
+  const um = (a: AcaoControle) => (r[a].split(" / ")[0] ?? "—").toUpperCase()
+  tecla(um("gas"), "gás", px + q + e, py, q, t.gas)
+  tecla(um("esq"), "esq.", px, py + q + e, q, t.esq)
+  tecla(um("freio"), "freio", px + q + e, py + q + e, q, t.freio)
+  tecla(um("dir"), "dir.", px + 2 * (q + e), py + q + e, q, t.dir)
+  tecla(um("mao"), "freio de mão", px, py + 2 * (q + e), q + 20, t.mao)
+  tecla(um("embreagem"), "embreagem", px + q + 20 + e, py + 2 * (q + e), 2 * q + e - 20, !!t.embreagem)
   if (p.acao) tecla(p.acao, "apertou", px + q + e, py - q - e, q + 18, true)
 
   // barras: volante pedido e roda de verdade (centro = reto, cheio à esquerda = esquerda)
@@ -360,8 +387,8 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   const cb = c.cambio, mt = c.def.motor
   x.font = "bold 26px system-ui"; x.fillText(cb.re ? "R" : `${cb.marcha}ª`, L - 36, 452)
   // sequencial: o modo embaixo da barra, e a redução recusada pisca em vermelho
-  x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 ? "#ef4444" : "rgba(229,231,235,.8)"
-  x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.manual ? "SEQUENCIAL · E/Q/RODA" : "AUTOMÁTICO", L - 86, 464)
+  x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 || cb.semEmbreagem > 0 ? "#ef4444" : cb.embreagem ? "#facc15" : "rgba(229,231,235,.8)"
+  x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.semEmbreagem > 0 ? "APERTE A EMBREAGEM" : cb.embreagem ? "EMBREAGEM" : cb.comEmbreagem ? "MANUAL · EMBREAGEM + MARCHA" : cb.manual ? "SEQUENCIAL" : "AUTOMÁTICO", L - 86, 464)
   if (e.acerto) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
   x.fillStyle = "#fff"
   x.shadowBlur = 0
@@ -373,20 +400,8 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   // tempo da volta, última, melhor, delta
   x.textAlign = "left"
-  const tv = tempoDaVolta(w)
-  x.font = "bold 30px ui-monospace, monospace"
-  x.fillStyle = w.invalida ? "#f87171" : "#fff"
-  x.fillText(tv === null ? "ATÉ A LINHA" : formatar(tv), 24, 46)
-  x.font = "bold 15px ui-monospace, monospace"
-  x.fillStyle = "#e5e7eb"
-  x.fillText(`MELHOR ${formatar(w.melhor)}`, 24, 70)
-  x.fillStyle = w.ultima !== null && !w.ultimaValida ? "#f87171" : "#e5e7eb"
-  x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
-  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (cortou caminho ou bateu no muro)", 24, 110) }
-  caixasSetores(x, 24, 118, e.setores)
-  linhaMedalhas(x, 24, 154, w.pista.def.id, e.carro, w.melhor)
+  if (!e.semVolta) painelVolta(x, L, w, e)
   if (e.posicoes && !e.teclas) faixaPosicoes(x, 24, 180, e.posicoes)
-  letreiroSetor(x, L, e.setores, w.t)
   if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
   if (e.engenheiro) letreiroEngenheiro(x, L, e.engenheiro)
   if (e.largada) semaforo(x, L, e.largada)
@@ -421,7 +436,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   // motivo do erro, grande, por 2,5 s
   const ultimo = w.eventos[w.eventos.length - 1]
-  if (ultimo && w.t - ultimo.t < 2.5) {
+  if (ultimo && w.t - ultimo.t < 2.5 && !e.semErro) {
     x.textAlign = "center"; x.font = "bold 24px system-ui"
     x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 330, 150, 660, 40)
     x.fillStyle = "#fbbf24"; x.fillText(TEXTO_ERRO[ultimo.erro], L / 2, 178)
@@ -457,12 +472,13 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillText(esq ? "◀ CARRO À ESQUERDA" : "CARRO À DIREITA ▶", esq ? 30 : L - 30, 275)
     x.restore()
   }
-  if (e.teclas) { x.shadowBlur = 0; painelTeclas(x, 24, 250, c, e.teclas) }
+  if (e.teclas) { x.shadowBlur = 0; painelTeclas(x, 24, 250, c, e.teclas, e.rotulos) }
   if (e.telemetria) graficoTelemetria(x, L / 2 - 230, 56, 460, 90, e.telemetria, w.pista.comprimento) // no alto: embaixo cobria o carro
 
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
-    const linhas = ["W/↑ acelera · S/↓ freia (parado, segure para a ré) · A D/← → volante · Shift freio de mão", "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · E/Q ou roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · RT gás · LT freio · A freio de mão · RB/LB marchas · Y volta à pista · X câmera · Start pausa"]
+    const r = e.rotulos
+    const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas`, "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
     linhas.forEach((l, i) => x.fillText(l, 246, 462 + i * 16))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }

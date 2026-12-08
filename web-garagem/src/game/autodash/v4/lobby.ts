@@ -13,52 +13,100 @@ import { type PosicaoLargada, type QuantosRivais } from "./rivais"
 import {
   CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, chaveRecordeTransito, defDe, gravar, gravarNivelRivais,
   gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
-  lerQuantosRivais, lerSequencial, lerTransito, lerVoltasCorrida, gravarVoltasCorrida,
+  lerQuantosRivais, lerSequencial, lerComEmbreagem, lerTransito, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, gravarTraseira, lerDrift, lerTraseira, gravarParque, lerParque,
 } from "./salvos"
-import { type VoltasCorrida } from "./corrida"
-import { lerRecordeTransito } from "./trafego"
+import { type VoltasCorrida, tempoCorrida } from "./corrida"
+import { type Traseira, lerRecordeDrift } from "./drift"
+import { type RecordeArrancada, lerRecordeArrancada } from "./arrancada"
+import { PISTA_RODOVIA, lerRecordeTransito } from "./trafego"
 import { lerVisual, salvarVisual } from "./visual"
 
+/**
+ * O modo escolhido no topo do lobby (dono, 08/12: "o lobby está mais feio… uniu as coisas ruins
+ * dos dois"): primeiro o modo, depois só as opções dele. Corrida, Contra o relógio, Drift e
+ * Trânsito vêm das chaves de sempre; Arrancada e Tutorial, que não têm chave no jogo, ficam
+ * lembrados em `CHAVE_MODO_LOBBY`.
+ */
+export type ModoLobby = "corrida" | "relogio" | "drift" | "transito" | "arrancada" | "tutorial"
+export const MODOS_LOBBY: readonly ModoLobby[] = ["corrida", "relogio", "drift", "transito", "arrancada", "tutorial"]
+export const CHAVE_MODO_LOBBY = "autodash_v4_modo_lobby"
+/** Os modos que correm numa das pistas do lobby (a arrancada tem a reta dela; o trânsito, a rodovia; o tutorial, o Pátio). */
+export const modoNaPista = (m: ModoLobby) => m !== "arrancada" && m !== "tutorial" && m !== "transito"
+
 export interface Escolhas {
+  modo: ModoLobby
   pista: string; carro: string; acerto: string; rivais: Nivel | null
   /** Modo Trânsito (trafego.ts): manda sobre os rivais. */
   transito: boolean
+  /** Modo Drift (drift.ts): também manda sobre os rivais; nunca junto com o Trânsito. */
+  drift: boolean
+  /** A traseira do acerto de drift. */
+  traseira: Traseira
+  /** O Drift no Parque de Drift (drift.ts) em vez da pista escolhida. */
+  parque: boolean
   /** Onde o jogador larga entre os rivais (rivais.ts). */
   largada: PosicaoLargada
   /** Quantos rivais na pista. */
   quantos: QuantosRivais
   /** Voltas da corrida com classificação (corrida.ts); 0 = sessão livre. */
   voltas: VoltasCorrida
-  camera: number; sequencial: boolean; pintura: number
+  camera: number; sequencial: boolean; embreagem: boolean; pintura: number
   /** Hora do dia e névoa leve (hora.ts): só desenho. */
   hora: Hora; nevoa: boolean
 }
 
 export function lerEscolhas(): Escolhas {
-  const carro = lerCarro()
+  const carro = lerCarro(), transito = lerTransito(), drift = lerDrift() && !transito, rivais = lerNivelRivais()
+  const salvo = ler(CHAVE_MODO_LOBBY)
+  const modo: ModoLobby = salvo === "arrancada" || salvo === "tutorial" ? salvo : transito ? "transito" : drift ? "drift" : rivais ? "corrida" : "relogio"
   return {
-    pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
-    camera: lerCamera(), sequencial: lerSequencial(), pintura: lerVisual(carro.id).pintura,
+    modo,
+    pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
+    camera: lerCamera(), sequencial: lerSequencial(), embreagem: lerComEmbreagem(), pintura: lerVisual(carro.id).pintura,
     hora: lerHora(), nevoa: lerNevoa(),
   }
 }
 
 /** Grava tudo nas chaves que o jogo lê. A pintura é do carro escolhido (visual.ts). */
 export function gravarEscolhas(e: Escolhas) {
+  gravar(CHAVE_MODO_LOBBY, e.modo)
   gravar(CHAVE_PISTA, e.pista)
   gravar(CHAVE_CARRO, e.carro)
   gravar(CHAVE_ACERTO, e.acerto)
   gravarNivelRivais(e.rivais)
   gravarTransito(e.transito)
+  gravarDrift(e.drift && !e.transito)
+  gravarTraseira(e.traseira)
+  gravarParque(e.parque)
   gravarPosicaoLargada(e.largada)
   gravarQuantosRivais(e.quantos)
   gravarVoltasCorrida(e.voltas)
   gravar(CHAVE_CAMERA, String(e.camera))
-  gravar(CHAVE_CAMBIO, e.sequencial ? "sequencial" : "automatico")
+  gravar(CHAVE_CAMBIO, e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico")
   gravarHora(e.hora)
   gravarNevoa(e.nevoa)
   const v = lerVisual(e.carro)
   if (v.pintura !== e.pintura) salvarVisual(e.carro, { ...v, pintura: e.pintura })
+}
+
+/** O que muda nas escolhas ao trocar de modo; `nivel` é o dos rivais para a Corrida. */
+export function escolherModo(m: ModoLobby, nivel: Nivel): Partial<Escolhas> {
+  if (m === "corrida") return { modo: m, rivais: nivel, transito: false, drift: false }
+  if (m === "drift") return { modo: m, transito: false, drift: true }
+  if (m === "transito") return { modo: m, transito: true, drift: false }
+  if (m === "relogio") return { modo: m, rivais: null, transito: false, drift: false }
+  return { modo: m }
+}
+
+/** O melhor da arrancada do carro (a de fábrica e as asas), ou null. */
+export function recordeArrancada(carro: string): RecordeArrancada | null {
+  let melhor: RecordeArrancada | null = null
+  for (const v of VARIANTES) {
+    if (v.carro.id !== carro) continue
+    const r = lerRecordeArrancada(ler(chaveRecordeArrancada(v.idFisica)))
+    if (r && (!melhor || r.et < melhor.et)) melhor = r
+  }
+  return melhor
 }
 
 /** As combinações que têm recorde próprio: cada carro em cada asa (`acerto` null na de fábrica). */
@@ -67,12 +115,23 @@ export const VARIANTES: Variante[] = CARROS.flatMap((c): Variante[] =>
   c.acertos.map((a, k) => ({ carro: c, acerto: k ? a : null, idFisica: defDe(c, a).id, nome: k ? `${c.nome} · ${a.nome}` : c.nome })),
 )
 
-/** O melhor placar do Trânsito do carro nesta pista (entre as variantes dele), ou null. */
-export function recordeTransito(pista: string, carro: string): number | null {
+/** O melhor placar do Trânsito do carro na rodovia (entre as variantes dele), ou null. */
+export function recordeTransito(carro: string): number | null {
   let melhor: number | null = null
   for (const v of VARIANTES) {
     if (v.carro.id !== carro) continue
-    const r = lerRecordeTransito(ler(chaveRecordeTransito(pista, v.idFisica)))
+    const r = lerRecordeTransito(ler(chaveRecordeTransito(PISTA_RODOVIA.id, v.idFisica)))
+    if (r && (melhor === null || r.pontos > melhor)) melhor = r.pontos
+  }
+  return melhor
+}
+
+/** O melhor placar do Drift do carro nesta pista (entre as variantes dele), ou null. */
+export function recordeDrift(pista: string, carro: string): number | null {
+  let melhor: number | null = null
+  for (const v of VARIANTES) {
+    if (v.carro.id !== carro) continue
+    const r = lerRecordeDrift(ler(chaveRecordeDrift(pista, v.idFisica)))
     if (r && (melhor === null || r.pontos > melhor)) melhor = r.pontos
   }
   return melhor
@@ -144,9 +203,10 @@ export function miniatura(def: PistaDef): Miniatura {
 }
 
 /** Tempo de volta como o HUD escreve: 1:04,49 ou 43,98. */
-export function tempo(s: number | null): string {
-  if (s === null) return "—"
-  const m = Math.floor(s / 60), r = s - m * 60
-  const seg = r.toFixed(2).replace(".", ",")
-  return m ? `${m}:${r < 10 ? "0" : ""}${seg}` : seg
-}
+export const tempo = (s: number | null): string => (s === null ? "—" : tempoCorrida(s))
+
+/** Cor do three (0xRRGGBB) como o CSS escreve. */
+export const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`
+
+/** Metros como o lobby escreve: 3,42 km. */
+export const km = (m: number) => `${(m / 1000).toFixed(2).replace(".", ",")} km`

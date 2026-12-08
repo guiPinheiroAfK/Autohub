@@ -38,6 +38,35 @@ export interface Cambio {
   recusou: number   // s mostrando que a redução foi recusada (giro alto demais)
   /** Marcha ré engatada (o gás empurra para trás, até `RE.kmh`). */
   re: boolean
+  /** Embreagem apertada neste passo: o motor gira solto (o gás só sobe o giro). */
+  embreagem: boolean
+  /** Câmbio Manual com embreagem: as marchas só trocam com a embreagem apertada. */
+  comEmbreagem: boolean
+  /** s que faltam da janela depois de soltar a embreagem (o giro a mais vira força: clutch kick). */
+  kick: number
+  /** s mostrando que a troca pediu a embreagem (Manual com embreagem). */
+  semEmbreagem: number
+}
+
+/**
+ * Embreagem (pedido do dono, 07/12: "falta um botão para embreagem… para poder fazer clutch
+ * kick ou dirigir o carro no manual de verdade"). Apertada, o motor se solta das rodas e o
+ * gás sobe o giro até o corte. Solta com o giro acima do das rodas, o volante do motor
+ * despeja a energia dele de uma vez: torque = inércia × quanto o giro cai por segundo, por
+ * `janela` s. Num carro de tração traseira isso quebra a traseira (o clutch kick do drift).
+ * O motor não morre.
+ */
+export const EMBREAGEM = {
+  inercia: 0.3,  // kg·m² do volante do motor e do que gira com ele
+  janela: 0.3,   // s depois de soltar em que o giro a mais vira força
+  solto: 9,      // 1/s: quão rápido o giro segue o gás com o motor solto
+  agarra: 5,     // 1/s: quão rápido o giro cai até o das rodas depois de soltar (a roda patinando acelera)
+  /**
+   * Aderência de lado que sobra atrás durante o tranco (08/12, dono: "não acho que o clutch kick
+   * esteja muito funcional"). O tranco faz a roda patinar, e pneu patinando segura menos de lado:
+   * sem isto o pneu já estava no limite e o giro a mais quase não mudava nada (+10° em 0,6 s).
+   */
+  soltaTraseira: 0.55,
 }
 
 /**
@@ -52,7 +81,7 @@ export const TROCA_SEQUENCIAL = 0.6 // fração de `troca`
 export const FOLGA_REDUCAO = 250
 
 /** Câmbio novo em 1ª, com o motor na lenta (a de cada carro; sem dizer, a do motor de teste). */
-export const novoCambio = (manual = false, lenta = MOTOR_TESTE.rpmLenta): Cambio => ({ marcha: 1, rpm: lenta, trocando: 0, desde: 1, cortou: false, manual, pedido: 0, recusou: 0, re: false })
+export const novoCambio = (manual = false, lenta = MOTOR_TESTE.rpmLenta): Cambio => ({ marcha: 1, rpm: lenta, trocando: 0, desde: 1, cortou: false, manual, pedido: 0, recusou: 0, re: false, embreagem: false, comEmbreagem: false, kick: 0, semEmbreagem: 0 })
 
 /** Redução da ré: a da 1ª esticada para cortar a `RE.kmh`. */
 const reducaoRe = (m: MotorDef) => (m.rpmCorte / RAD) * m.raioRoda / (RE.kmh / 3.6)
@@ -87,6 +116,9 @@ export function torque(m: MotorDef, rpm: number): number {
   return c[c.length - 1][1]
 }
 
+/** Fração do corte abaixo da qual o automático reduz mesmo com o carro de lado (motor afogado). */
+const AFOGADO = 0.4
+
 /** Giro na marcha `g` a `v` m/s; na 1ª a embreagem patina para o carro sair do lugar. */
 function giro(m: MotorDef, g: number, v: number, gas: number): number {
   const r = Math.abs(v) / m.raioRoda * reducao(m, g) * RAD
@@ -113,10 +145,16 @@ export function forcaMaxMotor(m: MotorDef, v: number): number {
  * frente do carro). O automático fica na marcha que mais empurra abaixo do giro de
  * troca: sobe no fim da faixa e reduz sozinho na freada (o freio-motor ajuda).
  */
-export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt: number, segura = false): number {
+export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt: number, segura = false, embreagem = false): number {
   const v = Math.abs(vx)
   cb.desde += dt
   if (cb.recusou > 0) cb.recusou = Math.max(0, cb.recusou - dt)
+  if (cb.semEmbreagem > 0) cb.semEmbreagem = Math.max(0, cb.semEmbreagem - dt)
+  // Manual com embreagem: trocar sem ela não entra
+  if (cb.comEmbreagem && cb.pedido !== 0 && !embreagem) { cb.pedido = 0; cb.semEmbreagem = 0.8 }
+  if (embreagem) return motorSolto(m, cb, v, gas, dt)
+  if (cb.embreagem) { cb.embreagem = false; cb.kick = EMBREAGEM.janela } // acabou de soltar
+  if (cb.kick > 0) cb.kick = Math.max(0, cb.kick - dt)
   // sequencial: da 1ª para baixo, parado, engata a ré; da ré para cima, a 1ª
   if (cb.manual && cb.pedido !== 0 && cb.trocando === 0) {
     if (cb.re && cb.pedido > 0) { cb.re = false; cb.marcha = 1; cb.pedido = 0; cb.trocando = m.troca * TROCA_SEQUENCIAL }
@@ -132,9 +170,11 @@ export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt:
         else { cb.marcha = g; cb.trocando = m.troca * TROCA_SEQUENCIAL; cb.desde = 0 }
       }
     }
-  } else if (cb.desde > 0.35 && !segura) { // `segura`: carro de lado, o câmbio não troca no meio da derrapagem
+  } else if (cb.desde > 0.35 && (!segura || giro(m, cb.marcha, v, 0) < m.rpmCorte * AFOGADO) && cb.kick === 0) {
+    // `segura`: carro de lado, o câmbio não troca no meio da derrapagem (nem no tranco da
+    // embreagem), a não ser para reduzir com o motor afogado (abaixo de AFOGADO do corte)
     let melhor = cb.marcha, fMelhor = -1
-    for (let g = 1; g <= m.marchas.length; g++) {
+    for (let g = 1; g <= (segura ? cb.marcha : m.marchas.length); g++) {
       if (giro(m, g, v, 1) > (g < cb.marcha ? m.rpmReduz : m.rpmSobe)) continue
       const f = forcaNaMarcha(m, g, v) * (g === cb.marcha ? 1.04 : 1) // um pouco de preferência pela atual
       if (f > fMelhor) { fMelhor = f; melhor = g }
@@ -145,16 +185,45 @@ export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt:
     }
   }
   cb.pedido = 0
-  const alvo = giro(m, cb.marcha, v, gas)
+  const alvo = giro(m, cb.marcha, v, gas), antes = cb.rpm
   // na troca o giro acompanha a roda; parado com gás, sobe devagar (embreagem)
-  cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * (cb.trocando > 0 ? 25 : 18))
+  const agarrando = cb.kick > 0 && cb.rpm > alvo
+  cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * (agarrando ? EMBREAGEM.agarra : cb.trocando > 0 ? 25 : 18))
   cb.cortou = false
   const k = reducao(m, cb.marcha) / m.raioRoda * m.rendimento
   if (cb.trocando > 0) return 0
+  // logo depois de soltar a embreagem, o giro que cai vira torque na roda (clutch kick)
+  const kick = cb.kick > 0 && antes > cb.rpm ? EMBREAGEM.inercia * ((antes - cb.rpm) / RAD) / dt * k : 0
   if (gas > 0) {
-    if (cb.rpm >= m.rpmCorte) { cb.cortou = true; return 0 }
-    return gas * torque(m, cb.rpm) * k
+    if (cb.rpm >= m.rpmCorte) { cb.cortou = true; return kick }
+    return gas * torque(m, cb.rpm) * k + kick
   }
-  if (v < 0.3) return 0
-  return -m.freioMotor * (cb.rpm / m.rpmCorte) * k * Math.sign(vx)
+  if (v < 0.3) return kick
+  return kick - m.freioMotor * (cb.rpm / m.rpmCorte) * k * Math.sign(vx)
+}
+
+/**
+ * Embreagem apertada: nada chega à roda e o giro segue o gás, até o corte. No Manual com
+ * embreagem (e no sequencial) a troca pedida entra na hora, sem o corte da troca: o pé na
+ * embreagem já é o corte. A redução que passaria do corte segue recusada.
+ */
+function motorSolto(m: MotorDef, cb: Cambio, v: number, gas: number, dt: number): number {
+  cb.embreagem = true; cb.kick = 0
+  if (cb.manual && cb.pedido !== 0) {
+    if (cb.re && cb.pedido > 0) { cb.re = false; cb.marcha = 1 }
+    else if (!cb.re && cb.pedido < 0 && cb.marcha === 1 && v < RE.parado) cb.re = true
+    else if (!cb.re) {
+      const g = cb.marcha + cb.pedido
+      if (g >= 1 && g <= m.marchas.length) {
+        if (cb.pedido < 0 && giro(m, g, v, 0) > m.rpmCorte + FOLGA_REDUCAO) cb.recusou = 0.6
+        else { cb.marcha = g; cb.desde = 0 }
+      }
+    }
+  }
+  cb.pedido = 0; cb.trocando = 0
+  const alvo = m.rpmLenta + (m.rpmCorte + 200 - m.rpmLenta) * gas
+  cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * EMBREAGEM.solto)
+  cb.cortou = cb.rpm >= m.rpmCorte
+  if (cb.cortou) cb.rpm = m.rpmCorte - 150
+  return 0
 }

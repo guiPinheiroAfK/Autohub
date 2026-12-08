@@ -10,7 +10,7 @@ import { useToque } from "./useToque"
  * A corrida: o jogo (e o Three.js) só é baixado aqui, quando alguém aperta CORRER; o
  * lobby não carrega nada disso. Voltar ao lobby desmonta esta tela e destrói o jogo.
  */
-export function TelaJogo({ aoVoltar, desafio, online }: { aoVoltar: () => void; desafio?: Desafio | null; online?: CorridaOnline }) {
+export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada }: { aoVoltar: () => void; desafio?: Desafio | null; online?: CorridaOnline; tutorial?: boolean; arrancada?: boolean }) {
   const caixaRef = useRef<HTMLDivElement>(null)
   const glRef = useRef<HTMLCanvasElement>(null)
   const hudRef = useRef<HTMLCanvasElement>(null)
@@ -19,6 +19,8 @@ export function TelaJogo({ aoVoltar, desafio, online }: { aoVoltar: () => void; 
   const desafioInicial = useRef(desafio)
   /** A corrida ao vivo também (a sala é criada antes, na página da sala). */
   const onlineInicial = useRef(online)
+  const tutorialInicial = useRef(tutorial)
+  const arrancadaInicial = useRef(arrancada)
   const [pausa, setPausa] = useState<EstadoPausa | null>(null)
   const [pronto, setPronto] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
@@ -53,6 +55,8 @@ export function TelaJogo({ aoVoltar, desafio, online }: { aoVoltar: () => void; 
           aoPausar: (p) => setPausa(p ? jogo.estadoPausa : null),
           desafio: desafioInicial.current ?? undefined,
           online: onlineInicial.current,
+          tutorial: tutorialInicial.current,
+          arrancada: arrancadaInicial.current,
           toque: typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
         })
         jogoRef.current = jogo
@@ -89,7 +93,8 @@ export function TelaJogo({ aoVoltar, desafio, online }: { aoVoltar: () => void; 
     >
       <div ref={caixaRef} className="relative" style={{ aspectRatio: "16 / 9", width: "min(100vw, 177.8dvh)" }}>
         <canvas ref={glRef} className="absolute inset-0 h-full w-full" />
-        <canvas ref={hudRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+        {/* na pausa o HUD some: os painéis dele (placar, resultado, avisos) ficavam embolados atrás do menu (dono, 08/12) */}
+        <canvas ref={hudRef} className={`pointer-events-none absolute inset-0 h-full w-full ${pausa ? "invisible" : ""}`} />
         {!pronto && (
           <div className="absolute inset-0 flex items-center justify-center font-display text-white/70">
             {erro ? <span>Não deu para abrir o jogo: {erro}</span> : "Montando a pista…"}

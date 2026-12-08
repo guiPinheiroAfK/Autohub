@@ -1,7 +1,7 @@
 // Corrida no jeito do kart (dono, 07/12): classificação de 2 voltas decide a grade, N voltas,
 // e o corte de caminho vira segundos no tempo final.
 import { describe, expect, it } from "vitest"
-import { CORRIDA, EU, casaNaGrade, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, resultado, tempoCorrida, voltaAtual } from "../corrida"
+import { CORRIDA, EU, casaNaGrade, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, tempoCorrida, voltaAtual } from "../corrida"
 
 const rivais = [{ nome: "A", tempo: 60 }, { nome: "B", tempo: 61 }, { nome: "C", tempo: 62 }]
 
@@ -54,6 +54,13 @@ describe("corrida com classificação", () => {
   it("o tempo escreve como o HUD", () => {
     expect(tempoCorrida(43.981)).toBe("43,98")
     expect(tempoCorrida(252.35)).toBe("4:12,35")
+  })
+
+  it("a posição do jogador conta quem tem mais metros (empate fica com o jogador, como antes)", () => {
+    const q = (nome: string, m: number) => ({ nome, m })
+    expect(posicaoDoJogador([q(EU, 500), q("A", 800), q("B", 300), q("C", 500)])).toBe(2)
+    expect(posicaoDoJogador([q(EU, 900), q("A", 800)])).toBe(1)
+    expect(posicaoDoJogador([q("A", 1)])).toBe(0)
   })
 })
 

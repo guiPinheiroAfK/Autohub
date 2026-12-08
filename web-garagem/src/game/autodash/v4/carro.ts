@@ -6,7 +6,7 @@
 // acelerar e força para virar disputam a mesma aderência. A carga muda de eixo
 // com a aceleração. Linha, ponto de freada e deriva saem daqui, sem regra especial.
 
-import { type Cambio, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor } from "./motor"
+import { type Cambio, EMBREAGEM, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor } from "./motor"
 
 export const G = 9.81
 export const HZ = 240 // passos de física por segundo (fixo: tempo e fantasma não dependem da máquina)
@@ -40,6 +40,10 @@ export interface CarroDef {
    * o pneu que viraria: o carro sai de frente acelerando, e não de traseira.
    */
   tracaoFrente?: number
+  /** Aderência de lado que sobra atrás com o freio de mão puxado (0,6 se não disser; o acerto de drift solta mais). */
+  maoLat?: number
+  /** Freio de mão com gás não corta a tração atrás (acerto de drift: segurar Shift + gás gira). */
+  maoComGas?: boolean
   largura: number    // m (desenho e muro)
   comprimento: number
 }
@@ -83,6 +87,8 @@ export interface Comando {
   gas: number       // 0..1
   freio: number     // 0..1
   mao: boolean      // freio de mão (solta a traseira; não trava de vez)
+  /** Embreagem apertada (motor.ts, EMBREAGEM): o motor solta das rodas. */
+  embreagem?: boolean
   /** Ajudas (padrão ligadas): o controle de tração e o ABS cortam o pedido no que o pneu aguenta. */
   tc?: boolean
   abs?: boolean
@@ -102,6 +108,8 @@ export interface Carro {
   fyF: number; fyR: number          // força lateral do passo anterior (as ajudas leem)
   ajudou: boolean                   // TC ou ABS cortou neste passo (luz no HUD)
   cambio: Cambio
+  /** m² de arrasto a mais: o paraquedas da arrancada aberto (arrancada.ts). Sem ele, nada muda. */
+  paraquedas?: number
 }
 
 export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
@@ -214,14 +222,30 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const anda = Math.abs(c.vx) > 0.3
   const freio = anda ? cmd.freio * d.freio * m * G * Math.sign(c.vx) : 0 // freio segura para onde o carro anda
   // motor e câmbio (sem gás o motor segura: freio-motor)
-  const motor = passoMotor(d.motor, c.cambio, c.vx, cmd.freio > 0 ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15)
+  // com a embreagem apertada o gás chega ao motor mesmo freando: no grid (preso no freio até a
+  // verde) dá para subir o giro e largar soltando a embreagem
+  // de lado a roda de trás gira na velocidade do carro, não só na parte dela para a frente
+  // (dono, 08/12: "o carro parece que tem sabão nas rodas… faz clutch kick e nada"): sem isso,
+  // a 70° de deriva o motor caía para a lenta na 3ª, não empurrava e o tranco não tinha giro.
+  // Vale também sem gás: só com gás, tirar o pé no meio do drift fazia o câmbio ler o giro baixo
+  // e descer da 3ª para a 1ª; o gás voltava com o motor no corte (dono: "o carro voltou a ser manco")
+  const vMotor = c.vx > 0 && Math.abs(beta) > 0.15 ? vel : c.vx
+  const motor = passoMotor(d.motor, c.cambio, vMotor, cmd.freio > 0 && !cmd.embreagem ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, !!cmd.embreagem)
   const tf = d.tracaoFrente ?? 0
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = -freio * (1 - d.freioFrente) + motor * (1 - tf)
   // freio de mão: freia a traseira e tira 40% da aderência de lado dela, sem travar
   // de vez. Um toque solta a traseira; segurar muito roda (playtest: travar roda sempre).
   let maoLat = 1
-  if (cmd.mao && anda) { pedeR = Math.min(pedeR, 0) - 0.3 * capR * Math.sign(c.vx); maoLat = 0.6 }
+  // No acerto de drift, com gás o freio de mão só solta a traseira: o motor segue empurrando
+  // (playtest 07/12: segurando Shift + gás no zerinho o carro ficava parado).
+  const maoSoSolta = d.maoComGas && cmd.gas > 0.3
+  if (cmd.mao && (anda || maoSoSolta)) {
+    if (!maoSoSolta) pedeR = Math.min(pedeR, 0) - 0.3 * capR * Math.sign(c.vx)
+    maoLat = d.maoLat ?? 0.6
+  }
+  // clutch kick (motor.ts, EMBREAGEM): no tranco, empurrando, a roda de trás patina e solta de lado
+  if (c.cambio.kick > 0 && motor > 0 && anda) maoLat = Math.min(maoLat, EMBREAGEM.soltaTraseira)
   // ajudas: o pedido para no que sobra do círculo de atrito com a curva
   c.ajudou = false
   const sobra = (cap: number, fy: number) => 0.97 * Math.sqrt(Math.max(0, cap * cap - fy * fy))
@@ -274,7 +298,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
   // arrasto pelo ar relativo; rolamento pela velocidade no chão
-  const arrasto = 0.5 * RHO * d.cda * ar, rola = m * sup.rolamento * (chao ? chao.carga : 1)
+  const arrasto = 0.5 * RHO * (d.cda + (c.paraquedas ?? 0)) * ar, rola = m * sup.rolamento * (chao ? chao.carga : 1)
   // rampa: a gravidade no plano da pista, no corpo do carro (parado no freio, o freio segura)
   const rampa = chao && (anda || cmd.freio === 0)
   const gx = rampa ? m * (chao.rampaX * cps + chao.rampaY * sps) : 0, gy = rampa ? m * (-chao.rampaX * sps + chao.rampaY * cps) : 0

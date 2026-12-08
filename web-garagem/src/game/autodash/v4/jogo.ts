@@ -1,4 +1,5 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
+import { type AcaoControle, ACOES, mapaTeclas, rotuloAcao } from "./controles"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerRoda, lerTeclas, novaRodaMarcha, novoControle } from "./controle"
@@ -14,7 +15,7 @@ import { VISUAL_PADRAO, formaDoCarro, lerVisual, salvarVisual } from "./visual"
 import { CONTATO, RIVAIS, type Rival, VISUAIS_RIVAIS, type Toque, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
-import { PASSO, PISTAS, montarPista, projetar } from "./pista"
+import { PASSO, PISTAS, montarPista, pontoLateral, projetar } from "./pista"
 import { Cena3D } from "./render3d"
 import { SomMotor, descreverMotor } from "./som"
 import { CARROS, CLASSES } from "./carros"
@@ -22,13 +23,18 @@ import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } fro
 import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
 import { VENTO_PADRAO } from "./vento"
 import { desenharTransito } from "./hud-transito"
-import { type Corrida, EU, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, resultado, voltaAtual } from "./corrida"
+import { desenharDrift } from "./hud-drift"
+import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeDrift, pilotoDeTeste, posicionar } from "./drift-tutorial"
+import { desenharTutorial } from "./hud-tutorial"
+import { ARRANCADA, type Arrancada, type EventoArrancada, PISTA_ARRANCADA, type RecordeArrancada, RivalArrancada, comandoDaArrancada, lerRecordeArrancada, medir, novaArrancada, passoArrancada, porNaFaixa, recordeDe } from "./arrancada"
+import { desenharArrancada } from "./hud-arrancada"
+import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, fecharVoltaDrift, lerRecordeDrift, novoDrift, passoDrift, resumoDrift } from "./drift"
+import { CORRIDA, type Corrida, EU, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
 import { desenharCorrida } from "./hud-corrida"
 import {
-  type Placar, type RecordeTransito, type Transito, fecharVoltaPlacar, lerRecordeTransito, novoPlacar, novoTransito, passoPlacar, passoTransito,
+  PISTA_RODOVIA, PLACAR, type Placar, type RecordeTransito, TRANSITO, type Transito, bater, lerRecordeTransito, naContramao, novoPlacar, novoTransito, passoPlacar, passoTransito,
   perderCombo, resumo,
 } from "./trafego"
-import { CORES_TRANSITO } from "./trafego3d"
 import { DesafioNoJogo } from "./online/desafio"
 import { type Desafio, lerNome, publicar } from "./online/fantasma-amigo"
 import { type CorridaOnline, irParaGrid } from "./online/corrida"
@@ -37,7 +43,7 @@ import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
   gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente, lerVoltasCorrida,
-  lerSequencial, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito,
+  lerSequencial, lerComEmbreagem, lerControlesSalvos, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, lerParque, lerDrift, lerTraseira,
 } from "./salvos"
 
 export type { ResumoVolta }
@@ -55,6 +61,10 @@ export interface OpcoesJogo {
   online?: CorridaOnline
   /** Jogando no toque (celular): a ajuda do teclado e o painel de teclas começam escondidos. */
   toque?: boolean
+  /** Tutorial de drift (drift-tutorial.ts): o Pátio, o acerto de drift e as lições que repetem. */
+  tutorial?: boolean
+  /** Arrancada (arrancada.ts): 402 m na reta de arrancada, lado a lado com um rival. */
+  arrancada?: boolean
 }
 
 /** O que o menu de pausa mostra: onde se está correndo e as chaves que ele liga e desliga. */
@@ -62,6 +72,13 @@ export interface EstadoPausa {
   pista: string; carro: string; acerto: string | null; rivais: string
   melhor: number | null; fantasma: boolean; linha: boolean; som: boolean
 }
+
+/** Volta de desaceleração (`desacelerar`): m/s enquanto os outros correm, e a dose de freio. */
+const FIM_DE_PROVA = { ritmo: 18, freio: 0.3 }
+
+const SEM_TECLA: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false }
+/** O piloto de teste dirige sempre com a direção de drift ligada (ele conta com ela). */
+const AJUDAS_DEMO: Ajudas = { ...AJUDAS_PADRAO, tc: false, drift: true }
 
 export class JogoV4 {
   private pista = montarPista(lerPista())
@@ -72,7 +89,7 @@ export class JogoV4 {
   private cena: Cena3D
   private hud: CanvasRenderingContext2D
   private ct = novoControle()
-  private teclas: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false }
+  private teclas: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false, embreagem: false }
   private ajudas: Ajudas = { ...AJUDAS_PADRAO }
   private fantasmaLigado = true
   private pausado = false
@@ -114,6 +131,10 @@ export class JogoV4 {
   /** Semáforo da largada (null depois que já mostrou a reação). */
   largada: Largada | null = novaLargada()
   private leitorPad = new LeitorPad()
+  /** Controles personalizados (controles.ts), lidos ao abrir o jogo. */
+  private controles = lerControlesSalvos()
+  private teclaAcao: Record<string, AcaoControle> = mapaTeclas(this.controles)
+  private rotulos = Object.fromEntries(ACOES.map((a) => [a, rotuloAcao(this.controles, a)])) as Record<AcaoControle, string>
   private nivelRivais = lerNivelRivais()
   /** Modo Trânsito (trafego.ts): 3 voltas no meio de carros de rua, pontos por QUASE. */
   private modoTransito = lerTransito()
@@ -121,7 +142,31 @@ export class JogoV4 {
   placar: Placar | null = null
   private recordeTransito: RecordeTransito | null = null
   private novoRecordeTransito = false
+  /** Modo Drift (drift.ts): 3 voltas sozinho, pontos por andar de lado, sem controle de tração. */
+  private modoDrift = lerDrift() && !this.modoTransito
+  drift: Drift | null = null
+  private recordeDrift: RecordeDrift | null = null
+  private novoRecordeDrift = false
+  /** Tutorial de drift (drift-tutorial.ts): só quando a página abre o jogo nele. */
+  tutorial: Tutorial | null = null
+  /** Arrancada (arrancada.ts): a prova, o rival na outra faixa e o recorde do carro. */
+  arrancada: Arrancada | null = null
+  private rivalArrancada: RivalArrancada | null = null
+  private recordeArrancada: RecordeArrancada | null = null
+  private novoRecordeArrancada = false
+  /** O piloto de teste dirigindo a lição (tecla 3): o analógico dele no lugar do teclado. */
+  private demo: ((w: Mundo) => Analogico) | null = null
+  /** No modo Drift o piloto de drift pegou o carro nesta prova: ela não vale recorde. */
+  private driftDoBot = false
+  /** As ajudas do jogador sem o controle de tração e com a direção de drift (o drift troca só essas). */
+  private ajudasDrift: Ajudas = { ...AJUDAS_PADRAO, tc: false, drift: true }
+  /** A traseira do acerto de drift (lobby). */
+  private traseira = lerTraseira()
   private sequencial = lerSequencial()
+  /** Manual com embreagem: as marchas só trocam com a embreagem apertada. */
+  private comEmbreagem = lerComEmbreagem()
+  /** O jogador escolheu o Manual com embreagem: o Z (automático) e a volta ao manual não esquecem. */
+  private querEmbreagem = this.comEmbreagem
   /** Corrida com classificação e N voltas (corrida.ts); null na sessão livre. */
   corrida: Corrida | null = null
   /** Relógio do mundo em que o carro vai da classificação para a grade (null fora disso). */
@@ -162,6 +207,7 @@ export class JogoV4 {
 
   // campos explícitos: `erasableSyntaxOnly` proíbe propriedades no construtor
   constructor(gl: HTMLCanvasElement, hud: HTMLCanvasElement, caixa: HTMLElement, opcoes: OpcoesJogo = {}) {
+    this.leitorPad.usar(this.controles.botoes)
     this.gl = gl
     this.caixa = caixa
     this.opcoes = opcoes
@@ -171,6 +217,30 @@ export class JogoV4 {
       const d = opcoes.desafio
       this.desafio = new DesafioNoJogo(d)
       this.pista = montarPista(d.pista); this.carro = d.carro; this.acerto = d.acerto; this.def = defDe(d.carro, d.acerto)
+    }
+    if (opcoes.tutorial) {
+      // o tutorial é no Pátio, no acerto de drift, sem rivais nem semáforo (não grava como escolha)
+      this.pista = montarPista(PISTA_PATIO)
+      this.modoDrift = true; this.modoTransito = false
+      this.largada = null
+      this.tutorial = novoTutorial()
+    }
+    if (opcoes.arrancada) {
+      // a arrancada é na reta dela, sem semáforo de pista, rivais de volta, trânsito nem drift
+      this.pista = montarPista(PISTA_ARRANCADA)
+      this.modoDrift = false; this.modoTransito = false
+      this.largada = null
+      this.arrancada = novaArrancada()
+    }
+    if (this.modoTransito && !opcoes.desafio && !opcoes.tutorial && !opcoes.online && !opcoes.arrancada) {
+      // o trânsito é na rodovia dele, de mão dupla (trafego.ts), sem semáforo: a corrida não tem fim
+      this.pista = montarPista(PISTA_RODOVIA)
+      this.modoDrift = false
+      this.largada = null
+    }
+    if (this.modoDrift && lerParque() && !opcoes.desafio && !opcoes.tutorial && !opcoes.online) {
+      // o drift no Parque (drift.ts): pista larga só dele; O e X ficam travados lá (Esc → lobby)
+      this.pista = montarPista(PISTA_PARQUE)
     }
     if (opcoes.online) {
       // a sala escolhe a pista; o carro é o de cada um; o semáforo é o da sala
@@ -183,11 +253,14 @@ export class JogoV4 {
     this.telemetria = this.lerTelemetria()
     this.setores = novosSetores(this.pista.comprimento)
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
+    if (this.tutorial) posicionar(this.mundo, this.tutorial)
     this.cena = new Cena3D(gl, this.pista, this.def, this.visual)
     this.cena.modoCamera = lerCamera()
     this.cena.retrovisorLigado = ler(CHAVE_RETROVISOR) !== "0"
     this.criarRivais()
     this.criarTransito()
+    this.criarDrift()
+    this.criarArrancada()
     this.hud = hud.getContext("2d")!
     this.onKey = (e) => this.tecla(e)
     this.onResize = () => this.ajustar()
@@ -199,6 +272,7 @@ export class JogoV4 {
     addEventListener("keydown", this.onKey)
     addEventListener("keyup", this.onKey)
     addEventListener("resize", this.onResize)
+    addEventListener("blur", this.soltarTeclas)
     this.caixa.addEventListener("wheel", this.onRoda, { passive: false })
     this.ajustar()
     this.raf = requestAnimationFrame((t) => this.quadro(t))
@@ -214,7 +288,8 @@ export class JogoV4 {
   }
 
   private tecla(e: KeyboardEvent) {
-    const desce = e.type === "keydown", k = e.key.toLowerCase()
+    // os números pela tecla física: com Shift (o freio de mão) o 3 chegava como "#" e o piloto de teste não ligava
+    const desce = e.type === "keydown", k = /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key.toLowerCase()
     // o navegador só deixa tocar som depois de um gesto: o motor nasce na primeira tecla,
     // qualquer uma (antes só nas de ação, e quem só pilotava nunca ouvia nada)
     if (desce && !this.som) { try { this.som = new SomMotor(this.carro.motor) } catch { /* sem Web Audio: segue mudo */ } }
@@ -224,18 +299,32 @@ export class JogoV4 {
       if (desce && !e.repeat && (k === "escape" || k === "p")) { e.preventDefault(); this.pausar(false) }
       return
     }
-    const mapa: Record<string, keyof Teclas> = { a: "esq", arrowleft: "esq", d: "dir", arrowright: "dir", w: "gas", arrowup: "gas", s: "freio", arrowdown: "freio", shift: "mao", " ": "mao" }
-    if (mapa[k]) { this.teclas[mapa[k]] = desce; e.preventDefault(); return }
+    // as teclas de dirigir (controles personalizados) mandam sobre as outras funções
+    const acao = this.teclaAcao[k]
+    if (acao) {
+      e.preventDefault()
+      if (acao === "sobe" || acao === "reduz") {
+        if (desce && !e.repeat) { this.acao = { nome: (this.rotulos[acao].split(" / ")[0] ?? "").toUpperCase(), t: performance.now() }; this.trocarMarcha(acao === "sobe" ? 1 : -1) }
+      } else this.teclas[acao] = desce
+      return
+    }
     // Tab segurado: olha para trás (vê o carro de frente); solta, volta
     if (k === "tab") { this.cena.olharTras = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
-    const NOMES: Record<string, string> = { escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y", "1": "1", "2": "2" }
+    const NOMES: Record<string, string> = { "3": "3", escape: "ESC", p: "P", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", h: "H", f: "F", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y", "1": "1", "2": "2" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
     if (this.desafio && (k === "n" || k === "x" || k === "u")) { this.aviso = { titulo: `Desafio do ${this.desafio.d.nome}`, linha: "Pista e carro travados no desafio (Esc → lobby)", t: performance.now() }; return }
+    if (this.arrancada && ["o", "x", "n", "u", "2", "y"].includes(k)) { this.aviso = { titulo: "Arrancada", linha: "Carro e pista travados na arrancada (Esc → lobby)", t: performance.now() }; return }
+    if (this.pista.def.id === PISTA_RODOVIA.id && ["o", "x", "2", "y"].includes(k)) { this.aviso = { titulo: "Trânsito", linha: "Modo e pista travados na rodovia (Esc → lobby)", t: performance.now() }; return }
+    if (this.pista.def.id === PISTA_PARQUE.id && (k === "o" || k === "x")) { this.aviso = { titulo: "Parque de Drift", linha: "Modo e pista travados no Parque (Esc → lobby)", t: performance.now() }; return }
+    if (this.tutorial && ["o", "x", "n", "u", "2", "y"].includes(k)) { this.aviso = { titulo: "Tutorial de drift", linha: "Carro e modo travados no tutorial (Esc → lobby)", t: performance.now() }; return }
     if (this.online && ["enter", "o", "x", "n", "u", "2", "y"].includes(k)) { this.aviso = { titulo: "Corrida ao vivo", linha: "Pista, carro e rivais travados na sala (Esc → sair)", t: performance.now() }; return }
     if (k === "escape" || k === "p") { e.preventDefault(); this.pausar(true) }
     else if (k === "2") void this.publicarDesafio()
-    else if (k === "r") { resgatar(this.mundo); this.paradoT = 0 }
+    else if (k === "r" && this.arrancada) this.recomecar()
+    else if (k === "r") { if (this.tutorial) { this.pararDemo(); posicionar(this.mundo, this.tutorial) } else resgatar(this.mundo); this.paradoT = 0 }
+    else if (k === "3" && this.tutorial) this.alternarDemo()
+    else if (k === "3" && this.drift) this.alternarBotDrift()
     else if (k === "enter") this.recomecar()
     else if (k === "c") this.trocarCamera()
     else if (k === "g") this.fantasmaLigado = !this.fantasmaLigado
@@ -249,25 +338,26 @@ export class JogoV4 {
     else if (k === "v") this.trocarPintura()
     else if (k === "j") this.mostrarTelemetria = !this.mostrarTelemetria
     else if (k === "o") {
-      // pista livre → tranquilos → páreo → difíceis → trânsito → pista livre
-      if (this.modoTransito) { this.modoTransito = false; this.nivelRivais = null }
+      // pista livre → tranquilos → páreo → difíceis → drift → pista livre (o trânsito tem a
+      // rodovia dele: entra pelo lobby)
+      if (this.modoDrift) { this.modoDrift = false; this.nivelRivais = null; this.mundo.fantasma = lerFantasmaSalvo(this.chave) }
       else {
         const i = this.nivelRivais === null ? -1 : NIVEIS.indexOf(this.nivelRivais)
         if (i + 1 < NIVEIS.length) this.nivelRivais = NIVEIS[i + 1]
-        else this.modoTransito = true
+        else this.modoDrift = true
       }
+      this.modoTransito = false
       gravarNivelRivais(this.nivelRivais)
       gravarTransito(this.modoTransito)
+      gravarDrift(this.modoDrift)
       this.recomecar()
-      this.aviso = this.modoTransito
-        ? { titulo: "Trânsito", linha: "3 voltas · passe raspando para somar QUASE · O troca o modo", t: performance.now() }
-        : { titulo: this.nivelRivais ? `Rivais ${NOME_NIVEL[this.nivelRivais]}` : "Pista livre", linha: "O troca o nível (recomeça a volta)", t: performance.now() }
+      this.aviso = this.modoDrift
+          ? { titulo: "Drift", linha: "3 voltas · ande de lado (freio de mão + gás) · sem controle de tração · O troca o modo", t: performance.now() }
+          : { titulo: this.nivelRivais ? `Rivais ${NOME_NIVEL[this.nivelRivais]}` : "Pista livre", linha: "O troca o nível (recomeça a volta)", t: performance.now() }
     }
     else if (k === "x") this.trocarPista()
     else if (k === "u") this.trocarAcerto()
     else if (k === "y") this.baixarVoltas()
-    else if (k === "e") this.trocarMarcha(1)
-    else if (k === "q") this.trocarMarcha(-1)
     else if (k === "z" && this.sequencial) this.usarSequencial(false)
     else if (k === "i") this.mostrarTeclas = !this.mostrarTeclas
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
@@ -294,16 +384,23 @@ export class JogoV4 {
   }
 
   /**
+   * Solta as teclas presas. Também quando a janela perde o foco: com Alt+Tab o soltar da tecla
+   * não chega aqui, e o gás (ou a embreagem, o freio de mão) ficava apertado na volta.
+   */
+  private soltarTeclas = () => {
+    for (const k of Object.keys(this.teclas) as (keyof Teclas)[]) this.teclas[k] = false
+    this.cena.olharTras = false
+  }
+
+  /**
    * Pausa ou continua e avisa a página. Ao pausar, solta as teclas presas: quem segurava o
    * gás e apertou Esc não volta acelerando.
    */
   pausar(sim: boolean) {
     if (sim === this.pausado) return
     this.pausado = sim
-    if (sim) {
-      for (const k of Object.keys(this.teclas) as (keyof Teclas)[]) this.teclas[k] = false
-      this.cena.olharTras = false
-    } else this.ultimoT = 0 // o tempo parado não vira física
+    if (sim) this.soltarTeclas()
+    else this.ultimoT = 0 // o tempo parado não vira física
     this.opcoes.aoPausar?.(sim)
   }
 
@@ -338,7 +435,7 @@ export class JogoV4 {
   get estadoPausa(): EstadoPausa {
     return {
       pista: this.pista.def.nome, carro: this.carro.nome, acerto: this.acerto.nome,
-      rivais: this.online ? "corrida ao vivo (não pausa)" : this.transito ? "trânsito (3 voltas)" : this.nivelRivais ? `rivais ${NOME_NIVEL[this.nivelRivais]}` : "contra o relógio",
+      rivais: this.online ? "corrida ao vivo (não pausa)" : this.transito ? "trânsito na rodovia (até bater)" : this.tutorial ? "tutorial de drift (Pátio)" : this.arrancada ? "arrancada (402 m contra um rival)" : this.drift ? "drift (3 voltas, sem controle de tração)" : this.nivelRivais ? `rivais ${NOME_NIVEL[this.nivelRivais]}` : "contra o relógio",
       melhor: this.mundo.melhor, fantasma: this.fantasmaLigado, linha: this.cena.linhaVisivel, som: this.som ? !this.som.mudo : true,
     }
   }
@@ -425,6 +522,7 @@ export class JogoV4 {
     this.largada = novaLargada()
     this.criarRivais()
     this.criarTransito()
+    this.criarDrift()
   }
 
   /**
@@ -458,7 +556,7 @@ export class JogoV4 {
     this.aviso = { titulo: `${this.voltasSessao.length} volta(s) salvas`, linha: "Arquivo na pasta Downloads (as voltas seguem guardadas aqui)", t: performance.now() }
   }
 
-  /** E/Q (ou RB/LB): pede uma marcha; o primeiro pedido liga o sequencial. */
+  /** Subir/reduzir (teclas e botões dos controles): pede uma marcha; o primeiro pedido liga o sequencial. */
   private trocarMarcha(d: 1 | -1) {
     if (!this.sequencial) this.usarSequencial(true)
     this.mundo.carro.cambio.pedido = d
@@ -467,18 +565,23 @@ export class JogoV4 {
   /** Sequencial (o jogador troca) ou automático. Fica salvo para a próxima visita. */
   private usarSequencial(sim: boolean) {
     this.sequencial = sim
+    this.comEmbreagem = sim && this.querEmbreagem
     this.mundo.carro.cambio.manual = sim
-    salvar(CHAVE_CAMBIO, sim ? "sequencial" : "automatico")
+    this.mundo.carro.cambio.comEmbreagem = this.comEmbreagem
+    salvar(CHAVE_CAMBIO, this.comEmbreagem ? "embreagem" : sim ? "sequencial" : "automatico")
     this.aviso = sim
-      ? { titulo: "Câmbio sequencial", linha: "E sobe · Q reduz (RB/LB no controle) · Z volta ao automático", t: performance.now() }
-      : { titulo: "Câmbio automático", linha: "E ou Q liga o sequencial de novo", t: performance.now() }
+      ? { titulo: this.comEmbreagem ? "Manual com embreagem" : "Câmbio sequencial", linha: `${this.rotulos.sobe} sobe · ${this.rotulos.reduz} reduz · Z volta ao automático`, t: performance.now() }
+      : { titulo: "Câmbio automático", linha: `${this.rotulos.sobe} ou ${this.rotulos.reduz} liga o sequencial de novo`, t: performance.now() }
   }
 
   /** Mundo novo com o vento do jogo (os testes de critério correm sem vento). */
   private novo(fantasma: Fantasma | null): Mundo {
-    const w = novoMundo(this.pista, this.def, fantasma)
+    // no Drift o carro anda com o acerto de drift por cima (volante de 52°, a traseira escolhida)
+    const w = this.temDrift ? novoMundo(this.pista, defDrift(this.def, this.traseira), null) : novoMundo(this.pista, this.def, fantasma)
+    if (this.temDrift) w.rodouEm = Infinity // no drift rodar é manobra: sem o aviso RODOU
     w.vento = VENTO_PADRAO
     w.carro.cambio.manual = this.sequencial
+    w.carro.cambio.comEmbreagem = this.comEmbreagem
     return w
   }
 
@@ -490,7 +593,7 @@ export class JogoV4 {
    * dele: a classe é empatada (balanco.test), então o mesmo tempo vale para todos.
    */
   private criarRivais(daGrade = false) {
-    const nivel = this.online || this.temTransito ? null : this.nivelRivais, pista = this.pista.def.id, carro = this.carro.id
+    const nivel = this.online || this.temTransito || this.temDrift || this.arrancada ? null : this.nivelRivais, pista = this.pista.def.id, carro = this.carro.id
     // corrida (corrida.ts): primeiro a classificação, sozinho e sem semáforo; a grade vem depois
     if (!daGrade) this.irParaGradeEm = null
     this.ouvido = { pos: 0, volta: 0, t: 0, ultimoSom: -Infinity }
@@ -516,7 +619,7 @@ export class JogoV4 {
     // na corrida, pela classificação (o mais rápido na pole)
     let casa = casaDoJogador(lerPosicaoLargada(), quais.length + 1, semente), naCasa = naGrade(quais, casa)
     if (this.corrida && nivel) {
-      const tempos = naTabela ? temposDosRivais(nivel, ref, quais.length) : quais.map((_, k) => (this.corrida!.melhorClass ?? 120) * (1 + 0.004 * (k - quais.length / 2)))
+      const tempos = naTabela ? temposDosRivais(nivel, ref, quais.length) : quais.map((_, k) => (this.corrida!.melhorClass ?? CORRIDA.semVolta) * (1 + CORRIDA.espalha * (k - quais.length / 2)))
       const grade = montarGrade(this.corrida, quais.map((q, k) => ({ nome: q.nome, tempo: tempos[k] })), semente)
       casa = casaNaGrade(this.corrida)
       naCasa = quais.map((q) => { const g = casaDaGrade(grade.findIndex((x) => x.nome === q.nome)); return { ...q, adiante: g.s, lado: g.lado } })
@@ -550,9 +653,19 @@ export class JogoV4 {
     this.mundo = this.novo(this.mundo.fantasma)
     this.criarRivais() // depois do mundo novo: põe o jogador na casa dele
     this.ct = novoControle()
-    this.largada = novaLargada()
+    this.largada = this.tutorial || this.arrancada ? null : novaLargada()
     this.cena.limparMarcas()
     this.criarTransito()
+    this.criarDrift()
+    this.criarArrancada()
+    if (this.tutorial) {
+      this.pararDemo()
+      // Enter: a lição de agora de novo (no fim, o tutorial do começo); o relógio do mundo zerou
+      const tu = this.tutorial.fase === "fim" ? novoTutorial() : this.tutorial
+      tu.fase = "tentando"; tu.desde = 0
+      this.tutorial = tu
+      posicionar(this.mundo, tu)
+    }
   }
 
   /**
@@ -585,7 +698,7 @@ export class JogoV4 {
     if (t - o.t < 0.25) return
     o.t = t
     const todos = this.naCorrida(), L = this.pista.comprimento
-    const pos = [...todos].sort((a, b) => b.m - a.m).findIndex((x) => x.nome === EU) + 1, volta = voltaAtual(c, todos[0].m, L)
+    const pos = posicaoDoJogador(todos), volta = voltaAtual(c, todos[0].m, L)
     if (o.pos && pos !== o.pos && t - o.ultimoSom > 1.5 && c.inicio !== null && t - c.inicio > 3) { this.som?.evento(pos < o.pos ? "ganhou" : "perdeu"); o.ultimoSom = t }
     if (o.volta && volta !== o.volta && volta === c.voltas && c.voltas > 1) this.som?.evento("ultima")
     o.pos = pos; o.volta = volta
@@ -600,7 +713,7 @@ export class JogoV4 {
     console.info(`[V4] corrida ${this.pista.def.id} ${c.voltas} voltas: P${pos} de ${r.length} · ${tempoCorrida(eu.tempo)}${eu.penal ? ` (+${eu.penal} s de corte)` : ""} · largou em P${casaNaGrade(c) + 1}`)
   }
 
-  /** Metros desde a largada de cada um (o jogador como VOCÊ) e a velocidade agora. */
+  /** Metros desde a largada de cada um (o jogador como VOCÊ, sempre o primeiro) e a velocidade agora. */
   private naCorrida() {
     const L = this.pista.comprimento
     return [{ nome: EU, m: distanciaCorrida(this.mundo, L), v: velocidade(this.mundo.carro) }, ...this.rivais.map((r) => ({ nome: r.nome, m: distanciaCorrida(r, L), v: velocidade(r.carro) }))]
@@ -608,21 +721,121 @@ export class JogoV4 {
 
   /** O modo Trânsito vale aqui? (não no desafio de amigo nem na sala ao vivo) */
   private get temTransito() { return this.modoTransito && !this.online && !this.desafio }
+  private get temDrift() { return this.modoDrift && !this.online && !this.desafio }
+
+  /** Arrancada: a prova nova, o jogador na faixa da esquerda e o rival (o mesmo carro) na da direita. */
+  private criarArrancada() {
+    if (!this.arrancada) return
+    this.arrancada = novaArrancada()
+    this.novoRecordeArrancada = false
+    this.recordeArrancada = lerRecordeArrancada(ler(this.chaveArrancada))
+    this.mundo.proj = porNaFaixa(this.pista, this.mundo.carro, ARRANCADA.faixa)
+    this.mundo.voltaIni = null
+    this.rivalArrancada = new RivalArrancada(this.pista, this.def)
+    const pintura = (this.visual.pintura + 1) % PINTURAS.length
+    this.cena.montarRivais([{ nome: this.carro.nome, pintura, def: this.def, visual: { ...VISUAL_PADRAO, forma: formaDoCarro(this.carro.id), pintura } }], false)
+  }
+
+  private get chaveArrancada() { return chaveRecordeArrancada(this.def.id) }
+
+  /** Um passo da arrancada: o rival anda, a prova mede; no fim, o recorde. */
+  private passoArrancadaJogo(dt: number) {
+    const a = this.arrancada, r = this.rivalArrancada
+    if (!a || !r) return
+    r.passo(a, dt)
+    const w = this.mundo
+    // invadiu a faixa: bate no rival como nos rivais de pista (antes o carro passava através dele)
+    this.toqueCarro = null
+    for (const t of colisoes([w.carro, r.carro], this.longe, dt)) {
+      if (t.novo || t.vn > CONTATO.raspao) w.impacto = Math.max(w.impacto, t.vn)
+      this.toqueCarro = t
+    }
+    const ev = passoArrancada(a, dt, medir(w.proj, w.carro), r.medida)
+    this.sonsDaArrancada(ev)
+    for (const e of ev) {
+      if (e.tipo === "fim") {
+        const rec = recordeDe(a.jog)
+        if (rec && (!this.recordeArrancada || rec.et < this.recordeArrancada.et)) {
+          this.recordeArrancada = rec; this.novoRecordeArrancada = true
+          salvar(this.chaveArrancada, JSON.stringify(rec))
+        }
+      }
+    }
+  }
+
+  /** O som do que aconteceu na arrancada: a árvore, a saída, a chegada, as punições e o paraquedas. */
+  private sonsDaArrancada(ev: EventoArrancada[]) {
+    for (const e of ev) {
+      if (e.tipo === "amarela") this.som?.semaforo("luz")
+      else if (e.tipo === "verde") this.som?.semaforo("vai")
+      else if (e.tipo === "saiu" && e.quem === "jogador" && !e.queimou && e.reacao <= ARRANCADA.perfeita + 0.2) this.som?.semaforo("perfeita")
+      else if (!("quem" in e) || e.quem !== "jogador") continue
+      else if (e.tipo === "chegou") this.som?.evento("chegada")
+      else if (e.tipo === "escorregou") this.som?.evento("corte")
+      else if (e.tipo === "falta") this.som?.evento("perdeu")
+      else if (e.tipo === "paraquedas") this.som?.paraquedas()
+    }
+  }
+
+  /** Placar do drift zerado e o recorde desta pista e carro (só no modo Drift). */
+  private criarDrift() {
+    this.drift = null; this.novoRecordeDrift = false
+    if (!this.tutorial && this.demo) this.demo = pilotoDeDrift() // recomeçou com o piloto dirigindo: ele segue, do zero
+    this.driftDoBot = this.demo !== null && !this.tutorial
+    if (!this.temDrift || this.tutorial) return
+    this.drift = novoDrift()
+    this.recordeDrift = lerRecordeDrift(ler(chaveRecordeDrift(this.pista.def.id, this.def.id)))
+  }
 
   /**
-   * Trânsito do zero, à frente do jogador no grid (trafego.ts), e o placar zerado. A semente
-   * segue a dos rivais: fixa com autodash_v4_semente, senão uma por corrida.
+   * Trânsito do zero (trafego.ts): o jogador parado na faixa da direita da rodovia, o trânsito
+   * à frente nas duas mãos, e o placar zerado. A semente segue a dos rivais: fixa com
+   * autodash_v4_semente, senão uma por corrida.
    */
   private criarTransito() {
     this.transito = null; this.placar = null; this.novoRecordeTransito = false
     if (this.temTransito) {
       const semente = this.semente ?? hashSemente("transito", this.pista.def.id, ++this.corridas)
+      const w = this.mundo, c = w.carro, p = this.pista, i = Math.round(30 / PASSO), q = pontoLateral(p, i, TRANSITO.faixas[0])
+      c.x = q.x; c.y = q.y; c.psi = p.rumo[i]; c.vx = 0; c.vy = 0; c.r = 0
+      w.proj = projetar(p, c.x, c.y, i)
       this.transito = novoTransito(this.pista, semente, this.mundo)
       this.placar = novoPlacar()
       this.recordeTransito = lerRecordeTransito(ler(chaveRecordeTransito(this.pista.def.id, this.def.id)))
       this.longe = []
     }
-    this.cena.montarTrafego(this.transito ? this.transito.carros.map((c) => CORES_TRANSITO[c.cor % CORES_TRANSITO.length]) : [])
+    this.cena.montarTrafego(this.transito ? this.transito.carros.length : 0)
+  }
+
+  /** Tecla 3 no tutorial: o piloto de teste mostra a lição (de novo: devolve o carro). */
+  private alternarDemo() {
+    const tu = this.tutorial
+    if (!tu || tu.fase === "fim") return
+    if (tu.demo) { this.pararDemo(); tu.fase = "tentando"; tu.desde = this.mundo.t; posicionar(this.mundo, tu); return }
+    mostrarComoFaz(this.mundo, tu)
+    this.ct = novoControle(); this.cena.limparMarcas()
+    this.demo = pilotoDeTeste(tu, this.mundo.t)
+  }
+
+  /**
+   * Tecla 3 no modo Drift (dono, 08/12: "eu queria ver um bot conseguindo fazer a volta completa,
+   * comigo spectando igual o tutorial"): o piloto de drift pega o carro de onde ele está; de novo,
+   * devolve. A prova em que ele dirigiu não vale recorde.
+   */
+  private alternarBotDrift() {
+    if (this.demo) {
+      this.demo = null; this.ct = novoControle()
+      this.aviso = { titulo: "Carro de volta", linha: "Esta prova não vale recorde (Enter recomeça)", t: performance.now() }
+      return
+    }
+    this.demo = pilotoDeDrift(); this.driftDoBot = true
+    this.aviso = { titulo: "Piloto de drift", linha: "Assista e veja onde ele puxa o freio de mão · 3 devolve o carro", t: performance.now() }
+  }
+
+  private pararDemo() {
+    this.demo = null
+    if (this.tutorial) this.tutorial.demo = false
+    this.ct = novoControle()
   }
 
   /** Avança a física `n` passos (usado pelo laço e pelas medidas). */
@@ -630,24 +843,47 @@ export class JogoV4 {
     const dt = 1 / HZ
     for (let i = 0; i < n; i++) {
       if (this.irParaGradeEm !== null && this.mundo.t >= this.irParaGradeEm) { this.irParaGradeEm = null; this.irParaGrade() }
-      let cmd = this.autopiloto ? this.autopiloto(this.mundo) : lerTeclas(this.ct, this.teclas, this.mundo.carro, this.ajudas, dt, this.pad)
+      const driftando = this.temDrift
+      if (driftando) { this.ajudasDrift.abs = this.ajudas.abs; this.ajudasDrift.contra = this.ajudas.contra }
+      if (this.demo && this.tutorial && !this.tutorial.demo) this.demo = null // a demonstração acabou: o carro volta para o jogador
+      // a prova acabou para o jogador: o carro sai das mãos dele (volta de desaceleração)
+      const acabou = !this.autopiloto && this.acabou
+      // o piloto de teste e o de drift não trocam marcha: com eles no volante o câmbio é o
+      // automático, e volta a ser o do jogador quando o carro volta (dono, 08/12: "ele não tá
+      // deixando o câmbio automático, continua sequencial… não troca de marcha por nada")
+      if (!acabou && !this.autopiloto) {
+        const cb = this.mundo.carro.cambio
+        cb.manual = this.demo ? false : this.sequencial
+        cb.comEmbreagem = this.demo ? false : this.comEmbreagem
+      }
+      let cmd = this.autopiloto ? this.autopiloto(this.mundo)
+        : acabou ? this.desacelerar()
+        : this.demo ? lerTeclas(this.ct, SEM_TECLA, this.mundo.carro, AJUDAS_DEMO, dt, this.demo(this.mundo))
+          : lerTeclas(this.ct, this.teclas, this.mundo.carro, driftando ? this.ajudasDrift : this.ajudas, dt, this.pad)
       const segura = this.passoLargada(dt, cmd.gas) || (this.online?.preso ?? false)
       if (segura) { cmd = { ...cmd, freio: 1 }; this.mundo.carro.cambio.re = false } // preso no freio até as luzes apagarem (o gás só ronca); a ré não engata no grid
+      // na arrancada, depois da saída: o freio leve e o freio de mão puxa o paraquedas
+      if (this.arrancada && !acabou) { const ev: EventoArrancada[] = []; cmd = comandoDaArrancada(this.arrancada, this.mundo.carro, cmd, ev); this.sonsDaArrancada(ev) }
       this.freando = cmd.freio > 0.05
       this.gas = cmd.gas
       this.cmd = cmd
-      const w = this.mundo, antes = w.voltaIni, sAntes = w.proj.s, melhorAntes = w.melhor, cortesAntes = w.cortes
+      const w = this.mundo, antes = w.voltaIni, sAntes = w.proj.s, melhorAntes = w.melhor, cortesAntes = w.cortes, murosAntes = w.toquesMuro
       passoMundo(w, cmd)
       if (w.cortes > cortesAntes) this.som?.evento("corte")
       this.online?.passo(w, cmd)
       if (this.rivais.length && !segura) this.passoRivais(dt)
       if (this.transito && !segura) this.passoTransito(dt)
-      if (this.corrida && this.corrida.inicio !== null) {
+      if (this.drift && !segura) passoDrift(this.drift, w.carro, faltaDe(w, murosAntes), dt, w.t)
+      if (this.arrancada) this.passoArrancadaJogo(dt)
+      if (this.tutorial && passoTutorial(this.tutorial, w, faltaDe(w, murosAntes), dt)) { posicionar(w, this.tutorial); this.ct = novoControle(); this.cena.limparMarcas() }
+      // só monta a lista de quem corre (240 Hz) quando alguém ainda pode cruzar a chegada
+      if (this.corrida && this.corrida.inicio !== null && (this.corrida.fase === "corrida" || (this.corrida.fase === "fim" && this.corrida.chegada.size <= this.rivais.length))) {
         const c = this.corrida, fase = c.fase
         passoCorrida(c, w.t, this.pista.comprimento, this.naCorrida())
         if (fase === "corrida" && c.fase === "fim") this.bandeirada()
         else if (c.fase === "corrida") this.sonsDaCorrida(w.t)
       }
+      if (acabou) continue // depois da chegada nada conta: nem volta, nem setor, nem telemetria
       if (w.voltaIni !== antes) this.cruzouLinha(antes !== null, melhorAntes)
       else if (passoSetores(this.setores, sAntes, w.proj.s, w.t, w.invalida)?.cor === "roxo") this.som?.aviso("roxo")
       if (w.voltaIni !== null) {
@@ -657,10 +893,39 @@ export class JogoV4 {
         const tv = w.t - w.voltaIni, sv = w.proj.s > this.pista.comprimento / 2 && tv < 3 ? 0 : w.proj.s
         gravar(this.telemetria, { s: sv, kmh: velocidade(c) * 3.6, gas: cmd.gas, freio: cmd.freio, marcha: c.cambio.marcha, derivaGraus: Math.abs(deriva(c)) * 180 / Math.PI, volante: cmd.volante, roda: fracaoDoLimite(c), usoF: c.usoF, usoR: c.usoR, t: tv, lado: w.proj.lado, chao: this.chao() })
       }
-      if (this.mundo.recorde && this.mundo.fantasma) {
+      if (this.mundo.recorde && this.mundo.fantasma && !this.temDrift) {
         salvar(this.chave, JSON.stringify(this.mundo.fantasma))
       }
     }
+  }
+
+  /**
+   * A prova acabou para o jogador (dono, 08/12: "quando você termina os modos ele não termina de
+   * verdade, dá para correr infinitamente"): a bandeirada da corrida (e da sala ao vivo), a 3ª volta
+   * do drift e do trânsito, os 402 m da arrancada. A sessão livre não acaba.
+   */
+  get acabou(): boolean {
+    return this.corrida?.fase === "fim" || !!this.drift?.fim || !!this.placar?.fim
+      || this.arrancada?.fase === "fim" // a arrancada acaba com o carro parado depois da chegada (o paraquedas e o freio são da prova)
+      || (this.online?.meuTempo ?? null) !== null
+  }
+
+  /**
+   * Volta de desaceleração: o carro anda sozinho, devagar e no seu lado da pista, enquanto alguém
+   * ainda corre (rivais na corrida, a sala ao vivo); sem ninguém, freia até parar. O painel do
+   * resultado fica na tela (Enter corre de novo).
+   */
+  private desacelerar(): Comando {
+    const w = this.mundo, c = w.carro, p = this.pista, i = w.proj.i, v = velocidade(c)
+    c.cambio.manual = false; c.cambio.re = false // o automático cuida das marchas (o recomeçar devolve o câmbio do jogador)
+    const corre = this.corrida ? this.corrida.chegada.size <= this.rivais.length : this.online ? !this.online.sessao.resultado?.final : false
+    // fora da linha de corrida: na faixa da arrancada, ou encostado à direita, longe da borda
+    const lado = this.arrancada ? ARRANCADA.faixa : Math.max(-p.meia + 2.5, Math.min(p.meia - 2.5, -p.meia * 0.6))
+    const erroRumo = Math.atan2(Math.sin(c.psi - p.rumo[i]), Math.cos(c.psi - p.rumo[i]))
+    const volante = Math.max(-1, Math.min(1, -0.08 * (w.proj.lado - lado) - 2.5 * erroRumo + p.k[i] * (c.def.a + c.def.b) / c.def.esterco))
+    const alvo = corre ? FIM_DE_PROVA.ritmo : 0
+    const gas = v < alvo - 1 ? 0.35 : 0, freio = v > alvo + 1 ? FIM_DE_PROVA.freio : alvo === 0 ? 1 : 0
+    return { volante, gas, freio, mao: false }
   }
 
   /** Rivais andam e batem: entre eles e com o jogador (a batida não invalida a volta). */
@@ -692,8 +957,8 @@ export class JogoV4 {
 
   /**
    * O trânsito anda e bate (com o jogador e entre si, pela mesma colisão dos rivais) e o
-   * placar conta os QUASE. Toque ou batida num carro, muro ou as quatro rodas fora zeram o
-   * combo; o raspão não (é o "passou raspando" que o modo quer).
+   * placar conta os pontos e os QUASE. Batida forte num veículo acaba a corrida; toque, muro ou
+   * as quatro rodas fora zeram o combo; o raspão não (é o "passou raspando" que o modo quer).
    */
   private passoTransito(dt: number) {
     const w = this.mundo, tr = this.transito!, pl = this.placar!
@@ -705,14 +970,17 @@ export class JogoV4 {
         if (k === 0) {
           if (forte) w.impacto = Math.max(w.impacto, t.vn)
           if (!this.toqueCarro || t.raspa > this.toqueCarro.raspa) this.toqueCarro = t
-          if (t.novo && t.tipo !== "raspao" && !pl.fim) { perderCombo(pl); pl.batidas++ }
+          // batida de verdade acaba a corrida (o 2D, modes/solo.ts); o toque só zera o combo
+          if (t.novo && t.vn > PLACAR.batida && !pl.fim) { bater(pl); this.fimDoTransito() }
+          else if (t.novo && t.tipo !== "raspao" && !pl.fim) { perderCombo(pl); pl.toques++ }
         } else if (forte) tr.carros[k - 1].impacto = Math.max(tr.carros[k - 1].impacto, t.vn)
       }
     }
     if (w.impacto > CONTATO.raspao || Math.abs(w.proj.lado) > this.pista.meia + w.carro.def.largura / 2) perderCombo(pl)
-    const antes = pl.quase
+    const antes = pl.quase, estagio = pl.estagio
     passoPlacar(pl, tr, w, this.pista, dt, w.t)
     if (pl.quase > antes) this.som?.aviso("roxo")
+    if (pl.estagio > estagio) this.som?.aviso("melhor") // o trânsito ficou mais bravo
   }
 
   /** Semáforo: avança, toca os sons e diz se o carro ainda fica preso. */
@@ -786,21 +1054,22 @@ export class JogoV4 {
    */
   private cruzouLinha(fechou: boolean, melhorAntes: number | null) {
     const w = this.mundo
+    if (this.tutorial || this.arrancada || this.transito) return // no Pátio, na reta de arrancada e na rodovia as voltas não contam (nem histórico, nem telemetria)
     const sv = cruzarLinha(this.setores, w.voltaIni!, fechou ? w.ultima : null, w.ultimaValida)
     if (!fechou || w.ultima === null) { descartarVolta(this.telemetria); return }
     this.desafio?.fechouVolta(w)
     const daClass = this.corrida?.fase === "classificacao" && fecharVoltaClass(this.corrida, w.ultima, w.ultimaValida)
-    if (this.placar && !this.placar.fim) {
-      fecharVoltaPlacar(this.placar, w.ultima)
-      if (this.placar.fim) this.fimDoTransito()
+    if (this.drift && !this.drift.fim) {
+      fecharVoltaDrift(this.drift, w.ultima, w.t)
+      if (this.drift.fim) this.fimDoDrift()
     }
-    const medalha = w.ultimaValida && !this.transito ? ganhou(this.pista.def.id, this.carro.id, melhorAntes, w.ultima) : null
+    const medalha = w.ultimaValida && !this.transito && !this.temDrift ? ganhou(this.pista.def.id, this.carro.id, melhorAntes, w.ultima) : null
     this.fimVolta = { tempo: w.ultima, valida: w.ultimaValida, melhor: sv.melhor, medalha, t: w.t }
     this.som?.aviso(medalha || sv.melhor ? "melhor" : sv.setor?.cor === "roxo" ? "roxo" : "volta")
     const refEng = this.telemetria.melhor // a melhor antes desta volta: a régua do engenheiro
     const recorde = fecharVolta(this.telemetria, w.ultima, w.ultimaValida)
     this.falarEngenheiro(refEng)
-    if (recorde) { salvar(this.chaveTel, JSON.stringify(this.telemetria.melhor)) }
+    if (recorde && !this.temDrift) { salvar(this.chaveTel, JSON.stringify(this.telemetria.melhor)) }
     const desde = w.t - w.ultima
     const erros = w.eventos.filter((e) => e.t >= desde).map((e) => e.erro)
     this.voltasSessao.push({
@@ -822,13 +1091,22 @@ export class JogoV4 {
     if (daClass) this.irParaGradeEm = w.t + 2.5
   }
 
-  /** A 3ª volta fechou: o placar congela e, se for o melhor, vira o recorde desta pista e carro. */
+  /** A 3ª volta do drift fechou: o placar congela e, se for o melhor, vira o recorde. */
+  private fimDoDrift() {
+    const r = resumoDrift(this.drift!)
+    this.novoRecordeDrift = !this.driftDoBot && r.pontos > 0 && (!this.recordeDrift || r.pontos > this.recordeDrift.pontos)
+    if (this.novoRecordeDrift) salvar(chaveRecordeDrift(this.pista.def.id, this.def.id), JSON.stringify(r, arredondar))
+    this.som?.aviso("melhor")
+    console.info(`[V4] drift ${this.pista.def.id} ${this.idAcerto}: ${r.pontos} pontos · ${r.sequencias} sequências · maior ${r.maior}${this.novoRecordeDrift ? " · recorde" : ""}`)
+  }
+
+  /** Bateu: a corrida acaba, o placar congela e, se for o melhor, vira o recorde deste carro. */
   private fimDoTransito() {
     const r = resumo(this.placar!)
     this.novoRecordeTransito = r.pontos > 0 && (!this.recordeTransito || r.pontos > this.recordeTransito.pontos)
     if (this.novoRecordeTransito) salvar(chaveRecordeTransito(this.pista.def.id, this.def.id), JSON.stringify(r, arredondar))
-    this.som?.aviso("melhor")
-    console.info(`[V4] trânsito ${this.pista.def.id} ${this.idAcerto}: ${r.pontos} pontos · ${r.quase} QUASE · combo x${r.combo + 1} · ${r.tempo.toFixed(2)} s${this.novoRecordeTransito ? " · recorde" : ""}`)
+    this.som?.evento(this.novoRecordeTransito ? "vitoria" : "perdeu")
+    console.info(`[V4] trânsito ${this.pista.def.id} ${this.idAcerto}: ${r.pontos} pontos · ${r.quase} QUASE · combo x${r.combo + 1} · ${r.km.toFixed(2)} km${this.novoRecordeTransito ? " · recorde" : ""}`)
   }
 
   /**
@@ -852,19 +1130,35 @@ export class JogoV4 {
     const w = this.mundo, tv = tempoDaVolta(w)
     // no desafio, o fantasma na pista é o do amigo
     // no trânsito o fantasma não aparece: a prova é de pontos, não de volta
-    const pose = !this.fantasmaLigado || this.transito ? null : this.desafio ? this.desafio.pose(w) : w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
+    const pose = !this.fantasmaLigado || this.transito || this.temDrift ? null : this.desafio ? this.desafio.pose(w) : w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
     this.cena.luzesLargada(this.largada && !this.largada.apagou ? this.largada.acesas : 0)
+    const a = this.arrancada
+    if (a) {
+      // a árvore e os placares da reta: o estágio acende com o carro parado na linha
+      this.cena.arvoreArrancada({
+        acesas: a.fase === "arvore" ? a.acesas : 0,
+        estagio: [a.jog.saiuEm === null, a.rival.saiuEm === null],
+        verde: [a.verde && !a.jog.queimou, a.verde && !a.rival.queimou],
+        vermelha: [a.jog.queimou || a.jog.falta === "faixa", a.rival.queimou || a.rival.falta === "faixa"],
+      })
+      this.cena.placarArrancada(0, a.jog.t402, a.jog.v402)
+      this.cena.placarArrancada(1, a.rival.t402, a.rival.v402)
+    }
     const on = this.online?.carros()
     if (on) this.cena.desenharRivais(on.carros, dt, on.is)
+    else if (this.rivalArrancada) this.cena.desenharRivais([this.rivalArrancada.carro], dt, [this.rivalArrancada.proj.i])
     else this.cena.desenharRivais(this.rivais.map((r) => r.carro), dt, this.rivais.map((r) => r.proj.i), this.rivais.map((r) => r.mente.bravo > DISPUTA.bravo - 1.2 && Math.floor(r.mente.bravo * 5) % 2 === 0))
-    if (this.transito) this.cena.desenharTrafego(this.transito.carros.map((c) => c.carro), dt, this.transito.carros.map((c) => c.proj.i))
+    if (this.transito) this.cena.desenharTrafego(this.transito.carros, dt)
     this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
     // sugere o [R] quando o carro está parado fora do traçado
     desenharHud(this.hud, hc.width, hc.height, w, {
-      ajudas: this.ajudas, fantasmaLigado: this.fantasmaLigado && !this.desafio && !this.transito, pausado: this.pausado,
+      semErro: this.tutorial !== null,
+      semVolta: this.tutorial !== null || this.arrancada !== null || this.transito !== null,
+      ajudas: this.ajudas, fantasmaLigado: this.fantasmaLigado && !this.desafio && !this.transito && !this.temDrift, pausado: this.pausado,
       ajuda: this.mostrarAjuda || this.paradoT > RESGATE.parado,
       fps: this.mostrarFps ? 1000 / media(this.quadros) : null, msPorQuadro: media(this.custo),
+      rotulos: this.rotulos,
       teclas: this.mostrarTeclas ? {
         apertadas: this.teclas, cmd: this.cmd,
         acao: this.acao && performance.now() - this.acao.t < 800 ? this.acao.nome : null,
@@ -878,8 +1172,8 @@ export class JogoV4 {
       vizinhos: this.rivais.length ? this.vizinhos() : null,
       spotter: this.rivais.length ? spotter(w.carro, this.rivais.map((r) => r.carro)) : null,
       posicoes: on || !this.rivais.length ? null : this.posicoes(),
-      etiquetas: on ? [] : this.cena.etiquetasRivais().flatMap((p, k) => p ? [{ ...p, texto: this.rivais[k].numero ? `${this.rivais[k].numero} ${this.rivais[k].nome}` : this.rivais[k].nome }] : []),
-      fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 && !this.placar?.fim ? this.fimVolta : null,
+      etiquetas: on || this.arrancada ? [] : this.cena.etiquetasRivais().flatMap((p, k) => p && this.rivais[k] ? [{ ...p, texto: this.rivais[k].numero ? `${this.rivais[k].numero} ${this.rivais[k].nome}` : this.rivais[k].nome }] : []),
+      fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 && !this.placar?.fim && !this.drift?.fim ? this.fimVolta : null,
       engenheiro: this.dicaEng && w.t - this.dicaEng.t < 6 ? this.dicaEng : null,
       aviso: this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null,
       largada: this.largada,
@@ -889,14 +1183,17 @@ export class JogoV4 {
     this.desafio?.desenhar(this.hud, hc.width, hc.height, w, this.fantasmaLigado)
     if (this.corrida) {
       const c = this.corrida, L = this.pista.comprimento, todos = this.naCorrida()
-      const ordem = [...todos].sort((a, b) => b.m - a.m), eu = todos[0]
+      const eu = todos[0]
       desenharCorrida(this.hud, hc.width, hc.height, {
         corrida: c, t: w.t, foraDaLinha: w.voltaIni === null,
-        volta: voltaAtual(c, eu.m, L), posicao: ordem.findIndex((x) => x.nome === EU) + 1, total: todos.length,
+        volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
         penal: penalidade(c, w.cortes), resultado: c.fase === "fim" ? resultado(c, w.t, L, todos, w.cortes) : null,
       })
     }
-    if (this.placar) desenharTransito(this.hud, hc.width, hc.height, { placar: this.placar, recorde: this.recordeTransito, novo: this.novoRecordeTransito, t: w.t })
+    if (this.tutorial) desenharTutorial(this.hud, hc.width, hc.height, this.tutorial, w.t)
+    if (this.arrancada) desenharArrancada(this.hud, hc.width, hc.height, { a: this.arrancada, recorde: this.recordeArrancada, novoRecorde: this.novoRecordeArrancada, rival: "RIVAL" })
+    if (this.drift) desenharDrift(this.hud, hc.width, hc.height, { drift: this.drift, recorde: this.recordeDrift, novo: this.novoRecordeDrift, t: w.t, piloto: this.demo !== null && !this.tutorial, bot: this.driftDoBot })
+    if (this.placar) desenharTransito(this.hud, hc.width, hc.height, { placar: this.placar, recorde: this.recordeTransito, novo: this.novoRecordeTransito, t: w.t, contramao: naContramao(w) })
     this.online?.desenharHud(this.hud, hc.width, hc.height, w)
     return performance.now() - t0
   }
@@ -994,6 +1291,7 @@ export class JogoV4 {
     removeEventListener("keydown", this.onKey)
     removeEventListener("keyup", this.onKey)
     removeEventListener("resize", this.onResize)
+    removeEventListener("blur", this.soltarTeclas)
     this.caixa.removeEventListener("wheel", this.onRoda)
     this.cena.encerrar()
     this.som?.fechar()

@@ -298,6 +298,21 @@ export class SomMotor {
     else this.bus.perfectLaunch()
   }
 
+  /**
+   * O paraquedas da arrancada: o estalo do pino e o pano enchendo (ruído grave que cresce e
+   * assenta num ronco de vento).
+   */
+  paraquedas() {
+    if (this.mudo) return
+    const c = this.ctx, t = c.currentTime
+    const s = c.createBufferSource(); s.buffer = this.ruido
+    const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(2500, t); f.frequency.exponentialRampToValueAtTime(300, t + 1.2)
+    const g = c.createGain(), v = MIXAGEM.evento
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.01); g.gain.linearRampToValueAtTime(v * 0.25, t + 0.08)
+    g.gain.linearRampToValueAtTime(v * 0.8, t + 0.5); g.gain.linearRampToValueAtTime(0, t + 1.6)
+    s.connect(f).connect(g).connect(this.mestre); s.start(t, Math.random()); s.stop(t + 1.7)
+  }
+
   /** Um dos momentos da corrida (EventoSom). A bandeirada é a torcida: ruído que cresce e some. */
   evento(tipo: EventoSom) {
     if (this.mudo) return

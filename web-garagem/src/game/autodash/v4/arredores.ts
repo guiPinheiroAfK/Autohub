@@ -8,7 +8,7 @@ import {
   MeshLambertMaterial, Object3D, PlaneGeometry, RepeatWrapping, type Scene,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { type Altura, type Ambiente } from "./cenario"
+import { type Altura, type Ambiente, sorteio } from "./cenario"
 import { type Pista, pontoLateral } from "./pista"
 
 /** Marcas das placas (inventadas ou da casa): texto, fundo, letra. */
@@ -25,8 +25,6 @@ export const PATROCINIOS = [
 
 /** Placa no muro: comprimento (m), altura do pé e do topo (o muro tem 0,9 m) e curvatura máxima. */
 export const PLACA_MURO = { comp: 12, vao: 2, pe: 0.12, topo: 0.8, curvatura: 1 / 120 }
-
-const sorteio = (semente: number) => { let s = semente; return () => ((s = (s * 16807) % 2147483647) / 2147483647) }
 
 /** Atlas das marcas: uma faixa por marca, de cima para baixo. */
 function texPatrocinios(): CanvasTexture {
@@ -217,7 +215,8 @@ function postos(p: Pista, ocupado: (x: number, y: number) => boolean, alt: Altur
  * boxes); devolve as áreas que ele próprio ocupou, para as árvores não nascerem dentro.
  */
 export function montarArredores(s: Scene, p: Pista, amb: Ambiente, alt: Altura, ocupado: (x: number, y: number) => boolean): (x: number, y: number) => boolean {
-  const placas = malhaDasPlacas(p)
+  // na rodovia não tem placa no muro nem posto de fiscal (é estrada, não autódromo)
+  const placas = amb.rodovia ? null : malhaDasPlacas(p)
   if (placas) s.add(placas)
   const lugares = amb.boxes === false ? [] : lugaresDeArquibancada(p, ocupado, alt)
   if (lugares.length) {
@@ -233,7 +232,7 @@ export function montarArredores(s: Scene, p: Pista, amb: Ambiente, alt: Altura, 
   const usado = (x: number, y: number) => ocupado(x, y) || lugares.some((l) => dentro(l, x, y, 3))
   const t = amb.boxes === false ? null : tendas(lugares, usado, p, alt)
   if (t) s.add(t)
-  const f = postos(p, usado, alt)
+  const f = amb.rodovia ? null : postos(p, usado, alt)
   if (f) s.add(f)
   // árvores: longe das arquibancadas e das tendas atrás delas
   return (x, y) => lugares.some((l) => dentro(l, x, y, 18))

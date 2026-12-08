@@ -1,39 +1,51 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, Flag, KeyRound, Keyboard, Paintbrush, Radio, Trophy, Users } from "lucide-react"
+import { ArrowLeft, Flag, Gamepad2, Gauge, GraduationCap, KeyRound, Keyboard, Paintbrush, Radio, Timer, TrafficCone, Trophy, Users, Wind } from "lucide-react"
 import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
-import { type Escolhas, cartao, gravarEscolhas, lerEscolhas, miniatura, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
+import { type Escolhas, MODOS_LOBBY, type ModoLobby, cartao, escolherModo, gravarEscolhas, hex, km, lerEscolhas, miniatura, modoNaPista, recordeArrancada, recordeDrift, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
 import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
+import { NOME_TRASEIRA, TRASEIRAS } from "@/game/autodash/v4/drift"
 import { HORAS } from "@/game/autodash/v4/hora"
 import { PISTAS } from "@/game/autodash/v4/pista"
+import { PISTA_PARQUE } from "@/game/autodash/v4/drift"
 import { NIVEIS, NOME_NIVEL, type Nivel } from "@/game/autodash/v4/ritmo"
 import { POSICOES_LARGADA, QUANTOS_RIVAIS } from "@/game/autodash/v4/rivais"
 import { CAMERAS } from "@/game/autodash/v4/salvos"
 import { PINTURAS, lerVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
 import { Comandos } from "./Comandos"
+import { Controles } from "./Controles"
 import { Garagem } from "./Garagem"
 import { Janela } from "./Janela"
 import { Bolinha } from "./Bolinha"
 import { Recordes } from "./Recordes"
 import { Seletor } from "./Seletor"
 
-const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`
-const km = (m: number) => `${(m / 1000).toFixed(2).replace(".", ",")} km`
 const AMBIENTE: Record<string, string> = { dia: "dia claro", serra: "morro · tarde", porto: "rua · noite", litoral: "praia · pôr do sol" }
-/** Contra o relógio, os três níveis de rivais e o Trânsito (estudo 10-trafego.md). */
-type Modo = Nivel | null | "transito"
 const NOME_LARGADA = { sorteio: "Sorteio", pole: "Pole", meio: "Meio", ultimo: "Último" } as const
-const MODOS: Modo[] = [null, ...NIVEIS, "transito"]
+/** Cada modo no cartão do topo: ícone, nome, uma linha e o que o botão grande diz. */
+const MODO: Record<ModoLobby, { nome: string; resumo: string; botao: string; Icone: typeof Flag }> = {
+  corrida: { nome: "Corrida", resumo: "contra rivais, com grade", botao: "CORRER", Icone: Flag },
+  relogio: { nome: "Contra o relógio", resumo: "sozinho, contra o fantasma", botao: "CORRER", Icone: Timer },
+  drift: { nome: "Drift", resumo: "pontos andando de lado", botao: "CORRER", Icone: Wind },
+  transito: { nome: "Trânsito", resumo: "rodovia sem fim, até bater", botao: "CORRER", Icone: TrafficCone },
+  arrancada: { nome: "Arrancada", resumo: "402 m contra um rival", botao: "ARRANCAR", Icone: Gauge },
+  tutorial: { nome: "Tutorial de drift", resumo: "três lições no Pátio", botao: "COMEÇAR", Icone: GraduationCap },
+}
+const DICA_TRASEIRA = {
+  presa: "Segura mais: sai de lado só com o freio de mão e gás firme. Para quem já pegou o jeito.",
+  media: "O meio-termo, bom para começar: sai de lado no freio de mão e segura no gás.",
+  solta: "Sai de lado com pouco; segurar é com você.",
+} as const
 
 /**
  * Lobby da V4 (estudo 03-lobby.md): uma tela, a última escolha já marcada e o foco em
  * CORRER. Cada troca grava na hora as chaves que o jogo lê (salvos.ts); CORRER grava de
  * novo e só então a página cria o jogo.
  */
-export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
+export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => void; aoTutorial?: () => void; aoArrancada?: () => void }) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
-  const [janela, setJanela] = useState<"recordes" | "comandos" | "garagem" | null>(null)
+  const [janela, setJanela] = useState<"recordes" | "comandos" | "controles" | "garagem" | null>(null)
   const linhas = useRef<(HTMLElement | null)[]>([])
   const correr = useRef<HTMLButtonElement>(null)
 
@@ -47,28 +59,57 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
     gravarEscolhas(n)
     return n
   })
-  const ir = () => { gravarEscolhas(e); aoCorrer() }
+  const ir = () => {
+    gravarEscolhas(e)
+    if (e.modo === "arrancada") aoArrancada?.()
+    else if (e.modo === "tutorial") aoTutorial?.()
+    else aoCorrer()
+  }
 
-  const cartoes = useMemo(() => PISTAS.map((p) => ({ def: p, mini: miniatura(p), info: cartao(p.id, e.carro) })), [e.carro])
+  // no Drift o Parque (drift.ts) entra como primeira "pista"; escolher ele não muda a pista salva
+  const noParque = e.modo === "drift" && e.parque
+  const lista = useMemo(() => e.modo === "drift" ? [PISTA_PARQUE, ...PISTAS] : PISTAS, [e.modo])
+  const pistaAtual = noParque ? PISTA_PARQUE.id : e.pista
+  const escolherPista = (id: string) => mudar(id === PISTA_PARQUE.id ? { parque: true } : { pista: id, parque: false })
+  const cartoes = useMemo(() => lista.map((p) => ({ def: p, mini: miniatura(p), info: cartao(p.id, e.carro) })), [lista, e.carro])
   const carro = CARROS.find((c) => c.id === e.carro) ?? CARRO_PADRAO
-  const recTransito = useMemo(() => recordeTransito(e.pista, e.carro), [e.pista, e.carro])
+  const escolhida = cartoes.find((c) => c.def.id === pistaAtual)
+  const recTransito = useMemo(() => recordeTransito(e.carro), [e.carro])
+  const recDrift = useMemo(() => recordeDrift(pistaAtual, e.carro), [pistaAtual, e.carro])
+  const recArrancada = useMemo(() => recordeArrancada(e.carro), [e.carro])
   const acerto = carro.acertos.find((a) => a.id === e.acerto) ?? carro.acertos[0]
-  const pistaSempreNoite = PISTAS.find((p) => p.id === e.pista)?.ambiente === "porto"
+  const pistaSempreNoite = lista.find((p) => p.id === pistaAtual)?.ambiente === "porto"
+  const naPista = modoNaPista(e.modo)
+  /** O nível dos rivais da Corrida, lembrado enquanto o modo é outro (no relógio `rivais` é null). */
+  const nivel = useRef<Nivel>(e.rivais ?? "pareo")
+  const trocarModo = (m: ModoLobby) => mudar(escolherModo(m, nivel.current))
+  const pontos = (n: number | null) => n === null ? "" : ` Recorde: ${n.toLocaleString("pt-BR")} pontos.`
+  const dicaModo = e.modo === "corrida" ? `${e.quantos} rivais ${NOME_NIVEL[e.rivais ?? nivel.current].toLowerCase()}, pedidos em tempo contra o seu recorde.`
+    : e.modo === "relogio" ? "Você, o cronômetro e o fantasma da sua melhor volta."
+    : e.modo === "drift" ? `3 voltas sozinho: ande de lado para somar pontos; a sequência entra quando o carro endireita. Sem controle de tração. No jogo, a tecla 3 mostra o piloto de drift fazendo a volta.${pontos(recDrift)}`
+    : e.modo === "transito" ? `Rodovia de mão dupla, sem fim: pontos pela velocidade e por passar raspando, em combo. Bateu, acabou.${pontos(recTransito)}`
+    : e.modo === "arrancada" ? "402 m saindo parado, lado a lado com um rival no mesmo carro."
+    : "Aprenda o drift em três lições, no Pátio."
 
   const trocarPista = (d: number) => {
-    const i = PISTAS.findIndex((p) => p.id === e.pista)
-    mudar({ pista: PISTAS[(i + d + PISTAS.length) % PISTAS.length].id })
+    const i = lista.findIndex((p) => p.id === pistaAtual)
+    escolherPista(lista[(i + d + lista.length) % lista.length].id)
   }
-  /** ↑↓ move entre as linhas; Enter corre de qualquer linha. */
+  // as linhas da tela em ordem (↑↓ anda entre elas): o modo é a 0, a pista a 1 (quando tem)
+  let n = 1
+  const prox = () => n++
+  const kModo = 0, kPista = naPista ? prox() : -1
+  /** ↑↓ move entre as linhas; Enter vai de qualquer linha. */
   const navegar = (k: number) => (ev: KeyboardEvent<HTMLElement>) => {
     const alvo = ev.key === "ArrowUp" ? k - 1 : ev.key === "ArrowDown" ? k + 1 : null
     if (alvo !== null) {
       ev.preventDefault()
-      const l = linhas.current
-      ;(alvo >= l.length ? correr.current : l[Math.max(0, alvo)])?.focus()
+      ;(alvo >= n ? correr.current : linhas.current[Math.max(0, alvo)])?.focus()
     } else if (ev.key === "Enter") { ev.preventDefault(); ir() }
   }
   const linha = (k: number) => (el: HTMLElement | null) => { linhas.current[k] = el }
+  /** A próxima linha: o ref e a navegação dela, para espalhar num Seletor. */
+  const fila = () => { const k = prox(); return { ref: linha(k), aoNavegar: navegar(k) } }
 
   return (
     <div className="flex min-h-dvh flex-col bg-background lg:h-dvh lg:overflow-hidden font-sans text-foreground">
@@ -78,6 +119,7 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Botao onClick={() => setJanela("garagem")}><Paintbrush className="size-4" /> Garagem</Botao>
           <Botao onClick={() => setJanela("comandos")}><Keyboard className="size-4" /> Como jogar</Botao>
+          <Botao onClick={() => setJanela("controles")}><Gamepad2 className="size-4" /> Controles</Botao>
           <Botao onClick={() => setJanela("recordes")}><Trophy className="size-4" /> Recordes</Botao>
           {/* fase E (decisão C5): o desafio, a sonda e a sala moram na tela de amigos */}
           <Link to="/autodash/v4/amigos" className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px] text-muted-foreground outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-red-500"><Users className="size-4" /> Amigos</Link>
@@ -91,217 +133,318 @@ export function Lobby({ aoCorrer }: { aoCorrer: () => void }) {
       </header>
 
       {/* no PC a página tem a altura da janela: o que não cabe rola aqui, com o cabeçalho parado */}
-      <main className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 grid-cols-1 gap-x-8 gap-y-6 px-4 py-4 lg:grid-cols-[1.05fr_1fr] lg:overflow-y-auto lg:px-6">
-        <section className="flex min-h-0 flex-col gap-3">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Pista</span>
+      <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-5 px-4 py-4 lg:overflow-y-auto lg:px-6">
+        {/* 1. o modo, em cartões (dono, 08/12): primeiro o que vai fazer, depois só as opções dele */}
+        <section className="flex flex-col gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Modo</span>
           <div
-            ref={linha(0)}
+            ref={linha(kModo)}
             role="radiogroup"
-            aria-label="Pista"
+            aria-label="Modo"
             tabIndex={0}
             onKeyDown={(ev) => {
-              if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); trocarPista(ev.key === "ArrowRight" ? 1 : -1) } else navegar(0)(ev)
+              if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+                ev.preventDefault()
+                const i = MODOS_LOBBY.indexOf(e.modo), d = ev.key === "ArrowRight" ? 1 : -1
+                trocarModo(MODOS_LOBBY[(i + d + MODOS_LOBBY.length) % MODOS_LOBBY.length])
+              } else navegar(kModo)(ev)
             }}
-            className="grid grid-cols-2 gap-3 sm:grid-cols-3 rounded-2xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
+            className="grid grid-cols-2 gap-2 rounded-2xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500 sm:grid-cols-3 lg:grid-cols-6"
           >
-            {cartoes.map(({ def, mini, info }) => {
-              const ativa = def.id === e.pista
+            {MODOS_LOBBY.map((m) => {
+              const M = MODO[m], ativo = m === e.modo
               return (
                 <button
-                  key={def.id}
+                  key={m}
                   type="button"
                   role="radio"
-                  aria-checked={ativa}
+                  aria-checked={ativo}
                   tabIndex={-1}
-                  onClick={() => mudar({ pista: def.id })}
+                  onClick={() => trocarModo(m)}
                   className={cn(
-                    "flex flex-col gap-2 rounded-xl border p-3 text-left transition-colors",
-                    ativa ? "border-red-500/60 bg-red-500/10" : "border-border bg-surface hover:border-border-strong",
+                    "flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition-colors",
+                    ativo ? "border-red-500/60 bg-red-500/10" : "border-border bg-surface hover:border-border-strong",
                   )}
                 >
-                  <svg viewBox={`-60 -60 ${mini.largura + 120} ${mini.altura + 120}`} className="h-28 w-full" aria-hidden>
-                    <path d={mini.caminho} fill="none" stroke={ativa ? "#ef4444" : "var(--muted-foreground)"} strokeWidth={Math.max(mini.largura, mini.altura) / 45} strokeLinejoin="round" />
-                  </svg>
-                  <div>
-                    <div className="font-display text-[15px] font-bold">{def.nome}</div>
-                    <div className="text-[12px] text-muted-foreground">
-                      {km(mini.comprimento)} · {AMBIENTE[def.ambiente ?? "dia"] ?? def.ambiente}{mini.desnivel > 1 ? ` · ${Math.round(mini.desnivel)} m de desnível` : " · plana"}
-                    </div>
-                  </div>
-                  <div className="text-[13px]">
-                    <div className="flex items-center gap-1.5 tabular-nums">
-                      <Bolinha medalha={info.tem} />
-                      {info.melhor === null ? <span className="text-muted-foreground">sem volta com o {carro.nome}</span> : (
-                        <span>
-                          <span className="font-semibold">{tempo(info.melhor)}</span>
-                          {info.tem && <span className="text-muted-foreground"> · {info.tem}</span>}
-                          {info.com && <span className="text-muted-foreground"> · {info.com}</span>}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[12px] text-muted-foreground tabular-nums">
-                      {info.proxima && info.alvo !== null
-                        ? <>Meta {info.proxima} {tempo(info.alvo)}{info.falta !== null && <> · faltam {info.falta.toFixed(2).replace(".", ",")} s</>}</>
-                        : info.tem === "ouro" ? "Ouro: o piloto automático ficou para trás" : "sem metas para este carro"}
-                    </div>
-                  </div>
+                  <M.Icone className={cn("size-5", ativo ? "text-red-400" : "text-muted-foreground")} />
+                  <span className="font-display text-[15px] font-bold leading-tight">{M.nome}</span>
+                  <span className="text-[12px] leading-snug text-muted-foreground">{M.resumo}</span>
                 </button>
               )
             })}
           </div>
-
-          <Seletor
-            ref={linha(1)}
-            nome="Modo"
-            valor={(e.transito ? "transito" : e.rivais) as Modo}
-            aoMudar={(v) => mudar(v === "transito" ? { transito: true } : { transito: false, rivais: v })}
-            aoNavegar={navegar(1)}
-            opcoes={MODOS.map((m) => ({ valor: m, rotulo: m === null ? "Contra o relógio" : m === "transito" ? "Trânsito" : `Rivais ${NOME_NIVEL[m]}` }))}
-            dica={e.transito
-              ? `3 voltas no meio de carros de rua: passe raspando e mais rápido para somar QUASE em combo; encostar zera o combo.${recTransito !== null ? ` Recorde: ${recTransito.toLocaleString("pt-BR")} pontos.` : ""}`
-              : e.rivais === null ? "Pista livre: você, o cronômetro e o fantasma." : `${e.quantos} rivais, pedidos em tempo contra o seu recorde. A volta com toque também vale.`}
-          />
-          {/* corrida no jeito do kart (corrida.ts): classificação, grade e N voltas */}
-          <Seletor
-            ref={linha(2)}
-            nome="Voltas"
-            valor={e.voltas}
-            aoMudar={(v) => mudar({ voltas: v })}
-            aoNavegar={navegar(2)}
-            opcoes={VOLTAS_CORRIDA.map((n) => ({ valor: n, rotulo: n ? `${n} voltas` : "Livre" }))}
-            classeOpcao="px-2.5 py-1 text-[12px]"
-            desligado={e.transito || e.rivais === null ? "Só com rivais." : undefined}
-            dica={e.transito || e.rivais === null ? undefined : e.voltas
-              ? `${CORRIDA.classificacao} voltas sozinho valem a classificação: a melhor válida põe você na grade. Depois, ${e.voltas} voltas; cada corte de caminho soma ${CORRIDA.penalidade} s.`
-              : "Sem fim: os rivais andam enquanto você quiser."}
-          />
-          {/* grade parada (estudo 12): onde o jogador larga entre os rivais */}
-          <Seletor
-            ref={linha(3)}
-            nome="Largada"
-            valor={e.largada}
-            aoMudar={(v) => mudar({ largada: v })}
-            aoNavegar={navegar(3)}
-            opcoes={POSICOES_LARGADA.map((p) => ({ valor: p, rotulo: NOME_LARGADA[p] }))}
-            classeOpcao="px-2.5 py-1 text-[12px]"
-            desligado={e.transito || e.rivais === null ? "Só com rivais." : e.voltas ? "Na corrida, a classificação decide." : undefined}
-            dica={e.transito || e.rivais === null || e.voltas ? undefined : "Todos largam parados na grade; ninguém sai antes do verde."}
-          />
-          <Seletor
-            ref={linha(4)}
-            nome="Rivais na pista"
-            valor={e.quantos}
-            aoMudar={(v) => mudar({ quantos: v })}
-            aoNavegar={navegar(4)}
-            opcoes={QUANTOS_RIVAIS.map((n) => ({ valor: n, rotulo: String(n) }))}
-            classeOpcao="px-2.5 py-1 text-[12px]"
-            desligado={e.transito || e.rivais === null ? "Só com rivais." : undefined}
-          />
+          <p className="min-h-5 text-[13px] text-muted-foreground">{dicaModo}</p>
         </section>
 
-        <section className="flex min-h-0 flex-col gap-2.5">
-          <Seletor
-            ref={linha(5)}
-            nome="Carro"
-            valor={e.carro}
-            aoMudar={(v) => mudar({ carro: v })}
-            aoNavegar={navegar(5)}
-            opcoes={CARROS.map((c) => ({ valor: c.id, rotulo: <span className="font-display font-semibold">{c.nome}</span> }))}
-            dica={`${CLASSES[carro.classe].nome} · ${carro.resumo}`}
-          />
-          <Seletor
-            ref={linha(6)}
-            nome="Acerto"
-            valor={acerto.id}
-            aoMudar={(v) => mudar({ acerto: v })}
-            aoNavegar={navegar(6)}
-            opcoes={carro.acertos.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))}
-            classeOpcao="px-2.5 py-1 text-[12px]"
-            dica={acerto.resumo}
-          />
-          <Seletor
-            ref={linha(7)}
-            nome="Pintura"
-            valor={e.pintura}
-            aoMudar={(v) => mudar({ pintura: v })}
-            aoNavegar={navegar(7)}
-            opcoes={PINTURAS.map((p, i) => ({
-              valor: i,
-              titulo: p.nome,
-              rotulo: <span className="block size-5 rounded-full border border-black/30" style={{ background: hex(p.corpo), boxShadow: `inset -5px -5px 0 ${hex(p.detalhe)}` }}><span className="sr-only">{p.nome}</span></span>,
-            }))}
-            classeOpcao="rounded-full p-1"
-            dica={<>{PINTURAS[e.pintura]?.nome} · rodas, acabamento e aerofólio na <button type="button" tabIndex={-1} onClick={() => setJanela("garagem")} className="underline underline-offset-2 hover:text-foreground">Garagem</button></>}
-          />
-          <Seletor
-            ref={linha(8)}
-            nome="Câmera"
-            valor={e.camera}
-            aoMudar={(v) => mudar({ camera: v })}
-            aoNavegar={navegar(8)}
-            opcoes={CAMERAS.map((c, i) => ({ valor: i, rotulo: c }))}
-          />
-          <Seletor
-            ref={linha(9)}
-            nome="Câmbio"
-            valor={e.sequencial}
-            aoMudar={(v) => mudar({ sequencial: v })}
-            aoNavegar={navegar(9)}
-            opcoes={[{ valor: false, rotulo: "Automático" }, { valor: true, rotulo: "Sequencial (E / Q)" }]}
-          />
-          {/* hora e névoa (hora.ts): só desenho; recorde e medalha valem igual */}
-          <Seletor
-            ref={linha(10)}
-            nome="Hora"
-            valor={e.hora}
-            aoMudar={(v) => mudar({ hora: v })}
-            aoNavegar={navegar(10)}
-            opcoes={HORAS.map((h) => ({ valor: h.id, rotulo: h.nome }))}
-            classeOpcao="px-2.5 py-1 text-[12px]"
-            desligado={pistaSempreNoite ? "A Rua do Porto é sempre à noite." : undefined}
-          />
-          <Seletor
-            ref={linha(11)}
-            nome="Névoa"
-            valor={e.nevoa}
-            aoMudar={(v) => mudar({ nevoa: v })}
-            aoNavegar={navegar(11)}
-            opcoes={[{ valor: false, rotulo: "Sem névoa" }, { valor: true, rotulo: "Névoa leve" }]}
-            classeOpcao="px-2.5 py-1 text-[12px]"
-            dica={e.nevoa ? "O fim das retas some na névoa; a física não muda." : undefined}
-          />
-
-          <div className="mt-auto flex flex-col items-stretch gap-2 pt-2">
-            <button
-              ref={correr}
-              type="button"
-              onClick={ir}
+        <div className="grid min-h-0 grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-[1.05fr_1fr]">
+          {/* 2. onde: a pista e as opções do modo (a arrancada e o tutorial têm lugar próprio) */}
+          <section className="flex min-h-0 flex-col gap-3">
+            {naPista ? (
+              <>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Pista</span>
+            <div
+              ref={linha(kPista)}
+              role="radiogroup"
+              aria-label="Pista"
+              tabIndex={0}
               onKeyDown={(ev) => {
-                if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); trocarPista(ev.key === "ArrowRight" ? 1 : -1) }
-                else if (ev.key === "ArrowUp") { ev.preventDefault(); linhas.current[linhas.current.length - 1]?.focus() }
+                if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); trocarPista(ev.key === "ArrowRight" ? 1 : -1) } else navegar(kPista)(ev)
               }}
-              className="flex items-center justify-between rounded-2xl bg-red-600 px-6 py-4 text-white shadow-lg shadow-red-900/30 outline-none ring-offset-2 ring-offset-background transition-colors hover:bg-red-500 focus:ring-4 focus:ring-red-400"
+              className={cn("grid grid-cols-3 gap-2 rounded-2xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500", lista.length > 5 ? "sm:grid-cols-6" : "sm:grid-cols-5")}
             >
-              <span className="font-display text-xl font-bold tracking-wide">CORRER</span>
-              <span className="text-[13px] text-white/80">
-                {PISTAS.find((p) => p.id === e.pista)?.nome} · <kbd className="font-mono">Enter</kbd>
-              </span>
-            </button>
-            <p className="text-center text-[12px] text-muted-foreground [@media(pointer:coarse)]:hidden">
-              ↑ ↓ muda de linha · ← → muda a opção (em CORRER, a pista) · Enter corre · as teclas do jogo seguem valendo na corrida
-            </p>
-          </div>
-        </section>
+              {/* uma fileira: o desenho e o nome; os detalhes são só os da escolhida, embaixo */}
+              {cartoes.map(({ def, mini }) => {
+                const ativa = def.id === pistaAtual
+                return (
+                  <button
+                    key={def.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={ativa}
+                    tabIndex={-1}
+                    onClick={() => escolherPista(def.id)}
+                    className={cn(
+                      "flex flex-col items-center gap-1 rounded-xl border p-2 text-center transition-colors",
+                      ativa ? "border-red-500/60 bg-red-500/10" : "border-border bg-surface hover:border-border-strong",
+                    )}
+                  >
+                    <svg viewBox={`-60 -60 ${mini.largura + 120} ${mini.altura + 120}`} className="h-12 w-full" aria-hidden>
+                      <path d={mini.caminho} fill="none" stroke={ativa ? "#ef4444" : "var(--muted-foreground)"} strokeWidth={Math.max(mini.largura, mini.altura) / 40} strokeLinejoin="round" />
+                    </svg>
+                    <span className="font-display text-[12px] font-bold leading-tight">{def.nome}</span>
+                  </button>
+                )
+              })}
+            </div>
+            {escolhida && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[12px] text-muted-foreground tabular-nums">
+                <span>
+                  {km(escolhida.mini.comprimento)} · {AMBIENTE[escolhida.def.ambiente ?? "dia"] ?? escolhida.def.ambiente}
+                  {escolhida.mini.desnivel > 1 ? ` · ${Math.round(escolhida.mini.desnivel)} m de desnível` : " · plana"}
+                </span>
+                {noParque ? <span>26 m de asfalto · 14 m de escape · sem rivais nem metas de volta</span> : <>
+                <span className="flex items-center gap-1.5">
+                  <Bolinha medalha={escolhida.info.tem} />
+                  {escolhida.info.melhor === null ? <>sem volta com o {carro.nome}</> : (
+                    <span className="text-foreground">
+                      <b>{tempo(escolhida.info.melhor)}</b>
+                      {escolhida.info.tem && <span className="text-muted-foreground"> · {escolhida.info.tem}</span>}
+                      {escolhida.info.com && <span className="text-muted-foreground"> · {escolhida.info.com}</span>}
+                    </span>
+                  )}
+                </span>
+                <span>
+                  {escolhida.info.proxima && escolhida.info.alvo !== null
+                    ? <>Meta {escolhida.info.proxima} {tempo(escolhida.info.alvo)}{escolhida.info.falta !== null && <> · faltam {escolhida.info.falta.toFixed(2).replace(".", ",")} s</>}</>
+                    : escolhida.info.tem === "ouro" ? "Ouro: o piloto automático ficou para trás" : "sem metas para este carro"}
+                </span>
+                </>}
+              </div>
+            )}
+  
+                {e.modo === "corrida" && (
+                  <>
+                    <Seletor
+                      {...fila()}
+                      nome="Rivais"
+                      valor={e.rivais ?? nivel.current}
+                      aoMudar={(v) => { nivel.current = v; mudar({ rivais: v }) }}
+                      opcoes={NIVEIS.map((n) => ({ valor: n, rotulo: NOME_NIVEL[n] }))}
+                      classeOpcao="px-2.5 py-1 text-[12px]"
+                    />
+                    <Seletor
+                      {...fila()}
+                      nome="Voltas"
+                      valor={e.voltas}
+                      aoMudar={(v) => mudar({ voltas: v })}
+                      opcoes={VOLTAS_CORRIDA.map((n) => ({ valor: n, rotulo: n ? `${n} voltas` : "Livre" }))}
+                      classeOpcao="px-2.5 py-1 text-[12px]"
+                      dica={e.voltas
+                        ? `${CORRIDA.classificacao} voltas sozinho valem a classificação; depois, ${e.voltas} voltas. Cada corte de caminho soma ${CORRIDA.penalidade} s.`
+                        : "Sem fim: os rivais andam enquanto você quiser."}
+                    />
+                    {!e.voltas && (
+                      <Seletor
+                        {...fila()}
+                        nome="Largada"
+                        valor={e.largada}
+                        aoMudar={(v) => mudar({ largada: v })}
+                        opcoes={POSICOES_LARGADA.map((p) => ({ valor: p, rotulo: NOME_LARGADA[p] }))}
+                        classeOpcao="px-2.5 py-1 text-[12px]"
+                      />
+                    )}
+                    <Seletor
+                      {...fila()}
+                      nome="Quantos"
+                      valor={e.quantos}
+                      aoMudar={(v) => mudar({ quantos: v })}
+                      opcoes={QUANTOS_RIVAIS.map((n) => ({ valor: n, rotulo: String(n) }))}
+                      classeOpcao="px-2.5 py-1 text-[12px]"
+                    />
+                  </>
+                )}
+                {e.modo === "drift" && (
+                  <Seletor
+                    {...fila()}
+                    nome="Traseira"
+                    valor={e.traseira}
+                    aoMudar={(v) => mudar({ traseira: v })}
+                    opcoes={TRASEIRAS.map((t) => ({ valor: t, rotulo: NOME_TRASEIRA[t] }))}
+                    classeOpcao="px-2.5 py-1 text-[12px]"
+                    dica={DICA_TRASEIRA[e.traseira]}
+                  />
+                )}
+              </>
+            ) : e.modo === "transito" ? (
+              <Lugar titulo="Rodovia" linha="~10 km de mão dupla · carros, caminhões e ônibus · sem fim">
+                <li>Os pontos sobem com a velocidade; passar raspando e mais rápido dá QUASE em combo (até x8).</li>
+                <li>Na contramão tudo vale o dobro, e quem vem não desvia.</li>
+                <li>O trânsito fica mais bravo com os pontos: calmo, movimentado, pesado e caótico.</li>
+                <li>Toque leve zera o combo; batida forte acaba a corrida.</li>
+                <li className="text-foreground">
+                  {recTransito !== null
+                    ? <>Seu recorde com o {carro.nome}: <b className="tabular-nums">{recTransito.toLocaleString("pt-BR")}</b> pontos</>
+                    : <>Sem corrida na rodovia com o {carro.nome} ainda.</>}
+                </li>
+              </Lugar>
+            ) : e.modo === "arrancada" ? (
+              <Lugar titulo="Reta da Arrancada" linha="402 m · duas faixas · árvore esportiva · paraquedas na frenagem">
+                <li>Sair antes da verde é queimar: luz vermelha e derrota.</li>
+                <li>Ganha quem cruza primeiro: reação + tempo da prova (+0,2 s por escorregada de lado).</li>
+                <li>Cada um na sua faixa: passar da linha amarela do meio desclassifica.</li>
+                <li>Depois da chegada o freio é leve: o freio de mão abre o paraquedas. Quem não para até o fim da área de frenagem (250 m) é desclassificado.</li>
+                <li>Segure a embreagem e o gás para subir o giro, e solte na verde.</li>
+                <li className="text-foreground">
+                  {recArrancada
+                    ? <>Seu recorde com o {carro.nome}: <b className="tabular-nums">{recArrancada.et.toFixed(3).replace(".", ",")} s</b> a {Math.round(recArrancada.v402)} km/h</>
+                    : <>Sem arrancada com o {carro.nome} ainda.</>}
+                </li>
+              </Lugar>
+            ) : (
+              <Lugar titulo="Pátio de Drift" linha="três lições que repetem até acertar · tecla 3 mostra o piloto de teste">
+                <li>1 · Zerinho: o carro girando de lado no lugar.</li>
+                <li>2 · Entrar de lado na curva e segurar.</li>
+                <li>3 · Uma sequência de pontos sem perder.</li>
+                <li>O carro anda no acerto de drift, com a traseira escolhida no modo Drift.</li>
+              </Lugar>
+            )}
+          </section>
+
+          {/* 3. com o quê: carro, acerto e o resto; CORRER no fim */}
+          <section className="flex min-h-0 flex-col gap-2.5">
+            <Seletor
+              {...fila()}
+              nome="Carro"
+              valor={e.carro}
+              aoMudar={(v) => mudar({ carro: v })}
+              opcoes={CARROS.map((c) => ({ valor: c.id, rotulo: <span className="font-display font-semibold">{c.nome}</span> }))}
+              dica={`${CLASSES[carro.classe].nome} · ${carro.resumo}`}
+            />
+            <Seletor
+              {...fila()}
+              nome="Acerto"
+              valor={acerto.id}
+              aoMudar={(v) => mudar({ acerto: v })}
+              opcoes={carro.acertos.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))}
+              classeOpcao="px-2.5 py-1 text-[12px]"
+              dica={acerto.resumo}
+            />
+            <Seletor
+              {...fila()}
+              nome="Pintura"
+              valor={e.pintura}
+              aoMudar={(v) => mudar({ pintura: v })}
+              opcoes={PINTURAS.map((p, i) => ({
+                valor: i,
+                titulo: p.nome,
+                rotulo: <span className="block size-5 rounded-full border border-black/30" style={{ background: hex(p.corpo), boxShadow: `inset -5px -5px 0 ${hex(p.detalhe)}` }}><span className="sr-only">{p.nome}</span></span>,
+              }))}
+              classeOpcao="rounded-full p-1"
+              dica={<>{PINTURAS[e.pintura]?.nome} · rodas, acabamento e aerofólio na <button type="button" tabIndex={-1} onClick={() => setJanela("garagem")} className="underline underline-offset-2 hover:text-foreground">Garagem</button></>}
+            />
+            <Seletor
+              {...fila()}
+              nome="Câmera"
+              valor={e.camera}
+              aoMudar={(v) => mudar({ camera: v })}
+              opcoes={CAMERAS.map((c, i) => ({ valor: i, rotulo: c }))}
+            />
+            <Seletor
+              {...fila()}
+              nome="Câmbio"
+              valor={e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico"}
+              aoMudar={(v) => mudar({ sequencial: v !== "automatico", embreagem: v === "embreagem" })}
+              opcoes={[{ valor: "automatico", rotulo: "Automático" }, { valor: "sequencial", rotulo: "Sequencial" }, { valor: "embreagem", rotulo: "Manual com embreagem" }]}
+            />
+            {/* hora e névoa (hora.ts): só desenho; recorde e medalha valem igual */}
+            <Seletor
+              {...fila()}
+              nome="Hora"
+              valor={e.hora}
+              aoMudar={(v) => mudar({ hora: v })}
+              opcoes={HORAS.map((h) => ({ valor: h.id, rotulo: h.nome }))}
+              classeOpcao="px-2.5 py-1 text-[12px]"
+              desligado={pistaSempreNoite ? "A Rua do Porto é sempre à noite." : undefined}
+            />
+            <Seletor
+              {...fila()}
+              nome="Névoa"
+              valor={e.nevoa}
+              aoMudar={(v) => mudar({ nevoa: v })}
+              opcoes={[{ valor: false, rotulo: "Sem névoa" }, { valor: true, rotulo: "Névoa leve" }]}
+              classeOpcao="px-2.5 py-1 text-[12px]"
+              dica={e.nevoa ? "O fim das retas some na névoa; a física não muda." : undefined}
+            />
+  
+            <div className="mt-auto flex flex-col items-stretch gap-2 pt-2">
+              <button
+                ref={correr}
+                type="button"
+                onClick={ir}
+                onKeyDown={(ev) => {
+                  if (naPista && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) { ev.preventDefault(); trocarPista(ev.key === "ArrowRight" ? 1 : -1) }
+                  else if (ev.key === "ArrowUp") { ev.preventDefault(); linhas.current[n - 1]?.focus() }
+                }}
+                className="flex items-center justify-between rounded-2xl bg-red-600 px-6 py-4 text-white shadow-lg shadow-red-900/30 outline-none ring-offset-2 ring-offset-background transition-colors hover:bg-red-500 focus:ring-4 focus:ring-red-400"
+              >
+                <span className="font-display text-xl font-bold tracking-wide">{MODO[e.modo].botao}</span>
+                <span className="text-[13px] text-white/80">
+                  {naPista ? escolhida?.def.nome : MODO[e.modo].nome} · <kbd className="font-mono">Enter</kbd>
+                </span>
+              </button>
+              <p className="text-center text-[12px] text-muted-foreground [@media(pointer:coarse)]:hidden">
+                ↑ ↓ muda de linha · ← → muda a opção{naPista ? ` (em ${MODO[e.modo].botao}, a pista)` : ""} · Enter vai
+              </p>
+            </div>
+          </section>
+        </div>
       </main>
 
       {janela === "garagem" && <Garagem carro={e.carro} aoFechar={() => { setJanela(null); setE(lerEscolhas()); focarCorrer() }} />}
       {janela === "recordes" && <Recordes aoFechar={() => { setJanela(null); focarCorrer() }} />}
+      {janela === "controles" && (
+        <Janela titulo="Controles" aoFechar={() => { setJanela(null); focarCorrer() }} className="w-[min(46rem,94vw)]">
+          <Controles />
+        </Janela>
+      )}
       {janela === "comandos" && (
         <Janela titulo="Como jogar" aoFechar={() => { setJanela(null); focarCorrer() }} className="w-[min(44rem,94vw)]">
           <Comandos />
           <p className="mt-3 text-[12px] text-muted-foreground">Use teclado ou controle. No celular aparecem botões na tela: ◀ ▶ para virar, GÁS e FREIO, e pausa, câmera e resgate no alto.</p>
         </Janela>
       )}
+    </div>
+  )
+}
+
+/** O lugar dos modos fora das pistas (a reta da arrancada, o Pátio): nome, uma linha e as regras. */
+function Lugar({ titulo, linha, children }: { titulo: string; linha: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4">
+      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Onde</span>
+      <div className="font-display text-[17px] font-bold">{titulo}</div>
+      <div className="text-[13px] text-muted-foreground">{linha}</div>
+      <ul className="mt-1 flex list-none flex-col gap-1.5 text-[13px] text-muted-foreground">{children}</ul>
     </div>
   )
 }

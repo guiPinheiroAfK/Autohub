@@ -3,7 +3,9 @@
 // Antes moravam dentro de jogo.ts; agora o lobby (página React) lê e grava as mesmas chaves
 // sem carregar o jogo. Nenhum texto de chave mudou. Sem Three e sem som: este arquivo e o
 // que ele importa entram no pacote do lobby (estudo 03-lobby.md e 04-otimizacao.md).
+import { type Controles, lerControles } from "./controles"
 import { type Acerto } from "./acertos"
+import type { Traseira } from "./drift"
 import { CARROS, CARRO_PADRAO, type CarroV4 } from "./carros"
 import type { Ajudas } from "./controle"
 import type { Fantasma } from "./mundo"
@@ -58,7 +60,9 @@ export function lerPista(): PistaDef {
 }
 
 export const CHAVE_CAMBIO = "autodash_v4_cambio"
-export const lerSequencial = (): boolean => ler(CHAVE_CAMBIO) === "sequencial"
+/** Câmbio salvo: "automatico", "sequencial" ou "embreagem" (Manual com embreagem: troca no sequencial, só com a embreagem). */
+export const lerSequencial = (): boolean => ler(CHAVE_CAMBIO) === "sequencial" || ler(CHAVE_CAMBIO) === "embreagem"
+export const lerComEmbreagem = (): boolean => ler(CHAVE_CAMBIO) === "embreagem"
 
 // chave nova (06/12): o acerto virou a asa de cada carro (média, baixa, alta). Os acertos
 // do laboratório (acertos.ts) saíram do jogo; quem tinha um salvo começa na asa média
@@ -118,6 +122,21 @@ export const CHAVE_TRANSITO = "autodash_v4_transito"
 export const lerTransito = (): boolean => ler(CHAVE_TRANSITO) === "1"
 export const gravarTransito = (sim: boolean) => gravar(CHAVE_TRANSITO, sim ? "1" : "0")
 export const chaveRecordeTransito = (pista: string, idFisica: string) => `autodash_v4_transito_recorde:f${FISICA}:${pista}:${idFisica}`
+/** Modo Drift (drift.ts): como o Trânsito, manda sobre os rivais; os dois não ligam juntos. */
+export const CHAVE_DRIFT = "autodash_v4_drift"
+export const lerDrift = (): boolean => ler(CHAVE_DRIFT) === "1"
+export const gravarDrift = (sim: boolean) => gravar(CHAVE_DRIFT, sim ? "1" : "0")
+/** O modo Drift no Parque de Drift (drift.ts, PISTA_PARQUE) ou na pista escolhida; o Parque de início. */
+export const CHAVE_DRIFT_PARQUE = "autodash_v4_drift_parque"
+export const lerParque = (): boolean => ler(CHAVE_DRIFT_PARQUE) !== "0"
+export const gravarParque = (sim: boolean) => gravar(CHAVE_DRIFT_PARQUE, sim ? "1" : "0")
+/** A traseira do acerto de drift (drift.ts); média de início. */
+export const CHAVE_DRIFT_TRASEIRA = "autodash_v4_drift_traseira"
+export const lerTraseira = (): Traseira => { const t = ler(CHAVE_DRIFT_TRASEIRA); return t === "presa" || t === "solta" ? t : "media" }
+export const gravarTraseira = (t: Traseira) => gravar(CHAVE_DRIFT_TRASEIRA, t)
+/** Recorde da arrancada (arrancada.ts), por carro e acerto, com a versão da física como os outros. */
+export const chaveRecordeArrancada = (idFisica: string) => `autodash_v4_arrancada_recorde:f${FISICA}:${idFisica}`
+export const chaveRecordeDrift = (pista: string, idFisica: string) => `autodash_v4_drift_recorde:f${FISICA}:${pista}:${idFisica}`
 
 /** Onde o jogador larga na grade dos rivais (rivais.ts): sorteio pela semente, pole, meio ou último. */
 export const CHAVE_LARGADA = "autodash_v4_largada"
@@ -149,3 +168,8 @@ export function lerSemente(): number | null {
   const v = ler(CHAVE_SEMENTE)
   return v === null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v)
 }
+
+/** Controles personalizados (controles.ts): teclas e botões de dirigir. */
+export const CHAVE_CONTROLES = "autodash_v4_controles"
+export const lerControlesSalvos = (): Controles => lerControles(ler(CHAVE_CONTROLES))
+export const gravarControles = (c: Controles) => gravar(CHAVE_CONTROLES, JSON.stringify(c))

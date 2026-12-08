@@ -124,6 +124,9 @@ export type TipoErro = "freiaTarde" | "gasCedo" | "zebra"
 /** Quem está na pista: rivais e o jogador (qualquer coisa com carro e projeção). */
 export type Corredor = Pilotado
 
+/** Rival tem mente; o jogador (e o fantasma do amigo) não. */
+const ehRival = (c: Corredor) => "mente" in c
+
 interface Curva { ini: number; apice: number; fim: number; sinal: number }
 
 /** O plano de erro desta volta (sorteado na linha) e se ele aconteceu. */
@@ -602,7 +605,7 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
       if (kAqui < D.curvaK) m.deslocAlvo = lugar(o, m.ladoAtaque)
       m.estado = "ataca"
       // só contra outro rival: o jogador não espera o mergulho (era o toque forte medido)
-      m.mergulha = "mente" in o && !mesmaFaixa(eu, o, Math.abs(o.proj.lado - eu.proj.lado))
+      m.mergulha = ehRival(o) && !mesmaFaixa(eu, o, Math.abs(o.proj.lado - eu.proj.lado))
       return
     }
   }
@@ -758,7 +761,7 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
     const aF = m.estado === "ataca" ? D.freada : Math.max(D.freada, -f.carro.ax)
     // atrás de outro rival ele confia em frear quase como o da frente (sem isso a fila inteira
     // freava 100 m antes da curva e ninguém chegava perto para atacar); atrás do jogador, não
-    const aEu = "mente" in f ? Math.max(D.freada, D.acompanha * aF) : D.freada
+    const aEu = ehRival(f) ? Math.max(D.freada, D.acompanha * aF) : D.freada
     let teto = gap > 0 ? Math.sqrt(2 * aEu * (gap + vF * vF / (2 * aF))) : Math.max(0, vF - 2)
     // contornando quem está parado: anda a passo (raspar a isso é um raspão), senão ele para
     // atrás sem espaço para esterçar e fica ali

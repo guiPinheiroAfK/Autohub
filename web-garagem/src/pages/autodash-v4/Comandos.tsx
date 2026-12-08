@@ -1,10 +1,9 @@
-/** As teclas do jogo (as mesmas do PROTOTIPO-V4.md); o lobby e a pausa mostram esta lista. */
-const TECLAS: [string, string][] = [
-  ["W / ↑", "acelera"],
-  ["S / ↓", "freia (parado, segure para a ré)"],
-  ["A D / ← →", "volante"],
-  ["Shift ou Espaço", "freio de mão"],
-  ["E / Q ou roda do mouse", "sobe e reduz marcha (liga o sequencial) · Z volta ao automático"],
+import { ACOES, NOME_ACAO, nomeBotao, rotuloAcao } from "@/game/autodash/v4/controles"
+import { lerControlesSalvos } from "@/game/autodash/v4/salvos"
+
+/** As teclas fixas do jogo; as de dirigir vêm dos controles personalizados (controles.ts). */
+const FIXAS: [string, string][] = [
+  ["Roda do mouse", "sobe e reduz marcha (liga o sequencial) · Z volta ao automático"],
   ["R", "volta para a pista (a volta não vale)"],
   ["Enter", "recomeça do grid"],
   ["Esc ou P", "pausa"],
@@ -14,13 +13,19 @@ const TECLAS: [string, string][] = [
   ["X · N · U · O · V", "pista · carro · asa · modo (rivais, trânsito) · pintura"],
   ["M · J · I · F · H", "som · telemetria · painel de teclas · fps · ajuda"],
   ["Y", "baixa as voltas guardadas"],
-  ["Controle", "analógico volante · RT gás · LT freio · A freio de mão · RB/LB marchas · Y volta à pista · X câmera · Start pausa · Back recomeça"],
+  ["Controle", "analógico volante · Y volta à pista · X câmera · Start pausa · Back recomeça (gás, freio, freio de mão, embreagem e marchas: em Controles)"],
 ]
+
+function linhas(): [string, string][] {
+  const c = lerControlesSalvos()
+  const dirigir: [string, string][] = ACOES.map((a) => [`${rotuloAcao(c, a)} · ${nomeBotao(c.botoes[a])}`, NOME_ACAO[a].toLowerCase()])
+  return [...dirigir, ...FIXAS]
+}
 
 export function Comandos({ className }: { className?: string }) {
   return (
     <dl className={className ?? "grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]"}>
-      {TECLAS.map(([k, o]) => (
+      {linhas().map(([k, o]) => (
         <div key={k} className="contents">
           <dt className="whitespace-nowrap font-mono text-[12px] text-foreground">{k}</dt>
           <dd className="text-muted-foreground">{o}</dd>

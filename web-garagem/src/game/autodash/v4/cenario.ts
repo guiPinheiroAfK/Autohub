@@ -41,6 +41,8 @@ export interface Ambiente extends Luz {
   silhueta?: "morro" | "predios"
   /** Arquibancada e boxes na reta da largada (autódromo); a rua não tem. */
   boxes?: boolean
+  /** Estrada, não autódromo: sem placas no muro, postos de fiscal, bandeiras nem torcida. */
+  rodovia?: boolean
   /** As duas cores do muro, em faixas de 8 m. */
   muro?: [number, number]
   /** Até quantos metros além do muro (+6) as árvores são plantadas. */
@@ -79,6 +81,14 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     neblina: [140, 820], arvores: 0, copa: 0x1d3a2a, nuvem: 0x2a3560, nuvens: 0,
     chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0xb4b9c2, 0xe8eaee], extras: porto,
     hora: "noite", horaFixa: true, escuro: true,
+  },
+  // Rodovia (trânsito, trafego.ts): a tarde do Autódromo, sem arquibancada nem boxes, com
+  // guard-rail cinza e mata dos dois lados até longe
+  rodovia: {
+    ...CEU, alturaMorro: [120, 260], distanciaMorro: [500, 900], aspero: 0.2,
+    sol: { cor: 0xfff1dc, forca: 1.7, pos: [350, 420, -260] }, ceuLuz: 0xdcefff, chaoLuz: 0x3c5a2a, hemisferio: 1.55, ambiente: 0.35,
+    neblina: [320, 1500], arvores: 1400, copa: 0x2f6b2f, nuvem: 0xffffff, nuvens: 16,
+    chao: "grama", alcanceArvores: 140, hora: "tarde", boxes: false, muro: [0xc3c8cf, 0xa7adb5], rodovia: true,
   },
   // Litoral ao pôr do sol (estudo 01-cenarios.md, passo 4): o sol baixo sobre o mar, à
   // direita de quem anda na Orla; ilhas baixas no horizonte (os "morros"), restinga de
@@ -153,7 +163,7 @@ function texMancha(): CanvasTexture {
 }
 
 /** Gerador com semente: o cenário sai igual em toda visita. */
-function sorteio(semente: number) {
+export function sorteio(semente: number) {
   let s = semente
   return () => ((s = (s * 16807) % 2147483647) / 2147483647)
 }
@@ -274,8 +284,8 @@ function texTorcida(): CanvasTexture {
   return new CanvasTexture(cv)
 }
 
-/** Arquibancada de degraus com torcida e cobertura, ao longo de `comp` metros. */
-function arquibancada(comp: number): Group {
+/** Arquibancada de degraus com torcida e cobertura, ao longo de `comp` metros (a reta de arrancada também usa). */
+export function arquibancada(comp: number): Group {
   const g = new Group(), degraus = 8
   const concreto = new MeshLambertMaterial({ color: 0x9aa1a9 })
   const torcida = texTorcida(); torcida.repeat.set(comp / 40, 1); torcida.wrapS = RepeatWrapping

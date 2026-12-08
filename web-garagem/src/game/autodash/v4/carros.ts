@@ -86,7 +86,9 @@ function acertosDe(def: CarroDef, cdaBaixa: number, cdaAlta: number): Acerto[] {
  */
 /**
  * CARCARÁ (estilo Mustang): V8 de 840 N·m que corta a 5400 (a gravação do V8 cruzado vai até
- * 5450), 1620 kg, 47% do peso atrás, pneu 1,74 e pouca asa. O da reta: a maior máxima da GT (310 na
+ * 5450), 1620 kg, metade do peso atrás, pneu 1,78 e pouca asa. Até 07/12 (tarde) era 47% atrás
+ * e pneu 1,74 com o torque cheio embaixo; o dono: "anda bem de reta mas não faz curva nenhuma".
+ * Ganhou pneu e perdeu torque até 3000 rpm para a volta média não mudar (a máxima é a mesma). O da reta: a maior máxima da GT (310 na
  * 6ª), 1% mais rápido no Planalto e 1% mais lento no Porto que a TORMENTA; a traseira mexe
  * no gás. Centro de gravidade baixo (0,40 m): com 0,46 ele rodava freando em curva.
  * Até 07/12 era o acerto do laboratório (Motor atrás + aderência, `proto-gt-traseira-
@@ -95,27 +97,27 @@ function acertosDe(def: CarroDef, cdaBaixa: number, cdaAlta: number): Acerto[] {
  */
 const CARCARA: CarroDef = {
   ...ACERTO_PADRAO.def, id: "carcara-v8", nome: "CARCARÁ",
-  massa: 1620, inercia: 2450, a: 1.28, b: 1.42, altura: 0.4,
-  mu: 1.74, equilibrio: 1.1, cda: 0.88, cla: 2.2, aeroFrente: 0.44,
+  massa: 1620, inercia: 2450, a: 1.34, b: 1.36, altura: 0.4,
+  mu: 1.78, equilibrio: 1.1, cda: 0.88, cla: 2.2, aeroFrente: 0.44,
   freio: 2.1, freioFrente: 0.66, esterco: 0.55, circuloNaAssistida: true,
   largura: 1.95, comprimento: 4.75,
   motor: motor({
-    curva: [[900, 456], [2000, 672], [3000, 792], [4200, 840], [4800, 828], [5400, 720]],
+    curva: [[900, 388], [2000, 571], [3000, 729], [4200, 840], [4800, 828], [5400, 720]],
     rpmLenta: 900, rpmCorte: 5400, rpmSobe: 5250, rpmReduz: 4300, marchas: [84, 124, 166, 210, 256, 310], troca: 0.14, freioMotor: 120,
   }),
 }
 
 /**
  * TORMENTA (estilo Camaro): V8 de 618 N·m que corta a 6200 (a gravação do LS vai até 6250),
- * 1600 kg, o pneu mais grudento da classe (1,82) e mais asa. O da curva: 0,9% mais rápido no
- * Porto e 1% mais lento no Planalto que o CARCARÁ. Freio um pouco mais na frente (0,70) e
+ * 1600 kg, o pneu mais grudento da classe (1,82) e mais asa (3,4; era 3,0 até o CARCARÁ ganhar
+ * pneu em 07/12). O da curva: 0,5% mais rápido no Porto e 1,2% mais lento no Planalto que o CARCARÁ. Freio um pouco mais na frente (0,70) e
  * traseira mais presa (1,18) para não rodar freando em curva.
  * Até 07/12 era um supercarro de motor central (`tormenta-2`, V8 plano de 549 cv).
  */
 const TORMENTA: CarroDef = {
   id: "tormenta-v8", nome: "TORMENTA",
   massa: 1600, inercia: 2350, a: 1.38, b: 1.47, altura: 0.44,
-  mu: 1.82, equilibrio: 1.18, cda: 0.9, cla: 3.0, aeroFrente: 0.46,
+  mu: 1.82, equilibrio: 1.18, cda: 0.9, cla: 3.4, aeroFrente: 0.46,
   freio: 2.3, freioFrente: 0.7, esterco: 0.55, circuloNaAssistida: true,
   largura: 1.95, comprimento: 4.75,
   motor: motor({
