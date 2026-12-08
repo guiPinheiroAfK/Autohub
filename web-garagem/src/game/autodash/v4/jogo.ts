@@ -1072,7 +1072,7 @@ export class JogoV4 {
     const aproxima = -((vr.x - vc.x) * ux + (vr.y - vc.y) * uy)
     // lado: de que lado do meu carro (direita > 0)
     const lado = -(-Math.sin(c.psi) * ux + Math.cos(c.psi) * uy)
-    return { rpm: r.cambio.rpm, dist: d, aproxima, lado }
+    return { rpm: r.cambio.rpm, dist: d, aproxima, lado, gas: melhor.gas ?? 1, marcha: r.cambio.marcha, trocando: r.cambio.trocando > 0, cortou: r.cambio.cortou }
   }
 
   /**

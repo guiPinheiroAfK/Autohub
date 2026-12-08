@@ -95,6 +95,12 @@ export class SomMotor {
   private rivalFiltro: BiquadFilterNode
   private rivalGanho: GainNode
   private rivalPan: StereoPannerNode
+  private rivalCarga: GainNode
+  private rivalAdm: BiquadFilterNode
+  private rivalAdmGanho: GainNode
+  private rivalMarcha = 0
+  private rivalGas = 0
+  private rivalPipocos = 0
   mudo = false
 
   constructor(motor: MotorV4 = MOTORES_V4[0]) {
@@ -153,16 +159,25 @@ export class SomMotor {
     this.ganhoZebra = ctx.createGain(); this.ganhoZebra.gain.value = 0
     this.zebraOsc.connect(zf).connect(this.ganhoZebra).connect(this.mestre); this.zebraOsc.start()
 
-    // rival: dois osciladores, passa-baixa, volume pela distância e lado no estéreo
-    this.rivalFiltro = ctx.createBiquadFilter(); this.rivalFiltro.type = "lowpass"; this.rivalFiltro.frequency.value = 900
+    // rival (dono, 08/12: "o som do motor deles… parece que não tem nada acontecendo, sempre
+    // aquele zumbido"): a mesma receita do motor do jogador sem o gravado. Três ordens com
+    // saturação, passa-baixa que abre com o gás, chiado de admissão com o pé embaixo, a queda
+    // na troca de marcha e os pipocos ao tirar o pé; volume pela distância e lado no estéreo
+    const satR = ctx.createWaveShaper(); satR.curve = curvaSaturacao(2.6); satR.oversample = "2x"
+    this.rivalFiltro = ctx.createBiquadFilter(); this.rivalFiltro.type = "lowpass"; this.rivalFiltro.frequency.value = 900; this.rivalFiltro.Q.value = 2
     this.rivalGanho = ctx.createGain(); this.rivalGanho.gain.value = 0
+    this.rivalCarga = ctx.createGain(); this.rivalCarga.gain.value = 0.6
     this.rivalPan = ctx.createStereoPanner()
-    for (const [tipo, g] of [["sawtooth", 0.5], ["square", 0.35]] as const) {
-      const o = ctx.createOscillator(); o.type = tipo
+    for (const [tipo, g, det] of [["sawtooth", 0.5, 0], ["square", 0.4, 0], ["sawtooth", 0.2, 11]] as const) {
+      const o = ctx.createOscillator(); o.type = tipo; o.detune.value = det
       const og = ctx.createGain(); og.gain.value = g
-      o.connect(og).connect(this.rivalFiltro); o.start(); this.rivalOsc.push(o)
+      o.connect(og).connect(satR); o.start(); this.rivalOsc.push(o)
     }
-    this.rivalFiltro.connect(this.rivalGanho).connect(this.rivalPan).connect(this.mestre)
+    satR.connect(this.rivalFiltro).connect(this.rivalCarga).connect(this.rivalGanho)
+    this.rivalAdm = ctx.createBiquadFilter(); this.rivalAdm.type = "bandpass"; this.rivalAdm.Q.value = 1.4
+    this.rivalAdmGanho = ctx.createGain(); this.rivalAdmGanho.gain.value = 0
+    fonteRuido().connect(this.rivalAdm).connect(this.rivalAdmGanho).connect(this.rivalGanho)
+    this.rivalGanho.connect(this.rivalPan).connect(this.mestre)
 
     // grama: ruído grave raspando
     const gf = ctx.createBiquadFilter(); gf.type = "lowpass"; gf.frequency.value = 380
@@ -263,16 +278,29 @@ export class SomMotor {
    * O rival mais perto: giro do motor dele, distância (m), velocidade com que se aproxima
    * (m/s, > 0 chegando: o tom sobe, Doppler) e lado (-1 esquerda .. 1 direita). Null cala.
    */
-  rival(r: { rpm: number; dist: number; aproxima: number; lado: number } | null) {
+  rival(r: { rpm: number; dist: number; aproxima: number; lado: number; gas?: number; marcha?: number; trocando?: boolean; cortou?: boolean } | null) {
     const t = this.ctx.currentTime
-    if (!r || this.mudo) { this.rivalGanho.gain.setTargetAtTime(0, t, 0.1); return }
+    if (!r || this.mudo) { this.rivalGanho.gain.setTargetAtTime(0, t, 0.1); this.rivalMarcha = 0; return }
+    const set = (p: AudioParam, x: number, tau: number) => p.setTargetAtTime(x, t, tau)
     const doppler = 343 / Math.max(200, 343 - r.aproxima)
     const f = (r.rpm / 30) * doppler
-    this.rivalOsc[0].frequency.setTargetAtTime(f, t, 0.03); this.rivalOsc[1].frequency.setTargetAtTime(f / 2, t, 0.03)
-    const perto = 1 / (1 + (r.dist / 12) ** 2)
-    this.rivalGanho.gain.setTargetAtTime(MIXAGEM.rival * perto, t, 0.05)
-    this.rivalFiltro.frequency.setTargetAtTime(500 + 1800 * perto, t, 0.05)
-    this.rivalPan.pan.setTargetAtTime(Math.max(-1, Math.min(1, r.lado)) * 0.8, t, 0.05)
+    set(this.rivalOsc[0].frequency, f, 0.02); set(this.rivalOsc[1].frequency, f / 2, 0.02); set(this.rivalOsc[2].frequency, f * 2, 0.02)
+    const gas = r.gas ?? 1, carga = r.trocando ? 0.2 : gas
+    const perto = 1 / (1 + (r.dist / 14) ** 2)
+    // longe, o ar come os agudos; perto e com o pé embaixo, ele abre
+    set(this.rivalFiltro.frequency, (300 + carga * 2400 + r.rpm * 0.2) * (0.35 + 0.65 * perto), 0.03)
+    set(this.rivalCarga.gain, r.cortou ? 0.3 : r.trocando ? 0.35 : 0.5 + 0.5 * carga, 0.02)
+    set(this.rivalAdm.frequency, 600 + r.rpm * 0.4, 0.03)
+    set(this.rivalAdmGanho.gain, 0.35 * carga * (r.rpm / 7600), 0.03)
+    set(this.rivalGanho.gain, MIXAGEM.rival * perto, 0.05)
+    set(this.rivalPan.pan, Math.max(-1, Math.min(1, r.lado)) * 0.8, 0.05)
+    // a troca: um estalo seco; tirou o pé em giro alto: pipocos (só perto, senão não se ouve)
+    const vol = MIXAGEM.rival * perto
+    if (r.marcha !== undefined && this.rivalMarcha && r.marcha > this.rivalMarcha && gas > 0.5) this.golpe("bandpass", 330, vol * 1.6, 0.08, 100)
+    this.rivalMarcha = r.marcha ?? 0
+    if (this.rivalGas > 0.6 && gas < 0.1 && r.rpm > 5000) this.rivalPipocos = 2 + Math.floor(Math.random() * 3)
+    if (this.rivalPipocos > 0 && Math.random() < 0.15) { this.rivalPipocos--; this.golpe("bandpass", 170 + Math.random() * 120, vol * 2, 0.07, 85) }
+    this.rivalGas = gas
   }
 
   /**

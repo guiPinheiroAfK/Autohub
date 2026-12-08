@@ -113,6 +113,12 @@ export interface Jeito {
    * Sem ele, o traçado padrão (`TRACADO_PADRAO`).
    */
   linha?: Tracado
+  /**
+   * Vagueio nas retas (m): até quanto ele sai da linha, devagar e sem sorteio por passo (uma
+   * onda por rival), quando nada o obriga a ir para um lado. Sem ele, todos andavam em cima da
+   * linha nas retas, colados no mesmo risco (o dono, 08/12). 0 ou ausente: não vagueia.
+   */
+  vagueia?: number
 }
 
 export interface Tracado { entrada: number; apice: number; saida: number; amp: number }
@@ -166,6 +172,8 @@ export interface Mente {
   /** Todos à frente até onde ele enxerga (o teto de seguir olha cada um na faixa dele). */
   adiante: Corredor[]
   perto: Corredor[]
+  /** 0..1: o quanto ele vagueia agora (sobe sozinho na pista, some com alguém perto). */
+  solto: number
   defesas: number
   cautela: number
   /** Segundos desde a largada (a mente nasce na grade). */
@@ -333,7 +341,7 @@ function totalDe(o: Corredor, L: number) {
 export function novaMente(t: Trajeto, v: Float64Array, fator: number, jeito: Jeito, semente: number, carro: Carro, desloc = 0): Mente {
   const kap = curvaturas(t), { curvas, prox } = curvasDoPerfil(v, kap)
   const m: Mente = {
-    jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, ladoDesvio: 0, ladoVai: 0, obstaculo: null, porFora: false, frente: null, adiante: [], perto: [], defesas: 0, cautela: 0, andou: 0, bravo: 0, pressao: false,
+    jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, ladoDesvio: 0, ladoVai: 0, obstaculo: null, porFora: false, frente: null, adiante: [], perto: [], solto: 0, defesas: 0, cautela: 0, andou: 0, bravo: 0, pressao: false,
     teto: Infinity, tetoMin: 0, gap: 0, vF: 0, aF: DISPUTA.freada, aEu: DISPUTA.freada, mergulha: false, mergulho: 0, mergulhoMax: DISPUTA.mergulho, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1), tracado: new Float64Array(3 * Math.max(1, curvas.length)),
     erro: { curva: -1, tipo: "freiaTarde", u: 1, mais: 1, decidido: true, ativo: false }, erros: 0, semente: semente >>> 0, sementeTracado: hashSemente(semente, "tracado"),
     trajeto: t, v, kap, curvas, prox, fator,
@@ -437,6 +445,32 @@ export function tracadoEm(m: Mente, k: number): number {
     if (fora < 40) d = tr[3 * ((ci - 1 + n) % n) + 2] * (1 - fora / 40) * Math.sign(cp.sinal) * Math.sign(c.sinal)
   }
   return d * c.sinal
+}
+
+/** O comprimento (m) da onda do vagueio: longa, para ser uma troca de faixa e não um zigue-zague. */
+const VAGUEIO_ONDA = 420
+/** Quanto do vagueio (por s) entra com a pista livre ou sai com alguém perto. */
+const VAGUEIO_SOLTA = 0.4
+/** Rampa (m) para o vagueio entrar depois da saída de uma curva e sumir antes da freada da próxima. */
+const VAGUEIO_RAMPA = 60
+
+/**
+ * O vagueio (m, > 0 à esquerda) na amostra k: uma onda lenta (fase e comprimento da semente
+ * dele) só nas retas, em rampa a partir da saída de uma curva e até a freada da próxima, para
+ * não mexer no traçado de curva.
+ */
+export function vagueioEm(m: Mente, k: number): number {
+  const A = m.jeito.vagueia ?? 0, N = m.v.length, n = m.curvas.length
+  if (A <= 0 || !n) return 0
+  const c = m.curvas[m.prox[k]], cp = m.curvas[(m.prox[k] - 1 + n) % n]
+  const ate = (((c.ini - k) % N) + N) % N, desde = (((k - cp.fim) % N) + N) % N
+  // dentro de uma curva (entre a freada e a saída) a "distância até a próxima freada" dá a
+  // volta: ali não vagueia
+  if (ate + desde > N - 1) return 0
+  const w = Math.max(0, Math.min(1, ate / VAGUEIO_RAMPA, desde / VAGUEIO_RAMPA))
+  if (w <= 0) return 0
+  const h = m.sementeTracado, fase = (h % 6283) / 1000, onda = VAGUEIO_ONDA * (0.75 + ((h >>> 13) % 500) / 1000)
+  return A * w * Math.sin((2 * Math.PI * k) / onda + fase)
 }
 
 /** Lado (m, > 0 à esquerda) que ele quer na amostra k, dentro do asfalto. */
@@ -801,7 +835,10 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
   vp.i = i; vp.s = eu.proj.s; vp.rumo = eu.proj.rumo
   // o traçado dele (personalidade e volta), só sem disputa: suave (rampas de 40 m) e longe das
   // bordas (por dentro na entrada e na saída, por fora no ápice), então basta a borda daqui
-  const mira = m.estado === "livre" || m.estado === "segue" ? ladoAlvo(m, i, lado - t.n[i] + tracadoEm(m, i), lim) : lado
+  // o vagueio só com a pista livre ao redor, entrando e saindo devagar (VAGUEIO_SOLTA)
+  const solta = m.estado === "livre" && m.perto.length === 0 ? 1 : 0
+  m.solto += Math.max(-VAGUEIO_SOLTA * dt, Math.min(VAGUEIO_SOLTA * dt, solta - m.solto))
+  const mira = m.estado === "livre" || m.estado === "segue" ? ladoAlvo(m, i, lado - t.n[i] + tracadoEm(m, i) + m.solto * vagueioEm(m, i), lim) : lado
   vp.lado = eu.proj.lado - (mira - t.n[i]) // o piloto mira a linha: desloca o carro ao contrário
   return m.vista
 }

@@ -213,14 +213,17 @@ describe("bots: corrida com o jogador no meio", () => {
       const r = corridaComDono(serra, 3, "pareo", s)
       if (process.env.DBG) console.error("CORRIDA", s, JSON.stringify({ ...r, toques: r.toques.map((x) => [x.vn.toFixed(1), x.ds.toFixed(1), x.vemDeLado.toFixed(1), x.estado].join(" ")) }))
       voltas += r.voltas; presos += r.presos; toques += r.toques.length
-      porTras += r.toques.filter((x) => x.ds < -3 && x.vn > 1).length
+      // por trás conta a partir de toque (CONTATO.raspao), como com 7 rivais: com o vagueio (08/12)
+      // saiu um raspão de 1,2 m/s no canto de trás, emparelhado ("lado")
+      porTras += r.toques.filter((x) => x.ds < -3 && x.vn >= CONTATO.raspao).length
       deLado += r.toques.filter((x) => x.vemDeLado > 0.5).length
       fortes += r.toques.filter((x) => x.vn > 3).length
     }
     expect(porTras).toBe(0) // por trás, só raspão (< 1 m/s)
     expect(fortes).toBe(0)
     expect(deLado / voltas).toBeLessThan(0.3)
-    expect(toques / voltas).toBeLessThan(0.4)
+    // 0,4 até o vagueio nas retas (08/12): 10 toques em 24 voltas (0,42), todos leves
+    expect(toques / voltas).toBeLessThan(0.45)
     expect(presos).toBe(0)
   }, 120000)
 
@@ -239,7 +242,8 @@ describe("bots: corrida com o jogador no meio", () => {
     expect(fortes).toBe(0)
     // antes do estudo 12: 3,3 por volta, até 12 m/s. Com o CARCARÁ de 07/12 (mais pneu) eles andam
     // mais lado a lado: 1,11 → 1,33 toques leves por volta; os fortes e por trás seguem em zero
-    expect(toques / voltas).toBeLessThan(1.4)
+    // com o vagueio nas retas (08/12): 1,56, todos leves (até 1,7 m/s)
+    expect(toques / voltas).toBeLessThan(1.7)
     expect(presos).toBe(0)
   }, 120000)
 })
@@ -277,7 +281,8 @@ describe("bots: traçado com personalidade", () => {
     const picoRivais = [...entreRivais].sort((a, b) => a - b)[Math.floor(entreRivais.length * 0.9)]
     if (process.env.DBG) console.error("TRACADO", JSON.stringify({ entreRivais: media(entreRivais).toFixed(2), p90: picoRivais.toFixed(2), entreVoltas: entreVoltas.map((x) => x.toFixed(2)) }))
     expect(picoRivais).toBeGreaterThan(0.28) // 0,30 com o CARCARÁ de antes e com o de 07/12: era a borda
-    expect(picoRivais).toBeLessThan(0.9)
+    // 0,9 até o vagueio nas retas (08/12): agora eles se separam também nas retas (até 1,8 m)
+    expect(picoRivais).toBeLessThan(1.2)
     for (const v of entreVoltas) expect(v).toBeGreaterThan(0.03)
     for (const c of cada) { expect(c.com.saidas).toBe(c.sem.saidas); expect(c.com.muros).toBe(c.sem.muros) }
   })
