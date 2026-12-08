@@ -463,7 +463,7 @@ export class Cena3D {
     // grade de largada pintada (dono, 08/12: "falta marcações de grid na pista"): uma caixa por
     // casa da corrida (rivais.ts, casaDaGrade), aberta para trás, com a linha na frente do bico.
     // Na reta de arrancada e no Pátio não tem grade.
-    if (pista.def.id !== "reta-arrancada" && pista.def.id !== "patio-drift") s.add(gradePintada(pista))
+    if (pista.def.id !== "reta-arrancada" && pista.def.id !== "patio-drift" && pista.def.id !== "parque-drift") s.add(gradePintada(pista))
     // placas de freada por fora de cada curva fechada
     for (const c of pista.curvas) {
       if (c.raio > 120 || c.nome.endsWith("(saída)")) continue

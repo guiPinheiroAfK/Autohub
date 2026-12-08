@@ -257,3 +257,12 @@ soltos embaixo do CORRER. Agora a tela segue a ordem de quem vai jogar:
 
 Em 1280×800 cabe tudo sem rolar. Visto no navegador nos modos Corrida, Drift e Arrancada (que
 abre a reta direto do botão).
+
+## Parque de Drift
+
+Pedido do dono (08/12): "drift melhorou, só estamos sem espaço por causa do mapa". As pistas de corrida têm 10–14 m de asfalto e muro perto.
+
+- `PISTA_PARQUE` (drift.ts), fora de `PISTAS`: ~1,04 km, 26 m de asfalto, 14 m de escape. Tem Primeira (r60, 140°), um S, o Grampo (r38) e uma onda. O traçado saiu de uma busca entre combinações que fecham sem chegar a menos de 60 m de si mesmo.
+- No lobby, o modo Drift lista o Parque como primeira pista. Ele é o padrão, gravado em `autodash_v4_drift_parque`, e escolhê-lo não muda a pista salva das outras modalidades.
+- No jogo, o Drift com o Parque escolhido monta essa pista. O e X ficam travados lá (Esc volta ao lobby). Não tem grid pintado. O recorde é por pista (`chaveRecordeDrift`).
+- Teste `parque-drift.test.ts`: a volta fecha, a pista não passa perto de si mesma e é larga. No teclado, ZÊNITE e TAIFU atravessam a Primeira de lado sem rodar nem bater.

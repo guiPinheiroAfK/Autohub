@@ -126,6 +126,10 @@ export const chaveRecordeTransito = (pista: string, idFisica: string) => `autoda
 export const CHAVE_DRIFT = "autodash_v4_drift"
 export const lerDrift = (): boolean => ler(CHAVE_DRIFT) === "1"
 export const gravarDrift = (sim: boolean) => gravar(CHAVE_DRIFT, sim ? "1" : "0")
+/** O modo Drift no Parque de Drift (drift.ts, PISTA_PARQUE) ou na pista escolhida; o Parque de início. */
+export const CHAVE_DRIFT_PARQUE = "autodash_v4_drift_parque"
+export const lerParque = (): boolean => ler(CHAVE_DRIFT_PARQUE) !== "0"
+export const gravarParque = (sim: boolean) => gravar(CHAVE_DRIFT_PARQUE, sim ? "1" : "0")
 /** A traseira do acerto de drift (drift.ts); média de início. */
 export const CHAVE_DRIFT_TRASEIRA = "autodash_v4_drift_traseira"
 export const lerTraseira = (): Traseira => { const t = ler(CHAVE_DRIFT_TRASEIRA); return t === "presa" || t === "solta" ? t : "media" }

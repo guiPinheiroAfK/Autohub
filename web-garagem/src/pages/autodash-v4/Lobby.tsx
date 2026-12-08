@@ -7,6 +7,7 @@ import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
 import { NOME_TRASEIRA, TRASEIRAS } from "@/game/autodash/v4/drift"
 import { HORAS } from "@/game/autodash/v4/hora"
 import { PISTAS } from "@/game/autodash/v4/pista"
+import { PISTA_PARQUE } from "@/game/autodash/v4/drift"
 import { NIVEIS, NOME_NIVEL, type Nivel } from "@/game/autodash/v4/ritmo"
 import { POSICOES_LARGADA, QUANTOS_RIVAIS } from "@/game/autodash/v4/rivais"
 import { CAMERAS } from "@/game/autodash/v4/salvos"
@@ -65,14 +66,19 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
     else aoCorrer()
   }
 
-  const cartoes = useMemo(() => PISTAS.map((p) => ({ def: p, mini: miniatura(p), info: cartao(p.id, e.carro) })), [e.carro])
+  // no Drift o Parque (drift.ts) entra como primeira "pista"; escolher ele não muda a pista salva
+  const noParque = e.modo === "drift" && e.parque
+  const lista = useMemo(() => e.modo === "drift" ? [PISTA_PARQUE, ...PISTAS] : PISTAS, [e.modo])
+  const pistaAtual = noParque ? PISTA_PARQUE.id : e.pista
+  const escolherPista = (id: string) => mudar(id === PISTA_PARQUE.id ? { parque: true } : { pista: id, parque: false })
+  const cartoes = useMemo(() => lista.map((p) => ({ def: p, mini: miniatura(p), info: cartao(p.id, e.carro) })), [lista, e.carro])
   const carro = CARROS.find((c) => c.id === e.carro) ?? CARRO_PADRAO
-  const escolhida = cartoes.find((c) => c.def.id === e.pista)
+  const escolhida = cartoes.find((c) => c.def.id === pistaAtual)
   const recTransito = useMemo(() => recordeTransito(e.pista, e.carro), [e.pista, e.carro])
-  const recDrift = useMemo(() => recordeDrift(e.pista, e.carro), [e.pista, e.carro])
+  const recDrift = useMemo(() => recordeDrift(pistaAtual, e.carro), [pistaAtual, e.carro])
   const recArrancada = useMemo(() => recordeArrancada(e.carro), [e.carro])
   const acerto = carro.acertos.find((a) => a.id === e.acerto) ?? carro.acertos[0]
-  const pistaSempreNoite = PISTAS.find((p) => p.id === e.pista)?.ambiente === "porto"
+  const pistaSempreNoite = lista.find((p) => p.id === pistaAtual)?.ambiente === "porto"
   const naPista = modoNaPista(e.modo)
   /** O nível dos rivais da Corrida, lembrado enquanto o modo é outro (no relógio `rivais` é null). */
   const nivel = useRef<Nivel>(e.rivais ?? "pareo")
@@ -86,8 +92,8 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
     : "Aprenda o drift em três lições, no Pátio."
 
   const trocarPista = (d: number) => {
-    const i = PISTAS.findIndex((p) => p.id === e.pista)
-    mudar({ pista: PISTAS[(i + d + PISTAS.length) % PISTAS.length].id })
+    const i = lista.findIndex((p) => p.id === pistaAtual)
+    escolherPista(lista[(i + d + lista.length) % lista.length].id)
   }
   // as linhas da tela em ordem (↑↓ anda entre elas): o modo é a 0, a pista a 1 (quando tem)
   let n = 1
@@ -184,11 +190,11 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
               onKeyDown={(ev) => {
                 if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); trocarPista(ev.key === "ArrowRight" ? 1 : -1) } else navegar(kPista)(ev)
               }}
-              className="grid grid-cols-3 gap-2 rounded-2xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500 sm:grid-cols-5"
+              className={cn("grid grid-cols-3 gap-2 rounded-2xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500", lista.length > 5 ? "sm:grid-cols-6" : "sm:grid-cols-5")}
             >
               {/* uma fileira: o desenho e o nome; os detalhes são só os da escolhida, embaixo */}
               {cartoes.map(({ def, mini }) => {
-                const ativa = def.id === e.pista
+                const ativa = def.id === pistaAtual
                 return (
                   <button
                     key={def.id}
@@ -196,7 +202,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                     role="radio"
                     aria-checked={ativa}
                     tabIndex={-1}
-                    onClick={() => mudar({ pista: def.id })}
+                    onClick={() => escolherPista(def.id)}
                     className={cn(
                       "flex flex-col items-center gap-1 rounded-xl border p-2 text-center transition-colors",
                       ativa ? "border-red-500/60 bg-red-500/10" : "border-border bg-surface hover:border-border-strong",
@@ -216,6 +222,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                   {km(escolhida.mini.comprimento)} · {AMBIENTE[escolhida.def.ambiente ?? "dia"] ?? escolhida.def.ambiente}
                   {escolhida.mini.desnivel > 1 ? ` · ${Math.round(escolhida.mini.desnivel)} m de desnível` : " · plana"}
                 </span>
+                {noParque ? <span>26 m de asfalto · 14 m de escape · sem rivais nem metas de volta</span> : <>
                 <span className="flex items-center gap-1.5">
                   <Bolinha medalha={escolhida.info.tem} />
                   {escolhida.info.melhor === null ? <>sem volta com o {carro.nome}</> : (
@@ -231,6 +238,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                     ? <>Meta {escolhida.info.proxima} {tempo(escolhida.info.alvo)}{escolhida.info.falta !== null && <> · faltam {escolhida.info.falta.toFixed(2).replace(".", ",")} s</>}</>
                     : escolhida.info.tem === "ouro" ? "Ouro: o piloto automático ficou para trás" : "sem metas para este carro"}
                 </span>
+                </>}
               </div>
             )}
   
@@ -387,7 +395,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
               >
                 <span className="font-display text-xl font-bold tracking-wide">{MODO[e.modo].botao}</span>
                 <span className="text-[13px] text-white/80">
-                  {naPista ? PISTAS.find((p) => p.id === e.pista)?.nome : MODO[e.modo].nome} · <kbd className="font-mono">Enter</kbd>
+                  {naPista ? escolhida?.def.nome : MODO[e.modo].nome} · <kbd className="font-mono">Enter</kbd>
                 </span>
               </button>
               <p className="text-center text-[12px] text-muted-foreground [@media(pointer:coarse)]:hidden">

@@ -9,6 +9,35 @@
 import { type Carro, type CarroDef, deriva, velocidade } from "./carro"
 import { type Mundo, piso } from "./mundo"
 import { forcaMaxMotor } from "./motor"
+import type { PistaDef } from "./pista"
+
+/**
+ * Parque de Drift (dono, 08/12: "drift melhorou, só estamos sem espaço por causa do mapa"): as
+ * pistas de corrida têm 10–14 m de asfalto e muro perto, e andar de lado pede espaço. Aqui são
+ * 26 m de asfalto e 14 m de escape de cada lado, ~1 km com uma curva longa, um S para trocar
+ * de lado, um grampo e uma onda. Fica fora de PISTAS (não tem metas nem rivais): o modo Drift
+ * corre nele quando o lobby escolhe o Parque (`CHAVE_DRIFT_PARQUE`). O traçado saiu de uma busca
+ * entre combinações de curvas que fecham sem o traçado chegar a menos de 60 m de si mesmo.
+ */
+export const PISTA_PARQUE: PistaDef = {
+  id: "parque-drift",
+  nome: "Parque de Drift",
+  largura: 26,
+  grama: 14,
+  pecas: [
+    { tipo: "reta", m: 0, livre: true, nome: "Reta de Entrada" },
+    { tipo: "arco", raio: 60, graus: 140, nome: "Primeira" },
+    { tipo: "reta", m: 0, livre: true, nome: "Reta do Meio" },
+    { tipo: "arco", raio: 50, graus: -50, nome: "Esse" },
+    { tipo: "arco", raio: 50, graus: 50, nome: "Esse (volta)" },
+    { tipo: "reta", m: 40 },
+    { tipo: "arco", raio: 38, graus: 140, nome: "Grampo" },
+    { tipo: "reta", m: 50 },
+    { tipo: "arco", raio: 70, graus: -90, nome: "Onda" },
+    { tipo: "arco", raio: 60, graus: 170, nome: "Onda (volta)" },
+    { tipo: "reta", m: 60 },
+  ],
+}
 
 export const DRIFT = {
   /** rad de deriva para contar como drift (~10°). */
