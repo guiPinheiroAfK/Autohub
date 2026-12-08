@@ -108,6 +108,8 @@ export interface Carro {
   fyF: number; fyR: number          // força lateral do passo anterior (as ajudas leem)
   ajudou: boolean                   // TC ou ABS cortou neste passo (luz no HUD)
   cambio: Cambio
+  /** m² de arrasto a mais: o paraquedas da arrancada aberto (arrancada.ts). Sem ele, nada muda. */
+  paraquedas?: number
 }
 
 export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
@@ -296,7 +298,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
   // arrasto pelo ar relativo; rolamento pela velocidade no chão
-  const arrasto = 0.5 * RHO * d.cda * ar, rola = m * sup.rolamento * (chao ? chao.carga : 1)
+  const arrasto = 0.5 * RHO * (d.cda + (c.paraquedas ?? 0)) * ar, rola = m * sup.rolamento * (chao ? chao.carga : 1)
   // rampa: a gravidade no plano da pista, no corpo do carro (parado no freio, o freio segura)
   const rampa = chao && (anda || cmd.freio === 0)
   const gx = rampa ? m * (chao.rampaX * cps + chao.rampaY * sps) : 0, gy = rampa ? m * (-chao.rampaX * sps + chao.rampaY * cps) : 0

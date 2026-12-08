@@ -274,8 +274,8 @@ function texTorcida(): CanvasTexture {
   return new CanvasTexture(cv)
 }
 
-/** Arquibancada de degraus com torcida e cobertura, ao longo de `comp` metros. */
-function arquibancada(comp: number): Group {
+/** Arquibancada de degraus com torcida e cobertura, ao longo de `comp` metros (a reta de arrancada também usa). */
+export function arquibancada(comp: number): Group {
   const g = new Group(), degraus = 8
   const concreto = new MeshLambertMaterial({ color: 0x9aa1a9 })
   const torcida = texTorcida(); torcida.repeat.set(comp / 40, 1); torcida.wrapS = RepeatWrapping

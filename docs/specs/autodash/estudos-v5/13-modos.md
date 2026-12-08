@@ -183,6 +183,55 @@ Ninguém jogou com as mãos.
 **08/12:** o painel de volta (ATÉ A LINHA, melhor, última, setores, medalhas) saiu da arrancada
 e do tutorial (`semVolta` no HUD). Ali não há volta.
 
+### Lote 3: a arrancada de verdade (08/12)
+
+O dono: "Arrancada falta estética, pista própria, design própria, peculiaridades da arrancada
+(divisões de track), punições por escorregadas, freiada bruta com paraquedas para nível
+profissional… falta detalhes importantes que diferenciam a arrancada de andar reto".
+
+**Regras novas** (`arrancada.ts`):
+- **Faixas:** a reta agora tem 20 m e muro a 2 m do asfalto. Cada um tem a sua faixa, do meio
+  da pista até a borda. Passar da linha amarela do meio, ou da borda, com qualquer canto do
+  carro até os 402 m desclassifica ("SAIU DA FAIXA").
+- **Escorregada:** a traseira sai mais de 4° acima de 30 km/h. Cada uma custa +0,2 s no total
+  e volta a contar quando o carro endireita abaixo de 2°.
+- **Freio de arrancada:** depois da saída o pedal dá 25% do freio do carro (pneu fino na
+  frente, disco leve).
+- **Paraquedas:** depois da saída, o freio de mão puxa o paraquedas e não trava a traseira.
+  São +8 m² de arrasto (`Carro.paraquedas`), cheios em 0,5 s depois de 0,3 s. O rival puxa o
+  dele 0,35 s depois da chegada.
+- **Área de frenagem:** 250 m depois da chegada. Quem passa dela andando é desclassificado
+  ("NÃO PAROU NA ÁREA DE FRENAGEM").
+- **Fim da prova:** com o jogador parado depois da chegada, e não mais na linha. O freio e o
+  paraquedas fazem parte da prova. Desclassificado não vale recorde.
+
+**Por que 25% e 250 m** (medido com reação de 0,4 s na chegada):
+
+| Como freou | Onde parou, depois da chegada |
+|---|---|
+| Só no freio | 231 a 308 m: só o TORMENTA e o ONI cabem |
+| Paraquedas e freio | 166 a 204 m |
+| Paraquedas e freio, 1 s atrasado | 191 a 233 m |
+
+O paraquedas é o que separa o carro rápido do desclassificado: o "nível profissional".
+
+**Desenho próprio** (`cenario-arrancada.ts`):
+- placa de concreto na largada, com a borracha das saídas;
+- caixa de burnout molhada antes da linha;
+- linha amarela no meio, linhas da largada e do oitavo, chegada quadriculada e faixa vermelha
+  no fim da área de frenagem;
+- árvore de Natal 3D no meio, uma coluna por faixa: estágio, três amarelas, verde e vermelha;
+- placas de 60 pés, 100 m, 1/8, 305 m e 1/4, e a contagem 200/150/100/50 até o fim da área;
+- placares da chegada por faixa, com ET e km/h;
+- arquibancadas dos dois lados da largada;
+- paraquedas listrado atrás de cada carro, que enche com o arrasto. Com ele aberto, a câmera de
+  trás recua e sobe para o pano não tampar o carro.
+
+Sem o pórtico, o quadriculado do começo e as placas de freada das curvas de retorno.
+
+**HUD:** depois da chegada pisca "PARAQUEDAS!" e mostra quanto falta da área. O placar ganhou
+"Punição" e "Parou após 402 m". Som novo para o paraquedas; a escorregada toca o aviso de corte.
+
 ## Revisão do dono (08/12) — lote 1: bugs e acabamento
 
 O dono jogou tudo e listou o que sentiu. Este lote fecha os bugs e o acabamento; o resto

@@ -296,9 +296,11 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                 )}
               </>
             ) : e.modo === "arrancada" ? (
-              <Lugar titulo="Reta da Arrancada" linha="402 m · duas faixas · árvore esportiva (três amarelas e a verde)">
+              <Lugar titulo="Reta da Arrancada" linha="402 m · duas faixas · árvore esportiva · paraquedas na frenagem">
                 <li>Sair antes da verde é queimar: luz vermelha e derrota.</li>
-                <li>Ganha quem cruza primeiro: reação + tempo da prova.</li>
+                <li>Ganha quem cruza primeiro: reação + tempo da prova (+0,2 s por escorregada de lado).</li>
+                <li>Cada um na sua faixa: passar da linha amarela do meio desclassifica.</li>
+                <li>Depois da chegada o freio é leve: o freio de mão abre o paraquedas. Quem não para até o fim da área de frenagem (250 m) é desclassificado.</li>
                 <li>Segure a embreagem e o gás para subir o giro, e solte na verde.</li>
                 <li className="text-foreground">
                   {recArrancada
