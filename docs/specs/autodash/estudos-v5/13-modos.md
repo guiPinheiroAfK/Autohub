@@ -495,3 +495,44 @@ eles simplesmente não ultrapassam, só se eu estiver parado; se eu estiver lent
 neles nem parar, não fazem nada". Rival mais rápido atrás do jogador (ou de outro rival) tem que
 buscar o lado, emparelhar e passar na freada ou na saída da curva, como já fazem uns com os outros
 quando um para.
+
+### Feito (08/12): vácuo e ataque que não desiste
+
+**Medido antes** (jogador-robô que nunca abre espaço, largando 35 m à frente de um rival páreo, os
+dois andando, 200 s):
+- com o jogador a 80% do ritmo, o rival passou em 2 de 4 corridas;
+- a 86%, nunca;
+- com 3 rivais atrás, nenhum passou. Na maior parte do tempo o rival só "seguia".
+
+Com o mesmo carro a velocidade final é igual na reta. O rival só ganhava na curva, e andar fora da
+linha para atacar custava justamente isso.
+
+**O que mudou:**
+- **Vácuo** (`VACUO` em `carro.ts`, `vacuoAtras` em `disputa.ts`), para todos, o jogador também.
+  - Colado atrás de outro carro na mesma faixa, o arrasto cai até 30%. É cheio até 8 m atrás e
+    some aos 45 m; de lado, cheio até 1 m e nada a 2,2 m.
+  - A asa perde até 25% da pressão ("ar sujo").
+  - Para os rivais só vale depois de 30 s de corrida (`VACUO_LARGADA`). Com o bolo da largada, um
+    rodava no primeiro grampo.
+- **Ataque em qualquer reta:** antes só começava com uma curva a menos de 300 m. Agora, sem curva
+  perto, vai pelo lado em que já está.
+- **O ataque segue na saída:** se na saída da curva ele ainda está colado (até o comprimento + 10 m),
+  tenta de novo na próxima. Teto de 14 s, antes 10.
+- **Frear por último contra o jogador:** só já na outra faixa, com folga de lado, e menos que contra
+  rival (3,5% contra 5%). Sai na hora se o jogador volta para a faixa dele.
+- **Não fecha a porta:** passou, só volta para a linha com 8 m de folga. Acompanhando o alvo de
+  lado, não cruza a frente de quem vem no canto.
+
+**Medido depois:**
+- a 80%, o rival passa em todas, entre 45 e 90 s;
+- a 86%, passa em metade (no Planalto);
+- os contatos com o jogador são raspões e toques leves, sem batida.
+
+`ultrapassagem.test.ts` guarda o caso de 80% em duas pistas e o vácuo.
+
+O teste de 7 rivais (`bots.test.ts`) passou a contar "por trás" a partir de toque (2 m/s, o mesmo
+limite do jogo). Com os rivais atacando mais, saem raspões de ~1 m/s no canto de trás quando estão
+emparelhados. Toque forte e por trás continuam em zero.
+
+**Não visto:** se passar e ser passado ficou divertido jogando. O vácuo também não aparece no
+HUD. O jogador tem vácuo desde a largada e os rivais só depois de 30 s.

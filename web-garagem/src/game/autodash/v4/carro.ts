@@ -110,7 +110,17 @@ export interface Carro {
   cambio: Cambio
   /** m² de arrasto a mais: o paraquedas da arrancada aberto (arrancada.ts). Sem ele, nada muda. */
   paraquedas?: number
+  /** 0..1: o vácuo de quem vai logo à frente (disputa.ts `vacuoAtras`). Sem ele, nada muda. */
+  vacuo?: number
 }
+
+/**
+ * Vácuo (pedido do dono, 08/12: os rivais não ultrapassavam). Logo atrás de outro carro o ar
+ * já vem andando: o arrasto cai até `arrasto` e a asa perde até `carga` da pressão (o "ar
+ * sujo", que segura quem vem colado na curva). Com o mesmo carro, é o vácuo que deixa o de
+ * trás emparelhar na reta.
+ */
+export const VACUO = { arrasto: 0.3, carga: 0.25 }
 
 export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
   return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta) }
@@ -211,7 +221,8 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // carga por eixo, com a aceleração do passo anterior
   const mu = d.mu * sup.mu
   const transf = m * c.ax * d.altura / L
-  const aero = 0.5 * RHO * d.cla * ar * ar
+  const vac = c.vacuo ?? 0
+  const aero = 0.5 * RHO * d.cla * ar * ar * (1 - VACUO.carga * vac)
   // relevo: o peso que aperta o pneu no chão muda na crista e no vale (a asa não)
   const peso = m * G * (chao ? chao.carga : 1)
   const fzF = Math.max(0.1 * m * G, peso * d.b / L - transf + aero * d.aeroFrente)
@@ -298,7 +309,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
   // arrasto pelo ar relativo; rolamento pela velocidade no chão
-  const arrasto = 0.5 * RHO * (d.cda + (c.paraquedas ?? 0)) * ar, rola = m * sup.rolamento * (chao ? chao.carga : 1)
+  const arrasto = 0.5 * RHO * (d.cda * (1 - VACUO.arrasto * vac) + (c.paraquedas ?? 0)) * ar, rola = m * sup.rolamento * (chao ? chao.carga : 1)
   // rampa: a gravidade no plano da pista, no corpo do carro (parado no freio, o freio segura)
   const rampa = chao && (anda || cmd.freio === 0)
   const gx = rampa ? m * (chao.rampaX * cps + chao.rampaY * sps) : 0, gy = rampa ? m * (-chao.rampaX * sps + chao.rampaY * cps) : 0
