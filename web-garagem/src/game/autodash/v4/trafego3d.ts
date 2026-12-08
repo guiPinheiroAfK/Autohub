@@ -1,20 +1,23 @@
-// AutoDash V4 — desenho do trânsito (estudo 10-trafego.md): todos os carros de rua em duas
-// chamadas de desenho, não importa quantos sejam. Uma `InstancedMesh` para a carroceria
-// (caixa baixa, cabine e lanternas numa geometria, cor por vértice vezes a cor do carro) e
-// uma para as rodas (quatro por carro). O carro do rival custa 8 chamadas: dez de rua assim
-// custariam 80, e o teto do quadro é 150 (estudo 04).
+// AutoDash V4 — desenho do trânsito (trafego.ts): todos os veículos de rua em poucas chamadas de
+// desenho, não importa quantos sejam. Uma `InstancedMesh` por tipo de carroceria (carro,
+// caminhão, ônibus: caixas numa geometria, cor por vértice vezes a cor do veículo) e uma para
+// as rodas. Cada vaga do trânsito desenha no tipo que tem agora e some dos outros (matriz zero);
+// a reserva (fora da pista) some de todos.
 import {
   BoxGeometry, type BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { CARRO_RUA } from "./trafego"
+import { CAMINHAO, CARRO_RUA, ONIBUS, type TipoVeiculo } from "./trafego"
 
 /** As cores dos carros de rua (as do trânsito do 2D, traffic/types.ts:40). */
 export const CORES_TRANSITO = [0x64748b, 0x0ea5e9, 0x84cc16, 0xec4899, 0xeab308, 0xe2e8f0, 0x7c3aed, 0xb45309]
+/** As cabines dos caminhões e as faixas dos ônibus. */
+const CORES_PESADO = [0xd11a2a, 0x1d4ed8, 0xf8fafc, 0x15803d, 0xf59e0b, 0x334155, 0x0e7490, 0x9a3412]
 
-const RODA = 0.32 // m de raio
+const RODA = 0.32 // m de raio (carro)
+const RODA_PESADO = 0.5
 
-/** Uma caixa com uma cor em todos os vértices, posta em (x, y, z) do carro (x à frente, z à direita). */
+/** Uma caixa com uma cor em todos os vértices, posta em (x, y, z) do veículo (x à frente, z à direita). */
 function caixa(c: number, l: number, h: number, w: number, x: number, y: number, z = 0): BufferGeometry {
   const g = new BoxGeometry(l, h, w).toNonIndexed()
   g.translate(x, y, z)
@@ -25,69 +28,119 @@ function caixa(c: number, l: number, h: number, w: number, x: number, y: number,
   return g
 }
 
-/** A carroceria de um carro de rua: sedã baixo, cabine com vidro escuro e lanternas. */
+/** Lanternas e faróis nas pontas (vermelho atrás, amarelado na frente). */
+function luzes(L: number, W: number, y: number): BufferGeometry[] {
+  return [
+    caixa(0xff2a2a, 0.06, 0.14, 0.42, -L / 2 - 0.02, y, W / 2 - 0.3), caixa(0xff2a2a, 0.06, 0.14, 0.42, -L / 2 - 0.02, y, -W / 2 + 0.3),
+    caixa(0xfff6d0, 0.06, 0.12, 0.38, L / 2 + 0.02, y, W / 2 - 0.3), caixa(0xfff6d0, 0.06, 0.12, 0.38, L / 2 + 0.02, y, -W / 2 + 0.3),
+  ]
+}
+
+/** O sedã: corpo baixo, cabine com vidro escuro e lanternas. Branco onde pega a cor do carro. */
 function carroceria(): BufferGeometry {
   const L = CARRO_RUA.comprimento, W = CARRO_RUA.largura
   return mergeGeometries([
-    caixa(0xffffff, L, 0.62, W, 0, RODA + 0.22),                         // corpo
-    caixa(0x2a2f38, L * 0.48, 0.5, W * 0.86, -L * 0.06, RODA + 0.78),    // cabine (vidro)
-    caixa(0xffffff, L * 0.4, 0.06, W * 0.84, -L * 0.06, RODA + 1.05),    // teto
-    caixa(0xff2a2a, 0.06, 0.14, 0.42, -L / 2 - 0.02, RODA + 0.36, W / 2 - 0.3),  // lanterna
-    caixa(0xff2a2a, 0.06, 0.14, 0.42, -L / 2 - 0.02, RODA + 0.36, -W / 2 + 0.3),
-    caixa(0xfff6d0, 0.06, 0.12, 0.38, L / 2 + 0.02, RODA + 0.36, W / 2 - 0.3),   // farol
-    caixa(0xfff6d0, 0.06, 0.12, 0.38, L / 2 + 0.02, RODA + 0.36, -W / 2 + 0.3),
+    caixa(0xffffff, L, 0.62, W, 0, RODA + 0.22),
+    caixa(0x2a2f38, L * 0.48, 0.5, W * 0.86, -L * 0.06, RODA + 0.78),
+    caixa(0xffffff, L * 0.4, 0.06, W * 0.84, -L * 0.06, RODA + 1.05),
+    ...luzes(L, W, RODA + 0.36),
   ])!
 }
 
-/** O trânsito na cena: duas malhas instanciadas. */
+/** O caminhão: cabine na cor dele e baú branco comprido, para-choque e chassi escuros. */
+function caminhao(): BufferGeometry {
+  const L = CAMINHAO.comprimento, W = CAMINHAO.largura, cab = 2.3, y0 = RODA_PESADO + 0.35
+  return mergeGeometries([
+    caixa(0x1f2937, L, 0.35, W * 0.8, 0, RODA_PESADO + 0.1),                       // chassi
+    caixa(0xffffff, cab, 2.0, W, L / 2 - cab / 2, y0 + 1.0),                         // cabine (cor)
+    caixa(0x2a2f38, 0.08, 0.8, W * 0.86, L / 2 + 0.01, y0 + 1.45),                   // para-brisa
+    caixa(0xe5e7eb, L - cab - 0.4, 2.7, W, -cab / 2 - 0.2, y0 + 1.35),               // baú
+    caixa(0x9ca3af, L - cab - 0.5, 0.25, W + 0.02, -cab / 2 - 0.2, y0 + 0.2),        // faixa do baú
+    ...luzes(L, W, y0 + 0.1),
+  ])!
+}
+
+/** O ônibus: caixa comprida na cor da empresa, faixa de janelas escuras e para-brisa. */
+function onibus(): BufferGeometry {
+  const L = ONIBUS.comprimento, W = ONIBUS.largura, y0 = RODA_PESADO + 0.3
+  return mergeGeometries([
+    caixa(0xf1f5f9, L, 2.9, W, 0, y0 + 1.45),                                        // corpo claro
+    caixa(0xffffff, L + 0.02, 0.5, W + 0.02, 0, y0 + 0.5),                           // saia (cor da empresa)
+    caixa(0x1f2937, L * 0.86, 0.9, W + 0.02, -L * 0.04, y0 + 2.05),                  // janelas
+    caixa(0x2a2f38, 0.08, 1.3, W * 0.9, L / 2 + 0.01, y0 + 1.9),                     // para-brisa
+    caixa(0xffffff, L + 0.02, 0.18, W + 0.02, 0, y0 + 1.3),                          // faixa (cor)
+    ...luzes(L, W, y0 + 0.35),
+  ])!
+}
+
+const ZERO = new Matrix4().makeScale(0, 0, 0)
+const TIPOS: readonly TipoVeiculo[] = ["carro", "caminhao", "onibus"]
+
+/** O trânsito na cena: uma malha instanciada por tipo e as rodas. */
 export class DesenhoTransito {
   readonly grupo = new Group()
-  private corpo: InstancedMesh
+  private corpos: Record<TipoVeiculo, InstancedMesh>
   private rodas: InstancedMesh
   private m = new Matrix4()
   private r = new Matrix4()
   private q = new Quaternion()
-  private eixo = new Vector3(1, 0, 0)
-  /** Onde ficam as quatro rodas no carro (x à frente, z à direita). */
-  private cantos: [number, number][]
+  private eixo = new Vector3(0, 1, 0)
+  private cor = new Color()
+  private esc = new Vector3()
+  /** Onde ficam as quatro rodas de cada tipo (x à frente, z à direita) e o raio. */
+  private cantos: Record<TipoVeiculo, { c: [number, number][]; raio: number }>
 
-  constructor(cores: readonly number[]) {
-    const n = Math.max(1, cores.length)
-    this.corpo = new InstancedMesh(carroceria(), new MeshLambertMaterial({ vertexColors: true }), n)
-    const roda = new CylinderGeometry(RODA, RODA, 0.24, 10)
+  readonly vagas: number
+
+  constructor(vagas: number) {
+    this.vagas = vagas
+    const n = Math.max(1, vagas)
+    const mat = () => new MeshLambertMaterial({ vertexColors: true })
+    this.corpos = { carro: new InstancedMesh(carroceria(), mat(), n), caminhao: new InstancedMesh(caminhao(), mat(), n), onibus: new InstancedMesh(onibus(), mat(), n) }
+    const roda = new CylinderGeometry(1, 1, 0.26, 12)
     roda.rotateX(Math.PI / 2) // eixo da roda de lado (z)
     this.rodas = new InstancedMesh(roda, new MeshLambertMaterial({ color: 0x18181b }), n * 4)
-    for (const im of [this.corpo, this.rodas]) {
+    for (const im of [...Object.values(this.corpos), this.rodas]) {
       im.instanceMatrix.setUsage(DynamicDrawUsage)
       // as instâncias andam pela pista toda: a esfera de corte de uma vez só não vale
       im.frustumCulled = false
+      for (let k = 0; k < im.count; k++) im.setMatrixAt(k, ZERO)
+      this.grupo.add(im)
     }
-    cores.forEach((c, k) => this.corpo.setColorAt(k, new Color(c)))
-    if (this.corpo.instanceColor) this.corpo.instanceColor.needsUpdate = true
-    this.corpo.count = cores.length; this.rodas.count = cores.length * 4
-    const a = CARRO_RUA.a, b = CARRO_RUA.b, w = CARRO_RUA.largura / 2 - 0.12
-    this.cantos = [[a, w], [a, -w], [-b, w], [-b, -w]]
-    this.grupo.add(this.corpo, this.rodas)
+    for (const t of TIPOS) { for (let k = 0; k < n; k++) this.corpos[t].setColorAt(k, this.cor.setHex(0xffffff)) }
+    const de = (d: typeof CARRO_RUA, raio: number, dentro: number) => ({ c: [[d.a, d.largura / 2 - dentro], [d.a, -d.largura / 2 + dentro], [-d.b, d.largura / 2 - dentro], [-d.b, -d.largura / 2 + dentro]] as [number, number][], raio })
+    this.cantos = { carro: de(CARRO_RUA, RODA, 0.12), caminhao: de(CAMINHAO, RODA_PESADO, 0.2), onibus: de(ONIBUS, RODA_PESADO, 0.2) }
   }
 
   /**
-   * Põe o carro `k` na pose `pose` (a matriz do carro no mundo, já assentada no chão), com as
-   * rodas girando `giro` rad e as da frente esterçando `esterco` rad.
+   * Põe a vaga `k` (do `tipo`, na `cor`) na pose `pose` (a matriz no mundo, já assentada no
+   * chão), com as rodas girando `giro` rad e as da frente esterçando `esterco` rad.
    */
-  posar(k: number, pose: Matrix4, giro: number, esterco: number) {
-    this.corpo.setMatrixAt(k, pose)
+  posar(k: number, tipo: TipoVeiculo, cor: number, pose: Matrix4, giro: number, esterco: number) {
+    for (const t of TIPOS) this.corpos[t].setMatrixAt(k, t === tipo ? pose : ZERO)
+    this.corpos[tipo].setColorAt(k, this.cor.setHex(tipo === "carro" ? CORES_TRANSITO[cor % CORES_TRANSITO.length] : CORES_PESADO[cor % CORES_PESADO.length]))
+    const { c, raio } = this.cantos[tipo]
     for (let j = 0; j < 4; j++) {
-      const [x, z] = this.cantos[j]
-      this.q.setFromAxisAngle(this.eixo.set(0, 1, 0), j < 2 ? esterco : 0)
+      const [x, z] = c[j]
+      this.q.setFromAxisAngle(this.eixo, j < 2 ? esterco : 0)
       this.r.makeRotationFromQuaternion(this.q)
-      this.m.makeRotationZ(giro).premultiply(this.r).setPosition(x, RODA, z)
+      this.m.makeRotationZ(giro).premultiply(this.r).scale(this.esc.set(raio, raio, 1)).setPosition(x, raio, z)
       this.rodas.setMatrixAt(k * 4 + j, this.m.premultiply(pose))
     }
   }
 
-  /** Avisa o Three que as matrizes mudaram (uma vez por quadro). */
+  /** A vaga `k` some (reserva, fora da pista). */
+  esconder(k: number) {
+    for (const t of TIPOS) this.corpos[t].setMatrixAt(k, ZERO)
+    for (let j = 0; j < 4; j++) this.rodas.setMatrixAt(k * 4 + j, ZERO)
+  }
+
+  /** Avisa o Three que as matrizes e as cores mudaram (uma vez por quadro). */
   pronto() {
-    this.corpo.instanceMatrix.needsUpdate = true
+    for (const t of TIPOS) {
+      this.corpos[t].instanceMatrix.needsUpdate = true
+      if (this.corpos[t].instanceColor) this.corpos[t].instanceColor!.needsUpdate = true
+    }
     this.rodas.instanceMatrix.needsUpdate = true
   }
 }

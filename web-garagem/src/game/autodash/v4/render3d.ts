@@ -23,6 +23,7 @@ import { type Terreno, montarTerreno } from "./terreno"
 import { DesenhoTransito } from "./trafego3d"
 import { casaDaGrade } from "./rivais"
 import { ARRANCADA, PISTA_ARRANCADA } from "./arrancada"
+import { PISTA_RODOVIA, TRANSITO, type TipoVeiculo } from "./trafego"
 import { type CenaArrancada, type EstadoArvore, montarArrancada, posarParaquedas } from "./cenario-arrancada"
 
 const COR = {
@@ -459,11 +460,12 @@ export class Cena3D {
       s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     }
     // a reta de arrancada tem o desenho dela (cenario-arrancada.ts): sem o quadriculado, o pórtico e as placas de freada
-    const naArrancada = pista.def.id === PISTA_ARRANCADA.id
+    const naArrancada = pista.def.id === PISTA_ARRANCADA.id, naRodovia = pista.def.id === PISTA_RODOVIA.id
     if (naArrancada) this.arrancada = montarArrancada(s, pista)
+    if (naRodovia) this.pintarRodovia(s)
     // largada: quadriculado
     // deitada, atravessando a pista e inclinada com a rampa (reta, ficava meio enterrada na Serra)
-    if (!naArrancada) {
+    if (!naArrancada && !naRodovia) {
       const gLarg = new PlaneGeometry(2.4, pista.def.largura).rotateX(-Math.PI / 2).rotateZ(Math.atan(pista.inclina[0]))
       const larg = new Mesh(gLarg, new MeshBasicMaterial({ map: quadriculado() }))
       larg.rotation.y = pista.rumo[0]
@@ -473,9 +475,9 @@ export class Cena3D {
     // grade de largada pintada (dono, 08/12: "falta marcações de grid na pista"): uma caixa por
     // casa da corrida (rivais.ts, casaDaGrade), aberta para trás, com a linha na frente do bico.
     // Na reta de arrancada e no Pátio não tem grade.
-    if (pista.def.id !== "reta-arrancada" && pista.def.id !== "patio-drift" && pista.def.id !== "parque-drift") s.add(gradePintada(pista))
+    if (!naArrancada && !naRodovia && pista.def.id !== "patio-drift" && pista.def.id !== "parque-drift") s.add(gradePintada(pista))
     // placas de freada por fora de cada curva fechada
-    for (const c of naArrancada ? [] : pista.curvas) {
+    for (const c of naArrancada || naRodovia ? [] : pista.curvas) {
       if (c.raio > 120 || c.nome.endsWith("(saída)")) continue
       for (const d of [150, 100, 50]) {
         const i = (c.ini - d + pista.n) % pista.n
@@ -500,7 +502,7 @@ export class Cena3D {
     const pe = new Mesh(peDoMuro(pista, Math.min(0.5, opac * 0.9)), new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }))
     pe.renderOrder = -1
     s.add(pe)
-    if (!naArrancada) this.portico(s)
+    if (!naArrancada && !naRodovia) this.portico(s)
 
     // marcas de pneu (anel de quadriláteros, preenchido conforme o carro escorrega)
     this.marcas = new BufferGeometry()
@@ -576,8 +578,10 @@ export class Cena3D {
 
   /** Pinta a linha à frente do carro (índice `i` da pista) pela velocidade atual. */
   private pintarLinha(c: Carro, i: number) {
-    this.linhaMesh.visible = this.linhaVisivel
-    if (!this.linhaVisivel) return
+    // na rodovia não há traçado: o caminho é a faixa, e a linha passaria por cima do trânsito
+    const mostra = this.linhaVisivel && this.pista.def.id !== PISTA_RODOVIA.id
+    this.linhaMesh.visible = mostra
+    if (!mostra) return
     const N = this.pista.n, cor = this.linhaCor.array as Float32Array, v = velocidade(c)
     const aMax = aderencia(c.def, v), inc = this.pista.inclina
     cor.fill(0)
@@ -668,6 +672,28 @@ export class Cena3D {
     g.position.set(p.x[0], p.z[0], -p.y[0])
     g.rotation.y = p.rumo[0]
     s.add(g)
+  }
+
+  /**
+   * As marcações da rodovia (trafego.ts): faixa dupla amarela no meio (a contramão do outro
+   * lado), tracejado branco entre as duas faixas de cada mão e a linha da borda das faixas,
+   * com o acostamento de fora.
+   */
+  private pintarRodovia(s: Scene) {
+    const p = this.pista, F = TRANSITO.faixas, borda = Math.abs(F[0]) + 1.75
+    const branca = new MeshBasicMaterial({ color: COR.linha, polygonOffset: true, polygonOffsetFactor: -1 })
+    const amarela = new MeshBasicMaterial({ color: 0xf2c230, polygonOffset: true, polygonOffsetFactor: -1 })
+    const tracejado = (i: number) => i % 12 < 4
+    const linhas: BufferGeometry[] = []
+    for (const lado of [-1, 1]) {
+      linhas.push(faixa(p, lado * (Math.abs(F[1]) + 1.75 - 0.08), lado * (Math.abs(F[1]) + 1.75 + 0.08), 0.012, tracejado))
+      linhas.push(faixa(p, lado * (borda - 0.1), lado * (borda + 0.1), 0.012))
+    }
+    s.add(new Mesh(mergeGeometries(linhas)!, branca))
+    s.add(new Mesh(mergeGeometries([faixa(p, 0.08, 0.22, 0.012), faixa(p, -0.22, -0.08, 0.012)])!, amarela))
+    // o acostamento, um cinza mais claro que o asfalto das faixas
+    s.add(new Mesh(mergeGeometries([faixa(p, borda + 0.1, p.meia - 0.35, 0.008), faixa(p, -(p.meia - 0.35), -(borda + 0.1), 0.008)])!,
+      new MeshLambertMaterial({ color: 0x8a8d92, polygonOffset: true, polygonOffsetFactor: -1 })))
   }
 
   /** A árvore da arrancada (só na reta dela). */
@@ -878,25 +904,27 @@ export class Cena3D {
     })
   }
 
-  /** Monta (ou desmonta, com lista vazia) o trânsito: uma cor por carro (trafego3d.ts). */
-  montarTrafego(cores: readonly number[]) {
+  /** Monta (ou desmonta, com zero) o trânsito: `vagas` veículos, a reserva junto (trafego3d.ts). */
+  montarTrafego(vagas: number) {
     if (this.transito) { this.scene.remove(this.transito.grupo); soltar(this.transito.grupo); this.transito = null }
-    this.giroTransito = cores.map(() => 0)
-    if (!cores.length) return
-    this.transito = new DesenhoTransito(cores)
+    this.giroTransito = new Array(vagas).fill(0)
+    if (!vagas) return
+    this.transito = new DesenhoTransito(vagas)
     this.scene.add(this.transito.grupo)
   }
 
-  /** Posição do trânsito neste quadro: assentado no relevo como os rivais, rodas girando. */
-  desenharTrafego(cs: Carro[], dt: number, is: number[] = []) {
+  /** Posição do trânsito neste quadro: assentado no relevo como os rivais, rodas girando. A reserva some. */
+  desenharTrafego(vs: readonly { carro: Carro; tipo: TipoVeiculo; cor: number; ativo: boolean; proj: { i: number } }[], dt: number) {
     const d = this.transito
     if (!d) return
     const h = Math.min(dt, 1 / 30), g = this.poseTransito
-    cs.forEach((c, k) => {
-      this.assentar(g, c.x, c.y, c.psi, is[k] ?? 0)
+    vs.forEach((v, k) => {
+      if (!v.ativo) { d.esconder(k); return }
+      const c = v.carro
+      this.assentar(g, c.x, c.y, c.psi, v.proj.i)
       g.updateMatrix()
-      this.giroTransito[k] = ((this.giroTransito[k] ?? 0) - (c.vx / 0.32) * h) % (Math.PI * 2)
-      d.posar(k, g.matrix, this.giroTransito[k], c.delta)
+      this.giroTransito[k] = ((this.giroTransito[k] ?? 0) - (c.vx / (v.tipo === "carro" ? 0.32 : 0.5)) * h) % (Math.PI * 2)
+      d.posar(k, v.tipo, v.cor, g.matrix, this.giroTransito[k], c.delta)
     })
     d.pronto()
   }

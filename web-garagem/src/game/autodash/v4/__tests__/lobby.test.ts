@@ -110,11 +110,12 @@ describe("escolhas do lobby", () => {
     expect(recordeDrift("serra-longa", "tormenta")).toBeNull()
   })
 
-  it("recorde do Trânsito: o melhor entre as variantes do carro; estragado não conta", () => {
-    expect(recordeTransito("serra-longa", "carcara")).toBeNull()
-    m.set(chaveRecordeTransito("serra-longa", VARIANTES[0].idFisica), JSON.stringify({ pontos: 4200, tempo: 220, quase: 9, combo: 3 }))
-    m.set(chaveRecordeTransito("serra-longa", VARIANTES[1].idFisica), "{estragado")
-    expect(recordeTransito("serra-longa", VARIANTES[0].carro.id)).toBe(4200)
+  it("recorde do Trânsito (na rodovia): o melhor entre as variantes do carro; estragado e o do circuito antigo não contam", () => {
+    expect(recordeTransito("carcara")).toBeNull()
+    m.set(chaveRecordeTransito("rodovia", VARIANTES[0].idFisica), JSON.stringify({ pontos: 4200, km: 3.1, quase: 9, combo: 3 }))
+    m.set(chaveRecordeTransito("rodovia", VARIANTES[1].idFisica), "{estragado")
+    m.set(chaveRecordeTransito("serra-longa", VARIANTES[1].idFisica), JSON.stringify({ pontos: 9999, tempo: 220, quase: 9, combo: 3 }))
+    expect(recordeTransito(VARIANTES[0].carro.id)).toBe(4200)
     expect(chaveRecordeTransito("serra-longa", "x")).toBe("autodash_v4_transito_recorde:f7:serra-longa:x")
   })
 })

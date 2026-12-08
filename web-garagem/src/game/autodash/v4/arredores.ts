@@ -215,7 +215,8 @@ function postos(p: Pista, ocupado: (x: number, y: number) => boolean, alt: Altur
  * boxes); devolve as áreas que ele próprio ocupou, para as árvores não nascerem dentro.
  */
 export function montarArredores(s: Scene, p: Pista, amb: Ambiente, alt: Altura, ocupado: (x: number, y: number) => boolean): (x: number, y: number) => boolean {
-  const placas = malhaDasPlacas(p)
+  // na rodovia não tem placa no muro nem posto de fiscal (é estrada, não autódromo)
+  const placas = amb.rodovia ? null : malhaDasPlacas(p)
   if (placas) s.add(placas)
   const lugares = amb.boxes === false ? [] : lugaresDeArquibancada(p, ocupado, alt)
   if (lugares.length) {
@@ -231,7 +232,7 @@ export function montarArredores(s: Scene, p: Pista, amb: Ambiente, alt: Altura, 
   const usado = (x: number, y: number) => ocupado(x, y) || lugares.some((l) => dentro(l, x, y, 3))
   const t = amb.boxes === false ? null : tendas(lugares, usado, p, alt)
   if (t) s.add(t)
-  const f = postos(p, usado, alt)
+  const f = amb.rodovia ? null : postos(p, usado, alt)
   if (f) s.add(f)
   // árvores: longe das arquibancadas e das tendas atrás delas
   return (x, y) => lugares.some((l) => dentro(l, x, y, 18))
