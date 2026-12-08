@@ -232,6 +232,59 @@ Sem o pórtico, o quadriculado do começo e as placas de freada das curvas de re
 **HUD:** depois da chegada pisca "PARAQUEDAS!" e mostra quanto falta da área. O placar ganhou
 "Punição" e "Parou após 402 m". Som novo para o paraquedas; a escorregada toca o aviso de corte.
 
+## Trânsito na rodovia, no jeito do AutoDash 1 (08/12)
+
+O dono: "o modo de trânsito tá bem ruim, não passa nenhuma sensação, o trânsito é estranho e…
+tem trânsito no meio de uma pista de track???? Tinha que literalmente seguir a lógica do
+AutoDash 1". O modo saiu dos circuitos e virou o do motor antigo (`modes/solo.ts`,
+`sim/update.ts`, `traffic/`): estrada sem fim, mão dupla, pontos pela velocidade e por passar
+raspando, e bateu acabou.
+
+**Rodovia** (`PISTA_RODOVIA` em `trafego.ts`, fora de `PISTAS`): ~9,8 km fechados com curvas de
+raio ≥ 520 m, 16 m de asfalto e quatro faixas de 3,5 m. As faixas 0 e 1 (à direita) são a sua
+mão; a 2 e a 3 vêm na contramão. Desenho próprio em `render3d.ts` (`pintarRodovia`): faixa
+dupla amarela no meio, tracejado branco entre as faixas de cada mão, linha branca de bordo e
+acostamento. O ambiente `rodovia` (`cenario.ts`) tem guard-rail no lugar do muro, mais árvores
+e nenhuma placa de muro, posto de fiscal, pórtico, grade, quadriculado, placa de freada ou
+linha de corrida. No lobby o Trânsito ganhou o seu lugar ("Rodovia") como a Arrancada, e a
+tecla O não passa mais por ele (corrida → drift → livre). Na rodovia O, X, 2 e Y ficam travados.
+
+**Trânsito** (`trafego.ts`):
+- Carros (75–115 km/h), caminhões (62–82) e ônibus (70–92), com modelo e cor próprios
+  (`trafego3d.ts`, uma malha instanciada por tipo).
+- Número fixo de vagas (27). As ativas seguem a intensidade: de 9 + 3 (calmo) a 20 + 7
+  (caótico) na sua mão + na contramão. Caminhão e ônibus ficam mais comuns no caótico.
+- Cada um guia na sua faixa e troca de faixa dentro da sua mão, nunca para a sua se você vem
+  logo atrás (45 m).
+- **Nunca fecha a pista:** ao nascer, as duas faixas da sua mão nunca ficam ocupadas juntas em
+  70 m. Andando, até 900 m à sua frente, quem vem atrás segura meia janela atrás de quem está
+  na outra faixa. Na contramão, um veículo a cada 90 m no mínimo.
+- Quem nasce não nasce em batida certa (precisaria de mais de 3 m/s² de freio).
+- Reposição como no AutoDash 1: na sua mão, quem fica 220 m para trás volta 650–1000 m
+  adiante; na contramão, 80 m depois de passar por você, volta 850–1300 m adiante.
+
+**Pontos** (`Placar`):
+- 0,35 ponto por km/h por segundo, vezes o multiplicador.
+- Multiplicador = (1 + combo) e dobra na contramão ("CONTRAMÃO · PONTOS x2" pisca na tela).
+- **QUASE:** passar por alguém com ≤ 1,8 m entre as laterais e ≥ 15 km/h mais rápido. Vale 200,
+  ou 300 por quem vem na contramão. Abaixo de 0,6 m vale o dobro ("RASPOU!").
+- **Combo:** até x8 (combo 7), com 4 s para o próximo QUASE.
+- **Intensidade:** os pontos sobem o trânsito por quatro fases, calmo, movimentado (20%),
+  pesado (50%) e caótico (80% de 90 000 pontos). A cada fase nova aparece "TRÂNSITO X!".
+- **Fim:** encostar a mais de 6 m/s num veículo acaba a corrida ("BATEU!"). Abaixo disso é toque:
+  perde o combo. O muro não acaba a corrida, só atrasa.
+- Recorde por carro: pontos, km, QUASE e maior combo (`autodash_v4_transito_recorde:f7:rodovia:…`).
+  O recorde dos circuitos antigos não vale mais.
+
+**Testes** (`trafego.test.ts`): um robô que costura o trânsito por minutos, nas duas
+intensidades e na contramão, sem nunca achar as duas faixas da sua mão fechadas, sem
+batida entre veículos, com o número de ativos certo, QUASE e combo contando, e a batida
+acabando a corrida.
+
+**Visto no navegador:** a rodovia, o caminhão e o ônibus vindo na contramão, o aviso de
+contramão e o painel "BATEU!" (com o carro posto na frente de quem vinha, pelo `__v4` de dev).
+Não visto: a fase caótica jogando de verdade, nem se o modo diverte. Isso é com o dono.
+
 ## Revisão do dono (08/12) — lote 1: bugs e acabamento
 
 O dono jogou tudo e listou o que sentiu. Este lote fecha os bugs e o acabamento; o resto

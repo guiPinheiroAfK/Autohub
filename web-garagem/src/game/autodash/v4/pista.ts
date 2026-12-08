@@ -33,7 +33,7 @@ export interface PistaDef {
 }
 
 /** Os ambientes que existem (o desenho de cada um fica em `cenario.ts`, AMBIENTES). */
-export type NomeAmbiente = "dia" | "serra" | "porto" | "litoral"
+export type NomeAmbiente = "dia" | "serra" | "porto" | "litoral" | "rodovia"
 
 export interface Curva { nome: string; ini: number; fim: number; raio: number; lado: 1 | -1 }
 export interface Trecho { nome: string; ini: number; fim: number } // reta com nome, em amostras

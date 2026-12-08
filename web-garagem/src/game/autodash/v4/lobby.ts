@@ -18,7 +18,7 @@ import {
 import { type VoltasCorrida, tempoCorrida } from "./corrida"
 import { type Traseira, lerRecordeDrift } from "./drift"
 import { type RecordeArrancada, lerRecordeArrancada } from "./arrancada"
-import { lerRecordeTransito } from "./trafego"
+import { PISTA_RODOVIA, lerRecordeTransito } from "./trafego"
 import { lerVisual, salvarVisual } from "./visual"
 
 /**
@@ -30,8 +30,8 @@ import { lerVisual, salvarVisual } from "./visual"
 export type ModoLobby = "corrida" | "relogio" | "drift" | "transito" | "arrancada" | "tutorial"
 export const MODOS_LOBBY: readonly ModoLobby[] = ["corrida", "relogio", "drift", "transito", "arrancada", "tutorial"]
 export const CHAVE_MODO_LOBBY = "autodash_v4_modo_lobby"
-/** Os modos que correm numa das pistas do lobby (a arrancada tem a reta dela; o tutorial, o Pátio). */
-export const modoNaPista = (m: ModoLobby) => m !== "arrancada" && m !== "tutorial"
+/** Os modos que correm numa das pistas do lobby (a arrancada tem a reta dela; o trânsito, a rodovia; o tutorial, o Pátio). */
+export const modoNaPista = (m: ModoLobby) => m !== "arrancada" && m !== "tutorial" && m !== "transito"
 
 export interface Escolhas {
   modo: ModoLobby
@@ -115,12 +115,12 @@ export const VARIANTES: Variante[] = CARROS.flatMap((c): Variante[] =>
   c.acertos.map((a, k) => ({ carro: c, acerto: k ? a : null, idFisica: defDe(c, a).id, nome: k ? `${c.nome} · ${a.nome}` : c.nome })),
 )
 
-/** O melhor placar do Trânsito do carro nesta pista (entre as variantes dele), ou null. */
-export function recordeTransito(pista: string, carro: string): number | null {
+/** O melhor placar do Trânsito do carro na rodovia (entre as variantes dele), ou null. */
+export function recordeTransito(carro: string): number | null {
   let melhor: number | null = null
   for (const v of VARIANTES) {
     if (v.carro.id !== carro) continue
-    const r = lerRecordeTransito(ler(chaveRecordeTransito(pista, v.idFisica)))
+    const r = lerRecordeTransito(ler(chaveRecordeTransito(PISTA_RODOVIA.id, v.idFisica)))
     if (r && (melhor === null || r.pontos > melhor)) melhor = r.pontos
   }
   return melhor
