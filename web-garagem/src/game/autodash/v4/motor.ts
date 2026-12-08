@@ -61,6 +61,12 @@ export const EMBREAGEM = {
   janela: 0.3,   // s depois de soltar em que o giro a mais vira força
   solto: 9,      // 1/s: quão rápido o giro segue o gás com o motor solto
   agarra: 5,     // 1/s: quão rápido o giro cai até o das rodas depois de soltar (a roda patinando acelera)
+  /**
+   * Aderência de lado que sobra atrás durante o tranco (08/12, dono: "não acho que o clutch kick
+   * esteja muito funcional"). O tranco faz a roda patinar, e pneu patinando segura menos de lado:
+   * sem isto o pneu já estava no limite e o giro a mais quase não mudava nada (+10° em 0,6 s).
+   */
+  soltaTraseira: 0.55,
 }
 
 /**

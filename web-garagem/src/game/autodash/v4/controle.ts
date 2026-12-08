@@ -81,7 +81,22 @@ export function anguloAssistido(c: Carro, pedido: number): number {
  * Essas duas correções somem devagar (abaixo de `ateVel` m/s, nada abaixo de `deVel`): no
  * zerinho o carro gira de lado no lugar, e é para girar.
  */
-export const DIRECAO_DRIFT = { angulo: 0.3, limite: 0.7, ganho: 2, giro: 0.2, deVel: 6, ateVel: 12 }
+export const DIRECAO_DRIFT = { angulo: 0.3, limite: 0.7, ganho: 2, giro: 0.2, deVel: 6, ateVel: 12, gasDe: 0.65, gasAte: 1.05, gasMin: 0.2 }
+
+/**
+ * Pé de drift no teclado (dono, 08/12: "o drift está estranho… o ZÊNITE parece 0 controle"). No
+ * teclado o gás é tudo ou nada, e quem anda de lado dosa o pé: passando de `gasDe` rad de deriva
+ * (37°) o gás alivia, até `gasMin` em `gasAte` (60°), e o carro não roda com o pé no fundo.
+ * Some devagar abaixo de `ateVel` (no zerinho o carro gira de lado no lugar, e é para girar).
+ * Vem com a direção de drift (a ajuda de direção, K); no gatilho do controle quem dosa é o jogador.
+ */
+export function gasDeDrift(c: Carro): number {
+  const D = DIRECAO_DRIFT, v = velocidade(c)
+  if (c.vx <= 0) return 1
+  const b = Math.abs(Math.atan2(c.vy, c.vx)), pesa = Math.min(1, Math.max(0, (v - D.deVel) / (D.ateVel - D.deVel)))
+  const alivia = Math.min(1, Math.max(0, (b - D.gasDe) / (D.gasAte - D.gasDe)))
+  return 1 - pesa * alivia * (1 - D.gasMin)
+}
 
 export function anguloDrift(c: Carro, pedido: number): number {
   const d = c.def, v = velocidade(c)
@@ -115,6 +130,7 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
     if (ct.paradoNoFreio > RE.engata) { cb.re = true; cb.marcha = 1; ct.paradoNoFreio = 0 }
   } else if (parado && gas > 0.3 && freio < 0.05) { cb.re = false; cb.marcha = 1 }
   if (cb.re) [gas, freio] = [freio, gas]
+  else if (aj.drift && aj.contra && ct.gas >= (pad?.gas ?? 0)) gas *= gasDeDrift(carro)
   return {
     volante: ct.volante,
     angulo: aj.contra && aj.drift ? anguloDrift(carro, ct.volante) : aj.contra && !mao ? anguloAssistido(carro, ct.volante) : undefined,

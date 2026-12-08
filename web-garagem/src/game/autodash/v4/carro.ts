@@ -6,7 +6,7 @@
 // acelerar e força para virar disputam a mesma aderência. A carga muda de eixo
 // com a aceleração. Linha, ponto de freada e deriva saem daqui, sem regra especial.
 
-import { type Cambio, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor } from "./motor"
+import { type Cambio, EMBREAGEM, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor } from "./motor"
 
 export const G = 9.81
 export const HZ = 240 // passos de física por segundo (fixo: tempo e fantasma não dependem da máquina)
@@ -236,6 +236,8 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     if (!maoSoSolta) pedeR = Math.min(pedeR, 0) - 0.3 * capR * Math.sign(c.vx)
     maoLat = d.maoLat ?? 0.6
   }
+  // clutch kick (motor.ts, EMBREAGEM): no tranco, empurrando, a roda de trás patina e solta de lado
+  if (c.cambio.kick > 0 && motor > 0 && anda) maoLat = Math.min(maoLat, EMBREAGEM.soltaTraseira)
   // ajudas: o pedido para no que sobra do círculo de atrito com a curva
   c.ajudou = false
   const sobra = (cap: number, fy: number) => 0.97 * Math.sqrt(Math.max(0, cap * cap - fy * fy))

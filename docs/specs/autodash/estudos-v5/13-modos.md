@@ -209,3 +209,32 @@ batidas com dano, garagem 3D, mais acertos, modelos) fica para os próximos.
   recorde da arrancada com a versão da física (`autodash_v4_arrancada_recorde:f<FISICA>:<carro>`,
   o salvo antigo some); o 3 funciona com Shift; a embreagem acorda o controle; o editor avisa
   quando um botão de dirigir tira a função de um botão fixo.
+
+## Revisão do dono (08/12) — lote 2: drift no teclado e clutch kick
+
+"O ZÊNITE parece 0 controle, o KITSUNE foi o que melhor desempenhei… não acho que o clutch kick
+esteja muito funcional, porém estou jogando no teclado." Medido com um jogador de teclado de
+teste (teclas que só ligam e desligam; entra na Curva 1 do Pátio com o freio de mão e segura o
+gás, corrigindo pelo ângulo entre 25° e 45°), em `drift-teclado.test.ts`:
+
+- **ZÊNITE:** rodava em 0,5 s com o gás no fundo. Ele empurra a 60 km/h 0,91 do que o pneu
+  segura (os outros, 0,49–0,74) e gira rápido (inércia 1,25 kg·m²/kg; os outros, 1,38–1,51).
+  Três mudanças, só no acerto de drift:
+  - **Motor de drift:** tira torque de quem passa de 0,7 × peso × aderência a 60 km/h (o ZÊNITE
+    fica com 77%; ninguém ganha). Com 0,6 o piloto de teste do tutorial não segurava o ZÊNITE nem
+    o TAIFU.
+  - **Inércia mínima** de 1,42 kg·m²/kg.
+  - **Pé de drift no teclado** (`gasDeDrift`): de 37° a 60° de deriva o gás alivia até 20%. Some
+    abaixo de 12 m/s (o zerinho segue girando); vem com a ajuda de direção (K) e não mexe no
+    gatilho do controle.
+  Agora ele entra de lado e segura (3,4 s de lado, máximo 41°) sem rodar.
+- **Clutch kick:** o tranco acontecia, mas o pneu de trás já estava no limite e o giro a mais
+  quase não mudava nada (+10° em 0,6 s). Faltava o principal: a roda que patina no tranco segura
+  menos de lado. Durante a janela do tranco, empurrando, sobram 55% da aderência de lado atrás
+  (`EMBREAGEM.soltaTraseira`). Espaço 0,25 s virando: o KITSUNE vai de 20° para 42° (50 km/h, 2ª)
+  e de 13° para 34° (80 km/h, 3ª); todos os carros abrem 15–25°. O ZÊNITE já anda a 45–50° só
+  no gás e não precisa do tranco.
+- Efeito colateral aceito: no Manual com embreagem, soltar a embreagem com o gás no fundo depois
+  de subir marcha também solta a traseira um instante (como no carro de verdade).
+
+Não verificado com as mãos: a sensação no teclado é do dono.

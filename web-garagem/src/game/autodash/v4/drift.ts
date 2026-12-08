@@ -8,6 +8,7 @@
 // Sem desenho e sem Three: roda igual no teste e no jogo.
 import { type Carro, type CarroDef, deriva, velocidade } from "./carro"
 import { type Mundo, piso } from "./mundo"
+import { forcaMaxMotor } from "./motor"
 
 export const DRIFT = {
   /** rad de deriva para contar como drift (~10°). */
@@ -51,11 +52,33 @@ export const ACERTO_DRIFT = {
   equilibrio: { presa: 1, media: 0.94, solta: 0.87 } as Record<Traseira, number>,
   /** Aderência de lado que sobra atrás com o freio de mão (0,6 no carro de pista). */
   mao: 0.35,
+  /**
+   * Motor de drift (dono, 08/12: "o ZÊNITE parece 0 controle"). No teclado o gás é tudo ou
+   * nada, e o ZÊNITE (920 kg, V12) empurra a 60 km/h 0,91 do que o pneu segura: com o gás no
+   * fundo ele rodava em meio segundo. O acerto tira torque de quem passa de `forca` × peso ×
+   * aderência a `aKmh` (até `min`; ninguém ganha motor): o ZÊNITE fica com ~77%. Com 0,6 o piloto
+   * de teste do tutorial não segurava o ZÊNITE nem o TAIFU de lado. Junto vêm o pé de drift no
+   * teclado (controle.ts, gasDeDrift) e a inércia mínima abaixo.
+   */
+  motor: { forca: 0.7, aKmh: 60, min: 0.6, max: 1 },
+  /**
+   * Inércia de giro mínima, por kg (kg·m² / kg). O ZÊNITE (1,25, protótipo leve) girava rápido
+   * demais para quem corrige no teclado; os outros ficam entre 1,38 e 1,51.
+   */
+  inerciaPorKg: 1.42,
+}
+
+/** Quanto o acerto de drift multiplica o torque do carro (ACERTO_DRIFT.motor). */
+export function escalaMotorDrift(def: CarroDef): number {
+  const M = ACERTO_DRIFT.motor, f = forcaMaxMotor(def.motor, M.aKmh / 3.6) / (def.massa * 9.81 * def.mu)
+  return Math.max(M.min, Math.min(M.max, M.forca / f))
 }
 
 /** O carro com o acerto de drift. O id muda: fantasma e telemetria não se misturam com os de pista. */
 export function defDrift(def: CarroDef, traseira: Traseira): CarroDef {
-  return { ...def, id: `${def.id}~drift-${traseira}`, esterco: Math.max(def.esterco, ACERTO_DRIFT.esterco), maoLat: ACERTO_DRIFT.mao, maoComGas: true, tracaoFrente: 0, equilibrio: ACERTO_DRIFT.equilibrio[traseira] }
+  const k = escalaMotorDrift(def)
+  const motor = { ...def.motor, curva: def.motor.curva.map(([rpm, nm]) => [rpm, nm * k] as const) }
+  return { ...def, id: `${def.id}~drift-${traseira}`, esterco: Math.max(def.esterco, ACERTO_DRIFT.esterco), maoLat: ACERTO_DRIFT.mao, maoComGas: true, tracaoFrente: 0, equilibrio: ACERTO_DRIFT.equilibrio[traseira], motor, inercia: Math.max(def.inercia, def.massa * ACERTO_DRIFT.inerciaPorKg) }
 }
 
 export interface Drift {
