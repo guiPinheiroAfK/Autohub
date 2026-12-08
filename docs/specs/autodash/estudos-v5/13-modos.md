@@ -183,6 +183,108 @@ Ninguém jogou com as mãos.
 **08/12:** o painel de volta (ATÉ A LINHA, melhor, última, setores, medalhas) saiu da arrancada
 e do tutorial (`semVolta` no HUD). Ali não há volta.
 
+### Lote 3: a arrancada de verdade (08/12)
+
+O dono: "Arrancada falta estética, pista própria, design própria, peculiaridades da arrancada
+(divisões de track), punições por escorregadas, freiada bruta com paraquedas para nível
+profissional… falta detalhes importantes que diferenciam a arrancada de andar reto".
+
+**Regras novas** (`arrancada.ts`):
+- **Faixas:** a reta agora tem 20 m e muro a 2 m do asfalto. Cada um tem a sua faixa, do meio
+  da pista até a borda. Passar da linha amarela do meio, ou da borda, com qualquer canto do
+  carro até os 402 m desclassifica ("SAIU DA FAIXA").
+- **Escorregada:** a traseira sai mais de 4° acima de 30 km/h. Cada uma custa +0,2 s no total
+  e volta a contar quando o carro endireita abaixo de 2°.
+- **Freio de arrancada:** depois da saída o pedal dá 25% do freio do carro (pneu fino na
+  frente, disco leve).
+- **Paraquedas:** depois da saída, o freio de mão puxa o paraquedas e não trava a traseira.
+  São +8 m² de arrasto (`Carro.paraquedas`), cheios em 0,5 s depois de 0,3 s. O rival puxa o
+  dele 0,35 s depois da chegada.
+- **Área de frenagem:** 250 m depois da chegada. Quem passa dela andando é desclassificado
+  ("NÃO PAROU NA ÁREA DE FRENAGEM").
+- **Fim da prova:** com o jogador parado depois da chegada, e não mais na linha. O freio e o
+  paraquedas fazem parte da prova. Desclassificado não vale recorde.
+
+**Por que 25% e 250 m** (medido com reação de 0,4 s na chegada):
+
+| Como freou | Onde parou, depois da chegada |
+|---|---|
+| Só no freio | 231 a 308 m: só o TORMENTA e o ONI cabem |
+| Paraquedas e freio | 166 a 204 m |
+| Paraquedas e freio, 1 s atrasado | 191 a 233 m |
+
+O paraquedas é o que separa o carro rápido do desclassificado: o "nível profissional".
+
+**Desenho próprio** (`cenario-arrancada.ts`):
+- placa de concreto na largada, com a borracha das saídas;
+- caixa de burnout molhada antes da linha;
+- linha amarela no meio, linhas da largada e do oitavo, chegada quadriculada e faixa vermelha
+  no fim da área de frenagem;
+- árvore de Natal 3D no meio, uma coluna por faixa: estágio, três amarelas, verde e vermelha;
+- placas de 60 pés, 100 m, 1/8, 305 m e 1/4, e a contagem 200/150/100/50 até o fim da área;
+- placares da chegada por faixa, com ET e km/h;
+- arquibancadas dos dois lados da largada;
+- paraquedas listrado atrás de cada carro, que enche com o arrasto. Com ele aberto, a câmera de
+  trás recua e sobe para o pano não tampar o carro.
+
+Sem o pórtico, o quadriculado do começo e as placas de freada das curvas de retorno.
+
+**HUD:** depois da chegada pisca "PARAQUEDAS!" e mostra quanto falta da área. O placar ganhou
+"Punição" e "Parou após 402 m". Som novo para o paraquedas; a escorregada toca o aviso de corte.
+
+## Trânsito na rodovia, no jeito do AutoDash 1 (08/12)
+
+O dono: "o modo de trânsito tá bem ruim, não passa nenhuma sensação, o trânsito é estranho e…
+tem trânsito no meio de uma pista de track???? Tinha que literalmente seguir a lógica do
+AutoDash 1". O modo saiu dos circuitos e virou o do motor antigo (`modes/solo.ts`,
+`sim/update.ts`, `traffic/`): estrada sem fim, mão dupla, pontos pela velocidade e por passar
+raspando, e bateu acabou.
+
+**Rodovia** (`PISTA_RODOVIA` em `trafego.ts`, fora de `PISTAS`): ~9,8 km fechados com curvas de
+raio ≥ 520 m, 16 m de asfalto e quatro faixas de 3,5 m. As faixas 0 e 1 (à direita) são a sua
+mão; a 2 e a 3 vêm na contramão. Desenho próprio em `render3d.ts` (`pintarRodovia`): faixa
+dupla amarela no meio, tracejado branco entre as faixas de cada mão, linha branca de bordo e
+acostamento. O ambiente `rodovia` (`cenario.ts`) tem guard-rail no lugar do muro, mais árvores
+e nenhuma placa de muro, posto de fiscal, pórtico, grade, quadriculado, placa de freada ou
+linha de corrida. No lobby o Trânsito ganhou o seu lugar ("Rodovia") como a Arrancada, e a
+tecla O não passa mais por ele (corrida → drift → livre). Na rodovia O, X, 2 e Y ficam travados.
+
+**Trânsito** (`trafego.ts`):
+- Carros (75–115 km/h), caminhões (62–82) e ônibus (70–92), com modelo e cor próprios
+  (`trafego3d.ts`, uma malha instanciada por tipo).
+- Número fixo de vagas (27). As ativas seguem a intensidade: de 9 + 3 (calmo) a 20 + 7
+  (caótico) na sua mão + na contramão. Caminhão e ônibus ficam mais comuns no caótico.
+- Cada um guia na sua faixa e troca de faixa dentro da sua mão, nunca para a sua se você vem
+  logo atrás (45 m).
+- **Nunca fecha a pista:** ao nascer, as duas faixas da sua mão nunca ficam ocupadas juntas em
+  70 m. Andando, até 900 m à sua frente, quem vem atrás segura meia janela atrás de quem está
+  na outra faixa. Na contramão, um veículo a cada 90 m no mínimo.
+- Quem nasce não nasce em batida certa (precisaria de mais de 3 m/s² de freio).
+- Reposição como no AutoDash 1: na sua mão, quem fica 220 m para trás volta 650–1000 m
+  adiante; na contramão, 80 m depois de passar por você, volta 850–1300 m adiante.
+
+**Pontos** (`Placar`):
+- 0,35 ponto por km/h por segundo, vezes o multiplicador.
+- Multiplicador = (1 + combo) e dobra na contramão ("CONTRAMÃO · PONTOS x2" pisca na tela).
+- **QUASE:** passar por alguém com ≤ 1,8 m entre as laterais e ≥ 15 km/h mais rápido. Vale 200,
+  ou 300 por quem vem na contramão. Abaixo de 0,6 m vale o dobro ("RASPOU!").
+- **Combo:** até x8 (combo 7), com 4 s para o próximo QUASE.
+- **Intensidade:** os pontos sobem o trânsito por quatro fases, calmo, movimentado (20%),
+  pesado (50%) e caótico (80% de 90 000 pontos). A cada fase nova aparece "TRÂNSITO X!".
+- **Fim:** encostar a mais de 6 m/s num veículo acaba a corrida ("BATEU!"). Abaixo disso é toque:
+  perde o combo. O muro não acaba a corrida, só atrasa.
+- Recorde por carro: pontos, km, QUASE e maior combo (`autodash_v4_transito_recorde:f7:rodovia:…`).
+  O recorde dos circuitos antigos não vale mais.
+
+**Testes** (`trafego.test.ts`): um robô que costura o trânsito por minutos, nas duas
+intensidades e na contramão, sem nunca achar as duas faixas da sua mão fechadas, sem
+batida entre veículos, com o número de ativos certo, QUASE e combo contando, e a batida
+acabando a corrida.
+
+**Visto no navegador:** a rodovia, o caminhão e o ônibus vindo na contramão, o aviso de
+contramão e o painel "BATEU!" (com o carro posto na frente de quem vinha, pelo `__v4` de dev).
+Não visto: a fase caótica jogando de verdade, nem se o modo diverte. Isso é com o dono.
+
 ## Revisão do dono (08/12) — lote 1: bugs e acabamento
 
 O dono jogou tudo e listou o que sentiu. Este lote fecha os bugs e o acabamento; o resto
@@ -301,3 +403,51 @@ Pedido do dono (08/12): "drift melhorou, só estamos sem espaço por causa do ma
     - O custo é menos tempo de lado (~11 s por volta, antes ~15).
     - O teste do ZÊNITE roda com o vento do jogo.
 
+
+## Batidas com dano (lote 3, item 3) — começado em 08/12, PARADO NO MEIO
+
+Branch `feat/autodash-v4-dano`, sobre o trânsito (#40). Feito até aqui só o modelo, puro e
+testado, ainda **sem ligar no jogo**:
+
+- `dano.ts`: quatro zonas (frente, traseira, esquerda, direita) de 0 a 1. `zonaDa(nx, ny, psi)`
+  acha a zona pela normal da batida; `bater(d, zona, vn)` soma `(vn − 3) / 22` (raspar a menos de
+  3 m/s não amassa; 25 m/s destroem a zona numa batida só). `efeitoDano(d)`: motor até −35% com
+  a frente destruída, puxa até 0,04 rad para o lado batido, +0,15 m² de CdA, e `fora` com a média
+  ≥ 0,85.
+- `__tests__/dano.test.ts`: zona pela normal, o limiar e o teto, e os efeitos.
+
+**O que falta, nesta ordem:**
+1. Guardar um `Dano` no `Mundo` (zerado no recomeço) e somar nas batidas que já são medidas: no
+   muro em `passoMundo` (`m.vn`, `w.contatoMuro`), e com o trânsito em `jogo.ts` (o `vn` do
+   contato que hoje chama `bater(pl)`/`perderCombo`).
+2. Aplicar `efeitoDano` em `passoCarro`: força do motor × `motor`, `puxa` somado ao volante, e
+   `arrasto` no CdA, como o paraquedas (`Carro.paraquedas`). Conferir que os testes calibrados
+   (voltas, rivais, drift) continuam iguais com o dano zerado.
+3. Decidir com o dono em quais modos vale: corrida e trânsito sim? Drift e arrancada talvez não.
+   No trânsito, substituir o "bateu acabou" por dano acumulado (`fora` acaba a corrida)?
+4. Mostrar: carro amassado no 3D (deslocar vértices da zona em `modelo.ts`, fumaça do motor com
+   a frente ruim) e um ícone das quatro zonas no HUD.
+5. Som de batida mais forte por dano, e o "R volta à pista" sem consertar o carro.
+
+## Paraquedas mais físico (anotado em 08/12, para depois do lote 4)
+
+O dono: "acho que o paraquedas tem que ser mais 'físico', mexer com o vento, sentir o vento na
+tela, mais detalhes". Hoje ele é só +8 m² de CdA puxando reto para trás, e o pano é um desenho
+que enche com o arrasto.
+
+Ideias, da mais física para a mais visual:
+1. **Puxa pela corda, não pelo centro:** a força sai do engate na traseira, na direção do pano.
+   Com o pano fora do eixo, dá um momento de guinada que o jogador corrige no volante.
+2. **Vento lateral:** o vento do jogo (`w.ar`) empurra o pano para o lado e muda o arrasto
+   (vento de frente freia mais, de trás menos). Com vento de lado o carro puxa, e é preciso
+   corrigir sem sair da faixa (a área de frenagem continua valendo).
+3. **Pano vivo:** balança e treme (mola e amortecedor no ângulo do pano), atrasa para encher
+   com pouca velocidade e murcha arrastando no chão parado.
+4. **Abrir rápido demais:** acima de um limite de velocidade o pano pode rasgar (sem freio extra)
+   ou dar um tranco que desalinha o carro: abrir na hora certa vira parte da habilidade.
+5. **Na tela:** tranco da câmera quando enche, tremor leve enquanto puxa, riscos de vento,
+   corda esticada e o som do pano batendo.
+
+Cuidado: as contas de "por que 25% e 250 m" acima valem para o pano reto. Com o vento mexendo,
+medir de novo onde cada carro para (o pior caso com vento contra e a favor) antes de mudar a
+área de frenagem.
