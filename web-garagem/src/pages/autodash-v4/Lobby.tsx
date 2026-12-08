@@ -319,6 +319,9 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                     ? <>Seu recorde com o {carro.nome}: <b className="tabular-nums">{recArrancada.et.toFixed(3).replace(".", ",")} s</b> a {Math.round(recArrancada.v402)} km/h</>
                     : <>Sem arrancada com o {carro.nome} ainda.</>}
                 </li>
+                <li>
+                  Contra um amigo, ao vivo: <Link to="/autodash/v4/sala?pista=reta-arrancada" className="font-semibold text-red-400 underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-red-500">criar sala de arrancada</Link>
+                </li>
               </Lugar>
             ) : (
               <Lugar titulo="Pátio de Drift" linha="três lições que repetem até acertar · tecla 3 mostra o piloto de teste">

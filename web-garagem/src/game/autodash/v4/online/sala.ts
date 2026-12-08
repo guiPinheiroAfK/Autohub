@@ -4,6 +4,7 @@
 // convidado, para caber no upload), marca a largada no relógio dele e fecha o resultado. Cada jogador simula o próprio
 // carro. O convidado acerta o relógio com o do host (pings; fica a troca de menor ida e volta).
 import { ACERTO_PADRAO } from "../acertos"
+import { PISTA_ARRANCADA } from "../arrancada"
 import { type CarroDef } from "../carro"
 import type { VisualCarro } from "../visual"
 import { defDe } from "../salvos"
@@ -30,6 +31,11 @@ export const SALA = {
 }
 
 export type Ordem = { id: number; tempo: number | null }[]
+
+/** Quantos cabem na sala: a arrancada é de dois (uma faixa para cada); a corrida, até 4. */
+export const maxJogadores = (pista: string) => pista === PISTA_ARRANCADA.id ? 2 : MAX_JOGADORES
+/** A sala é de arrancada (402 m lado a lado, arrancada.ts) e não de voltas. */
+export const ehArrancada = (pista: string) => pista === PISTA_ARRANCADA.id
 
 /** A física de um jogador pelo id (o carro do CARCARÁ leva o acerto no id). */
 export function defDoJogador(idFisica: string): CarroDef | null {
@@ -65,7 +71,8 @@ export abstract class Sessao {
 
   abstract agoraSala(): number
   abstract enviarEstado(p: Pacote): void
-  abstract chegada(tempo: number): void
+  /** Terminei a prova em `tempo` s; null: fora (queimou ou desclassificado na arrancada). */
+  abstract chegada(tempo: number | null): void
   abstract fechar(): void
   abstract get host(): boolean
   /** Ida e volta até o host (ms) de um jogador, quando se sabe. */
@@ -110,7 +117,7 @@ interface Convidado {
 export class SalaHost extends Sessao {
   readonly fisica: number
   private convidados: Convidado[] = []
-  private chegadas = new Map<number, number>()
+  private chegadas = new Map<number, number | null>()
   /** Quem largou: fica no resultado mesmo se sair depois (sem tempo, se não chegou). */
   private grid: number[] = []
 
@@ -163,7 +170,8 @@ export class SalaHost extends Sessao {
       if (!defDoJogador(e.idFisica)) return this.recusar(c, "Carro desconhecido: recarregue a página.")
       if (this.largada) return this.recusar(c, "A corrida já começou.")
       const livre = [1, 2, 3].find((id) => !this.jogadores.some((j) => j.id === id))
-      if (livre === undefined || this.jogadores.length >= MAX_JOGADORES) return this.recusar(c, "Sala cheia (4 jogadores).")
+      const max = maxJogadores(this.pista)
+      if (livre === undefined || this.jogadores.length >= max) return this.recusar(c, max === 2 ? "Sala cheia: a arrancada é de dois." : "Sala cheia (4 jogadores).")
       c.jogador = { id: livre, nome: e.nome, idFisica: e.idFisica, carro: e.carro, pintura: e.pintura, visual: e.visual }
       this.jogadores.push(c.jogador)
       this.anunciarSala()
@@ -234,9 +242,9 @@ export class SalaHost extends Sessao {
     c.enviouEm = agora
   }
 
-  chegada(tempo: number) { this.registrar(0, tempo) }
+  chegada(tempo: number | null) { this.registrar(0, tempo) }
 
-  private registrar(id: number, tempo: number) {
+  private registrar(id: number, tempo: number | null) {
     if (this.chegadas.has(id) || !this.grid.includes(id)) return
     this.chegadas.set(id, tempo)
     this.publicarResultado()
@@ -356,7 +364,7 @@ export class SalaConvidado extends Sessao {
   }
 
   enviarEstado(p: Pacote) { if (!this.hostSaiu) this.canal.enviarEstado(escreverPacote(p)) }
-  chegada(tempo: number) { if (!this.hostSaiu) this.canal.enviarEvento({ t: "chegada", tempo }) }
+  chegada(tempo: number | null) { if (!this.hostSaiu) this.canal.enviarEvento({ t: "chegada", tempo }) }
 
   fechar() {
     for (const d of this.desligar) d()

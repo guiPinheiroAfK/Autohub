@@ -9,7 +9,7 @@ import { novaLargada } from "../largada"
 import type { Mundo } from "../mundo"
 import { PASSO, type Pista, projetar } from "../pista"
 import type { Pacote } from "./protocolo"
-import type { Sessao } from "./sala"
+import { type Sessao, ehArrancada } from "./sala"
 
 export const CORRIDA = { hz: 30 }
 
@@ -47,6 +47,10 @@ export class CorridaOnline {
   voltasFeitas = 0
   /** Tempo da prova (s, relógio da sala), quando terminei. */
   meuTempo: number | null = null
+  /** Fora da prova sem tempo (queimou ou foi desclassificado na arrancada). */
+  fora = false
+  /** Sala de arrancada: a prova é a do jogo (arrancada.ts), não as voltas daqui. */
+  readonly arrancada: boolean
   private simChegada: number | null = null
   private ultimaIni: number | null = null
   private seq = 0
@@ -60,6 +64,18 @@ export class CorridaOnline {
   constructor(sessao: Sessao, pista: Pista) {
     this.sessao = sessao
     this.pista = pista
+    this.arrancada = ehArrancada(pista.def.id)
+  }
+
+  /** Já terminei (com tempo ou fora): o carro sai das mãos do jogador. */
+  get terminou() { return this.meuTempo !== null || this.fora }
+
+  /** Arrancada: o jogo mede a prova e avisa aqui (reação + ET + punição, ou null se ficou fora). */
+  chegarArrancada(tempo: number | null) {
+    if (this.terminou) return
+    if (tempo === null) this.fora = true
+    else this.meuTempo = tempo
+    this.sessao.chegada(tempo)
   }
 
   /** Antes do semáforo da sala começar, o carro fica preso no grid. */
@@ -68,6 +84,7 @@ export class CorridaOnline {
   /** A cada passo de física, depois de `passoMundo`: voltas e chegada. */
   passo(w: Mundo, cmd: Comando) {
     this.cmd = cmd
+    if (this.arrancada) return // a reta da arrancada não tem volta: quem mede é a prova
     if (w.voltaIni !== this.ultimaIni && w.voltaIni !== null) {
       this.ultimaIni = w.voltaIni
       this.linhas++
@@ -111,7 +128,7 @@ export class CorridaOnline {
       x: c.x, y: c.y, psi: c.psi, vx: c.vx, vy: c.vy, r: c.r, delta: c.delta, s: w.proj.s,
       gas: cmd?.gas ?? 0, freio: cmd?.freio ?? 0, mao: cmd?.mao ?? false,
       marcha: c.cambio.re ? -1 : c.cambio.marcha, rpm: c.cambio.rpm,
-      volta: this.linhas, terminou: this.meuTempo !== null,
+      volta: this.linhas, terminou: this.terminou,
     }
   }
 
@@ -137,7 +154,7 @@ export class CorridaOnline {
   private ordemAoVivo(w: Mundo) {
     const L = this.pista.comprimento
     // metros desde a primeira linha: antes dela (no grid) fica negativo
-    const lista = [{ id: this.sessao.eu, d: this.meuTempo !== null ? Infinity : (this.linhas - 1) * L + w.proj.s }]
+    const lista = [{ id: this.sessao.eu, d: this.terminou ? Infinity : (this.linhas - 1) * L + w.proj.s }]
     for (const j of this.outros()) {
       const u = this.sessao.remotos.get(j.id)?.ultimo
       if (u) lista.push({ id: j.id, d: u.terminou ? Infinity : (u.volta - 1) * L + u.s })
@@ -151,11 +168,15 @@ export class CorridaOnline {
     const nome = (id: number) => s.nomes.get(id) ?? "?"
     x.save(); x.scale(esc, esc)
     x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
-    // posições ao vivo
+    // posições ao vivo (na arrancada, só quem está na outra faixa: o placar é o do jogo)
     x.textAlign = "left"; x.font = "bold 13px system-ui"
-    const ordem = this.ordemAoVivo(w)
+    const ordem = this.arrancada ? [] : this.ordemAoVivo(w)
     let y = 196
-    x.fillStyle = "#c4b5fd"; x.fillText(`AO VIVO · VOLTA ${Math.min(this.voltasFeitas + 1, s.voltas)}/${s.voltas}`, 24, y)
+    x.fillStyle = "#c4b5fd"
+    if (this.arrancada) {
+      const outro = this.outros()[0], p = s.ping(s.eu)
+      x.fillText(`AO VIVO · ARRANCADA${outro ? ` CONTRA ${outro.nome}` : ""}${!s.host && p !== null ? ` · ${Math.round(p)} ms` : ""}`, 24, y)
+    } else x.fillText(`AO VIVO · VOLTA ${Math.min(this.voltasFeitas + 1, s.voltas)}/${s.voltas}`, 24, y)
     for (const [k, o] of ordem.entries()) {
       y += 17
       const p = s.ping(o.id)
@@ -175,9 +196,9 @@ export class CorridaOnline {
       x.font = "bold 18px system-ui"; x.fillStyle = "#fbbf24"
       x.fillText(`${s.aviso ?? "O dono da sala saiu."} Termine a volta sozinho.`, L / 2, 228)
     }
-    // resultado
+    // resultado (na arrancada é o placar do jogo, que usa o resultado da sala)
     const res = s.resultado
-    if (this.meuTempo !== null || res?.final) {
+    if (!this.arrancada && (this.meuTempo !== null || res?.final)) {
       const linhas = res?.ordem ?? [{ id: s.eu, tempo: this.meuTempo }]
       const alto = 40 + linhas.length * 22
       x.shadowBlur = 0; x.fillStyle = "rgba(0,0,0,.6)"; x.fillRect(L / 2 - 170, 280, 340, alto)

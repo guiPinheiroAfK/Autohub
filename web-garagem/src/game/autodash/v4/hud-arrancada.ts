@@ -8,8 +8,15 @@ export interface EstadoArrancada {
   a: Arrancada
   recorde: RecordeArrancada | null
   novoRecorde: boolean
-  /** Como o rival aparece (ele corre no mesmo carro do jogador). */
+  /** Como o rival aparece (ele corre no mesmo carro do jogador; na sala, o apelido do outro). */
   rival: string
+  /**
+   * Sala ao vivo: quem ganhou vem da sala, e não há "correr de novo". `totalOutro` é o tempo
+   * que o outro mandou à sala (null: ficou fora; undefined: ainda não chegou): as parciais dele
+   * não vêm pela rede, e as medidas daqui com atraso não valem no placar.
+   */
+  online?: boolean
+  totalOutro?: number | null
 }
 
 const seg = (t: number | null) => t === null ? "—" : t.toFixed(3).replace(".", ",")
@@ -99,19 +106,30 @@ function placar(x: CanvasRenderingContext2D, L: number, e: EstadoArrancada) {
   x.fillStyle = "rgba(0,0,0,.74)"; x.fillRect(px, py, w, h)
   x.fillStyle = "#facc15"; x.fillRect(px, py, w, 3)
   x.textAlign = "center"
-  const titulo = a.jog.queimou ? "QUEIMOU · LUZ VERMELHA" : a.jog.falta ? "DESCLASSIFICADO" : a.vencedor === "jogador" ? "VOCÊ VENCEU!" : a.vencedor === "rival" ? "O RIVAL VENCEU" : "EMPATE"
+  const titulo = a.jog.queimou ? "QUEIMOU · LUZ VERMELHA" : a.jog.falta ? "DESCLASSIFICADO" : a.vencedor === "jogador" ? "VOCÊ VENCEU!"
+    : a.vencedor === "rival" ? (e.online ? `${e.rival} VENCEU` : "O RIVAL VENCEU") : a.vencedor === null ? "ESPERANDO O OUTRO…" : "EMPATE"
   x.font = "bold 24px system-ui"; x.fillStyle = a.vencedor === "jogador" ? "#4ade80" : "#f87171"
   x.fillText(titulo, L / 2, py + 36)
-  const dif = total(a.jog) - total(a.rival)
+  const outro = e.online ? (e.totalOutro ?? Infinity) : total(a.rival)
+  const dif = total(a.jog) - outro
   x.font = "13px system-ui"; x.fillStyle = "#e5e7eb"
   if (a.jog.falta) x.fillText(a.jog.falta === "faixa" ? "passou da linha da sua faixa" : "não parou antes do fim da área (use o paraquedas)", L / 2, py + 56)
-  else if (a.rival.queimou && !a.jog.queimou) x.fillText("o rival queimou a largada (luz vermelha)", L / 2, py + 56)
+  else if (e.online && e.totalOutro === null) x.fillText(`${e.rival} ficou fora (queimou ou foi desclassificado)`, L / 2, py + 56)
+  else if (!e.online && a.rival.queimou && !a.jog.queimou) x.fillText("o rival queimou a largada (luz vermelha)", L / 2, py + 56)
   else if (Number.isFinite(dif)) x.fillText(`por ${seg(Math.abs(dif))} s (reação + tempo${a.jog.punicao || a.rival.punicao ? " + punição" : ""})`, L / 2, py + 56)
   // a tabela
   const c1 = px + 150, c2 = px + 290, c3 = px + 400
   x.font = "bold 11px system-ui"; x.fillStyle = "rgba(229,231,235,.7)"
   x.fillText("VOCÊ", c2, py + 82); x.fillText(e.rival, c3, py + 82)
-  const linhas: [string, string, string][] = [
+  const linhas: [string, string, string][] = e.online ? [
+    ["Reação", reac(a.jog), "—"],
+    ["60 pés (18 m)", seg(a.jog.t60), "—"],
+    ["201 m", seg(a.jog.t201), "—"],
+    ["402 m", seg(a.jog.t402), "—"],
+    ["Velocidade", a.jog.v402 === null ? "—" : `${Math.round(a.jog.v402)} km/h`, "—"],
+    ["Punição", pun(a.jog), "—"],
+    ["Total (reação + 402 m)", Number.isFinite(total(a.jog)) ? seg(total(a.jog)) : "fora", e.totalOutro === undefined ? "…" : e.totalOutro === null ? "fora" : seg(e.totalOutro)],
+  ] : [
     ["Reação", reac(a.jog), reac(a.rival)],
     ["60 pés (18 m)", seg(a.jog.t60), seg(a.rival.t60)],
     ["201 m", seg(a.jog.t201), seg(a.rival.t201)],
@@ -130,6 +148,6 @@ function placar(x: CanvasRenderingContext2D, L: number, e: EstadoArrancada) {
   x.fillStyle = e.novoRecorde ? "#4ade80" : "rgba(229,231,235,.8)"
   x.fillText(e.novoRecorde ? "NOVO RECORDE neste carro!" : e.recorde ? `Recorde neste carro: ${seg(e.recorde.et)} s a ${Math.round(e.recorde.v402)} km/h` : "Sem recorde ainda (queimar ou ser desclassificado não vale)", L / 2, py + h - 30)
   x.fillStyle = "rgba(229,231,235,.75)"
-  x.fillText("Enter corre de novo · Esc lobby", L / 2, py + h - 12)
+  x.fillText(e.online ? "Esc sai da sala" : "Enter corre de novo · Esc lobby", L / 2, py + h - 12)
   x.shadowBlur = 6
 }

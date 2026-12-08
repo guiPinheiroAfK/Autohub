@@ -7,10 +7,10 @@ import { gravarNome, lerNome } from "@/game/autodash/v4/online/fantasma-amigo"
 import { ConvitesHost, type Convite, criarResposta, lerChave, linkDoConvite } from "@/game/autodash/v4/online/chave"
 import { CorridaOnline } from "@/game/autodash/v4/online/corrida"
 import { CONFIG_RTC, aberto, aceitarResposta, criarCanais, oferta, receberCanais, responder } from "@/game/autodash/v4/online/rtc"
-import { type Sessao, SalaConvidado, SalaHost } from "@/game/autodash/v4/online/sala"
+import { type Sessao, SalaConvidado, SalaHost, ehArrancada, maxJogadores } from "@/game/autodash/v4/online/sala"
 import { SinalHost, lerSala, novoId, pedirEntrada } from "@/game/autodash/v4/online/sinal"
 import { agendaReal, canalRtc } from "@/game/autodash/v4/online/transporte"
-import { MAX_JOGADORES } from "@/game/autodash/v4/online/protocolo"
+import { PISTA_ARRANCADA } from "@/game/autodash/v4/arrancada"
 import { PISTAS, montarPista } from "@/game/autodash/v4/pista"
 import { FISICA, defDe, lerAcerto, lerCarro, lerPista } from "@/game/autodash/v4/salvos"
 import { PINTURAS, lerVisual } from "@/game/autodash/v4/visual"
@@ -20,6 +20,8 @@ import { TelaJogo } from "./autodash-v4/TelaJogo"
 
 const botao = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
 const VOLTAS_SALA = [1, 2, 3, 5]
+/** As pistas da sala: as de corrida e a reta da arrancada (402 m, dois jogadores). */
+const PISTAS_SALA = [...PISTAS, PISTA_ARRANCADA]
 const campo = "rounded-lg border border-border-strong bg-background px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-red-500"
 /** Até o canal abrir depois da resposta (ms): passou, a rede não deixou conectar direto. */
 const ESPERA_CONEXAO = 15_000
@@ -64,7 +66,8 @@ export default function AutoDashV4SalaPage() {
   })
   const entrando = chaveInicial !== null || busca.has("entrar")
   const [nome, setNome] = useState(lerNome)
-  const [pista, setPista] = useState(() => lerPista().id)
+  // ?pista=reta-arrancada (atalho do lobby na arrancada) abre a sala já na reta
+  const [pista, setPista] = useState(() => PISTAS_SALA.find((p) => p.id === busca.get("pista"))?.id ?? lerPista().id)
   const [voltas, setVoltas] = useState(2)
   const [chave, setChave] = useState(chaveInicial ?? "")
   const [estado, setEstado] = useState<string | null>(null)
@@ -88,7 +91,7 @@ export default function AutoDashV4SalaPage() {
   }, [])
 
   const ligar = (sessao: Sessao, pistaId: string, extra: Pick<Ligado, "sinal" | "codigo" | "convites">) => {
-    const def = PISTAS.find((p) => p.id === pistaId)!
+    const def = PISTAS_SALA.find((p) => p.id === pistaId)!
     const l: Ligado = { sessao, corrida: new CorridaOnline(sessao, montarPista(def)), ...extra }
     sessao.aoMudar = () => {
       // sem API: alguém saiu antes da largada e abriu vaga → convite novo
@@ -102,7 +105,7 @@ export default function AutoDashV4SalaPage() {
   const criar = async () => {
     gravarNome(nome)
     setErro(null); setAviso(null); setEstado("Criando a sala…")
-    const cfg = { pista, voltas, fisica: FISICA }
+    const cfg = { pista, voltas: ehArrancada(pista) ? 1 : voltas, fisica: FISICA }
     const sessao = new SalaHost(agendaReal, euNaSala(nome), cfg)
     const sinal = new SinalHost(agendaReal)
     sinal.aoConvidado = async (_peerId, _nome, ofertaTexto) => {
@@ -135,7 +138,7 @@ export default function AutoDashV4SalaPage() {
 
   const conferir = (c: { fisica: number; pista: string }) => {
     if (c.fisica !== FISICA) return "A sala está em outra versão do jogo: os dois precisam recarregar a página."
-    if (!PISTAS.some((p) => p.id === c.pista)) return "A sala está numa pista que esta versão não tem: recarregue a página."
+    if (!PISTAS_SALA.some((p) => p.id === c.pista)) return "A sala está numa pista que esta versão não tem: recarregue a página."
     return null
   }
 
@@ -224,7 +227,8 @@ export default function AutoDashV4SalaPage() {
   if (ligado) {
     const s = ligado.sessao
     const antes = !s.largada
-    const convite = ligado.convites?.convite ?? null
+    // sala cheia (a arrancada é de dois): sem convite para o próximo
+    const convite = s.jogadores.length < maxJogadores(s.pista) ? ligado.convites?.convite ?? null : null
     return (
       <>
         <TelaJogo online={ligado.corrida} aoVoltar={() => nav("/autodash/v4/amigos")} />
@@ -259,7 +263,7 @@ export default function AutoDashV4SalaPage() {
                     </div>
                     {erroColar && <p className="text-[12px] text-red-400">{erroColar}</p>}
                   </>
-                ) : <p className="text-[12px] text-muted-foreground">{s.jogadores.length >= MAX_JOGADORES ? "Sala cheia." : "Preparando o próximo convite…"}</p>}
+                ) : <p className="text-[12px] text-muted-foreground">{s.jogadores.length >= maxJogadores(s.pista) ? "Sala cheia." : "Preparando o próximo convite…"}</p>}
               </div>
             )}
             <ul className="space-y-0.5">
@@ -274,10 +278,10 @@ export default function AutoDashV4SalaPage() {
             {ligado.sinal?.erro && antes && <p className="text-amber-400">API: {ligado.sinal.erro}</p>}
             {antes && !s.aviso && (s.host
               ? <button type="button" disabled={s.jogadores.length < 2} onClick={(e) => largar(e.currentTarget)} className={`${botao} w-full justify-center bg-red-600 text-white hover:bg-red-500`}>
-                  <Flag className="size-4" /> {s.jogadores.length < 2 ? "Esperando alguém entrar" : `Largar (${s.jogadores.length}/${MAX_JOGADORES})`}
+                  <Flag className="size-4" /> {s.jogadores.length < 2 ? "Esperando alguém entrar" : `Largar (${s.jogadores.length}/${maxJogadores(s.pista)})`}
                 </button>
               : <p className="text-muted-foreground">Esperando o dono da sala largar.</p>)}
-            <p className="text-[11px] text-muted-foreground">{s.voltas} {s.voltas === 1 ? "volta" : "voltas"} · sem batida entre jogadores · Esc → sair</p>
+            <p className="text-[11px] text-muted-foreground">{ehArrancada(s.pista) ? "Arrancada: 402 m, uma faixa para cada (o dono na esquerda)" : `${s.voltas} ${s.voltas === 1 ? "volta" : "voltas"} · sem batida entre jogadores`} · Esc → sair</p>
           </div>
         )}
       </>
@@ -312,7 +316,7 @@ export default function AutoDashV4SalaPage() {
               <div className="flex flex-col gap-2">
                 <span className={ROTULO}>Pista</span>
                 <div role="radiogroup" aria-label="Pista" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                  {PISTAS.map((def) => {
+                  {PISTAS_SALA.map((def) => {
                     const ativa = def.id === pista, mini = miniatura(def)
                     return (
                       <button key={def.id} type="button" role="radio" aria-checked={ativa} onClick={() => setPista(def.id)}
@@ -322,15 +326,15 @@ export default function AutoDashV4SalaPage() {
                           <path d={mini.caminho} fill="none" stroke={ativa ? "#ef4444" : "var(--muted-foreground)"} strokeWidth={Math.max(mini.largura, mini.altura) / 40} strokeLinejoin="round" />
                         </svg>
                         <span className="font-display text-[13px] font-bold leading-tight">{def.nome}</span>
-                        <span className="text-[11px] text-muted-foreground">{km(mini.comprimento)}</span>
+                        <span className="text-[11px] text-muted-foreground">{ehArrancada(def.id) ? "arrancada · 402 m · 2 jogadores" : km(mini.comprimento)}</span>
                       </button>
                     )
                   })}
                 </div>
               </div>
-              <Seletor nome="Voltas" valor={voltas} aoMudar={setVoltas}
+              {!ehArrancada(pista) && <Seletor nome="Voltas" valor={voltas} aoMudar={setVoltas}
                 opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: `${n} ${n === 1 ? "volta" : "voltas"}` }))}
-                classeOpcao="px-2.5 py-1 text-[12px]" />
+                classeOpcao="px-2.5 py-1 text-[12px]" />}
             </>
           )}
         </section>
@@ -361,7 +365,7 @@ export default function AutoDashV4SalaPage() {
             </div>
           )}
 
-          <p className="text-[12px] text-muted-foreground">De 2 a 4 pilotos, sem batida entre vocês. A conexão é direta entre os navegadores.</p>
+          <p className="text-[12px] text-muted-foreground">{!entrando && ehArrancada(pista) ? "Arrancada de dois, uma faixa para cada." : "De 2 a 4 pilotos, sem batida entre vocês."} A conexão é direta entre os navegadores.</p>
           <p className="text-[12px] text-muted-foreground">
             {entrando
               ? <>Quer criar a sua? <Link to="/autodash/v4/sala" className="underline hover:text-foreground">Criar sala</Link></>

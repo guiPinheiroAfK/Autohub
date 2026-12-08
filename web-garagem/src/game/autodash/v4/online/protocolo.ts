@@ -4,8 +4,11 @@
 // não passa é jogado fora sem lançar exceção.
 import { type VisualCarro, normalizarVisual } from "../visual"
 
-/** Sobe quando o formato muda: versões diferentes não entram na mesma sala. 2: visual do carro no "ola". */
-export const VERSAO_PROTOCOLO = 2
+/**
+ * Sobe quando o formato muda: versões diferentes não entram na mesma sala. 2: visual do carro no
+ * "ola". 3: "chegada" sem tempo (desclassificado na arrancada).
+ */
+export const VERSAO_PROTOCOLO = 3
 /** Jogadores por sala (decisão C1: grade de até 4 carros). */
 export const MAX_JOGADORES = 4
 
@@ -24,8 +27,8 @@ export type Evento =
   | { t: "pong"; a: number; h: number }
   /** host → todos: o semáforo começa em `em` (relógio da sala, ms) com esta sorte */
   | { t: "largada"; em: number; sorte: number }
-  /** convidado → host: terminei a prova em `tempo` s (relógio da sala) */
-  | { t: "chegada"; tempo: number }
+  /** convidado → host: terminei a prova em `tempo` s (relógio da sala); null: fora (queimou ou desclassificado) */
+  | { t: "chegada"; tempo: number | null }
   /** host → todos: a ordem (null = não terminou ou saiu) */
   | { t: "resultado"; ordem: { id: number; tempo: number | null }[]; final: boolean }
   /** host → todos: alguém saiu */
@@ -69,7 +72,7 @@ export function lerEvento(dado: unknown): Evento | null {
     case "ping": return numero(o.a) ? { t: "ping", a: o.a } : null
     case "pong": return numero(o.a) && numero(o.h) ? { t: "pong", a: o.a, h: o.h } : null
     case "largada": return numero(o.em) && numero(o.sorte) && o.sorte >= 0 && o.sorte < 1 ? { t: "largada", em: o.em, sorte: o.sorte } : null
-    case "chegada": return tempo(o.tempo) ? { t: "chegada", tempo: o.tempo } : null
+    case "chegada": return o.tempo === null || tempo(o.tempo) ? { t: "chegada", tempo: o.tempo as number | null } : null
     case "resultado": {
       if (!Array.isArray(o.ordem) || o.ordem.length > MAX_JOGADORES || typeof o.final !== "boolean") return null
       const ordem = o.ordem.map((x: Record<string, unknown>) => (x && inteiro(x.id, 0, MAX_JOGADORES - 1) && (x.tempo === null || tempo(x.tempo)) ? { id: x.id, tempo: x.tempo as number | null } : null))
