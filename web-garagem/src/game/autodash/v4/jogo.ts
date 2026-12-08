@@ -826,6 +826,14 @@ export class JogoV4 {
       if (this.demo && this.tutorial && !this.tutorial.demo) this.demo = null // a demonstração acabou: o carro volta para o jogador
       // a prova acabou para o jogador: o carro sai das mãos dele (volta de desaceleração)
       const acabou = !this.autopiloto && this.acabou
+      // o piloto de teste e o de drift não trocam marcha: com eles no volante o câmbio é o
+      // automático, e volta a ser o do jogador quando o carro volta (dono, 08/12: "ele não tá
+      // deixando o câmbio automático, continua sequencial… não troca de marcha por nada")
+      if (!acabou && !this.autopiloto) {
+        const cb = this.mundo.carro.cambio
+        cb.manual = this.demo ? false : this.sequencial
+        cb.comEmbreagem = this.demo ? false : this.comEmbreagem
+      }
       let cmd = this.autopiloto ? this.autopiloto(this.mundo)
         : acabou ? this.desacelerar()
         : this.demo ? lerTeclas(this.ct, SEM_TECLA, this.mundo.carro, AJUDAS_DEMO, dt, this.demo(this.mundo))
