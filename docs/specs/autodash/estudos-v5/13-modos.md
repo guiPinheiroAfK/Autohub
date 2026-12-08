@@ -403,3 +403,51 @@ Pedido do dono (08/12): "drift melhorou, só estamos sem espaço por causa do ma
     - O custo é menos tempo de lado (~11 s por volta, antes ~15).
     - O teste do ZÊNITE roda com o vento do jogo.
 
+
+## Batidas com dano (lote 3, item 3) — começado em 08/12, PARADO NO MEIO
+
+Branch `feat/autodash-v4-dano`, sobre o trânsito (#40). Feito até aqui só o modelo, puro e
+testado, ainda **sem ligar no jogo**:
+
+- `dano.ts`: quatro zonas (frente, traseira, esquerda, direita) de 0 a 1. `zonaDa(nx, ny, psi)`
+  acha a zona pela normal da batida; `bater(d, zona, vn)` soma `(vn − 3) / 22` (raspar a menos de
+  3 m/s não amassa; 25 m/s destroem a zona numa batida só). `efeitoDano(d)`: motor até −35% com
+  a frente destruída, puxa até 0,04 rad para o lado batido, +0,15 m² de CdA, e `fora` com a média
+  ≥ 0,85.
+- `__tests__/dano.test.ts`: zona pela normal, o limiar e o teto, e os efeitos.
+
+**O que falta, nesta ordem:**
+1. Guardar um `Dano` no `Mundo` (zerado no recomeço) e somar nas batidas que já são medidas: no
+   muro em `passoMundo` (`m.vn`, `w.contatoMuro`), e com o trânsito em `jogo.ts` (o `vn` do
+   contato que hoje chama `bater(pl)`/`perderCombo`).
+2. Aplicar `efeitoDano` em `passoCarro`: força do motor × `motor`, `puxa` somado ao volante, e
+   `arrasto` no CdA, como o paraquedas (`Carro.paraquedas`). Conferir que os testes calibrados
+   (voltas, rivais, drift) continuam iguais com o dano zerado.
+3. Decidir com o dono em quais modos vale: corrida e trânsito sim? Drift e arrancada talvez não.
+   No trânsito, substituir o "bateu acabou" por dano acumulado (`fora` acaba a corrida)?
+4. Mostrar: carro amassado no 3D (deslocar vértices da zona em `modelo.ts`, fumaça do motor com
+   a frente ruim) e um ícone das quatro zonas no HUD.
+5. Som de batida mais forte por dano, e o "R volta à pista" sem consertar o carro.
+
+## Paraquedas mais físico (anotado em 08/12, para depois do lote 4)
+
+O dono: "acho que o paraquedas tem que ser mais 'físico', mexer com o vento, sentir o vento na
+tela, mais detalhes". Hoje ele é só +8 m² de CdA puxando reto para trás, e o pano é um desenho
+que enche com o arrasto.
+
+Ideias, da mais física para a mais visual:
+1. **Puxa pela corda, não pelo centro:** a força sai do engate na traseira, na direção do pano.
+   Com o pano fora do eixo, dá um momento de guinada que o jogador corrige no volante.
+2. **Vento lateral:** o vento do jogo (`w.ar`) empurra o pano para o lado e muda o arrasto
+   (vento de frente freia mais, de trás menos). Com vento de lado o carro puxa, e é preciso
+   corrigir sem sair da faixa (a área de frenagem continua valendo).
+3. **Pano vivo:** balança e treme (mola e amortecedor no ângulo do pano), atrasa para encher
+   com pouca velocidade e murcha arrastando no chão parado.
+4. **Abrir rápido demais:** acima de um limite de velocidade o pano pode rasgar (sem freio extra)
+   ou dar um tranco que desalinha o carro: abrir na hora certa vira parte da habilidade.
+5. **Na tela:** tranco da câmera quando enche, tremor leve enquanto puxa, riscos de vento,
+   corda esticada e o som do pano batendo.
+
+Cuidado: as contas de "por que 25% e 250 m" acima valem para o pano reto. Com o vento mexendo,
+medir de novo onde cada carro para (o pior caso com vento contra e a favor) antes de mudar a
+área de frenagem.
