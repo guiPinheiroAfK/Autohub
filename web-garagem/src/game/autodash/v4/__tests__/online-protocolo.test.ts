@@ -42,7 +42,7 @@ describe("eventos", () => {
   it("lê os eventos válidos", () => {
     expect(lerEvento(JSON.stringify({ t: "largada", em: 5000, sorte: 0.5 }))).toEqual({ t: "largada", em: 5000, sorte: 0.5 })
     expect(lerEvento(JSON.stringify({ t: "resultado", ordem: [{ id: 0, tempo: 48.9 }, { id: 1, tempo: null }], final: false }))?.t).toBe("resultado")
-    const sala = { t: "sala", voce: 1, voltas: 2, pista: "proto-1", jogadores: [{ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0, visual: { forma: "cupe", pintura: 3, detalhe: -1, acabamento: "fosco", aro: 1, corAro: 0, asa: 0, kit: 2, capo: 1, adesivo: 5, numero: 27 } }] }
+    const sala = { t: "sala", voce: 1, voltas: 2, pista: "proto-1", jogadores: [{ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0, visual: { forma: "cupe", pintura: 3, detalhe: -1, acabamento: "fosco", aro: 1, corAro: 0, asa: 0, kit: 2, capo: 1, adesivo: 5, numero: 27, equipe: 2 } }] }
     expect(lerEvento(JSON.stringify(sala))).toEqual(sala)
   })
 
@@ -64,6 +64,6 @@ describe("eventos", () => {
     expect(lerEvento(JSON.stringify(ola))).toBeNull()
     expect(lerEvento(JSON.stringify({ ...ola, visual: "vermelho" }))).toBeNull()
     const e = lerEvento(JSON.stringify({ ...ola, visual: { forma: "cupe", pintura: 3, detalhe: 9999, acabamento: "ouro", aro: 1, corAro: 0, asa: 0, extra: "x" } }))
-    expect(e?.t === "ola" && e.visual).toEqual({ forma: "cupe", pintura: 3, detalhe: -1, acabamento: "brilhante", aro: 1, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0 }) // quem joga uma versão sem kit e adesivos chega com o carro de fábrica
+    expect(e?.t === "ola" && e.visual).toEqual({ forma: "cupe", pintura: 3, detalhe: -1, acabamento: "brilhante", aro: 1, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1 }) // quem joga uma versão sem kit, adesivos e equipe chega com o carro de fábrica
   })
 })

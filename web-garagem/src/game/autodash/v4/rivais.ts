@@ -81,18 +81,19 @@ export const RIVAIS: readonly RivalDef[] = [
  * O visual de cada rival (06/12): bodykit, capô, adesivo e cor do detalhe, além do número na
  * porta. Índices de KITS, CAPOS, ADESIVOS e PINTURAS (visual.ts). Pela ordem de `RIVAIS`.
  */
-export const VISUAIS_RIVAIS: readonly { kit: number; capo: number; adesivo: number; detalhe: number }[] = [
-  { kit: 3, capo: 2, adesivo: 1, detalhe: 5 }, // ROCHA: time attack, faixas
-  { kit: 1, capo: 0, adesivo: 3, detalhe: 6 }, // VIDAL: faixa lateral
-  { kit: 2, capo: 3, adesivo: 6, detalhe: 6 }, // KATO: widebody, raio
-  { kit: 0, capo: 1, adesivo: 4, detalhe: 0 }, // BRAGA: dois tons
-  { kit: 1, capo: 3, adesivo: 2, detalhe: 5 }, // NUNES: faixa no capô
-  { kit: 3, capo: 2, adesivo: 7, detalhe: 6 }, // IKEDA: xadrez
-  { kit: 2, capo: 1, adesivo: 5, detalhe: 4 }, // SOUZA: chamas
-  { kit: 1, capo: 2, adesivo: 1, detalhe: 2 }, // MORI
-  { kit: 3, capo: 0, adesivo: 3, detalhe: 5 }, // PRADO
-  { kit: 0, capo: 3, adesivo: 4, detalhe: 6 }, // LIMA
-  { kit: 2, capo: 2, adesivo: 6, detalhe: 6 }, // TANAKA
+export const VISUAIS_RIVAIS: readonly { kit: number; capo: number; adesivo: number; detalhe: number; equipe: number }[] = [
+  // lote 4: em dupla por equipe (EQUIPES de visual.ts), como na F1; a equipe manda nas cores
+  { kit: 3, capo: 2, adesivo: 1, detalhe: 5, equipe: 0 }, // ROCHA: Escuderia Ipê
+  { kit: 1, capo: 0, adesivo: 3, detalhe: 6, equipe: 0 }, // VIDAL
+  { kit: 2, capo: 3, adesivo: 6, detalhe: 6, equipe: 1 }, // KATO: Tucano Racing
+  { kit: 0, capo: 1, adesivo: 4, detalhe: 0, equipe: 1 }, // BRAGA
+  { kit: 1, capo: 3, adesivo: 2, detalhe: 5, equipe: 2 }, // NUNES: Maré Alta GP
+  { kit: 3, capo: 2, adesivo: 7, detalhe: 6, equipe: 2 }, // IKEDA
+  { kit: 2, capo: 1, adesivo: 5, detalhe: 4, equipe: 3 }, // SOUZA: Pampa Corse
+  { kit: 1, capo: 2, adesivo: 1, detalhe: 2, equipe: 3 }, // MORI
+  { kit: 3, capo: 0, adesivo: 3, detalhe: 5, equipe: 4 }, // PRADO: Jaguatirica Motorsport
+  { kit: 0, capo: 3, adesivo: 4, detalhe: 6, equipe: 4 }, // LIMA
+  { kit: 2, capo: 2, adesivo: 6, detalhe: 6, equipe: 5 }, // TANAKA: Cerrado Racing
 ]
 
 /** Quantos rivais na pista (lobby); os primeiros de `RIVAIS`. */

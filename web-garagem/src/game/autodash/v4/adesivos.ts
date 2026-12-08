@@ -10,7 +10,7 @@
 //   pintada com a frente do carro do lado certo, para o número ler direito dos dois lados.
 import { BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Mesh, MeshPhongMaterial, Shape, ShapeGeometry } from "three"
 import type { CarroDef } from "./carro"
-import { ADESIVOS, type FormaCarro, type Perfil, type VisualCarro, corpoDoCarro } from "./visual"
+import { ADESIVOS, type Equipe, type FormaCarro, type Perfil, type VisualCarro, corpoDoCarro, equipeDe } from "./visual"
 
 /** Onde a vertical `xn` (fração do comprimento) corta o perfil: [mais baixo, mais alto] (m), ou null. */
 export function cortesY(perfil: Perfil, xn: number): [number, number] | null {
@@ -156,12 +156,74 @@ function pintarLado(
 }
 
 /**
+ * Pintura de equipe numa lateral (lote 4): o desenho na cor do detalhe, um filete na cor de
+ * acento na cintura, o nome da equipe na frente e os dois patrocínios atrás, em placas
+ * brancas. Mesmo sistema de `pintarLado` (X e Y em metros do perfil, frente em x > 0).
+ */
+function pintarEquipe(
+  ctx: CanvasRenderingContext2D, eq: Equipe,
+  X: (x: number) => number, Y: (y: number) => number, forma: FormaCarro, L: number,
+) {
+  const meio = cortesY(forma.perfilCorpo, 0) ?? [0.3, 0.8]
+  const baixo = meio[0], alto = meio[1], cintura = baixo + (alto - baixo) * 0.55
+  const frente = L / 2, tras = -L / 2
+  const px = Math.abs(X(1) - X(0))
+  const poligono = (pts: readonly (readonly [number, number])[]) => {
+    ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)))); ctx.closePath(); ctx.fill()
+  }
+  ctx.fillStyle = css(eq.detalhe)
+  if (eq.desenho === "flecha") {
+    // larga atrás, afinando até a ponta perto do bico, na altura da cintura
+    poligono([[tras, baixo - 0.05], [tras, cintura + 0.12], [frente - L * 0.12, cintura + 0.01], [frente - L * 0.12, cintura - 0.03], [tras + L * 0.35, baixo + 0.02], [tras + L * 0.2, baixo - 0.05]])
+  } else if (eq.desenho === "onda") {
+    // a parte de baixo pintada até uma onda que sobe para trás
+    ctx.beginPath(); ctx.moveTo(X(frente), Y(baixo - 0.1))
+    for (let k = 0; k <= 32; k++) {
+      const x = frente - (L * k) / 32
+      ctx.lineTo(X(x), Y(cintura - 0.08 + 0.07 * Math.sin((k / 32) * Math.PI * 2.5) + 0.1 * (k / 32)))
+    }
+    ctx.lineTo(X(tras), Y(baixo - 0.1)); ctx.closePath(); ctx.fill()
+  } else if (eq.desenho === "diagonal") {
+    // a traseira inteira na cor do detalhe, cortada em diagonal
+    poligono([[tras, baixo - 0.1], [tras, alto + 0.2], [frente - L * 0.48, alto + 0.2], [frente - L * 0.66, baixo - 0.1]])
+  } else {
+    // bico: a frente pintada, com o corte inclinado para trás
+    poligono([[frente, baixo - 0.1], [frente, alto + 0.2], [frente - L * 0.2, alto + 0.2], [frente - L * 0.34, baixo - 0.1]])
+  }
+  // filete de acento na cintura, de ponta a ponta
+  ctx.fillStyle = css(eq.acento)
+  ctx.fillRect(Math.min(X(frente), X(tras)), Y(cintura + 0.07), Math.abs(X(frente) - X(tras)), 0.035 * px)
+
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"
+  // o que fica atrás de cada texto: o bico pinta a frente; os outros desenhos, a traseira e a saia
+  const claro = (c: number) => 0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255) > 150
+  const fundoNome = eq.desenho === "bico" ? eq.detalhe : eq.corpo
+  const fundoPlaca = eq.desenho === "bico" ? eq.corpo : eq.detalhe
+  // nome da equipe na porta da frente, abaixo da cintura
+  ctx.font = `900 ${Math.round(0.11 * px)}px system-ui, sans-serif`
+  // entre a roda da frente e o número da porta (os arcos das rodas cortam o resto), com
+  // contorno: a onda e a flecha passam por baixo de parte das letras
+  const xn = X(L * 0.13), yn = Y(cintura - 0.05), wn = 0.26 * L * px
+  ctx.lineWidth = 0.018 * px; ctx.lineJoin = "round"
+  ctx.strokeStyle = claro(fundoNome) ? "#f4f4f4" : "#151515"; ctx.strokeText(eq.nome.toUpperCase(), xn, yn, wn)
+  ctx.fillStyle = claro(fundoNome) ? "#151515" : "#f4f4f4"; ctx.fillText(eq.nome.toUpperCase(), xn, yn, wn)
+  // patrocínios em placas, entre o número e a roda de trás, no contraste do que está por baixo
+  ctx.font = `900 ${Math.round(0.075 * px)}px system-ui, sans-serif`
+  const placa = claro(fundoPlaca) ? "#151515" : "#f4f4f4", letra = claro(fundoPlaca) ? "#f4f4f4" : "#151515"
+  eq.patrocinios.forEach((nome, k) => {
+    const cx = X(-L * 0.2), cy = Y(cintura + 0.01 - k * 0.14), w = 0.17 * L * px, h = 0.11 * px
+    ctx.fillStyle = placa; ctx.fillRect(cx - w / 2, cy - h / 2, w, h)
+    ctx.fillStyle = letra; ctx.fillText(nome, cx, cy + h * 0.06, w * 0.9)
+  })
+}
+
+/**
  * A placa do adesivo nas duas laterais, ou null se não houver adesivo de lado nem número.
  * `px`: largura do canvas (o jogador 512, os rivais 256). x da malha: centro do perfil (o
  * `montarCarro` põe o `desloca`).
  */
 export function adesivoLateral(forma: FormaCarro, def: CarroDef, v: VisualCarro, cor: number, px = 512): Mesh | null {
-  const id = ADESIVOS[v.adesivo]?.id ?? "nenhum"
+  const eq = equipeDe(v), id = eq ? "equipe" : (ADESIVOS[v.adesivo]?.id ?? "nenhum")
   if ((id === "nenhum" || id === "faixas" || id === "capo") && !(v.numero > 0)) return null
   const L = corpoDoCarro(forma, def).L, Wc = def.largura * forma.larguraCorpo
   const ys = forma.perfilCorpo.map(([, y]) => y), yMax = Math.max(...ys) + 0.02
@@ -173,7 +235,8 @@ export function adesivoLateral(forma: FormaCarro, def: CarroDef, v: VisualCarro,
   for (const [s, topo] of [[1, 0], [-1, meia]] as const) {
     ctx.save(); ctx.beginPath(); ctx.rect(0, topo, w, meia); ctx.clip()
     const X = (x: number) => (0.5 + (s * x) / L) * w, Y = (y: number) => topo + (1 - y / yMax) * meia
-    pintarLado(ctx, id, v.numero, cor, X, Y, forma, L)
+    if (eq) pintarEquipe(ctx, eq, X, Y, forma, L)
+    pintarLado(ctx, eq ? "nenhum" : id, v.numero, cor, X, Y, forma, L)
     ctx.restore()
   }
   const contorno = new Shape()
