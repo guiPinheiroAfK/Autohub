@@ -1,7 +1,7 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
 import { type AcaoControle, ACOES, mapaTeclas, rotuloAcao } from "./controles"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
-import { type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
+import { type Carro, type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerRoda, lerTeclas, novaRodaMarcha, novoControle } from "./controle"
 import { type Analogico, LeitorPad } from "./gamepad"
 import { dica, trechosDe } from "./engenheiro"
@@ -97,6 +97,8 @@ export class JogoV4 {
   private fantasmaLigado = true
   private pausado = false
   private mostrarAjuda = true
+  /** A ajuda some sozinha quando o carro anda de verdade pela primeira vez (H mostra de novo). */
+  private ajudaAuto = true
   private mostrarFps = false
   private raf = 0
   private ultimoT = 0
@@ -342,7 +344,7 @@ export class JogoV4 {
     else if (k === "t") this.ajudas.tc = !this.ajudas.tc
     else if (k === "b") this.ajudas.abs = !this.ajudas.abs
     else if (k === "k") this.ajudas.contra = !this.ajudas.contra
-    else if (k === "h") this.mostrarAjuda = !this.mostrarAjuda
+    else if (k === "h") { this.mostrarAjuda = !this.mostrarAjuda; this.ajudaAuto = false }
     else if (k === "f") this.mostrarFps = !this.mostrarFps
     else if (k === "m") this.som?.alternar()
     else if (k === "n") this.trocarCarro()
@@ -1116,8 +1118,18 @@ export class JogoV4 {
 
   private somDoRival() {
     const c = this.mundo.carro
-    let melhor: Rival | null = null, d2 = Infinity
-    for (const r of this.rivais) { const d = (r.carro.x - c.x) ** 2 + (r.carro.y - c.y) ** 2; if (d < d2) { d2 = d; melhor = r } }
+    // quem pode soar: os rivais da pista, o rival da arrancada e os amigos da sala ao vivo (o
+    // giro, a marcha e o pé deles vêm no pacote de estado)
+    type Fonte = { carro: Carro; gas: number; rpm: number; marcha: number; trocando: boolean; cortou: boolean }
+    const fontes: Fonte[] = this.rivais.map((r) => ({ carro: r.carro, gas: r.gas ?? 1, rpm: r.carro.cambio.rpm, marcha: r.carro.cambio.marcha, trocando: r.carro.cambio.trocando > 0, cortou: r.carro.cambio.cortou }))
+    const ra = this.rivalArrancada
+    if (ra) fontes.push({ carro: ra.carro, gas: ra.gas, rpm: ra.carro.cambio.rpm, marcha: ra.carro.cambio.marcha, trocando: ra.carro.cambio.trocando > 0, cortou: ra.carro.cambio.cortou })
+    if (this.online) for (const j of this.online.outros()) {
+      const r = this.online.sessao.remotos.get(j.id), p = r?.ultimo
+      if (r && p) fontes.push({ carro: r.carro, gas: p.gas, rpm: p.rpm, marcha: Math.max(1, p.marcha), trocando: false, cortou: false })
+    }
+    let melhor: Fonte | null = null, d2 = Infinity
+    for (const f of fontes) { const d = (f.carro.x - c.x) ** 2 + (f.carro.y - c.y) ** 2; if (d < d2) { d2 = d; melhor = f } }
     if (!melhor || d2 > 120 * 120) return null
     const r = melhor.carro, d = Math.sqrt(d2) || 1
     const ux = (r.x - c.x) / d, uy = (r.y - c.y) / d
@@ -1126,7 +1138,7 @@ export class JogoV4 {
     const aproxima = -((vr.x - vc.x) * ux + (vr.y - vc.y) * uy)
     // lado: de que lado do meu carro (direita > 0)
     const lado = -(-Math.sin(c.psi) * ux + Math.cos(c.psi) * uy)
-    return { rpm: r.cambio.rpm, dist: d, aproxima, lado, gas: melhor.gas ?? 1, marcha: r.cambio.marcha, trocando: r.cambio.trocando > 0, cortou: r.cambio.cortou }
+    return { rpm: melhor.rpm, dist: d, aproxima, lado, gas: melhor.gas, marcha: melhor.marcha, trocando: melhor.trocando, cortou: melhor.cortou }
   }
 
   /**
@@ -1234,6 +1246,7 @@ export class JogoV4 {
     if (this.transito) this.cena.desenharTrafego(this.transito.carros, dt)
     this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
+    if (this.ajudaAuto && velocidade(w.carro) > 15) { this.ajudaAuto = false; this.mostrarAjuda = false }
     // sugere o [R] quando o carro está parado fora do traçado
     desenharHud(this.hud, hc.width, hc.height, w, {
       semErro: this.tutorial !== null,

@@ -296,6 +296,8 @@ export const andado = (proj: Projecao) => proj.s - ARRANCADA.largada
 export class RivalArrancada {
   carro: Carro
   proj: Projecao
+  /** O pé dele no gás agora (0..1): o som do motor dele. */
+  gas = 0
   private pista: Pista
   constructor(pista: Pista, def: CarroDef) {
     this.pista = pista
@@ -316,6 +318,7 @@ export class RivalArrancada {
     const erroRumo = Math.atan2(Math.sin(c.psi - p.rumo[this.proj.i]), Math.cos(c.psi - p.rumo[this.proj.i]))
     const volante = Math.max(-1, Math.min(1, -0.08 * erroLado - 2.5 * erroRumo))
     const cmd: Comando = vai && !passou ? { volante, gas, freio: 0, mao: false } : { volante, gas: 0, freio: freioDaArrancada(R, passou || !vai ? 1 : 0), mao: false }
+    this.gas = cmd.gas
     passoCarro(c, cmd, ASFALTO, dt)
     this.proj = projetar(p, c.x, c.y, this.proj.i)
   }
