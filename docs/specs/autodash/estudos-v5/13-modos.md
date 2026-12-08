@@ -180,5 +180,5 @@ duas faixas até os 402 m e, no fim, o placar VOCÊ × RIVAL.
 0,465 s e 10,805 s a 207 km/h; o rival venceu por 0,238 s, e o placar e o recorde apareceram.
 Ninguém jogou com as mãos.
 
-**Sobra:** o HUD de volta (ATÉ A LINHA, melhor, setores) continua na tela e não serve para
-nada na arrancada.
+**08/12:** o painel de volta (ATÉ A LINHA, melhor, última, setores, medalhas) saiu da arrancada
+e do tutorial (`semVolta` no HUD). Ali não há volta.

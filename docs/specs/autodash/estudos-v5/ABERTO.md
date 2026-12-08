@@ -124,7 +124,7 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
 - **A V4 entra no menu do AutoDash?** Hoje só se chega por URL.
 - **Arrancada (07/12, `13-modos.md`):** feita com o quarto de milha e um rival lado a lado, numa
   reta própria (botão "Arrancada" no lobby). O rival está no ponto? Ele usa o mesmo carro e
-  reação de 0,25 a 0,45 s. Falta tirar o HUD de volta da tela?
+  reação de 0,25 a 0,45 s.
 - **Chicane do Mirante:** ainda invalida a maioria das voltas do dono. Ele mandou não mexer.
 
 ## Riscos e lacunas técnicas

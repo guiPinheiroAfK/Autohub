@@ -18,6 +18,8 @@ const sinal = (d: number) => `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(2).rep
 export interface EstadoHud {
   /** Sem o motivo do erro em letras grandes (o tutorial de drift tem o seu "DE NOVO"). */
   semErro?: boolean
+  /** Sem o painel de volta (tempo, melhor, última, setores, medalhas): o tutorial e a arrancada não têm volta. */
+  semVolta?: boolean
   ajudas: Ajudas
   fantasmaLigado: boolean
   pausado: boolean
@@ -108,6 +110,23 @@ function linhaMedalhas(x: CanvasRenderingContext2D, px: number, py: number, pist
 }
 
 const COR_SETOR: Record<CorSetor, string> = { roxo: "#c084fc", verde: "#4ade80", amarelo: "#facc15", invalido: "#9ca3af" }
+
+/** Tempo da volta, melhor, última, a volta inválida, os setores e as medalhas (no alto à esquerda). */
+function painelVolta(x: CanvasRenderingContext2D, L: number, w: Mundo, e: EstadoHud) {
+  const tv = tempoDaVolta(w)
+  x.font = "bold 30px ui-monospace, monospace"
+  x.fillStyle = w.invalida ? "#f87171" : "#fff"
+  x.fillText(tv === null ? "ATÉ A LINHA" : formatar(tv), 24, 46)
+  x.font = "bold 15px ui-monospace, monospace"
+  x.fillStyle = "#e5e7eb"
+  x.fillText(`MELHOR ${formatar(w.melhor)}`, 24, 70)
+  x.fillStyle = w.ultima !== null && !w.ultimaValida ? "#f87171" : "#e5e7eb"
+  x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
+  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (cortou caminho ou bateu no muro)", 24, 110) }
+  caixasSetores(x, 24, 118, e.setores)
+  linhaMedalhas(x, 24, 154, w.pista.def.id, e.carro, w.melhor)
+  letreiroSetor(x, L, e.setores, w.t)
+}
 
 /** Três caixinhas dos setores da volta em andamento, coloridas quando fecham. */
 function caixasSetores(x: CanvasRenderingContext2D, px: number, py: number, st: Setores) {
@@ -381,20 +400,8 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   // tempo da volta, última, melhor, delta
   x.textAlign = "left"
-  const tv = tempoDaVolta(w)
-  x.font = "bold 30px ui-monospace, monospace"
-  x.fillStyle = w.invalida ? "#f87171" : "#fff"
-  x.fillText(tv === null ? "ATÉ A LINHA" : formatar(tv), 24, 46)
-  x.font = "bold 15px ui-monospace, monospace"
-  x.fillStyle = "#e5e7eb"
-  x.fillText(`MELHOR ${formatar(w.melhor)}`, 24, 70)
-  x.fillStyle = w.ultima !== null && !w.ultimaValida ? "#f87171" : "#e5e7eb"
-  x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
-  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (cortou caminho ou bateu no muro)", 24, 110) }
-  caixasSetores(x, 24, 118, e.setores)
-  linhaMedalhas(x, 24, 154, w.pista.def.id, e.carro, w.melhor)
+  if (!e.semVolta) painelVolta(x, L, w, e)
   if (e.posicoes && !e.teclas) faixaPosicoes(x, 24, 180, e.posicoes)
-  letreiroSetor(x, L, e.setores, w.t)
   if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
   if (e.engenheiro) letreiroEngenheiro(x, L, e.engenheiro)
   if (e.largada) semaforo(x, L, e.largada)
