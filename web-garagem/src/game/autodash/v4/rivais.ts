@@ -20,6 +20,7 @@
 // centro faz girar (um toque de lado na traseira roda o outro). Cada contato é um evento
 // só, com tipo (raspão, toque, batida), e não invalida a volta: só o muro invalida.
 import { aderenciaDoPneu } from "./pneus"
+import { foraDoAsfalto } from "./pit"
 import { type Ar, type Carro, type CarroDef, type Comando, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { defNoTempo } from "./clima"
@@ -212,7 +213,7 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
   const todos: Corredor[] = outros.length ? [...rs, ...outros] : rs
   rs.forEach((r, k) => {
     const c = r.carro
-    const grama = Math.abs(r.proj.lado) > p.meia + c.def.largura / 2
+    const grama = foraDoAsfalto(p, r.proj.s, r.proj.lado, c.def.largura / 2)
     if (grama && !r.naGrama) r.saidas++
     r.naGrama = grama
     // cada rival decide num passo diferente dos outros (a carga dos 20 Hz se espalha)

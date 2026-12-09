@@ -47,9 +47,9 @@ export const SALA = {
 export type Ordem = { id: number; tempo: number | null }[]
 
 /** Quantos cabem na sala: a arrancada é de dois (uma faixa para cada); a corrida, até 12. */
-export const maxJogadores = (pista: string) => pista === PISTA_ARRANCADA.id ? 2 : MAX_JOGADORES
 /** A sala é de arrancada (402 m lado a lado, arrancada.ts) e não de voltas. */
 export const ehArrancada = (pista: string) => pista === PISTA_ARRANCADA.id
+export const maxJogadores = (pista: string) => ehArrancada(pista) ? 2 : MAX_JOGADORES
 
 /** A física de um jogador pelo id (o carro do CARCARÁ leva o acerto no id). */
 export function defDoJogador(idFisica: string): CarroDef | null {
@@ -75,6 +75,8 @@ export abstract class Sessao {
   /** A classificação (relógio da sala, ms), quando a sala tem uma. */
   classif: { em: number; ate: number } | null = null
   largada: { em: number; sorte: number; grade: number[] } | null = null
+  /** Na classificação: marcada e a largada ainda não veio. */
+  get emClassificacao() { return !!this.classif && !this.largada }
   resultado: { ordem: Ordem; final: boolean } | null = null
   readonly remotos = new Map<number, Remoto>()
   /** Nome de cada vaga, mesmo de quem já saiu (o resultado mostra todos que largaram). */
@@ -250,7 +252,7 @@ export class SalaHost extends Sessao {
       c.rtt = this.agoraSala() - e.a
     } else if (e.t === "chegada" && c.jogador) {
       this.registrar(c.jogador.id, e.tempo)
-    } else if (e.t === "volta" && c.jogador && this.classif && !this.largada) {
+    } else if (e.t === "volta" && c.jogador && this.emClassificacao) {
       this.voltasClassif.set(c.jogador.id, e.tempo)
     }
   }
@@ -285,7 +287,7 @@ export class SalaHost extends Sessao {
     this.anunciarSala()
   }
 
-  enviarVolta(tempo: number | null) { if (this.classif && !this.largada) this.voltasClassif.set(0, tempo) }
+  enviarVolta(tempo: number | null) { if (this.emClassificacao) this.voltasClassif.set(0, tempo) }
 
   private anunciarSala() {
     for (const c of this.convidados) if (c.jogador) c.canal.enviarEvento({ t: "sala", voce: c.jogador.id, voltas: this.voltas, pista: this.pista, jogadores: this.jogadores, cfg: this.cfg })

@@ -6,7 +6,7 @@ import { type Escolhas, MODOS_LOBBY, type ModoLobby, cartao, escolherModo, grava
 import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
 import { NOME_TRASEIRA, TRASEIRAS } from "@/game/autodash/v4/drift"
 import { HORAS } from "@/game/autodash/v4/hora"
-import { ESTACOES, TEMPOS } from "@/game/autodash/v4/clima"
+import { ESTACOES, TEMPOS, ajustarClima } from "@/game/autodash/v4/clima"
 import { COMPOSTOS, LISTA_COMPOSTOS, compostoDoTempo } from "@/game/autodash/v4/pneus"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import { PISTA_PARQUE } from "@/game/autodash/v4/drift"
@@ -21,7 +21,7 @@ import { Garagem } from "./Garagem"
 import { Janela } from "./Janela"
 import { Bolinha } from "./Bolinha"
 import { Recordes } from "./Recordes"
-import { Seletor } from "./Seletor"
+import { OPCAO_COMPACTA, Seletor } from "./Seletor"
 
 const AMBIENTE: Record<string, string> = { dia: "dia claro", serra: "morro · tarde", porto: "rua · noite", litoral: "praia · pôr do sol" }
 const NOME_LARGADA = { sorteio: "Sorteio", pole: "Pole", meio: "Meio", ultimo: "Último" } as const
@@ -252,7 +252,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                       valor={e.rivais ?? nivel.current}
                       aoMudar={(v) => { nivel.current = v; mudar({ rivais: v }) }}
                       opcoes={NIVEIS.map((n) => ({ valor: n, rotulo: NOME_NIVEL[n] }))}
-                      classeOpcao="px-2.5 py-1 text-[12px]"
+                      classeOpcao={OPCAO_COMPACTA}
                     />
                     <Seletor
                       {...fila()}
@@ -260,7 +260,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                       valor={e.voltas}
                       aoMudar={(v) => mudar({ voltas: v })}
                       opcoes={VOLTAS_CORRIDA.map((n) => ({ valor: n, rotulo: n ? `${n} voltas` : "Livre" }))}
-                      classeOpcao="px-2.5 py-1 text-[12px]"
+                      classeOpcao={OPCAO_COMPACTA}
                       dica={e.voltas
                         ? `${CORRIDA.classificacao} voltas sozinho valem a classificação; depois, ${e.voltas} voltas. Cada corte de caminho soma ${CORRIDA.penalidade} s.`
                         : "Sem fim: os rivais andam enquanto você quiser."}
@@ -272,7 +272,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                         valor={e.pneu}
                         aoMudar={(v) => mudar({ pneu: v })}
                         opcoes={[{ valor: "auto" as const, rotulo: "Engenheiro" }, ...LISTA_COMPOSTOS.map((c) => ({ valor: c, rotulo: COMPOSTOS[c].nome }))]}
-                        classeOpcao="px-2.5 py-1 text-[12px]"
+                        classeOpcao={OPCAO_COMPACTA}
                         dica={e.pneu === "auto"
                           ? `Larga de ${COMPOSTOS[compostoDoTempo(e.tempo, e.voltas)].nome.toLowerCase()} (pelo tempo e pelas voltas). O pneu gasta: troque no box (pit lane depois da linha, tecla 4 escolhe o pneu).`
                           : `${COMPOSTOS[e.pneu].dica} Troque no box: pit lane depois da linha, tecla 4 escolhe o pneu.`}
@@ -285,7 +285,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                         valor={e.largada}
                         aoMudar={(v) => mudar({ largada: v })}
                         opcoes={POSICOES_LARGADA.map((p) => ({ valor: p, rotulo: NOME_LARGADA[p] }))}
-                        classeOpcao="px-2.5 py-1 text-[12px]"
+                        classeOpcao={OPCAO_COMPACTA}
                       />
                     )}
                     <Seletor
@@ -294,7 +294,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                       valor={e.quantos}
                       aoMudar={(v) => mudar({ quantos: v })}
                       opcoes={QUANTOS_RIVAIS.map((n) => ({ valor: n, rotulo: String(n) }))}
-                      classeOpcao="px-2.5 py-1 text-[12px]"
+                      classeOpcao={OPCAO_COMPACTA}
                     />
                   </>
                 )}
@@ -305,7 +305,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                     valor={e.traseira}
                     aoMudar={(v) => mudar({ traseira: v })}
                     opcoes={TRASEIRAS.map((t) => ({ valor: t, rotulo: NOME_TRASEIRA[t] }))}
-                    classeOpcao="px-2.5 py-1 text-[12px]"
+                    classeOpcao={OPCAO_COMPACTA}
                     dica={DICA_TRASEIRA[e.traseira]}
                   />
                 )}
@@ -355,7 +355,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                 valor={e.hora}
                 aoMudar={(v) => mudar({ hora: v })}
                 opcoes={HORAS.map((h) => ({ valor: h.id, rotulo: h.nome }))}
-                classeOpcao="px-2.5 py-1 text-[12px]"
+                classeOpcao={OPCAO_COMPACTA}
                 desligado={pistaSempreNoite ? "A Rua do Porto é sempre à noite." : undefined}
               />
               <Seletor
@@ -364,7 +364,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                 valor={e.nevoa}
                 aoMudar={(v) => mudar({ nevoa: v })}
                 opcoes={[{ valor: false, rotulo: "Sem névoa" }, { valor: true, rotulo: "Névoa leve" }]}
-                classeOpcao="px-2.5 py-1 text-[12px]"
+                classeOpcao={OPCAO_COMPACTA}
                 dica={e.nevoa ? "O fim das retas some na névoa; a física não muda." : undefined}
               />
               {/* estação e tempo (clima.ts): a estação pinta o cenário; chuva e neve pegam menos */}
@@ -372,17 +372,17 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                 {...fila()}
                 nome="Estação"
                 valor={e.tempo === "neve" ? "inverno" : e.estacao}
-                aoMudar={(v) => mudar({ estacao: v, tempo: e.tempo === "neve" && v !== "inverno" ? "seco" : e.tempo })}
+                aoMudar={(v) => mudar(ajustarClima(e, { estacao: v }))}
                 opcoes={ESTACOES.map((x) => ({ valor: x.id, rotulo: x.nome }))}
-                classeOpcao="px-2.5 py-1 text-[12px]"
+                classeOpcao={OPCAO_COMPACTA}
               />
               <Seletor
                 {...fila()}
                 nome="Tempo"
                 valor={e.tempo}
-                aoMudar={(v) => mudar({ tempo: v, estacao: v === "neve" ? "inverno" : e.estacao })}
+                aoMudar={(v) => mudar(ajustarClima(e, { tempo: v }))}
                 opcoes={TEMPOS.map((x) => ({ valor: x.id, rotulo: x.nome, titulo: x.dica }))}
-                classeOpcao="px-2.5 py-1 text-[12px]"
+                classeOpcao={OPCAO_COMPACTA}
                 dica={e.tempo === "chuva" || e.tempo === "neve" ? `${TEMPOS.find((x) => x.id === e.tempo)!.dica} Recorde e fantasma à parte.` : undefined}
               />
             </div>
@@ -404,7 +404,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
               valor={acerto.id}
               aoMudar={(v) => mudar({ acerto: v })}
               opcoes={carro.acertos.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))}
-              classeOpcao="px-2.5 py-1 text-[12px]"
+              classeOpcao={OPCAO_COMPACTA}
               dica={acerto.resumo}
             />
             <Seletor

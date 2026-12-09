@@ -7,14 +7,14 @@ import {
   AdditiveBlending, AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, MeshPhongMaterial, Matrix4,
   CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Fog, Group, HemisphereLight,
   Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion,
-  PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Sphere, Sprite, SpriteMaterial, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Material,
+  PlaneGeometry, Points, PointsMaterial, Sphere, Sprite, SpriteMaterial, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type Material,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type CarroDef, G, aderencia, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { montarArredores } from "./arredores"
-import { type Ambiente, type Mancha, ambienteDe, direcaoDaSombra, malhaDeManchas, montarCenario, opacidadeDaSombra } from "./cenario"
+import { type Mancha, ambienteDe, direcaoDaSombra, malhaDeManchas, montarCenario, opacidadeDaSombra } from "./cenario"
 import { lerHora, lerNevoa, misturar } from "./hora"
 import { type Clima, climaDe, pocasDa } from "./clima"
 import { Precipitacao, montarEstacao, quedaDo } from "./estacao3d"
@@ -22,7 +22,8 @@ import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posar
 import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
 import { VISUAL_PADRAO, type VisualCarro } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
-import { PIT, type Pit } from "./pit"
+import { PIT, type Pit, entre } from "./pit"
+import { texAsfalto, texBeiraDeNeve, texBrita, texDoChao, texLamaDeNeve, texPoca } from "./texturas"
 import { type Terreno, montarTerreno } from "./terreno"
 import { DesenhoTransito } from "./trafego3d"
 import { casaDaGrade } from "./rivais"
@@ -62,7 +63,7 @@ export function faixa(p: Pista, de: number, ate: number, altura: number, filtro?
     const a = pontoLateral(p, i, de), b = pontoLateral(p, i, ate), a2 = pontoLateral(p, j, de), b2 = pontoLateral(p, j, ate)
     const h = altura + p.z[i], h2 = altura + p.z[j]
     pos.push(a.x, h, -a.y, b.x, h, -b.y, a2.x, h2, -a2.y, b2.x, h2, -b2.y)
-    // em metros: a textura do asfalto repete a cada TEX_ASFALTO m (ver o material)
+    // em metros: a textura do asfalto repete a cada TEX_ASFALTO m (texturas.ts)
     uv.push(de, i, ate, i, de, i + 1, ate, i + 1)
     c.setHex(cor ? cor(i) : 0xffffff)
     for (let k = 0; k < 4; k++) cores.push(c.r, c.g, c.b)
@@ -81,37 +82,6 @@ export function faixa(p: Pista, de: number, ate: number, altura: number, filtro?
   return g
 }
 
-/**
- * Texturas geradas num canvas (sem arquivo). Sem elas o chão era cor lisa e nada
- * passava pelo carro: 130 km/h parecia devagar e quem jogava chegava nas curvas
- * lentas com o dobro da velocidade (vídeo do playtest de 04/12).
- */
-function textura(tam: number, pintar: (x: CanvasRenderingContext2D, aleatorio: () => number) => void, repete: number): CanvasTexture {
-  const cv = document.createElement("canvas")
-  cv.width = cv.height = tam
-  const x = cv.getContext("2d")!
-  let semente = 12345
-  const aleatorio = () => ((semente = (semente * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
-  pintar(x, aleatorio)
-  const t = new CanvasTexture(cv)
-  t.wrapS = t.wrapT = RepeatWrapping
-  t.repeat.set(repete, repete)
-  t.colorSpace = SRGBColorSpace
-  return t
-}
-
-const TEX_ASFALTO = 6 // m por repetição
-
-/** Brita: pedrinhas bege e cinza (a faixa usa uv em metros). */
-const texBrita = () => textura(256, (x, a) => {
-  x.fillStyle = "#d6c08f"; x.fillRect(0, 0, 256, 256)
-  for (let k = 0; k < 9000; k++) {
-    const g = a()
-    x.fillStyle = g > 0.66 ? "#f0e2bf" : g > 0.33 ? "#a88f64" : "#c4ab7c"
-    x.beginPath(); x.arc(a() * 256, a() * 256, 0.8 + a() * 1.8, 0, 7); x.fill()
-  }
-}, 1 / 4)
-
 /** Faixa de texto (nome da pista no pórtico). */
 function rotulo(texto: string): Mesh {
   const cv = document.createElement("canvas"); cv.width = 512; cv.height = 96
@@ -122,182 +92,11 @@ function rotulo(texto: string): Mesh {
   return new Mesh(new PlaneGeometry(10, 1.9), new MeshBasicMaterial({ map: new CanvasTexture(cv), side: DoubleSide }))
 }
 
-/** Asfalto: grão miúdo e manchas, claro (a cor das faixas da pista multiplica por cima). */
-const texAsfalto = () => textura(256, (x, a) => {
-  x.fillStyle = "#d8d8d8"; x.fillRect(0, 0, 256, 256)
-  for (let k = 0; k < 40; k++) { // manchas largas
-    const g = 190 + a() * 50 | 0
-    x.fillStyle = `rgba(${g},${g},${g},.35)`; x.beginPath(); x.arc(a() * 256, a() * 256, 10 + a() * 40, 0, 7); x.fill()
-  }
-  for (let k = 0; k < 9000; k++) { // grão
-    const g = 130 + a() * 125 | 0
-    x.fillStyle = `rgb(${g},${g},${g})`; x.fillRect(a() * 256, a() * 256, 1 + (a() > 0.8 ? 1 : 0), 1)
-  }
-}, 1 / TEX_ASFALTO)
+/** Tom do asfalto por amostra (faixas de 6 em 6): a pista e a pit lane usam o mesmo. */
+const TOM_ASFALTO = (i: number) => (Math.floor(i / 6) % 2 ? 0x6e7177 : 0x686b71)
 
-/**
- * Tons da grama por estação: as duas faixas de corte, as manchas, os fios (escuro e claro, em
- * r,g,b com o verde variando) e pontinhos por cima (flores na primavera, folhas no outono).
- */
-interface TonsGrama { faixas: [string, string]; manchas: [string, string]; fioEscuro: [number, number, number]; fioClaro: [number, number, number]; pontos?: string[] }
-const GRAMA_DA: Record<Clima["estacao"], TonsGrama> = {
-  verao: { faixas: ["#4c8a3a", "#5a9a44"], manchas: ["rgba(40,90,30,.18)", "rgba(120,170,80,.16)"], fioEscuro: [30, 80, 25], fioClaro: [140, 180, 90] },
-  primavera: { faixas: ["#529a3c", "#62aa48"], manchas: ["rgba(50,110,35,.18)", "rgba(150,200,90,.18)"], fioEscuro: [35, 95, 30], fioClaro: [160, 205, 100], pontos: ["#ffffff", "#fde047", "#f9a8d4", "#f0abfc"] },
-  outono: { faixas: ["#7f8a3e", "#8c9446"], manchas: ["rgba(120,90,30,.22)", "rgba(170,150,70,.2)"], fioEscuro: [90, 85, 30], fioClaro: [170, 160, 80], pontos: ["#c2410c", "#ea580c", "#d97706", "#b45309", "#991b1b"] },
-  inverno: { faixas: ["#66704c", "#717a54"], manchas: ["rgba(80,80,60,.2)", "rgba(190,200,190,.14)"], fioEscuro: [70, 78, 50], fioClaro: [150, 160, 130] },
-}
-
-/** Grama: faixas de corte e tufos em duas escalas, nos tons da estação. */
-const texGrama = (e: Clima["estacao"] = "verao") => textura(512, (x, a) => {
-  const t = GRAMA_DA[e]
-  for (let f = 0; f < 4; f++) { x.fillStyle = t.faixas[f % 2]; x.fillRect(0, f * 128, 512, 128) }
-  for (let k = 0; k < 60; k++) {
-    x.fillStyle = a() > 0.5 ? t.manchas[0] : t.manchas[1]
-    x.beginPath(); x.arc(a() * 512, a() * 512, 15 + a() * 60, 0, 7); x.fill()
-  }
-  const [er, eg, eb] = t.fioEscuro, [cr, cg, cb] = t.fioClaro
-  for (let k = 0; k < 14000; k++) {
-    const v = a()
-    x.fillStyle = v > 0.5 ? `rgba(${er},${eg + v * 60 | 0},${eb},.5)` : `rgba(${cr},${cg + v * 40 | 0},${cb},.35)`
-    x.fillRect(a() * 512, a() * 512, 1, 2)
-  }
-  for (const [k, cor] of (t.pontos ?? []).entries()) {
-    x.fillStyle = cor
-    for (let q = 0; q < (e === "outono" ? 260 : 140) / (k + 1); q++) x.fillRect(a() * 512, a() * 512, e === "outono" ? 3 : 2, 2)
-  }
-}, 6000 / 24)
-
-/**
- * Neve no chão (dono, 08/12: "neve com textura, não essas coisas que só deixam o mapa branco"):
- * ondas de neve que o vento deixa (uma face clara e a outra em sombra azul), buracos azulados,
- * chão aparecendo onde a camada é fina, capim seco furando a neve e o brilho dos cristais.
- * O vento sopra de um lado só: as ondas seguem a mesma direção, como na neve de verdade.
- */
-const texNeve = () => textura(512, (x, a) => {
-  const T = 512
-  x.fillStyle = "#e6ebf1"; x.fillRect(0, 0, T, T)
-  // relevo largo: manchas de luz e de sombra em duas escalas (repetidas nas bordas para emendar)
-  const mancha = (cx: number, cy: number, r: number, cor: string) => {
-    for (const dx of [-T, 0, T]) for (const dy of [-T, 0, T]) {
-      const g = x.createRadialGradient(cx + dx, cy + dy, 0, cx + dx, cy + dy, r)
-      g.addColorStop(0, cor); g.addColorStop(1, "rgba(0,0,0,0)")
-      x.fillStyle = g; x.fillRect(cx + dx - r, cy + dy - r, 2 * r, 2 * r)
-    }
-  }
-  for (let k = 0; k < 26; k++) mancha(a() * T, a() * T, 50 + a() * 110, a() > 0.45 ? "rgba(178,194,216,.45)" : "rgba(255,255,255,.7)")
-  // chão aparecendo onde a camada é fina (terra e capim seco, meio coberto)
-  for (let k = 0; k < 3; k++) {
-    const cx = a() * T, cy = a() * T
-    for (let q = 0; q < 18; q++) {
-      x.fillStyle = a() > 0.5 ? "rgba(120,104,84,.2)" : "rgba(96,100,72,.18)"
-      x.beginPath(); x.ellipse(cx + (a() - 0.5) * 60, cy + (a() - 0.5) * 30, 4 + a() * 12, 2 + a() * 5, 0.4, 0, 7); x.fill()
-    }
-  }
-  // ondas do vento: arcos alongados, a crista clara e a sombra azul logo abaixo
-  for (let k = 0; k < 55; k++) {
-    const cx = a() * T, cy = a() * T, L = 14 + a() * 40, curva = (a() - 0.5) * 14, ang = (a() - 0.5) * 0.7
-    x.save(); x.translate(cx, cy); x.rotate(ang); x.lineCap = "round"
-    x.strokeStyle = "rgba(165,182,206,.32)"; x.lineWidth = 2 + a() * 3
-    x.beginPath(); x.moveTo(-L, 2); x.quadraticCurveTo(0, 2 + curva, L, 2); x.stroke()
-    x.strokeStyle = "rgba(255,255,255,.7)"; x.lineWidth = 1.5 + a() * 2
-    x.beginPath(); x.moveTo(-L, 0); x.quadraticCurveTo(0, curva, L, 0); x.stroke()
-    x.restore()
-  }
-  // capim seco furando a neve, em tufos
-  for (let k = 0; k < 60; k++) {
-    const cx = a() * T, cy = a() * T
-    for (let f = 0; f < 6; f++) {
-      x.strokeStyle = a() > 0.5 ? "rgba(140,120,80,.75)" : "rgba(100,92,60,.7)"; x.lineWidth = 1
-      const bx = cx + (a() - 0.5) * 8
-      x.beginPath(); x.moveTo(bx, cy); x.lineTo(bx + (a() - 0.5) * 5, cy - 3 - a() * 6); x.stroke()
-    }
-  }
-  // grão: cristais brilhando e pontinhos de sombra
-  for (let k = 0; k < 14000; k++) { const g = a(); x.fillStyle = g > 0.55 ? "rgba(255,255,255,.9)" : g > 0.1 ? "rgba(160,178,202,.35)" : "rgba(120,130,150,.4)"; x.fillRect(a() * T, a() * T, 1, 1) }
-}, 6000 / 24)
-
-/**
- * A faixa entre a pista e o muro na neve: neve pisada e lama de neve (cinza, marrom), marcas de
- * pneu e borrifo do asfalto. Quem passa perto vê que é a beira de uma estrada, não um lençol.
- */
-const texLamaDeNeve = () => textura(512, (x, a) => {
-  const T = 512
-  x.fillStyle = "#c9ced5"; x.fillRect(0, 0, T, T)
-  for (let k = 0; k < 90; k++) {
-    x.fillStyle = a() > 0.55 ? "rgba(122,112,100,.28)" : a() > 0.3 ? "rgba(238,242,246,.55)" : "rgba(150,160,175,.35)"
-    x.beginPath(); x.ellipse(a() * T, a() * T, 10 + a() * 50, 6 + a() * 22, a() * 3, 0, 7); x.fill()
-  }
-  // marcas de pneu ao longo da pista (na faixa, u é o lado e v anda com a pista: riscos em pé)
-  for (let k = 0; k < 14; k++) {
-    const u = a() * T, larg = 4 + a() * 3
-    for (const d of [0, 16 + a() * 6]) {
-      x.fillStyle = "rgba(90,88,86,.3)"; x.fillRect(u + d, 0, larg, T)
-      x.fillStyle = "rgba(60,60,62,.22)"
-      for (let q = 0; q < T; q += 5) x.fillRect(u + d + (a() - 0.5) * 1.5, q, larg, 2) // o desenho da banda
-    }
-  }
-  for (let k = 0; k < 12000; k++) { const g = a(); x.fillStyle = g > 0.6 ? "rgba(250,252,255,.7)" : g > 0.2 ? "rgba(110,105,100,.35)" : "rgba(70,70,74,.4)"; x.fillRect(a() * T, a() * T, 1 + (a() > 0.85 ? 1 : 0), 1) }
-}, 6000 / 24)
-
-/** Concreto da cidade: placas de 4 m com junta, manchas e grão (a Rua do Porto). */
-const texConcreto = () => textura(512, (x, a) => {
-  x.fillStyle = "#8d8f94"; x.fillRect(0, 0, 512, 512)
-  for (let k = 0; k < 50; k++) {
-    x.fillStyle = a() > 0.5 ? "rgba(40,40,48,.16)" : "rgba(200,200,210,.10)"
-    x.beginPath(); x.arc(a() * 512, a() * 512, 10 + a() * 50, 0, 7); x.fill()
-  }
-  for (let k = 0; k < 12000; k++) { const g = 100 + a() * 90 | 0; x.fillStyle = `rgba(${g},${g},${g + 6},.5)`; x.fillRect(a() * 512, a() * 512, 1, 1) }
-  x.fillStyle = "rgba(30,30,36,.55)"
-  for (let k = 0; k < 6; k++) { x.fillRect(k * 512 / 6, 0, 2, 512); x.fillRect(0, k * 512 / 6, 512, 2) }
-}, 6000 / 24)
-
-/** Restinga do Litoral: areia clara com tufos de capim e manchas de areia molhada. */
-const texAreia = () => textura(512, (x, a) => {
-  x.fillStyle = "#d9c193"; x.fillRect(0, 0, 512, 512)
-  for (let k = 0; k < 60; k++) {
-    x.fillStyle = a() > 0.6 ? "rgba(150,120,80,.16)" : "rgba(250,235,200,.18)"
-    x.beginPath(); x.arc(a() * 512, a() * 512, 15 + a() * 60, 0, 7); x.fill()
-  }
-  for (let k = 0; k < 9000; k++) { const g = a(); x.fillStyle = g > 0.5 ? "rgba(255,244,214,.45)" : "rgba(150,122,82,.4)"; x.fillRect(a() * 512, a() * 512, 1, 1) }
-  for (let k = 0; k < 90; k++) { // tufos de capim da restinga
-    const cx = a() * 512, cy = a() * 512
-    x.fillStyle = a() > 0.5 ? "rgba(96,122,56,.7)" : "rgba(130,146,70,.6)"
-    for (let f = 0; f < 7; f++) x.fillRect(cx + (a() - 0.5) * 10, cy + (a() - 0.5) * 6, 1, 3 + a() * 4)
-  }
-}, 6000 / 24)
-
-/** A poça: uma mancha de borda macia e irregular (o canal alfa faz a forma). */
-function texPoca(): CanvasTexture {
-  const cv = document.createElement("canvas"); cv.width = 128; cv.height = 64
-  const x = cv.getContext("2d")!
-  for (let k = 0; k < 6; k++) {
-    const g = x.createRadialGradient(64 + (k - 2.5) * 12, 32 + Math.sin(k * 2.3) * 6, 2, 64 + (k - 2.5) * 12, 32, 22 + (k % 3) * 6)
-    g.addColorStop(0, "rgba(255,255,255,.85)"); g.addColorStop(0.7, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)")
-    x.fillStyle = g; x.fillRect(0, 0, 128, 64)
-  }
-  return new CanvasTexture(cv)
-}
-
-/** A beira da pista na neve: neve compactada que vai sumindo para o meio (alfa do lado de dentro). */
-function texBeiraDeNeve(): CanvasTexture {
-  const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64
-  const x = cv.getContext("2d")!
-  for (let k = 0; k < 900; k++) {
-    const u = Math.random(), a = Math.random() * u * u
-    x.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`; x.fillRect(Math.random() * 64, u * 64, 2 + Math.random() * 4, 1 + Math.random() * 2)
-  }
-  const t = new CanvasTexture(cv); t.wrapS = t.wrapT = RepeatWrapping
-  return t
-}
-
-/** Textura do chão de cada ambiente (cenario.ts `Ambiente.chao`). */
-const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGrama, concreto: texConcreto, areia: texAreia }
-
-/** O chão do ambiente no clima: a neve cobre tudo; a grama segue a estação. */
-function texDoChao(amb: Ambiente, c: Clima): () => CanvasTexture {
-  if (c.tempo === "neve") return texNeve
-  return amb.chao === "grama" ? () => texGrama(c.estacao) : TEX_CHAO[amb.chao]
-}
+/** O que as rodas levantam (spray) na chuva e na neve, em cor RGB 0..1. */
+const SPRAY = { chuva: [0.78, 0.8, 0.84], neve: [0.95, 0.96, 0.98] } as const
 
 /** Parede vertical ao longo de um afastamento lateral. */
 function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number, filtro?: (i: number) => boolean) {
@@ -544,10 +343,10 @@ export class Cena3D {
    */
   private pitLane(s: Scene, p: Pista, pit: Pit, asfalto: MeshLambertMaterial | MeshPhongMaterial, vc: <M extends MeshLambertMaterial | MeshBasicMaterial | MeshPhongMaterial>(m: M) => M) {
     const passo = p.comprimento / p.n, sDe = (i: number) => i * passo
-    const no = (a: number, b: number) => (i: number) => sDe(i) >= a && sDe(i) <= b
+    const no = (a: number, b: number) => (i: number) => entre(sDe(i), a, b)
     const L = pit.lado, fora = p.muro - 0.4
     // o mesmo tom do asfalto da pista (a textura sozinha, sem a cor por vértice, sai clara)
-    const tom = (i: number) => (Math.floor(i / 6) % 2 ? 0x6e7177 : 0x686b71)
+    const tom = TOM_ASFALTO
     s.add(new Mesh(faixa(p, L * p.meia, L * fora, 0.006, no(pit.entra, pit.sai), tom), asfalto))
     // borda branca da pit lane e linha tracejada da entrada e da saída (o caminho em diagonal)
     const branco = new MeshBasicMaterial({ color: COR.linha })
@@ -564,7 +363,7 @@ export class Cena3D {
       const pos = geo.getAttribute("position")
       for (let v = 0; v < pos.count; v++) {
         const x = pos.getX(v), z = -pos.getZ(v)
-        const pr = projetar(p, x, z), alvo = dentroDe(pr.i) - p.meia
+        const pr = projetar(p, x, z, Math.round(a / passo)), alvo = dentroDe(pr.i) - p.meia
         const nx = -Math.sin(p.rumo[pr.i]) * L, ny = Math.cos(p.rumo[pr.i]) * L
         pos.setX(v, x + nx * alvo); pos.setZ(v, -(z + ny * alvo))
       }
@@ -575,14 +374,13 @@ export class Cena3D {
     s.add(new Mesh(faixa(p, L * (pit.dentro + 0.5), L * (fora - 0.6), 0.02, no(pit.box - PIT.folgaBox, pit.box + PIT.folgaBox)), new MeshBasicMaterial({ color: 0xf5c518 })))
     s.add(new Mesh(faixa(p, L * (pit.dentro + 0.9), L * (fora - 1), 0.024, no(pit.box - PIT.folgaBox + 0.6, pit.box + PIT.folgaBox - 0.6), tom), asfalto))
     // mureta: concreto com faixas vermelhas e brancas, baixa (o carro vê por cima)
-    s.add(new Mesh(parede(p, L * (pit.mureta - PIT.meiaMureta), 0.85, (i) => (Math.floor(i / 4) % 2 ? 0xd92b2b : 0xeef0f2), no(pit.limita, pit.libera - 2)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
-    s.add(new Mesh(parede(p, L * (pit.mureta + PIT.meiaMureta), 0.85, () => 0xc9cdd3, no(pit.limita, pit.libera - 2)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
+    const concreto = vc(new MeshLambertMaterial({ side: DoubleSide })), trecho = no(pit.limita, pit.libera - 2)
+    s.add(new Mesh(parede(p, L * (pit.mureta - PIT.meiaMureta), 0.85, (i) => (Math.floor(i / 4) % 2 ? 0xd92b2b : 0xeef0f2), trecho), concreto))
+    s.add(new Mesh(parede(p, L * (pit.mureta + PIT.meiaMureta), 0.85, () => 0xc9cdd3, trecho), concreto))
   }
 
-  /** Neve: os pinheiros ganham neve nos galhos (arvores). */
-  private nevando = false
   /** Chuva ou neve: as rodas levantam água ou neve (spray) andando rápido. */
-  private spray: [number, number, number] | null = null
+  private spray: readonly [number, number, number] | null = null
 
   constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, clima: Clima = climaDe()) {
     this.pista = pista
@@ -599,14 +397,14 @@ export class Cena3D {
 
     // chão, asfalto, linhas, zebras, muro
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
-    this.nevando = clima.tempo === "neve"
+    const neve = clima.tempo === "neve", chuva = clima.tempo === "chuva"
     const texChao = texDoChao(amb, clima)
     const grama = texChao(); grama.anisotropy = aniso
     // com relevo, o terreno em volta acompanha a pista e o plano fica embaixo, no horizonte
     this.terreno = montarTerreno(pista, grama, amb.vales?.(pista) ?? [])
     // a neve devolve quase toda a luz: com o sol fraco do céu fechado ficava cinza-barro; um
     // brilho próprio (a mesma textura) a deixa branca sem apagar o relevo pintado
-    const brilhoDaNeve = (m: MeshLambertMaterial) => { if (clima.tempo === "neve") { m.emissive.setHex(0x8a919b); m.emissiveMap = m.map } return m }
+    const brilhoDaNeve = (m: MeshLambertMaterial) => { if (neve) { m.emissive.setHex(0x8a919b); m.emissiveMap = m.map } return m }
     const chao = new Mesh(new PlaneGeometry(6000, 6000), brilhoDaNeve(new MeshLambertMaterial({ map: grama })))
     chao.rotation.x = -Math.PI / 2; chao.position.y = this.terreno.malha ? this.terreno.base - 0.05 : -0.03
     // centrado na pista (pista longa passava de ~1,7 km da largada e a borda aparecia na
@@ -618,26 +416,26 @@ export class Cena3D {
     if (this.terreno.malha) {
       brilhoDaNeve(this.terreno.malha.material as MeshLambertMaterial)
       s.add(this.terreno.malha)
-      // com relevo, a grama até o muro anda junto com a pista (o terreno, de malha mais
-      // grossa, fica um palmo abaixo e não fura o chão nos grampos)
-      const gramaFaixa = (clima.tempo === "neve" ? texLamaDeNeve : texChao)(); gramaFaixa.anisotropy = aniso; gramaFaixa.repeat.set(1 / 24, 1 / 24)
-      for (const lado of [-1, 1]) s.add(new Mesh(faixa(pista, lado * pista.meia, lado * (pista.muro + 0.3), -0.01), new MeshLambertMaterial({ map: gramaFaixa })))
-    } else if (clima.tempo === "neve") {
-      // sem relevo a grama até o muro é o plano; na neve ela vira a lama pisada da beira
-      const lama = texLamaDeNeve(); lama.anisotropy = aniso; lama.repeat.set(1 / 24, 1 / 24)
-      for (const lado of [-1, 1]) s.add(new Mesh(faixa(pista, lado * pista.meia, lado * (pista.muro + 0.3), -0.008), new MeshLambertMaterial({ map: lama })))
+    }
+    // a faixa até o muro: com relevo, a grama anda junto com a pista (o terreno, de malha mais
+    // grossa, fica um palmo abaixo e não fura o chão nos grampos); sem relevo ela é o plano, e
+    // só a neve pede a faixa (a lama pisada da beira)
+    if (this.terreno.malha || neve) {
+      const tex = (neve ? texLamaDeNeve : texChao)(); tex.anisotropy = aniso; tex.repeat.set(1 / 24, 1 / 24)
+      const mat = new MeshLambertMaterial({ map: tex })
+      for (const lado of [-1, 1]) s.add(new Mesh(faixa(pista, lado * pista.meia, lado * (pista.muro + 0.3), this.terreno.malha ? -0.01 : -0.008), mat))
     }
     const vc = <M extends MeshLambertMaterial | MeshBasicMaterial | MeshPhongMaterial>(m: M) => { m.vertexColors = true; return m }
     const m = pista.meia
     const asfalto = texAsfalto(); asfalto.anisotropy = aniso
     // molhado: mais escuro e com brilho (o sol baixo da chuva risca o asfalto); na neve, um
     // cinza pisado com a beira branca de neve compactada
-    const matAsfalto = clima.tempo === "chuva"
+    const matAsfalto = chuva
       ? vc(new MeshPhongMaterial({ map: asfalto, color: 0x80868e, shininess: 80, specular: 0x5a6068 }))
-      : vc(new MeshLambertMaterial({ map: asfalto, color: clima.tempo === "neve" ? 0xb4b9c0 : 0xffffff }))
-    s.add(new Mesh(faixa(pista, -m, m, 0, undefined, (i) => (Math.floor(i / 6) % 2 ? 0x6e7177 : 0x686b71)), matAsfalto))
-    if (clima.tempo === "chuva" || clima.tempo === "neve") this.pocas(s, pista, amb.horizonte, clima.tempo === "neve")
-    if (clima.tempo === "neve") {
+      : vc(new MeshLambertMaterial({ map: asfalto, color: neve ? 0xb4b9c0 : 0xffffff }))
+    s.add(new Mesh(faixa(pista, -m, m, 0, undefined, TOM_ASFALTO), matAsfalto))
+    if (chuva || neve) this.pocas(s, pista, amb.horizonte, neve)
+    if (neve) {
       const beira = new MeshBasicMaterial({ map: texBeiraDeNeve(), transparent: true, depthWrite: false, color: 0xe8edf2 })
       for (const lado of [-1, 1]) s.add(new Mesh(faixa(pista, lado * (m - 1.1), lado * (m + 0.02), 0.018), beira))
     }
@@ -692,11 +490,10 @@ export class Cena3D {
     // a estação: bonecos e montes de neve, folhas caídas, canteiros (estacao3d.ts)
     const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => cen.evitar(x, y) || arredor(x, y))
     const evitar = (x: number, y: number) => cen.evitar(x, y) || arredor(x, y) || daEstacao(x, y)
-    this.arvores(s, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas)
+    this.arvores(s, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve)
     const queda = quedaDo(clima)
     if (queda) this.queda = new Precipitacao(s, queda, !!amb.escuro)
-    if (clima.tempo === "chuva") this.spray = [0.78, 0.8, 0.84]
-    if (clima.tempo === "neve") this.spray = [0.95, 0.96, 0.98]
+    this.spray = chuva ? SPRAY.chuva : neve ? SPRAY.neve : null
     // sombras pintadas (estudo 05, passos 2 e 3): árvores, pneus e passarela numa malha só,
     // e a faixa escura ao pé do muro em outra (sem shadow map)
     const opac = opacidadeDaSombra(amb)
@@ -823,7 +620,7 @@ export class Cena3D {
     s.add(m)
   }
 
-  private arvores(s: Scene, N: number, corCopa: number, evitar: (x: number, y: number) => boolean, alcance: number, manchas: Mancha[], sol: readonly [number, number, number], forma: "pinheiro" | "palmeira" = "pinheiro", copas: number[] = []) {
+  private arvores(s: Scene, N: number, corCopa: number, evitar: (x: number, y: number) => boolean, alcance: number, manchas: Mancha[], sol: readonly [number, number, number], forma: "pinheiro" | "palmeira" = "pinheiro", copas: number[] = [], neve = false) {
     if (!N) return
     const luz = direcaoDaSombra(sol), chao = this.terreno.altura
     const p = this.pista, palmeira = forma === "palmeira"
@@ -869,7 +666,7 @@ export class Cena3D {
     tronco.count = copa.count = k
     s.add(tronco, copa)
     // na neve: o pinheiro segue verde, com neve no alto e numa camada nos galhos do meio
-    if (this.nevando && !palmeira && k) {
+    if (neve && !palmeira && k) {
       const capa = new InstancedMesh(mergeGeometries([
         new ConeGeometry(0.72, 1.95, 7).translate(0, 2.12, 0),
         new CylinderGeometry(1.05, 1.3, 0.5, 7, 1, true).translate(0, -0.05, 0),
@@ -1323,7 +1120,7 @@ export class Cena3D {
       fov = VISTA.dentro.fov + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) * 0.6
     }
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
-    if (this.podio) fov = this.olharPodio(h)
+    if (this.podio) this.olharPodio(h)
     // bandeiras: apontam para onde o ar vai, esticam com a força e tremulam
     const fa = Math.hypot(this.ar.x, this.ar.y), ang = Math.atan2(this.ar.y, this.ar.x)
     this.bandeiras.forEach((b, k) => {
@@ -1408,7 +1205,7 @@ export class Cena3D {
   get noPodio() { return this.podio !== null }
 
   /** A câmera na frente do pódio, indo e voltando devagar de um lado ao outro; devolve o fov. */
-  private olharPodio(h: number): number {
+  private olharPodio(h: number) {
     const g = this.podio!, c = PODIO.cam
     this.podioT += h
     animarPodio(g, this.podioT)
@@ -1422,7 +1219,6 @@ export class Cena3D {
     this.camPos.copy(this.camera.position)
     this.camera.up.set(0, 1, 0)
     this.camera.lookAt(this.v3.set(0, g.userData.centro as number, 0).applyMatrix4(g.matrixWorld))
-    return 48
   }
 
   destruir() {

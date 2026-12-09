@@ -22,6 +22,9 @@ interface Props<T> {
  * Uma linha do lobby: um grupo de rádio que ganha o foco inteiro (Tab entra e sai de uma
  * vez), ←→ troca a opção e o clique escolhe. O foco fica bem visível (XAG 113).
  */
+/** Opção pequena (os seletores em fila do lobby e da sala). */
+export const OPCAO_COMPACTA = "px-2.5 py-1 text-[12px]"
+
 export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desligado, className, classeOpcao, ref }: Props<T>) {
   const validas = opcoes.filter((o) => !o.desligada)
   const tecla = (e: KeyboardEvent<HTMLDivElement>) => {

@@ -260,7 +260,10 @@ export class Precipitacao {
       }
     }
     this.obj.geometry.setDrawRange(0, chuva ? vivos * 2 : vivos)
-    ;(this.obj.geometry.getAttribute("position") as BufferAttribute).needsUpdate = true
+    // só sobe para a placa de vídeo o trecho vivo (na chuva fraca, ~70% do buffer fica parado)
+    const pos = this.obj.geometry.getAttribute("position") as BufferAttribute
+    pos.clearUpdateRanges(); pos.addUpdateRange(0, (chuva ? vivos * 2 : vivos) * 3)
+    pos.needsUpdate = true
   }
 
   destruir() {

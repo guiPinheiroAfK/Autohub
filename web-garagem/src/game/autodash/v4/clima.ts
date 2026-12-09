@@ -30,17 +30,11 @@ export const CHAVE_TEMPO = "autodash_v4_tempo"
 
 export interface Clima { estacao: Exclude<Estacao, "pista">; tempo: Tempo }
 
-/** A sala ao vivo impõe o clima do dono (vale até a sala sair; null volta ao do lobby). */
-let daSala: { estacao: Estacao; tempo: Tempo } | null = null
-export const climaDaSala = (c: { estacao: Estacao; tempo: Tempo } | null) => { daSala = c }
-
 export function lerEstacao(): Estacao {
-  if (daSala) return daSala.estacao
   const e = ler(CHAVE_ESTACAO)
   return ESTACOES.find((x) => x.id === e)?.id ?? "pista"
 }
 export function lerTempo(): Tempo {
-  if (daSala) return daSala.tempo
   const t = ler(CHAVE_TEMPO)
   return TEMPOS.find((x) => x.id === t)?.id ?? "seco"
 }
@@ -56,6 +50,16 @@ export function climaDe(estacao: Estacao = lerEstacao(), tempo: Tempo = lerTempo
 }
 
 export const molhado = (t: Tempo) => t === "chuva" || t === "neve"
+
+/**
+ * A escolha do lobby e da sala depois de mudar a estação ou o tempo: neve só no inverno
+ * (escolher neve põe o inverno; sair do inverno com neve volta ao seco).
+ */
+export function ajustarClima(atual: { estacao: Estacao; tempo: Tempo }, muda: { estacao?: Estacao; tempo?: Tempo }): { estacao: Estacao; tempo: Tempo } {
+  if (muda.tempo) return { tempo: muda.tempo, estacao: muda.tempo === "neve" ? "inverno" : atual.estacao }
+  const estacao = muda.estacao ?? atual.estacao
+  return { estacao, tempo: atual.tempo === "neve" && estacao !== "inverno" ? "seco" : atual.tempo }
+}
 
 // ── física ────────────────────────────────────────────────────────────────────
 

@@ -15,10 +15,10 @@ import { PISTAS, montarPista } from "@/game/autodash/v4/pista"
 import { CHAVE_ACERTO, CHAVE_CARRO, FISICA, acertoDe, defDe, gravar, lerAcerto, lerCarro, lerPista } from "@/game/autodash/v4/salvos"
 import { CLASSIF_SALA, MAX_JOGADORES } from "@/game/autodash/v4/online/protocolo"
 import { NIVEIS, NOME_NIVEL } from "@/game/autodash/v4/ritmo"
-import { EQUIPES, PINTURAS, type VisualCarro, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
+import { EQUIPES, PINTURAS, type VisualCarro, coresDe, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
-import { ESTACOES, TEMPOS, climaDaSala } from "@/game/autodash/v4/clima"
-import { Seletor } from "./autodash-v4/Seletor"
+import { ESTACOES, TEMPOS, ajustarClima } from "@/game/autodash/v4/clima"
+import { OPCAO_COMPACTA, Seletor } from "./autodash-v4/Seletor"
 import { TelaJogo } from "./autodash-v4/TelaJogo"
 
 const botao = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
@@ -91,7 +91,6 @@ export default function AutoDashV4SalaPage() {
   useEffect(() => () => {
     const l = ligadoRef.current
     l?.sinal?.fechar(); l?.convites?.fechar(); l?.sessao.fechar(); pendente.current?.close()
-    climaDaSala(null) // o clima da sala não vaza para o jogo solo
   }, [])
 
   const ligar = (sessao: Sessao, pistaId: string, extra: Pick<Ligado, "sinal" | "codigo" | "convites">) => {
@@ -239,8 +238,6 @@ export default function AutoDashV4SalaPage() {
           iniciar={iniciar} sair={() => nav("/autodash/v4/amigos")} />
       )
     }
-    // o jogo lê a estação e o tempo ao montar: os da sala valem no lugar dos do lobby solo
-    climaDaSala({ estacao: s.cfg.estacao, tempo: s.cfg.tempo })
     return (
       <>
         <TelaJogo online={ligado.corrida} aoVoltar={() => nav("/autodash/v4/amigos")} />
@@ -301,7 +298,7 @@ export default function AutoDashV4SalaPage() {
               </div>
               {!ehArrancada(pista) && <Seletor nome="Voltas" valor={voltas} aoMudar={setVoltas}
                 opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: `${n} ${n === 1 ? "volta" : "voltas"}` }))}
-                classeOpcao="px-2.5 py-1 text-[12px]" />}
+                classeOpcao={OPCAO_COMPACTA} />}
             </>
           )}
         </section>
@@ -449,7 +446,7 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
             </div>
             <ul className="mt-2 flex flex-col gap-1">
               {s.jogadores.map((j, k) => {
-                const tinta = PINTURAS[j.visual.pintura % PINTURAS.length]
+                const tinta = coresDe(j.visual) // com a equipe, as cores dela
                 return (
                   <li key={j.id} className={cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5", j.id === s.eu ? "bg-yellow-400/10" : "")}>
                     <span className="w-5 text-right text-[12px] tabular-nums text-muted-foreground">{k + 1}</span>
@@ -474,23 +471,23 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
               <span className={ROTULO}>A sala (você escolhe)</span>
               <Seletor nome="Carro" valor={s.cfg.carro} aoMudar={(v) => host.ajustar({ carro: v })}
                 opcoes={CARROS.map((c) => ({ valor: c.id, rotulo: <span className="font-display font-semibold">{c.nome}</span> }))}
-                classeOpcao="px-2.5 py-1 text-[12px]" dica={`${CLASSES[carro.classe].nome} · todos correm neste carro`} />
+                classeOpcao={OPCAO_COMPACTA} dica={`${CLASSES[carro.classe].nome} · todos correm neste carro`} />
               {!arrancada && <>
                 <Seletor nome="Voltas" valor={s.voltas} aoMudar={(v) => host.ajustar({}, v)}
-                  opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: `${n}` }))} classeOpcao="px-2.5 py-1 text-[12px]" />
+                  opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: `${n}` }))} classeOpcao={OPCAO_COMPACTA} />
                 <Seletor nome="Bots" valor={s.cfg.bots} aoMudar={(v) => host.ajustar({ bots: v })}
-                  opcoes={BOTS_SALA.map((n) => ({ valor: n, rotulo: n ? String(n) : "Sem", desligada: n > MAX_JOGADORES - 1 }))} classeOpcao="px-2.5 py-1 text-[12px]"
+                  opcoes={BOTS_SALA.map((n) => ({ valor: n, rotulo: n ? String(n) : "Sem", desligada: n > MAX_JOGADORES - 1 }))} classeOpcao={OPCAO_COMPACTA}
                   dica={s.cfg.bots ? `Até ${MAX_JOGADORES} carros: os bots dão lugar a quem entra.` : "Só gente na pista."} />
                 {s.cfg.bots > 0 && <Seletor nome="Nível" valor={s.cfg.nivel} aoMudar={(v) => host.ajustar({ nivel: v })}
-                  opcoes={NIVEIS.map((n) => ({ valor: n, rotulo: NOME_NIVEL[n] }))} classeOpcao="px-2.5 py-1 text-[12px]" />}
+                  opcoes={NIVEIS.map((n) => ({ valor: n, rotulo: NOME_NIVEL[n] }))} classeOpcao={OPCAO_COMPACTA} />}
                 <Seletor nome="Classif." valor={s.cfg.classif} aoMudar={(v) => host.ajustar({ classif: v })}
-                  opcoes={CLASSIF_SALA.map((n) => ({ valor: n, rotulo: n ? `${n} min` : "Sem" }))} classeOpcao="px-2.5 py-1 text-[12px]"
+                  opcoes={CLASSIF_SALA.map((n) => ({ valor: n, rotulo: n ? `${n} min` : "Sem" }))} classeOpcao={OPCAO_COMPACTA}
                   dica={s.cfg.classif ? "Todos andam soltos; a melhor volta de cada um monta a grade (os bots pelo nível)." : "A grade sai na ordem da sala."} />
               </>}
-              <Seletor nome="Estação" valor={s.cfg.estacao} aoMudar={(v) => host.ajustar({ estacao: v, tempo: s.cfg.tempo === "neve" && v !== "inverno" ? "seco" : s.cfg.tempo })}
-                opcoes={ESTACOES.map((e) => ({ valor: e.id, rotulo: e.nome }))} classeOpcao="px-2.5 py-1 text-[12px]" />
-              <Seletor nome="Tempo" valor={s.cfg.tempo} aoMudar={(v) => host.ajustar(v === "neve" ? { tempo: v, estacao: "inverno" } : { tempo: v })}
-                opcoes={TEMPOS.map((t) => ({ valor: t.id, rotulo: t.nome }))} classeOpcao="px-2.5 py-1 text-[12px]"
+              <Seletor nome="Estação" valor={s.cfg.estacao} aoMudar={(v) => host.ajustar(ajustarClima(s.cfg, { estacao: v }))}
+                opcoes={ESTACOES.map((e) => ({ valor: e.id, rotulo: e.nome }))} classeOpcao={OPCAO_COMPACTA} />
+              <Seletor nome="Tempo" valor={s.cfg.tempo} aoMudar={(v) => host.ajustar(ajustarClima(s.cfg, { tempo: v }))}
+                opcoes={TEMPOS.map((t) => ({ valor: t.id, rotulo: t.nome }))} classeOpcao={OPCAO_COMPACTA}
                 dica={TEMPOS.find((t) => t.id === s.cfg.tempo)?.dica} />
             </div>
           )}
@@ -509,7 +506,7 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
           <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4">
             <span className={ROTULO}>Seu carro · {carro.nome}</span>
             <Seletor nome="Acerto" valor={acertoId} aoMudar={trocarAcerto}
-              opcoes={carro.acertos.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))} classeOpcao="px-2.5 py-1 text-[12px]"
+              opcoes={carro.acertos.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))} classeOpcao={OPCAO_COMPACTA}
               dica={acertoDe(carro, acertoId).resumo} />
             <Seletor nome="Pintura" valor={visual.pintura} aoMudar={(v) => trocarVisual({ pintura: v, equipe: -1 })}
               opcoes={PINTURAS.map((p, i) => ({
@@ -518,7 +515,7 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
               }))}
               classeOpcao="rounded-full p-[3px]" dica={visual.equipe >= 0 ? "A equipe pinta o carro com as cores dela." : PINTURAS[visual.pintura]?.nome} />
             <Seletor nome="Equipe" valor={visual.equipe} aoMudar={(v) => trocarVisual({ equipe: v })}
-              opcoes={[{ valor: -1, rotulo: "Nenhuma" }, ...EQUIPES.map((q, i) => ({ valor: i, rotulo: q.nome }))]} classeOpcao="px-2.5 py-1 text-[12px]" />
+              opcoes={[{ valor: -1, rotulo: "Nenhuma" }, ...EQUIPES.map((q, i) => ({ valor: i, rotulo: q.nome }))]} classeOpcao={OPCAO_COMPACTA} />
             <p className="text-[12px] text-muted-foreground">Rodas, kit, número e adesivos vêm da sua Garagem para este carro.</p>
           </div>
 

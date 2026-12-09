@@ -127,6 +127,10 @@ export function novoMundo(pista: Pista, def: CarroDef, fantasma: Fantasma | null
  * A pit lane no passo: o limitador entre as linhas (corta o gás e freia acima de 80 km/h) e a
  * troca de pneu parado no box. Devolve o comando que vale neste passo.
  */
+/** Comando de rascunho da pit lane (o passo é de 240 Hz: sem objeto novo a cada passo). */
+const CMD_BOX: Comando = { volante: 0, gas: 0, freio: 0, mao: false }
+const comandoDoBox = (cmd: Comando, gas: number, freio: number) => { Object.assign(CMD_BOX, cmd); CMD_BOX.gas = gas; CMD_BOX.freio = freio; return CMD_BOX }
+
 function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
   const pit = w.pista.pit!, b = w.box, c = w.carro
   b.limitador = noLimitador(pit, w.proj)
@@ -139,13 +143,13 @@ function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
     b.troca -= dt
     c.vx = 0; c.vy = 0; c.r = 0
     if (b.troca <= 0) { b.troca = 0; c.pneu = novoPneu(b.trocar); b.trocas++; b.trocou = true }
-    return { ...cmd, gas: 0, freio: 1 }
+    return comandoDoBox(cmd, 0, 1)
   }
-  if (c.pneu && b.parado && !b.trocou) { b.troca = PIT.troca; return { ...cmd, gas: 0, freio: 1 } }
+  if (c.pneu && b.parado && !b.trocou) { b.troca = PIT.troca; return comandoDoBox(cmd, 0, 1) }
   if (!b.limitador) return cmd
-  if (v > lim) return { ...cmd, gas: 0, freio: Math.max(cmd.freio, Math.min(1, 0.4 + (v - lim) / 2)) }
+  if (v > lim) return comandoDoBox(cmd, 0, Math.max(cmd.freio, Math.min(1, 0.4 + (v - lim) / 2)))
   // perto do limite o gás é cortado aos poucos (o limitador de verdade corta a injeção)
-  return v > lim - 1.5 ? { ...cmd, gas: Math.min(cmd.gas, 0.25) } : cmd
+  return v > lim - 1.5 ? comandoDoBox(cmd, Math.min(cmd.gas, 0.25), cmd.freio) : cmd
 }
 
 /** rad de deriva (~69°) em que o carro rodou, fora do modo Drift. */
@@ -173,7 +177,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   const lado = Math.abs(w.proj.lado)
   // grama: o carro inteiro fora do asfalto (a pit lane é asfalto)
   const b = w.box
-  b.naPit = !!p.pit && naPitLane(p.pit, w.proj)
+  b.naPit = !!p.pit && naPitLane(p.pit, w.proj.s, w.proj.lado)
   const grama = lado > p.meia + c.def.largura / 2 && !b.naPit
   if (w.vento) w.ar = ventoEm(w.vento, w.t)
   passoCarro(c, p.pit ? noBoxDosPneus(w, cmd, dt) : cmd, superficie(p, w.proj, grama), dt, w.vento ? w.ar : null, chaoDaPista(p, w.proj, c))
@@ -308,7 +312,7 @@ export function piso(w: Mundo): { zebra: number; grama: number; brita: number } 
   const naCurva = Math.abs(p.k[w.proj.i]) > ZEBRA.curvatura
   const zebra = naCurva && fora > p.meia && l - m < p.meia + ZEBRA.largura ? 1 : 0
   // a pit lane é asfalto (pit.ts): ali a roda de fora não está na grama
-  const grama = w.box?.naPit || (p.pit && naPitLane(p.pit, { ...w.proj, lado: w.proj.lado + Math.sign(w.proj.lado) * m })) ? 0
+  const grama = w.box.naPit || (p.pit && naPitLane(p.pit, w.proj.s, w.proj.lado + Math.sign(w.proj.lado) * m)) ? 0
     : fora > p.meia + (naCurva ? ZEBRA.largura : 0) ? (l - m > p.meia ? 1 : 0.5) : 0
   const b = p.brita[w.proj.i], noLado = b !== 0 && Math.sign(w.proj.lado) === b
   return { zebra, grama: noLado ? 0 : grama, brita: noLado ? grama : 0 }

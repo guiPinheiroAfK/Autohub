@@ -17,7 +17,7 @@ export type Composto = "macio" | "medio" | "duro" | "chuva" | "neve"
 
 export interface DadosComposto {
   nome: string
-  /** Letra curta no HUD. */
+  /** Letra curta no HUD (S de "soft" no macio: o médio fica com o M, como nas transmissões). */
   letra: string
   cor: string
   /** Aderência no seco, na chuva e na neve (multiplica a da superfície). */
@@ -28,15 +28,13 @@ export interface DadosComposto {
 }
 
 export const COMPOSTOS: Record<Composto, DadosComposto> = {
-  macio: { nome: "Macio", letra: "M", cor: "#ef4444", seco: 1.035, chuva: 0.9, neve: 0.84, gastaSeco: 1.7, gastaMolhado: 1.2, dica: "Mais aderência, gasta rápido: corrida curta ou com parada." },
+  macio: { nome: "Macio", letra: "S", cor: "#ef4444", seco: 1.035, chuva: 0.9, neve: 0.84, gastaSeco: 1.7, gastaMolhado: 1.2, dica: "Mais aderência, gasta rápido: corrida curta ou com parada." },
   medio: { nome: "Médio", letra: "M", cor: "#facc15", seco: 1, chuva: 0.9, neve: 0.84, gastaSeco: 1, gastaMolhado: 0.8, dica: "O equilíbrio: aguenta umas 10 voltas." },
   duro: { nome: "Duro", letra: "D", cor: "#f1f5f9", seco: 0.97, chuva: 0.88, neve: 0.82, gastaSeco: 0.55, gastaMolhado: 0.45, dica: "Menos aderência, quase não gasta: corrida longa sem parar." },
   chuva: { nome: "Chuva", letra: "C", cor: "#3b82f6", seco: 0.93, chuva: 1.09, neve: 0.95, gastaSeco: 2.8, gastaMolhado: 0.7, dica: "Sulcos que tiram a água. No seco esquenta e se desmancha." },
   neve: { nome: "Cravos", letra: "N", cor: "#a5f3fc", seco: 0.88, chuva: 1, neve: 1.26, gastaSeco: 3.2, gastaMolhado: 0.6, dica: "Cravos que mordem a neve. No asfalto seco escorrega e gasta." },
 }
 export const LISTA_COMPOSTOS: readonly Composto[] = ["macio", "medio", "duro", "chuva", "neve"]
-/** Letra do HUD sem repetir (o macio e o médio dividem o M). */
-export const SIGLA: Record<Composto, string> = { macio: "MAC", medio: "MED", duro: "DUR", chuva: "CHV", neve: "NEV" }
 
 export const PNEU_GASTO = {
   /** Desgaste por metro do médio no seco, num uso médio de volta rápida (~0,065 por 4 km). */

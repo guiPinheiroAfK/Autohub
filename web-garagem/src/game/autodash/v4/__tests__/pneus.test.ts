@@ -63,7 +63,7 @@ describe("pit lane", () => {
     const p = serra(), pit = p.pit!
     const i = Math.round(pit.box / (p.comprimento / p.n)), q = pontoLateral(p, i, pit.eixo)
     const pr = projetar(p, q.x, q.y)
-    expect(naPitLane(pit, pr)).toBe(true)
+    expect(naPitLane(pit, pr.s, pr.lado)).toBe(true)
     const w = novoMundo(p, CARRO_TESTE)
     w.carro.x = q.x; w.carro.y = q.y; w.carro.psi = p.rumo[i]; w.proj = pr
     passoMundo(w, { ...GAS, gas: 0 })

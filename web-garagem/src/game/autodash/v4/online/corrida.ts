@@ -122,7 +122,7 @@ export class CorridaOnline {
     const s = this.sessao, agora = s.agoraSala()
     let largar: number | null = null
     // a classificação: anda solto de `em` a `ate`; no fim manda a melhor volta à sala
-    this.classificando = !!s.classif && !s.largada && agora >= s.classif.em && agora < s.classif.ate
+    this.classificando = s.emClassificacao && agora >= s.classif!.em && agora < s.classif!.ate
     if (s.classif && !this.mandouVolta && (agora >= s.classif.ate || s.largada)) { this.mandouVolta = true; s.enviarVolta(this.melhorClassif) }
     if (s.largada && this.largouEm === null && agora >= s.largada.em) {
       this.largouEm = agora
@@ -201,7 +201,7 @@ export class CorridaOnline {
   /** Na classificação os bots ficam fora da pista (não andam nela, só na corrida). */
   escondido(id: number) {
     const s = this.sessao
-    return !!s.classif && !s.largada && !!s.jogadores.find((j) => j.id === id)?.bot
+    return s.emClassificacao && !!s.jogadores.find((j) => j.id === id)?.bot
   }
 
   /** Os outros jogadores, na ordem da sala (o desenho monta um carro para cada). */
@@ -248,13 +248,13 @@ export class CorridaOnline {
     // posições ao vivo (na arrancada, só quem está na outra faixa: o placar é o do jogo)
     x.textAlign = "left"; x.font = "bold 13px system-ui"
     // na classificação a ordem não importa (cada um na sua volta): só o relógio e a melhor volta
-    const ordem = this.arrancada || (s.classif && !s.largada) ? [] : this.ordemAoVivo(w)
+    const ordem = this.arrancada || s.emClassificacao ? [] : this.ordemAoVivo(w)
     let y = 196
     x.fillStyle = "#c4b5fd"
     if (this.arrancada) {
       const outro = this.outros()[0], p = s.ping(s.eu)
       x.fillText(`AO VIVO · ARRANCADA${outro ? ` CONTRA ${outro.nome}` : ""}${!s.host && p !== null ? ` · ${Math.round(p)} ms` : ""}`, 24, y)
-    } else if (s.classif && !s.largada) {
+    } else if (s.emClassificacao && s.classif) {
       const resta = Math.max(0, s.classif.ate - s.agoraSala()) / 1000
       x.fillText(`CLASSIFICAÇÃO · ${Math.floor(resta / 60)}:${String(Math.floor(resta % 60)).padStart(2, "0")}`, 24, y)
       y += 17; x.fillStyle = "#facc15"

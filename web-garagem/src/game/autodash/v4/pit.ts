@@ -55,11 +55,19 @@ export function pitDa(p: Pista, comBoxes: boolean): Pit | null {
 }
 
 /** s dentro do trecho [a, b] (m desde a linha; sem volta, a pit lane não cruza a linha). */
-const entre = (s: number, a: number, b: number) => s >= a && s <= b
+export const entre = (s: number, a: number, b: number) => s >= a && s <= b
 
 /** O carro está com o corpo na pit lane (do lado dela, além da borda de dentro, no trecho)? */
-export function naPitLane(pit: Pit, proj: Projecao): boolean {
-  return entre(proj.s, pit.entra, pit.sai) && proj.lado * pit.lado > pit.dentro - 1.2
+export function naPitLane(pit: Pit, s: number, lado: number): boolean {
+  return entre(s, pit.entra, pit.sai) && lado * pit.lado > pit.dentro - 1.2
+}
+
+/**
+ * O carro (meia largura `meia`) inteiro fora do asfalto, em (s, lado): a grama da física. A
+ * pit lane é asfalto. Um lugar só para o jogador e os rivais perguntarem.
+ */
+export function foraDoAsfalto(p: Pista, s: number, lado: number, meia: number): boolean {
+  return Math.abs(lado) > p.meia + meia && !(p.pit && naPitLane(p.pit, s, lado))
 }
 
 /** No trecho do limitador e do lado da pit lane (passou a linha branca). */

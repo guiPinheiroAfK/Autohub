@@ -43,6 +43,7 @@ import { defDoJogador } from "./online/sala"
 import { type Clima, atualizarTempo, climaDe, molhado, novoTempo } from "./clima"
 import { type Composto, COMPOSTOS, compostoDoTempo, novoPneu, proximoComposto } from "./pneus"
 import { desenharPneus } from "./hud-pneus"
+import type { Corredor as CorredorDaDisputa } from "./disputa"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
@@ -707,7 +708,8 @@ export class JogoV4 {
    * sempre no seco: a volta do amigo foi no seco, e o tutorial ensina o carro, não o tempo.
    */
   private prepararTempo() {
-    const c = climaDe()
+    const sala = this.online?.sessao.cfg
+    const c = sala ? climaDe(sala.estacao, sala.tempo) : climaDe()
     this.clima = this.opcoes.desafio || this.opcoes.tutorial ? { estacao: c.estacao, tempo: "seco" } : c
     this.pista.tempo = novoTempo(this.pista, this.clima.tempo)
   }
@@ -1024,6 +1026,9 @@ export class JogoV4 {
   /** Avança a física `n` passos (usado pelo laço e pelas medidas). */
   passos(n: number) {
     const dt = 1 / HZ
+    // os carros da sala só mudam de quadro em quadro (pacote e interpolação): a lista que os
+    // bots enxergam é montada uma vez aqui, não em cada passo de 240 Hz
+    this.corredoresSala = null
     for (let i = 0; i < n; i++) {
       if (this.irParaGradeEm !== null && this.mundo.t >= this.irParaGradeEm) { this.irParaGradeEm = null; this.irParaGrade() }
       const driftando = this.temDrift
@@ -1117,11 +1122,18 @@ export class JogoV4 {
     return { volante, gas, freio, mao: false }
   }
 
+  /** Quem os bots da sala enxergam neste quadro (o jogador primeiro), ou null para montar. */
+  private corredoresSala: CorredorDaDisputa[] | null = null
+
   /** Rivais andam e batem: entre eles e com o jogador (a batida não invalida a volta). */
   private passoRivais(dt: number) {
     const w = this.mundo, rs = this.rivais
     // sala ao vivo: os bots enxergam todo mundo, mas sem batida com a gente (como entre jogadores)
-    if (this.online) { passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, [w, ...this.online.remotosComoCorredores()]); return }
+    if (this.online) {
+      if (this.corredoresSala?.[0] !== w) this.corredoresSala = [w, ...this.online.remotosComoCorredores()]
+      passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, this.corredoresSala)
+      return
+    }
     passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, [w])
     this.toqueCarro = null
     if (!rs.length) return
@@ -1228,16 +1240,18 @@ export class JogoV4 {
     const c = this.mundo.carro
     // quem pode soar: os rivais da pista, o rival da arrancada e os amigos da sala ao vivo (o
     // giro, a marcha e o pé deles vêm no pacote de estado)
+    // acha o mais perto primeiro e só dele monta a fonte (sem uma lista de objetos por quadro)
     type Fonte = { carro: Carro; gas: number; rpm: number; marcha: number; trocando: boolean; cortou: boolean }
-    const fontes: Fonte[] = this.rivais.map((r) => ({ carro: r.carro, gas: r.gas ?? 1, rpm: r.carro.cambio.rpm, marcha: r.carro.cambio.marcha, trocando: r.carro.cambio.trocando > 0, cortou: r.carro.cambio.cortou }))
+    let melhor: Fonte | null = null, d2 = Infinity
+    const perto = (k: Carro) => { const d = (k.x - c.x) ** 2 + (k.y - c.y) ** 2; if (d >= d2) return false; d2 = d; return true }
+    const doCambio = (k: Carro, gas: number): Fonte => ({ carro: k, gas, rpm: k.cambio.rpm, marcha: k.cambio.marcha, trocando: k.cambio.trocando > 0, cortou: k.cambio.cortou })
+    for (const r of this.rivais) if (perto(r.carro)) melhor = doCambio(r.carro, r.gas ?? 1)
     const ra = this.rivalArrancada
-    if (ra) fontes.push({ carro: ra.carro, gas: ra.gas, rpm: ra.carro.cambio.rpm, marcha: ra.carro.cambio.marcha, trocando: ra.carro.cambio.trocando > 0, cortou: ra.carro.cambio.cortou })
+    if (ra && perto(ra.carro)) melhor = doCambio(ra.carro, ra.gas)
     if (this.online) for (const j of this.online.outros()) {
       const r = this.online.sessao.remotos.get(j.id), p = r?.ultimo
-      if (r && p) fontes.push({ carro: r.carro, gas: p.gas, rpm: p.rpm, marcha: Math.max(1, p.marcha), trocando: false, cortou: false })
+      if (r && p && perto(r.carro)) melhor = { carro: r.carro, gas: p.gas, rpm: p.rpm, marcha: Math.max(1, p.marcha), trocando: false, cortou: false }
     }
-    let melhor: Fonte | null = null, d2 = Infinity
-    for (const f of fontes) { const d = (f.carro.x - c.x) ** 2 + (f.carro.y - c.y) ** 2; if (d < d2) { d2 = d; melhor = f } }
     if (!melhor || d2 > 120 * 120) return null
     const r = melhor.carro, d = Math.sqrt(d2) || 1
     const ux = (r.x - c.x) / d, uy = (r.y - c.y) / d
