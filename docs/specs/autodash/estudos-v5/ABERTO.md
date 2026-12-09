@@ -3,6 +3,86 @@
 Junta o "em aberto" de cada sessão. Os detalhes estão nas seções do `../PROTOTIPO-V4.md`.
 Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
 
+## Respostas do dono (09/12) e o plano que sai delas
+
+Respostas às 22 perguntas de 09/12, com as palavras do dono resumidas. O que virou trabalho
+está nos lotes abaixo; o que ainda precisa de resposta está marcado **(perguntar)**.
+
+**Dano**
+- Trânsito: a corrida só acaba com o carro destruído.
+- Carro muito batido pode ir ao box: ~30 s para consertar **70% do dano recebido** (não 70% da
+  vida) e voltar com a velocidade normal, mas com menos vida. Destruído de vez: perde a corrida
+  e sai de guincho, ~15 s esperando o guincho vir por fora.
+- Arrancada tem dano.
+- O dano não é só motor: **rodas e pneus** também (roda torta, pneu furado ou murcho: o carro
+  puxa, perde ou ganha grip). Mesmo em corrida curta isso obriga a ir ao box. Um aviso
+  **opcional** ("ir ao box?", pode recusar) e o carro é guiado ao box da sua equipe.
+- Amassado no 3D: sim. E os bots também levam dano ("já bateram na minha bunda e ignoraram").
+- 35% de motor pesa, mas é aceitável. Não sabe se na vida real o motor perderia assim.
+
+**Box e corrida**
+- Pneus na sala ao vivo: opção, **desligada por padrão**.
+- Rivais param no box como o jogador.
+- Corridas mais longas: limite de voltas maior **e** pistas mais longas (mais curvas, retas
+  maiores, curvas mais bruscas).
+- A pit lane precisa de uma vaga por equipe (entradinha e saída próprias): hoje todos param no
+  mesmo lugar.
+- Parar só compensa se todos param ou o clima muda: parada opcional, não obrigatória.
+- Classificação: no lugar de 2 voltas, **1 min 45 s** para fazer a melhor volta (não dá para
+  se preparar a primeira volta inteira para a segunda).
+
+**Arrancada (precisa de skill, não só W)**
+- Mais perigo: o jogador posiciona o carro na linha sozinho (estágio).
+- Carro "preparado" para arrancada, mais forte.
+- Clutch kick bem mais forte, como um turbo de giro alto que às vezes sai de lado.
+- "Se não, quem larga melhor sempre ganha."
+
+**Outros**
+- Carros que faltam: **fazer**. Depois, listar os motores que precisam de gravação.
+- Medalhas: por carro e por classe, conforme o modo (todos iguais → por carro; torneio com
+  diferenças → por classe).
+- V4 no menu: só quando estiver 100% pronta. Por enquanto, só a URL.
+- Chicane do Mirante: continua sem mexer.
+- Neve: parece neve, mas podia ser mais fofinha (neve bem feita, estilo blocos macios). Chuva:
+  razoável; vai testar mais.
+- Desgaste de pneu: não sabe dizer ainda.
+- Muscle cars: gostosos.
+- Embreagem: o tranco está bom; falta força no clutch kick.
+- Tutorial de drift: no ponto; quer mais níveis (mais fáceis e mais difíceis). **Bug:** no fim
+  da volta tem uma parede fantasma.
+- 11 rivais: diverte, mas depois de passar ninguém alcança. Largar em P12 e passar todo mundo
+  na primeira volta é o divertido, porque eles vão todos pelo melhor caminho e não se
+  ultrapassam.
+- Freiam mais ou menos em bloco; às vezes continuam.
+- Planalto: não achou longo (jogou pouco).
+- Celular: jogou e gostou; o problema é o navegador.
+
+### Lotes (ordem proposta)
+1. **Ajustes rápidos:**
+   - parede fantasma do tutorial;
+   - clutch kick mais forte;
+   - classificação por tempo (1 min 45 s);
+   - pneus da sala como opção desligada.
+2. **Dano 2:**
+   - rodas e pneus no dano (furo, roda torta);
+   - aviso opcional de box;
+   - conserto de 70% do recebido em ~30 s;
+   - guincho de 15 s com o carro destruído;
+   - dano nos bots e no Trânsito.
+3. **Amassado no 3D:** lataria deformada e fumaça.
+4. **Box 2:**
+   - uma vaga por equipe com entrada e saída;
+   - rivais param;
+   - limite de voltas maior.
+5. **Arrancada 2:**
+   - estágio na linha;
+   - carro preparado;
+   - turbo de giro alto que sai de lado.
+6. **Rivais que se ultrapassam:** traçados diferentes e ataque entre eles; a sanfona.
+7. **Carros novos:** FAÍSCA, TROPEIRO, SUÇUARANA, BRASA, CANGACEIRO e ESTRELA. Depois, a lista
+   de motores para gravar.
+8. **Pistas mais longas**, neve fofinha, mais níveis no tutorial de drift, medalhas por classe.
+
 ## Só o dono pode fazer
 
 ### Rodar ou publicar
