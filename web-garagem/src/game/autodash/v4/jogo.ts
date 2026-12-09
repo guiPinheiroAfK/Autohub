@@ -13,8 +13,10 @@ import { NIVEIS, NOME_NIVEL, fatorPara, temposDosRivais } from "./ritmo"
 import { PINTURAS } from "./modelo"
 import { VISUAL_PADRAO, formaDoCarro, lerVisual, salvarVisual } from "./visual"
 import { CONTATO, RIVAIS, type Rival, VISUAIS_RIVAIS, type Toque, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
-import { type ParadaRival, naJanela, pilotoDoBox, querBox } from "./boxRival"
-import { entre, equipeVisivel, vagaDe } from "./pit"
+import { BOX_RIVAL, type ParadaRival, naJanela, paradaFinal, passoDoBox, pilotoDoBox, querBox } from "./boxRival"
+import { linhaGuardada, perfilGuardado } from "./linha"
+import { type Piloto, comandar } from "./piloto"
+import { PIT, entre, equipeVisivel, vagaDe } from "./pit"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, aoLongo, novoBox, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, type Projecao, montarPista, pontoLateral, projetar } from "./pista"
@@ -746,6 +748,18 @@ export class JogoV4 {
 
   /** Depois da bandeirada, com pit lane: o pódio espera o carro parar no box (ou este tempo do mundo). */
   private voltaDeVoltaAte: number | null = null
+  /** A volta de desaceleração do jogador até a garagem (montada longe da entrada do box). */
+  private boxFinal: ParadaRival | null = null
+  private pilotoDoFim: { calma: number; piloto: Piloto } | null = null
+
+  /** A linha de corrida e o ritmo do carro do jogador (× `calma`), para a volta de desaceleração. */
+  private linhaDoFim(calma = 1): Piloto {
+    if (this.pilotoDoFim?.calma === calma) return this.pilotoDoFim.piloto
+    const t = linhaGuardada(this.pista), v = perfilGuardado(t, this.mundo.carro.def, 1)
+    const piloto: Piloto = { trajeto: t, alvo: (_w, k) => v[k] * calma }
+    this.pilotoDoFim = { calma, piloto }
+    return piloto
+  }
 
   /** Estação e tempo desta corrida (clima.ts): o lobby escolhe, a sala impõe o do dono. */
   private clima: Clima = climaDe()
@@ -810,6 +824,7 @@ export class JogoV4 {
     if (this.online) return // na sala ao vivo não há recomeço: a largada é uma só
     this.podioEm = null
     this.voltaDeVoltaAte = null
+    this.boxFinal = null
     this.cena.esconderPodio()
     descartarVolta(this.telemetria)
     zerarVolta(this.setores)
@@ -1168,6 +1183,15 @@ export class JogoV4 {
   private desacelerar(): Comando {
     const w = this.mundo, c = w.carro, p = this.pista, i = w.proj.i, v = velocidade(c)
     c.cambio.manual = false; c.cambio.re = false // o automático cuida das marchas (o recomeçar devolve o câmbio do jogador)
+    // corrida com pit lane: a volta de desaceleração acaba na garagem, como a dos rivais (dono,
+    // 09/12: "ninguém vai pro pit no final"). Até longe da entrada (que fica logo depois da
+    // chegada), segue a linha no ritmo calmo; dali, o piloto do box leva até a vaga e para.
+    const pit = p.pit
+    if (pit && this.corrida && !this.online && !this.arrancada) {
+      if (!this.boxFinal && !naJanela(p, pit, w.proj.s) && !entre(w.proj.s, pit.entra, pit.sai)) this.boxFinal = paradaFinal(p, pit, this.linhaDoFim(), pit.box - PIT.vaga)
+      if (this.boxFinal) return passoDoBox(this.boxFinal, w, p, pit, 1 / HZ).cmd ?? comandar(w, this.boxFinal.piloto)
+      return comandar(w, this.linhaDoFim(BOX_RIVAL.calma))
+    }
     const corre = this.corrida ? this.corrida.chegada.size <= this.rivais.length : this.online ? !this.online.sessao.resultado?.final : false
     // fora da linha de corrida: na faixa da arrancada, ou encostado à direita, longe da borda
     const lado = this.arrancada ? this.ladoArrancada * ARRANCADA.faixa : Math.max(-p.meia + 2.5, Math.min(p.meia - 2.5, -p.meia * 0.6))
@@ -1249,16 +1273,19 @@ export class JogoV4 {
    */
   private rivaisAoBox(dt: number) {
     const c = this.corrida, pit = this.pista.pit
-    if (!c || c.fase !== "corrida" || !pit || (this.olhouBox += dt) < 0.5) return
+    if (!c || (c.fase !== "corrida" && c.fase !== "fim") || !pit || (this.olhouBox += dt) < 0.5) return
     this.olhouBox = 0
     const L = this.pista.comprimento, equipes = this.rivais.map((r) => VISUAIS_RIVAIS[RIVAIS.findIndex((q) => q.nome === r.nome)]?.equipe ?? 0)
     this.rivais.forEach((r, k) => {
-      if (r.box || r.guinchado || c.chegada.has(r.nome)) return
+      if (r.box || r.guinchado) return
       const longe = !naJanela(this.pista, pit, r.proj.s) && !entre(r.proj.s, pit.entra, pit.sai)
-      const motivo = longe ? querBox(r.carro, Math.floor(distanciaCorrida(r, L) / L) + c.base, c.voltas + c.base, r.paradas ?? 0) : null
-      if (!motivo) return
       // a garagem da equipe dele; o segundo carro da equipe usa a vaga de trás
       const vaga = vagaDe(pit, equipes[k], equipes.indexOf(equipes[k]) < k)
+      // recebeu a bandeirada: volta de desaceleração até a garagem, e fica (boxRival.ts)
+      if (c.chegada.has(r.nome)) { if (longe) r.box = paradaFinal(this.pista, pit, r.mente.piloto, vaga); return }
+      if (c.fase !== "corrida") return
+      const motivo = longe ? querBox(r.carro, Math.floor(distanciaCorrida(r, L) / L) + c.base, c.voltas + c.base, r.paradas ?? 0) : null
+      if (!motivo) return
       const b: ParadaRival = { vaga, fase: "vai", troca: 0, motivo, piloto: null! }
       b.piloto = pilotoDoBox(this.pista, pit, r.mente.piloto, vaga, () => b.fase)
       r.box = b

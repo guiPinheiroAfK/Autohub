@@ -2,7 +2,7 @@
 // na pit lane, para na vaga da garagem da equipe dele, troca e volta para a pista.
 import { describe, expect, it } from "vitest"
 import { CARRO_TESTE, HZ, velocidade } from "../carro"
-import { BOX_RIVAL, type ParadaRival, pilotoDoBox, querBox } from "../boxRival"
+import { BOX_RIVAL, type ParadaRival, paradaFinal, pilotoDoBox, querBox } from "../boxRival"
 import { novoDano } from "../dano"
 import { GARAGENS, PIT, entre, equipeVisivel, faixaPassagem, faixaTrabalho, muroDoLado, noBox, vagaDe } from "../pit"
 import { EQUIPES } from "../visual"
@@ -139,4 +139,26 @@ describe("box do rival: a parada", () => {
     expect(((r.proj.s - s0) % L + L) % L).toBeGreaterThan(300)
     expect(r.muros).toBe(0)
   })
+
+  it("no fim da prova: volta de desaceleração, para na vaga da equipe e fica lá (dono, 09/12)", () => {
+    for (const d of [PISTA_TESTE, ...PISTAS]) {
+      const p = montarPista(d), pit = p.pit, L = p.comprimento
+      if (!pit) continue
+      const [r] = novosRivais(p, CARRO_TESTE, RIVAIS.slice(0, 1))
+      for (let k = 0; k < HZ * 300 && !(r.proj.s > L / 2 && r.proj.s < L - 2 * BOX_RIVAL.aproxima); k++) passoRivais([r], p, null, 1 / HZ)
+      const vaga = vagaDe(pit, 0, false)
+      r.box = paradaFinal(p, pit, r.mente.piloto, vaga)
+      let passos = 0
+      while (r.box.fase !== "troca" && passos < HZ * 400) { passoRivais([r], p, null, 1 / HZ); passos++ }
+      expect(r.box.fase).toBe("troca")
+      // e fica: mais 20 s parado no mesmo lugar, sem sair nem engatar a ré
+      const s0 = r.proj.s
+      for (let k = 0; k < HZ * 20; k++) passoRivais([r], p, null, 1 / HZ)
+      expect(r.box).toBeDefined()
+      expect(Math.abs(r.proj.s - vaga)).toBeLessThan(BOX_RIVAL.chegou + 0.7)
+      expect(Math.abs(r.proj.s - s0)).toBeLessThan(0.1)
+      expect(r.resgates).toBe(0)
+      expect(r.muros).toBe(0)
+    }
+  }, 60_000)
 })
