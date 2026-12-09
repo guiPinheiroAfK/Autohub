@@ -7,6 +7,7 @@
 // com a aceleração. Linha, ponto de freada e deriva saem daqui, sem regra especial.
 
 import { type Pneu, aderenciaDoPneu, gastar } from "./pneus"
+import { DANO, type Dano } from "./dano"
 import { type Cambio, EMBREAGEM, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor } from "./motor"
 
 export const G = 9.81
@@ -116,6 +117,8 @@ export interface Carro {
   vacuo?: number
   /** Composto e desgaste (pneus.ts), só na corrida com voltas. Sem ele, nada muda. */
   pneu?: Pneu
+  /** Dano das batidas (dano.ts), só na corrida com voltas. Sem ele, nada muda. */
+  dano?: Dano
 }
 
 /**
@@ -219,7 +222,9 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // (volante para o lado da deriva) o limite cresce com o ângulo: dá para segurar a traseira.
   const vol = Math.max(-1, Math.min(1, cmd.volante)), beta = deriva(c)
   const contra = vol !== 0 && Math.sign(vol) === Math.sign(beta) ? Math.min(1.2, Math.abs(beta)) * 1.2 : 0
-  const alvo = cmd.angulo !== undefined ? Math.max(-d.esterco, Math.min(d.esterco, cmd.angulo)) : vol * Math.min(d.esterco, estercoMax(d, vel) + contra)
+  // dano (dano.ts `efeitoDano`, sem objeto novo por passo): o lado batido puxa o volante
+  const puxa = c.dano ? DANO.puxa * (c.dano.esquerda - c.dano.direita) : 0
+  const alvo = (cmd.angulo !== undefined ? Math.max(-d.esterco, Math.min(d.esterco, cmd.angulo)) : vol * Math.min(d.esterco, estercoMax(d, vel) + contra)) + puxa
   c.delta += Math.max(-RAPIDEZ_VOLANTE * dt, Math.min(RAPIDEZ_VOLANTE * dt, alvo - c.delta))
 
   // carga por eixo, com a aceleração do passo anterior
@@ -245,7 +250,8 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // Vale também sem gás: só com gás, tirar o pé no meio do drift fazia o câmbio ler o giro baixo
   // e descer da 3ª para a 1ª; o gás voltava com o motor no corte (dono: "o carro voltou a ser manco")
   const vMotor = c.vx > 0 && Math.abs(beta) > 0.15 ? vel : c.vx
-  const motor = passoMotor(d.motor, c.cambio, vMotor, cmd.freio > 0 && !cmd.embreagem ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, !!cmd.embreagem)
+  // a frente amassada tira força do motor (dano.ts)
+  const motor = passoMotor(d.motor, c.cambio, vMotor, cmd.freio > 0 && !cmd.embreagem ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, !!cmd.embreagem) * (c.dano ? 1 - DANO.motor * c.dano.frente : 1)
   const tf = d.tracaoFrente ?? 0
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = -freio * (1 - d.freioFrente) + motor * (1 - tf)
@@ -314,7 +320,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
   // arrasto pelo ar relativo; rolamento pela velocidade no chão
-  const arrasto = 0.5 * RHO * (d.cda * (1 - VACUO.arrasto * vac) + (c.paraquedas ?? 0)) * ar, rola = m * sup.rolamento * (chao ? chao.carga : 1)
+  const arrasto = 0.5 * RHO * (d.cda * (1 - VACUO.arrasto * vac) + (c.paraquedas ?? 0) + (c.dano ? DANO.arrasto * (c.dano.frente + c.dano.traseira) / 2 : 0)) * ar, rola = m * sup.rolamento * (chao ? chao.carga : 1)
   // rampa: a gravidade no plano da pista, no corpo do carro (parado no freio, o freio segura)
   const rampa = chao && (anda || cmd.freio === 0)
   const gx = rampa ? m * (chao.rampaX * cps + chao.rampaY * sps) : 0, gy = rampa ? m * (-chao.rampaX * sps + chao.rampaY * cps) : 0

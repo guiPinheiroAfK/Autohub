@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { DANO, bater, efeitoDano, novoDano, totalDano, zonaDa } from "../dano"
+import { CARRO_TESTE, type Comando, HZ, velocidade } from "../carro"
+import { DANO, type Dano, bater, efeitoDano, novoDano, totalDano, zonaDa } from "../dano"
+import { novoMundo, passoMundo } from "../mundo"
+import { PISTA_TESTE, montarPista } from "../pista"
 
 describe("dano", () => {
   it("acha a zona que encostou pela normal da batida e pelo rumo do carro", () => {
@@ -35,5 +38,33 @@ describe("dano", () => {
     d.traseira = 1; d.direita = 1
     expect(totalDano(d)).toBe(1)
     expect(efeitoDano(d).fora).toBe(true)
+  })
+})
+
+// ligado no jogo (carro.ts e mundo.ts): só com `carro.dano`, que a corrida com voltas põe
+describe("dano no carro", () => {
+  const GAS: Comando = { volante: 0, gas: 1, freio: 0, mao: false }
+  const acelera = (dano?: Dano) => {
+    const w = novoMundo(montarPista(PISTA_TESTE), CARRO_TESTE)
+    if (dano) w.carro.dano = dano
+    for (let i = 0; i < HZ * 4; i++) passoMundo(w, GAS)
+    return velocidade(w.carro)
+  }
+
+  it("sem dano (zerado) o carro é o de sempre; a frente destruída tira força", () => {
+    const limpo = acelera()
+    expect(acelera(novoDano())).toBe(limpo)
+    expect(acelera({ ...novoDano(), frente: 1 })).toBeLessThan(limpo * 0.95)
+  })
+
+  it("bater de frente no muro amassa a frente", () => {
+    const p = montarPista(PISTA_TESTE), w = novoMundo(p, CARRO_TESTE)
+    const c = w.carro, d = novoDano()
+    c.dano = d
+    // virado 90° para a esquerda da pista, a 20 m/s: vai de bico no muro
+    c.psi += Math.PI / 2; c.vx = 20
+    for (let i = 0; i < HZ * 2; i++) passoMundo(w, { ...GAS, gas: 0 })
+    expect(d.frente).toBeGreaterThan(0.3)
+    expect(d.traseira).toBe(0)
   })
 })

@@ -6,6 +6,7 @@ import { type Pista, type Projecao, projetar } from "./pista"
 import { superficieNoTempo } from "./clima"
 import { PIT, naPitLane, noBox, noLimitador } from "./pit"
 import { type Composto, novoPneu } from "./pneus"
+import { DANO, bater, novoDano, totalDano, zonaDa } from "./dano"
 import { type VentoDef, ventoEm } from "./vento"
 
 export const FANTASMA_HZ = 20
@@ -142,10 +143,11 @@ function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
     // a equipe segura o carro no macaco até acabar
     b.troca -= dt
     c.vx = 0; c.vy = 0; c.r = 0
-    if (b.troca <= 0) { b.troca = 0; c.pneu = novoPneu(b.trocar); b.trocas++; b.trocou = true }
+    if (b.troca <= 0) { b.troca = 0; c.pneu = novoPneu(b.trocar); if (c.dano) c.dano = novoDano(); b.trocas++; b.trocou = true }
     return comandoDoBox(cmd, 0, 1)
   }
-  if (c.pneu && b.parado && !b.trocou) { b.troca = PIT.troca; return comandoDoBox(cmd, 0, 1) }
+  // a equipe troca o pneu e desamassa o carro: quanto mais batido, mais demora
+  if (c.pneu && b.parado && !b.trocou) { b.troca = PIT.troca + (c.dano ? PIT.conserto * totalDano(c.dano) : 0); return comandoDoBox(cmd, 0, 1) }
   if (!b.limitador) return cmd
   if (v > lim) return comandoDoBox(cmd, 0, Math.max(cmd.freio, Math.min(1, 0.4 + (v - lim) / 2)))
   // perto do limite o gás é cortado aos poucos (o limitador de verdade corta a injeção)
@@ -204,6 +206,8 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   // muro: um toque é um contato novo (longe do muro por MURO.solta antes); encostar invalida
   const m = segurarNoMuro(p, c, w.proj, dt)
   if (m.proj) w.proj = m.proj
+  // a batida amassa a zona que encostou (a normal do muro aponta do carro para ele)
+  if (c.dano && m.encostou && m.vn > DANO.minimo) bater(c.dano, zonaDa(-m.nx, -m.ny, c.psi), m.vn)
   w.raspa = m.encostou ? m.raspa : 0
   w.contatoMuro = m.encostou ? { x: m.x, y: m.y, nx: m.nx, ny: m.ny } : null
   if (m.encostou) {

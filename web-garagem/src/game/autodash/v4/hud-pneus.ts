@@ -2,6 +2,7 @@
 // sempre (960×540): o composto e quanto resta dele, à direita; e no meio, dentro da pit lane,
 // o limitador, a troca e o pneu que vai entrar.
 import type { Box } from "./mundo"
+import { type Dano, totalDano } from "./dano"
 import { PIT } from "./pit"
 import { COMPOSTOS, type Pneu, fatorDoDesgaste, PNEU_GASTO } from "./pneus"
 
@@ -14,7 +15,12 @@ export interface EstadoPneus {
   tecla: string
   /** Depois da bandeirada: a volta de desaceleração termina no box. */
   voltaDeVolta: boolean
+  /** Dano das batidas (dano.ts): o carrinho das quatro zonas ao lado do pneu. */
+  dano?: Dano
 }
+
+/** Cor de uma zona: verde inteira, amarela amassada, vermelha destruída. */
+const corDaZona = (v: number) => (v < 0.05 ? "#4ade80" : v < 0.5 ? "#facc15" : "#f87171")
 
 export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoPneus) {
   const s = H / 540, L = W / s
@@ -35,13 +41,26 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     x.fillStyle = "#f87171"
     x.fillText(`ADERÊNCIA ${Math.round(fatorDoDesgaste(e.pneu.desgaste) * 100)}%`, cx, cy + 44)
   }
+  // o dano: um carrinho visto de cima à esquerda do pneu, cada lado na cor da sua zona
+  if (e.dano) {
+    const d = e.dano, dx = cx - 64, w = 14, h = 26
+    x.shadowBlur = 0
+    x.fillStyle = "#1f2937"; x.fillRect(dx - w / 2, cy - h / 2, w, h)
+    x.fillStyle = corDaZona(d.frente); x.fillRect(dx - w / 2, cy - h / 2 - 3, w, 4)
+    x.fillStyle = corDaZona(d.traseira); x.fillRect(dx - w / 2, cy + h / 2 - 1, w, 4)
+    x.fillStyle = corDaZona(d.esquerda); x.fillRect(dx - w / 2 - 3, cy - h / 2, 4, h)
+    x.fillStyle = corDaZona(d.direita); x.fillRect(dx + w / 2 - 1, cy - h / 2, 4, h)
+    x.shadowBlur = 6
+    const t = totalDano(d)
+    if (t >= 0.01) { x.font = "bold 10px system-ui"; x.fillStyle = corDaZona(t); x.fillText(`DANO ${Math.round(t * 100)}%`, dx, cy + 32) }
+  }
 
   // a pit lane, no meio
   const b = e.box, my = 168
   x.textAlign = "center"
   if (b.troca > 0) {
     x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
-    x.fillText(`TROCANDO PNEU · ${b.troca.toFixed(1)} s`, L / 2, my)
+    x.fillText(`${e.dano && totalDano(e.dano) >= 0.01 ? "PNEU E CONSERTO" : "TROCANDO PNEU"} · ${b.troca.toFixed(1)} s`, L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(`entra o ${COMPOSTOS[b.trocar].nome.toLowerCase()}`, L / 2, my + 18)
   } else if (b.naPit) {

@@ -43,6 +43,7 @@ import { defDoJogador } from "./online/sala"
 import { type Clima, atualizarTempo, climaDe, molhado, novoTempo } from "./clima"
 import { type Composto, COMPOSTOS, compostoDoTempo, novoPneu, proximoComposto } from "./pneus"
 import { desenharPneus } from "./hud-pneus"
+import { DANO, bater as amassar, novoDano, zonaDa } from "./dano"
 import type { Corredor as CorredorDaDisputa } from "./disputa"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
@@ -653,7 +654,7 @@ export class JogoV4 {
       naCasa = quais.map((q) => { const g = casaDaGrade(grade.findIndex((x) => x.nome === q.nome)); return { ...q, adiante: g.s, lado: g.lado } })
     }
     this.rivais = nivel ? novosRivais(this.pista, this.carro.def, naCasa, semente, true) : []
-    if (this.corrida) for (const r of this.rivais) r.carro.pneu = novoPneu(this.pneuDoRival(r.nome))
+    if (this.voltasComPneu()) for (const r of this.rivais) r.carro.pneu = novoPneu(this.pneuDoRival(r.nome))
     if (this.rivais.length) this.porNaGrade(casa)
     this.longe = []; this.toqueCarro = null
     // cada rival com a física e a forma do seu carro
@@ -668,7 +669,16 @@ export class JogoV4 {
 
   /** O pneu que o engenheiro põe para o tempo e o tamanho da corrida (pneus.ts). */
   private pneuDoEngenheiro(): Composto {
-    return compostoDoTempo(this.clima.tempo, this.corrida?.voltas ?? 5)
+    return compostoDoTempo(this.clima.tempo, this.voltasComPneu() || 5)
+  }
+
+  /**
+   * Voltas da corrida em que há pneus e dano: a corrida solo com voltas e a sala ao vivo de
+   * voltas (não a arrancada). 0 nos outros modos.
+   */
+  private voltasComPneu(): number {
+    if (this.corrida) return this.corrida.voltas
+    return this.online && !this.arrancada ? this.online.sessao.voltas : 0
   }
 
   /**
@@ -678,9 +688,11 @@ export class JogoV4 {
    */
   private calcarPneus() {
     const c = this.mundo.carro
-    if (!this.corrida) { delete c.pneu; return }
+    if (!this.voltasComPneu()) { delete c.pneu; delete c.dano; return }
     const escolha = lerPneuLargada(), eng = this.pneuDoEngenheiro()
     c.pneu = novoPneu(escolha === "auto" ? eng : escolha)
+    // o dano das batidas (dano.ts) vale junto com os pneus: o box conserta os dois
+    c.dano = novoDano()
     this.mundo.box = novoBox(eng)
   }
 
@@ -1144,6 +1156,8 @@ export class JogoV4 {
       for (const k of [t.a, t.b]) {
         if (k === 0) {
           if (forte) w.impacto = Math.max(w.impacto, t.vn)
+          // amassa o jogador (a normal aponta do outro carro, b, para ele, a = 0)
+          if (w.carro.dano && t.vn > DANO.minimo) amassar(w.carro.dano, zonaDa(t.nx, t.ny, w.carro.psi), t.vn)
           if (!this.toqueCarro || t.raspa > this.toqueCarro.raspa) this.toqueCarro = t
         } else {
           const r = rs[k - 1]
@@ -1172,6 +1186,8 @@ export class JogoV4 {
       for (const k of [t.a, t.b]) {
         if (k === 0) {
           if (forte) w.impacto = Math.max(w.impacto, t.vn)
+          // amassa o jogador (a normal aponta do outro carro, b, para ele, a = 0)
+          if (w.carro.dano && t.vn > DANO.minimo) amassar(w.carro.dano, zonaDa(t.nx, t.ny, w.carro.psi), t.vn)
           if (!this.toqueCarro || t.raspa > this.toqueCarro.raspa) this.toqueCarro = t
           // batida de verdade acaba a corrida (o 2D, modes/solo.ts); o toque só zera o combo
           if (t.novo && t.vn > PLACAR.batida && !pl.fim) { bater(pl); this.fimDoTransito() }
@@ -1407,7 +1423,7 @@ export class JogoV4 {
         volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
         penal: penalidade(c, w.cortes), resultado: c.fase === "fim" ? resultado(c, w.t, L, todos, w.cortes) : null,
       })
-      if (w.carro.pneu) desenharPneus(this.hud, hc.width, hc.height, { pneu: w.carro.pneu, box: w.box, temPit: !!this.pista.pit, tecla: "4", voltaDeVolta: this.voltaDeVoltaAte !== null })
+      if (w.carro.pneu) desenharPneus(this.hud, hc.width, hc.height, { pneu: w.carro.pneu, box: w.box, temPit: !!this.pista.pit, tecla: "4", voltaDeVolta: this.voltaDeVoltaAte !== null, dano: w.carro.dano })
     }
     if (this.tutorial) desenharTutorial(this.hud, hc.width, hc.height, this.tutorial, w.t)
     if (this.arrancada) desenharArrancada(this.hud, hc.width, hc.height, { a: this.arrancada, recorde: this.recordeArrancada, novoRecorde: this.novoRecordeArrancada, rival: this.online?.outros()[0]?.nome ?? "RIVAL", online: !!this.online, totalOutro: this.totalDoOutro() })
