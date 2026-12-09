@@ -22,7 +22,7 @@ import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posar
 import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
 import { VISUAL_PADRAO, type VisualCarro, normalizarVisual } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
-import { PIT, type Pit, entre, naFrenteDasGaragens, portaDasGaragens, recuoDo } from "./pit"
+import { PIT, type Pit, entre, naFrenteDasGaragens, naGaragem, portaDasGaragens, recuoDo } from "./pit"
 import { amassarCarro } from "./amassado"
 import { GARAGEM_3D, montarGaragens } from "./garagens3d"
 import { GUINCHO_3D, type Quebra, montarBraco, montarGuincho, poseDoGuincho } from "./guincho3d"
@@ -379,8 +379,8 @@ export class Cena3D {
     // o recuo na frente das garagens: o chão de asfalto até as portas e o muro em diagonal nas pontas
     const recuo = (i: number) => recuoDo(pit, sDe(i)), noRecuo = (i: number) => recuo(i) > 0
     s.add(new Mesh(faixa(p, L * (fora - 0.05), (i) => L * (p.muro + recuo(i) + 0.3), 0.006, noRecuo, tom), asfalto))
-    const g = pit.garagens, naFila = no(g[0] - pit.largura / 2, g[g.length - 1] + pit.largura / 2)
-    s.add(new Mesh(parede(p, (i) => L * (p.muro + recuo(i)), 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), (i) => noRecuo(i) && !naFila(i)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
+    // (entre uma garagem e outra, no vão, o muro também)
+    s.add(new Mesh(parede(p, (i) => L * (p.muro + recuo(i)), 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), (i) => noRecuo(i) && !naGaragem(pit, sDe(i))), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     // linhas do limitador (de lado a lado da pit lane) e as garagens com as vagas (lote 4)
     for (const lin of [pit.limita, pit.libera]) s.add(new Mesh(faixa(p, L * pit.dentro, L * fora, 0.024, no(lin - 0.6, lin + 0.6)), branco))
     const garagens = montarGaragens(p, pit, doJogador)
@@ -1206,7 +1206,7 @@ export class Cena3D {
     // tremor: um pouco com a velocidade, muito na zebra e na grama, e o tranco da batida
     this.tempo += h
     // a borda das vagas do jogador pisca (garagens3d.ts)
-    if (this.destaqueVaga) this.destaqueVaga.opacity = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.tempo * 6))
+    if (this.destaqueVaga) this.destaqueVaga.opacity = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(this.tempo * 4))
     this.tranco = Math.max(0, this.tranco - h * 3)
     const kmh = v * 3.6, rapido = Math.min(1, kmh / 120)
     const amp = EMOCAO.tremorVel * kmh / 100 + rapido * (EMOCAO.tremorZebra * this.zebra + EMOCAO.tremorGrama * this.grama) + EMOCAO.tremorBatida * this.tranco * 6 + EMOCAO.tremorRaspa * this.raspa

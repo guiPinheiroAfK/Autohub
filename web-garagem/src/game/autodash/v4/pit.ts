@@ -36,7 +36,9 @@ export interface Pit {
  */
 // 22 m por garagem (a F1 tem ~14–16 m de um ponto de parada ao outro, com uma vaga por equipe;
 // aqui são duas vagas, e quem sai da de trás desvia do carro da da frente e do vizinho)
-export const GARAGENS = { equipes: [0, 1, 2, -1, 3, 4, 5] as readonly number[], frente: 22, minima: 12, reservas: [6, 7] as readonly number[] }
+// `vao`: m livres entre uma garagem e a outra, se a reta deixar (dono, 09/12: "a distância entre os
+// boxes de times diferentes deveria ser um pouco maior")
+export const GARAGENS = { equipes: [0, 1, 2, -1, 3, 4, 5] as readonly number[], frente: 22, minima: 12, vao: 8, reservas: [6, 7] as readonly number[] }
 
 /**
  * A equipe que um rival mostra (carro e garagem): a dele, menos quando o jogador pinta o carro
@@ -52,6 +54,12 @@ export const JOGADOR_GARAGEM = GARAGENS.equipes.indexOf(-1)
 export const PIT = {
   /** km/h do limitador. */
   limite: 80,
+  /**
+   * m da entrada da pit lane até a linha do limitador, e da que o libera até a saída. Era 70: no
+   * Autódromo de Teste (reta curta) não sobrava fila para o vão entre as garagens (22 → 28 m de
+   * uma vaga de equipe à outra com 55). 7 rivais parando juntos, nas 4 pistas: nenhum muro.
+   */
+  limitador: 55,
   /** s de parada (troca dos quatro pneus). */
   troca: 2.6,
   /** m de cada lado de cada uma das duas vagas da garagem em que o carro pode parar para trocar. */
@@ -88,10 +96,13 @@ export function pitDa(p: Pista, comBoxes: boolean): Pit | null {
   const reta = Math.min(500, p.comprimento * 0.2)
   const sai = reta - 40
   const dentro = p.meia + 1.6, mureta = p.meia + 0.8
-  const limita = 70, libera = sai - 70, n = GARAGENS.equipes.length
+  const limita = PIT.limitador, libera = sai - PIT.limitador, n = GARAGENS.equipes.length
   // as garagens ocupam o trecho do limitador, com folga para entrar e sair da faixa de trabalho
-  const largura = Math.max(GARAGENS.minima, Math.min(GARAGENS.frente, (libera - limita - 30) / n))
-  const meio = (limita + libera) / 2, garagens = Array.from({ length: n }, (_, k) => Math.round(meio + (k - (n - 1) / 2) * largura))
+  // (e um vão entre elas, se sobrar espaço)
+  const espaco = libera - limita - 30
+  const largura = Math.max(GARAGENS.minima, Math.min(GARAGENS.frente, (espaco - (n - 1) * GARAGENS.vao) / n))
+  const vao = Math.max(0, Math.min(GARAGENS.vao, (espaco - n * largura) / (n - 1)))
+  const meio = (limita + libera) / 2, garagens = Array.from({ length: n }, (_, k) => Math.round(meio + (k - (n - 1) / 2) * (largura + vao)))
   return {
     lado: -1, entra: 12, limita, box: garagens[JOGADOR_GARAGEM], libera, sai,
     dentro, mureta, eixo: -(dentro + (p.muro - 0.4 - dentro) / 2), garagens, largura,
@@ -125,6 +136,9 @@ export function recuoDo(pit: Pit, s: number): number {
 
 /** O muro de um lado (`sinal` ±1) em `s`: o de sempre, recuado no trecho das garagens. */
 export const muroDoLado = (p: Pista, s: number, sinal: number) => (p.pit && sinal === p.pit.lado ? p.muro + recuoDo(p.pit, s) : p.muro)
+
+/** `s` está na frente da boca de alguma garagem (nos vãos entre elas não)? */
+export const naGaragem = (pit: Pit, s: number) => pit.garagens.some((g) => Math.abs(s - g) < pit.largura / 2)
 
 /** Afastamento (m, sem sinal) das portas das garagens. */
 export const portaDasGaragens = (p: Pista) => p.muro + PIT.recuo

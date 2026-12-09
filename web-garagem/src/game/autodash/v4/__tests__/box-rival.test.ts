@@ -37,6 +37,16 @@ describe("garagens", () => {
     }
   })
 
+  it("com espaço entre uma equipe e outra: ≥ 28 m de garagem a garagem, e um vão entre elas (dono, 09/12)", () => {
+    for (const d of [PISTA_TESTE, ...PISTAS]) {
+      const pit = montarPista(d).pit
+      if (!pit) continue
+      const passo = pit.garagens[1] - pit.garagens[0]
+      expect(passo).toBeGreaterThanOrEqual(28)
+      expect(passo - pit.largura).toBeGreaterThan(5)
+    }
+  })
+
   it("a pit lane na frente delas tem ~10 m: o muro recua e a vaga fica longe da faixa de passagem", () => {
     for (const d of PISTAS) {
       const p = montarPista(d), pit = p.pit

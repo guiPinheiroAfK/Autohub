@@ -6,7 +6,7 @@
 // a boca aberta com o fundo na cor da equipe, o letreiro com o nome em cima, pneus empilhados
 // dentro, três mecânicos na porta e as duas vagas pintadas no chão da faixa de trabalho.
 // Cada garagem é uma malha com cor por vértice e um letreiro (duas chamadas de desenho).
-import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, SphereGeometry, type BufferGeometry } from "three"
+import { BoxGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, SphereGeometry, type BufferGeometry } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { peca } from "./feicao"
 import { GARAGENS, PIT, type Pit, equipeVisivel, portaDasGaragens } from "./pit"
@@ -15,6 +15,26 @@ import { EQUIPES } from "./visual"
 
 /** Medidas da garagem (m): altura, fundo e a distância da porta até o meio da faixa de trabalho. */
 export const GARAGEM_3D = { alto: 5, fundo: 9, faixa: PIT.trabalho + 0.4, cobre: 4.3 }
+
+/**
+ * O anel em volta das vagas do jogador (dono, 09/12: "algo transparente, cobrindo o bloco todo",
+ * com prints de jogo): uma parede de luz de `alto` m, na cor da equipe, forte no chão e sumindo
+ * para cima, `sobra` m além das vagas na frente e atrás e `lado` m de cada lado da faixa.
+ */
+export const ANEL_VAGA = { alto: 1.6, sobra: 1.2, lado: 1.1 }
+
+/** A parede de luz: um cilindro aberto achatado em elipse, com o degradê no mapa. */
+function anelDaVaga(cor: number, comprimento: number, largura: number): Mesh {
+  const cv = document.createElement("canvas"); cv.width = 4; cv.height = 64
+  const x = cv.getContext("2d")!, grad = x.createLinearGradient(0, 0, 0, 64)
+  grad.addColorStop(0, "rgba(255,255,255,0)"); grad.addColorStop(0.55, "rgba(255,255,255,0.35)"); grad.addColorStop(1, "rgba(255,255,255,1)")
+  x.fillStyle = grad; x.fillRect(0, 0, 4, 64)
+  const A = ANEL_VAGA, geo = new CylinderGeometry(1, 1, A.alto, 48, 1, true)
+  geo.scale(comprimento / 2, 1, largura / 2)
+  const m = new Mesh(geo, new MeshBasicMaterial({ color: cor, map: new CanvasTexture(cv), transparent: true, depthWrite: false, side: DoubleSide }))
+  m.renderOrder = 2
+  return m
+}
 
 /** Nome e cores de cada garagem, pela ordem de GARAGENS.equipes (-1 é a do jogador). */
 function identidade(equipe: number, doJogador: number): { nome: string; corpo: number; detalhe: number } {
@@ -43,7 +63,7 @@ function letreiro(nome: string, fundo: number, cor: number, largura: number): Me
  * (a garagem dele leva o nome da casa).
  */
 export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
-  const raiz = new Group(), W = pit.largura, G = GARAGEM_3D, destaque: BufferGeometry[] = []
+  const raiz = new Group(), W = pit.largura, G = GARAGEM_3D
   const material = new MeshLambertMaterial({ vertexColors: true })
   const box = (sx: number, sy: number, sz: number) => new BoxGeometry(sx, sy, sz)
   GARAGENS.equipes.forEach((equipe, k) => {
@@ -78,7 +98,7 @@ export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
       partes.push(peca(new SphereGeometry(0.19, 8, 6), [x, 1.6, z], { cor: id.detalhe }))
     }
     // as duas vagas: o contorno no chão da faixa de trabalho, na cor de destaque da equipe (cada
-    // equipe tem a sua, sem repetir). As do jogador ganham em volta uma borda branca que pisca
+    // equipe tem a sua, sem repetir). As do jogador ganham em volta o anel de luz que pulsa
     // (render3d.ts), para achar a sua de longe (dono, 09/12)
     const minha = equipe === -1
     const contorno = (v: number, comp: number, larg: number, e: number, y: number, cor: number) => [
@@ -87,18 +107,18 @@ export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
     ]
     for (const v of [-PIT.vaga, PIT.vaga]) {
       partes.push(...contorno(v, 5.4, 2.6, minha ? 0.22 : 0.14, 0.03, id.detalhe))
-      if (minha) destaque.push(...contorno(v, 6.3, 3.5, 0.18, 0.035, 0xffffff))
     }
     g.add(new Mesh(mergeGeometries(partes, false)!, material))
     const placa = letreiro(id.nome, id.corpo, id.detalhe, W - 0.6)
     // o nome vai na frente da cobertura, por cima das vagas
     placa.position.set(0, G.alto - 0.35, -G.cobre - 0.1)
     g.add(placa)
-    if (destaque.length && !g.userData.destaque) {
-      // a borda das vagas do jogador: material sem luz, que o render faz pulsar (userData.destaque da raiz)
-      const brilho = new MeshBasicMaterial({ vertexColors: true, transparent: true })
-      g.add(new Mesh(mergeGeometries(destaque.splice(0), false)!, brilho))
-      raiz.userData.destaque = brilho; g.userData.destaque = true
+    if (minha) {
+      // o anel: material sem luz, que o render faz pulsar (userData.destaque da raiz)
+      const A = ANEL_VAGA, anel = anelDaVaga(id.detalhe, 2 * PIT.vaga + 5.4 + 2 * A.sobra, 2.6 + 2 * A.lado)
+      anel.position.set(0, A.alto / 2 + 0.02, -G.faixa)
+      g.add(anel)
+      raiz.userData.destaque = anel.material
     }
     raiz.add(g)
   })
