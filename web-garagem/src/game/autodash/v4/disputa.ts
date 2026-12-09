@@ -51,15 +51,22 @@ export const DISPUTA = {
   faixa: 2.2,          // |Δlado| abaixo disto: mesma faixa (segue em vez de passar ao lado)
   folga: 3,            // m entre para-choques que ele mantém seguindo
   freada: 6,           // m/s² que ele supõe para frear atrás de alguém (sobra sobre o pneu)
-  acompanha: 0.8,      // ... ou esta fração da freada do da frente, se for maior
+  // ... ou a freada do da frente, se for maior (atrás de outro rival). Era 0,8: cada freada pedia
+  // ~0,125·v²/a de espaço a mais (22 m a 200 km/h), e o de trás nunca chegava perto para atacar.
+  // Duelo de dois rivais na Serra (lote 6, 09/12): com 0,8 o 2 s/volta mais rápido levava 2–3
+  // voltas para passar e o 0,6 s mais rápido não passava; com 1 e o mergulho de 0,10, 1 volta
+  acompanha: 1,
   ataque: 25,          // m: de quão perto ele ataca (× 0,6 + 0,8·agressão)
-  mergulho: 0.05,      // atacando outro rival, ele pede este tanto a mais na freada (freia por último)
+  mergulho: 0.1,       // atacando outro rival, ele pede este tanto a mais na freada (freia por último; era 0,05)
   // ... e atacando o jogador, já na outra faixa. Menos: o jogador fecha a curva sem olhar. Medido
   // (zz de 08/12, jogador-robô a 80 e 86% que nunca abre espaço): 0,02 quase não passava; 0,05
   // passava mais, mas deu uma batida; 0,035 passou em todas a 80% e em metade a 86%, só com
   // raspões e toques
   mergulhoJogador: 0.035,
-  mergulhoRampa: 1,    // s para o mergulho entrar ou sair inteiro (um degrau no alvo freava de repente)
+  // por s que o mergulho entra ou sai (um degrau no alvo freava de repente). Era o mergulho
+  // inteiro em 1 s; com o de 0,10 entre rivais a rampa dobrava também contra o jogador (deu um
+  // toque de 4 m/s no teste de 7 rivais): fica no ritmo de antes
+  mergulhoVel: 0.05,
   ataqueMax: 14,       // s: um ataque que não dá em nada desiste (era 10; com a renovação na saída, 14)
   limpo: 8,            // m de folga à frente de quem ele passou antes de voltar para a linha (não fecha a porta na freada)
   renova: 10,          // m além do comprimento: na saída da curva ainda tão perto, o ataque segue para a próxima
@@ -740,7 +747,7 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
   if ((m.passo++ + fase) % D.decide === 0) decidir(m, eu, todos, p)
   if (m.cautela > 0) m.cautela -= dt
   // o mergulho entra na reta e na freada e sai em rampa ao entrar na curva (no limite do pneu)
-  { const alvoM = m.mergulha && Math.abs(m.kap[i]) < D.curvaK ? m.mergulhoMax : 0, passoM = D.mergulho * dt / D.mergulhoRampa
+  { const alvoM = m.mergulha && Math.abs(m.kap[i]) < D.curvaK ? m.mergulhoMax : 0, passoM = D.mergulhoVel * dt
     m.mergulho = alvoM > m.mergulho ? Math.min(alvoM, m.mergulho + passoM) : Math.max(alvoM, m.mergulho - passoM)
     // contra o jogador, o mergulho sai na hora quando ele volta para a faixa (em rampa, o rival
     // ainda chegava rápido demais e encostava atrás dele)

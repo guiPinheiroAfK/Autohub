@@ -252,6 +252,21 @@ estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.
   `tormenta-v8`): **os recordes dos dois recomeçam**, e as medalhas saem da tabela refeita. O
   acerto antigo do laboratório (`proto-gt-traseira-aderente`) continua só como reserva online.
   Ninguém dirigiu nem ouviu. A traseira mexendo dá gosto ou irrita no teclado?
+- **Lote 6, rivais que se ultrapassam (09/12):** medido antes de mexer: com 11 rivais na Serra
+  eles atacavam ~210 vezes em 8 voltas e só 5–9 viravam ultrapassagem; quase todo ataque
+  acabava a 12–30 m do outro, sem nem emparelhar. Duas causas: atrás de outro rival cada um
+  supunha frear 80% do da frente, o que pedia ~22 m a mais de espaço justo na freada, onde se
+  passa; e o mergulho (frear por último) era pequeno. Agora atrás de outro rival ele confia em
+  frear igual (`acompanha` 1) e atacando outro rival, já na outra faixa, pede 10% a mais na
+  freada (`mergulho` 0,10). A rampa do mergulho ficou no ritmo de antes (`mergulhoVel`), senão
+  ficava mais brusca contra o jogador. Contra o jogador nada mudou. Duelo de dois rivais: o
+  2 s/volta mais rápido passa em ~83 s na Serra (levava 150–220) e em ~53 s no Autódromo
+  (55–98); o 0,6 s mais rápido às vezes passa; o 0,2 s, não. Na corrida de 11 a troca subiu
+  pouco (5–7 → 8 na Serra), porque os vizinhos de grade têm só 0,2–0,3 s por volta de
+  diferença: lado a lado, de ritmo quase igual, ninguém passa, como numa corrida de verdade.
+  Testado e descartado: o vácuo aproveitado pelo piloto (quase nada mudou e deu um toque forte
+  no jogador) e um DRS dos rivais (12–20 trocas na Serra, mas batidas e muro no Planalto: lado a
+  lado nas curvas eles ainda não se ajeitam). Ninguém viu na tela.
 - **Rivais com os muscle cars (07/12, noite):** com o carro novo eles quase não trocavam de
   posição (1 troca em 8 corridas na Serra). A causa era a fila: atrás de outro rival, cada um
   supunha frear a 6 m/s² contra os ~14 do da frente e ficava 30–40 m para trás, longe demais
