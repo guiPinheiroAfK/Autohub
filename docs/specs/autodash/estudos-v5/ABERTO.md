@@ -1,4 +1,4 @@
-# O que ficou em aberto depois das fases A–E (06/12/2026, classes e garagem no mesmo dia)
+# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 09/12)
 
 Junta o "em aberto" de cada sessão. Os detalhes estão nas seções do `../PROTOTIPO-V4.md`.
 Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
@@ -6,6 +6,8 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
 ## Só o dono pode fazer
 
 ### Rodar ou publicar
+- **Branch `feat/autodash-v4-dano-e-pneus-online` (09/12):** dano e pneus na sala ao vivo.
+  Commitada, sem push nem PR.
 - **Migrações v9 e v10 da API** (fantasma de amigo e sinalização das salas). Nada foi rodado
   no Neon. Precisam de `bun run migrate` antes de qualquer deploy.
 - **Teste online com amigos de verdade**, em redes diferentes, com um no 4G (ADR 0017). Só foi
@@ -116,7 +118,34 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   sequência, repetindo até acertar. Ficou natural? As lições estão no ponto (fáceis ou difíceis
   demais)? A pontuação do modo Drift nas pistas está boa?
 
+- **Estações e tempo (08/12):** verão, outono, inverno e primavera; seco, nublado, chuva e
+  neve. Neve com textura (ondas de vento, capim, lama pisada na beira), pinheiros nevados e
+  bonecos de neve; chuva com garoa e pancada, poças e spray. A pista fica escorregadia de
+  verdade. A neve parece neve? A chuva pesa demais na aderência? Visto em capturas e numa
+  volta de teste.
+- **Pneus (08/12):** macio, médio, duro, chuva e cravos, só na corrida com voltas. O pneu gasta
+  e, passando de 75%, cai rápido (penhasco). O engenheiro escolhe sozinho, ou você escolhe no
+  lobby. O macio dura o bastante? O penhasco aparece cedo demais? Numa volta da Serra, o médio
+  gasta 5–10%. Ninguém fez uma corrida longa com parada.
+- **Pit lane (08/12):** Autódromo, Serra, Planalto e Litoral. Mureta, limitador de 80 km/h,
+  parar na faixa amarela troca o pneu (tecla 4 escolhe qual), e a volta de desaceleração
+  termina no box antes do pódio. A entrada e a saída são fáceis de achar? A parada de ~2,6 s
+  compensa? Os rivais não param.
+- **Dano (09/12):** as batidas amassam a frente, a traseira ou os lados. Frente batida tira até
+  35% do motor, lado batido puxa o volante, e o arrasto sobe. O box conserta (até 8 s a mais).
+  HUD com o carrinho das quatro zonas. Só onde há pneus. É punição demais ou de menos? Raspar
+  no muro a menos de 11 km/h não amassa; 90 km/h de bico destroem a zona.
+
 ### Decidir
+- **Dano nos outros modos (09/12):** Trânsito (trocar o "bateu, acabou" por dano acumulado?),
+  Drift e Arrancada. Hoje só na corrida com voltas e na sala ao vivo.
+- **Carro destruído abandona?** Hoje segue com −35% de motor; `fora` (média ≥ 85%) já existe,
+  mas não acaba a corrida.
+- **Amassado no 3D e som (09/12):** mostrar a lataria amassada e fumaça com a frente ruim?
+- **Pneus na sala ao vivo (09/12):** ligados para todos (jogador e bots). Opção na sala para
+  desligar?
+- **Rivais parando no box:** hoje eles nunca param, e com 3–8 voltas nem precisam. Em corridas
+  longas o jogador que para perde para quem não para?
 - **Os carros que faltam do plano de 06/12:** FAÍSCA e TROPEIRO (Rua), SUÇUARANA, BRASA e
   CANGACEIRO (GT) e ESTRELA (Protótipo). Cada um é uma forma nova mais a potência achada pelo
   piloto (`balanco.test.ts`). Não há som de motor rotativo.
@@ -175,3 +204,9 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
     rival; atrás do jogador continua 6 m/s². Não foi medido de novo quanto a sanfona caiu.
 
 - **Som:** a buzina e o som do "QUASE" não foram ouvidos.
+- **Clima, pneus e pit (08–09/12):**
+  - A sala ao vivo usa o clima do dono (protocolo 5); entre duas pessoas reais não foi visto.
+  - Pneus e dano dos jogadores remotos não vão no pacote: cada um calcula o seu.
+  - Na sala ao vivo, a volta de desaceleração não termina no box (só na corrida solo).
+  - Recordes e fantasmas são separados por tempo (seco, chuva, neve); o desgaste não entra.
+  - `jogo.ts` (1556 linhas) e `render3d.ts` (1295) continuam os maiores arquivos.
