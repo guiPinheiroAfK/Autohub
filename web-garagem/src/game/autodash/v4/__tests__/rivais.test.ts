@@ -23,7 +23,7 @@ describe("rivais", () => {
     // 160 s a ~52–56 s por volta: quase três voltas cada
     for (const d of andou) expect(d).toBeGreaterThan(2.5 * p.comprimento)
     expect(resgates).toEqual(rs.map(() => 0)) // os 7
-  })
+  }, 30_000) // leva ~3 s sozinho; com a suíte inteira em paralelo passava dos 5 s
 
   it("batida por trás: quem bate perde velocidade, quem leva ganha, e os dois se separam", () => {
     const a = novoCarro(CARRO_TESTE, 0, 0, 0), b = novoCarro(CARRO_TESTE, 3.5, 0, 0)
