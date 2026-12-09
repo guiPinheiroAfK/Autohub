@@ -6,7 +6,9 @@ import { BOX_RIVAL, type ParadaRival, pilotoDoBox, querBox } from "../boxRival"
 import { novoDano } from "../dano"
 import { GARAGENS, PIT, entre, equipeVisivel, faixaPassagem, faixaTrabalho, muroDoLado, noBox, vagaDe } from "../pit"
 import { EQUIPES } from "../visual"
-import { PISTAS, PISTA_TESTE, montarPista } from "../pista"
+import { Group, Vector3 } from "three"
+import { GARAGEM_3D, porNaPorta } from "../garagens3d"
+import { PISTAS, PISTA_TESTE, montarPista, projetar } from "../pista"
 import { novoPneu, pneuGasto } from "../pneus"
 import { RIVAIS, novosRivais, passoRivais } from "../rivais"
 
@@ -34,6 +36,22 @@ describe("garagens", () => {
       expect(pit.garagens[0] - pit.largura / 2).toBeGreaterThan(pit.limita + 10)
       expect(pit.garagens[pit.garagens.length - 1] + pit.largura / 2).toBeLessThan(pit.libera - 10)
       expect(pit.largura).toBeGreaterThan(2 * PIT.vaga + 2)
+    }
+  })
+
+  it("as vagas ficam no chão mesmo na subida (dono, 09/12: clipando na Serra; reta, até 37 cm)", () => {
+    for (const d of [PISTA_TESTE, ...PISTAS]) {
+      const p = montarPista(d), pit = p.pit
+      if (!pit) continue
+      for (const s of pit.garagens) {
+        const g = new Group()
+        porNaPorta(g, p, pit, s)
+        g.updateMatrixWorld()
+        for (const x of [-PIT.vaga - 3, PIT.vaga + 3]) {
+          const w = g.localToWorld(new Vector3(x, 0, -GARAGEM_3D.faixa)), pr = projetar(p, w.x, -w.z)
+          expect(Math.abs(w.y - p.z[pr.i])).toBeLessThan(0.06)
+        }
+      }
     }
   })
 

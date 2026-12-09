@@ -59,6 +59,22 @@ function letreiro(nome: string, fundo: number, cor: number, largura: number): Me
 }
 
 /**
+ * Põe o grupo de uma garagem na porta dela, em `s`: virado para a pista (+z para longe dela) e
+ * inclinado como a reta (dono, 09/12, na Serra: as vagas e o anel "clipando dentro do chão";
+ * reta, a 7 m do meio a vaga ficava até 37 cm abaixo do asfalto). De frente, o +x da garagem
+ * anda com a pista ou contra ela: gira em torno do z dela.
+ */
+export function porNaPorta(g: Group, p: Pista, pit: Pit, s: number) {
+  const i = ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
+  const q = pontoLateral(p, i, pit.lado * portaDasGaragens(p))
+  g.position.set(q.x, p.z[i], -q.y)
+  g.rotation.order = "YXZ"
+  g.rotation.y = p.rumo[i] + (pit.lado === 1 ? Math.PI : 0)
+  const frente = Math.cos(g.rotation.y) * Math.cos(p.rumo[i]) + Math.sin(g.rotation.y) * Math.sin(p.rumo[i]) > 0 ? 1 : -1
+  g.rotation.z = frente * Math.atan(p.inclina[i])
+}
+
+/**
  * Monta as garagens da pit lane. `doJogador`: a equipe da pintura do jogador (EQUIPES), ou -1
  * (a garagem dele leva o nome da casa).
  */
@@ -68,12 +84,8 @@ export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
   const box = (sx: number, sy: number, sz: number) => new BoxGeometry(sx, sy, sz)
   GARAGENS.equipes.forEach((equipe, k) => {
     const id = identidade(equipe, doJogador), s = pit.garagens[k]
-    const i = ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
-    const q = pontoLateral(p, i, pit.lado * portaDasGaragens(p))
     const g = new Group()
-    g.position.set(q.x, p.z[i], -q.y)
-    // +z do grupo aponta para longe da pista (como o prédio dos boxes do cenário)
-    g.rotation.y = p.rumo[i] + (pit.lado === 1 ? Math.PI : 0)
+    porNaPorta(g, p, pit, s)
     const partes: BufferGeometry[] = [
       // paredes dos lados, fundo na cor da equipe, teto e o chão de concreto da garagem
       peca(box(0.5, G.alto, G.fundo), [-W / 2 + 0.25, G.alto / 2, G.fundo / 2], { cor: 0xd1d5db }),
@@ -106,7 +118,7 @@ export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
       peca(box(e, 0.02, larg), [v + comp / 2, y, -G.faixa], { cor }), peca(box(e, 0.02, larg), [v - comp / 2, y, -G.faixa], { cor }),
     ]
     for (const v of [-PIT.vaga, PIT.vaga]) {
-      partes.push(...contorno(v, 5.4, 2.6, minha ? 0.22 : 0.14, 0.03, id.detalhe))
+      partes.push(...contorno(v, 5.4, 2.6, minha ? 0.22 : 0.14, 0.05, id.detalhe))
     }
     g.add(new Mesh(mergeGeometries(partes, false)!, material))
     const placa = letreiro(id.nome, id.corpo, id.detalhe, W - 0.6)

@@ -57,13 +57,15 @@ describe("arrancada 3", () => {
     expect(prova(ESTAGIO.fundo + 0.3, "dosa").a.jog.queimou).toBe(true)
   })
 
-  it("sem ajuda: pé no fundo sem volante sai de lado; corrigindo escorrega; dosando o pé sai limpo e mais rápido", () => {
-    const fundo = prova(0, "fundo"), volante = prova(0, "volante"), dosa = prova(0, "dosa")
-    expect(fundo.a.jog.falta !== null || fundo.maxDeriva > 0.3).toBe(true)
-    expect(volante.a.jog.escorregadas).toBeGreaterThan(0)
+  it("sem controle de tração: dosar o pé chega mais rápido que o pé no fundo; e numa faixa ondulada, sem volante, ele sai dela", () => {
+    const fundo = prova(0, "fundo"), dosa = prova(0, "dosa")
     expect(dosa.a.jog.escorregadas).toBe(0)
     expect(dosa.a.jog.falta).toBeNull()
-    expect(dosa.a.jog.t402!).toBeLessThan(volante.a.jog.t402!)
+    expect(dosa.a.jog.t402!).toBeLessThan(fundo.a.jog.t402!)
+    // (a direção assistida fica como o jogador deixou: ela segura parte do rabisco)
+    const ondulada = prova(0, "fundo", 0.13)
+    expect(ondulada.a.jog.falta !== null || ondulada.a.jog.escorregadas > 0).toBe(true)
+    expect(prova(0, "volante", 0.13).a.jog.falta).toBeNull()
   })
 
   it("o rival também anda sem controle de tração e chega limpo, perto de quem dosa bem", () => {

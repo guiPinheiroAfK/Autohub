@@ -31,7 +31,7 @@
 // - a saída de cada um conta de onde ele parou (o jogador no estágio, o rival na linha), e o
 //   estágio vai de `ESTAGIO.stage` antes da linha até `ESTAGIO.fundo` depois: parar um palmo
 //   adiante não queima nem dá vantagem a ninguém;
-// - sem controle de tração nem direção assistida, para os dois (`comandoDaArrancada`);
+// - sem controle de tração, para os dois (`comandoDaArrancada`; a direção fica como o jogador deixou);
 // - patinando, a traseira anda pelas ondulações da faixa (`RABISCO`): quem não corrige o volante
 //   e não dosa o pé sai de lado. O rival dosa o pé como gente, cada prova com uma mão.
 // Sem desenho e sem Three: roda igual no teste e no jogo.
@@ -133,12 +133,13 @@ export const PE_RIVAL = { alivia: 4, volta: 2.5, min: 0.35, mao: [0.55, 1.1] as 
 export const TURBO = { giro: 0.6, empurra: 5, dura: 0.6, chance0: 0.1, chance1: 0.6, guinada: 4 }
 
 /**
- * O carro de arrancada: motor acertado, bem mais forte. Era pneu ×1,15 e motor ×1,35 (lote 5):
- * nem sem controle de tração a roda patinava. Arrancada 3 (09/12), medido com um robô no teclado:
- * pé no fundo sem volante sai de lado (até 113°) e da faixa; pé no fundo corrigindo o volante
- * escorrega 1–3 vezes (~9,7 s); dosando o pé e corrigindo, 9,51 s limpo; o rival, 9,50–9,71.
+ * O carro de arrancada: motor acertado. Lote 5: pneu ×1,15 e motor ×1,35, e nem sem controle de
+ * tração a roda patinava. Arrancada 3 (09/12) tentou pneu ×0,95 e motor ×1,6 com o volante cru: o
+ * dono achou impossível ("pior que drift… o ZÊNITE é muito forte"); um robô com 0,18 s de reação
+ * rodava 180° em todos. Agora pneu ×1,0 e motor ×1,35, com a direção do jogador: pé no fundo sem
+ * volante sai da faixa; corrigindo, escorrega 1–2 vezes e chega; o rival fica 0,1–0,3 s perto.
  */
-export const PREPARADO = { aderencia: 0.95, torque: 1.6 }
+export const PREPARADO = { aderencia: 1, torque: 1.35 }
 
 /** O mesmo carro, preparado para a arrancada (só na arrancada; a física dos outros modos não muda). */
 export function preparado(d: CarroDef): CarroDef {
@@ -329,8 +330,9 @@ export const freioDaArrancada = (c: Corredor, freio: number) => c.saiuEm === nul
  */
 export function comandoDaArrancada(a: Arrancada, c: Carro, cmd0: Comando, ev: EventoArrancada[] = []): Comando {
   const j = a.jog
-  // arrancada é sem ajuda: sem controle de tração e o volante cru (sem a direção que endireita)
-  const cmd: Comando = { ...cmd0, tc: false, angulo: undefined }
+  // arrancada é sem controle de tração. A direção assistida fica como o jogador deixou: sem ela,
+  // no teclado, ninguém segurava (robô com 0,18 s de reação rodava 180° em todos os carros)
+  const cmd: Comando = { ...cmd0, tc: false }
   if (j.saiuEm === null) return cmd
   if (cmd.mao) { const e = abrirParaquedas(a, j, "jogador"); if (e) ev.push(e) }
   c.paraquedas = arrastoDoParaquedas(a, j)
