@@ -17,6 +17,7 @@ import { CLASSIF_SALA, MAX_JOGADORES } from "@/game/autodash/v4/online/protocolo
 import { NIVEIS, NOME_NIVEL } from "@/game/autodash/v4/ritmo"
 import { EQUIPES, PINTURAS, type VisualCarro, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
+import { ESTACOES, TEMPOS, climaDaSala } from "@/game/autodash/v4/clima"
 import { Seletor } from "./autodash-v4/Seletor"
 import { TelaJogo } from "./autodash-v4/TelaJogo"
 
@@ -90,6 +91,7 @@ export default function AutoDashV4SalaPage() {
   useEffect(() => () => {
     const l = ligadoRef.current
     l?.sinal?.fechar(); l?.convites?.fechar(); l?.sessao.fechar(); pendente.current?.close()
+    climaDaSala(null) // o clima da sala não vaza para o jogo solo
   }, [])
 
   const ligar = (sessao: Sessao, pistaId: string, extra: Pick<Ligado, "sinal" | "codigo" | "convites">) => {
@@ -237,6 +239,8 @@ export default function AutoDashV4SalaPage() {
           iniciar={iniciar} sair={() => nav("/autodash/v4/amigos")} />
       )
     }
+    // o jogo lê a estação e o tempo ao montar: os da sala valem no lugar dos do lobby solo
+    climaDaSala({ estacao: s.cfg.estacao, tempo: s.cfg.tempo })
     return (
       <>
         <TelaJogo online={ligado.corrida} aoVoltar={() => nav("/autodash/v4/amigos")} />
@@ -483,6 +487,11 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
                   opcoes={CLASSIF_SALA.map((n) => ({ valor: n, rotulo: n ? `${n} min` : "Sem" }))} classeOpcao="px-2.5 py-1 text-[12px]"
                   dica={s.cfg.classif ? "Todos andam soltos; a melhor volta de cada um monta a grade (os bots pelo nível)." : "A grade sai na ordem da sala."} />
               </>}
+              <Seletor nome="Estação" valor={s.cfg.estacao} aoMudar={(v) => host.ajustar({ estacao: v, tempo: s.cfg.tempo === "neve" && v !== "inverno" ? "seco" : s.cfg.tempo })}
+                opcoes={ESTACOES.map((e) => ({ valor: e.id, rotulo: e.nome }))} classeOpcao="px-2.5 py-1 text-[12px]" />
+              <Seletor nome="Tempo" valor={s.cfg.tempo} aoMudar={(v) => host.ajustar(v === "neve" ? { tempo: v, estacao: "inverno" } : { tempo: v })}
+                opcoes={TEMPOS.map((t) => ({ valor: t.id, rotulo: t.nome }))} classeOpcao="px-2.5 py-1 text-[12px]"
+                dica={TEMPOS.find((t) => t.id === s.cfg.tempo)?.dica} />
             </div>
           )}
 
@@ -492,6 +501,7 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
               <p className="mt-1.5 text-[13px]">
                 <b className="font-display">{carro.nome}</b> para todos · {arrancada ? "arrancada" : `${s.voltas} ${s.voltas === 1 ? "volta" : "voltas"}`}
                 {!arrancada && <> · {s.cfg.bots ? `${s.cfg.bots} ${s.cfg.bots === 1 ? "bot" : "bots"} ${NOME_NIVEL[s.cfg.nivel]}` : "sem bots"} · {s.cfg.classif ? `classificação de ${s.cfg.classif} min` : "sem classificação"}</>}
+                {" · "}{ESTACOES.find((e) => e.id === s.cfg.estacao)?.nome} · {TEMPOS.find((t) => t.id === s.cfg.tempo)?.nome}
               </p>
             </div>
           )}

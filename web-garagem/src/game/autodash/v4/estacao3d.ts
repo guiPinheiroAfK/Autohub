@@ -1,0 +1,272 @@
+// AutoDash V4 — o desenho da estação e do tempo (clima.ts): o que a estação põe em volta da
+// pista (bonecos e montes de neve, folhas caídas, canteiros de flores) e o que cai do céu
+// perto da câmera (chuva, neve, folhas, pétalas). Só desenho: a física do tempo é a de clima.ts.
+//
+// Tudo instanciado (uma chamada de desenho por tipo de peça) e as partículas numa caixa que
+// anda com a câmera: o custo não cresce com o tamanho da pista.
+import {
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, IcosahedronGeometry, InstancedMesh,
+  LineBasicMaterial, LineSegments, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, type Scene, SphereGeometry, TorusGeometry,
+  DoubleSide, type Vector3,
+} from "three"
+import type { Clima } from "./clima"
+import { type Pista, pontoLateral } from "./pista"
+
+type Altura = (x: number, y: number) => number
+type Livre = (x: number, y: number) => boolean
+
+export const ESTACAO3D = {
+  /** Bonecos de neve por km de pista (no mínimo 6). */
+  bonecosPorKm: 5,
+  /** Folhas caídas por metro de pista (outono). */
+  folhasPorMetro: 1.4,
+  /** Canteiros de flores por km (primavera). */
+  canteirosPorKm: 14,
+}
+
+function sorteio(semente: number) {
+  let s = semente >>> 0 || 1
+  return () => ((s = (s * 16807) % 2147483647) / 2147483647)
+}
+
+/** Longe de todo trecho da pista (não planta em cima de outra reta). */
+function longeDaPista(p: Pista, x: number, y: number, folga: number) {
+  for (let j = 0; j < p.n; j += 4) if ((p.x[j] - x) ** 2 + (p.y[j] - y) ** 2 < folga * folga) return false
+  return true
+}
+
+/**
+ * As peças da estação em volta da pista. Devolve onde não plantar árvore (os bonecos e os
+ * canteiros têm o lugar deles).
+ */
+export function montarEstacao(s: Scene, p: Pista, c: Clima, alt: Altura, evitar: Livre): Livre {
+  const ocupados: { x: number; y: number; r: number }[] = []
+  if (c.tempo === "neve") { bonecos(s, p, alt, evitar, ocupados); montesDeNeve(s, p, alt) }
+  else if (c.estacao === "outono") folhasCaidas(s, p, alt)
+  else if (c.estacao === "primavera") canteiros(s, p, alt, evitar, ocupados)
+  return (x, y) => ocupados.some((o) => (o.x - x) ** 2 + (o.y - y) ** 2 < o.r * o.r)
+}
+
+/**
+ * Bonecos de neve (dono, 08/12: "na neve nós poderíamos ter bonecos de neve") atrás do muro,
+ * virados para a pista, de tamanhos e chapéus diferentes, alguns em dupla. Corpo de três
+ * bolas, nariz de cenoura, cachecol e chapéu: seis malhas instanciadas para todos.
+ */
+function bonecos(s: Scene, p: Pista, alt: Altura, evitar: Livre, ocupados: { x: number; y: number; r: number }[]) {
+  const rnd = sorteio(71 + p.n), N = Math.max(6, Math.round(p.comprimento / 1000 * ESTACAO3D.bonecosPorKm)) * 2
+  const branco = new MeshLambertMaterial({ color: 0xf4f7fa, emissive: 0x6a7078 })
+  const base = new InstancedMesh(new SphereGeometry(0.62, 12, 9), branco, N)
+  const meio = new InstancedMesh(new SphereGeometry(0.45, 12, 9), branco, N)
+  const cabeca = new InstancedMesh(new SphereGeometry(0.32, 12, 9), branco, N)
+  const nariz = new InstancedMesh(new ConeGeometry(0.06, 0.32, 6).rotateX(Math.PI / 2), new MeshLambertMaterial({ color: 0xf97316 }), N)
+  const chapeu = new InstancedMesh(new CylinderGeometry(0.22, 0.24, 0.32, 10), new MeshLambertMaterial({ color: 0x1f2937 }), N)
+  const cachecol = new InstancedMesh(new TorusGeometry(0.33, 0.07, 6, 14).rotateX(Math.PI / 2), new MeshLambertMaterial({ color: 0xffffff }), N)
+  const coresCachecol = [0xdc2626, 0x2563eb, 0x16a34a, 0xfacc15, 0x9333ea]
+  const o = new Object3D(), cor = new Color()
+  let k = 0
+  for (let t = 0; t < N * 6 && k < N; t++) {
+    const i = Math.floor(rnd() * p.n), lado = (rnd() < 0.5 ? -1 : 1), d = p.muro + 3 + rnd() * 10
+    const q = pontoLateral(p, i, lado * d)
+    if (evitar(q.x, q.y) || !longeDaPista(p, q.x, q.y, p.muro + 2.5)) continue
+    // às vezes um segundo do lado, como quem fez dois
+    const dupla = rnd() < 0.3 && k + 1 < N
+    for (const [n, dx] of (dupla ? [[0, -0.9], [1, 0.9]] : [[0, 0]]) as [number, number][]) {
+      const r = p.rumo[i], x = q.x + Math.cos(r) * dx, y = q.y + Math.sin(r) * dx
+      const esc = (n ? 0.75 : 0.85 + rnd() * 0.4), h = alt(x, y) - 0.1
+      // de frente para a pista: o nariz (+z local) aponta para o eixo
+      const ang = Math.atan2(p.x[i] - x, -(p.y[i] - y)) + (rnd() - 0.5) * 0.5
+      const por = (m: InstancedMesh, dy: number, fz = 0) => {
+        o.position.set(x + Math.sin(ang) * fz * esc, h + dy * esc, -y + Math.cos(ang) * fz * esc)
+        o.rotation.set(0, ang, (rnd() - 0.5) * 0.08); o.scale.setScalar(esc); o.updateMatrix(); m.setMatrixAt(k, o.matrix)
+      }
+      por(base, 0.55); por(meio, 1.28); por(cabeca, 1.82); por(nariz, 1.82, 0.38); por(chapeu, 2.18); por(cachecol, 1.6)
+      cachecol.setColorAt(k, cor.setHex(coresCachecol[Math.floor(rnd() * coresCachecol.length)]))
+      ocupados.push({ x, y, r: 2.5 })
+      k++
+    }
+  }
+  for (const m of [base, meio, cabeca, nariz, chapeu, cachecol]) { m.count = k; s.add(m) }
+}
+
+/** Montes de neve encostados no muro, por fora, de tamanhos sorteados (a neve tirada da pista). */
+function montesDeNeve(s: Scene, p: Pista, alt: Altura) {
+  const rnd = sorteio(19 + p.n), lista: { x: number; y: number; z: number; r: number; e: [number, number, number] }[] = []
+  for (const lado of [-1, 1]) {
+    for (let i = Math.floor(rnd() * 8); i < p.n; i += 6 + Math.floor(rnd() * 14)) {
+      const q = pontoLateral(p, i, lado * (p.muro + 1.1 + rnd() * 1.2))
+      if (!longeDaPista(p, q.x, q.y, p.muro + 0.6)) continue
+      lista.push({ x: q.x, y: q.y, z: alt(q.x, q.y), r: p.rumo[i], e: [1.6 + rnd() * 2.6, 0.45 + rnd() * 0.6, 1.1 + rnd() * 1.1] })
+    }
+  }
+  const m = new InstancedMesh(new SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new MeshLambertMaterial({ color: 0xf1f5f9, emissive: 0x6a7078 }), lista.length)
+  const o = new Object3D()
+  lista.forEach((q, k) => { o.position.set(q.x, q.z - 0.05, -q.y); o.rotation.set(0, q.r, 0); o.scale.set(...q.e); o.updateMatrix(); m.setMatrixAt(k, o.matrix) })
+  s.add(m)
+}
+
+/**
+ * Folhas caídas no outono: na faixa entre a zebra e o muro e logo além dele, juntando mais
+ * em alguns trechos (onde o vento leva). Uma malha instanciada, cada folha com sua cor.
+ */
+function folhasCaidas(s: Scene, p: Pista, alt: Altura) {
+  const rnd = sorteio(31 + p.n), N = Math.round(p.comprimento * ESTACAO3D.folhasPorMetro)
+  const m = new InstancedMesh(new PlaneGeometry(0.32, 0.2).rotateX(-Math.PI / 2), new MeshLambertMaterial({ side: DoubleSide }), N)
+  const cores = [0xc2410c, 0xea580c, 0xd97706, 0xb45309, 0x991b1b, 0xca8a04]
+  const o = new Object3D(), cor = new Color()
+  let k = 0
+  for (let t = 0; t < N * 2 && k < N; t++) {
+    const i = Math.floor(rnd() * p.n)
+    // juntam mais onde a onda de vento (um seno lento ao longo da pista) é alta
+    if (rnd() > 0.35 + 0.65 * Math.max(0, Math.sin(i / 37))) continue
+    const lado = rnd() < 0.5 ? -1 : 1, d = p.meia + 1.3 + rnd() * (p.muro - p.meia + 6)
+    const q = pontoLateral(p, i, lado * d)
+    const dentro = d < p.muro
+    if (!dentro && !longeDaPista(p, q.x, q.y, p.muro + 0.5)) continue
+    const h = dentro ? p.z[i] + 0.025 : alt(q.x, q.y) + 0.04
+    o.position.set(q.x, h, -q.y); o.rotation.set((rnd() - 0.5) * 0.3, rnd() * 6.3, (rnd() - 0.5) * 0.3); o.scale.setScalar(0.7 + rnd() * 0.8)
+    o.updateMatrix(); m.setMatrixAt(k, o.matrix)
+    m.setColorAt(k, cor.setHex(cores[Math.floor(rnd() * cores.length)]))
+    k++
+  }
+  m.count = k
+  s.add(m)
+}
+
+/** Canteiros de flores na primavera: tufos coloridos atrás do muro, nas retas. */
+function canteiros(s: Scene, p: Pista, alt: Altura, evitar: Livre, ocupados: { x: number; y: number; r: number }[]) {
+  const rnd = sorteio(53 + p.n), C = Math.max(8, Math.round(p.comprimento / 1000 * ESTACAO3D.canteirosPorKm)), porCanteiro = 40
+  const m = new InstancedMesh(new IcosahedronGeometry(0.13, 0), new MeshLambertMaterial({ flatShading: true }), C * porCanteiro)
+  const cores = [[0xf472b6, 0xfbcfe8], [0xfacc15, 0xfef08a], [0xffffff, 0xf1f5f9], [0xa78bfa, 0xddd6fe], [0xef4444, 0xfca5a5]]
+  const o = new Object3D(), cor = new Color()
+  let k = 0, feitos = 0
+  for (let t = 0; t < C * 8 && feitos < C; t++) {
+    const i = Math.floor(rnd() * p.n)
+    if (Math.abs(p.k[i]) > 1 / 300) continue // nas retas, onde se vê de passagem
+    const lado = rnd() < 0.5 ? -1 : 1, q = pontoLateral(p, i, lado * (p.muro + 2.5 + rnd() * 5))
+    if (evitar(q.x, q.y) || !longeDaPista(p, q.x, q.y, p.muro + 1.5)) continue
+    const [a, b] = cores[Math.floor(rnd() * cores.length)], r = p.rumo[i]
+    for (let f = 0; f < porCanteiro; f++) {
+      const u = (rnd() - 0.5) * 6, v = (rnd() - 0.5) * 1.6
+      const x = q.x + Math.cos(r) * u - Math.sin(r) * v, y = q.y + Math.sin(r) * u + Math.cos(r) * v
+      o.position.set(x, alt(x, y) + 0.12 + rnd() * 0.2, -y); o.rotation.set(rnd(), rnd(), rnd()); o.scale.setScalar(0.7 + rnd() * 0.7)
+      o.updateMatrix(); m.setMatrixAt(k, o.matrix); m.setColorAt(k, cor.setHex(rnd() < 0.7 ? a : b)); k++
+    }
+    ocupados.push({ x: q.x, y: q.y, r: 4 })
+    feitos++
+  }
+  m.count = k
+  s.add(m)
+}
+
+// ── o que cai do céu ──────────────────────────────────────────────────────────
+
+export type Queda = "chuva" | "neve" | "folhas" | "petalas"
+
+export const QUEDA: Record<Queda, { n: number; caixa: [number, number]; vel: number; balanco: number; tam: number }> = {
+  chuva: { n: 2400, caixa: [32, 16], vel: 19, balanco: 0, tam: 0 },
+  neve: { n: 2600, caixa: [36, 18], vel: 1.4, balanco: 0.7, tam: 0.26 },
+  folhas: { n: 140, caixa: [34, 14], vel: 0.9, balanco: 1.4, tam: 0.28 },
+  petalas: { n: 220, caixa: [34, 14], vel: 0.7, balanco: 1.1, tam: 0.14 },
+}
+
+/** O que cai no clima (a chuva e a neve; sem elas, folhas no outono e pétalas na primavera). */
+export function quedaDo(c: Clima): Queda | null {
+  if (c.tempo === "chuva" || c.tempo === "neve") return c.tempo
+  if (c.estacao === "outono") return "folhas"
+  if (c.estacao === "primavera") return "petalas"
+  return null
+}
+
+function texFloco(): CanvasTexture {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 32
+  const x = cv.getContext("2d")!, g = x.createRadialGradient(16, 16, 0, 16, 16, 16)
+  g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.5, "rgba(255,255,255,.7)"); g.addColorStop(1, "rgba(255,255,255,0)")
+  x.fillStyle = g; x.fillRect(0, 0, 32, 32)
+  return new CanvasTexture(cv)
+}
+
+/**
+ * As partículas numa caixa em volta da câmera: quem sai por um lado volta pelo outro (a chuva
+ * não acaba nunca e não custa mais numa pista longa). A chuva são riscos (o caminho de uma
+ * gota em ~40 ms, inclinados pelo vento); o resto, pontos que balançam ao cair.
+ */
+export class Precipitacao {
+  readonly obj: LineSegments | Points
+  private readonly tipo: Queda
+  private readonly pos: Float32Array
+  private readonly fase: Float32Array
+  private t = 0
+  private iniciou = false
+
+  constructor(s: Scene, tipo: Queda, escuro = false) {
+    this.tipo = tipo
+    const d = QUEDA[tipo], n = d.n
+    this.fase = new Float32Array(n).map(() => Math.random() * 6.3)
+    const g = new BufferGeometry()
+    if (tipo === "chuva") {
+      this.pos = new Float32Array(n * 2 * 3)
+      g.setAttribute("position", new BufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage))
+      this.obj = new LineSegments(g, new LineBasicMaterial({ color: escuro ? 0x8a9ab8 : 0xc4d0dc, transparent: true, opacity: escuro ? 0.35 : 0.42, depthWrite: false }))
+    } else {
+      this.pos = new Float32Array(n * 3)
+      g.setAttribute("position", new BufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage))
+      const cores = new Float32Array(n * 3), cor = new Color()
+      const paleta = tipo === "folhas" ? [0xc2410c, 0xea580c, 0xd97706, 0xb45309] : tipo === "petalas" ? [0xf9a8d4, 0xfbcfe8, 0xfce7f3] : [0xffffff]
+      for (let k = 0; k < n; k++) cor.setHex(paleta[k % paleta.length]).toArray(cores, k * 3)
+      g.setAttribute("color", new BufferAttribute(cores, 3))
+      this.obj = new Points(g, new PointsMaterial({ size: d.tam, map: texFloco(), vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true, opacity: tipo === "neve" ? 0.95 : 0.9 }))
+    }
+    this.obj.frustumCulled = false
+    s.add(this.obj)
+  }
+
+  /** Espalha na caixa em volta de `cam` (na primeira vez e depois de um resgate longe). */
+  private espalhar(cam: Vector3) {
+    const d = QUEDA[this.tipo], [L, A] = d.caixa, n = d.n, passo = this.tipo === "chuva" ? 6 : 3
+    for (let k = 0; k < n; k++) {
+      const o = k * passo
+      this.pos[o] = cam.x + (Math.random() * 2 - 1) * L
+      this.pos[o + 1] = cam.y + (Math.random() * 2 - 1) * A
+      this.pos[o + 2] = cam.z + (Math.random() * 2 - 1) * L
+    }
+  }
+
+  /**
+   * Um quadro: cai, balança, o vento empurra (física: x, y no plano; aqui x, -z) e quem sai
+   * da caixa volta do outro lado. `forca` (0..1) diz quanto cai (a chuva aperta e alivia).
+   */
+  atualizar(dt: number, cam: Vector3, ar: { x: number; y: number }, forca: number) {
+    const d = QUEDA[this.tipo], [L, A] = d.caixa, n = d.n, P = this.pos
+    if (!this.iniciou || Math.abs(P[1] - cam.y) > A * 3 || Math.abs(P[0] - cam.x) > L * 4) { this.espalhar(cam); this.iniciou = true }
+    this.t += dt
+    const vivos = Math.round(n * (0.3 + 0.7 * Math.min(1, Math.max(0, forca))))
+    const chuva = this.tipo === "chuva", passo = chuva ? 6 : 3
+    const vx = ar.x * (chuva ? 0.5 : 0.35), vz = -ar.y * (chuva ? 0.5 : 0.35)
+    for (let k = 0; k < vivos; k++) {
+      const o = k * passo, f = this.fase[k]
+      const bal = d.balanco ? Math.sin(this.t * 1.3 + f) * d.balanco : 0
+      P[o] += (vx + bal) * dt
+      P[o + 1] -= d.vel * (chuva ? 0.85 + 0.3 * ((f * 7) % 1) : 0.7 + 0.6 * ((f * 7) % 1)) * dt
+      P[o + 2] += (vz + (d.balanco ? Math.cos(this.t * 1.1 + f * 1.7) * d.balanco * 0.6 : 0)) * dt
+      // de volta para a caixa
+      if (P[o + 1] < cam.y - A) P[o + 1] += 2 * A
+      else if (P[o + 1] > cam.y + A) P[o + 1] -= 2 * A
+      if (P[o] < cam.x - L) P[o] += 2 * L
+      else if (P[o] > cam.x + L) P[o] -= 2 * L
+      if (P[o + 2] < cam.z - L) P[o + 2] += 2 * L
+      else if (P[o + 2] > cam.z + L) P[o + 2] -= 2 * L
+      if (chuva) { // o risco: a gota e onde ela estava ~40 ms antes
+        P[o + 3] = P[o] - vx * 0.04; P[o + 4] = P[o + 1] + d.vel * 0.04; P[o + 5] = P[o + 2] - vz * 0.04
+      }
+    }
+    this.obj.geometry.setDrawRange(0, chuva ? vivos * 2 : vivos)
+    ;(this.obj.geometry.getAttribute("position") as BufferAttribute).needsUpdate = true
+  }
+
+  destruir() {
+    this.obj.geometry.dispose()
+    const m = this.obj.material as PointsMaterial | LineBasicMaterial
+    if ("map" in m && m.map) m.map.dispose()
+    m.dispose()
+  }
+}

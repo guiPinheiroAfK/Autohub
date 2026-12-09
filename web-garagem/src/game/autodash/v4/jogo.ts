@@ -40,6 +40,7 @@ import { type Desafio, lerNome, publicar } from "./online/fantasma-amigo"
 import { type CorridaOnline, irParaGrid } from "./online/corrida"
 import type { NoPodio } from "./podio"
 import { defDoJogador } from "./online/sala"
+import { type Clima, atualizarTempo, climaDe, molhado, novoTempo } from "./clima"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
@@ -261,13 +262,14 @@ export class JogoV4 {
       // sala de arrancada: a prova é a da arrancada, a árvore começa na hora da sala (quadroOnline)
       if (opcoes.online.arrancada) { this.modoDrift = false; this.modoTransito = false; this.arrancada = novaArrancada() }
     }
-    this.chave = chaveFantasma(this.pista.def.id, this.def.id)
+    this.prepararTempo()
+    this.chave = this.chaveDoFantasma()
     this.chaveTel = chaveTelemetria(this.pista.def.id, this.def.id)
     this.telemetria = this.lerTelemetria()
     this.setores = novosSetores(this.pista.comprimento)
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
     if (this.tutorial) posicionar(this.mundo, this.tutorial)
-    this.cena = new Cena3D(gl, this.pista, this.def, this.visual)
+    this.cena = new Cena3D(gl, this.pista, this.def, this.visual, this.clima)
     this.cena.modoCamera = lerCamera()
     this.cena.retrovisorLigado = ler(CHAVE_RETROVISOR) !== "0"
     this.criarRivais()
@@ -517,14 +519,15 @@ export class JogoV4 {
 
   /** Monta tudo de novo para a pista e o acerto atuais (cena, mundo, recordes, largada). */
   private remontar() {
-    this.chave = chaveFantasma(this.pista.def.id, this.def.id)
+    this.prepararTempo()
+    this.chave = this.chaveDoFantasma()
     this.chaveTel = chaveTelemetria(this.pista.def.id, this.def.id)
     this.telemetria = this.lerTelemetria()
     this.setores = novosSetores(this.pista.comprimento)
     this.dicaEng = null; this.dicasRecentes = []
     const { modoCamera, linhaVisivel, retrovisorLigado } = this.cena
     this.cena.destruir()
-    this.cena = new Cena3D(this.gl, this.pista, this.def, this.visual)
+    this.cena = new Cena3D(this.gl, this.pista, this.def, this.visual, this.clima)
     this.cena.modoCamera = modoCamera; this.cena.linhaVisivel = linhaVisivel; this.cena.retrovisorLigado = retrovisorLigado
     this.cena.escala = this.escala.escala
     this.janelaIntervalo.length = this.janelaCusto.length = 0 // montar a cena pesa: não conta
@@ -648,6 +651,25 @@ export class JogoV4 {
     })
     this.carrosDosRivais = new Map(montados.map((m) => [m.nome, m]))
     this.cena.montarRivais(montados, false)
+  }
+
+  /** Estação e tempo desta corrida (clima.ts): o lobby escolhe, a sala impõe o do dono. */
+  private clima: Clima = climaDe()
+
+  /**
+   * Põe a chuva ou a neve na pista (a física lê de lá). O desafio de amigo e o tutorial são
+   * sempre no seco: a volta do amigo foi no seco, e o tutorial ensina o carro, não o tempo.
+   */
+  private prepararTempo() {
+    const c = climaDe()
+    this.clima = this.opcoes.desafio || this.opcoes.tutorial ? { estacao: c.estacao, tempo: "seco" } : c
+    this.pista.tempo = novoTempo(this.pista, this.clima.tempo)
+  }
+
+  /** O recorde e o fantasma da chuva e da neve ficam à parte dos do seco. */
+  private chaveDoFantasma() {
+    const t = this.clima.tempo
+    return chaveFantasma(this.pista.def.id, this.def.id) + (molhado(t) ? `:${t}` : "")
   }
 
   /** Os bots da sala ao vivo (só o dono os simula), pelo id da sala. */
@@ -980,6 +1002,7 @@ export class JogoV4 {
       const w = this.mundo, antes = w.voltaIni, sAntes = w.proj.s, melhorAntes = w.melhor, cortesAntes = w.cortes, murosAntes = w.toquesMuro
       // vácuo: logo atrás de um rival o arrasto cai (para o jogador também)
       w.carro.vacuo = this.rivais.length ? vacuoAtras(w, this.rivais, this.pista.comprimento) : 0
+      if (this.pista.tempo) atualizarTempo(this.pista.tempo, w.t)
       passoMundo(w, cmd)
       if (w.cortes > cortesAntes) this.som?.evento("corte")
       this.online?.passo(w, cmd)

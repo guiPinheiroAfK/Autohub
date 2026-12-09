@@ -4,6 +4,7 @@
 // Duas retas têm comprimento livre: `montarPista` calcula os dois para a volta
 // fechar exatamente, então quem desenha o traçado só cuida das curvas.
 // A linha é amostrada a cada PASSO metros; física, cronômetro e desenho leem as amostras.
+import type { TempoNaPista } from "./clima"
 
 export const PASSO = 1 // m entre amostras
 const BRITA_ANTES = 25, BRITA_DEPOIS = 45 // m de caixa de brita antes e depois da curva
@@ -54,6 +55,8 @@ export interface Pista {
   z: Float64Array; inclina: Float64Array; kv: Float64Array
   /** Sem relevo (todas as alturas zero): a física fica a do plano. */
   plana: boolean
+  /** Chuva ou neve nesta pista (clima.ts): o chão de `superficie` sai daqui. Sem: seco. */
+  tempo?: TempoNaPista | null
 }
 
 /** O traçado do protótipo: seis curvas de tipos diferentes, cerca de 2 km. */

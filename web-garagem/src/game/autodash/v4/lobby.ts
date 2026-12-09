@@ -6,6 +6,7 @@
 import { type Acerto } from "./acertos"
 import { CARROS, type CarroV4 } from "./carros"
 import { type Hora, gravarHora, gravarNevoa, lerHora, lerNevoa } from "./hora"
+import { type Estacao, type Tempo, gravarEstacao, gravarTempo, lerEstacao, lerTempo } from "./clima"
 import { MEDALHAS, type Medalha, metas } from "./medalhas"
 import { PISTAS, type PistaDef, montarPista } from "./pista"
 import { type Nivel } from "./ritmo"
@@ -53,6 +54,8 @@ export interface Escolhas {
   camera: number; sequencial: boolean; embreagem: boolean; pintura: number
   /** Hora do dia e névoa leve (hora.ts): só desenho. */
   hora: Hora; nevoa: boolean
+  /** Estação e tempo (clima.ts): a estação só no desenho; chuva e neve mudam a aderência. */
+  estacao: Estacao; tempo: Tempo
 }
 
 export function lerEscolhas(): Escolhas {
@@ -63,7 +66,7 @@ export function lerEscolhas(): Escolhas {
     modo,
     pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
     camera: lerCamera(), sequencial: lerSequencial(), embreagem: lerComEmbreagem(), pintura: lerVisual(carro.id).pintura,
-    hora: lerHora(), nevoa: lerNevoa(),
+    hora: lerHora(), nevoa: lerNevoa(), estacao: lerEstacao(), tempo: lerTempo(),
   }
 }
 
@@ -85,6 +88,8 @@ export function gravarEscolhas(e: Escolhas) {
   gravar(CHAVE_CAMBIO, e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico")
   gravarHora(e.hora)
   gravarNevoa(e.nevoa)
+  gravarEstacao(e.estacao)
+  gravarTempo(e.tempo)
   const v = lerVisual(e.carro)
   if (v.pintura !== e.pintura) salvarVisual(e.carro, { ...v, pintura: e.pintura })
 }

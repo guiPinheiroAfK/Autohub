@@ -6,6 +6,7 @@ import { type Escolhas, MODOS_LOBBY, type ModoLobby, cartao, escolherModo, grava
 import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
 import { NOME_TRASEIRA, TRASEIRAS } from "@/game/autodash/v4/drift"
 import { HORAS } from "@/game/autodash/v4/hora"
+import { ESTACOES, TEMPOS } from "@/game/autodash/v4/clima"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import { PISTA_PARQUE } from "@/game/autodash/v4/drift"
 import { NIVEIS, NOME_NIVEL, type Nivel } from "@/game/autodash/v4/ritmo"
@@ -351,6 +352,24 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                 opcoes={[{ valor: false, rotulo: "Sem névoa" }, { valor: true, rotulo: "Névoa leve" }]}
                 classeOpcao="px-2.5 py-1 text-[12px]"
                 dica={e.nevoa ? "O fim das retas some na névoa; a física não muda." : undefined}
+              />
+              {/* estação e tempo (clima.ts): a estação pinta o cenário; chuva e neve pegam menos */}
+              <Seletor
+                {...fila()}
+                nome="Estação"
+                valor={e.tempo === "neve" ? "inverno" : e.estacao}
+                aoMudar={(v) => mudar({ estacao: v, tempo: e.tempo === "neve" && v !== "inverno" ? "seco" : e.tempo })}
+                opcoes={ESTACOES.map((x) => ({ valor: x.id, rotulo: x.nome }))}
+                classeOpcao="px-2.5 py-1 text-[12px]"
+              />
+              <Seletor
+                {...fila()}
+                nome="Tempo"
+                valor={e.tempo}
+                aoMudar={(v) => mudar({ tempo: v, estacao: v === "neve" ? "inverno" : e.estacao })}
+                opcoes={TEMPOS.map((x) => ({ valor: x.id, rotulo: x.nome, titulo: x.dica }))}
+                classeOpcao="px-2.5 py-1 text-[12px]"
+                dica={e.tempo === "chuva" || e.tempo === "neve" ? `${TEMPOS.find((x) => x.id === e.tempo)!.dica} Recorde e fantasma à parte.` : undefined}
               />
             </div>
           </section>

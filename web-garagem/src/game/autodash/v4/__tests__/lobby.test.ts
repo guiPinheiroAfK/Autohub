@@ -65,14 +65,14 @@ describe("chaves salvas", () => {
 
 describe("escolhas do lobby", () => {
   it("grava nas chaves que o jogo lê, e lê de volta o que as teclas gravaram", () => {
-    gravarEscolhas({ pista: "serra-longa", carro: "tormenta", acerto: "alta", rivais: "pareo", transito: false, drift: false, traseira: "media", parque: true, largada: "meio", quantos: 7, voltas: 5, camera: 1, sequencial: true, embreagem: false, pintura: 6, hora: "noite", nevoa: true })
+    gravarEscolhas({ pista: "serra-longa", carro: "tormenta", acerto: "alta", rivais: "pareo", transito: false, drift: false, traseira: "media", parque: true, largada: "meio", quantos: 7, voltas: 5, camera: 1, sequencial: true, embreagem: false, pintura: 6, hora: "noite", nevoa: true, estacao: "outono", tempo: "chuva" })
     expect(m.get(CHAVE_LARGADA)).toBe("meio")
     expect(m.get(CHAVE_QUANTOS)).toBe("7")
     expect(m.get(CHAVE_PISTA)).toBe("serra-longa"); expect(m.get(CHAVE_CARRO)).toBe("tormenta"); expect(m.get(CHAVE_ACERTO)).toBe("alta")
     expect(m.get(CHAVE_RIVAIS)).toBe("pareo"); expect(m.get(CHAVE_CAMERA)).toBe("1"); expect(m.get(CHAVE_CAMBIO)).toBe("sequencial")
     expect(lerVisual("tormenta").pintura).toBe(6)
     expect(m.get(CHAVE_HORA)).toBe("noite"); expect(m.get(CHAVE_NEVOA)).toBe("1")
-    expect(lerEscolhas()).toEqual({ modo: "corrida", pista: "serra-longa", carro: "tormenta", acerto: "alta", rivais: "pareo", transito: false, drift: false, traseira: "media", parque: true, largada: "meio", quantos: 7, voltas: 5, camera: 1, sequencial: true, embreagem: false, pintura: 6, hora: "noite", nevoa: true })
+    expect(lerEscolhas()).toEqual({ modo: "corrida", pista: "serra-longa", carro: "tormenta", acerto: "alta", rivais: "pareo", transito: false, drift: false, traseira: "media", parque: true, largada: "meio", quantos: 7, voltas: 5, camera: 1, sequencial: true, embreagem: false, pintura: 6, hora: "noite", nevoa: true, estacao: "outono", tempo: "chuva" })
     // a tecla O do jogo grava "0" (pista livre); X grava a pista
     m.set(CHAVE_RIVAIS, "0"); m.set(CHAVE_PISTA, "proto-1")
     expect(lerEscolhas()).toMatchObject({ rivais: null, pista: "proto-1" })

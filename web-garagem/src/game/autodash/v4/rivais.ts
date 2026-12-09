@@ -21,6 +21,7 @@
 // só, com tipo (raspão, toque, batida), e não invalida a volta: só o muro invalida.
 import { type Ar, type Carro, type CarroDef, type Comando, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
+import { defNoTempo } from "./clima"
 import { segurarNoMuro } from "./bordas"
 import { chaoDaPista, superficie } from "./mundo"
 import { type Corredor, type Jeito, type Mente, conduzir, hashSemente, livreAtras, novaMente, vacuoAtras } from "./disputa"
@@ -171,7 +172,8 @@ export function novosRivais(p: Pista, def: CarroDef, quais: readonly RivalDef[] 
   const t = linhaGuardada(p) // uma vez por pista: recomeçar não recalcula
   return quais.map((q) => {
     const dq = q.def ?? def
-    const v = perfilGuardado(t, dq, q.fator)
+    // na chuva e na neve o rival planeja com o pneu de lá (a pior aderência da chuva)
+    const v = perfilGuardado(t, defNoTempo(dq, p.tempo?.planejada ?? 1), q.fator)
     const i = ((Math.round(q.adiante / PASSO) % p.n) + p.n) % p.n
     const lado = q.lado ?? t.n[i], h = p.rumo[i]
     const carro = novoCarro(dq, p.x[i] - Math.sin(h) * lado, p.y[i] + Math.cos(h) * lado, h)

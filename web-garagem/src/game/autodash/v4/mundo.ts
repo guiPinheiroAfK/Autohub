@@ -3,6 +3,7 @@
 import { MURO, segurarNoMuro } from "./bordas"
 import { type Ar, type Carro, type CarroDef, type Chao, type Comando, ASFALTO, BRITA, GRAMA, HZ, type Superficie, chaoEm, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { type Pista, type Projecao, projetar } from "./pista"
+import { superficieNoTempo } from "./clima"
 import { type VentoDef, ventoEm } from "./vento"
 
 export const FANTASMA_HZ = 20
@@ -238,6 +239,7 @@ export function chaoDaPista(p: Pista, proj: Projecao, c: Carro): Chao | null {
 
 /** O chão sob o carro: asfalto, ou fora dele grama ou brita (do lado da caixa). */
 export function superficie(p: Pista, proj: Projecao, fora: boolean): Superficie {
+  if (p.tempo) return superficieNoTempo(p.tempo, proj.i, proj.lado, fora, p.brita[proj.i])
   if (!fora) return ASFALTO
   const b = p.brita[proj.i]
   return b !== 0 && Math.sign(proj.lado) === b ? BRITA : GRAMA
