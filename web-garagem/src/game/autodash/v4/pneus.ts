@@ -7,6 +7,11 @@
 // gasta muito mais. Gasto, ele perde aderência devagar até ~75% e depois cai de vez (o
 // "penhasco"). O médio novo no seco é o carro calibrado de sempre (fator 1).
 //
+// Cada roda gasta o seu (dono, 09/12: "ver qual pneu está sofrendo"): o eixo que trabalha mais
+// (a frente freando e virando, a traseira tracionando) e a roda de fora da curva, que leva o peso.
+// A aderência de cada eixo segue a média das suas duas rodas: com a frente gasta o carro sai de
+// frente; com a traseira, de traseira.
+//
 // Só a corrida com voltas usa pneus (jogo.ts): o contra o relógio, o drift e os outros modos
 // seguem sem eles, para os recordes continuarem comparáveis.
 
@@ -37,19 +42,43 @@ export const COMPOSTOS: Record<Composto, DadosComposto> = {
 export const LISTA_COMPOSTOS: readonly Composto[] = ["macio", "medio", "duro", "chuva", "neve"]
 
 export const PNEU_GASTO = {
-  /** Desgaste por metro do médio no seco, num uso médio de volta rápida (~0,065 por 4 km). */
-  porMetro: 0.065 / 4000,
+  /**
+   * Desgaste por metro do médio no seco, numa volta de `volta` m em ritmo de corrida: ~0,12 por
+   * volta, o penhasco lá pela 6ª (dono, 09/12: "não gastam tanto para chegar na 5ª e já
+   * trocar"; antes era ~0,04). A conta é por volta: numa pista curta o metro gasta mais, para
+   * as corridas de 3, 5 e 8 voltas pedirem a mesma estratégia em qualquer pista.
+   */
+  porMetro: 0.12 / 3500 / 0.66, volta: 3500,
   /** Peso do trabalho: (base + uso² · trabalho); o uso de uma volta normal dá ~1. */
   base: 0.5, trabalho: 0.9,
   /** Escorregando (eixo saturado) gasta esta vez mais. */
   escorrega: 2.5,
+  /**
+   * A roda de fora da curva gasta até `lado` a mais (e a de dentro o mesmo a menos), no peso
+   * que passa para ela: cheio com `curvaG` g de curva.
+   */
+  lado: 0.45, curvaG: 1.4,
   /** Perda de aderência: linear até o penhasco, e depois mais forte. */
   perde: 0.1, penhasco: 0.75, cai: 0.3,
 }
 
-export interface Pneu { composto: Composto; desgaste: number }
+/** Desgaste de cada roda, na ordem do dano (dano.ts `Rodas`): dianteira esq., dir., traseira esq., dir. */
+export type RodasPneu = [number, number, number, number]
 
-export const novoPneu = (composto: Composto): Pneu => ({ composto, desgaste: 0 })
+/** `desgaste` é a média das quatro rodas (o painel, o engenheiro e o box olham para ele). */
+export interface Pneu {
+  composto: Composto; desgaste: number; rodas: RodasPneu
+  /** m da volta da pista (o gasto é por volta: `PNEU_GASTO.porMetro`). */
+  volta: number
+}
+
+export const novoPneu = (composto: Composto, volta = PNEU_GASTO.volta): Pneu => ({ composto, desgaste: 0, rodas: [0, 0, 0, 0], volta })
+
+/** Um jogo já gasto por igual (o evento da 4ª volta, os testes). */
+export const pneuGasto = (composto: Composto, d: number, volta = PNEU_GASTO.volta): Pneu => ({ composto, desgaste: d, rodas: [d, d, d, d], volta })
+
+/** Média do desgaste de um eixo (true: o dianteiro). */
+export const desgasteDoEixo = (p: Pneu, frente: boolean) => (frente ? p.rodas[0] + p.rodas[1] : p.rodas[2] + p.rodas[3]) / 2
 
 /** Quanto da aderência o desgaste deixa (1 novo, ~0,83 acabado). */
 export function fatorDoDesgaste(d: number): number {
@@ -57,23 +86,31 @@ export function fatorDoDesgaste(d: number): number {
   return 1 - g.perde * d - g.cai * Math.max(0, d - g.penhasco)
 }
 
-/** O multiplicador da aderência do pneu nesta superfície. */
-export function aderenciaDoPneu(p: Pneu, sup: Superficie): number {
+/** O multiplicador da aderência do pneu nesta superfície (do carro todo, ou de um eixo: true é o dianteiro). */
+export function aderenciaDoPneu(p: Pneu, sup: Superficie, frente?: boolean): number {
   const c = COMPOSTOS[p.composto]
   const base = sup.agua === "neve" ? c.neve : sup.agua === "chuva" ? c.chuva : c.seco
-  return base * fatorDoDesgaste(p.desgaste)
+  return base * fatorDoDesgaste(frente === undefined ? p.desgaste : desgasteDoEixo(p, frente))
+}
+
+const trabalhoDe = (uso: number) => {
+  const g = PNEU_GASTO, u = Math.min(uso, 1.2)
+  return g.base + g.trabalho * u * u * (uso > 1 ? g.escorrega : 1)
 }
 
 /**
- * Um passo de desgaste. `andou` em m, `uso` o maior uso dos dois eixos (carro.ts usoF/usoR,
- * > 1 saturado). Na grama e na brita o pneu quase não trabalha: gasta só pela distância.
+ * Um passo de desgaste. `andou` em m, `usoF`/`usoR` o uso de cada eixo (carro.ts, > 1
+ * saturado), `ay` a aceleração de lado (m/s², > 0 virando para a esquerda: as rodas da direita
+ * levam o peso). Na grama e na brita o pneu quase não trabalha: gasta só pela distância.
  */
-export function gastar(p: Pneu, sup: Superficie, andou: number, uso: number) {
+export function gastar(p: Pneu, sup: Superficie, andou: number, usoF: number, usoR = usoF, ay = 0) {
   const c = COMPOSTOS[p.composto], g = PNEU_GASTO
-  const u = Math.min(uso, 1.2)
-  const trabalho = g.base + g.trabalho * u * u * (uso > 1 ? g.escorrega : 1)
-  const ritmo = sup.agua ? c.gastaMolhado : c.gastaSeco
-  p.desgaste = Math.min(1, p.desgaste + g.porMetro * andou * trabalho * ritmo)
+  const base = g.porMetro * andou * (g.volta / Math.max(500, p.volta)) * (sup.agua ? c.gastaMolhado : c.gastaSeco)
+  const k = Math.max(-1, Math.min(1, ay / (9.81 * g.curvaG))) * g.lado
+  const tF = trabalhoDe(usoF), tR = trabalhoDe(usoR), r = p.rodas
+  r[0] = Math.min(1, r[0] + base * tF * (1 - k)); r[1] = Math.min(1, r[1] + base * tF * (1 + k))
+  r[2] = Math.min(1, r[2] + base * tR * (1 - k)); r[3] = Math.min(1, r[3] + base * tR * (1 + k))
+  p.desgaste = (r[0] + r[1] + r[2] + r[3]) / 4
 }
 
 /** O composto que o engenheiro põe para o tempo da pista. */

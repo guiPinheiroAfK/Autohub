@@ -19,6 +19,7 @@ import {
 } from "three"
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js"
 import type { CarroDef } from "./carro"
+import type { Dano } from "./dano"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
 import { feicao, moldador, peca, pintarVertices, vidros } from "./feicao"
 import { ADESIVOS, AROS, ASAS, CAPOS, CORES, KITS, type Perfil, PINTURAS, VISUAL_PADRAO, type VisualCarro, coresDe, corpoDoCarro, formaDe, normalizarVisual } from "./visual"
@@ -397,17 +398,34 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
 const _m = new Matrix4()
 
 /** Esterça as rodas da frente (rad), gira as quatro (rad) e passa a pose para a malha das rodas. */
-export function posarRodas(g: Group, esterco: number, giro: number) {
+export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano) {
   const pivos = g.userData.pivos as Object3D[], rodas = g.userData.rodas as Object3D[], malha = g.userData.malhaRodas as InstancedMesh
+  const R = g.userData.raioRoda as number
   pivos[0].rotation.y = pivos[1].rotation.y = esterco
   for (let i = 0; i < 4; i++) {
     const pv = pivos[i], r = rodas[i]
     if (i >= 2) pv.rotation.y = 0
+    // dano (lote 3): a roda torta cambeia e abre (dá para ver de trás), e o pneu furado arria
+    // o canto. Esquerda é -z: o topo da roda tomba para dentro do carro
+    const torta = dano?.rodas?.[i] ?? 0, furo = dano?.furos?.[i] ? 1 : 0, lado = i % 2 ? 1 : -1
+    pv.rotation.x = lado * torta * RODA_DANO.cambagem
+    if (torta) pv.rotation.y += lado * torta * RODA_DANO.abre
+    pv.position.y = R * (1 - furo * RODA_DANO.arria)
     r.rotation.z = giro
     pv.updateMatrix(); r.updateMatrix()
     malha.setMatrixAt(i, _m.multiplyMatrices(pv.matrix, r.matrix))
   }
   malha.instanceMatrix.needsUpdate = true
+}
+
+/** Quanto a roda torta e o pneu furado aparecem no desenho. */
+export const RODA_DANO = {
+  /** rad de cambagem com a roda toda torta. */
+  cambagem: 0.38,
+  /** rad que a roda toda torta abre (convergência). */
+  abre: 0.2,
+  /** Fração do raio que o canto arria com o pneu furado. */
+  arria: 0.3,
 }
 
 /** Acende ou apaga a luz de freio (só reescreve as cores quando muda). */
@@ -465,9 +483,10 @@ export function montarCockpit(def: CarroDef): Group {
   caixa(0.16, 0.05, 0.4, escuro, olho.x + 0.64, 0.845, olho.z)
   caixa(xPara - xTras, 0.04, Wc * 0.92, escuro, (xPara + xTras) / 2, 0.42, 0)
   // teto e colunas do para-brisa
-  caixa(xTopo - xTras, 0.04, Wc * 0.86, forro, (xTopo + xTras) / 2, 1.21, 0)
-  const dx = xTopo - xPara, dy = 1.21 - 0.8, comp = Math.hypot(dx, dy)
-  for (const z of [-Wc * 0.43, Wc * 0.43]) { const c = caixa(comp, 0.07, 0.09, escuro, (xPara + xTopo) / 2, 1.005, z); c.rotation.z = Math.atan2(dy, dx) }
+  // (o forro a ~12 cm da cabeça: mais perto, o corte da câmera o atravessava)
+  caixa(xTopo - xTras, 0.04, Wc * 0.86, forro, (xTopo + xTras) / 2, 1.27, 0)
+  const dx = xTopo - xPara, dy = 1.27 - 0.8, comp = Math.hypot(dx, dy)
+  for (const z of [-Wc * 0.43, Wc * 0.43]) { const c = caixa(comp, 0.07, 0.09, escuro, (xPara + xTopo) / 2, 1.035, z); c.rotation.z = Math.atan2(dy, dx) }
   // portas: o friso da janela, à altura do cotovelo
   for (const z of [-Wc * 0.46, Wc * 0.46]) caixa(xPara - xTras, 0.46, 0.06, forro, (xPara + xTras) / 2, 0.63, z)
   // volante: aro e três raios, inclinado para o motorista
@@ -476,7 +495,14 @@ export function montarCockpit(def: CarroDef): Group {
   volante.add(aro)
   for (const ang of [0, Math.PI / 2, -Math.PI / 2]) { const r = new Mesh(new BoxGeometry(0.02, 0.17, 0.04), preto); r.rotation.x = ang; r.position.set(0, -Math.cos(ang) * 0.085, -Math.sin(ang) * 0.085); volante.add(r) }
   const marca = new Mesh(new BoxGeometry(0.03, 0.05, 0.03), new MeshLambertMaterial({ color: 0xf2c014 })); marca.position.set(0, 0.17, 0); volante.add(marca) // faixa do meio-dia: mostra o giro
+  // as mãos do piloto (dono, 09/12: "não tem mão de motorista"): luvas no aro, às 10 e às 2,
+  // presas ao volante (giram com ele)
+  const luva = new MeshLambertMaterial({ color: 0x1c1c1e }), manga = new MeshLambertMaterial({ color: 0x2b4a7a })
+  for (const lado of [-1, 1]) { const mao = new Mesh(new BoxGeometry(0.08, 0.1, 0.075), luva); mao.position.set(0, 0.09, lado * 0.145); volante.add(mao) }
   const coluna = new Group(); coluna.position.set(olho.x + 0.46, 0.83, olho.z); coluna.rotation.z = -0.45 // o rosto do volante olha para o motorista, um pouco para cima
+  // os antebraços ficam na coluna, que não gira, descendo para o colo: presos ao volante eles
+  // subiam na tela a cada curva (dono, 09/12)
+  for (const lado of [-1, 1]) { const braco = new Mesh(new BoxGeometry(0.26, 0.065, 0.07), manga); braco.position.set(-0.16, -0.06, lado * 0.16); braco.rotation.z = -0.35; coluna.add(braco) }
   coluna.add(volante); g.add(coluna) // até 06/12 estas duas chamadas estavam no fim do comentário acima: o volante não aparecia
   g.userData.volante = volante
   g.userData.olho = olho

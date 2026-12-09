@@ -1,14 +1,18 @@
 // AutoDash V4 — corrida de verdade, no jeito do kart (dono, 07/12: "um modo com quantidade de
 // voltas definidas e 2 voltas de reconhecimento + posição no grid, tipo kart"). Antes da
-// largada, duas voltas sozinho na pista valem a classificação; a melhor volta válida põe o
+// largada, 1 min 45 s sozinho na pista valem a classificação (dono, 09/12: no lugar das duas
+// voltas, para ninguém preparar a primeira inteira para a segunda); a melhor volta válida põe o
 // jogador na grade entre os rivais (o mais rápido na pole). Depois, semáforo e N voltas. Quem
 // corta caminho na corrida leva segundos no tempo final em vez de perder a volta.
 // Sem desenho e sem Three: roda igual no teste e no jogo.
 import { hashSemente } from "./disputa"
 
 export const CORRIDA = {
-  /** Voltas de classificação (sozinho, antes da grade). */
-  classificacao: 2,
+  /**
+   * s de classificação, contados de quando o jogador cruza a linha a primeira vez (o fim da
+   * volta de saída). A volta aberta quando o tempo acaba ainda vale: ela fecha a sessão.
+   */
+  tempoClass: 105,
   /** s somados ao tempo final por corte de caminho na corrida. */
   penalidade: 3,
   /** Espalhamento do tempo de classificação de cada rival em torno do tempo pedido (fração). */
@@ -32,6 +36,8 @@ export interface Corrida {
   /** Voltas de classificação fechadas e a melhor válida (null sem nenhuma válida). */
   voltasClass: number
   melhorClass: number | null
+  /** Relógio do mundo em que o tempo de classificação acaba (null na volta de saída). */
+  classAte: number | null
   /** A grade, da pole para trás, com o tempo de classificação de cada um. */
   grade: Inscrito[]
   /** Relógio do mundo no verde (null antes de apagar as luzes). */
@@ -40,18 +46,41 @@ export interface Corrida {
   cortes: number
   /** Tempo de corrida (s, sem a penalidade) de quem já recebeu a bandeirada. */
   chegada: Map<string, number>
+  /** Quem saiu de guincho (carro destruído, dano.ts): fica atrás de todos, sem tempo. */
+  abandono: Set<string>
+  /**
+   * Voltas que a prova finge já ter corrido (o evento da 4ª volta, EVENTO): só o painel e a
+   * conta do box somam; `voltas` são as que faltam correr de verdade.
+   */
+  base: number
+}
+
+/** O evento de teste (dono, 09/12: "começarmos direto na 4ª volta com pneus desgastados"). */
+export const EVENTO = {
+  /** Voltas de mentira já corridas e as de verdade que faltam (a prova mostra 4/8). */
+  base: 3, voltas: 5,
+  /** Gasto do pneu de cada um na largada (pneus.ts: o penhasco é 0,75), com variação entre os rivais. */
+  desgaste: 0.5, varia: 0.12,
 }
 
 export const EU = "VOCÊ"
 
-export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, grade: [], inicio: null, cortes: 0, chegada: new Map() })
+export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, classAte: null, grade: [], inicio: null, cortes: 0, chegada: new Map(), abandono: new Set(), base: 0 })
 
-/** Uma volta de classificação fechou. Devolve true quando a classificação acabou. */
-export function fecharVoltaClass(c: Corrida, tempo: number, valida: boolean): boolean {
+/** Cruzou a linha a primeira vez: acabou a volta de saída e o relógio da classificação corre. */
+export function abrirClassificacao(c: Corrida, agora: number) {
+  if (c.fase === "classificacao" && c.classAte === null) c.classAte = agora + CORRIDA.tempoClass
+}
+
+/** s que restam de classificação (null na volta de saída; 0 quando só falta fechar a volta). */
+export const restaClass = (c: Corrida, agora: number) => (c.classAte === null ? null : Math.max(0, c.classAte - agora))
+
+/** Uma volta de classificação fechou em `agora`. Devolve true quando a classificação acabou. */
+export function fecharVoltaClass(c: Corrida, tempo: number, valida: boolean, agora: number): boolean {
   if (c.fase !== "classificacao") return false
   c.voltasClass++
   if (valida && (c.melhorClass === null || tempo < c.melhorClass)) c.melhorClass = tempo
-  if (c.voltasClass < CORRIDA.classificacao) return false
+  if (c.classAte === null || agora < c.classAte) return false
   c.fase = "grade"
   return true
 }
@@ -86,7 +115,7 @@ export function largar(c: Corrida, t: number, cortesAgora: number) {
  */
 export function passoCorrida(c: Corrida, t: number, L: number, quem: readonly { nome: string; m: number }[]) {
   if (c.inicio === null || (c.fase !== "corrida" && c.fase !== "fim")) return
-  for (const q of quem) if (!c.chegada.has(q.nome) && q.m >= c.voltas * L) {
+  for (const q of quem) if (!c.chegada.has(q.nome) && !c.abandono.has(q.nome) && q.m >= c.voltas * L) {
     c.chegada.set(q.nome, t - c.inicio)
     if (q.nome === EU) c.fase = "fim"
   }
@@ -106,7 +135,14 @@ export const voltaAtual = (c: Corrida, m: number, L: number) => Math.min(c.volta
 
 export const penalidade = (c: Corrida, cortesAgora: number) => Math.max(0, c.cortes + cortesAgora) * CORRIDA.penalidade
 
-export interface Resultado { nome: string; eu: boolean; tempo: number; penal: number; estimado: boolean }
+export interface Resultado { nome: string; eu: boolean; tempo: number; penal: number; estimado: boolean; abandonou: boolean }
+
+/** Saiu de guincho: a prova acabou para ele (se for o jogador, a corrida acaba). */
+export function abandonar(c: Corrida, nome: string) {
+  if (c.chegada.has(nome)) return
+  c.abandono.add(nome)
+  if (nome === EU && (c.fase === "corrida" || c.fase === "grade")) c.fase = "fim"
+}
 
 /**
  * A classificação final: o tempo de cada um mais a penalidade (só o jogador corta caminho).
@@ -117,9 +153,12 @@ export function resultado(c: Corrida, t: number, L: number, quem: readonly { nom
   const lista = quem.map((q): Resultado => {
     const eu = q.nome === EU, penal = eu ? penalidade(c, cortesAgora) : 0, chegou = c.chegada.get(q.nome)
     const tempo = chegou ?? (t - ini) + Math.max(0, fim - q.m) / Math.max(15, q.v)
-    return { nome: q.nome, eu, tempo: tempo + penal, penal, estimado: chegou === undefined }
+    const abandonou = c.abandono.has(q.nome)
+    return { nome: q.nome, eu, tempo: abandonou ? Infinity : tempo + penal, penal, estimado: chegou === undefined, abandonou }
   })
-  return lista.sort((a, b) => a.tempo - b.tempo)
+  // quem abandonou fica atrás de todos, na ordem de quanto andou
+  const m = new Map(quem.map((q) => [q.nome, q.m]))
+  return lista.sort((a, b) => a.tempo - b.tempo || (m.get(b.nome) ?? 0) - (m.get(a.nome) ?? 0))
 }
 
 /** Tempo de corrida como o HUD escreve: 4:12,35 ou 43,98. */

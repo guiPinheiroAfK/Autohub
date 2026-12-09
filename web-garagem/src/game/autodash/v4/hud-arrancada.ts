@@ -34,11 +34,17 @@ export function desenharArrancada(x: CanvasRenderingContext2D, W: number, H: num
   arvore(x, L / 2 + 250, 70, a)
   x.textAlign = "center"
   if (a.fase === "preparar" || a.fase === "arvore") {
+    const e = a.estagio, encostando = e && a.fase === "preparar" && !Number.isFinite(a.amarelaEm)
     x.font = "bold 22px system-ui"; x.fillStyle = "#fde68a"
-    x.fillText(a.fase === "preparar" ? "NA LINHA" : "ATENÇÃO…", L / 2, 120)
+    x.fillText(encostando ? (e.stage ? "NO ESTÁGIO · PARE" : e.pre ? "PRÉ-ESTÁGIO · MAIS UM POUCO" : "ENCOSTE NO ESTÁGIO") : a.fase === "preparar" ? "NA LINHA" : "ATENÇÃO…", L / 2, 120)
     x.font = "13px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText("Saia na verde. Andar antes é queimar (luz vermelha).", L / 2, 142)
-    x.fillText("Dica: segure a embreagem e o gás para subir o giro, e solte na verde.", L / 2, 160)
+    if (encostando) {
+      x.fillText("Ande devagar até as duas luzes brancas acenderem e pare: a árvore arma sozinha.", L / 2, 142)
+      x.fillText("Passou da linha antes da verde: queimou (luz vermelha).", L / 2, 160)
+    } else {
+      x.fillText("Saia na verde. Andar antes é queimar (luz vermelha).", L / 2, 142)
+      x.fillText("Dica: embreagem e gás para subir o giro, e solte na verde: giro alto é turbo, e às vezes a traseira sai.", L / 2, 160)
+    }
   } else {
     const j = a.jog, t = j.saiuEm === null ? null : j.t402 ?? a.t - j.saiuEm
     const fora = j.queimou || j.falta !== null
@@ -46,6 +52,12 @@ export function desenharArrancada(x: CanvasRenderingContext2D, W: number, H: num
     x.fillText(seg(t), L / 2, 120)
     x.font = "bold 13px system-ui"; x.fillStyle = fora ? "#f87171" : j.reacao !== null && j.reacao <= ARRANCADA.perfeita + 0.2 ? "#4ade80" : "#e5e7eb"
     x.fillText(j.queimou ? "QUEIMOU · LUZ VERMELHA" : j.falta ? `DESCLASSIFICADO · ${FALTA[j.falta]}` : j.reacao === null ? "VAI! VERDE" : `REAÇÃO ${seg(j.reacao)}`, L / 2, 140)
+    // o turbo da largada (lote 5): o empurrão e a traseira que saiu (corrigir no volante)
+    const tb = a.turbo
+    if (tb && j.saiuEm !== null && a.t - j.saiuEm < 1.6 && (tb.forca > 0.15 || tb.deLado)) {
+      x.font = "bold 18px system-ui"; x.fillStyle = tb.deLado ? "#fb923c" : "#38bdf8"
+      x.fillText(tb.deLado ? "TURBO · A TRASEIRA SAIU, CORRIJA!" : `TURBO ${Math.round(tb.forca * 100)}%`, L / 2, 222)
+    }
     if (j.escorregadas > 0) {
       x.font = "bold 13px system-ui"; x.fillStyle = "#fb923c"
       x.fillText(`ESCORREGOU ×${j.escorregadas} · +${seg(j.punicao)} s`, L / 2, 196)
@@ -88,12 +100,14 @@ function frenagem(x: CanvasRenderingContext2D, L: number, a: Arrancada) {
 /** A árvore: três amarelas, a verde e a vermelha (queimou), numa coluna. */
 function arvore(x: CanvasRenderingContext2D, cx: number, y: number, a: Arrancada) {
   x.shadowBlur = 0
-  x.fillStyle = "rgba(15,15,15,.85)"; x.fillRect(cx - 22, y - 14, 44, 148)
-  const luz = (cy: number, acesa: boolean, cor: string) => {
-    x.beginPath(); x.arc(cx, cy, 12, 0, 2 * Math.PI)
+  x.fillStyle = "rgba(15,15,15,.85)"; x.fillRect(cx - 22, y - 14 - (a.estagio ? 30 : 0), 44, 148 + (a.estagio ? 30 : 0))
+  const luz = (cy: number, acesa: boolean, cor: string, raio = 12) => {
+    x.beginPath(); x.arc(cx, cy, raio, 0, 2 * Math.PI)
     x.fillStyle = acesa ? cor : "rgba(255,255,255,.08)"; x.fill()
     if (acesa) { x.shadowColor = cor; x.shadowBlur = 16; x.fill(); x.shadowBlur = 0; x.shadowColor = "rgba(0,0,0,.7)" }
   }
+  // as duas lâmpadas do estágio em cima (pré-estágio e estágio), brancas, menores
+  if (a.estagio) { x.shadowBlur = 0; for (const [k, acesa] of [[0, a.estagio.pre], [1, a.estagio.stage]] as const) { x.beginPath(); x.arc(cx + (k ? 9 : -9), y - 22, 7, 0, 2 * Math.PI); x.fillStyle = acesa ? "#f8fafc" : "rgba(255,255,255,.08)"; x.fill() } }
   for (let k = 0; k < ARRANCADA.amarelas; k++) luz(y + 6 + k * 28, a.fase === "arvore" && a.acesas > k, "#facc15")
   luz(y + 6 + 3 * 28, a.verde && !a.jog.queimou, "#22c55e")
   luz(y + 6 + 4 * 28, a.jog.queimou, "#ef4444")

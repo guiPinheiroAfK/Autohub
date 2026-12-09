@@ -489,6 +489,14 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
               <Seletor nome="Tempo" valor={s.cfg.tempo} aoMudar={(v) => host.ajustar(ajustarClima(s.cfg, { tempo: v }))}
                 opcoes={TEMPOS.map((t) => ({ valor: t.id, rotulo: t.nome }))} classeOpcao={OPCAO_COMPACTA}
                 dica={TEMPOS.find((t) => t.id === s.cfg.tempo)?.dica} />
+              {!arrancada && <>
+                <Seletor nome="Pneus" valor={s.cfg.pneus} aoMudar={(v) => host.ajustar({ pneus: v })}
+                  opcoes={[{ valor: false, rotulo: "Desligado" }, { valor: true, rotulo: "Com desgaste" }]} classeOpcao={OPCAO_COMPACTA}
+                  dica={s.cfg.pneus ? "O pneu gasta e cai depois de 75%: troque na pit lane (tecla 4 escolhe)." : "O pneu não gasta."} />
+                <Seletor nome="Dano" valor={s.cfg.dano} aoMudar={(v) => host.ajustar({ dano: v })}
+                  opcoes={[{ valor: false, rotulo: "Desligado" }, { valor: true, rotulo: "Ligado" }]} classeOpcao={OPCAO_COMPACTA}
+                  dica={s.cfg.dano ? "Batidas amassam o carro (menos motor, puxa para o lado); o box conserta." : "Bater não estraga o carro."} />
+              </>}
             </div>
           )}
 
@@ -499,6 +507,7 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
                 <b className="font-display">{carro.nome}</b> para todos · {arrancada ? "arrancada" : `${s.voltas} ${s.voltas === 1 ? "volta" : "voltas"}`}
                 {!arrancada && <> · {s.cfg.bots ? `${s.cfg.bots} ${s.cfg.bots === 1 ? "bot" : "bots"} ${NOME_NIVEL[s.cfg.nivel]}` : "sem bots"} · {s.cfg.classif ? `classificação de ${s.cfg.classif} min` : "sem classificação"}</>}
                 {" · "}{ESTACOES.find((e) => e.id === s.cfg.estacao)?.nome} · {TEMPOS.find((t) => t.id === s.cfg.tempo)?.nome}
+                {!arrancada && <> · {s.cfg.pneus ? "pneus com desgaste" : "pneus sem desgaste"} · {s.cfg.dano ? "com dano" : "sem dano"}</>}
               </p>
             </div>
           )}

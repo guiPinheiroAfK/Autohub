@@ -15,8 +15,28 @@
 // - o freio é de carro de arrancada (pneu fino na frente, disco leve): `freio` do pedal depois
 //   da saída. Depois da chegada é o paraquedas (freio de mão) que segura o carro rápido; quem
 //   não para até o fim da área de frenagem (`frenagem` m depois da chegada) é desclassificado.
+//
+// Arrancada 2 (lote 5, dono 09/12: "precisa de skill, não só W… se não, quem larga melhor
+// sempre ganha"):
+// - estágio: o jogador começa atrás da linha e encosta o carro sozinho. As luzes de pré-estágio
+//   e de estágio acendem pela distância; a árvore só começa com ele parado no estágio
+//   (`ESTAGIO`). Passar da linha antes da verde continua sendo queimar;
+// - carro preparado (`preparado`): pneu de arrancada e motor acertado, mais forte;
+// - a largada no tranco vira um turbo (`TURBO`): soltar a embreagem com giro alto dá um
+//   empurrão a mais por meio segundo, e quanto mais alto o giro, mais chance de a traseira sair
+//   de lado (é preciso corrigir, senão a escorregada custa tempo ou a faixa).
+// Arrancada 3 (dono, 09/12: "o bot tem uma certa vantagem… às vezes você queimou estando no lugar
+// certo… sem controle de tração, igual uma arrancada normal de um carro forte: se você não
+// controlar o volante, ele sai de lado e beija a parede"):
+// - a saída de cada um conta de onde ele parou (o jogador no estágio, o rival na linha), e o
+//   estágio vai de `ESTAGIO.stage` antes da linha até `ESTAGIO.fundo` depois: parar um palmo
+//   adiante não queima nem dá vantagem a ninguém;
+// - sem controle de tração, para os dois (`comandoDaArrancada`; a direção fica como o jogador deixou);
+// - patinando, a traseira anda pelas ondulações da faixa (`RABISCO`): quem não corrige o volante
+//   e não dosa o pé sai de lado. O rival dosa o pé como gente, cada prova com uma mão.
 // Sem desenho e sem Three: roda igual no teste e no jogo.
 import { ASFALTO, type Carro, type CarroDef, type Comando, deriva, novoCarro, passoCarro, velocidade } from "./carro"
+import { EMBREAGEM } from "./motor"
 import { PASSO, type Pista, type PistaDef, projetar, type Projecao } from "./pista"
 
 /**
@@ -87,6 +107,48 @@ export const ARRANCADA = {
   perfeita: 0.05,
 }
 
+/**
+ * O estágio (lote 5): m atrás da linha em que o jogador começa; o feixe de pré-estágio e o de
+ * estágio (m antes da linha: a frente do carro passa deles); s parado no estágio para a árvore
+ * armar; e a espera sorteada (s) do estágio até a primeira amarela.
+ */
+export const ESTAGIO = { recua: 3, pre: -0.8, stage: -0.4, fundo: 0.4, parado: 0.4, espera: [0.6, 1.4] as const }
+
+/**
+ * O rabisco (arrancada 3): com a traseira patinando, as ondulações da faixa (duas ondas de
+ * `ondas` m, fases sorteadas por prova e por faixa) empurram a traseira de lado com até
+ * `guinada` rad/s². Com pneu agarrando, nada.
+ */
+export const RABISCO = { guinada: 8, ondas: [11, 29] as const }
+
+/** O pé do rival (arrancada 3): patinando ele alivia `alivia`/s até `min`, agarrando volta `volta`/s. A mão sorteada vai de `mao[0]` a `mao[1]` disso. */
+export const PE_RIVAL = { alivia: 4, volta: 2.5, min: 0.35, mao: [0.55, 1.1] as const }
+
+/**
+ * O turbo da largada (lote 5): a fração do corte acima da qual o giro na hora de soltar conta;
+ * `empurra` m/s² a mais por `dura` s com o giro no corte; e a chance de a traseira sair de lado
+ * (de `chance0` no giro mínimo a `chance1` no corte): a traseira é empurrada de lado com até
+ * `guinada` rad/s² enquanto o turbo empurra, já andando (parado o giro se perdia e nada mudava).
+ */
+export const TURBO = { giro: 0.6, empurra: 5, dura: 0.6, chance0: 0.1, chance1: 0.6, guinada: 4 }
+
+/**
+ * O carro de arrancada: motor acertado. Lote 5: pneu ×1,15 e motor ×1,35, e nem sem controle de
+ * tração a roda patinava. Arrancada 3 (09/12) tentou pneu ×0,95 e motor ×1,6 com o volante cru: o
+ * dono achou impossível ("pior que drift… o ZÊNITE é muito forte"); um robô com 0,18 s de reação
+ * rodava 180° em todos. Agora pneu ×1,0 e motor ×1,35, com a direção do jogador: pé no fundo sem
+ * volante sai da faixa; corrigindo, escorrega 1–2 vezes e chega; o rival fica 0,1–0,3 s perto.
+ * Depois o dono pediu "um pouquinho mais… sensação de sabão até uns 120 km/h, depois gruda":
+ * atrás a aderência sai a 75% e sobe até a inteira aos 120 km/h (`sabao`), com o pneu ×1,05. A
+ * deriva corrigindo vai a 8–19° (era 4–7°); a 65% o TAIFU saía da faixa mesmo corrigindo.
+ */
+export const PREPARADO: { aderencia: number; torque: number; sabao?: { mu: number; ate: number } } = { aderencia: 1.05, torque: 1.35, sabao: { mu: 0.75, ate: 120 / 3.6 } }
+
+/** O mesmo carro, preparado para a arrancada (só na arrancada; a física dos outros modos não muda). */
+export function preparado(d: CarroDef): CarroDef {
+  return { ...d, mu: d.mu * PREPARADO.aderencia, sabao: PREPARADO.sabao, motor: { ...d.motor, curva: d.motor.curva.map(([r, t]) => [r, t * PREPARADO.torque] as const) } }
+}
+
 export type FaseArrancada = "preparar" | "arvore" | "correndo" | "fim"
 
 export type Falta = "faixa" | "frenagem"
@@ -94,8 +156,12 @@ export type Falta = "faixa" | "frenagem"
 export interface Corredor {
   /** Lado da faixa: +1 a esquerda (o jogador), -1 a direita (o rival). */
   lado: 1 | -1
-  /** m andados desde a linha de largada (ao longo da reta). */
+  /** m andados desde onde ele largou (ao longo da reta). */
   s: number
+  /** m da linha até onde ele parou para largar (no estágio do jogador; o rival larga na linha). */
+  zero: number
+  /** Fase das ondulações da faixa dele (0..1, `RABISCO`). */
+  onda: number
   /** Instante (relógio da prova) em que saiu do lugar, e a reação (negativa: queimou). */
   saiuEm: number | null
   reacao: number | null
@@ -142,16 +208,25 @@ export interface Arrancada {
   reacaoRival: number
   /** s em que o rival sai com o pé errado (gás `rivalHesitaGas`) antes de pisar fundo. */
   hesitaRival: number
+  /** A mão do rival nesta prova (0..1): quão rápido ele sente a traseira e alivia (`PE_RIVAL.mao`). */
+  maoRival: number
   /** Quem ganhou, quando acabar ("empate" só se os dois queimarem ou ninguém sair). */
   vencedor: "jogador" | "rival" | "empate" | null
+  /**
+   * O estágio do jogador (lote 5; null na sala ao vivo, onde a árvore é a da sala): as luzes,
+   * os s parado no estágio e o sorteio da espera até as amarelas.
+   */
+  estagio: { pre: boolean; stage: boolean; parado: number; sorte: number } | null
+  /** O turbo da largada: até quando empurra e com que força (0..1); null antes de soltar. */
+  turbo: { ate: number; forca: number; deLado: boolean; lado: number } | null
 }
 
 export type Quem = "jogador" | "rival"
 export type EventoArrancada = { tipo: "amarela"; n: number } | { tipo: "verde" } | { tipo: "saiu"; quem: Quem; reacao: number; queimou: boolean } | { tipo: "chegou"; quem: Quem }
   | { tipo: "escorregou"; quem: Quem } | { tipo: "falta"; quem: Quem; falta: Falta } | { tipo: "paraquedas"; quem: Quem } | { tipo: "fim" }
 
-const corredor = (lado: 1 | -1): Corredor => ({
-  lado, s: 0, saiuEm: null, reacao: null, queimou: false, t60: null, t201: null, t402: null, v402: null,
+const corredor = (lado: 1 | -1, onda = 0): Corredor => ({
+  lado, s: 0, zero: 0, onda, saiuEm: null, reacao: null, queimou: false, t60: null, t201: null, t402: null, v402: null,
   falta: null, escorregadas: 0, punicao: 0, escorregando: false, paraquedas: null, parou: null,
 })
 
@@ -159,7 +234,7 @@ const corredor = (lado: 1 | -1): Corredor => ({
  * `sorte`, `sorteRival` e `sorteLargada` em [0, 1): a espera antes das amarelas, a reação do
  * rival (abaixo de `rivalQueima`, ele queima) e o pé dele na largada.
  */
-export function novaArrancada(sorte = Math.random(), sorteRival = Math.random(), sorteLargada = Math.random()): Arrancada {
+export function novaArrancada(sorte = Math.random(), sorteRival = Math.random(), sorteLargada = Math.random(), comEstagio = false): Arrancada {
   const A = ARRANCADA, amarelaEm = A.prepararMin + sorte * (A.prepararMax - A.prepararMin)
   const q = A.rivalQueima, [r0, r1] = A.rivalReacao, H = A.rivalHesita
   const reacaoRival = sorteRival < q ? -0.24 - sorteRival * 2 : r0 + ((sorteRival - q) / (1 - q)) * (r1 - r0)
@@ -167,8 +242,66 @@ export function novaArrancada(sorte = Math.random(), sorteRival = Math.random(),
   const hesitaRival = grande ? H.grande[0] + (sorteLargada / H.chanceGrande) * (H.grande[1] - H.grande[0]) : ((sorteLargada - H.chanceGrande) / (1 - H.chanceGrande)) * H.pequeno
   return {
     fase: "preparar", t: 0, amarelaEm, verdeEm: amarelaEm + A.amarelas * A.intervalo, acesas: 0, verde: false,
-    jog: corredor(1), rival: corredor(-1), reacaoRival, hesitaRival, vencedor: null,
+    jog: corredor(1, (sorte * 7.31) % 1), rival: corredor(-1, (sorteLargada * 3.77) % 1), reacaoRival, hesitaRival, vencedor: null,
+    maoRival: (sorteRival * 5.13) % 1,
+    turbo: null,
+    // com estágio a árvore só arma quando o jogador estiver no estágio (o relógio dela ainda não existe)
+    ...(comEstagio ? { amarelaEm: Infinity, verdeEm: Infinity, estagio: { pre: false, stage: false, parado: 0, sorte } } : { estagio: null }),
   }
+}
+
+/**
+ * O estágio, a cada passo antes da árvore: as luzes pela frente do carro (s é o centro: a
+ * frente fica `frente` m adiante) e, parado no estágio o bastante, a árvore arma.
+ */
+function estagiar(a: Arrancada, m: Medida, frente: number, dt: number) {
+  const e = a.estagio
+  if (!e || Number.isFinite(a.amarelaEm)) return
+  const bico = m.s + frente, E = ESTAGIO
+  e.pre = bico >= E.pre; e.stage = bico >= E.stage && bico <= E.fundo
+  e.parado = e.stage && m.v < 0.3 ? e.parado + dt : 0
+  if (e.parado >= E.parado) {
+    a.jog.zero = m.s
+    a.amarelaEm = a.t + E.espera[0] + e.sorte * (E.espera[1] - E.espera[0])
+    a.verdeEm = a.amarelaEm + ARRANCADA.amarelas * ARRANCADA.intervalo
+  }
+}
+
+/**
+ * O turbo da largada (lote 5): no passo em que a embreagem é solta parado, o giro decide a força
+ * e se a traseira sai de lado (`sorte` em [0, 1) sorteia a chance e o lado). Depois empurra o
+ * carro para a frente até acabar. Chamar a cada passo, depois da física.
+ */
+export function turboDaLargada(a: Arrancada, c: Carro, dt: number, sorte = Math.random()) {
+  const T = TURBO
+  if (!a.turbo) {
+    // só a largada de verdade (depois da verde): soltar a embreagem para encostar no estágio não gasta o turbo
+    if (a.fase !== "correndo" || c.cambio.kick <= 0 || c.cambio.kick < EMBREAGEM.janela - dt * 1.5 || velocidade(c) > 3 || a.jog.queimou) return
+    const giro = c.cambio.rpm / c.def.motor.rpmCorte
+    const forca = Math.max(0, Math.min(1, (giro - T.giro) / (0.97 - T.giro)))
+    const chance = forca > 0 ? T.chance0 + (T.chance1 - T.chance0) * forca : 0
+    const deLado = sorte < chance
+    // a traseira solta para um lado: o mesmo sorteio escolhe qual
+    a.turbo = { ate: a.t + T.dura, forca, deLado, lado: sorte < chance / 2 ? 1 : -1 }
+    return
+  }
+  const tb = a.turbo
+  if (a.t < tb.ate && tb.forca > 0 && c.vx > 0) {
+    // empurra para onde o carro aponta (com a traseira de lado, empurra torto)
+    c.vx += T.empurra * tb.forca * dt * Math.cos(deriva(c))
+    if (tb.deLado && c.vx > 3) c.r += tb.lado * T.guinada * (0.5 + 0.5 * tb.forca) * dt
+  }
+}
+
+/**
+ * O rabisco (arrancada 3): com a traseira patinando e o carro andando, a ondulação da faixa
+ * debaixo dele empurra a traseira de lado. Chamar a cada passo, depois da física.
+ */
+export function rabisco(c: Carro, quem: Corredor, s: number, dt: number) {
+  if (!c.patinouR || c.vx < 3) return
+  const [l1, l2] = RABISCO.ondas, f = 2 * Math.PI * quem.onda
+  const onda = 0.6 * Math.sin((2 * Math.PI * s) / l1 + f) + 0.4 * Math.sin((2 * Math.PI * s) / l2 + 2.3 * f)
+  c.r += RABISCO.guinada * onda * dt
 }
 
 /** Total de quem correu (reação + ET + escorregadas), ou Infinity se queimou, foi desclassificado ou não chegou. */
@@ -198,8 +331,11 @@ export const freioDaArrancada = (c: Corredor, freio: number) => c.saiuEm === nul
  * O comando do jogador na arrancada: depois de sair do lugar o freio de mão puxa o paraquedas
  * (e não trava a traseira) e o pedal do freio é o leve; o arrasto do paraquedas vai para o carro.
  */
-export function comandoDaArrancada(a: Arrancada, c: Carro, cmd: Comando, ev: EventoArrancada[] = []): Comando {
+export function comandoDaArrancada(a: Arrancada, c: Carro, cmd0: Comando, ev: EventoArrancada[] = []): Comando {
   const j = a.jog
+  // arrancada é sem controle de tração. A direção assistida fica como o jogador deixou: sem ela,
+  // no teclado, ninguém segurava (robô com 0,18 s de reação rodava 180° em todos os carros)
+  const cmd: Comando = { ...cmd0, tc: false }
   if (j.saiuEm === null) return cmd
   if (cmd.mao) { const e = abrirParaquedas(a, j, "jogador"); if (e) ev.push(e) }
   c.paraquedas = arrastoDoParaquedas(a, j)
@@ -208,10 +344,12 @@ export function comandoDaArrancada(a: Arrancada, c: Carro, cmd: Comando, ev: Eve
 
 /** Avança o corredor (`m`: onde está e como anda) e marca saída, parciais, punições e a parada. */
 function andar(a: Arrancada, c: Corredor, quem: Quem, m: Medida, dt: number, ev: EventoArrancada[]) {
-  const antes = c.s, s = m.s, v = m.v
+  const antes = c.s, s = m.s - c.zero, v = m.v
   c.s = s
-  if (c.saiuEm === null && s > ARRANCADA.saiu) {
-    c.saiuEm = a.t; c.reacao = a.t - a.verdeEm; c.queimou = c.reacao < 0
+  // antes de a árvore armar (estágio) a verde ainda não tem hora: só passar do fundo do estágio queima
+  const armada = Number.isFinite(a.verdeEm)
+  if (c.saiuEm === null && (armada ? s > ARRANCADA.saiu : m.s > ESTAGIO.fundo + ARRANCADA.saiu)) {
+    c.saiuEm = a.t; c.reacao = Number.isFinite(a.verdeEm) ? a.t - a.verdeEm : -(a.t > 0 ? 1 : 0); c.queimou = c.reacao < 0 || !Number.isFinite(a.verdeEm)
     ev.push({ tipo: "saiu", quem, reacao: c.reacao, queimou: c.queimou })
   }
   if (c.saiuEm === null) return
@@ -246,11 +384,12 @@ function andar(a: Arrancada, c: Corredor, quem: Quem, m: Medida, dt: number, ev:
  * o som e o HUD). `soEu` (sala ao vivo): a prova acaba quando o jogador termina a parte dele; o
  * outro é gente, mede a própria prova, e quem ganhou vem do resultado da sala.
  */
-export function passoArrancada(a: Arrancada, dt: number, jog: Medida, riv: Medida, soEu = false): EventoArrancada[] {
+export function passoArrancada(a: Arrancada, dt: number, jog: Medida, riv: Medida, soEu = false, frente = 0): EventoArrancada[] {
   const ev: EventoArrancada[] = []
   if (a.fase === "fim") return ev
   a.t += dt
   const A = ARRANCADA
+  estagiar(a, jog, frente, dt)
   if (!a.verde) {
     const n = a.t < a.amarelaEm ? 0 : Math.min(A.amarelas, 1 + Math.floor((a.t - a.amarelaEm) / A.intervalo))
     if (n > 0 && a.fase === "preparar") a.fase = "arvore"
@@ -277,9 +416,9 @@ export function pontoDeLargada(p: Pista, lado: number) {
 }
 
 /** Põe o carro parado na linha, na faixa `lado`. */
-export function porNaFaixa(p: Pista, c: Carro, lado: number): Projecao {
+export function porNaFaixa(p: Pista, c: Carro, lado: number, recua = 0): Projecao {
   const g = pontoDeLargada(p, lado)
-  c.x = g.x; c.y = g.y; c.psi = g.psi
+  c.x = g.x - Math.cos(g.psi) * recua; c.y = g.y - Math.sin(g.psi) * recua; c.psi = g.psi
   c.vx = 0; c.vy = 0; c.r = 0; c.delta = 0; c.ax = 0; c.ay = 0; c.paraquedas = 0
   c.cambio.marcha = 1; c.cambio.re = false; c.cambio.rpm = c.def.motor.rpmLenta; c.cambio.trocando = 0; c.cambio.pedido = 0; c.cambio.kick = 0
   return projetar(p, c.x, c.y, g.i)
@@ -298,6 +437,8 @@ export class RivalArrancada {
   proj: Projecao
   /** O pé dele no gás agora (0..1): o som do motor dele. */
   gas = 0
+  /** O pé que ele dosa (arrancada 3): alivia quando a traseira patina. */
+  private pe = 1
   private pista: Pista
   constructor(pista: Pista, def: CarroDef) {
     this.pista = pista
@@ -317,10 +458,14 @@ export class RivalArrancada {
     const erroLado = this.proj.lado - -ARRANCADA.faixa
     const erroRumo = Math.atan2(Math.sin(c.psi - p.rumo[this.proj.i]), Math.cos(c.psi - p.rumo[this.proj.i]))
     const volante = Math.max(-1, Math.min(1, -0.08 * erroLado - 2.5 * erroRumo))
-    const cmd: Comando = vai && !passou ? { volante, gas, freio: 0, mao: false } : { volante, gas: 0, freio: freioDaArrancada(R, passou || !vai ? 1 : 0), mao: false }
+    // sem controle de tração, como o jogador: ele sente a traseira e dosa o pé (cada prova com uma mão)
+    const PE = PE_RIVAL, mao = PE.mao[0] + a.maoRival * (PE.mao[1] - PE.mao[0])
+    this.pe = c.patinouR ? Math.max(PE.min, this.pe - PE.alivia * mao * dt) : Math.min(1, this.pe + PE.volta * mao * dt)
+    const cmd: Comando = vai && !passou ? { volante, gas: gas * this.pe, freio: 0, mao: false, tc: false } : { volante, gas: 0, freio: freioDaArrancada(R, passou || !vai ? 1 : 0), mao: false, tc: false }
     this.gas = cmd.gas
     passoCarro(c, cmd, ASFALTO, dt)
     this.proj = projetar(p, c.x, c.y, this.proj.i)
+    if (R.saiuEm !== null && !passou) rabisco(c, R, R.s, dt)
   }
 
   get s() { return andado(this.proj) }

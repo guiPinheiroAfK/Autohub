@@ -404,7 +404,16 @@ Pedido do dono (08/12): "drift melhorou, só estamos sem espaço por causa do ma
     - O teste do ZÊNITE roda com o vento do jogo.
 
 
-## Batidas com dano (lote 3, item 3) — começado em 08/12, PARADO NO MEIO
+## Batidas com dano (lote 3, item 3) — LIGADO em 09/12 (passos 1 e 2; 3 a 5 esperam o dono)
+
+**09/12:** `Carro.dano` opcional (como o pneu): vale só onde há pneus, na corrida com voltas e na
+sala ao vivo de voltas. Muro (`passoMundo`) e toque de carro (`jogo.ts`, os dois laços) amassam a
+zona; `passoCarro` aplica motor, puxa e arrasto; o box conserta junto com a troca (+8 s com o
+carro destruído, `PIT.conserto`). HUD: carrinho de quatro zonas ao lado do pneu e "DANO n%".
+`fora` ainda não acaba a corrida (o pior é −35% de motor). Decidir com o dono: trânsito, drift
+e arrancada; carro amassado no 3D; som.
+
+### Plano original
 
 Branch `feat/autodash-v4-dano`, sobre o trânsito (#40). Feito até aqui só o modelo, puro e
 testado, ainda **sem ligar no jogo**:

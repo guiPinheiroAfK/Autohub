@@ -2,11 +2,13 @@
 // sempre (960×540): o composto e quanto resta dele, à direita; e no meio, dentro da pit lane,
 // o limitador, a troca e o pneu que vai entrar.
 import type { Box } from "./mundo"
+import { type Dano, totalDano } from "./dano"
 import { PIT } from "./pit"
 import { COMPOSTOS, type Pneu, fatorDoDesgaste, PNEU_GASTO } from "./pneus"
 
 export interface EstadoPneus {
-  pneu: Pneu
+  /** Sem pneu (sala com pneus desligados e dano ligado): só o dano e a pit lane. */
+  pneu?: Pneu
   box: Box
   /** A pista tem pit lane. */
   temPit: boolean
@@ -14,41 +16,104 @@ export interface EstadoPneus {
   tecla: string
   /** Depois da bandeirada: a volta de desaceleração termina no box. */
   voltaDeVolta: boolean
+  /** Dano das batidas (dano.ts): o carrinho das quatro zonas ao lado do pneu. */
+  dano?: Dano
+  /** O aviso "ir ao box?" (5 aceita) está na tela. */
+  ofertaBox?: boolean
+  /** Aceitou o box: metros até a entrada da pit lane (null sem chamado). */
+  ateEntrada?: number | null
+  /** Carro destruído: s até o guincho chegar (0: já levou; null: inteiro). */
+  guincho?: number | null
 }
+
+/** Cor de uma roda pelo desgaste: verde, amarela no meio, laranja perto do penhasco, vermelha passada dele. */
+const corDaRoda = (d: number) => (d < 0.35 ? "#4ade80" : d < 0.6 ? "#facc15" : d < PNEU_GASTO.penhasco ? "#fb923c" : "#f87171")
+
+/** Cor de uma zona: verde inteira, amarela amassada, vermelha destruída. */
+const corDaZona = (v: number) => (v < 0.05 ? "#4ade80" : v < 0.5 ? "#facc15" : "#f87171")
 
 export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoPneus) {
   const s = H / 540, L = W / s
   x.save(); x.scale(s, s)
   x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
   // o pneu: um anel na cor do composto, a letra e a barra do que resta
-  const c = COMPOSTOS[e.pneu.composto], resta = 1 - e.pneu.desgaste
   const cx = L - 54, cy = 262
-  x.lineWidth = 6; x.strokeStyle = "#111827"; x.beginPath(); x.arc(cx, cy, 17, 0, 7); x.stroke()
-  x.lineWidth = 3; x.strokeStyle = c.cor; x.beginPath(); x.arc(cx, cy, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * resta); x.stroke()
-  x.font = "bold 15px system-ui"; x.fillStyle = c.cor; x.textAlign = "center"; x.textBaseline = "middle"
-  x.fillText(c.letra, cx, cy + 1)
-  x.textBaseline = "alphabetic"
-  x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"
-  x.fillText(`${c.nome.toUpperCase()} ${Math.round(resta * 100)}%`, cx, cy + 32)
-  // passou do penhasco: o aviso de que o pneu acabou
-  if (e.pneu.desgaste > PNEU_GASTO.penhasco) {
-    x.fillStyle = "#f87171"
-    x.fillText(`ADERÊNCIA ${Math.round(fatorDoDesgaste(e.pneu.desgaste) * 100)}%`, cx, cy + 44)
+  x.textAlign = "center"
+  if (e.pneu) {
+    const c = COMPOSTOS[e.pneu.composto], resta = 1 - e.pneu.desgaste
+    x.lineWidth = 6; x.strokeStyle = "#111827"; x.beginPath(); x.arc(cx, cy, 17, 0, 7); x.stroke()
+    x.lineWidth = 3; x.strokeStyle = c.cor; x.beginPath(); x.arc(cx, cy, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * resta); x.stroke()
+    x.font = "bold 15px system-ui"; x.fillStyle = c.cor; x.textAlign = "center"; x.textBaseline = "middle"
+    x.fillText(c.letra, cx, cy + 1)
+    x.textBaseline = "alphabetic"
+    x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"
+    x.fillText(`${c.nome.toUpperCase()} ${Math.round(resta * 100)}%`, cx, cy + 32)
+    // passou do penhasco: o aviso de que o pneu acabou
+    if (e.pneu.desgaste > PNEU_GASTO.penhasco) {
+      x.fillStyle = "#f87171"
+      x.fillText(`ADERÊNCIA ${Math.round(fatorDoDesgaste(e.pneu.desgaste) * 100)}%`, cx, cy + 44)
+    }
+  }
+  // um carrinho visto de cima à esquerda do pneu: cada lado na cor do dano da sua zona, e cada
+  // roda na cor do desgaste dela, com o que resta ao lado (dono, 09/12: "ver qual pneu está sofrendo")
+  if (e.dano || e.pneu) {
+    const d = e.dano, dx = cx - 74, w = 14, h = 26
+    x.shadowBlur = 0
+    x.fillStyle = "#1f2937"; x.fillRect(dx - w / 2, cy - h / 2, w, h)
+    if (d) {
+      x.fillStyle = corDaZona(d.frente); x.fillRect(dx - w / 2, cy - h / 2 - 3, w, 4)
+      x.fillStyle = corDaZona(d.traseira); x.fillRect(dx - w / 2, cy + h / 2 - 1, w, 4)
+      x.fillStyle = corDaZona(d.esquerda); x.fillRect(dx - w / 2 - 3, cy - h / 2, 4, h)
+      x.fillStyle = corDaZona(d.direita); x.fillRect(dx + w / 2 - 1, cy - h / 2, 4, h)
+    }
+    if (e.pneu) {
+      x.font = "bold 9px system-ui"; x.textBaseline = "middle"
+      e.pneu.rodas.forEach((g, k) => {
+        const dir = k % 2 === 1, rx = dx + (dir ? 1 : -1) * (w / 2 + 6), ry = cy + (k < 2 ? -h / 2 + 5 : h / 2 - 5)
+        const furo = !!d?.furos?.[k]
+        x.fillStyle = "#111827"; x.beginPath(); x.arc(rx, ry, 5.5, 0, 7); x.fill()
+        x.fillStyle = furo ? "#7f1d1d" : corDaRoda(g); x.beginPath(); x.arc(rx, ry, 4.2, 0, 7); x.fill()
+        x.textAlign = dir ? "left" : "right"; x.fillStyle = furo ? "#f87171" : corDaRoda(g)
+        x.fillText(furo ? "FURO" : `${Math.round((1 - g) * 100)}`, rx + (dir ? 8 : -8), ry)
+      })
+      x.textBaseline = "alphabetic"; x.textAlign = "center"
+    }
+    x.shadowBlur = 6
+    const t = d ? totalDano(d) : 0
+    if (t >= 0.01) { x.font = "bold 10px system-ui"; x.fillStyle = corDaZona(t); x.fillText(`DANO ${Math.round(t * 100)}%`, dx, cy + 32) }
   }
 
   // a pit lane, no meio
   const b = e.box, my = 168
   x.textAlign = "center"
-  if (b.troca > 0) {
+  if (e.guincho != null) {
+    // depois que o guincho leva, a tela é do resultado
+    if (e.guincho > 0) {
+      x.font = "bold 22px system-ui"; x.fillStyle = "#f87171"
+      x.fillText("CARRO DESTRUÍDO", L / 2, my)
+      x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
+      x.fillText(`o guincho chega em ${Math.ceil(e.guincho)} s`, L / 2, my + 18)
+    }
+  } else if (b.troca > 0) {
     x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
-    x.fillText(`TROCANDO PNEU · ${b.troca.toFixed(1)} s`, L / 2, my)
+    const conserto = !!e.dano && totalDano(e.dano) >= 0.01
+    x.fillText(`${!e.pneu ? "CONSERTANDO" : conserto ? "PNEU E CONSERTO" : "TROCANDO PNEU"} · ${b.troca.toFixed(1)} s`, L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText(`entra o ${COMPOSTOS[b.trocar].nome.toLowerCase()}`, L / 2, my + 18)
+    if (e.pneu) x.fillText(`entra o ${COMPOSTOS[b.trocar].nome.toLowerCase()}`, L / 2, my + 18)
   } else if (b.naPit) {
     x.font = "bold 18px system-ui"; x.fillStyle = b.limitador ? "#fb923c" : "#e5e7eb"
     x.fillText(b.limitador ? `LIMITADOR ${PIT.limite} km/h` : "PIT LANE", L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText(b.trocou ? "pneu novo: siga para a saída" : e.voltaDeVolta ? "pare no box (faixa amarela)" : `pare na faixa amarela · ${e.tecla} escolhe: ${COMPOSTOS[b.trocar].nome.toUpperCase()}`, L / 2, my + 18)
+    x.fillText(b.trocou ? (e.pneu ? "pneu novo: siga para a saída" : "pronto: siga para a saída") : e.voltaDeVolta || !e.pneu ? "pare na sua vaga (a do anel de luz)" : `pare na sua vaga (anel de luz) · ${e.tecla} escolhe: ${COMPOSTOS[b.trocar].nome.toUpperCase()}`, L / 2, my + 18)
+  } else if (e.ateEntrada != null) {
+    x.font = "bold 16px system-ui"; x.fillStyle = "#fde047"
+    x.fillText(`BOX · entrada da pit lane em ${Math.round(e.ateEntrada)} m (à direita)`, L / 2, my)
+  } else if (e.ofertaBox && e.dano) {
+    const d = e.dano, furos = d.furos.filter((f) => f).length
+    x.font = "bold 18px system-ui"; x.fillStyle = "#fb923c"
+    x.fillText(furos ? (furos > 1 ? "PNEUS FURADOS" : "PNEU FURADO") : d.rodas.some((r) => r >= 0.5) ? "RODA TORTA" : "CARRO DANIFICADO", L / 2, my)
+    x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
+    x.fillText("5: ir ao box · ignore para seguir", L / 2, my + 18)
   } else if (e.voltaDeVolta && e.temPit) {
     x.font = "bold 14px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText("FIM · entre na pit lane (à direita) e pare no box", L / 2, my)

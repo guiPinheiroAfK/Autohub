@@ -1,7 +1,7 @@
 // AutoDash V4 — HUD da corrida (corrida.ts), por cima do HUD de sempre e na mesma escala
 // (960×540): a classificação (volta n/2 e a melhor), a grade (em que casa larga), a corrida
 // (volta n/N, posição e a penalidade de corte) e a classificação final na bandeirada.
-import { CORRIDA, type Corrida, type Resultado, tempoCorrida } from "./corrida"
+import { CORRIDA, type Corrida, type Resultado, restaClass, tempoCorrida } from "./corrida"
 
 export interface EstadoCorrida {
   corrida: Corrida
@@ -27,7 +27,9 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
     x.font = "bold 12px system-ui"; x.fillStyle = "#c4b5fd"
     x.fillText("CLASSIFICAÇÃO", L / 2, y - 8)
     x.font = "bold 22px system-ui"; x.fillStyle = "#fff"
-    x.fillText(e.foraDaLinha ? "VOLTA DE SAÍDA" : `VOLTA ${Math.min(CORRIDA.classificacao, c.voltasClass + 1)}/${CORRIDA.classificacao}`, L / 2, y + 16)
+    // o relógio da sessão; acabado, a volta aberta é a última
+    const resta = restaClass(c, e.t)
+    x.fillText(e.foraDaLinha || resta === null ? "VOLTA DE SAÍDA" : resta > 0 ? `${Math.floor(resta / 60)}:${String(Math.floor(resta % 60)).padStart(2, "0")}` : "ÚLTIMA VOLTA", L / 2, y + 16)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(c.melhorClass === null ? "a melhor volta válida decide a sua casa na grade" : `melhor ${tempoCorrida(c.melhorClass)}`, L / 2, y + 34)
   } else if (c.fase === "grade") {
@@ -35,12 +37,12 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
     x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
     x.fillText(`LARGA EM P${casa + 1} DE ${c.grade.length}`, L / 2, y + 16)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText(`${c.voltas} voltas · cada corte de caminho soma ${CORRIDA.penalidade} s`, L / 2, y + 34)
+    x.fillText(c.base ? `começa na ${c.base + 1}ª de ${c.voltas + c.base} voltas, com o pneu gasto · cada corte soma ${CORRIDA.penalidade} s` : `${c.voltas} voltas · cada corte de caminho soma ${CORRIDA.penalidade} s`, L / 2, y + 34)
   } else if (c.fase === "corrida") {
     x.font = "bold 30px ui-monospace, monospace"; x.fillStyle = "#fde047"
     x.fillText(`P${e.posicao}`, L / 2 - 60, y + 18)
     x.fillStyle = "#fff"
-    x.fillText(`${e.volta}/${c.voltas}`, L / 2 + 50, y + 18)
+    x.fillText(`${e.volta + c.base}/${c.voltas + c.base}`, L / 2 + 50, y + 18)
     x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(`DE ${e.total}`, L / 2 - 60, y + 32); x.fillText(e.volta === c.voltas ? "ÚLTIMA VOLTA" : "VOLTA", L / 2 + 50, y + 32)
     if (e.penal > 0) { x.font = "bold 13px system-ui"; x.fillStyle = "#f87171"; x.fillText(`+${e.penal} s de penalidade (corte)`, L / 2, y + 52) }
@@ -57,7 +59,8 @@ function final(x: CanvasRenderingContext2D, L: number, c: Corrida, r: Resultado[
   // faixa xadrez em cima
   for (let k = 0; k < w / 8; k++) for (const f of [0, 1]) { x.fillStyle = (k + f) % 2 ? "#fff" : "#111"; x.fillRect(px + k * 8, py + f * 4, 8, 4) }
   x.textAlign = "center"; x.font = "bold 18px system-ui"; x.fillStyle = pos === 1 ? "#4ade80" : "#fff"
-  x.fillText(pos === 1 ? "VITÓRIA!" : `P${pos} DE ${linhas}`, L / 2, py + 32)
+  const fora = r.find((q) => q.eu)?.abandonou
+  x.fillText(fora ? "ABANDONOU · carro destruído" : pos === 1 ? "VITÓRIA!" : `P${pos} DE ${linhas}`, L / 2, py + 32)
   x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
   const ganhou = largou - pos
   x.fillText(`largou em P${largou}${ganhou > 0 ? ` · ganhou ${ganhou} posiç${ganhou === 1 ? "ão" : "ões"}` : ganhou < 0 ? ` · perdeu ${-ganhou}` : ""}`, L / 2, py + 50)
@@ -69,6 +72,7 @@ function final(x: CanvasRenderingContext2D, L: number, c: Corrida, r: Resultado[
     x.fillStyle = q.eu ? "#fde047" : "#e5e7eb"
     x.textAlign = "left"; x.fillText(`${k + 1}`.padStart(2, " ") + `  ${q.nome}`, px + 20, yy)
     x.textAlign = "right"
+    if (q.abandonou) { x.fillText("ABANDONOU", px + w - 20, yy); return }
     const dif = k ? `+${(q.tempo - vencedor).toFixed(2).replace(".", ",")}` : tempoCorrida(q.tempo)
     x.fillText(`${q.estimado ? "~" : ""}${dif}${q.penal ? ` (+${q.penal}s)` : ""}`, px + w - 20, yy)
   })

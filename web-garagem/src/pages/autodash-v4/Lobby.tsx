@@ -45,7 +45,7 @@ const DICA_TRASEIRA = {
  * CORRER. Cada troca grava na hora as chaves que o jogo lê (salvos.ts); CORRER grava de
  * novo e só então a página cria o jogo.
  */
-export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => void; aoTutorial?: () => void; aoArrancada?: () => void }) {
+export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorrer: () => void; aoTutorial?: () => void; aoArrancada?: () => void; aoEvento?: () => void }) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
   const [janela, setJanela] = useState<"recordes" | "comandos" | "controles" | "garagem" | null>(null)
   const linhas = useRef<(HTMLElement | null)[]>([])
@@ -262,7 +262,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                       opcoes={VOLTAS_CORRIDA.map((n) => ({ valor: n, rotulo: n ? `${n} voltas` : "Livre" }))}
                       classeOpcao={OPCAO_COMPACTA}
                       dica={e.voltas
-                        ? `${CORRIDA.classificacao} voltas sozinho valem a classificação; depois, ${e.voltas} voltas. Cada corte de caminho soma ${CORRIDA.penalidade} s.`
+                        ? `${Math.floor(CORRIDA.tempoClass / 60)} min ${CORRIDA.tempoClass % 60} s sozinho valem a classificação (a melhor volta); depois, ${e.voltas} voltas. Cada corte de caminho soma ${CORRIDA.penalidade} s.`
                         : "Sem fim: os rivais andam enquanto você quiser."}
                     />
                     {e.voltas > 0 && (
@@ -451,6 +451,16 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                   {naPista ? escolhida?.def.nome : MODO[e.modo].nome} · <kbd className="font-mono">Enter</kbd>
                 </span>
               </button>
+              {/* o evento de teste (dono, 09/12): a corrida já na 4ª de 8 voltas, todo mundo com o pneu gasto */}
+              {e.modo === "corrida" && aoEvento && (
+                <button
+                  type="button"
+                  onClick={() => { gravarEscolhas(e); aoEvento() }}
+                  className="rounded-xl border border-amber-500/60 px-4 py-2 text-[13px] font-semibold text-amber-600 transition-colors hover:bg-amber-500/10 dark:text-amber-400"
+                >
+                  EVENTO · começar na 4ª volta de 8, com o pneu gasto
+                </button>
+              )}
               <p className="text-center text-[12px] text-muted-foreground [@media(pointer:coarse)]:hidden">
                 ↑ ↓ muda de linha · ← → muda a opção{naPista ? ` (em ${MODO[e.modo].botao}, a pista)` : ""} · Enter vai
               </p>

@@ -1,11 +1,188 @@
-# O que ficou em aberto depois das fases A–E (06/12/2026, classes e garagem no mesmo dia)
+# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 09/12)
 
 Junta o "em aberto" de cada sessão. Os detalhes estão nas seções do `../PROTOTIPO-V4.md`.
 Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
 
+## Respostas do dono (09/12) e o plano que sai delas
+
+Respostas às 22 perguntas de 09/12, com as palavras do dono resumidas. O que virou trabalho
+está nos lotes abaixo; o que ainda precisa de resposta está marcado **(perguntar)**.
+
+**Dano**
+- Trânsito: a corrida só acaba com o carro destruído.
+- Carro muito batido pode ir ao box: ~30 s para consertar **70% do dano recebido** (não 70% da
+  vida) e voltar com a velocidade normal, mas com menos vida. Destruído de vez: perde a corrida
+  e sai de guincho, ~15 s esperando o guincho vir por fora.
+- Arrancada tem dano.
+- O dano não é só motor: **rodas e pneus** também (roda torta, pneu furado ou murcho: o carro
+  puxa, perde ou ganha grip). Mesmo em corrida curta isso obriga a ir ao box. Um aviso
+  **opcional** ("ir ao box?", pode recusar) e o carro é guiado ao box da sua equipe.
+- Amassado no 3D: sim. E os bots também levam dano ("já bateram na minha bunda e ignoraram").
+- 35% de motor pesa, mas é aceitável. Não sabe se na vida real o motor perderia assim.
+
+**Box e corrida**
+- Pneus na sala ao vivo: opção, **desligada por padrão**.
+- Rivais param no box como o jogador.
+- Corridas mais longas: limite de voltas maior **e** pistas mais longas (mais curvas, retas
+  maiores, curvas mais bruscas).
+- A pit lane precisa de uma vaga por equipe (entradinha e saída próprias): hoje todos param no
+  mesmo lugar.
+- Parar só compensa se todos param ou o clima muda: parada opcional, não obrigatória.
+- Classificação: no lugar de 2 voltas, **1 min 45 s** para fazer a melhor volta (não dá para
+  se preparar a primeira volta inteira para a segunda).
+
+**Arrancada (precisa de skill, não só W)**
+- Mais perigo: o jogador posiciona o carro na linha sozinho (estágio).
+- Carro "preparado" para arrancada, mais forte.
+- Clutch kick bem mais forte, como um turbo de giro alto que às vezes sai de lado.
+- "Se não, quem larga melhor sempre ganha."
+
+**Outros**
+- Carros que faltam: **fazer**. Depois, listar os motores que precisam de gravação.
+- Medalhas: por carro e por classe, conforme o modo (todos iguais → por carro; torneio com
+  diferenças → por classe).
+- V4 no menu: só quando estiver 100% pronta. Por enquanto, só a URL.
+- Chicane do Mirante: continua sem mexer.
+- Neve: parece neve, mas podia ser mais fofinha (neve bem feita, estilo blocos macios). Chuva:
+  razoável; vai testar mais.
+- Desgaste de pneu: não sabe dizer ainda.
+- Muscle cars: gostosos.
+- Embreagem: o tranco está bom; falta força no clutch kick.
+- Tutorial de drift: no ponto; quer mais níveis (mais fáceis e mais difíceis). **Bug:** no fim
+  da volta tem uma parede fantasma.
+- 11 rivais: diverte, mas depois de passar ninguém alcança. Largar em P12 e passar todo mundo
+  na primeira volta é o divertido, porque eles vão todos pelo melhor caminho e não se
+  ultrapassam.
+- Freiam mais ou menos em bloco; às vezes continuam.
+- Planalto: não achou longo (jogou pouco).
+- Celular: jogou e gostou; o problema é o navegador.
+
+**Segunda rodada (09/12)**
+- Depois do conserto, o dano que sobra não tira desempenho: o carro anda normal, mas quebra
+  mais fácil na próxima batida.
+- Pneu furado: o dono não soube dizer (zebra é normal pisar; a brita às vezes escorrega).
+  **Proposta:** só fura em batida forte, ou na brita com o pneu já passado do penhasco; zebra
+  nunca fura. Rever no playtest.
+- Na sala ao vivo: tudo configurável ao criar a sala (dano, guincho ou espectador, pneus).
+- Carros novos: o dono vai pesquisar. A única ideia firme é uma **picape de arrancada** com um
+  2JZ de ~1000 whp. Eu proponho uma lista para ele aprovar.
+- KITSUNE (350Z) ainda está estranho, a traseira principalmente. Os outros lembram.
+- Limite de 1,5 m por dentro da curva: justo.
+- Sons de evento: dá para ouvir e não incomodam; poderiam ser um pouco mais altos. Com vários
+  rivais juntos, os motores se misturam nas frequências e às vezes fica estranho.
+- ZÊNITE: rápido demais só no drift.
+- Modo Trânsito: ainda estranho, mas razoável.
+- Garagem nova: "bonita é muito forte", mas dá para entender. Pede capricho.
+- Controle (gamepad) e volante (G29): não testados.
+
+### Lotes (ordem proposta)
+
+**Lote 1 feito em 09/12** (branch `feat/autodash-v4-dano-e-pneus-online`):
+- clutch kick mais forte: o volante do motor foi de 0,3 para 0,6 kg·m² e a traseira solta mais
+  (0,55 → 0,4). No acerto de drift, a 60 km/h, 0,5 s depois de soltar: 6° de lado viraram 12°;
+- classificação de 1 min 45 s contados da linha (a volta aberta no fim vale);
+- pneus e dano na sala como opções do dono, desligadas por padrão (protocolo 6).
+
+**Lote 2 (dano 2) feito em 09/12:**
+- rodas: a batida de lado entorta a roda daquele canto, e uma pancada de 58 km/h ou mais
+  (ou a roda já muito torta) fura o pneu;
+- o pneu passado do penhasco fura depois de 1,5 s na brita;
+- pneu furado e roda torta tiram aderência do eixo e puxam para o lado deles;
+- aviso opcional "ir ao box?" (tecla 5 aceita) quando o carro piora, e o HUD mostra os metros
+  até a entrada;
+- o box conserta 70% do recebido, em até ~30 s; o resto vira cicatriz, que não tira
+  desempenho mas conta para quebrar. Rodas e pneus saem novos;
+- carro destruído: o motor morre e o guincho chega em 15 s. Na corrida, ABANDONOU no
+  resultado; na classificação, o guincho leva para a grade (larga com o tempo que fez); no
+  Trânsito, a prova acaba ao quebrar (a batida forte não acaba mais sozinha);
+- os rivais levam dano (muro e toque) e saem de guincho também;
+- dano na arrancada solo (sem box).
+- **Falta:** o guincho é só o relógio e o carro some (o caminhão vindo por fora fica para o
+  lote 3, o do 3D); os rivais ainda não param no box (lote 4); na sala, destruído fica parado.
+
+**Lote 3 (dano no 3D) feito em 09/12:**
+- a lataria amassa por zona (frente encolhe o bico e afunda o capô, traseira idem, os lados
+  ganham mossas na porta), com o metal enrugado e facetado; o box desamassa os 70%;
+- motor batido fumega: fumaça cinza do capô com a frente a partir de ~40%, preta com o
+  carro destruído;
+- o caminhão do guincho (laranja, giroflex) vem por fora do muro, para à frente do carro,
+  leva o carro na prancha aos 15 s e vai embora. Vale para o jogador e para os rivais;
+- **Retorno do dono (09/12) e ajustes:** o caminhão entrava na pista atravessando as coisas,
+  o amassado e as rodas não apareciam de trás, e o "5" fazia o carro ir para a direita sem parar.
+  - o "5" não era a tecla: era o puxão do dano, um ângulo fixo na roda que a 150 km/h comia
+    quase todo o volante. Agora é uma fração do volante disponível (no máximo 15%);
+  - o amassado aparece com batida média (raiz do dano) e a cicatriz do box pela metade; a roda
+    torta cambeia e abre, e o pneu furado arria o canto (dá para ver da câmera de trás);
+  - o guincho anda só por fora do muro, para ao lado e um guindaste passa o carro por cima do
+    muro até a prancha. Na reta dos boxes o caminhão ainda pode cruzar o público de enfeite.
+- **Box de verdade** (dono): a pit lane precisa de garagens dentro, talvez com retas mais
+  longas. Entra no lote 4 (box por equipe).
+
+**Lote 4 (box 2) feito em 09/12:**
+- sete garagens no lugar do muro da pit lane: uma por equipe dos rivais e a do jogador no meio,
+  com letreiro, cores da equipe, mecânicos na porta e duas vagas pintadas no chão;
+- a pit lane tem faixa de passagem (perto da mureta) e faixa de trabalho (na porta);
+- os rivais param: pelo pneu (no meio da prova longa, se o pneu chegaria gasto ao fim) ou pelo
+  dano (grave como o aviso do jogador). Entram, param na vaga da equipe, trocam/consertam e
+  voltam. Corrida de 3 voltas: ninguém para pelo pneu;
+- carro destruído freia sozinho até parar, o guincho pega de onde ele parou de fato, e a
+  câmera sai do carro e mostra o guindaste (antes olhava a pista vazia).
+- **(testar)** uma corrida de 8 voltas com 7 ou 11 rivais: quando param, e se a pit lane
+  embola.
+
+**Lote 5 (arrancada 2) feito em 09/12:**
+- estágio: sozinho, o carro começa 3 m atrás da linha; o jogador encosta até as luzes de
+  pré-estágio e estágio acenderem e para; a árvore arma em 0,6–1,4 s. Passar da linha antes é
+  queimar. Na sala ao vivo continua na linha (a árvore é a da sala);
+- carro preparado na arrancada: +15% de aderência e +35% de torque (o rival também). O recorde
+  da arrancada recomeçou (é outro carro);
+- turbo na largada: soltar a embreagem depois da verde com giro alto dá um empurrão por 0,6 s
+  (no CARCARÁ preparado: 60 pés de 1,48 → 1,31 s e ET de 9,64 → 9,42 s). Quanto mais alto o
+  giro, mais chance (10% a 60%) de a traseira escapar: sem corrigir, o carro sai da faixa
+  (desclassificado); corrigindo, quase não perde tempo.
+- **(testar)** se encostar no estágio no teclado é possível sem ser chato, e se o turbo de
+  lado assusta na medida.
+
+A parede fantasma do tutorial de drift **não foi achada**: a volta do Pátio roda sem
+nenhuma batida no muro, do centro a 22 m para cada lado, e a vista da linha não mostra nada
+estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.
+
+1. **Ajustes rápidos:**
+   - parede fantasma do tutorial;
+   - clutch kick mais forte;
+   - classificação por tempo (1 min 45 s);
+   - pneus da sala como opção desligada.
+2. **Dano 2:**
+   - rodas e pneus no dano (furo, roda torta);
+   - aviso opcional de box;
+   - conserto de 70% do recebido em ~30 s;
+   - guincho de 15 s com o carro destruído;
+   - dano nos bots e no Trânsito.
+3. **Amassado no 3D:** lataria deformada e fumaça.
+4. **Box 2:**
+   - uma vaga por equipe com entrada e saída;
+   - rivais param;
+   - limite de voltas maior.
+5. **Arrancada 2:**
+   - estágio na linha;
+   - carro preparado;
+   - turbo de giro alto que sai de lado.
+6. **Rivais que se ultrapassam:** traçados diferentes e ataque entre eles; a sanfona.
+7. **Carros novos:** FAÍSCA, TROPEIRO, SUÇUARANA, BRASA, CANGACEIRO e ESTRELA. Depois, a lista
+   de motores para gravar.
+8. **Pistas mais longas**, neve fofinha, mais níveis no tutorial de drift, medalhas por classe.
+9. **Som e visual:**
+   - mixagem dos rivais (frequências que se somam);
+   - eventos um pouco mais altos;
+   - traseira do KITSUNE;
+   - capricho na garagem;
+   - o modo Trânsito.
+
 ## Só o dono pode fazer
 
 ### Rodar ou publicar
+- **Branch `feat/autodash-v4-dano-e-pneus-online` (09/12):** dano e pneus na sala ao vivo.
+  Commitada, sem push nem PR.
 - **Migrações v9 e v10 da API** (fantasma de amigo e sinalização das salas). Nada foi rodado
   no Neon. Precisam de `bun run migrate` antes de qualquer deploy.
 - **Teste online com amigos de verdade**, em redes diferentes, com um no 4G (ADR 0017). Só foi
@@ -75,6 +252,30 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   `tormenta-v8`): **os recordes dos dois recomeçam**, e as medalhas saem da tabela refeita. O
   acerto antigo do laboratório (`proto-gt-traseira-aderente`) continua só como reserva online.
   Ninguém dirigiu nem ouviu. A traseira mexendo dá gosto ou irrita no teclado?
+- **Arrancada 3 e boxes (09/12, tarde):** a saída de cada um conta de onde parou (o estágio vai
+  de 0,4 m antes a 0,4 m depois da linha; antes o bot largava na linha e o jogador até 0,4 m
+  atrás); sem controle de tração para os dois; patinando, a ondulação da faixa empurra a traseira
+  (`RABISCO`) e o rival dosa o pé com uma mão sorteada. Um primeiro acerto (pneu ×0,95, motor
+  ×1,6, volante cru) o dono achou impossível; ficou pneu ×1,0, motor ×1,35 e a direção como o
+  jogador deixou. Boxes: vão de 8 m entre garagens (28–30 m de uma equipe à outra; o limitador
+  começa a 55 m da entrada, era 70), anel de luz na cor da equipe nas vagas do jogador, e as
+  garagens inclinadas com a reta (na Serra as vagas afundavam até 37 cm). Arrancada nova ainda
+  não jogada pelo dono.
+- **Lote 6, rivais que se ultrapassam (09/12):** medido antes de mexer: com 11 rivais na Serra
+  eles atacavam ~210 vezes em 8 voltas e só 5–9 viravam ultrapassagem; quase todo ataque
+  acabava a 12–30 m do outro, sem nem emparelhar. Duas causas: atrás de outro rival cada um
+  supunha frear 80% do da frente, o que pedia ~22 m a mais de espaço justo na freada, onde se
+  passa; e o mergulho (frear por último) era pequeno. Agora atrás de outro rival ele confia em
+  frear igual (`acompanha` 1) e atacando outro rival, já na outra faixa, pede 10% a mais na
+  freada (`mergulho` 0,10). A rampa do mergulho ficou no ritmo de antes (`mergulhoVel`), senão
+  ficava mais brusca contra o jogador. Contra o jogador nada mudou. Duelo de dois rivais: o
+  2 s/volta mais rápido passa em ~83 s na Serra (levava 150–220) e em ~53 s no Autódromo
+  (55–98); o 0,6 s mais rápido às vezes passa; o 0,2 s, não. Na corrida de 11 a troca subiu
+  pouco (5–7 → 8 na Serra), porque os vizinhos de grade têm só 0,2–0,3 s por volta de
+  diferença: lado a lado, de ritmo quase igual, ninguém passa, como numa corrida de verdade.
+  Testado e descartado: o vácuo aproveitado pelo piloto (quase nada mudou e deu um toque forte
+  no jogador) e um DRS dos rivais (12–20 trocas na Serra, mas batidas e muro no Planalto: lado a
+  lado nas curvas eles ainda não se ajeitam). Ninguém viu na tela.
 - **Rivais com os muscle cars (07/12, noite):** com o carro novo eles quase não trocavam de
   posição (1 troca em 8 corridas na Serra). A causa era a fila: atrás de outro rival, cada um
   supunha frear a 6 m/s² contra os ~14 do da frente e ficava 30–40 m para trás, longe demais
@@ -116,7 +317,34 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
   sequência, repetindo até acertar. Ficou natural? As lições estão no ponto (fáceis ou difíceis
   demais)? A pontuação do modo Drift nas pistas está boa?
 
+- **Estações e tempo (08/12):** verão, outono, inverno e primavera; seco, nublado, chuva e
+  neve. Neve com textura (ondas de vento, capim, lama pisada na beira), pinheiros nevados e
+  bonecos de neve; chuva com garoa e pancada, poças e spray. A pista fica escorregadia de
+  verdade. A neve parece neve? A chuva pesa demais na aderência? Visto em capturas e numa
+  volta de teste.
+- **Pneus (08/12):** macio, médio, duro, chuva e cravos, só na corrida com voltas. O pneu gasta
+  e, passando de 75%, cai rápido (penhasco). O engenheiro escolhe sozinho, ou você escolhe no
+  lobby. O macio dura o bastante? O penhasco aparece cedo demais? Numa volta da Serra, o médio
+  gasta 5–10%. Ninguém fez uma corrida longa com parada.
+- **Pit lane (08/12):** Autódromo, Serra, Planalto e Litoral. Mureta, limitador de 80 km/h,
+  parar na faixa amarela troca o pneu (tecla 4 escolhe qual), e a volta de desaceleração
+  termina no box antes do pódio. A entrada e a saída são fáceis de achar? A parada de ~2,6 s
+  compensa? Os rivais não param.
+- **Dano (09/12):** as batidas amassam a frente, a traseira ou os lados. Frente batida tira até
+  35% do motor, lado batido puxa o volante, e o arrasto sobe. O box conserta (até 8 s a mais).
+  HUD com o carrinho das quatro zonas. Só onde há pneus. É punição demais ou de menos? Raspar
+  no muro a menos de 11 km/h não amassa; 90 km/h de bico destroem a zona.
+
 ### Decidir
+- **Dano nos outros modos (09/12):** Trânsito (trocar o "bateu, acabou" por dano acumulado?),
+  Drift e Arrancada. Hoje só na corrida com voltas e na sala ao vivo.
+- **Carro destruído abandona?** Hoje segue com −35% de motor; `fora` (média ≥ 85%) já existe,
+  mas não acaba a corrida.
+- **Amassado no 3D e som (09/12):** mostrar a lataria amassada e fumaça com a frente ruim?
+- **Pneus na sala ao vivo (09/12):** ligados para todos (jogador e bots). Opção na sala para
+  desligar?
+- **Rivais parando no box:** hoje eles nunca param, e com 3–8 voltas nem precisam. Em corridas
+  longas o jogador que para perde para quem não para?
 - **Os carros que faltam do plano de 06/12:** FAÍSCA e TROPEIRO (Rua), SUÇUARANA, BRASA e
   CANGACEIRO (GT) e ESTRELA (Protótipo). Cada um é uma forma nova mais a potência achada pelo
   piloto (`balanco.test.ts`). Não há som de motor rotativo.
@@ -175,3 +403,25 @@ Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
     rival; atrás do jogador continua 6 m/s². Não foi medido de novo quanto a sanfona caiu.
 
 - **Som:** a buzina e o som do "QUASE" não foram ouvidos.
+- **Clima, pneus e pit (08–09/12):**
+  - A sala ao vivo usa o clima do dono (protocolo 5); entre duas pessoas reais não foi visto.
+  - Pneus e dano dos jogadores remotos não vão no pacote: cada um calcula o seu.
+  - Na sala ao vivo, a volta de desaceleração não termina no box (só na corrida solo).
+  - Recordes e fantasmas são separados por tempo (seco, chuva, neve); o desgaste não entra.
+  - `jogo.ts` (1556 linhas) e `render3d.ts` (1295) continuam os maiores arquivos.
+
+**Pneus por roda e boxes largos (09/12, depois do lote 5):**
+- botão EVENTO no lobby (modo Corrida): começa na 4ª de 8 voltas, todos com o pneu gasto pela
+  metade, sem classificação;
+- dono: "os pneus não gastam tanto para chegar na 5ª e já trocar". O gasto passou a ser por
+  volta (~0,12 do médio por volta em qualquer pista, o penhasco lá pela 6ª; antes ~0,04) e
+  por roda: o eixo que trabalha mais e a roda de fora da curva gastam mais, e a aderência de
+  cada eixo segue as rodas dele. No HUD, as quatro rodas no carrinho, coloridas e com o que
+  resta. O rival para pelo pneu se ele vai passar de 0,8 no fim (antes 0,45);
+- dono: "os boxes são muito apertados, a saída fica sufocada, um bot se perdeu". Na F1 a faixa
+  rápida tem até 3,5 m e os pontos de parada ficam a ~14–16 m. Aqui: o muro recua 4 m no
+  trecho das garagens (a pit lane vai de ~6,4 m a ~10 m ali), garagens de 22 m, vagas a 9 m
+  uma da outra, e o rival sai da vaga em diagonal curta sem esperar o carro parado da frente
+  (o alvo de corrida o segurava atrás dele). No evento com 7 rivais todos pararam e voltaram,
+  sem muro e sem sair da pista; a maior espera foi de 3 s (companheiro de equipe).
+- **(testar)** a parada do jogador na garagem recuada, e se o gasto novo pede a estratégia certa.

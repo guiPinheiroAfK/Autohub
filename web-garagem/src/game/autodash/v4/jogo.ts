@@ -13,8 +13,10 @@ import { NIVEIS, NOME_NIVEL, fatorPara, temposDosRivais } from "./ritmo"
 import { PINTURAS } from "./modelo"
 import { VISUAL_PADRAO, formaDoCarro, lerVisual, salvarVisual } from "./visual"
 import { CONTATO, RIVAIS, type Rival, VISUAIS_RIVAIS, type Toque, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
+import { type ParadaRival, naJanela, pilotoDoBox, querBox } from "./boxRival"
+import { entre, equipeVisivel, vagaDe } from "./pit"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
-import { type Fantasma, type Mundo, RESGATE, novoBox, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
+import { type Fantasma, type Mundo, RESGATE, aoLongo, novoBox, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, type Projecao, montarPista, pontoLateral, projetar } from "./pista"
 import { Cena3D } from "./render3d"
 import { SomMotor, descreverMotor } from "./som"
@@ -26,10 +28,10 @@ import { desenharTransito } from "./hud-transito"
 import { desenharDrift } from "./hud-drift"
 import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeDrift, pilotoDeTeste, posicionar } from "./drift-tutorial"
 import { desenharTutorial } from "./hud-tutorial"
-import { ARRANCADA, type Arrancada, type EventoArrancada, PISTA_ARRANCADA, type RecordeArrancada, RivalArrancada, comandoDaArrancada, lerRecordeArrancada, medir, novaArrancada, passoArrancada, porNaFaixa, recordeDe, total } from "./arrancada"
+import { ARRANCADA, type Arrancada, ESTAGIO, type EventoArrancada, PISTA_ARRANCADA, preparado, turboDaLargada, type RecordeArrancada, RivalArrancada, comandoDaArrancada, lerRecordeArrancada, medir, novaArrancada, passoArrancada, porNaFaixa, rabisco, recordeDe, total } from "./arrancada"
 import { desenharArrancada } from "./hud-arrancada"
 import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, fecharVoltaDrift, lerRecordeDrift, novoDrift, passoDrift, resumoDrift } from "./drift"
-import { CORRIDA, type Corrida, EU, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
+import { CORRIDA, type Corrida, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
 import { desenharCorrida } from "./hud-corrida"
 import {
   PISTA_RODOVIA, PLACAR, type Placar, type RecordeTransito, TRANSITO, type Transito, bater, lerRecordeTransito, naContramao, novoPlacar, novoTransito, passoPlacar, passoTransito,
@@ -41,8 +43,9 @@ import { type CorridaOnline, irParaGrid } from "./online/corrida"
 import type { NoPodio } from "./podio"
 import { defDoJogador } from "./online/sala"
 import { type Clima, atualizarTempo, climaDe, molhado, novoTempo } from "./clima"
-import { type Composto, COMPOSTOS, compostoDoTempo, novoPneu, proximoComposto } from "./pneus"
+import { type Composto, COMPOSTOS, compostoDoTempo, novoPneu, pneuGasto, proximoComposto } from "./pneus"
 import { desenharPneus } from "./hud-pneus"
+import { DANO, bater as amassar, destruido, gravidade, novoDano, zonaDa } from "./dano"
 import type { Corredor as CorredorDaDisputa } from "./disputa"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
@@ -71,6 +74,8 @@ export interface OpcoesJogo {
   tutorial?: boolean
   /** Arrancada (arrancada.ts): 402 m na reta de arrancada, lado a lado com um rival. */
   arrancada?: boolean
+  /** O evento de teste (corrida.ts, EVENTO): a corrida começa na 4ª volta, com o pneu gasto. */
+  evento?: boolean
 }
 
 /** O que o menu de pausa mostra: onde se está correndo e as chaves que ele liga e desliga. */
@@ -83,7 +88,12 @@ export interface EstadoPausa {
 const FIM_DE_PROVA = { ritmo: 18, freio: 0.3 }
 /** Pódio: segundos entre a bandeirada do jogador e os três primeiros no pódio. */
 /** voltaDeVolta: s, depois da bandeirada, que o pódio espera o carro chegar ao box. */
+/** s que o aviso "ir ao box?" fica na tela. */
+const BOX_AVISO = 8
+
 const JOGO_PODIO = { espera: 3, voltaDeVolta: 45 }
+/** s que o guincho leva para chegar ao carro destruído (dono, 09/12: "uns 15 s"). */
+const GUINCHO = 15
 
 const SEM_TECLA: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false }
 /** O piloto de teste dirige sempre com a direção de drift ligada (ele conta com ela). */
@@ -385,6 +395,10 @@ export class JogoV4 {
       b.trocar = proximoComposto(b.trocar)
       this.aviso = { titulo: `Box: ${COMPOSTOS[b.trocar].nome}`, linha: COMPOSTOS[b.trocar].dica, t: performance.now() }
     }
+    else if (k === "5" && this.ofertaBox && !this.boxChamado) {
+      // aceitou o aviso: o HUD leva até a entrada da pit lane
+      this.boxChamado = true; this.ofertaBox = null
+    }
     else if (k === "i") this.mostrarTeclas = !this.mostrarTeclas
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
     else if (k === "1") {
@@ -604,7 +618,8 @@ export class JogoV4 {
   /** Mundo novo com o vento do jogo (os testes de critério correm sem vento). */
   private novo(fantasma: Fantasma | null): Mundo {
     // no Drift o carro anda com o acerto de drift por cima (volante de 52°, a traseira escolhida)
-    const w = this.temDrift ? novoMundo(this.pista, defDrift(this.def, this.traseira), null) : novoMundo(this.pista, this.def, fantasma)
+    // na arrancada o carro é o preparado (arrancada.ts: pneu de arrancada e motor mais forte)
+    const w = this.temDrift ? novoMundo(this.pista, defDrift(this.def, this.traseira), null) : novoMundo(this.pista, this.arrancada ? preparado(this.def) : this.def, fantasma)
     if (this.temDrift) w.rodouEm = Infinity // no drift rodar é manobra: sem o aviso RODOU
     w.vento = VENTO_PADRAO
     w.carro.cambio.manual = this.sequencial
@@ -624,7 +639,9 @@ export class JogoV4 {
     // corrida (corrida.ts): primeiro a classificação, sozinho e sem semáforo; a grade vem depois
     if (!daGrade) this.irParaGradeEm = null
     this.ouvido = { pos: 0, volta: 0, t: 0, ultimoSom: -Infinity }
-    if (!daGrade) this.corrida = nivel && this.voltasCorrida && !this.desafio ? novaCorrida(this.voltasCorrida) : null
+    if (!daGrade) this.corrida = nivel && (this.voltasCorrida || this.opcoes.evento) && !this.desafio ? novaCorrida(this.opcoes.evento ? EVENTO.voltas : this.voltasCorrida) : null
+    // o evento (EVENTO): sem classificação, direto para a grade, como se fosse a 4ª volta
+    if (!daGrade && this.opcoes.evento && this.corrida) { this.corrida.base = EVENTO.base; this.corrida.fase = "grade"; this.irParaGradeEm = this.mundo.t }
     this.calcarPneus()
     if (this.corrida?.fase === "classificacao") {
       this.rivais = []; this.longe = []; this.toqueCarro = null; this.largada = null
@@ -653,14 +670,25 @@ export class JogoV4 {
       naCasa = quais.map((q) => { const g = casaDaGrade(grade.findIndex((x) => x.nome === q.nome)); return { ...q, adiante: g.s, lado: g.lado } })
     }
     this.rivais = nivel ? novosRivais(this.pista, this.carro.def, naCasa, semente, true) : []
-    if (this.corrida) for (const r of this.rivais) r.carro.pneu = novoPneu(this.pneuDoRival(r.nome))
+    const regras = this.regras()
+    if (regras.pneus) for (const r of this.rivais) r.carro.pneu = novoPneu(this.pneuDoRival(r.nome), this.pista.comprimento)
+    // o evento: todo mundo larga com o pneu de quem já andou 3 voltas forte (cada rival um pouco diferente)
+    if (this.opcoes.evento && this.corrida?.base) {
+      const eu = this.mundo.carro
+      if (eu.pneu) eu.pneu = pneuGasto(eu.pneu.composto, EVENTO.desgaste, eu.pneu.volta)
+      this.rivais.forEach((r, k) => { if (r.carro.pneu) r.carro.pneu = pneuGasto(r.carro.pneu.composto, EVENTO.desgaste + EVENTO.varia * Math.sin(k * 2.4), r.carro.pneu.volta) })
+    }
+    // os rivais também amassam (dono, 09/12: "já bateram na minha bunda e ignoraram")
+    if (regras.dano) for (const r of this.rivais) r.carro.dano = novoDano()
     if (this.rivais.length) this.porNaGrade(casa)
     this.longe = []; this.toqueCarro = null
     // cada rival com a física e a forma do seu carro
     const montados = this.rivais.map((r) => {
       const c = CARROS.find((x) => x.id === r.idCarro) ?? this.carro
       const k = RIVAIS.findIndex((q) => q.nome === r.nome), estilo = VISUAIS_RIVAIS[k] ?? {}
-      return { nome: r.nome, pintura: r.pintura, def: c.def, visual: { ...VISUAL_PADRAO, ...estilo, forma: formaDoCarro(c.id), pintura: r.pintura, numero: r.numero } }
+      // a dupla da mesma equipe do jogador pinta com a reserva (pit.ts equipeVisivel), como a garagem dela
+      const equipe = equipeVisivel(estilo.equipe ?? -1, this.visual.equipe)
+      return { nome: r.nome, pintura: r.pintura, def: c.def, visual: { ...VISUAL_PADRAO, ...estilo, equipe, forma: formaDoCarro(c.id), pintura: r.pintura, numero: r.numero } }
     })
     this.carrosDosRivais = new Map(montados.map((m) => [m.nome, m]))
     this.cena.montarRivais(montados, false)
@@ -668,7 +696,23 @@ export class JogoV4 {
 
   /** O pneu que o engenheiro põe para o tempo e o tamanho da corrida (pneus.ts). */
   private pneuDoEngenheiro(): Composto {
-    return compostoDoTempo(this.clima.tempo, this.corrida?.voltas ?? 5)
+    return compostoDoTempo(this.clima.tempo, this.voltasComPneu() || 5)
+  }
+
+  /**
+   * Voltas da corrida em que há pneus e dano: a corrida solo com voltas e a sala ao vivo de
+   * voltas (não a arrancada). 0 nos outros modos.
+   */
+  private voltasComPneu(): number {
+    if (this.corrida) return this.corrida.voltas
+    return this.online && !this.arrancada ? this.online.sessao.voltas : 0
+  }
+
+  /** Pneus e dano valem? Na corrida solo com voltas sempre; na sala, se o dono ligou (desligados por padrão). */
+  private regras(): { pneus: boolean; dano: boolean } {
+    if (!this.voltasComPneu()) return { pneus: false, dano: false }
+    const sala = this.online?.sessao.cfg
+    return sala ? { pneus: sala.pneus, dano: sala.dano } : { pneus: true, dano: true }
   }
 
   /**
@@ -678,9 +722,12 @@ export class JogoV4 {
    */
   private calcarPneus() {
     const c = this.mundo.carro
-    if (!this.corrida) { delete c.pneu; return }
-    const escolha = lerPneuLargada(), eng = this.pneuDoEngenheiro()
-    c.pneu = novoPneu(escolha === "auto" ? eng : escolha)
+    const { pneus, dano } = this.regras(), escolha = lerPneuLargada(), eng = this.pneuDoEngenheiro()
+    if (pneus) c.pneu = novoPneu(escolha === "auto" ? eng : escolha, this.pista.comprimento); else delete c.pneu
+    // o dano das batidas (dano.ts): o box conserta junto com a troca. No trânsito e na arrancada
+    // solo também (dono, 09/12), sem box: lá o carro destruído acaba a prova
+    if (dano || ((this.temTransito || this.arrancada) && !this.online && !this.desafio)) c.dano = novoDano(); else delete c.dano
+    this.destruidoEm = null; this.guinchoEm.clear()
     this.mundo.box = novoBox(eng)
   }
 
@@ -800,7 +847,8 @@ export class JogoV4 {
     this.largada = novaLargada()
     this.cena.limparMarcas()
     const c = this.corrida!, casa = casaNaGrade(c)
-    this.aviso = { titulo: `Classificação: P${casa + 1} de ${c.grade.length}`, linha: c.melhorClass === null ? "Sem volta válida: larga em último" : `Sua melhor: ${tempoCorrida(c.melhorClass)} · ${c.voltas} voltas, valendo`, t: performance.now() }
+    if (c.base) this.aviso = { titulo: `Evento: ${c.base + 1}ª volta de ${c.voltas + c.base}`, linha: `Pneus gastos para todos · larga em P${casa + 1} · o box está aberto`, t: performance.now() }
+    else this.aviso = { titulo: `Classificação: P${casa + 1} de ${c.grade.length}`, linha: c.melhorClass === null ? "Sem volta válida: larga em último" : `Sua melhor: ${tempoCorrida(c.melhorClass)} · ${c.voltas} voltas, valendo`, t: performance.now() }
   }
 
   /** Posição e volta da última vez que o som olhou (ganhou/perdeu posição, sino da última volta). */
@@ -865,22 +913,24 @@ export class JogoV4 {
    */
   private criarArrancada(sorte?: number, atraso = 0) {
     if (!this.arrancada) return
-    this.arrancada = sorte === undefined ? novaArrancada() : novaArrancada(sorte, 0.5, 0.5)
+    // sozinho, o jogador encosta no estágio (lote 5); na sala a árvore é a da sala, na linha
+    this.arrancada = sorte === undefined ? novaArrancada(undefined, undefined, undefined, !this.online) : novaArrancada(sorte, 0.5, 0.5)
     // a árvore conta do relógio da sala: a aba que começou atrasada não fica atrás do outro
     this.arrancada.t = Math.max(0, atraso)
     this.novoRecordeArrancada = false
     this.recordeArrancada = lerRecordeArrancada(ler(this.chaveArrancada))
     const lado = this.ladoArrancada
     this.arrancada.jog.lado = lado; this.arrancada.rival.lado = lado === 1 ? -1 : 1
-    this.mundo.proj = porNaFaixa(this.pista, this.mundo.carro, lado * ARRANCADA.faixa)
+    this.mundo.proj = porNaFaixa(this.pista, this.mundo.carro, lado * ARRANCADA.faixa, this.arrancada.estagio ? ESTAGIO.recua : 0)
     this.mundo.voltaIni = null
     if (this.online) { this.rivalArrancada = null; return } // o outro carro vem da sala
-    this.rivalArrancada = new RivalArrancada(this.pista, this.def)
+    this.rivalArrancada = new RivalArrancada(this.pista, preparado(this.def))
     const pintura = (this.visual.pintura + 1) % PINTURAS.length
     this.cena.montarRivais([{ nome: this.carro.nome, pintura, def: this.def, visual: { ...VISUAL_PADRAO, forma: formaDoCarro(this.carro.id), pintura } }], false)
   }
 
-  private get chaveArrancada() { return chaveRecordeArrancada(this.def.id) }
+  // o carro de arrancada é o preparado (lote 5): recorde à parte dos de antes, com o carro de rua
+  private get chaveArrancada() { return chaveRecordeArrancada(`${this.def.id}:preparado`) }
 
   /** A faixa do jogador na arrancada: +1 a esquerda; na sala, o convidado fica na direita. */
   private get ladoArrancada(): 1 | -1 { return this.online && this.online.sessao.eu !== 0 ? -1 : 1 }
@@ -932,6 +982,11 @@ export class JogoV4 {
 
   /** Um passo da arrancada: o rival anda, a prova mede; no fim, o recorde. */
   private passoArrancadaJogo(dt: number) {
+    if (this.arrancada) {
+      turboDaLargada(this.arrancada, this.mundo.carro, dt)
+      const j = this.arrancada.jog
+      if (j.saiuEm !== null && j.t402 === null) rabisco(this.mundo.carro, j, j.s, dt)
+    }
     if (this.online) { this.passoArrancadaOnline(dt); return }
     const a = this.arrancada, r = this.rivalArrancada
     if (!a || !r) return
@@ -1065,6 +1120,7 @@ export class JogoV4 {
       // os bots da sala ficam na grade durante a classificação (só a gente anda)
       if (this.rivais.length && !segura && !this.online?.classificando) this.passoRivais(dt)
       if (this.transito && !segura) this.passoTransito(dt)
+      if (this.mundo.carro.dano || this.rivais.length) this.passoDestruidos()
       if (this.drift && !segura) passoDrift(this.drift, w.carro, faltaDe(w, murosAntes), dt, w.t)
       if (this.arrancada) this.passoArrancadaJogo(dt)
       if (this.tutorial && passoTutorial(this.tutorial, w, faltaDe(w, murosAntes), dt)) { posicionar(w, this.tutorial); this.ct = novoControle(); this.cena.limparMarcas() }
@@ -1122,8 +1178,92 @@ export class JogoV4 {
     return { volante, gas, freio, mao: false }
   }
 
+  /**
+   * O aviso opcional de box (dono, 09/12): com o carro batido ou pneu furado, "ir ao box?" por
+   * uns segundos; a tecla 5 aceita e o HUD guia até a entrada. `nivelOferecido` evita insistir:
+   * só avisa de novo se piorou.
+   */
+  private ofertaBox: { ate: number } | null = null
+  private boxChamado = false
+  private nivelOferecido = 0
+  private trocasVistas = 0
+
+  /** Liga ou apaga o aviso de box conforme o carro piorou (uma vez por quadro). */
+  private avisoDeBox() {
+    const w = this.mundo, d = w.carro.dano
+    // parou no box (consertou): começa de novo
+    if (w.box.trocas !== this.trocasVistas) { this.trocasVistas = w.box.trocas; this.boxChamado = false; this.nivelOferecido = 0 }
+    if (!d || !this.pista.pit || w.box.naPit) { this.ofertaBox = null; return }
+    if (this.ofertaBox && w.t >= this.ofertaBox.ate) this.ofertaBox = null
+    const g = gravidade(d)
+    if (!this.boxChamado && !destruido(d) && g >= 0.3 && g >= this.nivelOferecido + 0.15) {
+      this.ofertaBox = { ate: w.t + BOX_AVISO }; this.nivelOferecido = g
+    }
+  }
+
+  /** Relógio do mundo em que o carro do jogador ficou destruído (dano.ts), ou null. */
+  private destruidoEm: number | null = null
+  /** Rival destruído → relógio em que quebrou (o guincho chega `GUINCHO` s depois). */
+  private guinchoEm = new Map<string, number>()
+
+  /**
+   * Carro destruído (dono, 09/12): o motor morre e ele espera o guincho, que vem por fora em
+   * ~15 s e o tira da prova. O jogador abandona a corrida (o resultado mostra ABANDONOU); no
+   * trânsito a prova acaba quando quebra. O rival guinchado sai da pista.
+   */
+  private passoDestruidos() {
+    const w = this.mundo, c = w.carro, t = w.t
+    if (c.dano && destruido(c.dano)) {
+      if (this.destruidoEm === null) {
+        this.destruidoEm = t; this.ofertaBox = null; this.boxChamado = false
+        this.som?.evento("perdeu")
+        if (this.placar && !this.placar.fim) { bater(this.placar); this.fimDoTransito() }
+      } else if (t - this.destruidoEm >= GUINCHO && this.corrida?.fase === "classificacao") {
+        // na classificação o guincho leva o carro para os boxes: larga com o tempo que fez (ou em último)
+        this.corrida.fase = "grade"; this.irParaGradeEm = t
+      } else if (t - this.destruidoEm >= GUINCHO && this.corrida && !this.corrida.abandono.has(EU)) {
+        const fase = this.corrida.fase
+        abandonar(this.corrida, EU)
+        if (fase !== "fim" && this.corrida.fase === "fim" && this.rivais.length && !this.online) this.podioEm = t + JOGO_PODIO.espera
+      }
+    }
+    for (const r of this.rivais) {
+      if (r.guinchado || !r.carro.dano || !destruido(r.carro.dano)) continue
+      const em = this.guinchoEm.get(r.nome)
+      if (em === undefined) { this.guinchoEm.set(r.nome, t); continue }
+      if (t - em < GUINCHO) continue
+      // o guincho levou: longe da pista, parado, e fora da corrida
+      r.guinchado = true
+      r.carro.x += 1e5; r.carro.vx = 0; r.carro.vy = 0; r.carro.r = 0
+      if (this.corrida) abandonar(this.corrida, r.nome)
+    }
+  }
+
   /** Quem os bots da sala enxergam neste quadro (o jogador primeiro), ou null para montar. */
   private corredoresSala: CorredorDaDisputa[] | null = null
+
+  private olhouBox = 0
+  /**
+   * Os rivais decidem ir ao box (lote 4, boxRival.ts), a cada meio segundo: pelo pneu ou pelo
+   * dano, na corrida, longe da entrada (decidir já em cima dela jogaria o carro de lado).
+   */
+  private rivaisAoBox(dt: number) {
+    const c = this.corrida, pit = this.pista.pit
+    if (!c || c.fase !== "corrida" || !pit || (this.olhouBox += dt) < 0.5) return
+    this.olhouBox = 0
+    const L = this.pista.comprimento, equipes = this.rivais.map((r) => VISUAIS_RIVAIS[RIVAIS.findIndex((q) => q.nome === r.nome)]?.equipe ?? 0)
+    this.rivais.forEach((r, k) => {
+      if (r.box || r.guinchado || c.chegada.has(r.nome)) return
+      const longe = !naJanela(this.pista, pit, r.proj.s) && !entre(r.proj.s, pit.entra, pit.sai)
+      const motivo = longe ? querBox(r.carro, Math.floor(distanciaCorrida(r, L) / L) + c.base, c.voltas + c.base, r.paradas ?? 0) : null
+      if (!motivo) return
+      // a garagem da equipe dele; o segundo carro da equipe usa a vaga de trás
+      const vaga = vagaDe(pit, equipes[k], equipes.indexOf(equipes[k]) < k)
+      const b: ParadaRival = { vaga, fase: "vai", troca: 0, motivo, piloto: null! }
+      b.piloto = pilotoDoBox(this.pista, pit, r.mente.piloto, vaga, () => b.fase)
+      r.box = b
+    })
+  }
 
   /** Rivais andam e batem: entre eles e com o jogador (a batida não invalida a volta). */
   private passoRivais(dt: number) {
@@ -1135,6 +1275,7 @@ export class JogoV4 {
       return
     }
     passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, [w])
+    this.rivaisAoBox(dt)
     this.toqueCarro = null
     if (!rs.length) return
     // um evento por contato (ou um toque forte no meio dele), como no muro; o rival tocado
@@ -1144,10 +1285,14 @@ export class JogoV4 {
       for (const k of [t.a, t.b]) {
         if (k === 0) {
           if (forte) w.impacto = Math.max(w.impacto, t.vn)
+          // amassa o jogador (a normal aponta do outro carro, b, para ele, a = 0)
+          if (w.carro.dano && t.vn > DANO.minimo) amassar(w.carro.dano, zonaDa(t.nx, t.ny, w.carro.psi), t.vn, aoLongo(w.carro, t.x, t.y))
           if (!this.toqueCarro || t.raspa > this.toqueCarro.raspa) this.toqueCarro = t
         } else {
           const r = rs[k - 1]
           if (forte) r.impacto = Math.max(r.impacto, t.vn)
+          // amassa o rival (a normal aponta de b para a: para ele, do jeito que ele está no par)
+          if (r.carro.dano && t.vn > DANO.minimo) { const s = k === t.a ? 1 : -1; amassar(r.carro.dano, zonaDa(s * t.nx, s * t.ny, r.carro.psi), t.vn, aoLongo(r.carro, t.x, t.y)) }
           if (t.novo && t.tipo !== "raspao") {
             tocou(r.mente)
             // tocado pelo jogador: buzina, pisca o alerta e fica bravo por uns segundos
@@ -1172,9 +1317,12 @@ export class JogoV4 {
       for (const k of [t.a, t.b]) {
         if (k === 0) {
           if (forte) w.impacto = Math.max(w.impacto, t.vn)
+          // amassa o jogador (a normal aponta do outro carro, b, para ele, a = 0)
+          if (w.carro.dano && t.vn > DANO.minimo) amassar(w.carro.dano, zonaDa(t.nx, t.ny, w.carro.psi), t.vn, aoLongo(w.carro, t.x, t.y))
           if (!this.toqueCarro || t.raspa > this.toqueCarro.raspa) this.toqueCarro = t
-          // batida de verdade acaba a corrida (o 2D, modes/solo.ts); o toque só zera o combo
-          if (t.novo && t.vn > PLACAR.batida && !pl.fim) { bater(pl); this.fimDoTransito() }
+          // dono, 09/12: a batida amassa e a prova só acaba com o carro destruído (passoDestruidos);
+          // sem dano (nunca no trânsito de hoje), a batida forte acabava ali (o 2D, modes/solo.ts)
+          if (t.novo && t.vn > PLACAR.batida && !pl.fim && !w.carro.dano) { bater(pl); this.fimDoTransito() }
           else if (t.novo && t.tipo !== "raspao" && !pl.fim) { perderCombo(pl); pl.toques++ }
         } else if (forte) tr.carros[k - 1].impacto = Math.max(tr.carros[k - 1].impacto, t.vn)
       }
@@ -1271,9 +1419,10 @@ export class JogoV4 {
     const w = this.mundo
     if (this.tutorial || this.arrancada || this.transito) return // no Pátio, na reta de arrancada e na rodovia as voltas não contam (nem histórico, nem telemetria)
     const sv = cruzarLinha(this.setores, w.voltaIni!, fechou ? w.ultima : null, w.ultimaValida)
+    if (this.corrida) abrirClassificacao(this.corrida, w.t)
     if (!fechou || w.ultima === null) { descartarVolta(this.telemetria); return }
     this.desafio?.fechouVolta(w)
-    const daClass = this.corrida?.fase === "classificacao" && fecharVoltaClass(this.corrida, w.ultima, w.ultimaValida)
+    const daClass = this.corrida?.fase === "classificacao" && fecharVoltaClass(this.corrida, w.ultima, w.ultimaValida, w.t)
     if (this.drift && !this.drift.fim) {
       fecharVoltaDrift(this.drift, w.ultima, w.t)
       if (this.drift.fim) this.fimDoDrift()
@@ -1407,7 +1556,15 @@ export class JogoV4 {
         volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
         penal: penalidade(c, w.cortes), resultado: c.fase === "fim" ? resultado(c, w.t, L, todos, w.cortes) : null,
       })
-      if (w.carro.pneu) desenharPneus(this.hud, hc.width, hc.height, { pneu: w.carro.pneu, box: w.box, temPit: !!this.pista.pit, tecla: "4", voltaDeVolta: this.voltaDeVoltaAte !== null })
+      if (w.carro.pneu || w.carro.dano) {
+        this.avisoDeBox()
+        const pit = this.pista.pit, L = this.pista.comprimento
+        desenharPneus(this.hud, hc.width, hc.height, {
+          pneu: w.carro.pneu, box: w.box, temPit: !!pit, tecla: "4", voltaDeVolta: this.voltaDeVoltaAte !== null, dano: w.carro.dano,
+          ofertaBox: !!this.ofertaBox, ateEntrada: this.boxChamado && pit ? ((pit.entra - w.proj.s) % L + L) % L : null,
+          guincho: this.destruidoEm === null ? null : Math.max(0, GUINCHO - (w.t - this.destruidoEm)),
+        })
+      }
     }
     if (this.tutorial) desenharTutorial(this.hud, hc.width, hc.height, this.tutorial, w.t)
     if (this.arrancada) desenharArrancada(this.hud, hc.width, hc.height, { a: this.arrancada, recorde: this.recordeArrancada, novoRecorde: this.novoRecordeArrancada, rival: this.online?.outros()[0]?.nome ?? "RIVAL", online: !!this.online, totalOutro: this.totalDoOutro() })

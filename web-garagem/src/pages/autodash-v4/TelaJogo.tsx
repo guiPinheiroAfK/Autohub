@@ -10,7 +10,7 @@ import { useToque } from "./useToque"
  * A corrida: o jogo (e o Three.js) só é baixado aqui, quando alguém aperta CORRER; o
  * lobby não carrega nada disso. Voltar ao lobby desmonta esta tela e destrói o jogo.
  */
-export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada }: { aoVoltar: () => void; desafio?: Desafio | null; online?: CorridaOnline; tutorial?: boolean; arrancada?: boolean }) {
+export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, evento }: { aoVoltar: () => void; desafio?: Desafio | null; online?: CorridaOnline; tutorial?: boolean; arrancada?: boolean; evento?: boolean }) {
   const caixaRef = useRef<HTMLDivElement>(null)
   const glRef = useRef<HTMLCanvasElement>(null)
   const hudRef = useRef<HTMLCanvasElement>(null)
@@ -21,6 +21,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada }: { a
   const onlineInicial = useRef(online)
   const tutorialInicial = useRef(tutorial)
   const arrancadaInicial = useRef(arrancada)
+  const eventoInicial = useRef(evento)
   const [pausa, setPausa] = useState<EstadoPausa | null>(null)
   const [pronto, setPronto] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
@@ -57,6 +58,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada }: { a
           online: onlineInicial.current,
           tutorial: tutorialInicial.current,
           arrancada: arrancadaInicial.current,
+          evento: eventoInicial.current,
           toque: typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
         })
         jogoRef.current = jogo

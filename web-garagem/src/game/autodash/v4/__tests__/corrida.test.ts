@@ -1,19 +1,26 @@
-// Corrida no jeito do kart (dono, 07/12): classificação de 2 voltas decide a grade, N voltas,
+// Corrida no jeito do kart (dono, 07/12): a classificação (1 min 45 s, 09/12) decide a grade, N voltas,
 // e o corte de caminho vira segundos no tempo final.
 import { describe, expect, it } from "vitest"
-import { CORRIDA, EU, casaNaGrade, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, tempoCorrida, voltaAtual } from "../corrida"
+import { CORRIDA, EU, abrirClassificacao, casaNaGrade, fecharVoltaClass, restaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, tempoCorrida, voltaAtual } from "../corrida"
 
 const rivais = [{ nome: "A", tempo: 60 }, { nome: "B", tempo: 61 }, { nome: "C", tempo: 62 }]
 
 describe("corrida com classificação", () => {
-  it("as duas voltas de classificação ficam com a melhor válida e só então vão para a grade", () => {
+  it("a classificação é de 1 min 45 s contados da linha; a volta aberta no fim ainda vale", () => {
     const c = novaCorrida(3)
-    expect(fecharVoltaClass(c, 59, false)).toBe(false) // inválida não conta como tempo
+    expect(CORRIDA.tempoClass).toBe(105)
+    expect(restaClass(c, 30)).toBeNull() // volta de saída
+    abrirClassificacao(c, 30)
+    abrirClassificacao(c, 90) // só a primeira passagem abre
+    expect(restaClass(c, 40)).toBe(95)
+    expect(fecharVoltaClass(c, 59, false, 89)).toBe(false) // inválida não conta como tempo
     expect(c.melhorClass).toBeNull()
-    expect(fecharVoltaClass(c, 61.5, true)).toBe(true)
+    expect(fecharVoltaClass(c, 61.5, true, 130)).toBe(false) // ainda dentro do tempo: segue
     expect(c.melhorClass).toBe(61.5)
+    expect(restaClass(c, 140)).toBe(0)
+    expect(fecharVoltaClass(c, 60.9, true, 191)).toBe(true) // começou antes do fim: vale e fecha
+    expect(c.melhorClass).toBe(60.9)
     expect(c.fase).toBe("grade")
-    expect(CORRIDA.classificacao).toBe(2)
   })
 
   it("a grade sai do mais rápido para o mais lento, com o jogador no lugar do tempo dele", () => {

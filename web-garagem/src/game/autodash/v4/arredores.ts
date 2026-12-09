@@ -9,6 +9,7 @@ import {
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { type Altura, type Ambiente, sorteio } from "./cenario"
+import { naFrenteDasGaragens } from "./pit"
 import { type Pista, pontoLateral } from "./pista"
 
 /** Marcas das placas (inventadas ou da casa): texto, fundo, letra. */
@@ -54,7 +55,7 @@ export function placasDoMuro(p: Pista): { i: number; lado: number; marca: number
     for (let i = 0; i + n < p.n;) {
       let reta = true
       for (let j = i; j <= i + n && reta; j++) if (Math.abs(p.k[j]) > PLACA_MURO.curvatura) reta = false
-      if (!reta) { i += vao || 1; continue }
+      if (!reta || naFrenteDasGaragens(p.pit, i * passo, lado, PLACA_MURO.comp) || naFrenteDasGaragens(p.pit, (i + n) * passo, lado)) { i += vao || 1; continue }
       lista.push({ i, lado, marca: marca++ % PATROCINIOS.length })
       i += n + vao
     }

@@ -8,9 +8,10 @@ import { type VisualCarro, normalizarVisual } from "../visual"
 
 /**
  * Sobe quando o formato muda: versões diferentes não entram na mesma sala. 2: visual do carro no
- * "ola". 3: "chegada" sem tempo (desclassificado na arrancada).
+ * "ola". 3: "chegada" sem tempo (desclassificado na arrancada). 5: clima da sala. 6: pneus e
+ * dano ligados pelo dono.
  */
-export const VERSAO_PROTOCOLO = 5
+export const VERSAO_PROTOCOLO = 6
 /**
  * Carros por sala, gente e bots somados (dono, 08/12: "total de 12 é mais legal"). Era 4
  * (decisão C1). 4: sala com espera (carro do dono, pronto), bots e classificação.
@@ -29,8 +30,9 @@ export interface Jogador { id: number; nome: string; idFisica: string; carro: st
  * e se já começou (todos vão da espera para a pista).
  */
 /** estacao e tempo: o cenário e a pista molhada ou com neve são os mesmos para todos (o dono escolhe). */
-export interface CfgSala { carro: string; bots: number; nivel: Nivel; classif: number; estacao: Estacao; tempo: Tempo; iniciou: boolean }
-export const CFG_PADRAO: CfgSala = { carro: "carcara", bots: 0, nivel: "pareo", classif: 0, estacao: "pista", tempo: "seco", iniciou: false }
+/** pneus e dano: desgaste com pit lane e batidas que amassam (dono, 09/12: desligados por padrão). */
+export interface CfgSala { carro: string; bots: number; nivel: Nivel; classif: number; estacao: Estacao; tempo: Tempo; pneus: boolean; dano: boolean; iniciou: boolean }
+export const CFG_PADRAO: CfgSala = { carro: "carcara", bots: 0, nivel: "pareo", classif: 0, estacao: "pista", tempo: "seco", pneus: false, dano: false, iniciou: false }
 /** Minutos de classificação que a sala oferece (0: sem). */
 export const CLASSIF_SALA = [0, 2, 5] as const
 
@@ -79,9 +81,9 @@ function jogador(j: unknown): Jogador | null {
 function cfg(c: unknown): CfgSala | null {
   const o = c as Record<string, unknown>
   if (!o || typeof o !== "object") return null
-  return texto(o.carro, 40) && inteiro(o.bots, 0, MAX_JOGADORES - 1) && NIVEIS.includes(o.nivel as Nivel) && inteiro(o.classif, 0, 30) && typeof o.iniciou === "boolean"
+  return texto(o.carro, 40) && inteiro(o.bots, 0, MAX_JOGADORES - 1) && NIVEIS.includes(o.nivel as Nivel) && inteiro(o.classif, 0, 30) && typeof o.iniciou === "boolean" && typeof o.pneus === "boolean" && typeof o.dano === "boolean"
     && ESTACOES.some((e) => e.id === o.estacao) && TEMPOS.some((t) => t.id === o.tempo)
-    ? { carro: o.carro, bots: o.bots, nivel: o.nivel as Nivel, classif: o.classif, estacao: o.estacao as Estacao, tempo: o.tempo as Tempo, iniciou: o.iniciou } : null
+    ? { carro: o.carro, bots: o.bots, nivel: o.nivel as Nivel, classif: o.classif, estacao: o.estacao as Estacao, tempo: o.tempo as Tempo, pneus: o.pneus, dano: o.dano, iniciou: o.iniciou } : null
 }
 
 /** Ids de uma grade: inteiros da sala, sem repetir. */
