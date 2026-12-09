@@ -214,7 +214,11 @@ function painelTeclas(x: CanvasRenderingContext2D, px: number, py: number, c: Ca
     x.strokeStyle = on ? "#fde68a" : "rgba(255,255,255,.35)"; x.lineWidth = 1.5; x.strokeRect(cx + 0.5, cy + 0.5, w - 1, q - 1)
     x.fillStyle = on ? "#111" : "#e5e7eb"; x.textAlign = "center"
     x.font = "bold 14px system-ui"; x.fillText(rot, cx + w / 2, cy + 17)
-    x.font = "10px system-ui"; x.fillText(sub, cx + w / 2, cy + 29)
+    // o nome da ação cabe na tecla ("freio de mão" passava da tecla e colava na do lado)
+    x.font = "10px system-ui"
+    const larg = x.measureText(sub).width
+    if (larg > w - 4) x.font = `${Math.max(7, Math.floor(10 * (w - 4) / larg))}px system-ui`
+    x.fillText(sub, cx + w / 2, cy + 29)
   }
   // o rótulo é a primeira tecla de cada ação (curto, para caber), em maiúsculas
   const um = (a: AcaoControle) => (r[a].split(" / ")[0] ?? "—").toUpperCase()
@@ -417,7 +421,8 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   barraPneu(x, 24, 420, "F", c.usoF)
   barraPneu(x, 48, 420, "T", c.usoR)
   x.textAlign = "left"; x.font = "bold 13px system-ui"
-  const b = escorrega(c)
+  // quase parado o rumo da velocidade não diz nada (rolando 1 km/h para trás dava "180°")
+  const b = velocidade(c) < 3 ? 0 : escorrega(c)
   x.fillStyle = Math.abs(b) > 0.12 ? "#fb923c" : "#cbd5e1"
   x.fillText(`DERIVA ${Math.round(Math.abs(b) * 180 / Math.PI)}°`, 76, 440)
   x.fillStyle = freando ? "#f87171" : "#cbd5e1"; x.fillText(freando ? "FREIO" : "", 76, 458)
@@ -479,7 +484,17 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   if (e.ajuda) {
     const r = e.rotulos
     const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas`, "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
-    linhas.forEach((l, i) => x.fillText(l, 246, 462 + i * 16))
+    // quebra nos " · " para não passar por baixo do câmbio e do velocímetro (à direita)
+    const max = L - 246 - 200, quebradas: string[] = []
+    for (const l of linhas) {
+      let atual = ""
+      for (const p of l.split(" · ")) {
+        const tenta = atual ? `${atual} · ${p}` : p
+        if (atual && x.measureText(tenta).width > max) { quebradas.push(atual); atual = p } else atual = tenta
+      }
+      quebradas.push(atual)
+    }
+    quebradas.forEach((l, i) => x.fillText(l, 246, 534 - (quebradas.length - 1 - i) * 15))
   }
   if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }
   if (e.pausado) {

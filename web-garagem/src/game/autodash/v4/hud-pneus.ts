@@ -1,0 +1,57 @@
+// AutoDash V4 — HUD dos pneus (pneus.ts) e da pit lane (pit.ts), na mesma escala do HUD de
+// sempre (960×540): o composto e quanto resta dele, à direita; e no meio, dentro da pit lane,
+// o limitador, a troca e o pneu que vai entrar.
+import type { Box } from "./mundo"
+import { PIT } from "./pit"
+import { COMPOSTOS, type Pneu, fatorDoDesgaste, PNEU_GASTO } from "./pneus"
+
+export interface EstadoPneus {
+  pneu: Pneu
+  box: Box
+  /** A pista tem pit lane. */
+  temPit: boolean
+  /** Tecla que troca o pneu da parada. */
+  tecla: string
+  /** Depois da bandeirada: a volta de desaceleração termina no box. */
+  voltaDeVolta: boolean
+}
+
+export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoPneus) {
+  const s = H / 540, L = W / s
+  x.save(); x.scale(s, s)
+  x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
+  // o pneu: um anel na cor do composto, a letra e a barra do que resta
+  const c = COMPOSTOS[e.pneu.composto], resta = 1 - e.pneu.desgaste
+  const cx = L - 54, cy = 262
+  x.lineWidth = 6; x.strokeStyle = "#111827"; x.beginPath(); x.arc(cx, cy, 17, 0, 7); x.stroke()
+  x.lineWidth = 3; x.strokeStyle = c.cor; x.beginPath(); x.arc(cx, cy, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * resta); x.stroke()
+  x.font = "bold 15px system-ui"; x.fillStyle = c.cor; x.textAlign = "center"; x.textBaseline = "middle"
+  x.fillText(c.letra, cx, cy + 1)
+  x.textBaseline = "alphabetic"
+  x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"
+  x.fillText(`${c.nome.toUpperCase()} ${Math.round(resta * 100)}%`, cx, cy + 32)
+  // passou do penhasco: o aviso de que o pneu acabou
+  if (e.pneu.desgaste > PNEU_GASTO.penhasco) {
+    x.fillStyle = "#f87171"
+    x.fillText(`ADERÊNCIA ${Math.round(fatorDoDesgaste(e.pneu.desgaste) * 100)}%`, cx, cy + 44)
+  }
+
+  // a pit lane, no meio
+  const b = e.box, my = 168
+  x.textAlign = "center"
+  if (b.troca > 0) {
+    x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
+    x.fillText(`TROCANDO PNEU · ${b.troca.toFixed(1)} s`, L / 2, my)
+    x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
+    x.fillText(`entra o ${COMPOSTOS[b.trocar].nome.toLowerCase()}`, L / 2, my + 18)
+  } else if (b.naPit) {
+    x.font = "bold 18px system-ui"; x.fillStyle = b.limitador ? "#fb923c" : "#e5e7eb"
+    x.fillText(b.limitador ? `LIMITADOR ${PIT.limite} km/h` : "PIT LANE", L / 2, my)
+    x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
+    x.fillText(b.trocou ? "pneu novo: siga para a saída" : e.voltaDeVolta ? "pare no box (faixa amarela)" : `pare na faixa amarela · ${e.tecla} escolhe: ${COMPOSTOS[b.trocar].nome.toUpperCase()}`, L / 2, my + 18)
+  } else if (e.voltaDeVolta && e.temPit) {
+    x.font = "bold 14px system-ui"; x.fillStyle = "#e5e7eb"
+    x.fillText("FIM · entre na pit lane (à direita) e pare no box", L / 2, my)
+  }
+  x.restore()
+}

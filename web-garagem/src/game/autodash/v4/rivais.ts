@@ -19,8 +19,11 @@
 // sobreposição separa os dois pela massa e troca um impulso com atrito; o impulso fora do
 // centro faz girar (um toque de lado na traseira roda o outro). Cada contato é um evento
 // só, com tipo (raspão, toque, batida), e não invalida a volta: só o muro invalida.
+import { aderenciaDoPneu } from "./pneus"
+import { foraDoAsfalto } from "./pit"
 import { type Ar, type Carro, type CarroDef, type Comando, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
+import { defNoTempo } from "./clima"
 import { segurarNoMuro } from "./bordas"
 import { chaoDaPista, superficie } from "./mundo"
 import { type Corredor, type Jeito, type Mente, conduzir, hashSemente, livreAtras, novaMente, vacuoAtras } from "./disputa"
@@ -34,6 +37,8 @@ export interface Rival {
   /** Número do carro (na etiqueta sobre ele); 0 sem número. */
   numero: number
   carro: Carro
+  /** Gás pedido no último passo (0..1): o som do motor dele abre com o pé. */
+  gas?: number
   proj: Projecao
   piloto: Piloto
   pintura: number
@@ -62,19 +67,19 @@ export interface Rival {
  * ROCHA ataca de longe e defende; VIDAL é constante e quase não erra; KATO erra.
  */
 export const RIVAIS: readonly RivalDef[] = [
-  { nome: "ROCHA", numero: 7, fator: 0.86, pintura: 1, adiante: 40, lado: -2.2, jeito: { constancia: 0.006, erro: 0.1, agressao: 0.9, linha: { entrada: 0.8, apice: 0, saida: 0.6, amp: 0.35 } } },
-  { nome: "VIDAL", numero: 22, fator: 0.83, pintura: 2, adiante: 52, lado: 2.2, jeito: { constancia: 0.003, erro: 0.03, agressao: 0.4, linha: { entrada: 0.2, apice: -0.1, saida: 0.2, amp: 0.3 } } },
-  { nome: "KATO", numero: 11, fator: 0.8, pintura: 4, adiante: 64, lado: -2.2, jeito: { constancia: 0.015, erro: 0.3, agressao: 0.6, linha: { entrada: 0, apice: -0.8, saida: 0.3, amp: 0.45 } } },
+  { nome: "ROCHA", numero: 7, fator: 0.86, pintura: 1, adiante: 40, lado: -2.2, jeito: { constancia: 0.006, erro: 0.1, agressao: 0.9, linha: { entrada: 0.8, apice: 0, saida: 0.6, amp: 0.35 }, vagueia: 1.6 } },
+  { nome: "VIDAL", numero: 22, fator: 0.83, pintura: 2, adiante: 52, lado: 2.2, jeito: { constancia: 0.003, erro: 0.03, agressao: 0.4, linha: { entrada: 0.2, apice: -0.1, saida: 0.2, amp: 0.3 }, vagueia: 0.5 } },
+  { nome: "KATO", numero: 11, fator: 0.8, pintura: 4, adiante: 64, lado: -2.2, jeito: { constancia: 0.015, erro: 0.3, agressao: 0.6, linha: { entrada: 0, apice: -0.8, saida: 0.3, amp: 0.45 }, vagueia: 1.8 } },
   // estudo 12: até 7 na pista (lobby). Cada um com o seu jeito de errar, atacar e fazer a curva
-  { nome: "BRAGA", numero: 5, fator: 0.84, pintura: 5, adiante: 76, lado: 2.2, jeito: { constancia: 0.004, erro: 0.08, agressao: 0.7, linha: { entrada: 0.4, apice: -0.3, saida: 0.4, amp: 0.3 } } },
-  { nome: "NUNES", numero: 31, fator: 0.82, pintura: 3, adiante: 88, lado: -2.2, jeito: { constancia: 0.008, erro: 0.15, agressao: 0.3, linha: { entrada: 0.1, apice: -0.5, saida: 0.1, amp: 0.35 } } },
-  { nome: "IKEDA", numero: 18, fator: 0.85, pintura: 10, adiante: 100, lado: 2.2, jeito: { constancia: 0.002, erro: 0.05, agressao: 0.5, linha: { entrada: 0.5, apice: 0, saida: 0.3, amp: 0.2 } } },
-  { nome: "SOUZA", numero: 9, fator: 0.81, pintura: 6, adiante: 112, lado: -2.2, jeito: { constancia: 0.012, erro: 0.2, agressao: 0.8, linha: { entrada: 0.6, apice: -0.2, saida: 0.5, amp: 0.4 } } },
+  { nome: "BRAGA", numero: 5, fator: 0.84, pintura: 5, adiante: 76, lado: 2.2, jeito: { constancia: 0.004, erro: 0.08, agressao: 0.7, linha: { entrada: 0.4, apice: -0.3, saida: 0.4, amp: 0.3 }, vagueia: 1.2 } },
+  { nome: "NUNES", numero: 31, fator: 0.82, pintura: 3, adiante: 88, lado: -2.2, jeito: { constancia: 0.008, erro: 0.15, agressao: 0.3, linha: { entrada: 0.1, apice: -0.5, saida: 0.1, amp: 0.35 }, vagueia: 0.8 } },
+  { nome: "IKEDA", numero: 18, fator: 0.85, pintura: 10, adiante: 100, lado: 2.2, jeito: { constancia: 0.002, erro: 0.05, agressao: 0.5, linha: { entrada: 0.5, apice: 0, saida: 0.3, amp: 0.2 }, vagueia: 0.4 } },
+  { nome: "SOUZA", numero: 9, fator: 0.81, pintura: 6, adiante: 112, lado: -2.2, jeito: { constancia: 0.012, erro: 0.2, agressao: 0.8, linha: { entrada: 0.6, apice: -0.2, saida: 0.5, amp: 0.4 }, vagueia: 1.6 } },
   // 06/12 (pedido do dono: "mais NPCs na corrida"): até 11
-  { nome: "MORI", numero: 3, fator: 0.83, pintura: 9, adiante: 124, lado: 2.2, jeito: { constancia: 0.003, erro: 0.06, agressao: 0.6, linha: { entrada: 0.3, apice: -0.2, saida: 0.4, amp: 0.25 } } },
-  { nome: "PRADO", numero: 27, fator: 0.82, pintura: 11, adiante: 136, lado: -2.2, jeito: { constancia: 0.01, erro: 0.18, agressao: 0.85, linha: { entrada: 0.7, apice: -0.1, saida: 0.6, amp: 0.45 } } },
-  { nome: "LIMA", numero: 44, fator: 0.81, pintura: 7, adiante: 148, lado: 2.2, jeito: { constancia: 0.006, erro: 0.12, agressao: 0.35, linha: { entrada: 0.2, apice: -0.4, saida: 0.2, amp: 0.3 } } },
-  { nome: "TANAKA", numero: 88, fator: 0.8, pintura: 0, adiante: 160, lado: -2.2, jeito: { constancia: 0.014, erro: 0.25, agressao: 0.65, linha: { entrada: 0.5, apice: -0.6, saida: 0.4, amp: 0.4 } } },
+  { nome: "MORI", numero: 3, fator: 0.83, pintura: 9, adiante: 124, lado: 2.2, jeito: { constancia: 0.003, erro: 0.06, agressao: 0.6, linha: { entrada: 0.3, apice: -0.2, saida: 0.4, amp: 0.25 }, vagueia: 1.0 } },
+  { nome: "PRADO", numero: 27, fator: 0.82, pintura: 11, adiante: 136, lado: -2.2, jeito: { constancia: 0.01, erro: 0.18, agressao: 0.85, linha: { entrada: 0.7, apice: -0.1, saida: 0.6, amp: 0.45 }, vagueia: 1.7 } },
+  { nome: "LIMA", numero: 44, fator: 0.81, pintura: 7, adiante: 148, lado: 2.2, jeito: { constancia: 0.006, erro: 0.12, agressao: 0.35, linha: { entrada: 0.2, apice: -0.4, saida: 0.2, amp: 0.3 }, vagueia: 0.7 } },
+  { nome: "TANAKA", numero: 88, fator: 0.8, pintura: 0, adiante: 160, lado: -2.2, jeito: { constancia: 0.014, erro: 0.25, agressao: 0.65, linha: { entrada: 0.5, apice: -0.6, saida: 0.4, amp: 0.4 }, vagueia: 1.7 } },
 ]
 
 /**
@@ -169,7 +174,8 @@ export function novosRivais(p: Pista, def: CarroDef, quais: readonly RivalDef[] 
   const t = linhaGuardada(p) // uma vez por pista: recomeçar não recalcula
   return quais.map((q) => {
     const dq = q.def ?? def
-    const v = perfilGuardado(t, dq, q.fator)
+    // na chuva e na neve o rival planeja com o pneu de lá (a pior aderência da chuva)
+    const v = perfilGuardado(t, defNoTempo(dq, p.tempo?.planejada ?? 1), q.fator)
     const i = ((Math.round(q.adiante / PASSO) % p.n) + p.n) % p.n
     const lado = q.lado ?? t.n[i], h = p.rumo[i]
     const carro = novoCarro(dq, p.x[i] - Math.sin(h) * lado, p.y[i] + Math.cos(h) * lado, h)
@@ -207,7 +213,7 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
   const todos: Corredor[] = outros.length ? [...rs, ...outros] : rs
   rs.forEach((r, k) => {
     const c = r.carro
-    const grama = Math.abs(r.proj.lado) > p.meia + c.def.largura / 2
+    const grama = foraDoAsfalto(p, r.proj.s, r.proj.lado, c.def.largura / 2)
     if (grama && !r.naGrama) r.saidas++
     r.naGrama = grama
     // cada rival decide num passo diferente dos outros (a carga dos 20 Hz se espalha)
@@ -215,10 +221,15 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     // na grade, preso no freio até a reação dele passar
     const cmd = r.espera > 0 ? NO_FREIO : comandar(vista, r.mente.piloto)
     if (r.espera > 0) r.espera -= dt
+    r.gas = cmd.gas
     // vácuo só depois do bolo da largada (como o DRS, que não abre na 1ª volta): com ele ali, o
     // bolo chegava rápido demais no primeiro grampo e um rodava no meio dos outros
     c.vacuo = r.mente.andou > VACUO_LARGADA ? vacuoAtras(r, todos, p.comprimento) : 0
-    passoCarro(c, cmd, superficie(p, r.proj, grama), dt, ar, chaoDaPista(p, r.proj, c))
+    const sup = superficie(p, r.proj, grama)
+    // o pneu muda a aderência: o rival anda no ritmo do que o pneu dele aguenta (a curva no
+    // limite vai com √ da aderência). Lido no asfalto, não na grama: fora ele só volta.
+    if (c.pneu && !grama) r.mente.pneu = Math.sqrt(aderenciaDoPneu(c.pneu, sup))
+    passoCarro(c, cmd, sup, dt, ar, chaoDaPista(p, r.proj, c))
     r.proj = projetar(p, c.x, c.y, r.proj.i)
     const m = segurarNoMuro(p, c, r.proj, dt)
     if (m.proj) r.proj = m.proj

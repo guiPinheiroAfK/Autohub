@@ -6,6 +6,7 @@
 import { type Acerto } from "./acertos"
 import { CARROS, type CarroV4 } from "./carros"
 import { type Hora, gravarHora, gravarNevoa, lerHora, lerNevoa } from "./hora"
+import { type Estacao, type Tempo, gravarEstacao, gravarTempo, lerEstacao, lerTempo } from "./clima"
 import { MEDALHAS, type Medalha, metas } from "./medalhas"
 import { PISTAS, type PistaDef, montarPista } from "./pista"
 import { type Nivel } from "./ritmo"
@@ -14,6 +15,7 @@ import {
   CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, chaveRecordeTransito, defDe, gravar, gravarNivelRivais,
   gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
   lerQuantosRivais, lerSequencial, lerComEmbreagem, lerTransito, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, gravarTraseira, lerDrift, lerTraseira, gravarParque, lerParque,
+  type PneuLargada, gravarPneuLargada, lerPneuLargada,
 } from "./salvos"
 import { type VoltasCorrida, tempoCorrida } from "./corrida"
 import { type Traseira, lerRecordeDrift } from "./drift"
@@ -53,6 +55,10 @@ export interface Escolhas {
   camera: number; sequencial: boolean; embreagem: boolean; pintura: number
   /** Hora do dia e névoa leve (hora.ts): só desenho. */
   hora: Hora; nevoa: boolean
+  /** Estação e tempo (clima.ts): a estação só no desenho; chuva e neve mudam a aderência. */
+  estacao: Estacao; tempo: Tempo
+  /** Pneu de largada da corrida com voltas (pneus.ts). */
+  pneu: PneuLargada
 }
 
 export function lerEscolhas(): Escolhas {
@@ -63,7 +69,7 @@ export function lerEscolhas(): Escolhas {
     modo,
     pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
     camera: lerCamera(), sequencial: lerSequencial(), embreagem: lerComEmbreagem(), pintura: lerVisual(carro.id).pintura,
-    hora: lerHora(), nevoa: lerNevoa(),
+    hora: lerHora(), nevoa: lerNevoa(), estacao: lerEstacao(), tempo: lerTempo(), pneu: lerPneuLargada(),
   }
 }
 
@@ -85,6 +91,9 @@ export function gravarEscolhas(e: Escolhas) {
   gravar(CHAVE_CAMBIO, e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico")
   gravarHora(e.hora)
   gravarNevoa(e.nevoa)
+  gravarEstacao(e.estacao)
+  gravarTempo(e.tempo)
+  gravarPneuLargada(e.pneu)
   const v = lerVisual(e.carro)
   if (v.pintura !== e.pintura) salvarVisual(e.carro, { ...v, pintura: e.pintura })
 }

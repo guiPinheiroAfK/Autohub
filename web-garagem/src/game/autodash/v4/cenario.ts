@@ -8,7 +8,8 @@ import {
   Quaternion, RepeatWrapping, type Scene, SphereGeometry, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { type Hora, LUZES, type Luz, comNevoa } from "./hora"
+import { type Hora, LUZES, type Luz, comNevoa, misturar } from "./hora"
+import { type Clima, climaDe } from "./clima"
 import { type NomeAmbiente, type Pista, pontoLateral } from "./pista"
 
 export const CEU = { zenite: 0x4f8fd6, horizonte: 0xcfe4f4, morro: 0x7f9fae, morroLonge: 0xa9c2cf }
@@ -54,6 +55,9 @@ export interface Ambiente extends Luz {
    * pintadas das peças vão para `manchas` (uma malha só, montada no fim).
    */
   extras?: (s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number]) => ((x: number, y: number) => boolean)[]
+  /** Estação e tempo (clima.ts) com que este ambiente foi montado. */
+  /** Cores das copas (cada árvore sorteia uma): a estação pinta a mata. Sem: só `copa`. */
+  copas?: number[]
 }
 
 export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
@@ -106,14 +110,66 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
  * O ambiente da pista na `hora` escolhida no lobby, com ou sem névoa leve (hora.ts). A hora
  * troca só céu, luz e névoa; morros, árvores, chão e peças continuam os da pista.
  */
-export function ambienteDe(p: Pista, hora: Hora = "pista", nevoa = false): Ambiente {
+export function ambienteDe(p: Pista, hora: Hora = "pista", nevoa = false, clima: Clima = climaDe("pista", "seco")): Ambiente {
   const base = AMBIENTES[p.def.ambiente ?? "dia"]
   let a = base
   if (hora !== "pista" && hora !== base.hora && !base.horaFixa) {
     const { fracaoNuvens = 1, ...luz } = LUZES[hora]
     a = { ...base, estrelas: false, escuro: false, ...luz, nuvens: Math.round(base.nuvens * fracaoNuvens) }
   }
+  a = comClima(a, clima)
   return nevoa ? comNevoa(a) : a
+}
+
+/**
+ * Cores das copas por estação (dono, 08/12: "outono, inverno, verão, primavera… mais de um
+ * design para cada mapa"). O verão é a mata da pista; a primavera tem cerejeiras no meio, o
+ * outono mistura ferrugem, laranja e amarelo com alguns pinheiros que não mudam, o inverno
+ * seco escurece, a neve deixa a mata branca.
+ */
+export const COPAS: Record<Clima["estacao"] | "neve", number[]> = {
+  verao: [],
+  primavera: [0x3f8a3a, 0x4c9a40, 0x3a7d36, 0xf2a7c3, 0xe98fb0, 0xf7c6d8],
+  outono: [0xc0582a, 0xd9822b, 0xe0b13a, 0x9c3d1d, 0xb86a2a, 0x2f5a2c],
+  inverno: [0x24402e, 0x2e4a36, 0x3b5240, 0x5a4b3c],
+  // na neve o pinheiro é verde-escuro; a neve vai por cima (render3d.ts, a capa)
+  neve: [0x1f3d2b, 0x264a33, 0x2d5238, 0x35573f],
+}
+
+/**
+ * O ambiente na estação e no tempo: o tempo fecha o céu (nublado, chuva, neve), baixa o sol e
+ * traz a névoa para perto; a estação pinta a mata, os morros e a luz. À noite o céu fechado
+ * escurece menos (já é escuro).
+ */
+export function comClima(a: Ambiente, c: Clima): Ambiente {
+  // verão no seco é a pista como foi desenhada: o mesmo ambiente, sem cópia
+  if (c.estacao === "verao" && c.tempo === "seco") return a
+  let r: Ambiente = { ...a }
+  const k = a.escuro ? 0.3 : 0.85 // quanto do céu fechado entra (de noite, pouco)
+  const fechar = (zen: number, hor: number, nuvem: number, sol: number, neb: [number, number], nuvens: number, morro: number) => {
+    r = {
+      ...r,
+      zenite: misturar(r.zenite, zen, k), horizonte: misturar(r.horizonte, hor, k), nuvem: misturar(r.nuvem, nuvem, k),
+      sol: { ...r.sol, forca: r.sol.forca * sol, cor: misturar(r.sol.cor, 0xe8eef4, 0.6) },
+      neblina: [Math.min(r.neblina[0], neb[0]), Math.min(r.neblina[1], neb[1])],
+      nuvens: Math.max(r.nuvens, Math.round(Math.max(8, r.nuvens) * nuvens)), fracaoNuvens: undefined,
+      morro: misturar(r.morro, morro, k * 0.5), morroLonge: misturar(r.morroLonge, hor, k * 0.6),
+      ambiente: r.ambiente + 0.06, hemisferio: r.hemisferio * 0.92,
+    }
+  }
+  if (c.tempo === "nublado") fechar(0x6d7a88, 0xb9c1c8, 0xc4c9cf, 0.55, [200, 1000], 1.8, 0x6c7a78)
+  if (c.tempo === "chuva") fechar(0x4c5663, 0x8e98a2, 0x7f8790, 0.35, [90, 650], 2.4, 0x55605f)
+  if (c.tempo === "neve") {
+    fechar(0x8b97a5, 0xd6dde3, 0xe3e7ea, 0.6, [80, 600], 2, 0xe6ecf1)
+    r = { ...r, chaoLuz: misturar(r.chaoLuz, 0xb8c2cc, 0.8), morro: misturar(r.morro, 0xe6ecf1, 0.65), morroLonge: misturar(r.morroLonge, 0xeef2f5, 0.7) }
+  }
+  // a estação: a mata, os morros de longe e um tom na luz
+  const copas = COPAS[c.tempo === "neve" ? "neve" : c.estacao]
+  if (copas.length) r = { ...r, copas }
+  if (c.estacao === "outono" && c.tempo !== "neve") r = { ...r, morro: misturar(r.morro, 0x8a6a4a, 0.3), chaoLuz: misturar(r.chaoLuz, 0x5a4a2a, 0.4), sol: { ...r.sol, cor: misturar(r.sol.cor, 0xffd8a8, 0.25) } }
+  if (c.estacao === "inverno" && c.tempo !== "neve") r = { ...r, morro: misturar(r.morro, 0x7d8a90, 0.35), chaoLuz: misturar(r.chaoLuz, 0x4a4f40, 0.4), sol: { ...r.sol, cor: misturar(r.sol.cor, 0xdfe9ff, 0.3) } }
+  if (c.estacao === "primavera" && c.tempo !== "neve") r = { ...r, chaoLuz: misturar(r.chaoLuz, 0x4f7a32, 0.3) }
+  return r
 }
 
 /**
@@ -363,12 +419,14 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   const rumo = p.rumo[0]
   for (const lado of amb.boxes === false ? [] : [1, -1]) {
     const d = p.muro + 6
-    const q = pontoLateral(p, 0, lado * d)
-    if (!livre(p, pontoLateral(p, 0, lado * (d + 20)).x, pontoLateral(p, 0, lado * (d + 20)).y, p.muro + 4)) continue
+    // com pit lane (pit.ts) o prédio dos boxes fica de frente para o box, no meio dela
+    const i0 = lado === -1 && p.pit ? Math.round(p.pit.box / (p.comprimento / p.n)) : 0
+    const q = pontoLateral(p, i0, lado * d)
+    if (!livre(p, pontoLateral(p, i0, lado * (d + 20)).x, pontoLateral(p, i0, lado * (d + 20)).y, p.muro + 4)) continue
     const obj = lado === 1 ? arquibancada(110) : boxes(140)
-    obj.position.set(q.x, p.z[0], -q.y)
+    obj.position.set(q.x, p.z[i0], -q.y)
     // o eixo +z do objeto aponta para longe da pista
-    obj.rotation.y = rumo + (lado === 1 ? Math.PI : 0)
+    obj.rotation.y = (i0 ? p.rumo[i0] : rumo) + (lado === 1 ? Math.PI : 0)
     s.add(obj)
   }
 

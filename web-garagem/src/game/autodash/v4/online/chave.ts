@@ -3,7 +3,7 @@
 // convite por vaga (a oferta WebRTC comprimida, com pista e voltas), o amigo cola e devolve
 // uma resposta, o dono cola a resposta. Nada passa por servidor nosso; só o STUN público.
 import { CONFIG_RTC, aberto, aceitarResposta, criarCanais, desempacotar, empacotar, oferta } from "./rtc"
-import { MAX_JOGADORES, VERSAO_PROTOCOLO } from "./protocolo"
+import { VERSAO_PROTOCOLO } from "./protocolo"
 import type { SalaHost } from "./sala"
 import { canalRtc } from "./transporte"
 
@@ -83,7 +83,7 @@ export class ConvitesHost {
   async gerar() {
     this.pc?.close()
     this.pc = null; this.canais = null; this.convite = null
-    if (this.fechado || 1 + this.sessao.conexoes >= MAX_JOGADORES || this.sessao.largada) return
+    if (this.fechado || !this.sessao.cabeMais || this.sessao.largada) return
     const pc = new RTCPeerConnection(CONFIG_RTC)
     this.pc = pc
     this.canais = criarCanais(pc)

@@ -1,25 +1,30 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowLeft, Copy, Flag, KeyRound, Users } from "lucide-react"
-import { CLASSES } from "@/game/autodash/v4/carros"
+import { ArrowLeft, Bot, Check, Copy, Flag, KeyRound, Users } from "lucide-react"
+import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
 import { hex, km, miniatura } from "@/game/autodash/v4/lobby"
 import { gravarNome, lerNome } from "@/game/autodash/v4/online/fantasma-amigo"
 import { ConvitesHost, type Convite, criarResposta, lerChave, linkDoConvite } from "@/game/autodash/v4/online/chave"
 import { CorridaOnline } from "@/game/autodash/v4/online/corrida"
 import { CONFIG_RTC, aberto, aceitarResposta, criarCanais, oferta, receberCanais, responder } from "@/game/autodash/v4/online/rtc"
-import { type Sessao, SalaConvidado, SalaHost } from "@/game/autodash/v4/online/sala"
+import { type Sessao, SalaConvidado, SalaHost, ehArrancada, maxJogadores } from "@/game/autodash/v4/online/sala"
 import { SinalHost, lerSala, novoId, pedirEntrada } from "@/game/autodash/v4/online/sinal"
 import { agendaReal, canalRtc } from "@/game/autodash/v4/online/transporte"
-import { MAX_JOGADORES } from "@/game/autodash/v4/online/protocolo"
+import { PISTA_ARRANCADA } from "@/game/autodash/v4/arrancada"
 import { PISTAS, montarPista } from "@/game/autodash/v4/pista"
-import { FISICA, defDe, lerAcerto, lerCarro, lerPista } from "@/game/autodash/v4/salvos"
-import { PINTURAS, lerVisual } from "@/game/autodash/v4/visual"
+import { CHAVE_ACERTO, CHAVE_CARRO, FISICA, acertoDe, defDe, gravar, lerAcerto, lerCarro, lerPista } from "@/game/autodash/v4/salvos"
+import { CLASSIF_SALA, MAX_JOGADORES } from "@/game/autodash/v4/online/protocolo"
+import { NIVEIS, NOME_NIVEL } from "@/game/autodash/v4/ritmo"
+import { EQUIPES, PINTURAS, type VisualCarro, coresDe, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
-import { Seletor } from "./autodash-v4/Seletor"
+import { ESTACOES, TEMPOS, ajustarClima } from "@/game/autodash/v4/clima"
+import { OPCAO_COMPACTA, Seletor } from "./autodash-v4/Seletor"
 import { TelaJogo } from "./autodash-v4/TelaJogo"
 
 const botao = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
 const VOLTAS_SALA = [1, 2, 3, 5]
+/** As pistas da sala: as de corrida e a reta da arrancada (402 m, dois jogadores). */
+const PISTAS_SALA = [...PISTAS, PISTA_ARRANCADA]
 const campo = "rounded-lg border border-border-strong bg-background px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-red-500"
 /** Até o canal abrir depois da resposta (ms): passou, a rede não deixou conectar direto. */
 const ESPERA_CONEXAO = 15_000
@@ -49,11 +54,11 @@ interface Ligado {
 }
 
 /**
- * Sala ao vivo da V4 (E2; ADR 0017): 2 a 4 jogadores, cada um no seu carro, sem batida entre
- * eles. Sem parâmetro, cria a sala; com `?entrar`, `?c=CODIGO` ou `#k=CONVITE`, entra nela.
+ * Sala ao vivo da V4 (E2; ADR 0017): até 12 carros (gente e bots), no carro que o dono escolhe,
+ * sem batida entre a gente. Sem parâmetro, cria a sala; com `?entrar`, `?c=CODIGO` ou `#k=CONVITE`, entra nela.
  * A chave é o código de 4 letras quando a API está no ar; sem ela, a sala segue por copiar e
- * colar (convite e resposta, como a sonda). A pista monta já ao entrar, com o carro preso na
- * grade, e o painel da sala fica por cima até o dono largar.
+ * colar (convite e resposta, como a sonda). Antes da pista vem a espera (`Espera`): cada um
+ * acerta e pinta o carro e marca pronto; o dono inicia (com classificação, se escolheu).
  */
 export default function AutoDashV4SalaPage() {
   const nav = useNavigate()
@@ -64,7 +69,8 @@ export default function AutoDashV4SalaPage() {
   })
   const entrando = chaveInicial !== null || busca.has("entrar")
   const [nome, setNome] = useState(lerNome)
-  const [pista, setPista] = useState(() => lerPista().id)
+  // ?pista=reta-arrancada (atalho do lobby na arrancada) abre a sala já na reta
+  const [pista, setPista] = useState(() => PISTAS_SALA.find((p) => p.id === busca.get("pista"))?.id ?? lerPista().id)
   const [voltas, setVoltas] = useState(2)
   const [chave, setChave] = useState(chaveInicial ?? "")
   const [estado, setEstado] = useState<string | null>(null)
@@ -88,7 +94,7 @@ export default function AutoDashV4SalaPage() {
   }, [])
 
   const ligar = (sessao: Sessao, pistaId: string, extra: Pick<Ligado, "sinal" | "codigo" | "convites">) => {
-    const def = PISTAS.find((p) => p.id === pistaId)!
+    const def = PISTAS_SALA.find((p) => p.id === pistaId)!
     const l: Ligado = { sessao, corrida: new CorridaOnline(sessao, montarPista(def)), ...extra }
     sessao.aoMudar = () => {
       // sem API: alguém saiu antes da largada e abriu vaga → convite novo
@@ -102,7 +108,7 @@ export default function AutoDashV4SalaPage() {
   const criar = async () => {
     gravarNome(nome)
     setErro(null); setAviso(null); setEstado("Criando a sala…")
-    const cfg = { pista, voltas, fisica: FISICA }
+    const cfg = { pista, voltas: ehArrancada(pista) ? 1 : voltas, fisica: FISICA }
     const sessao = new SalaHost(agendaReal, euNaSala(nome), cfg)
     const sinal = new SinalHost(agendaReal)
     sinal.aoConvidado = async (_peerId, _nome, ofertaTexto) => {
@@ -135,7 +141,7 @@ export default function AutoDashV4SalaPage() {
 
   const conferir = (c: { fisica: number; pista: string }) => {
     if (c.fisica !== FISICA) return "A sala está em outra versão do jogo: os dois precisam recarregar a página."
-    if (!PISTAS.some((p) => p.id === c.pista)) return "A sala está numa pista que esta versão não tem: recarregue a página."
+    if (!PISTAS_SALA.some((p) => p.id === c.pista)) return "A sala está numa pista que esta versão não tem: recarregue a página."
     return null
   }
 
@@ -196,13 +202,13 @@ export default function AutoDashV4SalaPage() {
     }
   }
 
-  const largar = (b: HTMLButtonElement) => {
-    b.blur() // o espaço e o Enter voltam a ser do carro
+  /** O dono começa: a API e os convites saem de cena e todos vão para a pista. */
+  const iniciar = () => {
     const l = ligadoRef.current
     if (!l || !(l.sessao instanceof SalaHost)) return
-    l.sinal?.fechar() // na largada a API sai de cena
+    l.sinal?.fechar()
     l.convites?.fechar()
-    l.sessao.largar()
+    l.sessao.iniciar()
   }
 
   const colarResposta = async (b: HTMLButtonElement) => {
@@ -223,61 +229,23 @@ export default function AutoDashV4SalaPage() {
 
   if (ligado) {
     const s = ligado.sessao
-    const antes = !s.largada
-    const convite = ligado.convites?.convite ?? null
+    // humanos: os bots dão lugar a quem chega; cheio só com gente
+    const convite = s.humanos.length < maxJogadores(s.pista) ? ligado.convites?.convite ?? null : null
+    if (!s.cfg.iniciou && !s.hostSaiu && !(s.aviso && !s.host)) {
+      return (
+        <Espera sessao={s} codigo={ligado.codigo} convite={convite} aviso={aviso} erroApi={ligado.sinal?.erro ?? null}
+          colada={colada} setColada={setColada} erroColar={erroColar} colarResposta={colarResposta} BotaoCopiar={BotaoCopiar}
+          iniciar={iniciar} sair={() => nav("/autodash/v4/amigos")} />
+      )
+    }
     return (
       <>
         <TelaJogo online={ligado.corrida} aoVoltar={() => nav("/autodash/v4/amigos")} />
-        {(antes || s.aviso) && (
-          <div className="fixed right-3 top-3 z-50 max-h-[calc(100dvh-1.5rem)] w-80 space-y-2 overflow-y-auto rounded-2xl border border-border-strong bg-surface/95 p-3 text-sm text-foreground shadow-xl">
+        {s.aviso && (
+          <div className="fixed right-3 top-3 z-50 w-80 space-y-2 rounded-2xl border border-border-strong bg-surface/95 p-3 text-sm text-foreground shadow-xl">
             <h2 className="flex items-center gap-2 font-display font-bold"><Users className="size-4" /> Sala ao vivo</h2>
-            {ligado.codigo && antes && (
-              <div className="space-y-1">
-                <p>Chave da sala: <b className="font-mono text-lg tracking-widest">{ligado.codigo}</b></p>
-                <p className="text-[12px] text-muted-foreground">O amigo abre o AutoDash, “Entrar com chave” e digita. Ou mande o link:</p>
-                <div className="flex gap-1">
-                  <input readOnly value={`${location.origin}/autodash/v4/sala?c=${ligado.codigo}`} className={`${campo} min-w-0 flex-1 font-mono text-[11px]`} onFocus={(e) => e.currentTarget.select()} />
-                  <BotaoCopiar texto={`${location.origin}/autodash/v4/sala?c=${ligado.codigo}`} rotulo="" />
-                </div>
-              </div>
-            )}
-            {ligado.convites && antes && (
-              <div className="space-y-1.5">
-                {aviso && <p className="text-[12px] text-amber-400">{aviso}</p>}
-                {convite ? (
-                  <>
-                    <p className="text-[12px]"><b>1.</b> Mande este convite ao próximo amigo ({convite.length} caracteres):</p>
-                    <textarea readOnly value={convite} rows={3} className={`${campo} w-full break-all font-mono text-[10px]`} onFocus={(e) => e.currentTarget.select()} />
-                    <div className="flex gap-1">
-                      <BotaoCopiar texto={convite} rotulo="Copiar convite" />
-                      <BotaoCopiar texto={linkDoConvite(convite)} rotulo="Copiar link" />
-                    </div>
-                    <p className="text-[12px]"><b>2.</b> Cole a resposta dele (começa com AD4R.):</p>
-                    <div className="flex gap-1">
-                      <input value={colada} onChange={(e) => setColada(e.target.value)} className={`${campo} min-w-0 flex-1 font-mono text-[11px]`} placeholder="AD4R.…" />
-                      <button type="button" disabled={!colada.trim()} onClick={(e) => void colarResposta(e.currentTarget)} className={`${botao} bg-surface-2`}>Ligar</button>
-                    </div>
-                    {erroColar && <p className="text-[12px] text-red-400">{erroColar}</p>}
-                  </>
-                ) : <p className="text-[12px] text-muted-foreground">{s.jogadores.length >= MAX_JOGADORES ? "Sala cheia." : "Preparando o próximo convite…"}</p>}
-              </div>
-            )}
-            <ul className="space-y-0.5">
-              {s.jogadores.map((j) => (
-                <li key={j.id} className={j.id === s.eu ? "font-bold text-yellow-400" : ""}>
-                  {j.id === 0 ? "★ " : "· "}{j.nome}{j.id === s.eu ? " (você)" : ""}
-                  {s.host && j.id !== 0 && s.ping(j.id) !== null ? <span className="text-muted-foreground"> · {Math.round(s.ping(j.id)!)} ms</span> : null}
-                </li>
-              ))}
-            </ul>
-            {s.aviso && <p className="text-amber-400">{s.aviso}</p>}
-            {ligado.sinal?.erro && antes && <p className="text-amber-400">API: {ligado.sinal.erro}</p>}
-            {antes && !s.aviso && (s.host
-              ? <button type="button" disabled={s.jogadores.length < 2} onClick={(e) => largar(e.currentTarget)} className={`${botao} w-full justify-center bg-red-600 text-white hover:bg-red-500`}>
-                  <Flag className="size-4" /> {s.jogadores.length < 2 ? "Esperando alguém entrar" : `Largar (${s.jogadores.length}/${MAX_JOGADORES})`}
-                </button>
-              : <p className="text-muted-foreground">Esperando o dono da sala largar.</p>)}
-            <p className="text-[11px] text-muted-foreground">{s.voltas} {s.voltas === 1 ? "volta" : "voltas"} · sem batida entre jogadores · Esc → sair</p>
+            <p className="text-amber-400">{s.aviso}</p>
+            <p className="text-[11px] text-muted-foreground">Esc → sair</p>
           </div>
         )}
       </>
@@ -312,7 +280,7 @@ export default function AutoDashV4SalaPage() {
               <div className="flex flex-col gap-2">
                 <span className={ROTULO}>Pista</span>
                 <div role="radiogroup" aria-label="Pista" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                  {PISTAS.map((def) => {
+                  {PISTAS_SALA.map((def) => {
                     const ativa = def.id === pista, mini = miniatura(def)
                     return (
                       <button key={def.id} type="button" role="radio" aria-checked={ativa} onClick={() => setPista(def.id)}
@@ -322,15 +290,15 @@ export default function AutoDashV4SalaPage() {
                           <path d={mini.caminho} fill="none" stroke={ativa ? "#ef4444" : "var(--muted-foreground)"} strokeWidth={Math.max(mini.largura, mini.altura) / 40} strokeLinejoin="round" />
                         </svg>
                         <span className="font-display text-[13px] font-bold leading-tight">{def.nome}</span>
-                        <span className="text-[11px] text-muted-foreground">{km(mini.comprimento)}</span>
+                        <span className="text-[11px] text-muted-foreground">{ehArrancada(def.id) ? "arrancada · 402 m · 2 jogadores" : km(mini.comprimento)}</span>
                       </button>
                     )
                   })}
                 </div>
               </div>
-              <Seletor nome="Voltas" valor={voltas} aoMudar={setVoltas}
+              {!ehArrancada(pista) && <Seletor nome="Voltas" valor={voltas} aoMudar={setVoltas}
                 opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: `${n} ${n === 1 ? "volta" : "voltas"}` }))}
-                classeOpcao="px-2.5 py-1 text-[12px]" />
+                classeOpcao={OPCAO_COMPACTA} />}
             </>
           )}
         </section>
@@ -345,7 +313,7 @@ export default function AutoDashV4SalaPage() {
                 <div className="text-[12px] text-muted-foreground">{CLASSES[carro.classe].nome} · {acerto.nome.toLowerCase()} · {tinta.nome}</div>
               </div>
             </div>
-            <p className="mt-2 text-[12px] text-muted-foreground">Cada um corre no carro escolhido no lobby. <Link to="/autodash/v4" className="underline hover:text-foreground">Trocar no lobby</Link></p>
+            <p className="mt-2 text-[12px] text-muted-foreground">Começa neste carro; na sala você troca o carro de todos, e cada um escolhe o acerto e a pintura. <Link to="/autodash/v4" className="underline hover:text-foreground">Trocar no lobby</Link></p>
           </div>
 
           {entrando
@@ -361,13 +329,209 @@ export default function AutoDashV4SalaPage() {
             </div>
           )}
 
-          <p className="text-[12px] text-muted-foreground">De 2 a 4 pilotos, sem batida entre vocês. A conexão é direta entre os navegadores.</p>
+          <p className="text-[12px] text-muted-foreground">{!entrando && ehArrancada(pista) ? "Arrancada de dois, uma faixa para cada." : "Até 12 carros, amigos e bots, sem batida entre amigos."} A conexão é direta entre os navegadores.</p>
           <p className="text-[12px] text-muted-foreground">
             {entrando
               ? <>Quer criar a sua? <Link to="/autodash/v4/sala" className="underline hover:text-foreground">Criar sala</Link></>
               : <>Recebeu uma chave? <Link to="/autodash/v4/sala?entrar" className="underline hover:text-foreground">Entrar com chave</Link></>}
           </p>
         </aside>
+      </main>
+    </div>
+  )
+}
+
+const BOTS_SALA = [0, 1, 3, 5, 7, 11]
+
+interface PropsEspera {
+  sessao: Sessao
+  codigo: string | null
+  convite: string | null
+  aviso: string | null
+  erroApi: string | null
+  colada: string
+  setColada: (v: string) => void
+  erroColar: string | null
+  colarResposta: (b: HTMLButtonElement) => Promise<void>
+  BotaoCopiar: (p: { texto: string; rotulo: string }) => React.JSX.Element
+  iniciar: () => void
+  sair: () => void
+}
+
+/**
+ * A espera da sala (dono, 08/12): antes da pista, cada um vê quem está, escolhe o acerto e a
+ * estética do carro que o dono escolheu e marca pronto; o dono escolhe o carro, as voltas, os
+ * bots e a classificação, e inicia quando todos estão prontos. O carro e o acerto escolhidos
+ * aqui ficam salvos como a escolha do lobby (é o que o jogo lê ao montar a pista).
+ */
+function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada, erroColar, colarResposta, BotaoCopiar, iniciar, sair }: PropsEspera) {
+  const host = s instanceof SalaHost ? s : null
+  const carro = CARROS.find((c) => c.id === s.cfg.carro) ?? CARRO_PADRAO
+  const [acertoId, setAcertoId] = useState(() => lerAcerto(carro).id)
+  const [visual, setVisual] = useState<VisualCarro>(() => lerVisual(carro.id))
+  const eu = s.euJogador, pronto = host ? true : eu?.pronto ?? false
+  const arrancada = ehArrancada(s.pista)
+  const max = maxJogadores(s.pista)
+
+  /** Manda (e guarda) o meu carro: o da sala, no acerto e na estética escolhidos. */
+  const mandar = (p: { acerto?: string; visual?: VisualCarro; pronto?: boolean }) => {
+    const a = acertoDe(carro, p.acerto ?? acertoId), v = p.visual ?? visual
+    gravar(CHAVE_CARRO, carro.id); gravar(CHAVE_ACERTO, a.id); salvarVisual(carro.id, v)
+    s.perfil({ idFisica: defDe(carro, a).id, carro: carro.id, visual: v, pronto: p.pronto ?? pronto })
+  }
+  // o dono trocou o carro da sala: começa do acerto e da estética guardados desse carro
+  const [carroVisto, setCarroVisto] = useState<string | null>(null)
+  useEffect(() => {
+    if (carroVisto === carro.id || !s.jogadores.length) return
+    setCarroVisto(carro.id)
+    const a = lerAcerto(carro).id, v = lerVisual(carro.id)
+    setAcertoId(a); setVisual(v)
+    mandar({ acerto: a, visual: v, pronto: host ? true : false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carro.id, s.jogadores.length])
+
+  const trocarAcerto = (id: string) => { setAcertoId(id); mandar({ acerto: id }) }
+  const trocarVisual = (v: Partial<VisualCarro>) => { const n = { ...visual, ...v }; setVisual(n); mandar({ visual: n }) }
+  const pistaDef = PISTAS_SALA.find((p) => p.id === s.pista)
+  const humanos = s.humanos, prontos = humanos.filter((j) => j.id === 0 || j.pronto).length
+  const pode = host ? host.todosProntos && (humanos.length >= 2 || s.cfg.bots > 0) : false
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-background font-sans text-foreground">
+      <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 lg:px-6">
+        <Users className="size-5 text-red-400" />
+        <h1 className="font-display text-[17px] font-bold">Sala ao vivo <span className="font-medium text-muted-foreground">· {pistaDef?.nome ?? s.pista} · {arrancada ? "arrancada" : `${s.voltas} ${s.voltas === 1 ? "volta" : "voltas"}`}</span></h1>
+        <button type="button" onClick={sair} className={`${botao} ml-auto text-[13px] text-muted-foreground hover:bg-surface-2 hover:text-foreground`}><ArrowLeft className="size-4" /> Sair da sala</button>
+      </header>
+      <main className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 gap-x-8 gap-y-6 px-4 py-5 lg:grid-cols-[1fr_1.1fr] lg:px-6">
+        <section className="flex min-w-0 flex-col gap-4">
+          {codigo && (
+            <div className="rounded-2xl border border-border bg-surface p-4">
+              <span className={ROTULO}>Chave da sala</span>
+              <p className="mt-1 font-mono text-3xl font-bold tracking-[0.3em]">{codigo}</p>
+              <p className="mt-1 text-[12px] text-muted-foreground">O amigo abre o AutoDash, “Entrar com chave” e digita. Ou mande o link:</p>
+              <div className="mt-1 flex gap-1">
+                <input readOnly value={`${location.origin}/autodash/v4/sala?c=${codigo}`} className={`${campo} min-w-0 flex-1 font-mono text-[11px]`} onFocus={(e) => e.currentTarget.select()} />
+                <BotaoCopiar texto={`${location.origin}/autodash/v4/sala?c=${codigo}`} rotulo="" />
+              </div>
+            </div>
+          )}
+          {host && !codigo && (
+            <div className="space-y-1.5 rounded-2xl border border-border bg-surface p-4">
+              {aviso && <p className="text-[12px] text-amber-400">{aviso}</p>}
+              {convite ? (
+                <>
+                  <p className="text-[12px]"><b>1.</b> Mande este convite ao próximo amigo ({convite.length} caracteres):</p>
+                  <textarea readOnly value={convite} rows={3} className={`${campo} w-full break-all font-mono text-[10px]`} onFocus={(e) => e.currentTarget.select()} />
+                  <div className="flex gap-1">
+                    <BotaoCopiar texto={convite} rotulo="Copiar convite" />
+                    <BotaoCopiar texto={linkDoConvite(convite)} rotulo="Copiar link" />
+                  </div>
+                  <p className="text-[12px]"><b>2.</b> Cole a resposta dele (começa com AD4R.):</p>
+                  <div className="flex gap-1">
+                    <input value={colada} onChange={(e) => setColada(e.target.value)} className={`${campo} min-w-0 flex-1 font-mono text-[11px]`} placeholder="AD4R.…" />
+                    <button type="button" disabled={!colada.trim()} onClick={(e) => void colarResposta(e.currentTarget)} className={`${botao} bg-surface-2`}>Ligar</button>
+                  </div>
+                  {erroColar && <p className="text-[12px] text-red-400">{erroColar}</p>}
+                </>
+              ) : <p className="text-[12px] text-muted-foreground">{humanos.length >= max ? "Sala cheia." : "Preparando o próximo convite…"}</p>}
+            </div>
+          )}
+          {erroApi && <p className="text-[12px] text-amber-400">API: {erroApi}</p>}
+
+          <div className="rounded-2xl border border-border bg-surface p-4">
+            <div className="flex items-center justify-between">
+              <span className={ROTULO}>Na sala · {s.jogadores.length}/{max}</span>
+              <span className="text-[12px] text-muted-foreground">{prontos}/{humanos.length} prontos</span>
+            </div>
+            <ul className="mt-2 flex flex-col gap-1">
+              {s.jogadores.map((j, k) => {
+                const tinta = coresDe(j.visual) // com a equipe, as cores dela
+                return (
+                  <li key={j.id} className={cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5", j.id === s.eu ? "bg-yellow-400/10" : "")}>
+                    <span className="w-5 text-right text-[12px] tabular-nums text-muted-foreground">{k + 1}</span>
+                    <span className="size-5 shrink-0 rounded-md border border-border-strong" style={{ background: `linear-gradient(135deg, ${hex(tinta.corpo)} 60%, ${hex(tinta.detalhe)} 60%)` }} aria-hidden />
+                    <span className={cn("font-display font-bold", j.id === s.eu && "text-yellow-400")}>{j.id === 0 ? "★ " : ""}{j.nome}</span>
+                    {j.id === s.eu && <span className="text-[11px] text-muted-foreground">(você)</span>}
+                    {j.bot && <span className="flex items-center gap-1 rounded bg-surface-2 px-1.5 text-[10px] uppercase text-muted-foreground"><Bot className="size-3" /> bot</span>}
+                    <span className="ml-auto flex items-center gap-2 text-[12px]">
+                      {s.host && j.id !== 0 && !j.bot && s.ping(j.id) !== null && <span className="text-muted-foreground tabular-nums">{Math.round(s.ping(j.id)!)} ms</span>}
+                      {j.bot || j.id === 0 || j.pronto ? <span className="flex items-center gap-1 text-green-400"><Check className="size-3.5" /> pronto</span> : <span className="text-muted-foreground">escolhendo…</span>}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </section>
+
+        <section className="flex min-w-0 flex-col gap-3">
+          {host && (
+            <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4">
+              <span className={ROTULO}>A sala (você escolhe)</span>
+              <Seletor nome="Carro" valor={s.cfg.carro} aoMudar={(v) => host.ajustar({ carro: v })}
+                opcoes={CARROS.map((c) => ({ valor: c.id, rotulo: <span className="font-display font-semibold">{c.nome}</span> }))}
+                classeOpcao={OPCAO_COMPACTA} dica={`${CLASSES[carro.classe].nome} · todos correm neste carro`} />
+              {!arrancada && <>
+                <Seletor nome="Voltas" valor={s.voltas} aoMudar={(v) => host.ajustar({}, v)}
+                  opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: `${n}` }))} classeOpcao={OPCAO_COMPACTA} />
+                <Seletor nome="Bots" valor={s.cfg.bots} aoMudar={(v) => host.ajustar({ bots: v })}
+                  opcoes={BOTS_SALA.map((n) => ({ valor: n, rotulo: n ? String(n) : "Sem", desligada: n > MAX_JOGADORES - 1 }))} classeOpcao={OPCAO_COMPACTA}
+                  dica={s.cfg.bots ? `Até ${MAX_JOGADORES} carros: os bots dão lugar a quem entra.` : "Só gente na pista."} />
+                {s.cfg.bots > 0 && <Seletor nome="Nível" valor={s.cfg.nivel} aoMudar={(v) => host.ajustar({ nivel: v })}
+                  opcoes={NIVEIS.map((n) => ({ valor: n, rotulo: NOME_NIVEL[n] }))} classeOpcao={OPCAO_COMPACTA} />}
+                <Seletor nome="Classif." valor={s.cfg.classif} aoMudar={(v) => host.ajustar({ classif: v })}
+                  opcoes={CLASSIF_SALA.map((n) => ({ valor: n, rotulo: n ? `${n} min` : "Sem" }))} classeOpcao={OPCAO_COMPACTA}
+                  dica={s.cfg.classif ? "Todos andam soltos; a melhor volta de cada um monta a grade (os bots pelo nível)." : "A grade sai na ordem da sala."} />
+              </>}
+              <Seletor nome="Estação" valor={s.cfg.estacao} aoMudar={(v) => host.ajustar(ajustarClima(s.cfg, { estacao: v }))}
+                opcoes={ESTACOES.map((e) => ({ valor: e.id, rotulo: e.nome }))} classeOpcao={OPCAO_COMPACTA} />
+              <Seletor nome="Tempo" valor={s.cfg.tempo} aoMudar={(v) => host.ajustar(ajustarClima(s.cfg, { tempo: v }))}
+                opcoes={TEMPOS.map((t) => ({ valor: t.id, rotulo: t.nome }))} classeOpcao={OPCAO_COMPACTA}
+                dica={TEMPOS.find((t) => t.id === s.cfg.tempo)?.dica} />
+            </div>
+          )}
+
+          {!host && (
+            <div className="rounded-2xl border border-border bg-surface p-4">
+              <span className={ROTULO}>A sala (o dono escolhe)</span>
+              <p className="mt-1.5 text-[13px]">
+                <b className="font-display">{carro.nome}</b> para todos · {arrancada ? "arrancada" : `${s.voltas} ${s.voltas === 1 ? "volta" : "voltas"}`}
+                {!arrancada && <> · {s.cfg.bots ? `${s.cfg.bots} ${s.cfg.bots === 1 ? "bot" : "bots"} ${NOME_NIVEL[s.cfg.nivel]}` : "sem bots"} · {s.cfg.classif ? `classificação de ${s.cfg.classif} min` : "sem classificação"}</>}
+                {" · "}{ESTACOES.find((e) => e.id === s.cfg.estacao)?.nome} · {TEMPOS.find((t) => t.id === s.cfg.tempo)?.nome}
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4">
+            <span className={ROTULO}>Seu carro · {carro.nome}</span>
+            <Seletor nome="Acerto" valor={acertoId} aoMudar={trocarAcerto}
+              opcoes={carro.acertos.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))} classeOpcao={OPCAO_COMPACTA}
+              dica={acertoDe(carro, acertoId).resumo} />
+            <Seletor nome="Pintura" valor={visual.pintura} aoMudar={(v) => trocarVisual({ pintura: v, equipe: -1 })}
+              opcoes={PINTURAS.map((p, i) => ({
+                valor: i, titulo: p.nome,
+                rotulo: <span className="block size-[18px] rounded-full border border-black/30" style={{ background: hex(p.corpo), boxShadow: `inset -5px -5px 0 ${hex(p.detalhe)}` }}><span className="sr-only">{p.nome}</span></span>,
+              }))}
+              classeOpcao="rounded-full p-[3px]" dica={visual.equipe >= 0 ? "A equipe pinta o carro com as cores dela." : PINTURAS[visual.pintura]?.nome} />
+            <Seletor nome="Equipe" valor={visual.equipe} aoMudar={(v) => trocarVisual({ equipe: v })}
+              opcoes={[{ valor: -1, rotulo: "Nenhuma" }, ...EQUIPES.map((q, i) => ({ valor: i, rotulo: q.nome }))]} classeOpcao={OPCAO_COMPACTA} />
+            <p className="text-[12px] text-muted-foreground">Rodas, kit, número e adesivos vêm da sua Garagem para este carro.</p>
+          </div>
+
+          {host ? (
+            <button type="button" disabled={!pode} onClick={iniciar} className="flex items-center justify-between rounded-2xl bg-red-600 px-6 py-4 text-white shadow-lg shadow-red-900/30 outline-none transition-colors hover:bg-red-500 focus-visible:ring-4 focus-visible:ring-red-400 disabled:opacity-50">
+              <span className="flex items-center gap-2 font-display text-xl font-bold tracking-wide"><Flag className="size-5" /> INICIAR</span>
+              <span className="text-[13px] text-white/80">{pode ? (s.cfg.classif && !arrancada ? `classificação de ${s.cfg.classif} min, depois a corrida` : "todos para a grade") : humanos.length < 2 && !s.cfg.bots ? "esperando alguém (ou ponha bots)" : "esperando todos ficarem prontos"}</span>
+            </button>
+          ) : (
+            <button type="button" onClick={() => mandar({ pronto: !pronto })} className={cn("flex items-center justify-between rounded-2xl px-6 py-4 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-red-400", pronto ? "border border-green-500/50 bg-green-500/15 text-green-300" : "bg-red-600 text-white hover:bg-red-500")}>
+              <span className="flex items-center gap-2 font-display text-xl font-bold tracking-wide">{pronto ? <><Check className="size-5" /> PRONTO</> : "ESTOU PRONTO"}</span>
+              <span className="text-[13px] opacity-80">{pronto ? "esperando o dono iniciar (clique para mudar algo)" : "escolha o acerto e a pintura e marque"}</span>
+            </button>
+          )}
+          {s.aviso && <p className="text-amber-400">{s.aviso}</p>}
+        </section>
       </main>
     </div>
   )

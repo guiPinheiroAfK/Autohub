@@ -209,7 +209,7 @@ describe("sala ao vivo com rede falsa", () => {
     expect(m.host.jogadores.some((j) => j.id === beto.sessao.eu)).toBe(false)
   }, 120_000)
 
-  it("recusa quem chega com outra física, outra pista ou depois da largada, e a quinta pessoa", () => {
+  it("recusa quem chega com outra física, outra pista ou depois da largada, e a 13ª pessoa", () => {
     const rel = new RelogioVirtual(), rede = { atrasoMs: 30, jitterMs: 0, perda: 0 }
     const eu = { nome: "X", idFisica: def.id, carro: "padrao", pintura: 0, visual: VISUAL_PADRAO }
     const host = new SalaHost(rel, eu, CFG)
@@ -217,21 +217,21 @@ describe("sala ao vivo com rede falsa", () => {
     const entrar = (cfg = CFG) => { const [a, b] = parFalso(rel, rede); host.adicionar(a); return new SalaConvidado(rel, b, eu, cfg) }
     const fisica = entrar({ ...CFG, fisica: FISICA + 1 })
     const outraPista = entrar({ ...CFG, pista: "serra-longa" })
-    const bons = [entrar(), entrar(), entrar()]
+    const bons = Array.from({ length: 11 }, () => entrar())
     esperar(1000)
-    const quinto = entrar()
+    const sobra = entrar()
     esperar(2000)
     expect(fisica.aviso).toMatch(/versões diferentes/)
     expect(outraPista.aviso).toMatch(/outra pista/)
-    expect(quinto.aviso).toMatch(/cheia/)
-    expect(bons.every((b) => b.aviso === null && b.jogadores.length === 4)).toBe(true)
+    expect(sobra.aviso).toMatch(/cheia/)
+    expect(bons.every((b) => b.aviso === null && b.jogadores.length === 12)).toBe(true)
     host.largar(0.3)
-    bons[2].fechar()
+    bons[10].fechar()
     esperar(3000)
     const atrasado = entrar()
     esperar(2000)
     expect(atrasado.aviso).toMatch(/já começou/)
-    expect(host.jogadores.length).toBe(3)
+    expect(host.jogadores.length).toBe(11)
   })
 
 })

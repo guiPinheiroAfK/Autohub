@@ -243,9 +243,10 @@ function andar(a: Arrancada, c: Corredor, quem: Quem, m: Medida, dt: number, ev:
 
 /**
  * Um passo da prova: a árvore, e onde está e como anda cada um. Devolve o que aconteceu (para
- * o som e o HUD).
+ * o som e o HUD). `soEu` (sala ao vivo): a prova acaba quando o jogador termina a parte dele; o
+ * outro é gente, mede a própria prova, e quem ganhou vem do resultado da sala.
  */
-export function passoArrancada(a: Arrancada, dt: number, jog: Medida, riv: Medida): EventoArrancada[] {
+export function passoArrancada(a: Arrancada, dt: number, jog: Medida, riv: Medida, soEu = false): EventoArrancada[] {
   const ev: EventoArrancada[] = []
   if (a.fase === "fim") return ev
   a.t += dt
@@ -259,11 +260,11 @@ export function passoArrancada(a: Arrancada, dt: number, jog: Medida, riv: Medid
   andar(a, a.jog, "jogador", jog, dt, ev)
   andar(a, a.rival, "rival", riv, dt, ev)
   // o jogador chega e para (o paraquedas e o freio são parte da prova); o rival só precisa chegar
-  const acabou = feito(a.jog) && (a.rival.t402 !== null || a.rival.falta !== null)
+  const acabou = feito(a.jog) && (soEu || a.rival.t402 !== null || a.rival.falta !== null)
   if (acabou || (a.verde && a.t - a.verdeEm > A.limite)) {
     a.fase = "fim"
     const tj = total(a.jog), tr = total(a.rival)
-    a.vencedor = tj === tr ? "empate" : tj < tr ? "jogador" : "rival"
+    a.vencedor = soEu ? null : tj === tr ? "empate" : tj < tr ? "jogador" : "rival"
     ev.push({ tipo: "fim" })
   }
   return ev
@@ -295,6 +296,8 @@ export const andado = (proj: Projecao) => proj.s - ARRANCADA.largada
 export class RivalArrancada {
   carro: Carro
   proj: Projecao
+  /** O pé dele no gás agora (0..1): o som do motor dele. */
+  gas = 0
   private pista: Pista
   constructor(pista: Pista, def: CarroDef) {
     this.pista = pista
@@ -315,6 +318,7 @@ export class RivalArrancada {
     const erroRumo = Math.atan2(Math.sin(c.psi - p.rumo[this.proj.i]), Math.cos(c.psi - p.rumo[this.proj.i]))
     const volante = Math.max(-1, Math.min(1, -0.08 * erroLado - 2.5 * erroRumo))
     const cmd: Comando = vai && !passou ? { volante, gas, freio: 0, mao: false } : { volante, gas: 0, freio: freioDaArrancada(R, passou || !vai ? 1 : 0), mao: false }
+    this.gas = cmd.gas
     passoCarro(c, cmd, ASFALTO, dt)
     this.proj = projetar(p, c.x, c.y, this.proj.i)
   }

@@ -110,7 +110,7 @@ export default function AutoDashV4AmigosPage() {
 
         <section className="space-y-2 rounded-2xl border border-border-strong bg-surface p-4">
           <h2 className="font-display text-lg font-bold">Correr junto</h2>
-          <p className="text-sm text-muted-foreground">Sala ao vivo de 2 a 4, sem batida entre jogadores. Antes, a sonda diz se o seu PC e o do amigo conectam direto.</p>
+          <p className="text-sm text-muted-foreground">Sala ao vivo de até 12 carros, com bots e classificação, sem batida entre amigos. Antes, a sonda diz se o seu PC e o do amigo conectam direto.</p>
           <div className="flex flex-wrap gap-2">
             <Link to="/autodash/v4/sala" className={`${botao} bg-red-600 text-white hover:bg-red-500`}><Flag className="size-4" /> Criar sala</Link>
             <Link to="/autodash/v4/sonda" className={`${botao} bg-surface-2 hover:bg-background`}><Radio className="size-4" /> Sonda de conexão</Link>

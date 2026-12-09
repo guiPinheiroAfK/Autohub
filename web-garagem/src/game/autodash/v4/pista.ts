@@ -4,6 +4,8 @@
 // Duas retas têm comprimento livre: `montarPista` calcula os dois para a volta
 // fechar exatamente, então quem desenha o traçado só cuida das curvas.
 // A linha é amostrada a cada PASSO metros; física, cronômetro e desenho leem as amostras.
+import type { TempoNaPista } from "./clima"
+import { type Pit, pitDa } from "./pit"
 
 export const PASSO = 1 // m entre amostras
 const BRITA_ANTES = 25, BRITA_DEPOIS = 45 // m de caixa de brita antes e depois da curva
@@ -25,6 +27,8 @@ export interface PistaDef {
   nome: string
   largura: number      // m de asfalto
   grama: number        // m de grama de cada lado até o muro
+  /** Pit lane na reta dos boxes (pit.ts): só nos autódromos com boxes e grama larga. */
+  pit?: boolean
   pecas: Peca[]
   /** Curvas com caixa de brita por fora (onde quem erra a freada vai parar). */
   britas?: string[]
@@ -54,6 +58,10 @@ export interface Pista {
   z: Float64Array; inclina: Float64Array; kv: Float64Array
   /** Sem relevo (todas as alturas zero): a física fica a do plano. */
   plana: boolean
+  /** Chuva ou neve nesta pista (clima.ts): o chão de `superficie` sai daqui. Sem: seco. */
+  tempo?: TempoNaPista | null
+  /** Pit lane na reta dos boxes (pit.ts), ou null. */
+  pit: Pit | null
 }
 
 /** O traçado do protótipo: seis curvas de tipos diferentes, cerca de 2 km. */
@@ -62,6 +70,7 @@ export const PISTA_TESTE: PistaDef = {
   nome: "Autódromo de Teste",
   largura: 12,
   grama: 9,
+  pit: true,
   pecas: [
     { tipo: "reta", m: 0, livre: true, nome: "Reta dos Boxes" },
     { tipo: "arco", raio: 20, graus: 180, nome: "Grampo" },
@@ -100,6 +109,7 @@ export const PISTA_SERRA: PistaDef = {
   nome: "Circuito da Serra",
   largura: 12,
   grama: 9,
+  pit: true,
   britas: ["Gancho", "Chicane do Mirante", "Curva da Ponte"],
   ambiente: "serra",
   // relevo (05/12, "faltou subida e descida"): a largada fica no alto, e a Reta Principal
@@ -184,6 +194,7 @@ export const PISTA_PLANALTO: PistaDef = {
   nome: "Circuito do Planalto",
   largura: 12,
   grama: 9,
+  pit: true,
   britas: ["Gancho do Alto", "Curva da Ponte", "Cotovelo"],
   ambiente: "serra",
   pecas: [
@@ -222,6 +233,7 @@ export const PISTA_LITORAL: PistaDef = {
   nome: "Circuito do Litoral",
   largura: 12,
   grama: 8,
+  pit: true,
   britas: ["Pier", "Farolete"],
   ambiente: "litoral",
   pecas: [
@@ -313,12 +325,14 @@ export function montarPista(def: PistaDef): Pista {
     for (let i = c.ini - BRITA_ANTES; i <= c.fim + BRITA_DEPOIS; i++) brita[(i + n) % n] = -c.lado
   }
   const { z, inclina, kv } = relevo(def, r.marcas, n)
-  return {
+  const p: Pista = {
     z, inclina, kv, plana: !z.some((h) => h !== 0),
     def, n, comprimento: n * PASSO === 0 ? 0 : r.xs.reduce((s, _, k) => s + Math.hypot(r.xs[(k + 1) % n] - r.xs[k], r.ys[(k + 1) % n] - r.ys[k]), 0),
     x: Float64Array.from(r.xs), y: Float64Array.from(r.ys), rumo: Float64Array.from(r.rumos), k: Float64Array.from(r.ks),
-    curvas, retas, brita, meia: def.largura / 2, muro: def.largura / 2 + def.grama,
+    curvas, retas, brita, meia: def.largura / 2, muro: def.largura / 2 + def.grama, pit: null,
   }
+  p.pit = pitDa(p, def.pit === true)
+  return p
 }
 
 /** Alturas das peças → altura, inclinação e curva vertical em cada amostra (volta fechada). */

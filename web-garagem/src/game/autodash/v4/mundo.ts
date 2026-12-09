@@ -3,6 +3,9 @@
 import { MURO, segurarNoMuro } from "./bordas"
 import { type Ar, type Carro, type CarroDef, type Chao, type Comando, ASFALTO, BRITA, GRAMA, HZ, type Superficie, chaoEm, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { type Pista, type Projecao, projetar } from "./pista"
+import { superficieNoTempo } from "./clima"
+import { PIT, naPitLane, noBox, noLimitador } from "./pit"
+import { type Composto, novoPneu } from "./pneus"
 import { type VentoDef, ventoEm } from "./vento"
 
 export const FANTASMA_HZ = 20
@@ -80,7 +83,28 @@ export interface Mundo {
   vento: VentoDef | null
   /** Vento neste passo (m/s no plano da pista). */
   ar: Ar
+  /** A pit lane (pit.ts): limitador, troca de pneu e o pneu escolhido para a troca. */
+  box: Box
 }
+
+export interface Box {
+  /** Dentro da pit lane (corpo além da borda dela, no trecho). */
+  naPit: boolean
+  /** Entre as linhas do limitador. */
+  limitador: boolean
+  /** s que faltam da troca (> 0 parado no box trocando). */
+  troca: number
+  /** O composto que entra na próxima troca (Z troca). */
+  trocar: Composto
+  /** Trocas feitas na corrida. */
+  trocas: number
+  /** Já trocou nesta passagem pelo box (só troca de novo depois de sair dele). */
+  trocou: boolean
+  /** Parado no box (a volta de desaceleração acaba aqui: jogo.ts, pódio). */
+  parado: boolean
+}
+
+export const novoBox = (trocar: Composto = "medio"): Box => ({ naPit: false, limitador: false, troca: 0, trocar, trocas: 0, trocou: false, parado: false })
 
 const novoFantasma = (): Fantasma => ({ tempo: 0, x: [], y: [], psi: [], s: [] })
 
@@ -95,8 +119,37 @@ export function novoMundo(pista: Pista, def: CarroDef, fantasma: Fantasma | null
   return {
     pista, carro, t: 0, proj: projetar(pista, carro.x, carro.y),
     voltaIni: null, voltas: [], invalida: false, melhor: fantasma?.tempo ?? null, ultima: null, ultimaValida: false,
-    gravando: novoFantasma(), fantasma, naGrama: false, fora: null, cortes: 0, eventos: [], alarme: 0, recorde: false, impacto: 0, raspa: 0, contatoMuro: null, toquesMuro: 0, semMuro: Infinity, vento: null, ar: { x: 0, y: 0 }, rodouEm: RODOU_EM,
+    gravando: novoFantasma(), fantasma, naGrama: false, fora: null, cortes: 0, eventos: [], alarme: 0, recorde: false, impacto: 0, raspa: 0, contatoMuro: null, toquesMuro: 0, semMuro: Infinity, vento: null, ar: { x: 0, y: 0 }, rodouEm: RODOU_EM, box: novoBox(),
   }
+}
+
+/**
+ * A pit lane no passo: o limitador entre as linhas (corta o gás e freia acima de 80 km/h) e a
+ * troca de pneu parado no box. Devolve o comando que vale neste passo.
+ */
+/** Comando de rascunho da pit lane (o passo é de 240 Hz: sem objeto novo a cada passo). */
+const CMD_BOX: Comando = { volante: 0, gas: 0, freio: 0, mao: false }
+const comandoDoBox = (cmd: Comando, gas: number, freio: number) => { Object.assign(CMD_BOX, cmd); CMD_BOX.gas = gas; CMD_BOX.freio = freio; return CMD_BOX }
+
+function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
+  const pit = w.pista.pit!, b = w.box, c = w.carro
+  b.limitador = noLimitador(pit, w.proj)
+  const v = velocidade(c), lim = PIT.limite / 3.6
+  const naVaga = noBox(pit, w.proj)
+  if (!naVaga) b.trocou = false
+  b.parado = naVaga && v < PIT.parado
+  if (b.troca > 0) {
+    // a equipe segura o carro no macaco até acabar
+    b.troca -= dt
+    c.vx = 0; c.vy = 0; c.r = 0
+    if (b.troca <= 0) { b.troca = 0; c.pneu = novoPneu(b.trocar); b.trocas++; b.trocou = true }
+    return comandoDoBox(cmd, 0, 1)
+  }
+  if (c.pneu && b.parado && !b.trocou) { b.troca = PIT.troca; return comandoDoBox(cmd, 0, 1) }
+  if (!b.limitador) return cmd
+  if (v > lim) return comandoDoBox(cmd, 0, Math.max(cmd.freio, Math.min(1, 0.4 + (v - lim) / 2)))
+  // perto do limite o gás é cortado aos poucos (o limitador de verdade corta a injeção)
+  return v > lim - 1.5 ? comandoDoBox(cmd, Math.min(cmd.gas, 0.25), cmd.freio) : cmd
 }
 
 /** rad de deriva (~69°) em que o carro rodou, fora do modo Drift. */
@@ -122,10 +175,12 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   w.recorde = false
   const sAntes = w.proj.s
   const lado = Math.abs(w.proj.lado)
-  // grama: o carro inteiro fora do asfalto
-  const grama = lado > p.meia + c.def.largura / 2
+  // grama: o carro inteiro fora do asfalto (a pit lane é asfalto)
+  const b = w.box
+  b.naPit = !!p.pit && naPitLane(p.pit, w.proj.s, w.proj.lado)
+  const grama = lado > p.meia + c.def.largura / 2 && !b.naPit
   if (w.vento) w.ar = ventoEm(w.vento, w.t)
-  passoCarro(c, cmd, superficie(p, w.proj, grama), dt, w.vento ? w.ar : null, chaoDaPista(p, w.proj, c))
+  passoCarro(c, p.pit ? noBoxDosPneus(w, cmd, dt) : cmd, superficie(p, w.proj, grama), dt, w.vento ? w.ar : null, chaoDaPista(p, w.proj, c))
   w.t += dt
   if (w.alarme > 0) w.alarme -= dt
   w.proj = projetar(p, c.x, c.y, w.proj.i)
@@ -238,6 +293,7 @@ export function chaoDaPista(p: Pista, proj: Projecao, c: Carro): Chao | null {
 
 /** O chão sob o carro: asfalto, ou fora dele grama ou brita (do lado da caixa). */
 export function superficie(p: Pista, proj: Projecao, fora: boolean): Superficie {
+  if (p.tempo) return superficieNoTempo(p.tempo, proj.i, proj.lado, fora, p.brita[proj.i])
   if (!fora) return ASFALTO
   const b = p.brita[proj.i]
   return b !== 0 && Math.sign(proj.lado) === b ? BRITA : GRAMA
@@ -255,7 +311,9 @@ export function piso(w: Mundo): { zebra: number; grama: number; brita: number } 
   const fora = l + m // roda de fora
   const naCurva = Math.abs(p.k[w.proj.i]) > ZEBRA.curvatura
   const zebra = naCurva && fora > p.meia && l - m < p.meia + ZEBRA.largura ? 1 : 0
-  const grama = fora > p.meia + (naCurva ? ZEBRA.largura : 0) ? (l - m > p.meia ? 1 : 0.5) : 0
+  // a pit lane é asfalto (pit.ts): ali a roda de fora não está na grama
+  const grama = w.box.naPit || (p.pit && naPitLane(p.pit, w.proj.s, w.proj.lado + Math.sign(w.proj.lado) * m)) ? 0
+    : fora > p.meia + (naCurva ? ZEBRA.largura : 0) ? (l - m > p.meia ? 1 : 0.5) : 0
   const b = p.brita[w.proj.i], noLado = b !== 0 && Math.sign(w.proj.lado) === b
   return { zebra, grama: noLado ? 0 : grama, brita: noLado ? grama : 0 }
 }

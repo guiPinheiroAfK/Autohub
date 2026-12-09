@@ -3,6 +3,7 @@
 // Antes moravam dentro de jogo.ts; agora o lobby (página React) lê e grava as mesmas chaves
 // sem carregar o jogo. Nenhum texto de chave mudou. Sem Three e sem som: este arquivo e o
 // que ele importa entram no pacote do lobby (estudo 03-lobby.md e 04-otimizacao.md).
+import { COMPOSTOS, type Composto } from "./pneus"
 import { type Controles, lerControles } from "./controles"
 import { type Acerto } from "./acertos"
 import type { Traseira } from "./drift"
@@ -161,6 +162,15 @@ export function lerVoltasCorrida(): VoltasCorrida {
   return VOLTAS_CORRIDA.includes(v as VoltasCorrida) ? (v as VoltasCorrida) : 0
 }
 export const gravarVoltasCorrida = (n: VoltasCorrida) => gravar(CHAVE_VOLTAS_CORRIDA, String(n))
+
+/** Pneu de largada da corrida (pneus.ts): "auto" deixa o engenheiro escolher pelo tempo e pelas voltas. */
+export const CHAVE_PNEU = "autodash_v4_pneu"
+export type PneuLargada = "auto" | Composto
+export function lerPneuLargada(): PneuLargada {
+  const v = ler(CHAVE_PNEU)
+  return v && (v === "auto" || v in COMPOSTOS) ? (v as PneuLargada) : "auto"
+}
+export const gravarPneuLargada = (p: PneuLargada) => gravar(CHAVE_PNEU, p)
 
 /** Só para medir no dev server: semente fixa dos rivais (sem ela, cada corrida tem a sua). */
 export const CHAVE_SEMENTE = "autodash_v4_semente"

@@ -23,27 +23,30 @@ describe("pacote de estado", () => {
   it("joga fora tamanho errado, id fora da sala, NaN e números absurdos", () => {
     expect(lerPacote(new ArrayBuffer(51))).toBeNull()
     expect(lerPacote("oi")).toBeNull()
-    expect(lerPacote(escreverPacote({ ...P, id: 4 }))).toBeNull()
+    expect(lerPacote(escreverPacote({ ...P, id: 12 }))).toBeNull() // até 12 carros (gente e bots)
     expect(lerPacote(escreverPacote({ ...P, x: NaN }))).toBeNull()
     expect(lerPacote(escreverPacote({ ...P, vx: 900 }))).toBeNull()
     expect(lerPacote(escreverPacote({ ...P, tempo: Infinity }))).toBeNull()
   })
 
-  it("o host junta até 3 estados; mais que isso ou pedaço quebrado não passa", () => {
+  it("o host junta até 11 estados; mais que isso ou pedaço quebrado não passa", () => {
     const tres = juntarPacotes([escreverPacote(P), escreverPacote({ ...P, id: 0 }), escreverPacote({ ...P, id: 3 })])
     expect(lerPacotes(tres).map((p) => p.id)).toEqual([2, 0, 3])
     expect(lerPacotes(juntarPacotes([escreverPacote(P), escreverPacote({ ...P, x: NaN })])).map((p) => p.id)).toEqual([2])
-    expect(lerPacotes(new ArrayBuffer(TAMANHO_PACOTE * 4))).toEqual([])
+    expect(lerPacotes(new ArrayBuffer(TAMANHO_PACOTE * 12))).toEqual([])
     expect(lerPacotes(new ArrayBuffer(TAMANHO_PACOTE + 3))).toEqual([])
   })
 })
 
 describe("eventos", () => {
   it("lê os eventos válidos", () => {
-    expect(lerEvento(JSON.stringify({ t: "largada", em: 5000, sorte: 0.5 }))).toEqual({ t: "largada", em: 5000, sorte: 0.5 })
+    expect(lerEvento(JSON.stringify({ t: "largada", em: 5000, sorte: 0.5, grade: [2, 0, 11] }))).toEqual({ t: "largada", em: 5000, sorte: 0.5, grade: [2, 0, 11] })
     expect(lerEvento(JSON.stringify({ t: "resultado", ordem: [{ id: 0, tempo: 48.9 }, { id: 1, tempo: null }], final: false }))?.t).toBe("resultado")
-    const sala = { t: "sala", voce: 1, voltas: 2, pista: "proto-1", jogadores: [{ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0, visual: { forma: "cupe", pintura: 3, detalhe: -1, acabamento: "fosco", aro: 1, corAro: 0, asa: 0, kit: 2, capo: 1, adesivo: 5, numero: 27, equipe: 2 } }] }
+    const sala = { t: "sala", voce: 1, voltas: 2, pista: "proto-1", jogadores: [{ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0, visual: { forma: "cupe", pintura: 3, detalhe: -1, acabamento: "fosco", aro: 1, corAro: 0, asa: 0, kit: 2, capo: 1, adesivo: 5, numero: 27, equipe: 2 }, pronto: true, bot: false }], cfg: { carro: "c", bots: 3, nivel: "pareo", classif: 2, estacao: "outono", tempo: "chuva", iniciou: false } }
     expect(lerEvento(JSON.stringify(sala))).toEqual(sala)
+    expect(lerEvento(JSON.stringify({ t: "perfil", idFisica: "f", carro: "c", pronto: true, visual: sala.jogadores[0].visual }))?.t).toBe("perfil")
+    expect(lerEvento(JSON.stringify({ t: "classif", em: 1000, ate: 121000 }))).toEqual({ t: "classif", em: 1000, ate: 121000 })
+    expect(lerEvento(JSON.stringify({ t: "volta", tempo: null }))).toEqual({ t: "volta", tempo: null })
   })
 
   it("recusa o que não é do protocolo ou passa dos limites", () => {
@@ -52,8 +55,10 @@ describe("eventos", () => {
       JSON.stringify({ t: "largada", em: 5000, sorte: 1 }),
       JSON.stringify({ t: "chegada", tempo: -1 }),
       JSON.stringify({ t: "ola", v: 1, fisica: 1, pista: "p", idFisica: "f", carro: "c", nome: "NOME COMPRIDO DEMAIS", pintura: 0 }),
-      JSON.stringify({ t: "sala", voce: 1, voltas: 2, pista: "p", jogadores: Array(5).fill({ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0, visual: { forma: "cupe", pintura: 3, detalhe: -1, acabamento: "fosco", aro: 1, corAro: 0, asa: 0, kit: 2, capo: 1, adesivo: 5, numero: 27 } }) }),
-      JSON.stringify({ t: "saiu", id: 7 }),
+      JSON.stringify({ t: "sala", voce: 1, voltas: 2, pista: "p", jogadores: Array(13).fill({ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0, visual: { forma: "cupe", pintura: 3, detalhe: -1, acabamento: "fosco", aro: 1, corAro: 0, asa: 0, kit: 2, capo: 1, adesivo: 5, numero: 27 } }) }),
+      JSON.stringify({ t: "saiu", id: 12 }),
+      JSON.stringify({ t: "largada", em: 5000, sorte: 0.5, grade: [1, 1] }),
+      JSON.stringify({ t: "largada", em: 5000, sorte: 0.5 }),
       "x".repeat(5000),
     ]
     for (const r of ruins) expect(lerEvento(r)).toBeNull()

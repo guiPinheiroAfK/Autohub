@@ -208,7 +208,7 @@ describe("disputa: personalidade e erros (30 voltas sozinho, Serra, com vento)",
   it("com alguém a 0,8 s atrás, KATO erra mais", () => {
     const pressionado = voltasSozinho(serra, { ...KATO, fator: 0.94 }, 30, SEMENTE, 0.8)
     expect(pressionado.erros).toBeGreaterThan(kato.erros)
-  })
+  }, 30000) // 30 voltas: passa dos 5 s com a suíte inteira rodando junto
 })
 
 describe("disputa: a corrida (Serra, 3 rivais páreo, jogador no piloto a 92%, 3 voltas)", () => {
