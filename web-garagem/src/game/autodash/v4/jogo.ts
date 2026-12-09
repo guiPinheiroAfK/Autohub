@@ -650,6 +650,36 @@ export class JogoV4 {
     this.cena.montarRivais(montados, false)
   }
 
+  /** Os bots da sala ao vivo (só o dono os simula), pelo id da sala. */
+  private botsOnline = new Map<number, Rival>()
+
+  /**
+   * Os bots da sala (dono, 08/12: "podendo colocar mais bots"): rivais do computador no carro
+   * da sala, cada um na casa dele da grade, pedidos no nível da sala contra o ouro do carro
+   * na pista. Só o dono os simula; a sala os repassa como jogadores.
+   */
+  private criarBotsOnline() {
+    const on = this.online
+    this.botsOnline.clear(); on?.bots.clear()
+    if (!on || !on.sessao.host || this.arrancada) { if (on) this.rivais = []; return }
+    const s = on.sessao, bots = s.jogadores.filter((j) => j.bot)
+    if (!bots.length) { this.rivais = []; return }
+    const pista = this.pista.def.id, carro = s.cfg.carro
+    const ref = MEDALHAS[pista]?.[carro]?.ouro ?? null
+    const tempos = ref !== null ? temposDosRivais(s.cfg.nivel, ref, bots.length) : null
+    const quais = bots.map((j, k) => {
+      const base = RIVAIS.find((q) => q.nome === j.nome) ?? RIVAIS[k % RIVAIS.length], g = casaDaGrade(s.casa(j.id))
+      const def = defDoJogador(j.idFisica) ?? this.def
+      return { ...base, def, idCarro: carro, adiante: g.s, lado: g.lado, fator: (tempos && fatorPara(pista, carro, tempos[k])) ?? base.fator }
+    })
+    this.rivais = novosRivais(this.pista, this.def, quais, hashSemente(pista, carro, s.largada?.sorte ?? 0), true)
+    this.rivais.forEach((r, k) => {
+      const id = bots[k].id
+      this.botsOnline.set(id, r)
+      on.bots.set(id, { carro: r.carro, proj: r.proj, gas: 0, linhas: 0, sAnt: r.proj.s, chegou: false })
+    })
+  }
+
   /** Põe o jogador parado na casa k da grade dos rivais (rivais.ts casaDaGrade). */
   private porNaGrade(k: number) {
     const p = this.pista, w = this.mundo, c = w.carro, g = casaDaGrade(k)
@@ -953,7 +983,8 @@ export class JogoV4 {
       passoMundo(w, cmd)
       if (w.cortes > cortesAntes) this.som?.evento("corte")
       this.online?.passo(w, cmd)
-      if (this.rivais.length && !segura) this.passoRivais(dt)
+      // os bots da sala ficam na grade durante a classificação (só a gente anda)
+      if (this.rivais.length && !segura && !this.online?.classificando) this.passoRivais(dt)
       if (this.transito && !segura) this.passoTransito(dt)
       if (this.drift && !segura) passoDrift(this.drift, w.carro, faltaDe(w, murosAntes), dt, w.t)
       if (this.arrancada) this.passoArrancadaJogo(dt)
@@ -1014,6 +1045,8 @@ export class JogoV4 {
   /** Rivais andam e batem: entre eles e com o jogador (a batida não invalida a volta). */
   private passoRivais(dt: number) {
     const w = this.mundo, rs = this.rivais
+    // sala ao vivo: os bots enxergam todo mundo, mas sem batida com a gente (como entre jogadores)
+    if (this.online) { passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, [w, ...this.online.remotosComoCorredores()]); return }
     passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, [w])
     this.toqueCarro = null
     if (!rs.length) return
@@ -1263,7 +1296,7 @@ export class JogoV4 {
       setores: this.setores,
       controle: this.leitorPad.ativo && this.pad !== null,
       rivais: this.online
-        ? this.online.outros().flatMap((j) => { const c = this.online!.sessao.remotos.get(j.id)?.carro; return c ? [{ x: c.x, y: c.y, cor: PINTURAS[j.visual.pintura % PINTURAS.length].corpo }] : [] })
+        ? this.online.outros().flatMap((j) => { const c = this.online!.bots.get(j.id)?.carro ?? this.online!.sessao.remotos.get(j.id)?.carro; return c && !this.online!.escondido(j.id) ? [{ x: c.x, y: c.y, cor: PINTURAS[j.visual.pintura % PINTURAS.length].corpo }] : [] })
         : this.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
       vizinhos: this.rivais.length ? this.vizinhos() : null,
       spotter: this.rivais.length ? spotter(w.carro, this.rivais.map((r) => r.carro)) : null,
@@ -1358,11 +1391,17 @@ export class JogoV4 {
       if (this.arrancada) this.criarArrancada(sorte, (on.sessao.agoraSala() - on.sessao.largada!.em) / 1000)
       else this.largada = novaLargada(sorte)
     }
-    if (on.preso && this.gradeDe !== on.sessao.eu) {
-      this.gradeDe = on.sessao.eu
+    // a vaga muda quando sai a grade (classificação): vai para ela enquanto preso, ou no
+    // quadro da largada (aba que voltou do fundo depois do semáforo ainda larga da casa certa)
+    // (na arrancada a faixa é a do lugar na sala, e a largada já montou a prova acima)
+    const vaga = on.arrancada ? on.sessao.eu : on.vaga
+    if ((on.preso || (sorte !== null && !on.arrancada)) && this.gradeDe !== vaga) {
+      this.gradeDe = vaga
       if (this.arrancada) this.criarArrancada()
-      else irParaGrid(this.mundo, on.sessao.eu)
+      else { irParaGrid(this.mundo, on.sessao.casa(on.sessao.eu)); this.criarBotsOnline() }
     }
+    // os bots do dono: o que a sala manda aos outros (onde estão e o pé no gás)
+    for (const [id, r] of this.botsOnline) { const b = on.bots.get(id); if (b) { b.proj = r.proj; b.gas = r.gas ?? 1 } }
     if (on.versao !== this.versaoOnline) {
       this.versaoOnline = on.versao
       // cada um com o carro e a pintura que escolheu na garagem

@@ -7,33 +7,34 @@ import { type Carro, type Comando, novoCarro } from "../carro"
 import { formatar } from "../hud"
 import { novaLargada } from "../largada"
 import type { Mundo } from "../mundo"
-import { PASSO, type Pista, projetar } from "../pista"
+import { PASSO, type Pista, type Projecao, projetar } from "../pista"
+import { casaDaGrade } from "../rivais"
 import type { Pacote } from "./protocolo"
-import { type Sessao, ehArrancada } from "./sala"
+import { type SalaHost, type Sessao, ehArrancada } from "./sala"
 
 export const CORRIDA = { hz: 30 }
 
 /**
- * A grade da sala: os quatro lado a lado no ponto da pista 40 m antes da linha, todos à
- * mesma distância dela (ninguém larga atrás). 2,3 m entre eles: na pista mais estreita
- * (10 m) o de fora fica a ~0,5 m da borda. O ponto é o da pista (não o prolongamento da
- * reta, como em `novoMundo`): em pista cuja linha sai de uma curva, o prolongamento cai
- * fora do eixo e o carro de fora ficaria na grama.
+ * A grade da sala: a mesma da corrida contra os rivais (rivais.ts casaDaGrade), casas
+ * alternadas da pole para trás. Era de quatro lado a lado; com até 12 carros (gente e bots)
+ * e classificação, a ordem passou a valer. O ponto é o da pista (não o prolongamento da
+ * reta): em pista cuja linha sai de uma curva, o prolongamento cairia fora do eixo.
  */
-export const GRADE = { atras: 40, lados: [1.15, -1.15, 3.45, -3.45] }
-
-export function posicaoNoGrid(p: Pista, id: number) {
-  const i = (((p.n - Math.round(GRADE.atras / PASSO)) % p.n) + p.n) % p.n
-  const r = p.rumo[i], lado = GRADE.lados[id] ?? 0
-  return { x: p.x[i] - Math.sin(r) * lado, y: p.y[i] + Math.cos(r) * lado, psi: r }
+export function posicaoNoGrid(p: Pista, casa: number) {
+  const g = casaDaGrade(casa)
+  const i = ((Math.round(g.s / PASSO) % p.n) + p.n) % p.n
+  const r = p.rumo[i]
+  return { x: p.x[i] - Math.sin(r) * g.lado, y: p.y[i] + Math.cos(r) * g.lado, psi: r, i }
 }
 
-/** Põe o carro parado na vaga da grade. */
-export function irParaGrid(w: Mundo, id: number) {
-  const g = posicaoNoGrid(w.pista, id), c = w.carro
+/** Põe o carro parado na casa da grade. */
+export function irParaGrid(w: Mundo, casa: number) {
+  const g = posicaoNoGrid(w.pista, casa), c = w.carro
   c.x = g.x; c.y = g.y; c.psi = g.psi
   c.vx = 0; c.vy = 0; c.r = 0; c.delta = 0
   w.proj = projetar(w.pista, c.x, c.y)
+  // a volta que estava aberta (na classificação) não fecha com o teleporte: a próxima abre na linha
+  w.voltaIni = null; w.invalida = false
 }
 
 export class CorridaOnline {
@@ -60,6 +61,16 @@ export class CorridaOnline {
   /** Muda quando alguém entra ou sai (o jogo monta os carros de novo). */
   versao = 0
   private quantos = -1
+  /** Classificação: correndo agora, a minha melhor volta e se já mandei a volta à sala. */
+  classificando = false
+  melhorClassif: number | null = null
+  private mandouVolta = false
+  private iniVolta: number | null = null
+  /**
+   * Os bots (só no dono, que os simula): o carro, a projeção, o pé no gás e as voltas de cada
+   * um, pelo id da sala. O jogo atualiza; aqui eles viram pacotes e chegadas.
+   */
+  readonly bots = new Map<number, { carro: Carro; proj: Projecao; gas: number; linhas: number; sAnt: number; chegou: boolean }>()
 
   constructor(sessao: Sessao, pista: Pista) {
     this.sessao = sessao
@@ -78,13 +89,22 @@ export class CorridaOnline {
     this.sessao.chegada(tempo)
   }
 
-  /** Antes do semáforo da sala começar, o carro fica preso no grid. */
-  get preso() { return this.largouEm === null }
+  /** Antes do semáforo da sala começar, o carro fica preso no grid (menos na classificação). */
+  get preso() { return this.largouEm === null && !this.classificando }
+
+  /** A vaga do carro agora: muda quando sai a grade da largada (o jogo põe o carro nela de novo). */
+  get vaga() { return this.sessao.casa(this.sessao.eu) + (this.sessao.largada ? 100 : 0) }
 
   /** A cada passo de física, depois de `passoMundo`: voltas e chegada. */
   passo(w: Mundo, cmd: Comando) {
     this.cmd = cmd
     if (this.arrancada) return // a reta da arrancada não tem volta: quem mede é a prova
+    // classificação: a melhor volta válida fechada nela (o `melhor` do mundo traz o fantasma salvo)
+    if (this.classificando && w.voltaIni !== this.iniVolta) {
+      if (this.iniVolta !== null && w.ultima !== null && w.ultimaValida && (this.melhorClassif === null || w.ultima < this.melhorClassif)) this.melhorClassif = w.ultima
+      this.iniVolta = w.voltaIni
+    }
+    if (this.largouEm === null) return // as voltas da prova contam só depois da largada
     if (w.voltaIni !== this.ultimaIni && w.voltaIni !== null) {
       this.ultimaIni = w.voltaIni
       this.linhas++
@@ -101,8 +121,13 @@ export class CorridaOnline {
   quadro(w: Mundo, dt: number): number | null {
     const s = this.sessao, agora = s.agoraSala()
     let largar: number | null = null
+    // a classificação: anda solto de `em` a `ate`; no fim manda a melhor volta à sala
+    this.classificando = !!s.classif && !s.largada && agora >= s.classif.em && agora < s.classif.ate
+    if (s.classif && !this.mandouVolta && (agora >= s.classif.ate || s.largada)) { this.mandouVolta = true; s.enviarVolta(this.melhorClassif) }
     if (s.largada && this.largouEm === null && agora >= s.largada.em) {
       this.largouEm = agora
+      // as linhas cruzadas na classificação não contam: a volta 1 abre na primeira depois da grade
+      this.linhas = 0; this.voltasFeitas = 0; this.ultimaIni = w.voltaIni
       this.apagaEm = s.largada.em + novaLargada(s.largada.sorte).apaga * 1000
       largar = s.largada.sorte
     }
@@ -114,7 +139,9 @@ export class CorridaOnline {
     if (agora >= this.proxEnvio) {
       this.proxEnvio = Math.max(this.proxEnvio + 1000 / CORRIDA.hz, agora - 1000 / CORRIDA.hz)
       s.enviarEstado(this.pacote(w, agora))
+      if (!s.classif || s.largada) for (const [id, b] of this.bots) s.enviarEstado(this.pacoteBot(id, b, agora))
     }
+    if (s.host && this.apagaEm !== null) this.contarBots(agora)
     s.atualizarRemotos(dt)
     const n = s.jogadores.length
     if (n !== this.quantos) { this.quantos = n; this.versao++ }
@@ -132,6 +159,51 @@ export class CorridaOnline {
     }
   }
 
+  /** O estado de um bot, como o de um jogador (os convidados o desenham igual). */
+  private pacoteBot(id: number, b: CorridaOnline["bots"] extends Map<number, infer V> ? V : never, agora: number): Pacote {
+    const c = b.carro
+    return {
+      id, seq: this.seq++, tempo: agora,
+      x: c.x, y: c.y, psi: c.psi, vx: c.vx, vy: c.vy, r: c.r, delta: c.delta, s: b.proj.s,
+      gas: b.gas, freio: 0, mao: false, marcha: c.cambio.marcha, rpm: c.cambio.rpm, volta: b.linhas, terminou: b.chegou,
+    }
+  }
+
+  /** As voltas dos bots e a chegada deles. */
+  private contarBots(agora: number) {
+    const L = this.pista.comprimento
+    for (const [id, b] of this.bots) {
+      const s = b.proj.s
+      // o metro da volta deu a volta (um salto para trás de mais de meia volta): cruzou a linha
+      // (vale também com quadros espaçados, aba no fundo, em que o bot anda dezenas de metros)
+      if (b.sAnt - s > L / 2) b.linhas++
+      b.sAnt = s
+      if (!b.chegou && b.linhas - 1 >= this.sessao.voltas) {
+        b.chegou = true
+        ;(this.sessao as SalaHost).chegadaBot(id, Math.max(0, (agora - this.apagaEm!) / 1000))
+      }
+    }
+  }
+
+  /** Os carros da gente que chega pela sala, como corredores (os bots do dono os enxergam). */
+  remotosComoCorredores(): { carro: Carro; proj: Projecao }[] {
+    const lista: { carro: Carro; proj: Projecao }[] = []
+    for (const j of this.outros()) {
+      if (j.bot) continue
+      const r = this.sessao.remotos.get(j.id)
+      if (!r?.ultimo) continue
+      const proj = projetar(this.pista, r.carro.x, r.carro.y, this.dicas.get(j.id) ?? -1)
+      lista.push({ carro: r.carro, proj })
+    }
+    return lista
+  }
+
+  /** Na classificação os bots ficam fora da pista (não andam nela, só na corrida). */
+  escondido(id: number) {
+    const s = this.sessao
+    return !!s.classif && !s.largada && !!s.jogadores.find((j) => j.id === id)?.bot
+  }
+
   /** Os outros jogadores, na ordem da sala (o desenho monta um carro para cada). */
   outros() {
     return this.sessao.jogadores.filter((j) => j.id !== this.sessao.eu)
@@ -141,6 +213,9 @@ export class CorridaOnline {
   carros(): { carros: Carro[]; is: number[] } {
     const carros: Carro[] = [], is: number[] = []
     for (const j of this.outros()) {
+      if (this.escondido(j.id)) { carros.push(LONGE); is.push(0); continue }
+      const b = this.bots.get(j.id)
+      if (b) { carros.push(b.carro); is.push(b.proj.i); continue }
       const r = this.sessao.remotos.get(j.id)
       if (!r || !r.ultimo) { carros.push(LONGE); is.push(0); continue }
       const p = projetar(this.pista, r.carro.x, r.carro.y, this.dicas.get(j.id) ?? -1)
@@ -156,6 +231,8 @@ export class CorridaOnline {
     // metros desde a primeira linha: antes dela (no grid) fica negativo
     const lista = [{ id: this.sessao.eu, d: this.terminou ? Infinity : (this.linhas - 1) * L + w.proj.s }]
     for (const j of this.outros()) {
+      const b = this.bots.get(j.id)
+      if (b) { lista.push({ id: j.id, d: b.chegou ? Infinity : (b.linhas - 1) * L + b.proj.s }); continue }
       const u = this.sessao.remotos.get(j.id)?.ultimo
       if (u) lista.push({ id: j.id, d: u.terminou ? Infinity : (u.volta - 1) * L + u.s })
     }
@@ -170,12 +247,18 @@ export class CorridaOnline {
     x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
     // posições ao vivo (na arrancada, só quem está na outra faixa: o placar é o do jogo)
     x.textAlign = "left"; x.font = "bold 13px system-ui"
-    const ordem = this.arrancada ? [] : this.ordemAoVivo(w)
+    // na classificação a ordem não importa (cada um na sua volta): só o relógio e a melhor volta
+    const ordem = this.arrancada || (s.classif && !s.largada) ? [] : this.ordemAoVivo(w)
     let y = 196
     x.fillStyle = "#c4b5fd"
     if (this.arrancada) {
       const outro = this.outros()[0], p = s.ping(s.eu)
       x.fillText(`AO VIVO · ARRANCADA${outro ? ` CONTRA ${outro.nome}` : ""}${!s.host && p !== null ? ` · ${Math.round(p)} ms` : ""}`, 24, y)
+    } else if (s.classif && !s.largada) {
+      const resta = Math.max(0, s.classif.ate - s.agoraSala()) / 1000
+      x.fillText(`CLASSIFICAÇÃO · ${Math.floor(resta / 60)}:${String(Math.floor(resta % 60)).padStart(2, "0")}`, 24, y)
+      y += 17; x.fillStyle = "#facc15"
+      x.fillText(`sua melhor: ${this.melhorClassif === null ? "—" : formatar(this.melhorClassif)}`, 24, y)
     } else x.fillText(`AO VIVO · VOLTA ${Math.min(this.voltasFeitas + 1, s.voltas)}/${s.voltas}`, 24, y)
     for (const [k, o] of ordem.entries()) {
       y += 17
@@ -189,8 +272,11 @@ export class CorridaOnline {
     if (s.largada && this.largouEm === null) {
       x.font = "bold 22px system-ui"; x.fillStyle = "#fff"
       x.fillText(`Largada em ${Math.max(0, Math.ceil((s.largada.em - agora) / 1000))}`, L / 2, 250)
-    } else if (!s.largada && !s.hostSaiu) {
-      x.font = "bold 20px system-ui"; x.fillStyle = "#e5e7eb"; x.fillText(s.host ? "Largue pelo painel da sala" : "Esperando o dono da sala largar", L / 2, 250)
+    } else if (!s.largada && !s.hostSaiu && !this.classificando) {
+      x.font = "bold 20px system-ui"; x.fillStyle = "#e5e7eb"
+      const txt = s.classif ? (agora < s.classif.em ? `Classificação em ${Math.ceil((s.classif.em - agora) / 1000)}: a melhor volta faz a grade` : "Fim da classificação: montando a grade…")
+        : s.host ? "Largue pelo painel da sala" : "Esperando o dono da sala largar"
+      x.fillText(txt, L / 2, 250)
     }
     if (s.hostSaiu) {
       x.font = "bold 18px system-ui"; x.fillStyle = "#fbbf24"

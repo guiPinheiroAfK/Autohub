@@ -2,31 +2,54 @@
 // Dois canais: `evento` (JSON, confiável e em ordem) e `estado` (binário de 52 bytes, 30 Hz,
 // sem retransmissão). Tudo que chega de outro jogador é dado de fora: validado aqui, e o que
 // não passa é jogado fora sem lançar exceção.
+import { NIVEIS, type Nivel } from "../ritmo"
 import { type VisualCarro, normalizarVisual } from "../visual"
 
 /**
  * Sobe quando o formato muda: versões diferentes não entram na mesma sala. 2: visual do carro no
  * "ola". 3: "chegada" sem tempo (desclassificado na arrancada).
  */
-export const VERSAO_PROTOCOLO = 3
-/** Jogadores por sala (decisão C1: grade de até 4 carros). */
-export const MAX_JOGADORES = 4
+export const VERSAO_PROTOCOLO = 4
+/**
+ * Carros por sala, gente e bots somados (dono, 08/12: "total de 12 é mais legal"). Era 4
+ * (decisão C1). 4: sala com espera (carro do dono, pronto), bots e classificação.
+ */
+export const MAX_JOGADORES = 12
 
-/** `visual`: a receita do carro dele (visual.ts), para cada um ver o carro do outro como ele é. */
-export interface Jogador { id: number; nome: string; idFisica: string; carro: string; pintura: number; visual: VisualCarro }
+/**
+ * `visual`: a receita do carro dele (visual.ts), para cada um ver o carro do outro como ele é.
+ * `pronto`: marcou que está pronto na espera; `bot`: carro do computador, que o dono simula.
+ */
+export interface Jogador { id: number; nome: string; idFisica: string; carro: string; pintura: number; visual: VisualCarro; pronto: boolean; bot: boolean }
+
+/**
+ * O que o dono escolhe na espera: o carro de todos (cada um escolhe o acerto e a estética dele),
+ * os bots (quantos e o nível), os minutos de classificação (0: sem, a grade é a ordem da sala)
+ * e se já começou (todos vão da espera para a pista).
+ */
+export interface CfgSala { carro: string; bots: number; nivel: Nivel; classif: number; iniciou: boolean }
+export const CFG_PADRAO: CfgSala = { carro: "carcara", bots: 0, nivel: "pareo", classif: 0, iniciou: false }
+/** Minutos de classificação que a sala oferece (0: sem). */
+export const CLASSIF_SALA = [0, 2, 5] as const
 
 export type Evento =
   /** convidado → host, logo ao conectar */
   | { t: "ola"; v: number; fisica: number; pista: string; idFisica: string; carro: string; nome: string; pintura: number; visual: VisualCarro }
   /** host → convidado: não pode entrar (e fecha) */
   | { t: "recusa"; motivo: string }
-  /** host → todos: quem está na sala; `voce` é o id de quem recebe */
-  | { t: "sala"; voce: number; voltas: number; pista: string; jogadores: Jogador[] }
+  /** host → todos: quem está na sala e como ela está; `voce` é o id de quem recebe */
+  | { t: "sala"; voce: number; voltas: number; pista: string; jogadores: Jogador[]; cfg: CfgSala }
+  /** convidado → host: o carro dele (acerto no idFisica), a estética e se está pronto */
+  | { t: "perfil"; idFisica: string; carro: string; visual: VisualCarro; pronto: boolean }
+  /** host → todos: a classificação vai de `em` até `ate` (relógio da sala, ms) */
+  | { t: "classif"; em: number; ate: number }
+  /** convidado → host: a melhor volta dele na classificação (null: nenhuma valeu) */
+  | { t: "volta"; tempo: number | null }
   /** relógio: convidado manda a hora dele; o host devolve com a hora da sala */
   | { t: "ping"; a: number }
   | { t: "pong"; a: number; h: number }
-  /** host → todos: o semáforo começa em `em` (relógio da sala, ms) com esta sorte */
-  | { t: "largada"; em: number; sorte: number }
+  /** host → todos: o semáforo começa em `em` (relógio da sala, ms) com esta sorte; `grade`: os ids da pole para trás */
+  | { t: "largada"; em: number; sorte: number; grade: number[] }
   /** convidado → host: terminei a prova em `tempo` s (relógio da sala); null: fora (queimou ou desclassificado) */
   | { t: "chegada"; tempo: number | null }
   /** host → todos: a ordem (null = não terminou ou saiu) */
@@ -48,8 +71,19 @@ function jogador(j: unknown): Jogador | null {
   if (!o || typeof o !== "object") return null
   const vis = visual(o.visual)
   return inteiro(o.id, 0, MAX_JOGADORES - 1) && texto(o.nome, 12) && texto(o.idFisica, 40) && texto(o.carro, 40) && inteiro(o.pintura, 0, 99) && vis
-    ? { id: o.id, nome: o.nome, idFisica: o.idFisica, carro: o.carro, pintura: o.pintura, visual: vis } : null
+    ? { id: o.id, nome: o.nome, idFisica: o.idFisica, carro: o.carro, pintura: o.pintura, visual: vis, pronto: o.pronto === true, bot: o.bot === true } : null
 }
+
+function cfg(c: unknown): CfgSala | null {
+  const o = c as Record<string, unknown>
+  if (!o || typeof o !== "object") return null
+  return texto(o.carro, 40) && inteiro(o.bots, 0, MAX_JOGADORES - 1) && NIVEIS.includes(o.nivel as Nivel) && inteiro(o.classif, 0, 30) && typeof o.iniciou === "boolean"
+    ? { carro: o.carro, bots: o.bots, nivel: o.nivel as Nivel, classif: o.classif, iniciou: o.iniciou } : null
+}
+
+/** Ids de uma grade: inteiros da sala, sem repetir. */
+const grade = (g: unknown): number[] | null =>
+  Array.isArray(g) && g.length <= MAX_JOGADORES && g.every((x) => inteiro(x, 0, MAX_JOGADORES - 1)) && new Set(g).size === g.length ? g as number[] : null
 
 /** Texto de um canal → evento válido, ou null. */
 export function lerEvento(dado: unknown): Evento | null {
@@ -66,12 +100,21 @@ export function lerEvento(dado: unknown): Evento | null {
     case "recusa": return texto(o.motivo, 200) ? { t: "recusa", motivo: o.motivo } : null
     case "sala": {
       if (!inteiro(o.voce, 0, MAX_JOGADORES - 1) || !inteiro(o.voltas, 1, 9) || !texto(o.pista, 40) || !Array.isArray(o.jogadores) || o.jogadores.length > MAX_JOGADORES) return null
-      const js = o.jogadores.map(jogador)
-      return js.every((j) => j) ? { t: "sala", voce: o.voce, voltas: o.voltas, pista: o.pista, jogadores: js as Jogador[] } : null
+      const js = o.jogadores.map(jogador), c = cfg(o.cfg)
+      return js.every((j) => j) && c ? { t: "sala", voce: o.voce, voltas: o.voltas, pista: o.pista, jogadores: js as Jogador[], cfg: c } : null
     }
+    case "perfil": {
+      const vis = visual(o.visual)
+      return texto(o.idFisica, 40) && texto(o.carro, 40) && vis && typeof o.pronto === "boolean" ? { t: "perfil", idFisica: o.idFisica, carro: o.carro, visual: vis, pronto: o.pronto } : null
+    }
+    case "classif": return numero(o.em) && numero(o.ate) && o.ate > o.em && o.ate - o.em <= 31 * 60_000 ? { t: "classif", em: o.em, ate: o.ate } : null
+    case "volta": return o.tempo === null || tempo(o.tempo) ? { t: "volta", tempo: o.tempo as number | null } : null
     case "ping": return numero(o.a) ? { t: "ping", a: o.a } : null
     case "pong": return numero(o.a) && numero(o.h) ? { t: "pong", a: o.a, h: o.h } : null
-    case "largada": return numero(o.em) && numero(o.sorte) && o.sorte >= 0 && o.sorte < 1 ? { t: "largada", em: o.em, sorte: o.sorte } : null
+    case "largada": {
+      const g = grade(o.grade)
+      return numero(o.em) && numero(o.sorte) && o.sorte >= 0 && o.sorte < 1 && g ? { t: "largada", em: o.em, sorte: o.sorte, grade: g } : null
+    }
     case "chegada": return o.tempo === null || tempo(o.tempo) ? { t: "chegada", tempo: o.tempo as number | null } : null
     case "resultado": {
       if (!Array.isArray(o.ordem) || o.ordem.length > MAX_JOGADORES || typeof o.final !== "boolean") return null

@@ -72,7 +72,7 @@ describe("sala de arrancada ao vivo", () => {
   it("a sala de arrancada é de dois: o terceiro é recusado", () => {
     expect(ehArrancada(PISTA_ARRANCADA.id)).toBe(true)
     expect(maxJogadores(PISTA_ARRANCADA.id)).toBe(2)
-    expect(maxJogadores("serra-longa")).toBe(4)
+    expect(maxJogadores("serra-longa")).toBe(12)
     const rel = new RelogioVirtual(), rede = { atrasoMs: 30, jitterMs: 0, perda: 0 }
     const host = new SalaHost(rel, eu("HOST", 0), CFG)
     const entrar = () => { const [a, b] = parFalso(rel, rede); host.adicionar(a); return new SalaConvidado(rel, b, eu("X", 1), CFG) }
