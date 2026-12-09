@@ -13,6 +13,9 @@ import { type Cambio, EMBREAGEM, type MotorDef, MOTOR_TESTE, novoCambio, passoMo
 export const G = 9.81
 export const HZ = 240 // passos de física por segundo (fixo: tempo e fantasma não dependem da máquina)
 
+/** 0..1 com começo e fim macios (0 abaixo de 0, 1 acima de 1). */
+const suave = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t) }
+
 export interface CarroDef {
   id: string
   nome: string
@@ -46,6 +49,11 @@ export interface CarroDef {
   maoLat?: number
   /** Freio de mão com gás não corta a tração atrás (acerto de drift: segurar Shift + gás gira). */
   maoComGas?: boolean
+  /**
+   * Pneu de arrancada "sabão" (dono, 09/12): atrás a aderência começa em `mu` (fração) com o
+   * carro parado e sobe até a inteira em `ate` m/s; dali em diante gruda. Só o carro preparado.
+   */
+  sabao?: { mu: number; ate: number }
   largura: number    // m (desenho e muro)
   comprimento: number
 }
@@ -241,7 +249,9 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // pneu furado e roda torta tiram aderência do eixo deles (dano.ts)
   // e o desgaste de cada eixo (pneus.ts): o `mu` leva a média do carro; o eixo, a diferença para ela
   const pF = c.pneu ? aderenciaDoPneu(c.pneu, sup, true) / aderenciaDoPneu(c.pneu, sup) : 1, pR = c.pneu ? aderenciaDoPneu(c.pneu, sup, false) / aderenciaDoPneu(c.pneu, sup) : 1
-  const capF = mu * pF * fzF * (c.dano ? gripEixo(c.dano, true) : 1), capR = mu * pR * d.equilibrio * fzR * (c.dano ? gripEixo(c.dano, false) : 1)
+  // (só puxando: freando, o pneu frio parava o carro depois do estágio e ele queimava)
+  const sabao = d.sabao && cmd.gas > 0 && cmd.freio === 0 ? d.sabao.mu + (1 - d.sabao.mu) * suave(vel / d.sabao.ate) : 1
+  const capF = mu * pF * fzF * (c.dano ? gripEixo(c.dano, true) : 1), capR = mu * pR * d.equilibrio * fzR * sabao * (c.dano ? gripEixo(c.dano, false) : 1)
 
   // pedidos longitudinais por eixo (N, > 0 empurra para frente do carro)
   const anda = Math.abs(c.vx) > 0.3

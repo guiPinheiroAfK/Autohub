@@ -138,12 +138,15 @@ export const TURBO = { giro: 0.6, empurra: 5, dura: 0.6, chance0: 0.1, chance1: 
  * dono achou impossível ("pior que drift… o ZÊNITE é muito forte"); um robô com 0,18 s de reação
  * rodava 180° em todos. Agora pneu ×1,0 e motor ×1,35, com a direção do jogador: pé no fundo sem
  * volante sai da faixa; corrigindo, escorrega 1–2 vezes e chega; o rival fica 0,1–0,3 s perto.
+ * Depois o dono pediu "um pouquinho mais… sensação de sabão até uns 120 km/h, depois gruda":
+ * atrás a aderência sai a 75% e sobe até a inteira aos 120 km/h (`sabao`), com o pneu ×1,05. A
+ * deriva corrigindo vai a 8–19° (era 4–7°); a 65% o TAIFU saía da faixa mesmo corrigindo.
  */
-export const PREPARADO = { aderencia: 1, torque: 1.35 }
+export const PREPARADO: { aderencia: number; torque: number; sabao?: { mu: number; ate: number } } = { aderencia: 1.05, torque: 1.35, sabao: { mu: 0.75, ate: 120 / 3.6 } }
 
 /** O mesmo carro, preparado para a arrancada (só na arrancada; a física dos outros modos não muda). */
 export function preparado(d: CarroDef): CarroDef {
-  return { ...d, mu: d.mu * PREPARADO.aderencia, motor: { ...d.motor, curva: d.motor.curva.map(([r, t]) => [r, t * PREPARADO.torque] as const) } }
+  return { ...d, mu: d.mu * PREPARADO.aderencia, sabao: PREPARADO.sabao, motor: { ...d.motor, curva: d.motor.curva.map(([r, t]) => [r, t * PREPARADO.torque] as const) } }
 }
 
 export type FaseArrancada = "preparar" | "arvore" | "correndo" | "fim"
