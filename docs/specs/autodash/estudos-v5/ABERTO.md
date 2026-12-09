@@ -130,6 +130,19 @@ está nos lotes abaixo; o que ainda precisa de resposta está marcado **(pergunt
 - **(testar)** uma corrida de 8 voltas com 7 ou 11 rivais: quando param, e se a pit lane
   embola.
 
+**Lote 5 (arrancada 2) feito em 09/12:**
+- estágio: sozinho, o carro começa 3 m atrás da linha; o jogador encosta até as luzes de
+  pré-estágio e estágio acenderem e para; a árvore arma em 0,6–1,4 s. Passar da linha antes é
+  queimar. Na sala ao vivo continua na linha (a árvore é a da sala);
+- carro preparado na arrancada: +15% de aderência e +35% de torque (o rival também). O recorde
+  da arrancada recomeçou (é outro carro);
+- turbo na largada: soltar a embreagem depois da verde com giro alto dá um empurrão por 0,6 s
+  (no CARCARÁ preparado: 60 pés de 1,48 → 1,31 s e ET de 9,64 → 9,42 s). Quanto mais alto o
+  giro, mais chance (10% a 60%) de a traseira escapar: sem corrigir, o carro sai da faixa
+  (desclassificado); corrigindo, quase não perde tempo.
+- **(testar)** se encostar no estágio no teclado é possível sem ser chato, e se o turbo de
+  lado assusta na medida.
+
 A parede fantasma do tutorial de drift **não foi achada**: a volta do Pátio roda sem
 nenhuma batida no muro, do centro a 22 m para cada lado, e a vista da linha não mostra nada
 estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.

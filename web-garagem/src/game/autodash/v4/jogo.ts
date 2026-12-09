@@ -28,7 +28,7 @@ import { desenharTransito } from "./hud-transito"
 import { desenharDrift } from "./hud-drift"
 import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeDrift, pilotoDeTeste, posicionar } from "./drift-tutorial"
 import { desenharTutorial } from "./hud-tutorial"
-import { ARRANCADA, type Arrancada, type EventoArrancada, PISTA_ARRANCADA, type RecordeArrancada, RivalArrancada, comandoDaArrancada, lerRecordeArrancada, medir, novaArrancada, passoArrancada, porNaFaixa, recordeDe, total } from "./arrancada"
+import { ARRANCADA, type Arrancada, ESTAGIO, type EventoArrancada, PISTA_ARRANCADA, preparado, turboDaLargada, type RecordeArrancada, RivalArrancada, comandoDaArrancada, lerRecordeArrancada, medir, novaArrancada, passoArrancada, porNaFaixa, recordeDe, total } from "./arrancada"
 import { desenharArrancada } from "./hud-arrancada"
 import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, fecharVoltaDrift, lerRecordeDrift, novoDrift, passoDrift, resumoDrift } from "./drift"
 import { CORRIDA, type Corrida, EU, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
@@ -616,7 +616,8 @@ export class JogoV4 {
   /** Mundo novo com o vento do jogo (os testes de critério correm sem vento). */
   private novo(fantasma: Fantasma | null): Mundo {
     // no Drift o carro anda com o acerto de drift por cima (volante de 52°, a traseira escolhida)
-    const w = this.temDrift ? novoMundo(this.pista, defDrift(this.def, this.traseira), null) : novoMundo(this.pista, this.def, fantasma)
+    // na arrancada o carro é o preparado (arrancada.ts: pneu de arrancada e motor mais forte)
+    const w = this.temDrift ? novoMundo(this.pista, defDrift(this.def, this.traseira), null) : novoMundo(this.pista, this.arrancada ? preparado(this.def) : this.def, fantasma)
     if (this.temDrift) w.rodouEm = Infinity // no drift rodar é manobra: sem o aviso RODOU
     w.vento = VENTO_PADRAO
     w.carro.cambio.manual = this.sequencial
@@ -899,22 +900,24 @@ export class JogoV4 {
    */
   private criarArrancada(sorte?: number, atraso = 0) {
     if (!this.arrancada) return
-    this.arrancada = sorte === undefined ? novaArrancada() : novaArrancada(sorte, 0.5, 0.5)
+    // sozinho, o jogador encosta no estágio (lote 5); na sala a árvore é a da sala, na linha
+    this.arrancada = sorte === undefined ? novaArrancada(undefined, undefined, undefined, !this.online) : novaArrancada(sorte, 0.5, 0.5)
     // a árvore conta do relógio da sala: a aba que começou atrasada não fica atrás do outro
     this.arrancada.t = Math.max(0, atraso)
     this.novoRecordeArrancada = false
     this.recordeArrancada = lerRecordeArrancada(ler(this.chaveArrancada))
     const lado = this.ladoArrancada
     this.arrancada.jog.lado = lado; this.arrancada.rival.lado = lado === 1 ? -1 : 1
-    this.mundo.proj = porNaFaixa(this.pista, this.mundo.carro, lado * ARRANCADA.faixa)
+    this.mundo.proj = porNaFaixa(this.pista, this.mundo.carro, lado * ARRANCADA.faixa, this.arrancada.estagio ? ESTAGIO.recua : 0)
     this.mundo.voltaIni = null
     if (this.online) { this.rivalArrancada = null; return } // o outro carro vem da sala
-    this.rivalArrancada = new RivalArrancada(this.pista, this.def)
+    this.rivalArrancada = new RivalArrancada(this.pista, preparado(this.def))
     const pintura = (this.visual.pintura + 1) % PINTURAS.length
     this.cena.montarRivais([{ nome: this.carro.nome, pintura, def: this.def, visual: { ...VISUAL_PADRAO, forma: formaDoCarro(this.carro.id), pintura } }], false)
   }
 
-  private get chaveArrancada() { return chaveRecordeArrancada(this.def.id) }
+  // o carro de arrancada é o preparado (lote 5): recorde à parte dos de antes, com o carro de rua
+  private get chaveArrancada() { return chaveRecordeArrancada(`${this.def.id}:preparado`) }
 
   /** A faixa do jogador na arrancada: +1 a esquerda; na sala, o convidado fica na direita. */
   private get ladoArrancada(): 1 | -1 { return this.online && this.online.sessao.eu !== 0 ? -1 : 1 }
@@ -966,6 +969,7 @@ export class JogoV4 {
 
   /** Um passo da arrancada: o rival anda, a prova mede; no fim, o recorde. */
   private passoArrancadaJogo(dt: number) {
+    if (this.arrancada) turboDaLargada(this.arrancada, this.mundo.carro, dt)
     if (this.online) { this.passoArrancadaOnline(dt); return }
     const a = this.arrancada, r = this.rivalArrancada
     if (!a || !r) return
