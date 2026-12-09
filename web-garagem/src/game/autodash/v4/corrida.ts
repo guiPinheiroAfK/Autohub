@@ -48,11 +48,24 @@ export interface Corrida {
   chegada: Map<string, number>
   /** Quem saiu de guincho (carro destruído, dano.ts): fica atrás de todos, sem tempo. */
   abandono: Set<string>
+  /**
+   * Voltas que a prova finge já ter corrido (o evento da 4ª volta, EVENTO): só o painel e a
+   * conta do box somam; `voltas` são as que faltam correr de verdade.
+   */
+  base: number
+}
+
+/** O evento de teste (dono, 09/12: "começarmos direto na 4ª volta com pneus desgastados"). */
+export const EVENTO = {
+  /** Voltas de mentira já corridas e as de verdade que faltam (a prova mostra 4/8). */
+  base: 3, voltas: 5,
+  /** Gasto do pneu de cada um na largada (pneus.ts: o penhasco é 0,75), com variação entre os rivais. */
+  desgaste: 0.5, varia: 0.12,
 }
 
 export const EU = "VOCÊ"
 
-export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, classAte: null, grade: [], inicio: null, cortes: 0, chegada: new Map(), abandono: new Set() })
+export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, classAte: null, grade: [], inicio: null, cortes: 0, chegada: new Map(), abandono: new Set(), base: 0 })
 
 /** Cruzou a linha a primeira vez: acabou a volta de saída e o relógio da classificação corre. */
 export function abrirClassificacao(c: Corrida, agora: number) {

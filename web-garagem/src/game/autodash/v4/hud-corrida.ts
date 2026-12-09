@@ -37,12 +37,12 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
     x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
     x.fillText(`LARGA EM P${casa + 1} DE ${c.grade.length}`, L / 2, y + 16)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText(`${c.voltas} voltas · cada corte de caminho soma ${CORRIDA.penalidade} s`, L / 2, y + 34)
+    x.fillText(c.base ? `começa na ${c.base + 1}ª de ${c.voltas + c.base} voltas, com o pneu gasto · cada corte soma ${CORRIDA.penalidade} s` : `${c.voltas} voltas · cada corte de caminho soma ${CORRIDA.penalidade} s`, L / 2, y + 34)
   } else if (c.fase === "corrida") {
     x.font = "bold 30px ui-monospace, monospace"; x.fillStyle = "#fde047"
     x.fillText(`P${e.posicao}`, L / 2 - 60, y + 18)
     x.fillStyle = "#fff"
-    x.fillText(`${e.volta}/${c.voltas}`, L / 2 + 50, y + 18)
+    x.fillText(`${e.volta + c.base}/${c.voltas + c.base}`, L / 2 + 50, y + 18)
     x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(`DE ${e.total}`, L / 2 - 60, y + 32); x.fillText(e.volta === c.voltas ? "ÚLTIMA VOLTA" : "VOLTA", L / 2 + 50, y + 32)
     if (e.penal > 0) { x.font = "bold 13px system-ui"; x.fillStyle = "#f87171"; x.fillText(`+${e.penal} s de penalidade (corte)`, L / 2, y + 52) }

@@ -31,7 +31,7 @@ import { desenharTutorial } from "./hud-tutorial"
 import { ARRANCADA, type Arrancada, ESTAGIO, type EventoArrancada, PISTA_ARRANCADA, preparado, turboDaLargada, type RecordeArrancada, RivalArrancada, comandoDaArrancada, lerRecordeArrancada, medir, novaArrancada, passoArrancada, porNaFaixa, recordeDe, total } from "./arrancada"
 import { desenharArrancada } from "./hud-arrancada"
 import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, fecharVoltaDrift, lerRecordeDrift, novoDrift, passoDrift, resumoDrift } from "./drift"
-import { CORRIDA, type Corrida, EU, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
+import { CORRIDA, type Corrida, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
 import { desenharCorrida } from "./hud-corrida"
 import {
   PISTA_RODOVIA, PLACAR, type Placar, type RecordeTransito, TRANSITO, type Transito, bater, lerRecordeTransito, naContramao, novoPlacar, novoTransito, passoPlacar, passoTransito,
@@ -74,6 +74,8 @@ export interface OpcoesJogo {
   tutorial?: boolean
   /** Arrancada (arrancada.ts): 402 m na reta de arrancada, lado a lado com um rival. */
   arrancada?: boolean
+  /** O evento de teste (corrida.ts, EVENTO): a corrida começa na 4ª volta, com o pneu gasto. */
+  evento?: boolean
 }
 
 /** O que o menu de pausa mostra: onde se está correndo e as chaves que ele liga e desliga. */
@@ -637,7 +639,9 @@ export class JogoV4 {
     // corrida (corrida.ts): primeiro a classificação, sozinho e sem semáforo; a grade vem depois
     if (!daGrade) this.irParaGradeEm = null
     this.ouvido = { pos: 0, volta: 0, t: 0, ultimoSom: -Infinity }
-    if (!daGrade) this.corrida = nivel && this.voltasCorrida && !this.desafio ? novaCorrida(this.voltasCorrida) : null
+    if (!daGrade) this.corrida = nivel && (this.voltasCorrida || this.opcoes.evento) && !this.desafio ? novaCorrida(this.opcoes.evento ? EVENTO.voltas : this.voltasCorrida) : null
+    // o evento (EVENTO): sem classificação, direto para a grade, como se fosse a 4ª volta
+    if (!daGrade && this.opcoes.evento && this.corrida) { this.corrida.base = EVENTO.base; this.corrida.fase = "grade"; this.irParaGradeEm = this.mundo.t }
     this.calcarPneus()
     if (this.corrida?.fase === "classificacao") {
       this.rivais = []; this.longe = []; this.toqueCarro = null; this.largada = null
@@ -668,6 +672,11 @@ export class JogoV4 {
     this.rivais = nivel ? novosRivais(this.pista, this.carro.def, naCasa, semente, true) : []
     const regras = this.regras()
     if (regras.pneus) for (const r of this.rivais) r.carro.pneu = novoPneu(this.pneuDoRival(r.nome))
+    // o evento: todo mundo larga com o pneu de quem já andou 3 voltas forte (cada rival um pouco diferente)
+    if (this.opcoes.evento && this.corrida?.base) {
+      if (this.mundo.carro.pneu) this.mundo.carro.pneu.desgaste = EVENTO.desgaste
+      this.rivais.forEach((r, k) => { if (r.carro.pneu) r.carro.pneu.desgaste = EVENTO.desgaste + EVENTO.varia * Math.sin(k * 2.4) })
+    }
     // os rivais também amassam (dono, 09/12: "já bateram na minha bunda e ignoraram")
     if (regras.dano) for (const r of this.rivais) r.carro.dano = novoDano()
     if (this.rivais.length) this.porNaGrade(casa)
@@ -835,7 +844,8 @@ export class JogoV4 {
     this.largada = novaLargada()
     this.cena.limparMarcas()
     const c = this.corrida!, casa = casaNaGrade(c)
-    this.aviso = { titulo: `Classificação: P${casa + 1} de ${c.grade.length}`, linha: c.melhorClass === null ? "Sem volta válida: larga em último" : `Sua melhor: ${tempoCorrida(c.melhorClass)} · ${c.voltas} voltas, valendo`, t: performance.now() }
+    if (c.base) this.aviso = { titulo: `Evento: ${c.base + 1}ª volta de ${c.voltas + c.base}`, linha: `Pneus gastos para todos · larga em P${casa + 1} · o box está aberto`, t: performance.now() }
+    else this.aviso = { titulo: `Classificação: P${casa + 1} de ${c.grade.length}`, linha: c.melhorClass === null ? "Sem volta válida: larga em último" : `Sua melhor: ${tempoCorrida(c.melhorClass)} · ${c.voltas} voltas, valendo`, t: performance.now() }
   }
 
   /** Posição e volta da última vez que o som olhou (ganhou/perdeu posição, sino da última volta). */
@@ -1238,7 +1248,7 @@ export class JogoV4 {
     this.rivais.forEach((r, k) => {
       if (r.box || r.guinchado || c.chegada.has(r.nome)) return
       const longe = !naJanela(this.pista, pit, r.proj.s) && !entre(r.proj.s, pit.entra, pit.sai)
-      const motivo = longe ? querBox(r.carro, Math.floor(distanciaCorrida(r, L) / L), c.voltas, r.paradas ?? 0) : null
+      const motivo = longe ? querBox(r.carro, Math.floor(distanciaCorrida(r, L) / L) + c.base, c.voltas + c.base, r.paradas ?? 0) : null
       if (!motivo) return
       // a garagem da equipe dele; o segundo carro da equipe usa a vaga de trás
       const vaga = vagaDe(pit, equipes[k], equipes.indexOf(equipes[k]) < k)
