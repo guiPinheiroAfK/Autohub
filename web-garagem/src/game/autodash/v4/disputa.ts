@@ -54,8 +54,15 @@ export const DISPUTA = {
   acompanha: 0.8,      // ... ou esta fração da freada do da frente, se for maior
   ataque: 25,          // m: de quão perto ele ataca (× 0,6 + 0,8·agressão)
   mergulho: 0.05,      // atacando outro rival, ele pede este tanto a mais na freada (freia por último)
+  // ... e atacando o jogador, já na outra faixa. Menos: o jogador fecha a curva sem olhar. Medido
+  // (zz de 08/12, jogador-robô a 80 e 86% que nunca abre espaço): 0,02 quase não passava; 0,05
+  // passava mais, mas deu uma batida; 0,035 passou em todas a 80% e em metade a 86%, só com
+  // raspões e toques
+  mergulhoJogador: 0.035,
   mergulhoRampa: 1,    // s para o mergulho entrar ou sair inteiro (um degrau no alvo freava de repente)
-  ataqueMax: 10,       // s: um ataque que não dá em nada desiste
+  ataqueMax: 14,       // s: um ataque que não dá em nada desiste (era 10; com a renovação na saída, 14)
+  limpo: 8,            // m de folga à frente de quem ele passou antes de voltar para a linha (não fecha a porta na freada)
+  renova: 10,          // m além do comprimento: na saída da curva ainda tão perto, o ataque segue para a próxima
   preso: 0.3,          // m/s: mais rápido que o da frente por isto (no ritmo dele) já é "preso atrás"
   foraDaLinha: 0.5,    // quanto andar fora da linha fecha a curva: v·√(1 − k·|desl|·|κ|)
   porFora: 2,          // ... e emparelhado por fora (a faixa que sobra é estreita): k maior
@@ -181,6 +188,8 @@ export interface Mente {
   mergulha: boolean
   /** O quanto ele está freando por último agora (sobe e desce em rampa até `DISPUTA.mergulho`). */
   mergulho: number
+  /** Até onde vai o mergulho deste ataque (`DISPUTA.mergulho`, ou `mergulhoJogador` contra o jogador). */
+  mergulhoMax: number
   iTeto: number
   passo: number
   volta: number
@@ -325,7 +334,7 @@ export function novaMente(t: Trajeto, v: Float64Array, fator: number, jeito: Jei
   const kap = curvaturas(t), { curvas, prox } = curvasDoPerfil(v, kap)
   const m: Mente = {
     jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, ladoDesvio: 0, ladoVai: 0, obstaculo: null, porFora: false, frente: null, adiante: [], perto: [], defesas: 0, cautela: 0, andou: 0, bravo: 0, pressao: false,
-    teto: Infinity, tetoMin: 0, gap: 0, vF: 0, aF: DISPUTA.freada, aEu: DISPUTA.freada, mergulha: false, mergulho: 0, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1), tracado: new Float64Array(3 * Math.max(1, curvas.length)),
+    teto: Infinity, tetoMin: 0, gap: 0, vF: 0, aF: DISPUTA.freada, aEu: DISPUTA.freada, mergulha: false, mergulho: 0, mergulhoMax: DISPUTA.mergulho, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1), tracado: new Float64Array(3 * Math.max(1, curvas.length)),
     erro: { curva: -1, tipo: "freiaTarde", u: 1, mais: 1, decidido: true, ativo: false }, erros: 0, semente: semente >>> 0, sementeTracado: hashSemente(semente, "tracado"),
     trajeto: t, v, kap, curvas, prox, fator,
     piloto: { trajeto: t, alvo: () => 0 },
@@ -597,20 +606,33 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
     const o = m.atacado, ds = difS(o.proj.s - eu.proj.s, L)
     const depois = difS((m.ataqueAte - i) * (L / N), L) < 0 // passou da saída da curva do ataque
     const junto = Math.abs(ds) < comp + D.emparelha
-    if (ds < -(comp + D.emparelha) || ds > alcance * 1.5 || m.cautela > 0 || (m.passo - m.ataqueIni) / 240 > D.ataqueMax ||
-      !m.perto.includes(o) || (depois && !junto)) {
+    // na saída da curva ainda colado (no vácuo): o ataque segue até a próxima (dono, 08/12:
+    // "depois que eu passo os NPCs uma vez, eles não têm mais chance")
+    if (depois && !junto && ds > 0 && ds < comp + D.renova) m.ataqueAte = fimDaProxima(m, i)
+    const acabou = difS((m.ataqueAte - i) * (L / N), L) < 0 && !junto
+    if (ds < -(comp + D.emparelha + D.limpo) || ds > alcance * 1.5 || m.cautela > 0 || (m.passo - m.ataqueIni) / 240 > D.ataqueMax ||
+      !m.perto.includes(o) || acabou) {
       m.atacado = null; m.ladoAtaque = 0
     } else {
       // na reta acompanha o outro; na curva mantém a faixa
-      if (kAqui < D.curvaK) m.deslocAlvo = lugar(o, m.ladoAtaque)
+      // (sem cruzar a frente de quem está no canto: com o vácuo e o ataque em qualquer reta, ir
+      // atrás do alvo de lado fechava quem vinha logo atrás, e ele batia na traseira)
+      if (kAqui < D.curvaK) {
+        const alvo = lugar(o, m.ladoAtaque), s = Math.sign(alvo - m.desloc)
+        if (s === 0 || !fecha(m, eu, s, L, comp)) m.deslocAlvo = alvo
+      }
       m.estado = "ataca"
-      // só contra outro rival: o jogador não espera o mergulho (era o toque forte medido)
-      m.mergulha = ehRival(o) && !mesmaFaixa(eu, o, Math.abs(o.proj.lado - eu.proj.lado))
+      // contra o jogador, só já na outra faixa, com folga de lado: ele não espera o mergulho de
+      // quem vem atrás na mesma faixa (era o toque forte medido)
+      const dl = Math.abs(o.proj.lado - eu.proj.lado)
+      m.mergulha = !mesmaFaixa(eu, o, dl) && (ehRival(o) || dl > separacao(eu, o) + 0.4)
+      m.mergulhoMax = ehRival(o) ? D.mergulho : D.mergulhoJogador
       return
     }
   }
-  // começa só na reta, com a próxima curva perto: é nela que ele tenta passar
-  const dentro = kAqui < D.curvaK ? ladoDeDentro(m, i) : 0
+  // começa só na reta: pelo lado de dentro da próxima curva, se ela está perto; numa reta
+  // longa, pelo lado em que ele já está (no vácuo, emparelha antes da freada)
+  const dentro = kAqui < D.curvaK ? (ladoDeDentro(m, i) || (frente ? Math.sign(eu.proj.lado - frente.proj.lado) || 1 : 0)) : 0
   if (frente && dsFrente < alcance && m.cautela <= 0 && dentro !== 0) {
     const vF = vAoLongo(frente)
     const segurado = alvoBase(m, frente.proj.i) > vF + D.preso || m.teto < alvoBase(m, i) - 0.5
@@ -682,8 +704,11 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
   if ((m.passo++ + fase) % D.decide === 0) decidir(m, eu, todos, p)
   if (m.cautela > 0) m.cautela -= dt
   // o mergulho entra na reta e na freada e sai em rampa ao entrar na curva (no limite do pneu)
-  { const alvoM = m.mergulha && Math.abs(m.kap[i]) < D.curvaK ? D.mergulho : 0, passoM = D.mergulho * dt / D.mergulhoRampa
-    m.mergulho = alvoM > m.mergulho ? Math.min(alvoM, m.mergulho + passoM) : Math.max(alvoM, m.mergulho - passoM) }
+  { const alvoM = m.mergulha && Math.abs(m.kap[i]) < D.curvaK ? m.mergulhoMax : 0, passoM = D.mergulho * dt / D.mergulhoRampa
+    m.mergulho = alvoM > m.mergulho ? Math.min(alvoM, m.mergulho + passoM) : Math.max(alvoM, m.mergulho - passoM)
+    // contra o jogador, o mergulho sai na hora quando ele volta para a faixa (em rampa, o rival
+    // ainda chegava rápido demais e encostava atrás dele)
+    if (!m.mergulha && m.mergulhoMax === D.mergulhoJogador) m.mergulho = 0 }
   m.andou += dt
   if (m.bravo > 0) m.bravo -= dt
 
@@ -791,6 +816,26 @@ function cabeAdiante(m: Mente, i: number, d: number, lim: number, v: number): nu
   let max = Math.abs(d)
   for (let j = 0; j <= ate; j += 4) max = Math.min(max, Math.max(0, lim - sg * n[(i + j) % N]))
   return sg * max
+}
+
+/** Onde o vácuo vale: cheio até `cheio` m atrás do outro, nada a `alcance`; de lado, cheio até `lado` m, nada a `ladoMax`. */
+export const VACUO_ZONA = { cheio: 8, alcance: 45, lado: 1, ladoMax: 2.2, vMin: 15 }
+
+/** O vácuo (0..1) de `eu`: o melhor entre os carros logo à frente, na mesma faixa (carro.ts VACUO). */
+export function vacuoAtras(eu: Corredor, todos: readonly Corredor[], L: number): number {
+  const Z = VACUO_ZONA
+  if (eu.carro.vx < Z.vMin) return 0
+  let melhor = 0
+  for (const o of todos) {
+    if (o.carro === eu.carro || o.carro.vx < Z.vMin) continue
+    const ds = difS(o.proj.s - eu.proj.s, L)
+    if (ds <= 0 || ds >= Z.alcance) continue
+    const dl = Math.abs(o.proj.lado - eu.proj.lado)
+    if (dl >= Z.ladoMax) continue
+    const f = (ds <= Z.cheio ? 1 : 1 - (ds - Z.cheio) / (Z.alcance - Z.cheio)) * (dl <= Z.lado ? 1 : 1 - (dl - Z.lado) / (Z.ladoMax - Z.lado))
+    if (f > melhor) melhor = f
+  }
+  return melhor
 }
 
 /** Ninguém chegando atrás (até `DISPUTA.livre` m) do ponto i da volta: o resgate pode pôr o carro ali. */

@@ -10,7 +10,7 @@ import { type Mundo, novoMundo, passoMundo } from "../mundo"
 import { comandar } from "../piloto"
 import { PASSO, PISTA_SERRA, type Pista, montarPista, projetar } from "../pista"
 import { type Nivel, fatorPara, temposDosRivais } from "../ritmo"
-import { type PosicaoLargada, RIVAIS, type Rival, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "../rivais"
+import { CONTATO, type PosicaoLargada, RIVAIS, type Rival, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "../rivais"
 import { VENTO_PADRAO } from "../vento"
 
 const def = CARROS[0].def
@@ -230,7 +230,9 @@ describe("bots: corrida com o jogador no meio", () => {
       const r = corridaComDono(serra, 7, "pareo", s)
       if (process.env.DBG) console.error("CORRIDA7", s, JSON.stringify({ ...r, toques: r.toques.map((x) => [x.vn.toFixed(1), x.ds.toFixed(1), x.vemDeLado.toFixed(1), x.estado].join(" ")) }))
       voltas += r.voltas; presos += r.presos; toques += r.toques.length
-      porTras += r.toques.filter((x) => x.ds < -3 && x.vn > 1).length
+      // por trás conta a partir de toque (2 m/s, CONTATO.raspao): com os rivais atacando mais (08/12,
+      // ultrapassagem), emparelhados com 7 rivais saem raspões de ~1 m/s no canto de trás
+      porTras += r.toques.filter((x) => x.ds < -3 && x.vn >= CONTATO.raspao).length
       fortes += r.toques.filter((x) => x.vn > 3).length
     }
     expect(porTras).toBe(0)

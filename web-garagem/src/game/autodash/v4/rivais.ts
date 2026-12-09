@@ -23,7 +23,7 @@ import { type Ar, type Carro, type CarroDef, type Comando, deriva, novoCarro, pa
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { segurarNoMuro } from "./bordas"
 import { chaoDaPista, superficie } from "./mundo"
-import { type Corredor, type Jeito, type Mente, conduzir, hashSemente, livreAtras, novaMente } from "./disputa"
+import { type Corredor, type Jeito, type Mente, conduzir, hashSemente, livreAtras, novaMente, vacuoAtras } from "./disputa"
 import { type Piloto, comandar } from "./piloto"
 import { PASSO, type Pista, type Projecao, projetar } from "./pista"
 
@@ -196,6 +196,9 @@ function resgatarRival(p: Pista, r: Rival, i: number) {
   r.resgates++
 }
 
+/** s de corrida antes de o vácuo valer para os rivais. */
+export const VACUO_LARGADA = 30
+
 /**
  * Um passo de física dos rivais (disputa, pista, muro, resgate). `outros` são os carros que
  * não são rivais (o jogador): os rivais os enxergam do mesmo jeito que se enxergam.
@@ -212,6 +215,9 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     // na grade, preso no freio até a reação dele passar
     const cmd = r.espera > 0 ? NO_FREIO : comandar(vista, r.mente.piloto)
     if (r.espera > 0) r.espera -= dt
+    // vácuo só depois do bolo da largada (como o DRS, que não abre na 1ª volta): com ele ali, o
+    // bolo chegava rápido demais no primeiro grampo e um rodava no meio dos outros
+    c.vacuo = r.mente.andou > VACUO_LARGADA ? vacuoAtras(r, todos, p.comprimento) : 0
     passoCarro(c, cmd, superficie(p, r.proj, grama), dt, ar, chaoDaPista(p, r.proj, c))
     r.proj = projetar(p, c.x, c.y, r.proj.i)
     const m = segurarNoMuro(p, c, r.proj, dt)
