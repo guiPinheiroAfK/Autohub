@@ -252,6 +252,15 @@ estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.
   `tormenta-v8`): **os recordes dos dois recomeçam**, e as medalhas saem da tabela refeita. O
   acerto antigo do laboratório (`proto-gt-traseira-aderente`) continua só como reserva online.
   Ninguém dirigiu nem ouviu. A traseira mexendo dá gosto ou irrita no teclado?
+- **Arrancada 3 e boxes (09/12, tarde):** a saída de cada um conta de onde parou (o estágio vai
+  de 0,4 m antes a 0,4 m depois da linha; antes o bot largava na linha e o jogador até 0,4 m
+  atrás); sem controle de tração para os dois; patinando, a ondulação da faixa empurra a traseira
+  (`RABISCO`) e o rival dosa o pé com uma mão sorteada. Um primeiro acerto (pneu ×0,95, motor
+  ×1,6, volante cru) o dono achou impossível; ficou pneu ×1,0, motor ×1,35 e a direção como o
+  jogador deixou. Boxes: vão de 8 m entre garagens (28–30 m de uma equipe à outra; o limitador
+  começa a 55 m da entrada, era 70), anel de luz na cor da equipe nas vagas do jogador, e as
+  garagens inclinadas com a reta (na Serra as vagas afundavam até 37 cm). Arrancada nova ainda
+  não jogada pelo dono.
 - **Lote 6, rivais que se ultrapassam (09/12):** medido antes de mexer: com 11 rivais na Serra
   eles atacavam ~210 vezes em 8 voltas e só 5–9 viravam ultrapassagem; quase todo ataque
   acabava a 12–30 m do outro, sem nem emparelhar. Duas causas: atrás de outro rival cada um
