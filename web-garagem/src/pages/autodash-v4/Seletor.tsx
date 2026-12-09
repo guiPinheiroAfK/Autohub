@@ -74,7 +74,7 @@ export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desl
             })}
           </div>
         )}
-        {dica && <p className="mt-1 truncate px-1 text-[12px] text-muted-foreground">{dica}</p>}
+        {dica && <p className="mt-1 px-1 text-[12px] leading-snug text-muted-foreground">{dica}</p>}
       </div>
     </div>
   )

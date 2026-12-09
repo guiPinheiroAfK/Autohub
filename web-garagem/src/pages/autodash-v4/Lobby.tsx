@@ -331,6 +331,28 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                 <li>O carro anda no acerto de drift, com a traseira escolhida no modo Drift.</li>
               </Lugar>
             )}
+            {/* o clima da prova, embaixo da pista (dono, 08/12: a coluna da esquerda sobrava vazia) */}
+            <div className="mt-2 flex flex-col gap-2.5 border-t border-border pt-4">
+              {/* hora e névoa (hora.ts): só desenho; recorde e medalha valem igual */}
+              <Seletor
+                {...fila()}
+                nome="Hora"
+                valor={e.hora}
+                aoMudar={(v) => mudar({ hora: v })}
+                opcoes={HORAS.map((h) => ({ valor: h.id, rotulo: h.nome }))}
+                classeOpcao="px-2.5 py-1 text-[12px]"
+                desligado={pistaSempreNoite ? "A Rua do Porto é sempre à noite." : undefined}
+              />
+              <Seletor
+                {...fila()}
+                nome="Névoa"
+                valor={e.nevoa}
+                aoMudar={(v) => mudar({ nevoa: v })}
+                opcoes={[{ valor: false, rotulo: "Sem névoa" }, { valor: true, rotulo: "Névoa leve" }]}
+                classeOpcao="px-2.5 py-1 text-[12px]"
+                dica={e.nevoa ? "O fim das retas some na névoa; a física não muda." : undefined}
+              />
+            </div>
           </section>
 
           {/* 3. com o quê: carro, acerto e o resto; CORRER no fim */}
@@ -360,9 +382,9 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
               opcoes={PINTURAS.map((p, i) => ({
                 valor: i,
                 titulo: p.nome,
-                rotulo: <span className="block size-5 rounded-full border border-black/30" style={{ background: hex(p.corpo), boxShadow: `inset -5px -5px 0 ${hex(p.detalhe)}` }}><span className="sr-only">{p.nome}</span></span>,
+                rotulo: <span className="block size-[18px] rounded-full border border-black/30" style={{ background: hex(p.corpo), boxShadow: `inset -5px -5px 0 ${hex(p.detalhe)}` }}><span className="sr-only">{p.nome}</span></span>,
               }))}
-              classeOpcao="rounded-full p-1"
+              classeOpcao="rounded-full p-[3px]"
               dica={<>{PINTURAS[e.pintura]?.nome} · rodas, acabamento e aerofólio na <button type="button" tabIndex={-1} onClick={() => setJanela("garagem")} className="underline underline-offset-2 hover:text-foreground">Garagem</button></>}
             />
             <Seletor
@@ -378,25 +400,6 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
               valor={e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico"}
               aoMudar={(v) => mudar({ sequencial: v !== "automatico", embreagem: v === "embreagem" })}
               opcoes={[{ valor: "automatico", rotulo: "Automático" }, { valor: "sequencial", rotulo: "Sequencial" }, { valor: "embreagem", rotulo: "Manual com embreagem" }]}
-            />
-            {/* hora e névoa (hora.ts): só desenho; recorde e medalha valem igual */}
-            <Seletor
-              {...fila()}
-              nome="Hora"
-              valor={e.hora}
-              aoMudar={(v) => mudar({ hora: v })}
-              opcoes={HORAS.map((h) => ({ valor: h.id, rotulo: h.nome }))}
-              classeOpcao="px-2.5 py-1 text-[12px]"
-              desligado={pistaSempreNoite ? "A Rua do Porto é sempre à noite." : undefined}
-            />
-            <Seletor
-              {...fila()}
-              nome="Névoa"
-              valor={e.nevoa}
-              aoMudar={(v) => mudar({ nevoa: v })}
-              opcoes={[{ valor: false, rotulo: "Sem névoa" }, { valor: true, rotulo: "Névoa leve" }]}
-              classeOpcao="px-2.5 py-1 text-[12px]"
-              dica={e.nevoa ? "O fim das retas some na névoa; a física não muda." : undefined}
             />
   
             <div className="mt-auto flex flex-col items-stretch gap-2 pt-2">
