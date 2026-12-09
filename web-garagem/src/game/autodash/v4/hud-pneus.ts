@@ -26,6 +26,9 @@ export interface EstadoPneus {
   guincho?: number | null
 }
 
+/** Cor de uma roda pelo desgaste: verde, amarela no meio, laranja perto do penhasco, vermelha passada dele. */
+const corDaRoda = (d: number) => (d < 0.35 ? "#4ade80" : d < 0.6 ? "#facc15" : d < PNEU_GASTO.penhasco ? "#fb923c" : "#f87171")
+
 /** Cor de uma zona: verde inteira, amarela amassada, vermelha destruída. */
 const corDaZona = (v: number) => (v < 0.05 ? "#4ade80" : v < 0.5 ? "#facc15" : "#f87171")
 
@@ -51,17 +54,32 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
       x.fillText(`ADERÊNCIA ${Math.round(fatorDoDesgaste(e.pneu.desgaste) * 100)}%`, cx, cy + 44)
     }
   }
-  // o dano: um carrinho visto de cima à esquerda do pneu, cada lado na cor da sua zona
-  if (e.dano) {
-    const d = e.dano, dx = cx - 64, w = 14, h = 26
+  // um carrinho visto de cima à esquerda do pneu: cada lado na cor do dano da sua zona, e cada
+  // roda na cor do desgaste dela, com o que resta ao lado (dono, 09/12: "ver qual pneu está sofrendo")
+  if (e.dano || e.pneu) {
+    const d = e.dano, dx = cx - 74, w = 14, h = 26
     x.shadowBlur = 0
     x.fillStyle = "#1f2937"; x.fillRect(dx - w / 2, cy - h / 2, w, h)
-    x.fillStyle = corDaZona(d.frente); x.fillRect(dx - w / 2, cy - h / 2 - 3, w, 4)
-    x.fillStyle = corDaZona(d.traseira); x.fillRect(dx - w / 2, cy + h / 2 - 1, w, 4)
-    x.fillStyle = corDaZona(d.esquerda); x.fillRect(dx - w / 2 - 3, cy - h / 2, 4, h)
-    x.fillStyle = corDaZona(d.direita); x.fillRect(dx + w / 2 - 1, cy - h / 2, 4, h)
+    if (d) {
+      x.fillStyle = corDaZona(d.frente); x.fillRect(dx - w / 2, cy - h / 2 - 3, w, 4)
+      x.fillStyle = corDaZona(d.traseira); x.fillRect(dx - w / 2, cy + h / 2 - 1, w, 4)
+      x.fillStyle = corDaZona(d.esquerda); x.fillRect(dx - w / 2 - 3, cy - h / 2, 4, h)
+      x.fillStyle = corDaZona(d.direita); x.fillRect(dx + w / 2 - 1, cy - h / 2, 4, h)
+    }
+    if (e.pneu) {
+      x.font = "bold 9px system-ui"; x.textBaseline = "middle"
+      e.pneu.rodas.forEach((g, k) => {
+        const dir = k % 2 === 1, rx = dx + (dir ? 1 : -1) * (w / 2 + 6), ry = cy + (k < 2 ? -h / 2 + 5 : h / 2 - 5)
+        const furo = !!d?.furos?.[k]
+        x.fillStyle = "#111827"; x.beginPath(); x.arc(rx, ry, 5.5, 0, 7); x.fill()
+        x.fillStyle = furo ? "#7f1d1d" : corDaRoda(g); x.beginPath(); x.arc(rx, ry, 4.2, 0, 7); x.fill()
+        x.textAlign = dir ? "left" : "right"; x.fillStyle = furo ? "#f87171" : corDaRoda(g)
+        x.fillText(furo ? "FURO" : `${Math.round((1 - g) * 100)}`, rx + (dir ? 8 : -8), ry)
+      })
+      x.textBaseline = "alphabetic"; x.textAlign = "center"
+    }
     x.shadowBlur = 6
-    const t = totalDano(d)
+    const t = d ? totalDano(d) : 0
     if (t >= 0.01) { x.font = "bold 10px system-ui"; x.fillStyle = corDaZona(t); x.fillText(`DANO ${Math.round(t * 100)}%`, dx, cy + 32) }
   }
 

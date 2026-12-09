@@ -43,7 +43,7 @@ import { type CorridaOnline, irParaGrid } from "./online/corrida"
 import type { NoPodio } from "./podio"
 import { defDoJogador } from "./online/sala"
 import { type Clima, atualizarTempo, climaDe, molhado, novoTempo } from "./clima"
-import { type Composto, COMPOSTOS, compostoDoTempo, novoPneu, proximoComposto } from "./pneus"
+import { type Composto, COMPOSTOS, compostoDoTempo, novoPneu, pneuGasto, proximoComposto } from "./pneus"
 import { desenharPneus } from "./hud-pneus"
 import { DANO, bater as amassar, destruido, gravidade, novoDano, zonaDa } from "./dano"
 import type { Corredor as CorredorDaDisputa } from "./disputa"
@@ -671,11 +671,12 @@ export class JogoV4 {
     }
     this.rivais = nivel ? novosRivais(this.pista, this.carro.def, naCasa, semente, true) : []
     const regras = this.regras()
-    if (regras.pneus) for (const r of this.rivais) r.carro.pneu = novoPneu(this.pneuDoRival(r.nome))
+    if (regras.pneus) for (const r of this.rivais) r.carro.pneu = novoPneu(this.pneuDoRival(r.nome), this.pista.comprimento)
     // o evento: todo mundo larga com o pneu de quem já andou 3 voltas forte (cada rival um pouco diferente)
     if (this.opcoes.evento && this.corrida?.base) {
-      if (this.mundo.carro.pneu) this.mundo.carro.pneu.desgaste = EVENTO.desgaste
-      this.rivais.forEach((r, k) => { if (r.carro.pneu) r.carro.pneu.desgaste = EVENTO.desgaste + EVENTO.varia * Math.sin(k * 2.4) })
+      const eu = this.mundo.carro
+      if (eu.pneu) eu.pneu = pneuGasto(eu.pneu.composto, EVENTO.desgaste, eu.pneu.volta)
+      this.rivais.forEach((r, k) => { if (r.carro.pneu) r.carro.pneu = pneuGasto(r.carro.pneu.composto, EVENTO.desgaste + EVENTO.varia * Math.sin(k * 2.4), r.carro.pneu.volta) })
     }
     // os rivais também amassam (dono, 09/12: "já bateram na minha bunda e ignoraram")
     if (regras.dano) for (const r of this.rivais) r.carro.dano = novoDano()
@@ -720,7 +721,7 @@ export class JogoV4 {
   private calcarPneus() {
     const c = this.mundo.carro
     const { pneus, dano } = this.regras(), escolha = lerPneuLargada(), eng = this.pneuDoEngenheiro()
-    if (pneus) c.pneu = novoPneu(escolha === "auto" ? eng : escolha); else delete c.pneu
+    if (pneus) c.pneu = novoPneu(escolha === "auto" ? eng : escolha, this.pista.comprimento); else delete c.pneu
     // o dano das batidas (dano.ts): o box conserta junto com a troca. No trânsito e na arrancada
     // solo também (dono, 09/12), sem box: lá o carro destruído acaba a prova
     if (dano || ((this.temTransito || this.arrancada) && !this.online && !this.desafio)) c.dano = novoDano(); else delete c.dano

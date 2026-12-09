@@ -17,7 +17,7 @@ import { PNEU_GASTO, novoPneu } from "./pneus"
 
 export const BOX_RIVAL = {
   /** Gasto do pneu previsto para a bandeirada a partir do qual vale parar. */
-  gastoNoFim: 0.45,
+  gastoNoFim: 0.8,
   /** Fração da prova antes da qual ele não para pelo pneu (não troca pneu quase novo). */
   cedo: 0.3,
   /** Gravidade do dano (dano.ts) que leva ao box, como o aviso do jogador. */
@@ -135,7 +135,7 @@ export function passoDoBox(b: ParadaRival, w: Pilotado, p: Pista, pit: Pit, dt: 
     c.vx = 0; c.vy = 0; c.r = 0
     b.troca -= dt
     if (b.troca <= 0) {
-      if (c.pneu) c.pneu = novoPneu(c.pneu.composto)
+      if (c.pneu) c.pneu = novoPneu(c.pneu.composto, c.pneu.volta)
       if (c.dano) consertar(c.dano)
       b.fase = "sai"
     }

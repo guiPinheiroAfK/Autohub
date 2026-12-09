@@ -239,7 +239,9 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const fzF = Math.max(0.1 * m * G, peso * d.b / L - transf + aero * d.aeroFrente)
   const fzR = Math.max(0.1 * m * G, peso * d.a / L + transf + aero * (1 - d.aeroFrente))
   // pneu furado e roda torta tiram aderência do eixo deles (dano.ts)
-  const capF = mu * fzF * (c.dano ? gripEixo(c.dano, true) : 1), capR = mu * d.equilibrio * fzR * (c.dano ? gripEixo(c.dano, false) : 1)
+  // e o desgaste de cada eixo (pneus.ts): o `mu` leva a média do carro; o eixo, a diferença para ela
+  const pF = c.pneu ? aderenciaDoPneu(c.pneu, sup, true) / aderenciaDoPneu(c.pneu, sup) : 1, pR = c.pneu ? aderenciaDoPneu(c.pneu, sup, false) / aderenciaDoPneu(c.pneu, sup) : 1
+  const capF = mu * pF * fzF * (c.dano ? gripEixo(c.dano, true) : 1), capR = mu * pR * d.equilibrio * fzR * (c.dano ? gripEixo(c.dano, false) : 1)
 
   // pedidos longitudinais por eixo (N, > 0 empurra para frente do carro)
   const anda = Math.abs(c.vx) > 0.3
@@ -322,7 +324,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   c.fyF = fyF; c.fyR = fyR
   c.usoF = eF.sat ? 1.1 : Math.hypot(eF.fx, fyF) / Math.max(capF, 1)
   c.usoR = eR.sat ? 1.1 : Math.hypot(eR.fx, fyR) / Math.max(capR, 1)
-  if (c.pneu) gastar(c.pneu, sup, vel * dt, Math.max(c.usoF, c.usoR))
+  if (c.pneu) gastar(c.pneu, sup, vel * dt, c.usoF, c.usoR, c.ay)
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
   // arrasto pelo ar relativo; rolamento pela velocidade no chão

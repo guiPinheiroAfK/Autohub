@@ -143,7 +143,7 @@ function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
     // a equipe segura o carro no macaco até acabar
     b.troca -= dt
     c.vx = 0; c.vy = 0; c.r = 0
-    if (b.troca <= 0) { b.troca = 0; if (c.pneu) c.pneu = novoPneu(b.trocar); if (c.dano) consertar(c.dano); b.trocas++; b.trocou = true }
+    if (b.troca <= 0) { b.troca = 0; if (c.pneu) c.pneu = novoPneu(b.trocar, w.pista.comprimento); if (c.dano) consertar(c.dano); b.trocas++; b.trocou = true }
     return comandoDoBox(cmd, 0, 1)
   }
   // a equipe troca o pneu e conserta 70% do dano recebido: quanto mais batido, mais demora,

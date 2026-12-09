@@ -7,7 +7,7 @@ import { novoTempo } from "../clima"
 import { novoMundo, passoMundo, superficie } from "../mundo"
 import { PIT, naPitLane } from "../pit"
 import { PISTAS, PISTA_TESTE, montarPista, pontoLateral, projetar } from "../pista"
-import { COMPOSTOS, type Composto, PNEU_GASTO, aderenciaDoPneu, compostoDoTempo, fatorDoDesgaste, novoPneu } from "../pneus"
+import { COMPOSTOS, type Composto, PNEU_GASTO, aderenciaDoPneu, compostoDoTempo, fatorDoDesgaste, gastar, novoPneu, pneuGasto } from "../pneus"
 import { RIVAIS, novosRivais, passoRivais } from "../rivais"
 
 const GAS: Comando = { volante: 0, gas: 1, freio: 0, mao: false }
@@ -37,11 +37,11 @@ describe("pneus", () => {
     expect(aderenciaDoPneu(novoPneu("medio"), GRAMA)).toBe(1) // seco é seco também na grama
   })
 
-  it("numa volta da Serra o médio gasta uns 5–10%, o macio mais e o duro menos", () => {
+  it("numa volta da Serra o médio gasta uns 10–16% (o penhasco lá pela 6ª), o macio mais e o duro menos", () => {
     const gasto = (c: Composto) => {
       const p = serra()
       const [r] = novosRivais(p, CARRO_TESTE, RIVAIS.slice(0, 1))
-      r.carro.pneu = novoPneu(c)
+      r.carro.pneu = novoPneu(c, p.comprimento)
       let andou = 0
       while (andou < p.comprimento) {
         const x = r.carro.x, y = r.carro.y
@@ -51,10 +51,24 @@ describe("pneus", () => {
       return r.carro.pneu.desgaste
     }
     const medio = gasto("medio"), macio = gasto("macio"), duro = gasto("duro")
-    expect(medio).toBeGreaterThan(0.04); expect(medio).toBeLessThan(0.11)
+    expect(medio).toBeGreaterThan(0.1); expect(medio).toBeLessThan(0.16)
     expect(macio).toBeGreaterThan(medio * 1.4)
     expect(duro).toBeLessThan(medio * 0.7)
   }, 30000)
+
+  it("cada roda gasta o seu: a de fora da curva mais, e o eixo mais gasto agarra menos", () => {
+    const p = novoPneu("medio")
+    // virando para a esquerda (ay > 0): as rodas da direita levam o peso
+    for (let k = 0; k < 1000; k++) gastar(p, ASFALTO, 1, 0.9, 0.6, 12)
+    expect(p.rodas[1]).toBeGreaterThan(p.rodas[0] * 1.4)
+    expect(p.rodas[0]).toBeGreaterThan(p.rodas[2]) // a frente trabalhou mais
+    expect(p.desgaste).toBeCloseTo((p.rodas[0] + p.rodas[1] + p.rodas[2] + p.rodas[3]) / 4)
+    expect(aderenciaDoPneu(p, ASFALTO, true)).toBeLessThan(aderenciaDoPneu(p, ASFALTO, false))
+    // numa pista com a metade do tamanho, o mesmo trecho gasta o dobro (o gasto é por volta)
+    const curta = novoPneu("medio", PNEU_GASTO.volta / 2)
+    for (let k = 0; k < 1000; k++) gastar(curta, ASFALTO, 1, 0.9, 0.6, 12)
+    expect(curta.desgaste).toBeCloseTo(p.desgaste * 2)
+  })
 })
 
 describe("pit lane", () => {
@@ -78,7 +92,7 @@ describe("pit lane", () => {
     const w = novoMundo(p, CARRO_TESTE)
     w.carro.x = q.x; w.carro.y = q.y; w.carro.psi = p.rumo[i]; w.carro.vx = 150 / 3.6
     w.proj = projetar(p, q.x, q.y, i)
-    w.carro.pneu = { composto: "macio", desgaste: 0.7 }
+    w.carro.pneu = pneuGasto("macio", 0.7)
     w.box.trocar = "duro"
     // segue reto com gás até o meio do caminho para o box: o limitador pega
     let maxNoLimitador = 0
@@ -91,7 +105,7 @@ describe("pit lane", () => {
     // freia e para na faixa do box
     let t = 0
     while (w.carro.pneu.composto !== "duro" && t < 20) { passoMundo(w, { ...GAS, gas: 0, freio: 1 }); t += 1 / HZ }
-    expect(w.carro.pneu).toEqual({ composto: "duro", desgaste: 0 })
+    expect(w.carro.pneu).toMatchObject({ composto: "duro", desgaste: 0, rodas: [0, 0, 0, 0] })
     expect(w.box.trocas).toBe(1)
     // e não troca de novo parado ali
     for (let k = 0; k < 4 * HZ; k++) passoMundo(w, { ...GAS, gas: 0, freio: 1 })

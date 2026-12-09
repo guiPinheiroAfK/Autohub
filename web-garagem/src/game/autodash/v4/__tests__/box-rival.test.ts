@@ -6,15 +6,16 @@ import { BOX_RIVAL, type ParadaRival, pilotoDoBox, querBox } from "../boxRival"
 import { novoDano } from "../dano"
 import { PIT, entre, faixaTrabalho, vagaDe } from "../pit"
 import { PISTAS, PISTA_TESTE, montarPista } from "../pista"
-import { novoPneu } from "../pneus"
+import { novoPneu, pneuGasto } from "../pneus"
 import { RIVAIS, novosRivais, passoRivais } from "../rivais"
 
 describe("box do rival: a decisão", () => {
   const carro = (desgaste: number) => ({ pneu: { ...novoPneu("medio"), desgaste }, dano: novoDano() }) as never
   it("pelo pneu: no meio da prova longa, quando o pneu vai chegar gasto ao fim; nunca na curta", () => {
-    expect(querBox(carro(0.25), 5, 11, 0)).toBe("pneu") // 0,25 em 5 voltas: 0,55 no fim
-    expect(querBox(carro(0.25), 5, 11, 1)).toBeNull() // já parou
-    expect(querBox(carro(0.05), 1, 3, 0)).toBeNull() // corrida curta
+    expect(querBox(carro(0.5), 4, 8, 0)).toBe("pneu") // 0,5 em 4 voltas: 1 no fim
+    expect(querBox(carro(0.5), 4, 8, 1)).toBeNull() // já parou
+    expect(querBox(carro(0.36), 3, 5, 0)).toBeNull() // corrida de 5 no médio: 0,6 no fim, sem parar
+    expect(querBox(carro(0.15), 1, 3, 0)).toBeNull() // corrida curta
     expect(querBox(carro(0.3), 10, 11, 0)).toBeNull() // falta 1 volta
   })
   it("pelo dano: batido como o aviso do jogador, faltando ao menos uma volta", () => {
@@ -40,7 +41,7 @@ describe("box do rival: a parada", () => {
   it("entra, para na vaga da equipe, troca o pneu e volta para a pista", () => {
     const p = montarPista(PISTA_TESTE), pit = p.pit!, L = p.comprimento
     const [r] = novosRivais(p, CARRO_TESTE, RIVAIS.slice(0, 1))
-    r.carro.pneu = { ...novoPneu("medio"), desgaste: 0.5 }
+    r.carro.pneu = pneuGasto("medio", 0.5)
     r.carro.dano = novoDano()
     // decide longe da entrada, como no jogo (rivaisAoBox): anda até a metade da volta
     for (let k = 0; k < HZ * 120 && !(r.proj.s > L / 2 && r.proj.s < L - 2 * BOX_RIVAL.aproxima); k++) passoRivais([r], p, null, 1 / HZ)
