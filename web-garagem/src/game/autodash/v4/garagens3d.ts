@@ -14,7 +14,7 @@ import { type Pista, pontoLateral } from "./pista"
 import { EQUIPES } from "./visual"
 
 /** Medidas da garagem (m): altura, fundo e a distância da porta até o meio da faixa de trabalho. */
-export const GARAGEM_3D = { alto: 5, fundo: 9, faixa: 1.9 }
+export const GARAGEM_3D = { alto: 5, fundo: 9, faixa: PIT.trabalho + 0.4, cobre: 4.3 }
 
 /** Nome e cores de cada garagem, pela ordem de GARAGENS.equipes (-1 é a do jogador). */
 function identidade(equipe: number, doJogador: number): { nome: string; corpo: number; detalhe: number } {
@@ -61,6 +61,10 @@ export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
       peca(box(W, G.alto, 0.3), [0, G.alto / 2, G.fundo], { cor: id.corpo }),
       peca(box(W - 1, 0.9, 0.05), [0, 2.2, G.fundo - 0.2], { cor: id.detalhe }),
       peca(box(W + 0.4, 0.5, G.fundo + 0.6), [0, G.alto + 0.25, G.fundo / 2 - 0.3], { cor: 0xeef0f2 }),
+      // a cobertura sobre a faixa de trabalho (dono, 09/12: "a parte de cima deveria ser
+      // coberta"): o teto avança sobre as vagas, um pouco mais baixo, com uma faixa na cor da equipe
+      peca(box(W + 0.4, 0.25, G.cobre), [0, G.alto - 0.2, -G.cobre / 2], { cor: 0xe5e7eb }),
+      peca(box(W + 0.4, 0.45, 0.12), [0, G.alto - 0.45, -G.cobre], { cor: id.corpo }),
       peca(box(W - 0.6, 0.05, G.fundo), [0, 0.02, G.fundo / 2], { cor: 0x8b9099 }),
       // pneus empilhados num canto e a bancada no outro
       ...[0, 1, 2, 3].map((n) => peca(new CylinderGeometry(0.34, 0.34, 0.26, 10), [-W / 2 + 1.2, 0.15 + n * 0.27, G.fundo - 1.4], { cor: 0x1a1a1a })),
@@ -73,17 +77,22 @@ export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
       partes.push(peca(box(0.46, 0.8, 0.28), [x, 0.4, z], { cor: 0x2a2d33 }))
       partes.push(peca(new SphereGeometry(0.19, 8, 6), [x, 1.6, z], { cor: id.detalhe }))
     }
-    // as duas vagas: o contorno no chão da faixa de trabalho, na cor de destaque
+    // as duas vagas: o contorno no chão da faixa de trabalho. As do jogador são as únicas
+    // amarelas, com o chão pintado; as dos rivais, cinza (dono, 09/12: parava no amarelo de
+    // outra equipe, o detalhe dela, e nada acontecia)
+    const minha = equipe === -1, corVaga = minha ? 0xfacc15 : 0x9ca3af
     for (const v of [-PIT.vaga, PIT.vaga]) {
-      const zc = -G.faixa, comp = 5.4, larg = 2.6, e = 0.14
-      partes.push(peca(box(comp, 0.02, e), [v, 0.03, zc - larg / 2], { cor: id.detalhe }))
-      partes.push(peca(box(comp, 0.02, e), [v, 0.03, zc + larg / 2], { cor: id.detalhe }))
-      partes.push(peca(box(e, 0.02, larg), [v + comp / 2, 0.03, zc], { cor: id.detalhe }))
-      partes.push(peca(box(e, 0.02, larg), [v - comp / 2, 0.03, zc], { cor: id.detalhe }))
+      const zc = -G.faixa, comp = 5.4, larg = 2.6, e = minha ? 0.25 : 0.12
+      partes.push(peca(box(comp, 0.02, e), [v, 0.03, zc - larg / 2], { cor: corVaga }))
+      partes.push(peca(box(comp, 0.02, e), [v, 0.03, zc + larg / 2], { cor: corVaga }))
+      partes.push(peca(box(e, 0.02, larg), [v + comp / 2, 0.03, zc], { cor: corVaga }))
+      partes.push(peca(box(e, 0.02, larg), [v - comp / 2, 0.03, zc], { cor: corVaga }))
+      if (minha) partes.push(peca(box(comp - 0.4, 0.015, larg - 0.4), [v, 0.025, zc], { cor: 0x8a7417 }))
     }
     g.add(new Mesh(mergeGeometries(partes, false)!, material))
     const placa = letreiro(id.nome, id.corpo, id.detalhe, W - 0.6)
-    placa.position.set(0, G.alto - 0.7, -0.02)
+    // o nome vai na frente da cobertura, por cima das vagas
+    placa.position.set(0, G.alto - 0.35, -G.cobre - 0.1)
     g.add(placa)
     raiz.add(g)
   })

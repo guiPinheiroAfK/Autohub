@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import { CARRO_TESTE, HZ, velocidade } from "../carro"
 import { BOX_RIVAL, type ParadaRival, pilotoDoBox, querBox } from "../boxRival"
 import { novoDano } from "../dano"
-import { PIT, entre, faixaPassagem, faixaTrabalho, muroDoLado, vagaDe } from "../pit"
+import { PIT, entre, faixaPassagem, faixaTrabalho, muroDoLado, noBox, vagaDe } from "../pit"
 import { PISTAS, PISTA_TESTE, montarPista } from "../pista"
 import { novoPneu, pneuGasto } from "../pneus"
 import { RIVAIS, novosRivais, passoRivais } from "../rivais"
@@ -51,6 +51,16 @@ describe("garagens", () => {
       // e o carro na vaga não encosta no muro do fundo
       expect(p.muro + PIT.recuo - Math.abs(faixaTrabalho(p, pit)) - CARRO_TESTE.largura / 2).toBeGreaterThan(0.8)
     }
+  })
+})
+
+describe("box do jogador", () => {
+  it("parar em cima de qualquer um dos dois contornos amarelos troca (dono, 09/12)", () => {
+    const p = montarPista(PISTA_TESTE), pit = p.pit!, lado = faixaTrabalho(p, pit)
+    const na = (s: number) => noBox(pit, { s, lado } as never)
+    for (const v of [pit.box - PIT.vaga, pit.box + PIT.vaga]) { expect(na(v)).toBe(true); expect(na(v + 2)).toBe(true); expect(na(v - 2)).toBe(true) }
+    expect(na(pit.box - PIT.vaga - 4)).toBe(false)
+    expect(na(pit.box + 22)).toBe(false) // a garagem do vizinho
   })
 })
 

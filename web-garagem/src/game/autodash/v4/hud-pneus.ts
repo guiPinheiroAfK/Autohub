@@ -104,7 +104,7 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     x.font = "bold 18px system-ui"; x.fillStyle = b.limitador ? "#fb923c" : "#e5e7eb"
     x.fillText(b.limitador ? `LIMITADOR ${PIT.limite} km/h` : "PIT LANE", L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText(b.trocou ? (e.pneu ? "pneu novo: siga para a saída" : "pronto: siga para a saída") : e.voltaDeVolta || !e.pneu ? "pare no box (faixa amarela)" : `pare na faixa amarela · ${e.tecla} escolhe: ${COMPOSTOS[b.trocar].nome.toUpperCase()}`, L / 2, my + 18)
+    x.fillText(b.trocou ? (e.pneu ? "pneu novo: siga para a saída" : "pronto: siga para a saída") : e.voltaDeVolta || !e.pneu ? "pare na sua garagem (vaga amarela, \"VOCÊ\")" : `pare na sua vaga amarela ("VOCÊ") · ${e.tecla} escolhe: ${COMPOSTOS[b.trocar].nome.toUpperCase()}`, L / 2, my + 18)
   } else if (e.ateEntrada != null) {
     x.font = "bold 16px system-ui"; x.fillStyle = "#fde047"
     x.fillText(`BOX · entrada da pit lane em ${Math.round(e.ateEntrada)} m (à direita)`, L / 2, my)

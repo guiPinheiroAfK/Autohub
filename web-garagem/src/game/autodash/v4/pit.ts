@@ -44,8 +44,8 @@ export const PIT = {
   limite: 80,
   /** s de parada (troca dos quatro pneus). */
   troca: 2.6,
-  /** m de cada lado da vaga em que o carro pode parar para trocar. */
-  folgaBox: 4.5,
+  /** m de cada lado de cada uma das duas vagas da garagem em que o carro pode parar para trocar. */
+  folgaBox: 3,
   /** m entre o meio da garagem e cada uma das duas vagas. */
   vaga: 4.5,
   /**
@@ -144,9 +144,14 @@ export function noLimitador(pit: Pit, proj: Projecao): boolean {
   return entre(proj.s, pit.limita, pit.libera) && proj.lado * pit.lado > pit.mureta
 }
 
-/** No box (para trocar): no trecho dele e do lado da pit lane. */
+/**
+ * No box (para trocar): numa das duas vagas da garagem do jogador e do lado da pit lane. Antes
+ * contava do meio da garagem, e com as vagas a 4,5 m dele parar no contorno amarelo não trocava
+ * (dono, 09/12: "paro no amarelo e não faz nada").
+ */
 export function noBox(pit: Pit, proj: Projecao): boolean {
-  return Math.abs(proj.s - pit.box) < PIT.folgaBox && proj.lado * pit.lado > pit.mureta
+  const ate = Math.min(Math.abs(proj.s - (pit.box - PIT.vaga)), Math.abs(proj.s - (pit.box + PIT.vaga)))
+  return ate < PIT.folgaBox && proj.lado * pit.lado > pit.mureta
 }
 
 /** Onde há mureta (s), para a física e o desenho. */
