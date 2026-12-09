@@ -237,7 +237,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // adesivos de cima: as faixas de corrida de ponta a ponta, ou a faixa no capô. Até 06/12 a
     // faixa do capô ficava sempre lá, mas enterrada na lataria (a altura não contava o
     // chanfro) e ninguém a via; agora ela segue o capô e é um adesivo à escolha
-    const f = forma.faixa, adesivo = ADESIVOS[visual.adesivo]?.id ?? "nenhum", [capo0, capo1] = capoDe(forma)
+    const f = forma.faixa, adesivo = visual.equipe >= 0 ? "nenhum" : (ADESIVOS[visual.adesivo]?.id ?? "nenhum"), [capo0, capo1] = capoDe(forma)
     if (adesivo === "faixas") pDetalhe.push(...faixasDeCorrida(forma, L, desloca))
     else if (adesivo === "capo") pDetalhe.push(fita(forma, L, desloca, capo0, capo1, -(f?.largura ?? 0.3) / 2, (f?.largura ?? 0.3) / 2))
     // capô (CAPOS): peças assentadas no meio do capô
@@ -431,12 +431,14 @@ function tingir(tinta: MeshPhongMaterial, detalhe: MeshPhongMaterial, v: VisualC
 
 /**
  * Troca a cor de um carro já montado (V no jogo), sem remontar. Mantém o detalhe e o
- * acabamento escolhidos na garagem.
+ * acabamento escolhidos na garagem; a pintura de equipe sai (a lateral dela some).
  */
 export function pintar(g: Group, pintura: number) {
   const p = g.userData.pintura as { tinta: MeshPhongMaterial; detalhe: MeshPhongMaterial } | undefined
   if (!p || !("specular" in p.tinta)) return // fantasma: não tem pintura
-  const v = { ...((g.userData.visual as VisualCarro | undefined) ?? VISUAL_PADRAO), pintura: ((pintura % PINTURAS.length) + PINTURAS.length) % PINTURAS.length }
+  const lateral = g.userData.adesivo as Mesh | undefined
+  if (lateral?.userData.adesivo === "equipe") lateral.visible = false
+  const v = { ...((g.userData.visual as VisualCarro | undefined) ?? VISUAL_PADRAO), pintura: ((pintura % PINTURAS.length) + PINTURAS.length) % PINTURAS.length, equipe: -1 }
   g.userData.visual = v
   tingir(p.tinta, p.detalhe, v)
 }

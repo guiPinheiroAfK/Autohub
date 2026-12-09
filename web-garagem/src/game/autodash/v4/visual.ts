@@ -96,6 +96,26 @@ export const ADESIVOS = [
 ] as const
 export type Adesivo = (typeof ADESIVOS)[number]["id"]
 
+/**
+ * Equipes (lote 4, pedido do dono: pinturas de equipe no jeito da F1). Todas inventadas, com
+ * patrocínios inventados: nenhuma marca ou equipe de verdade. A equipe escolhida manda nas
+ * cores (carroceria e detalhe) e pinta a lateral com o desenho dela, o nome e os patrocínios;
+ * o número da porta continua o da receita. Os rivais correm em dupla por equipe.
+ * `desenho`: flecha (do fundo para o bico), onda, diagonal (traseira pintada) ou bico (frente pintada).
+ */
+export const EQUIPES = [
+  { id: "ipe", nome: "Escuderia Ipê", corpo: 0xe8b81a, detalhe: 0x1b3d2f, acento: 0xffffff, desenho: "flecha", patrocinios: ["CAFÉ SERRANO", "PNEUS GUARÁ"] },
+  { id: "tucano", nome: "Tucano Racing", corpo: 0x151515, detalhe: 0xf26b1d, acento: 0xf2c014, desenho: "bico", patrocinios: ["GUARANÁ TURBO", "RÁDIO 98"] },
+  { id: "mare", nome: "Maré Alta GP", corpo: 0x0f4c8c, detalhe: 0x34c6d8, acento: 0xffffff, desenho: "onda", patrocinios: ["SURF BRASA", "AÇAÍ NORTE"] },
+  { id: "pampa", nome: "Pampa Corse", corpo: 0xb3122a, detalhe: 0xf4f4f4, acento: 0x151515, desenho: "diagonal", patrocinios: ["CHIMARRÃO SUL", "LÃ DO SUL"] },
+  { id: "jaguatirica", nome: "Jaguatirica Motorsport", corpo: 0x2a2a30, detalhe: 0xe6d23a, acento: 0x18a558, desenho: "flecha", patrocinios: ["ÓLEO SABIÁ", "TELECOM ARARA"] },
+  { id: "cerrado", nome: "Cerrado Racing", corpo: 0xf4f4f4, detalhe: 0x1d5fd6, acento: 0xd11a2a, desenho: "diagonal", patrocinios: ["CERÂMICA BURITI", "ENERGIA SOL"] },
+  { id: "aurora", nome: "Aurora F", corpo: 0x4b2378, detalhe: 0xff6fb5, acento: 0xffffff, desenho: "onda", patrocinios: ["SORVETE POLAR", "APP CORRE"] },
+  { id: "sucata", nome: "Sucata Corse", corpo: 0x6f7377, detalhe: 0xd11a2a, acento: 0xf2c014, desenho: "bico", patrocinios: ["AUTOPEÇAS 24H", "OFICINA DO ZÉ"] },
+] as const
+export type Equipe = (typeof EQUIPES)[number]
+export type DesenhoEquipe = Equipe["desenho"]
+
 /** Números de porta que a garagem oferece (0 = sem número). Qualquer um de 0 a 99 é válido. */
 export const NUMEROS = [0, 1, 2, 3, 4, 5, 7, 8, 9, 11, 13, 17, 21, 23, 27, 33, 46, 55, 69, 77, 86, 99] as const
 
@@ -439,20 +459,22 @@ export interface VisualCarro {
   adesivo: number  // índice de ADESIVOS
   /** Número na porta (0 a 99; 0 = sem). */
   numero: number
+  /** Pintura de equipe: índice de `EQUIPES`, ou -1 = nenhuma (vale a cor e o adesivo). */
+  equipe: number
 }
 
-export const VISUAL_PADRAO: Readonly<VisualCarro> = { forma: CUPE.id, pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0 }
+export const VISUAL_PADRAO: Readonly<VisualCarro> = { forma: CUPE.id, pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1 }
 
 /** Visuais prontos para a garagem (receitas completas, sem a forma). */
 export const PRONTOS: readonly { nome: string; visual: Omit<VisualCarro, "forma"> }[] = [
-  { nome: "Clássico", visual: { pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0 } },
-  { nome: "Furtivo", visual: { pintura: 6, detalhe: 8, acabamento: "fosco", aro: 3, corAro: 1, asa: 1, kit: 1, capo: 3, adesivo: 0, numero: 0 } },
-  { nome: "Prata e ouro", visual: { pintura: 7, detalhe: 6, acabamento: "metalico", aro: 1, corAro: 2, asa: 2, kit: 0, capo: 0, adesivo: 3, numero: 0 } },
-  { nome: "Rua", visual: { pintura: 1, detalhe: 5, acabamento: "metalico", aro: 2, corAro: 3, asa: 3, kit: 1, capo: 1, adesivo: 2, numero: 0 } },
-  { nome: "Pista", visual: { pintura: 5, detalhe: 1, acabamento: "brilhante", aro: 3, corAro: 1, asa: 0, kit: 3, capo: 2, adesivo: 1, numero: 46 } },
-  { nome: "Widebody", visual: { pintura: 2, detalhe: 6, acabamento: "brilhante", aro: 1, corAro: 1, asa: 2, kit: 2, capo: 3, adesivo: 7, numero: 0 } },
-  { nome: "Anos 70", visual: { pintura: 6, detalhe: 4, acabamento: "brilhante", aro: 0, corAro: 2, asa: 3, kit: 0, capo: 1, adesivo: 5, numero: 0 } },
-  { nome: "Rali", visual: { pintura: 1, detalhe: 5, acabamento: "fosco", aro: 3, corAro: 3, asa: 1, kit: 1, capo: 2, adesivo: 4, numero: 7 } },
+  { nome: "Clássico", visual: { pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1 } },
+  { nome: "Furtivo", visual: { pintura: 6, detalhe: 8, acabamento: "fosco", aro: 3, corAro: 1, asa: 1, kit: 1, capo: 3, adesivo: 0, numero: 0, equipe: -1 } },
+  { nome: "Prata e ouro", visual: { pintura: 7, detalhe: 6, acabamento: "metalico", aro: 1, corAro: 2, asa: 2, kit: 0, capo: 0, adesivo: 3, numero: 0, equipe: -1 } },
+  { nome: "Rua", visual: { pintura: 1, detalhe: 5, acabamento: "metalico", aro: 2, corAro: 3, asa: 3, kit: 1, capo: 1, adesivo: 2, numero: 0, equipe: -1 } },
+  { nome: "Pista", visual: { pintura: 5, detalhe: 1, acabamento: "brilhante", aro: 3, corAro: 1, asa: 0, kit: 3, capo: 2, adesivo: 1, numero: 46, equipe: -1 } },
+  { nome: "Widebody", visual: { pintura: 2, detalhe: 6, acabamento: "brilhante", aro: 1, corAro: 1, asa: 2, kit: 2, capo: 3, adesivo: 7, numero: 0, equipe: -1 } },
+  { nome: "Anos 70", visual: { pintura: 6, detalhe: 4, acabamento: "brilhante", aro: 0, corAro: 2, asa: 3, kit: 0, capo: 1, adesivo: 5, numero: 0, equipe: -1 } },
+  { nome: "Rali", visual: { pintura: 1, detalhe: 5, acabamento: "fosco", aro: 3, corAro: 3, asa: 1, kit: 1, capo: 2, adesivo: 4, numero: 7, equipe: -1 } },
 ]
 
 /** Carro de hoje (o CARCARÁ de `carros.ts`); a receita é guardada pelo id do carro, não do acerto. */
@@ -460,12 +482,15 @@ export const ID_CARRO_PADRAO = "carcara"
 
 export const formaDe = (v: VisualCarro): FormaCarro => FORMAS.find((f) => f.id === v.forma) ?? CUPE
 export const pinturaDe = (v: VisualCarro) => PINTURAS[((v.pintura % PINTURAS.length) + PINTURAS.length) % PINTURAS.length]
-/** Cores finais da receita: corpo, detalhe (o escolhido ou o par da pintura), aro e acabamento. */
+/** A equipe da receita, ou null. */
+export const equipeDe = (v: VisualCarro): Equipe | null => (v.equipe >= 0 ? (EQUIPES[v.equipe] ?? null) : null)
+
+/** Cores finais da receita: corpo, detalhe (o escolhido, o par da pintura ou os da equipe), aro e acabamento. */
 export function coresDe(v: VisualCarro) {
-  const pt = pinturaDe(v)
+  const pt = pinturaDe(v), eq = equipeDe(v)
   return {
-    corpo: pt.corpo,
-    detalhe: v.detalhe >= 0 && v.detalhe < PINTURAS.length ? PINTURAS[v.detalhe].corpo : pt.detalhe,
+    corpo: eq ? eq.corpo : pt.corpo,
+    detalhe: eq ? eq.detalhe : v.detalhe >= 0 && v.detalhe < PINTURAS.length ? PINTURAS[v.detalhe].corpo : pt.detalhe,
     aro: (CORES_ARO[v.corAro] ?? CORES_ARO[0]).cor,
     acabamento: ACABAMENTOS.find((a) => a.id === v.acabamento) ?? ACABAMENTOS[0],
   }
@@ -484,6 +509,7 @@ export function normalizarVisual(x: unknown): VisualCarro {
     aro: indice(o.aro, AROS.length, VISUAL_PADRAO.aro), corAro: indice(o.corAro, CORES_ARO.length, VISUAL_PADRAO.corAro), asa: indice(o.asa, ASAS.length, VISUAL_PADRAO.asa),
     kit: indice(o.kit, KITS.length, VISUAL_PADRAO.kit), capo: indice(o.capo, CAPOS.length, VISUAL_PADRAO.capo),
     adesivo: indice(o.adesivo, ADESIVOS.length, VISUAL_PADRAO.adesivo), numero: indice(o.numero, 100, VISUAL_PADRAO.numero),
+    equipe: indice(o.equipe, EQUIPES.length, VISUAL_PADRAO.equipe, -1),
   }
 }
 

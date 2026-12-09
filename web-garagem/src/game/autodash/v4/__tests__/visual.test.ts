@@ -7,8 +7,9 @@ import { CARRO_TESTE } from "../carro"
 import { acenderFreio, montarCarro, pintar, posarRodas } from "../modelo"
 import {
   ACABAMENTOS, ADESIVOS, AROS, ASAS, CAPOS, KITS, CHAVE_PINTURA_ANTIGA, CHAVE_VISUAL, CORES, CORES_ARO, CUPE, ID_CARRO_PADRAO, PINTURAS, PRONTOS, VISUAL_PADRAO, type VisualCarro,
-  FORMAS, formaDe, lerVisual, normalizarVisual, salvarVisual,
+  FORMAS, EQUIPES, coresDe, equipeDe, formaDe, lerVisual, normalizarVisual, salvarVisual,
 } from "../visual"
+import { RIVAIS, VISUAIS_RIVAIS } from "../rivais"
 
 // a sombra do carro pinta as manchas num canvas: no Node basta um canvas de mentira
 beforeAll(() => {
@@ -40,7 +41,7 @@ function contar(raiz: Object3D) {
 
 describe("receita do visual", () => {
   it("o padrão é o cupê de hoje com a primeira pintura", () => {
-    expect(VISUAL_PADRAO).toEqual({ forma: "cupe", pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0 })
+    expect(VISUAL_PADRAO).toEqual({ forma: "cupe", pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1 })
     expect(formaDe(VISUAL_PADRAO)).toBe(CUPE)
     expect(lerVisual(ID_CARRO_PADRAO, armazem())).toEqual(VISUAL_PADRAO)
   })
@@ -227,5 +228,48 @@ describe("faixas de corrida", () => {
       }
       expect(noTeto, forma.id).toBeGreaterThan(0) // o teto continua com faixa
     }
+  })
+})
+
+describe("pinturas de equipe (lote 4)", () => {
+  it("cada equipe tem nome, três cores, desenho e dois patrocínios, sem repetir", () => {
+    expect(EQUIPES.length).toBeGreaterThanOrEqual(6)
+    expect(new Set(EQUIPES.map((q) => q.id)).size).toBe(EQUIPES.length)
+    expect(new Set(EQUIPES.map((q) => q.corpo)).size).toBe(EQUIPES.length)
+    for (const q of EQUIPES) {
+      expect(q.patrocinios).toHaveLength(2)
+      expect(new Set([q.corpo, q.detalhe, q.acento]).size, q.id).toBe(3)
+    }
+  })
+
+  it("a equipe manda nas cores; sem equipe valem a pintura e o detalhe; índice estranho vira nenhuma", () => {
+    const v = { ...VISUAL_PADRAO, pintura: 4, detalhe: 2, equipe: 3 }
+    expect(equipeDe(v)?.id).toBe(EQUIPES[3].id)
+    expect(coresDe(v)).toMatchObject({ corpo: EQUIPES[3].corpo, detalhe: EQUIPES[3].detalhe })
+    expect(coresDe({ ...v, equipe: -1 })).toMatchObject({ corpo: PINTURAS[4].corpo, detalhe: PINTURAS[2].corpo })
+    expect(normalizarVisual({ ...v, equipe: EQUIPES.length }).equipe).toBe(-1)
+    expect(normalizarVisual({ ...v, equipe: 1.5 }).equipe).toBe(-1)
+    expect(normalizarVisual(v).equipe).toBe(3)
+  })
+
+  it("montado: a lateral da equipe é uma malha só, sem as faixas de cima, e o V tira a equipe", () => {
+    const antes = JSON.stringify(CARRO_TESTE)
+    for (let k = 0; k < EQUIPES.length; k++) {
+      const g = montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, adesivo: ADESIVOS.findIndex((a) => a.id === "faixas"), equipe: k, numero: 12 })
+      expect((g.userData.adesivo as Mesh).userData.adesivo).toBe("equipe")
+      expect(contar(g).chamadas).toBeLessThanOrEqual(15)
+      expect(contar(montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, equipe: k }, "rival")).chamadas).toBeLessThanOrEqual(7)
+      pintar(g, 2)
+      expect((g.userData.visual as VisualCarro).equipe).toBe(-1)
+      expect((g.userData.adesivo as Mesh).visible).toBe(false)
+    }
+    expect(JSON.stringify(CARRO_TESTE)).toBe(antes)
+  })
+
+  it("os rivais correm em dupla por equipe", () => {
+    expect(VISUAIS_RIVAIS).toHaveLength(RIVAIS.length)
+    const porEquipe = new Map<number, number>()
+    for (const r of VISUAIS_RIVAIS) porEquipe.set(r.equipe, (porEquipe.get(r.equipe) ?? 0) + 1)
+    for (const [k, n] of porEquipe) { expect(k).toBeGreaterThanOrEqual(0); expect(k).toBeLessThan(EQUIPES.length); expect(n).toBeLessThanOrEqual(2) }
   })
 })

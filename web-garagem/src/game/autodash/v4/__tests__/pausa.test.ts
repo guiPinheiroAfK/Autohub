@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("../render3d", () => ({
   Cena3D: class {
     modoCamera = 0; retrovisorLigado = true; olharTras = false; linhaVisivel = false; escala = 1
-    tamanho() {} montarRivais() {} montarTrafego() {} limparMarcas() {} destruir() {}
+    tamanho() {} montarRivais() {} montarTrafego() {} limparMarcas() {} esconderPodio() {} mostrarPodio() {} destruir() {}
     encerrar = vi.fn()
   },
 }))
