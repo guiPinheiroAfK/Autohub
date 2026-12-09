@@ -1252,7 +1252,10 @@ export class Cena3D {
       this.cockpit.visible = false
       for (const m of g.userData.carroceria as Mesh[]) m.visible = true
     }
-    if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
+    // dentro do carro o teto fica a ~8 cm do olho: com o corte de 30 cm da câmera ele sumia e o
+    // interior piscava (dono, 09/12: "vendo o teto transparente"). Lá dentro o corte é a 8 cm
+    const perto = this.cockpit.visible ? 0.08 : 0.3
+    if (Math.abs(this.camera.fov - fov) > 0.05 || this.camera.near !== perto) { this.camera.fov = fov; this.camera.near = perto; this.camera.updateProjectionMatrix() }
     if (this.podio) this.olharPodio(h)
     // bandeiras: apontam para onde o ar vai, esticam com a força e tremulam
     const fa = Math.hypot(this.ar.x, this.ar.y), ang = Math.atan2(this.ar.y, this.ar.x)
