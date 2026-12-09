@@ -57,6 +57,24 @@ está nos lotes abaixo; o que ainda precisa de resposta está marcado **(pergunt
 - Planalto: não achou longo (jogou pouco).
 - Celular: jogou e gostou; o problema é o navegador.
 
+**Segunda rodada (09/12)**
+- Depois do conserto, o dano que sobra não tira desempenho: o carro anda normal, mas quebra
+  mais fácil na próxima batida.
+- Pneu furado: o dono não soube dizer (zebra é normal pisar; a brita às vezes escorrega).
+  **Proposta:** só fura em batida forte, ou na brita com o pneu já passado do penhasco; zebra
+  nunca fura. Rever no playtest.
+- Na sala ao vivo: tudo configurável ao criar a sala (dano, guincho ou espectador, pneus).
+- Carros novos: o dono vai pesquisar. A única ideia firme é uma **picape de arrancada** com um
+  2JZ de ~1000 whp. Eu proponho uma lista para ele aprovar.
+- KITSUNE (350Z) ainda está estranho, a traseira principalmente. Os outros lembram.
+- Limite de 1,5 m por dentro da curva: justo.
+- Sons de evento: dá para ouvir e não incomodam; poderiam ser um pouco mais altos. Com vários
+  rivais juntos, os motores se misturam nas frequências e às vezes fica estranho.
+- ZÊNITE: rápido demais só no drift.
+- Modo Trânsito: ainda estranho, mas razoável.
+- Garagem nova: "bonita é muito forte", mas dá para entender. Pede capricho.
+- Controle (gamepad) e volante (G29): não testados.
+
 ### Lotes (ordem proposta)
 1. **Ajustes rápidos:**
    - parede fantasma do tutorial;
@@ -82,6 +100,12 @@ está nos lotes abaixo; o que ainda precisa de resposta está marcado **(pergunt
 7. **Carros novos:** FAÍSCA, TROPEIRO, SUÇUARANA, BRASA, CANGACEIRO e ESTRELA. Depois, a lista
    de motores para gravar.
 8. **Pistas mais longas**, neve fofinha, mais níveis no tutorial de drift, medalhas por classe.
+9. **Som e visual:**
+   - mixagem dos rivais (frequências que se somam);
+   - eventos um pouco mais altos;
+   - traseira do KITSUNE;
+   - capricho na garagem;
+   - o modo Trânsito.
 
 ## Só o dono pode fazer
 
