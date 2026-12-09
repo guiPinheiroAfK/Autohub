@@ -30,8 +30,6 @@ export const PIT = {
   limite: 80,
   /** s de parada (troca dos quatro pneus). */
   troca: 2.6,
-  /** s a mais para desamassar o carro destruído (proporcional ao dano médio, dano.ts). */
-  conserto: 8,
   /** m de cada lado do box em que o carro pode parar para trocar. */
   folgaBox: 9,
   /** m/s abaixo dos quais o carro conta como parado no box. */

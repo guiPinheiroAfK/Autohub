@@ -59,7 +59,8 @@ function final(x: CanvasRenderingContext2D, L: number, c: Corrida, r: Resultado[
   // faixa xadrez em cima
   for (let k = 0; k < w / 8; k++) for (const f of [0, 1]) { x.fillStyle = (k + f) % 2 ? "#fff" : "#111"; x.fillRect(px + k * 8, py + f * 4, 8, 4) }
   x.textAlign = "center"; x.font = "bold 18px system-ui"; x.fillStyle = pos === 1 ? "#4ade80" : "#fff"
-  x.fillText(pos === 1 ? "VITÓRIA!" : `P${pos} DE ${linhas}`, L / 2, py + 32)
+  const fora = r.find((q) => q.eu)?.abandonou
+  x.fillText(fora ? "ABANDONOU · carro destruído" : pos === 1 ? "VITÓRIA!" : `P${pos} DE ${linhas}`, L / 2, py + 32)
   x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
   const ganhou = largou - pos
   x.fillText(`largou em P${largou}${ganhou > 0 ? ` · ganhou ${ganhou} posiç${ganhou === 1 ? "ão" : "ões"}` : ganhou < 0 ? ` · perdeu ${-ganhou}` : ""}`, L / 2, py + 50)
@@ -71,6 +72,7 @@ function final(x: CanvasRenderingContext2D, L: number, c: Corrida, r: Resultado[
     x.fillStyle = q.eu ? "#fde047" : "#e5e7eb"
     x.textAlign = "left"; x.fillText(`${k + 1}`.padStart(2, " ") + `  ${q.nome}`, px + 20, yy)
     x.textAlign = "right"
+    if (q.abandonou) { x.fillText("ABANDONOU", px + w - 20, yy); return }
     const dif = k ? `+${(q.tempo - vencedor).toFixed(2).replace(".", ",")}` : tempoCorrida(q.tempo)
     x.fillText(`${q.estimado ? "~" : ""}${dif}${q.penal ? ` (+${q.penal}s)` : ""}`, px + w - 20, yy)
   })

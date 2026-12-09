@@ -5,8 +5,8 @@ import { type Ar, type Carro, type CarroDef, type Chao, type Comando, ASFALTO, B
 import { type Pista, type Projecao, projetar } from "./pista"
 import { superficieNoTempo } from "./clima"
 import { PIT, naPitLane, noBox, noLimitador } from "./pit"
-import { type Composto, novoPneu } from "./pneus"
-import { DANO, bater, novoDano, totalDano, zonaDa } from "./dano"
+import { type Composto, PNEU_GASTO, novoPneu } from "./pneus"
+import { DANO, bater, consertar, pedrada, tempoDeConserto, zonaDa } from "./dano"
 import { type VentoDef, ventoEm } from "./vento"
 
 export const FANTASMA_HZ = 20
@@ -143,12 +143,12 @@ function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
     // a equipe segura o carro no macaco até acabar
     b.troca -= dt
     c.vx = 0; c.vy = 0; c.r = 0
-    if (b.troca <= 0) { b.troca = 0; if (c.pneu) c.pneu = novoPneu(b.trocar); if (c.dano) c.dano = novoDano(); b.trocas++; b.trocou = true }
+    if (b.troca <= 0) { b.troca = 0; if (c.pneu) c.pneu = novoPneu(b.trocar); if (c.dano) consertar(c.dano); b.trocas++; b.trocou = true }
     return comandoDoBox(cmd, 0, 1)
   }
-  // a equipe troca o pneu e desamassa o carro: quanto mais batido, mais demora (na sala sem
-  // pneus, só o conserto)
-  if ((c.pneu || c.dano) && b.parado && !b.trocou) { b.troca = (c.pneu ? PIT.troca : 0) + (c.dano ? PIT.conserto * totalDano(c.dano) : 0); if (b.troca > 0) return comandoDoBox(cmd, 0, 1); b.trocou = true }
+  // a equipe troca o pneu e conserta 70% do dano recebido: quanto mais batido, mais demora,
+  // até ~30 s (dano.ts; na sala sem pneus, só o conserto)
+  if ((c.pneu || c.dano) && b.parado && !b.trocou) { b.troca = (c.pneu ? PIT.troca : 0) + (c.dano ? tempoDeConserto(c.dano) : 0); if (b.troca > 0) return comandoDoBox(cmd, 0, 1); b.trocou = true }
   if (!b.limitador) return cmd
   if (v > lim) return comandoDoBox(cmd, 0, Math.max(cmd.freio, Math.min(1, 0.4 + (v - lim) / 2)))
   // perto do limite o gás é cortado aos poucos (o limitador de verdade corta a injeção)
@@ -208,7 +208,9 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   const m = segurarNoMuro(p, c, w.proj, dt)
   if (m.proj) w.proj = m.proj
   // a batida amassa a zona que encostou (a normal do muro aponta do carro para ele)
-  if (c.dano && m.encostou && m.vn > DANO.minimo) bater(c.dano, zonaDa(-m.nx, -m.ny, c.psi), m.vn)
+  if (c.dano && m.encostou && m.vn > DANO.minimo) bater(c.dano, zonaDa(-m.nx, -m.ny, c.psi), m.vn, aoLongo(c, m.x, m.y))
+  // pneu passado do penhasco andando na brita: a pedra fura (dano.ts)
+  if (c.dano && c.pneu && c.pneu.desgaste > PNEU_GASTO.penhasco) pedrada(c.dano, piso(w).brita > 0.5, true, velocidade(c) > 8, w.proj.lado, dt)
   w.raspa = m.encostou ? m.raspa : 0
   w.contatoMuro = m.encostou ? { x: m.x, y: m.y, nx: m.nx, ny: m.ny } : null
   if (m.encostou) {
@@ -295,6 +297,9 @@ export function chaoDaPista(p: Pista, proj: Projecao, c: Carro): Chao | null {
   const gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp // velocidade no mundo
   return chaoEm(p.inclina[i], p.kv[i], p.rumo[i], gx * Math.cos(p.rumo[i]) + gy * Math.sin(p.rumo[i]))
 }
+
+/** Onde fica o ponto (x, y) ao longo do carro: m à frente do centro (< 0 para trás). */
+export const aoLongo = (c: Carro, x: number, y: number) => (x - c.x) * Math.cos(c.psi) + (y - c.y) * Math.sin(c.psi)
 
 /** O chão sob o carro: asfalto, ou fora dele grama ou brita (do lado da caixa). */
 export function superficie(p: Pista, proj: Projecao, fora: boolean): Superficie {

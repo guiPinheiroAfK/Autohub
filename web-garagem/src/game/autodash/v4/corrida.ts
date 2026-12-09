@@ -46,11 +46,13 @@ export interface Corrida {
   cortes: number
   /** Tempo de corrida (s, sem a penalidade) de quem já recebeu a bandeirada. */
   chegada: Map<string, number>
+  /** Quem saiu de guincho (carro destruído, dano.ts): fica atrás de todos, sem tempo. */
+  abandono: Set<string>
 }
 
 export const EU = "VOCÊ"
 
-export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, classAte: null, grade: [], inicio: null, cortes: 0, chegada: new Map() })
+export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, classAte: null, grade: [], inicio: null, cortes: 0, chegada: new Map(), abandono: new Set() })
 
 /** Cruzou a linha a primeira vez: acabou a volta de saída e o relógio da classificação corre. */
 export function abrirClassificacao(c: Corrida, agora: number) {
@@ -100,7 +102,7 @@ export function largar(c: Corrida, t: number, cortesAgora: number) {
  */
 export function passoCorrida(c: Corrida, t: number, L: number, quem: readonly { nome: string; m: number }[]) {
   if (c.inicio === null || (c.fase !== "corrida" && c.fase !== "fim")) return
-  for (const q of quem) if (!c.chegada.has(q.nome) && q.m >= c.voltas * L) {
+  for (const q of quem) if (!c.chegada.has(q.nome) && !c.abandono.has(q.nome) && q.m >= c.voltas * L) {
     c.chegada.set(q.nome, t - c.inicio)
     if (q.nome === EU) c.fase = "fim"
   }
@@ -120,7 +122,14 @@ export const voltaAtual = (c: Corrida, m: number, L: number) => Math.min(c.volta
 
 export const penalidade = (c: Corrida, cortesAgora: number) => Math.max(0, c.cortes + cortesAgora) * CORRIDA.penalidade
 
-export interface Resultado { nome: string; eu: boolean; tempo: number; penal: number; estimado: boolean }
+export interface Resultado { nome: string; eu: boolean; tempo: number; penal: number; estimado: boolean; abandonou: boolean }
+
+/** Saiu de guincho: a prova acabou para ele (se for o jogador, a corrida acaba). */
+export function abandonar(c: Corrida, nome: string) {
+  if (c.chegada.has(nome)) return
+  c.abandono.add(nome)
+  if (nome === EU && (c.fase === "corrida" || c.fase === "grade")) c.fase = "fim"
+}
 
 /**
  * A classificação final: o tempo de cada um mais a penalidade (só o jogador corta caminho).
@@ -131,9 +140,12 @@ export function resultado(c: Corrida, t: number, L: number, quem: readonly { nom
   const lista = quem.map((q): Resultado => {
     const eu = q.nome === EU, penal = eu ? penalidade(c, cortesAgora) : 0, chegou = c.chegada.get(q.nome)
     const tempo = chegou ?? (t - ini) + Math.max(0, fim - q.m) / Math.max(15, q.v)
-    return { nome: q.nome, eu, tempo: tempo + penal, penal, estimado: chegou === undefined }
+    const abandonou = c.abandono.has(q.nome)
+    return { nome: q.nome, eu, tempo: abandonou ? Infinity : tempo + penal, penal, estimado: chegou === undefined, abandonou }
   })
-  return lista.sort((a, b) => a.tempo - b.tempo)
+  // quem abandonou fica atrás de todos, na ordem de quanto andou
+  const m = new Map(quem.map((q) => [q.nome, q.m]))
+  return lista.sort((a, b) => a.tempo - b.tempo || (m.get(b.nome) ?? 0) - (m.get(a.nome) ?? 0))
 }
 
 /** Tempo de corrida como o HUD escreve: 4:12,35 ou 43,98. */

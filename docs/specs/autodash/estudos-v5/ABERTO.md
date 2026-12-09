@@ -83,6 +83,23 @@ está nos lotes abaixo; o que ainda precisa de resposta está marcado **(pergunt
 - classificação de 1 min 45 s contados da linha (a volta aberta no fim vale);
 - pneus e dano na sala como opções do dono, desligadas por padrão (protocolo 6).
 
+**Lote 2 (dano 2) feito em 09/12:**
+- rodas: a batida de lado entorta a roda daquele canto, e uma pancada de 58 km/h ou mais
+  (ou a roda já muito torta) fura o pneu;
+- o pneu passado do penhasco fura depois de 1,5 s na brita;
+- pneu furado e roda torta tiram aderência do eixo e puxam para o lado deles;
+- aviso opcional "ir ao box?" (tecla 5 aceita) quando o carro piora, e o HUD mostra os metros
+  até a entrada;
+- o box conserta 70% do recebido, em até ~30 s; o resto vira cicatriz, que não tira
+  desempenho mas conta para quebrar. Rodas e pneus saem novos;
+- carro destruído: o motor morre e o guincho chega em 15 s. Na corrida, ABANDONOU no
+  resultado; na classificação, o guincho leva para a grade (larga com o tempo que fez); no
+  Trânsito, a prova acaba ao quebrar (a batida forte não acaba mais sozinha);
+- os rivais levam dano (muro e toque) e saem de guincho também;
+- dano na arrancada solo (sem box).
+- **Falta:** o guincho é só o relógio e o carro some (o caminhão vindo por fora fica para o
+  lote 3, o do 3D); os rivais ainda não param no box (lote 4); na sala, destruído fica parado.
+
 A parede fantasma do tutorial de drift **não foi achada**: a volta do Pátio roda sem
 nenhuma batida no muro, do centro a 22 m para cada lado, e a vista da linha não mostra nada
 estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.

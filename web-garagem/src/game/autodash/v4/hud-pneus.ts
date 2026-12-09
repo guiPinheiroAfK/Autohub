@@ -18,6 +18,12 @@ export interface EstadoPneus {
   voltaDeVolta: boolean
   /** Dano das batidas (dano.ts): o carrinho das quatro zonas ao lado do pneu. */
   dano?: Dano
+  /** O aviso "ir ao box?" (5 aceita) está na tela. */
+  ofertaBox?: boolean
+  /** Aceitou o box: metros até a entrada da pit lane (null sem chamado). */
+  ateEntrada?: number | null
+  /** Carro destruído: s até o guincho chegar (0: já levou; null: inteiro). */
+  guincho?: number | null
 }
 
 /** Cor de uma zona: verde inteira, amarela amassada, vermelha destruída. */
@@ -62,7 +68,15 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
   // a pit lane, no meio
   const b = e.box, my = 168
   x.textAlign = "center"
-  if (b.troca > 0) {
+  if (e.guincho != null) {
+    // depois que o guincho leva, a tela é do resultado
+    if (e.guincho > 0) {
+      x.font = "bold 22px system-ui"; x.fillStyle = "#f87171"
+      x.fillText("CARRO DESTRUÍDO", L / 2, my)
+      x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
+      x.fillText(`o guincho chega em ${Math.ceil(e.guincho)} s`, L / 2, my + 18)
+    }
+  } else if (b.troca > 0) {
     x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
     const conserto = !!e.dano && totalDano(e.dano) >= 0.01
     x.fillText(`${!e.pneu ? "CONSERTANDO" : conserto ? "PNEU E CONSERTO" : "TROCANDO PNEU"} · ${b.troca.toFixed(1)} s`, L / 2, my)
@@ -73,6 +87,15 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     x.fillText(b.limitador ? `LIMITADOR ${PIT.limite} km/h` : "PIT LANE", L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(b.trocou ? (e.pneu ? "pneu novo: siga para a saída" : "pronto: siga para a saída") : e.voltaDeVolta || !e.pneu ? "pare no box (faixa amarela)" : `pare na faixa amarela · ${e.tecla} escolhe: ${COMPOSTOS[b.trocar].nome.toUpperCase()}`, L / 2, my + 18)
+  } else if (e.ateEntrada != null) {
+    x.font = "bold 16px system-ui"; x.fillStyle = "#fde047"
+    x.fillText(`BOX · entrada da pit lane em ${Math.round(e.ateEntrada)} m (à direita)`, L / 2, my)
+  } else if (e.ofertaBox && e.dano) {
+    const d = e.dano, furos = d.furos.filter((f) => f).length
+    x.font = "bold 18px system-ui"; x.fillStyle = "#fb923c"
+    x.fillText(furos ? (furos > 1 ? "PNEUS FURADOS" : "PNEU FURADO") : d.rodas.some((r) => r >= 0.5) ? "RODA TORTA" : "CARRO DANIFICADO", L / 2, my)
+    x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
+    x.fillText("5: ir ao box · ignore para seguir", L / 2, my + 18)
   } else if (e.voltaDeVolta && e.temPit) {
     x.font = "bold 14px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText("FIM · entre na pit lane (à direita) e pare no box", L / 2, my)

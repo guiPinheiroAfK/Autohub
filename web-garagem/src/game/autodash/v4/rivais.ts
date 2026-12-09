@@ -25,13 +25,16 @@ import { type Ar, type Carro, type CarroDef, type Comando, deriva, novoCarro, pa
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { defNoTempo } from "./clima"
 import { segurarNoMuro } from "./bordas"
-import { chaoDaPista, superficie } from "./mundo"
+import { aoLongo, chaoDaPista, superficie } from "./mundo"
+import { DANO, bater, destruido, zonaDa } from "./dano"
 import { type Corredor, type Jeito, type Mente, conduzir, hashSemente, livreAtras, novaMente, vacuoAtras } from "./disputa"
 import { type Piloto, comandar } from "./piloto"
 import { PASSO, type Pista, type Projecao, projetar } from "./pista"
 
 export interface Rival {
   nome: string
+  /** Saiu de guincho (carro destruído, dano.ts): longe da pista e fora da disputa. */
+  guinchado?: boolean
   /** O carro do rival (carros.ts), se não for o do jogador. */
   idCarro?: string
   /** Número do carro (na etiqueta sobre ele); 0 sem número. */
@@ -210,8 +213,11 @@ export const VACUO_LARGADA = 30
  * não são rivais (o jogador): os rivais os enxergam do mesmo jeito que se enxergam.
  */
 export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, outros: readonly Corredor[] = []) {
-  const todos: Corredor[] = outros.length ? [...rs, ...outros] : rs
+  // quem saiu de guincho não está mais na pista: ninguém o enxerga (a lista só é refeita quando há um)
+  const naPista = rs.some((r) => r.guinchado) ? rs.filter((r) => !r.guinchado) : rs
+  const todos: Corredor[] = outros.length ? [...naPista, ...outros] : naPista
   rs.forEach((r, k) => {
+    if (r.guinchado) return
     const c = r.carro
     const grama = foraDoAsfalto(p, r.proj.s, r.proj.lado, c.def.largura / 2)
     if (grama && !r.naGrama) r.saidas++
@@ -233,6 +239,8 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     r.proj = projetar(p, c.x, c.y, r.proj.i)
     const m = segurarNoMuro(p, c, r.proj, dt)
     if (m.proj) r.proj = m.proj
+    // a batida amassa o rival também (dano.ts; o carro dele só tem dano se a prova liga)
+    if (c.dano && m.encostou && m.vn > DANO.minimo) bater(c.dano, zonaDa(-m.nx, -m.ny, c.psi), m.vn, aoLongo(c, m.x, m.y))
     if (m.encostou && !r.noMuro) r.muros++
     r.noMuro = m.encostou
     r.impacto = Math.max(r.impacto, m.vn)
@@ -241,7 +249,8 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     // resgate seguro: só volta à pista sem ninguém chegando atrás do ponto
     // (estudo 12: com um carro parado logo à frente, o ponto de sempre nunca ficava livre e
     // ele esperava para sempre; tenta mais adiante, além do parado)
-    if (r.parado > CONTATO.resgate) {
+    // destruído não volta à pista: espera o guincho (jogo.ts)
+    if (r.parado > CONTATO.resgate && !(c.dano && destruido(c.dano))) {
       for (const mais of [8, 30, 60]) {
         const i = (r.proj.i + mais) % p.n
         if (livreAtras(p, i, c, todos)) { resgatarRival(p, r, i); break }
