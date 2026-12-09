@@ -1,7 +1,7 @@
 // AutoDash V4 — HUD da corrida (corrida.ts), por cima do HUD de sempre e na mesma escala
 // (960×540): a classificação (volta n/2 e a melhor), a grade (em que casa larga), a corrida
 // (volta n/N, posição e a penalidade de corte) e a classificação final na bandeirada.
-import { CORRIDA, type Corrida, type Resultado, tempoCorrida } from "./corrida"
+import { CORRIDA, type Corrida, type Resultado, restaClass, tempoCorrida } from "./corrida"
 
 export interface EstadoCorrida {
   corrida: Corrida
@@ -27,7 +27,9 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
     x.font = "bold 12px system-ui"; x.fillStyle = "#c4b5fd"
     x.fillText("CLASSIFICAÇÃO", L / 2, y - 8)
     x.font = "bold 22px system-ui"; x.fillStyle = "#fff"
-    x.fillText(e.foraDaLinha ? "VOLTA DE SAÍDA" : `VOLTA ${Math.min(CORRIDA.classificacao, c.voltasClass + 1)}/${CORRIDA.classificacao}`, L / 2, y + 16)
+    // o relógio da sessão; acabado, a volta aberta é a última
+    const resta = restaClass(c, e.t)
+    x.fillText(e.foraDaLinha || resta === null ? "VOLTA DE SAÍDA" : resta > 0 ? `${Math.floor(resta / 60)}:${String(Math.floor(resta % 60)).padStart(2, "0")}` : "ÚLTIMA VOLTA", L / 2, y + 16)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(c.melhorClass === null ? "a melhor volta válida decide a sua casa na grade" : `melhor ${tempoCorrida(c.melhorClass)}`, L / 2, y + 34)
   } else if (c.fase === "grade") {

@@ -7,7 +7,8 @@ import { PIT } from "./pit"
 import { COMPOSTOS, type Pneu, fatorDoDesgaste, PNEU_GASTO } from "./pneus"
 
 export interface EstadoPneus {
-  pneu: Pneu
+  /** Sem pneu (sala com pneus desligados e dano ligado): só o dano e a pit lane. */
+  pneu?: Pneu
   box: Box
   /** A pista tem pit lane. */
   temPit: boolean
@@ -27,19 +28,22 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
   x.save(); x.scale(s, s)
   x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
   // o pneu: um anel na cor do composto, a letra e a barra do que resta
-  const c = COMPOSTOS[e.pneu.composto], resta = 1 - e.pneu.desgaste
   const cx = L - 54, cy = 262
-  x.lineWidth = 6; x.strokeStyle = "#111827"; x.beginPath(); x.arc(cx, cy, 17, 0, 7); x.stroke()
-  x.lineWidth = 3; x.strokeStyle = c.cor; x.beginPath(); x.arc(cx, cy, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * resta); x.stroke()
-  x.font = "bold 15px system-ui"; x.fillStyle = c.cor; x.textAlign = "center"; x.textBaseline = "middle"
-  x.fillText(c.letra, cx, cy + 1)
-  x.textBaseline = "alphabetic"
-  x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"
-  x.fillText(`${c.nome.toUpperCase()} ${Math.round(resta * 100)}%`, cx, cy + 32)
-  // passou do penhasco: o aviso de que o pneu acabou
-  if (e.pneu.desgaste > PNEU_GASTO.penhasco) {
-    x.fillStyle = "#f87171"
-    x.fillText(`ADERÊNCIA ${Math.round(fatorDoDesgaste(e.pneu.desgaste) * 100)}%`, cx, cy + 44)
+  x.textAlign = "center"
+  if (e.pneu) {
+    const c = COMPOSTOS[e.pneu.composto], resta = 1 - e.pneu.desgaste
+    x.lineWidth = 6; x.strokeStyle = "#111827"; x.beginPath(); x.arc(cx, cy, 17, 0, 7); x.stroke()
+    x.lineWidth = 3; x.strokeStyle = c.cor; x.beginPath(); x.arc(cx, cy, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * resta); x.stroke()
+    x.font = "bold 15px system-ui"; x.fillStyle = c.cor; x.textAlign = "center"; x.textBaseline = "middle"
+    x.fillText(c.letra, cx, cy + 1)
+    x.textBaseline = "alphabetic"
+    x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"
+    x.fillText(`${c.nome.toUpperCase()} ${Math.round(resta * 100)}%`, cx, cy + 32)
+    // passou do penhasco: o aviso de que o pneu acabou
+    if (e.pneu.desgaste > PNEU_GASTO.penhasco) {
+      x.fillStyle = "#f87171"
+      x.fillText(`ADERÊNCIA ${Math.round(fatorDoDesgaste(e.pneu.desgaste) * 100)}%`, cx, cy + 44)
+    }
   }
   // o dano: um carrinho visto de cima à esquerda do pneu, cada lado na cor da sua zona
   if (e.dano) {
@@ -60,14 +64,15 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
   x.textAlign = "center"
   if (b.troca > 0) {
     x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
-    x.fillText(`${e.dano && totalDano(e.dano) >= 0.01 ? "PNEU E CONSERTO" : "TROCANDO PNEU"} · ${b.troca.toFixed(1)} s`, L / 2, my)
+    const conserto = !!e.dano && totalDano(e.dano) >= 0.01
+    x.fillText(`${!e.pneu ? "CONSERTANDO" : conserto ? "PNEU E CONSERTO" : "TROCANDO PNEU"} · ${b.troca.toFixed(1)} s`, L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText(`entra o ${COMPOSTOS[b.trocar].nome.toLowerCase()}`, L / 2, my + 18)
+    if (e.pneu) x.fillText(`entra o ${COMPOSTOS[b.trocar].nome.toLowerCase()}`, L / 2, my + 18)
   } else if (b.naPit) {
     x.font = "bold 18px system-ui"; x.fillStyle = b.limitador ? "#fb923c" : "#e5e7eb"
     x.fillText(b.limitador ? `LIMITADOR ${PIT.limite} km/h` : "PIT LANE", L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText(b.trocou ? "pneu novo: siga para a saída" : e.voltaDeVolta ? "pare no box (faixa amarela)" : `pare na faixa amarela · ${e.tecla} escolhe: ${COMPOSTOS[b.trocar].nome.toUpperCase()}`, L / 2, my + 18)
+    x.fillText(b.trocou ? (e.pneu ? "pneu novo: siga para a saída" : "pronto: siga para a saída") : e.voltaDeVolta || !e.pneu ? "pare no box (faixa amarela)" : `pare na faixa amarela · ${e.tecla} escolhe: ${COMPOSTOS[b.trocar].nome.toUpperCase()}`, L / 2, my + 18)
   } else if (e.voltaDeVolta && e.temPit) {
     x.font = "bold 14px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText("FIM · entre na pit lane (à direita) e pare no box", L / 2, my)

@@ -143,11 +143,12 @@ function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
     // a equipe segura o carro no macaco até acabar
     b.troca -= dt
     c.vx = 0; c.vy = 0; c.r = 0
-    if (b.troca <= 0) { b.troca = 0; c.pneu = novoPneu(b.trocar); if (c.dano) c.dano = novoDano(); b.trocas++; b.trocou = true }
+    if (b.troca <= 0) { b.troca = 0; if (c.pneu) c.pneu = novoPneu(b.trocar); if (c.dano) c.dano = novoDano(); b.trocas++; b.trocou = true }
     return comandoDoBox(cmd, 0, 1)
   }
-  // a equipe troca o pneu e desamassa o carro: quanto mais batido, mais demora
-  if (c.pneu && b.parado && !b.trocou) { b.troca = PIT.troca + (c.dano ? PIT.conserto * totalDano(c.dano) : 0); return comandoDoBox(cmd, 0, 1) }
+  // a equipe troca o pneu e desamassa o carro: quanto mais batido, mais demora (na sala sem
+  // pneus, só o conserto)
+  if ((c.pneu || c.dano) && b.parado && !b.trocou) { b.troca = (c.pneu ? PIT.troca : 0) + (c.dano ? PIT.conserto * totalDano(c.dano) : 0); if (b.troca > 0) return comandoDoBox(cmd, 0, 1); b.trocou = true }
   if (!b.limitador) return cmd
   if (v > lim) return comandoDoBox(cmd, 0, Math.max(cmd.freio, Math.min(1, 0.4 + (v - lim) / 2)))
   // perto do limite o gás é cortado aos poucos (o limitador de verdade corta a injeção)

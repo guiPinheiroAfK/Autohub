@@ -76,6 +76,17 @@ está nos lotes abaixo; o que ainda precisa de resposta está marcado **(pergunt
 - Controle (gamepad) e volante (G29): não testados.
 
 ### Lotes (ordem proposta)
+
+**Lote 1 feito em 09/12** (branch `feat/autodash-v4-dano-e-pneus-online`):
+- clutch kick mais forte: o volante do motor foi de 0,3 para 0,6 kg·m² e a traseira solta mais
+  (0,55 → 0,4). No acerto de drift, a 60 km/h, 0,5 s depois de soltar: 6° de lado viraram 12°;
+- classificação de 1 min 45 s contados da linha (a volta aberta no fim vale);
+- pneus e dano na sala como opções do dono, desligadas por padrão (protocolo 6).
+
+A parede fantasma do tutorial de drift **não foi achada**: a volta do Pátio roda sem
+nenhuma batida no muro, do centro a 22 m para cada lado, e a vista da linha não mostra nada
+estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.
+
 1. **Ajustes rápidos:**
    - parede fantasma do tutorial;
    - clutch kick mais forte;

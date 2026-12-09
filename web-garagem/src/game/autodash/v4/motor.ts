@@ -57,7 +57,10 @@ export interface Cambio {
  * O motor não morre.
  */
 export const EMBREAGEM = {
-  inercia: 0.3,  // kg·m² do volante do motor e do que gira com ele
+  // 09/12, dono: "falta mais força no clutch kick, o tranco tá normal": o volante do motor
+  // ficou mais pesado (0,3 → 0,6: o giro que cai empurra mais) e a traseira solta mais (0,55 →
+  // 0,4). No acerto de drift a 60 km/h, 0,5 s depois de soltar: 6° de lado viraram 12°
+  inercia: 0.6,  // kg·m² do volante do motor e do que gira com ele
   janela: 0.3,   // s depois de soltar em que o giro a mais vira força
   solto: 9,      // 1/s: quão rápido o giro segue o gás com o motor solto
   agarra: 5,     // 1/s: quão rápido o giro cai até o das rodas depois de soltar (a roda patinando acelera)
@@ -66,7 +69,7 @@ export const EMBREAGEM = {
    * esteja muito funcional"). O tranco faz a roda patinar, e pneu patinando segura menos de lado:
    * sem isto o pneu já estava no limite e o giro a mais quase não mudava nada (+10° em 0,6 s).
    */
-  soltaTraseira: 0.55,
+  soltaTraseira: 0.4,
 }
 
 /**

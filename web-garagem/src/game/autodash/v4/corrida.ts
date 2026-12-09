@@ -1,14 +1,18 @@
 // AutoDash V4 — corrida de verdade, no jeito do kart (dono, 07/12: "um modo com quantidade de
 // voltas definidas e 2 voltas de reconhecimento + posição no grid, tipo kart"). Antes da
-// largada, duas voltas sozinho na pista valem a classificação; a melhor volta válida põe o
+// largada, 1 min 45 s sozinho na pista valem a classificação (dono, 09/12: no lugar das duas
+// voltas, para ninguém preparar a primeira inteira para a segunda); a melhor volta válida põe o
 // jogador na grade entre os rivais (o mais rápido na pole). Depois, semáforo e N voltas. Quem
 // corta caminho na corrida leva segundos no tempo final em vez de perder a volta.
 // Sem desenho e sem Three: roda igual no teste e no jogo.
 import { hashSemente } from "./disputa"
 
 export const CORRIDA = {
-  /** Voltas de classificação (sozinho, antes da grade). */
-  classificacao: 2,
+  /**
+   * s de classificação, contados de quando o jogador cruza a linha a primeira vez (o fim da
+   * volta de saída). A volta aberta quando o tempo acaba ainda vale: ela fecha a sessão.
+   */
+  tempoClass: 105,
   /** s somados ao tempo final por corte de caminho na corrida. */
   penalidade: 3,
   /** Espalhamento do tempo de classificação de cada rival em torno do tempo pedido (fração). */
@@ -32,6 +36,8 @@ export interface Corrida {
   /** Voltas de classificação fechadas e a melhor válida (null sem nenhuma válida). */
   voltasClass: number
   melhorClass: number | null
+  /** Relógio do mundo em que o tempo de classificação acaba (null na volta de saída). */
+  classAte: number | null
   /** A grade, da pole para trás, com o tempo de classificação de cada um. */
   grade: Inscrito[]
   /** Relógio do mundo no verde (null antes de apagar as luzes). */
@@ -44,14 +50,22 @@ export interface Corrida {
 
 export const EU = "VOCÊ"
 
-export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, grade: [], inicio: null, cortes: 0, chegada: new Map() })
+export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, classAte: null, grade: [], inicio: null, cortes: 0, chegada: new Map() })
 
-/** Uma volta de classificação fechou. Devolve true quando a classificação acabou. */
-export function fecharVoltaClass(c: Corrida, tempo: number, valida: boolean): boolean {
+/** Cruzou a linha a primeira vez: acabou a volta de saída e o relógio da classificação corre. */
+export function abrirClassificacao(c: Corrida, agora: number) {
+  if (c.fase === "classificacao" && c.classAte === null) c.classAte = agora + CORRIDA.tempoClass
+}
+
+/** s que restam de classificação (null na volta de saída; 0 quando só falta fechar a volta). */
+export const restaClass = (c: Corrida, agora: number) => (c.classAte === null ? null : Math.max(0, c.classAte - agora))
+
+/** Uma volta de classificação fechou em `agora`. Devolve true quando a classificação acabou. */
+export function fecharVoltaClass(c: Corrida, tempo: number, valida: boolean, agora: number): boolean {
   if (c.fase !== "classificacao") return false
   c.voltasClass++
   if (valida && (c.melhorClass === null || tempo < c.melhorClass)) c.melhorClass = tempo
-  if (c.voltasClass < CORRIDA.classificacao) return false
+  if (c.classAte === null || agora < c.classAte) return false
   c.fase = "grade"
   return true
 }

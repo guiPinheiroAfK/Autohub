@@ -29,7 +29,7 @@ import { desenharTutorial } from "./hud-tutorial"
 import { ARRANCADA, type Arrancada, type EventoArrancada, PISTA_ARRANCADA, type RecordeArrancada, RivalArrancada, comandoDaArrancada, lerRecordeArrancada, medir, novaArrancada, passoArrancada, porNaFaixa, recordeDe, total } from "./arrancada"
 import { desenharArrancada } from "./hud-arrancada"
 import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, fecharVoltaDrift, lerRecordeDrift, novoDrift, passoDrift, resumoDrift } from "./drift"
-import { CORRIDA, type Corrida, EU, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
+import { CORRIDA, type Corrida, EU, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
 import { desenharCorrida } from "./hud-corrida"
 import {
   PISTA_RODOVIA, PLACAR, type Placar, type RecordeTransito, TRANSITO, type Transito, bater, lerRecordeTransito, naContramao, novoPlacar, novoTransito, passoPlacar, passoTransito,
@@ -654,7 +654,7 @@ export class JogoV4 {
       naCasa = quais.map((q) => { const g = casaDaGrade(grade.findIndex((x) => x.nome === q.nome)); return { ...q, adiante: g.s, lado: g.lado } })
     }
     this.rivais = nivel ? novosRivais(this.pista, this.carro.def, naCasa, semente, true) : []
-    if (this.voltasComPneu()) for (const r of this.rivais) r.carro.pneu = novoPneu(this.pneuDoRival(r.nome))
+    if (this.regras().pneus) for (const r of this.rivais) r.carro.pneu = novoPneu(this.pneuDoRival(r.nome))
     if (this.rivais.length) this.porNaGrade(casa)
     this.longe = []; this.toqueCarro = null
     // cada rival com a física e a forma do seu carro
@@ -681,6 +681,13 @@ export class JogoV4 {
     return this.online && !this.arrancada ? this.online.sessao.voltas : 0
   }
 
+  /** Pneus e dano valem? Na corrida solo com voltas sempre; na sala, se o dono ligou (desligados por padrão). */
+  private regras(): { pneus: boolean; dano: boolean } {
+    if (!this.voltasComPneu()) return { pneus: false, dano: false }
+    const sala = this.online?.sessao.cfg
+    return sala ? { pneus: sala.pneus, dano: sala.dano } : { pneus: true, dano: true }
+  }
+
   /**
    * Pneus só na corrida com voltas (pneus.ts): o jogador larga com o do lobby (ou o do
    * engenheiro) e a troca no box sugere o do engenheiro. Fora da corrida o carro anda sem
@@ -688,11 +695,10 @@ export class JogoV4 {
    */
   private calcarPneus() {
     const c = this.mundo.carro
-    if (!this.voltasComPneu()) { delete c.pneu; delete c.dano; return }
-    const escolha = lerPneuLargada(), eng = this.pneuDoEngenheiro()
-    c.pneu = novoPneu(escolha === "auto" ? eng : escolha)
-    // o dano das batidas (dano.ts) vale junto com os pneus: o box conserta os dois
-    c.dano = novoDano()
+    const { pneus, dano } = this.regras(), escolha = lerPneuLargada(), eng = this.pneuDoEngenheiro()
+    if (pneus) c.pneu = novoPneu(escolha === "auto" ? eng : escolha); else delete c.pneu
+    // o dano das batidas (dano.ts): o box conserta junto com a troca
+    if (dano) c.dano = novoDano(); else delete c.dano
     this.mundo.box = novoBox(eng)
   }
 
@@ -1287,9 +1293,10 @@ export class JogoV4 {
     const w = this.mundo
     if (this.tutorial || this.arrancada || this.transito) return // no Pátio, na reta de arrancada e na rodovia as voltas não contam (nem histórico, nem telemetria)
     const sv = cruzarLinha(this.setores, w.voltaIni!, fechou ? w.ultima : null, w.ultimaValida)
+    if (this.corrida) abrirClassificacao(this.corrida, w.t)
     if (!fechou || w.ultima === null) { descartarVolta(this.telemetria); return }
     this.desafio?.fechouVolta(w)
-    const daClass = this.corrida?.fase === "classificacao" && fecharVoltaClass(this.corrida, w.ultima, w.ultimaValida)
+    const daClass = this.corrida?.fase === "classificacao" && fecharVoltaClass(this.corrida, w.ultima, w.ultimaValida, w.t)
     if (this.drift && !this.drift.fim) {
       fecharVoltaDrift(this.drift, w.ultima, w.t)
       if (this.drift.fim) this.fimDoDrift()
@@ -1423,7 +1430,7 @@ export class JogoV4 {
         volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
         penal: penalidade(c, w.cortes), resultado: c.fase === "fim" ? resultado(c, w.t, L, todos, w.cortes) : null,
       })
-      if (w.carro.pneu) desenharPneus(this.hud, hc.width, hc.height, { pneu: w.carro.pneu, box: w.box, temPit: !!this.pista.pit, tecla: "4", voltaDeVolta: this.voltaDeVoltaAte !== null, dano: w.carro.dano })
+      if (w.carro.pneu || w.carro.dano) desenharPneus(this.hud, hc.width, hc.height, { pneu: w.carro.pneu, box: w.box, temPit: !!this.pista.pit, tecla: "4", voltaDeVolta: this.voltaDeVoltaAte !== null, dano: w.carro.dano })
     }
     if (this.tutorial) desenharTutorial(this.hud, hc.width, hc.height, this.tutorial, w.t)
     if (this.arrancada) desenharArrancada(this.hud, hc.width, hc.height, { a: this.arrancada, recorde: this.recordeArrancada, novoRecorde: this.novoRecordeArrancada, rival: this.online?.outros()[0]?.nome ?? "RIVAL", online: !!this.online, totalOutro: this.totalDoOutro() })
