@@ -28,7 +28,7 @@ import { desenharTransito } from "./hud-transito"
 import { desenharDrift } from "./hud-drift"
 import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeDrift, pilotoDeTeste, posicionar } from "./drift-tutorial"
 import { desenharTutorial } from "./hud-tutorial"
-import { ARRANCADA, type Arrancada, ESTAGIO, type EventoArrancada, PISTA_ARRANCADA, preparado, turboDaLargada, type RecordeArrancada, RivalArrancada, comandoDaArrancada, lerRecordeArrancada, medir, novaArrancada, passoArrancada, porNaFaixa, recordeDe, total } from "./arrancada"
+import { ARRANCADA, type Arrancada, ESTAGIO, type EventoArrancada, PISTA_ARRANCADA, preparado, turboDaLargada, type RecordeArrancada, RivalArrancada, comandoDaArrancada, lerRecordeArrancada, medir, novaArrancada, passoArrancada, porNaFaixa, rabisco, recordeDe, total } from "./arrancada"
 import { desenharArrancada } from "./hud-arrancada"
 import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, fecharVoltaDrift, lerRecordeDrift, novoDrift, passoDrift, resumoDrift } from "./drift"
 import { CORRIDA, type Corrida, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
@@ -982,7 +982,11 @@ export class JogoV4 {
 
   /** Um passo da arrancada: o rival anda, a prova mede; no fim, o recorde. */
   private passoArrancadaJogo(dt: number) {
-    if (this.arrancada) turboDaLargada(this.arrancada, this.mundo.carro, dt)
+    if (this.arrancada) {
+      turboDaLargada(this.arrancada, this.mundo.carro, dt)
+      const j = this.arrancada.jog
+      if (j.saiuEm !== null && j.t402 === null) rabisco(this.mundo.carro, j, j.s, dt)
+    }
     if (this.online) { this.passoArrancadaOnline(dt); return }
     const a = this.arrancada, r = this.rivalArrancada
     if (!a || !r) return

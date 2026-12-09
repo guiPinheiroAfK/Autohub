@@ -33,7 +33,7 @@ function comEstagio(o: { passa?: boolean; embreagem?: boolean; sorteTurbo?: numb
 }
 
 describe("arrancada 2", () => {
-  it("o carro preparado é mais forte e agarra mais, sem mexer no carro de rua", () => {
+  it("o carro preparado é mais forte, sem mexer no carro de rua", () => {
     const d = CARRO_PADRAO.def, p = preparado(d)
     expect(p.mu).toBeCloseTo(d.mu * PREPARADO.aderencia)
     expect(p.motor.curva[2][1]).toBeCloseTo(d.motor.curva[2][1] * PREPARADO.torque)
