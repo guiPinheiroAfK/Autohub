@@ -24,7 +24,7 @@ import { VISUAL_PADRAO, type VisualCarro } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { PIT, type Pit, entre } from "./pit"
 import { amassarCarro } from "./amassado"
-import { GUINCHO_3D, type Quebra, montarGuincho, poseDoGuincho } from "./guincho3d"
+import { GUINCHO_3D, type Quebra, montarBraco, montarGuincho, poseDoGuincho } from "./guincho3d"
 import { type Dano, ativo, destruido } from "./dano"
 import { texAsfalto, texBeiraDeNeve, texBrita, texDoChao, texLamaDeNeve, texPoca } from "./texturas"
 import { type Terreno, montarTerreno } from "./terreno"
@@ -919,45 +919,61 @@ export class Cena3D {
    * sprite passava o teto).
    */
   /** Carro destruído → o caminhão do guincho que vem buscá-lo (guincho3d.ts). */
-  private guinchos = new Map<Carro, { q: Quebra; t0: number; caminhao: Group }>()
+  private guinchos = new Map<Carro, { q: Quebra; t0: number; caminhao: Group; braco: Mesh; cabo: Mesh }>()
 
   /**
-   * O guincho (lote 3): com o carro destruído, o caminhão vem por fora, para à frente dele e o
-   * leva na prancha. Tudo pelo relógio do desenho; o jogo tira o carro da prova (jogo.ts).
-   * Devolve true com o carro já na prancha (aí a fumaça para).
+   * O guincho (lote 3): com o carro destruído, o caminhão vem por fora do muro, para ao lado e
+   * o guindaste passa o carro por cima do muro até a prancha (guincho3d.ts). Tudo pelo relógio
+   * do desenho; o jogo tira o carro da prova (jogo.ts). Devolve true com o carro já pendurado
+   * (aí a fumaça para).
    */
   private guinchar(c: Carro, g: Group, i: number): boolean {
     let rec = this.guinchos.get(c)
     if (!c.dano || !destruido(c.dano)) {
-      if (rec) { this.scene.remove(rec.caminhao); soltar(rec.caminhao); this.guinchos.delete(c); g.visible = true }
+      if (rec) { this.largarGuincho(rec); this.guinchos.delete(c); g.visible = true }
       return false
     }
     if (!rec) {
       const pr = projetar(this.pista, c.x, c.y, i)
-      rec = { q: { x: c.x, y: c.y, psi: c.psi, i: pr.i, s: pr.s, lado: pr.lado }, t0: this.tempo, caminhao: montarGuincho() }
-      this.scene.add(rec.caminhao)
+      rec = { q: { x: c.x, y: c.y, psi: c.psi, i: pr.i, s: pr.s, lado: pr.lado }, t0: this.tempo, caminhao: montarGuincho(), ...montarBraco() }
+      this.scene.add(rec.caminhao, rec.braco, rec.cabo)
       this.guinchos.set(c, rec)
     }
-    const t = this.tempo - rec.t0, pose = poseDoGuincho(this.pista, rec.q, t), cam = rec.caminhao
+    const G = GUINCHO_3D, t = this.tempo - rec.t0, pose = poseDoGuincho(this.pista, rec.q, t), cam = rec.caminhao
     cam.visible = !pose.sumiu
+    rec.braco.visible = rec.cabo.visible = pose.braco
     if (pose.sumiu) { g.visible = false; return true }
     this.assentar(cam, pose.x, pose.y, pose.psi, pose.i)
-    const luz = cam.userData.giroflex as Mesh
+    const base = cam.position.y, luz = cam.userData.giroflex as Mesh
     ;(luz.material as MeshLambertMaterial).emissiveIntensity = Math.floor(t * 3) % 2 ? 1.4 : 0.2
-    // na prancha: o jogo já pode ter levado o carro para longe (o rival guinchado)
-    if (pose.levou || Math.hypot(c.x - rec.q.x, c.y - rec.q.y) > 50) {
-      const cp = Math.cos(pose.psi), sp = Math.sin(pose.psi), atras = GUINCHO_3D.carroAtras
-      g.position.set(pose.x - cp * atras, cam.position.y + GUINCHO_3D.prancha, -(pose.y - sp * atras))
-      g.rotation.set(0, pose.psi, 0)
+    // pendurado ou na prancha (o jogo pode já ter levado o rival guinchado para longe)
+    if (pose.carro) {
+      g.position.set(pose.carro.x, base + pose.carro.alt, -pose.carro.y)
+      g.rotation.set(0, pose.carro.psi, 0)
       g.visible = true
-      return true
     }
-    return false
+    if (pose.braco) {
+      // o braço sai do alto da coluna e estica até em cima do carro; o cabo desce até o teto
+      const px = pose.x + Math.cos(pose.psi) * G.bracoFrente, py = pose.y + Math.sin(pose.psi) * G.bracoFrente, topo = base + G.bracoAlto
+      const alvo = pose.carro ?? rec.q, estica = Math.min(1, Math.max(0.15, (t - G.para) / (G.alcanca - G.para)))
+      const ax = px + (alvo.x - px) * estica, ay = py + (alvo.y - py) * estica
+      rec.braco.position.set(px, topo, -py)
+      rec.braco.rotation.set(0, Math.atan2(ay - py, ax - px), 0)
+      rec.braco.scale.x = Math.max(0.3, Math.hypot(ax - px, ay - py))
+      rec.cabo.position.set(ax, topo, -ay)
+      rec.cabo.scale.y = Math.max(0.1, topo - (g.position.y + 1.3))
+    }
+    return !!pose.carro
+  }
+
+  private largarGuincho(r: { caminhao: Group; braco: Mesh; cabo: Mesh }) {
+    this.scene.remove(r.caminhao, r.braco, r.cabo)
+    soltar(r.caminhao); soltar(r.braco); soltar(r.cabo)
   }
 
   montarRivais(quais: { nome: string; pintura: number; def?: CarroDef; visual?: VisualCarro }[], comEtiqueta = true) {
     // corrida nova: os caminhões de antes vão embora
-    for (const r of this.guinchos.values()) { this.scene.remove(r.caminhao); soltar(r.caminhao) }
+    for (const r of this.guinchos.values()) this.largarGuincho(r)
     this.guinchos.clear()
     // cada carro tem os próprios materiais e texturas (modelo.ts), então solta tudo
     for (const g of this.rivais) { this.scene.remove(g); soltar(g) }
@@ -998,7 +1014,7 @@ export class Cena3D {
       amassarCarro(g, c.dano)
       if (c.dano && !this.guinchar(c, g, is[k] ?? 0)) this.fumacaDoMotor(c, c.dano, h, g.position.y)
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
-      posarRodas(g, rodaNaTela(c), g.userData.giro)
+      posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano)
       const ch = g.userData.chassi as Group
       ch.rotation.x = Math.max(-1.6, Math.min(1.6, c.ay / 9.81)) * SUSPENSAO.rolagemPorG
       ch.rotation.z = Math.max(-1.6, Math.min(1.6, c.ax / 9.81)) * SUSPENSAO.arfagemPorG
@@ -1085,7 +1101,7 @@ export class Cena3D {
     if (c.dano && !this.guinchar(c, g, i)) this.fumacaDoMotor(c, c.dano, h, g.position.y)
     // rodas: as da frente esterçam, todas giram com a velocidade
     this.giroRoda -= (c.vx / (g.userData.raioRoda as number)) * h
-    posarRodas(g, rodaNaTela(c), this.giroRoda)
+    posarRodas(g, rodaNaTela(c), this.giroRoda, c.dano)
     // carroceria: rola para fora da curva e mergulha na freada, numa mola que passa um
     // pouco do ponto (é aí que a inércia aparece). Esquerda da física é -z no Three.
     const ch = g.userData.chassi as Group

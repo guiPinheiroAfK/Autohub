@@ -7,7 +7,7 @@
 // um corte reto), e vértices na mesma posição andam juntos, então a malha não racha.
 // Só refaz quando o dano muda de verdade (em passos de 5%), e guarda a posição original.
 import type { BufferAttribute, Group, Mesh } from "three"
-import type { Dano } from "./dano"
+import type { Dano, ZonaDano } from "./dano"
 
 export const AMASSADO = {
   /** m que o bico (ou a traseira) encolhe com a zona destruída. */
@@ -40,8 +40,12 @@ interface Original { pos: Float32Array; normal: Float32Array | null }
  * Frente é +x, a esquerda da física é -z (como no resto do desenho).
  */
 export function amassarCarro(g: Group, d: Dano | undefined) {
+  // a raiz faz a batida média já aparecer (uma pancada de 50 km/h é meia zona); a cicatriz que o
+  // box deixa (`resto`) aparece pela metade: o carro volta consertado, mas não novo
+  const zona = (z: ZonaDano) => (d ? Math.sqrt(Math.max(0, d[z] - 0.5 * (d.resto?.[z] ?? 0))) : 0)
+  const f = zona("frente"), t = zona("traseira"), e = zona("esquerda"), di = zona("direita")
   const passo = (v: number) => Math.round(v * 20)
-  const chave = d ? `${passo(d.frente)},${passo(d.traseira)},${passo(d.esquerda)},${passo(d.direita)}` : "0,0,0,0"
+  const chave = `${passo(f)},${passo(t)},${passo(e)},${passo(di)}`
   if ((g.userData.amassado ?? "0,0,0,0") === chave) return
   g.userData.amassado = chave
   const malhas = (g.userData.carroceria as Mesh[] | undefined) ?? []
@@ -57,7 +61,6 @@ export function amassarCarro(g: Group, d: Dano | undefined) {
     caixa = { x0, x1, z }
     g.userData.caixaLataria = caixa
   }
-  const f = d?.frente ?? 0, t = d?.traseira ?? 0, e = d?.esquerda ?? 0, di = d?.direita ?? 0
   const A = AMASSADO
   for (const m of malhas) {
     const geo = m.geometry, pos = geo.getAttribute("position") as BufferAttribute, nor = geo.getAttribute("normal") as BufferAttribute | undefined

@@ -107,8 +107,16 @@ está nos lotes abaixo; o que ainda precisa de resposta está marcado **(pergunt
   carro destruído;
 - o caminhão do guincho (laranja, giroflex) vem por fora do muro, para à frente do carro,
   leva o carro na prancha aos 15 s e vai embora. Vale para o jogador e para os rivais;
-- **(testar)** se o amassado está forte demais ou de menos, e se o caminhão parece certo
-  (só foi visto parado, com a câmera solta, não numa corrida de verdade).
+- **Retorno do dono (09/12) e ajustes:** o caminhão entrava na pista atravessando as coisas,
+  o amassado e as rodas não apareciam de trás, e o "5" fazia o carro ir para a direita sem parar.
+  - o "5" não era a tecla: era o puxão do dano, um ângulo fixo na roda que a 150 km/h comia
+    quase todo o volante. Agora é uma fração do volante disponível (no máximo 15%);
+  - o amassado aparece com batida média (raiz do dano) e a cicatriz do box pela metade; a roda
+    torta cambeia e abre, e o pneu furado arria o canto (dá para ver da câmera de trás);
+  - o guincho anda só por fora do muro, para ao lado e um guindaste passa o carro por cima do
+    muro até a prancha. Na reta dos boxes o caminhão ainda pode cruzar o público de enfeite.
+- **Box de verdade** (dono): a pit lane precisa de garagens dentro, talvez com retas mais
+  longas. Entra no lote 4 (box por equipe).
 
 A parede fantasma do tutorial de drift **não foi achada**: a volta do Pátio roda sem
 nenhuma batida no muro, do centro a 22 m para cada lado, e a vista da linha não mostra nada

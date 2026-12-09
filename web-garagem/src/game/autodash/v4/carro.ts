@@ -7,7 +7,7 @@
 // com a aceleração. Linha, ponto de freada e deriva saem daqui, sem regra especial.
 
 import { type Pneu, aderenciaDoPneu, gastar } from "./pneus"
-import { type Dano, arrastoDano, gripEixo, motorDano, puxaDano } from "./dano"
+import { DANO, type Dano, arrastoDano, gripEixo, motorDano, puxaDano } from "./dano"
 import { type Cambio, EMBREAGEM, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor } from "./motor"
 
 export const G = 9.81
@@ -222,8 +222,10 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // (volante para o lado da deriva) o limite cresce com o ângulo: dá para segurar a traseira.
   const vol = Math.max(-1, Math.min(1, cmd.volante)), beta = deriva(c)
   const contra = vol !== 0 && Math.sign(vol) === Math.sign(beta) ? Math.min(1.2, Math.abs(beta)) * 1.2 : 0
-  // dano (dano.ts): o lado batido, a roda torta e o pneu furado puxam o volante
-  const puxa = c.dano ? puxaDano(c.dano) : 0
+  // dano (dano.ts): o lado batido, a roda torta e o pneu furado puxam o volante. O puxão é uma
+  // fração do volante que a velocidade deixa (no máximo DANO.puxaMax): antes era um ângulo fixo,
+  // e a 150 km/h isso era quase o volante todo, impossível de segurar no teclado (dono, 09/12)
+  const puxa = c.dano ? Math.max(-DANO.puxaMax, Math.min(DANO.puxaMax, puxaDano(c.dano) / d.esterco)) * Math.min(d.esterco, estercoMax(d, vel)) : 0
   const alvo = (cmd.angulo !== undefined ? Math.max(-d.esterco, Math.min(d.esterco, cmd.angulo)) : vol * Math.min(d.esterco, estercoMax(d, vel) + contra)) + puxa
   c.delta += Math.max(-RAPIDEZ_VOLANTE * dt, Math.min(RAPIDEZ_VOLANTE * dt, alvo - c.delta))
 

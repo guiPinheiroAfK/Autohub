@@ -49,6 +49,8 @@ export const DANO = {
   motor: 0.35,
   /** rad de volante que o carro puxa para o lado destruído. */
   puxa: 0.04,
+  /** Fração do volante disponível (na velocidade) que o puxão toma no máximo. */
+  puxaMax: 0.15,
   /** m² de CdA a mais com a frente e a traseira destruídas. */
   arrasto: 0.15,
   /** Média das zonas a partir da qual o carro está destruído (motor morto, guincho). */

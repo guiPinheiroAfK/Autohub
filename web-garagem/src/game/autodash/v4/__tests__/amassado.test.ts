@@ -39,16 +39,19 @@ describe("carro amassado", () => {
 })
 
 describe("guincho", () => {
-  it("vem por fora do muro, para à frente do carro, levanta em 15 s e some", () => {
-    const p = montarPista(PISTA_TESTE), q = { x: 0, y: 0, psi: 0, i: 300, s: 300, lado: 2 }
-    expect(poseDoGuincho(p, q, 0).levou).toBe(false)
-    const longe = poseDoGuincho(p, q, 1)
-    // começa além do muro, do lado do carro
-    const proj = (x: number, y: number) => Math.hypot(x - p.x[longe.i], y - p.y[longe.i])
-    expect(proj(longe.x, longe.y)).toBeGreaterThan(p.muro)
-    const parado = poseDoGuincho(p, q, GUINCHO_3D.levanta)
-    expect(parado.levou).toBe(true)
-    expect(Math.hypot(parado.x - (p.x[parado.i] - Math.sin(p.rumo[parado.i]) * 2), parado.y - (p.y[parado.i] + Math.cos(p.rumo[parado.i]) * 2))).toBeLessThan(0.01)
+  it("anda só por fora do muro, passa o carro por cima até a prancha em 15 s e some", () => {
+    const p = montarPista(PISTA_TESTE), q = { x: p.x[300], y: p.y[300], psi: p.rumo[300], i: 300, s: 300 * (p.comprimento / p.n), lado: 2 }
+    const fora = (pose: { x: number; y: number; i: number }) => Math.hypot(pose.x - p.x[pose.i], pose.y - p.y[pose.i])
+    // o caminhão nunca entra na pista: em todo o roteiro fica além do muro
+    for (let t = 0; t < GUINCHO_3D.some; t += 0.5) expect(fora(poseDoGuincho(p, q, t))).toBeGreaterThan(p.muro + 1)
+    // o carro fica no chão até o braço alcançar, passa alto pelo muro e desce na prancha
+    expect(poseDoGuincho(p, q, GUINCHO_3D.alcanca - 0.1).carro).toBeNull()
+    const meio = poseDoGuincho(p, q, (GUINCHO_3D.sobe + GUINCHO_3D.passa) / 2)
+    expect(meio.carro!.alt).toBeCloseTo(GUINCHO_3D.alto, 5)
+    const levou = poseDoGuincho(p, q, GUINCHO_3D.levanta)
+    expect(levou.levou).toBe(true)
+    expect(levou.carro!.alt).toBeCloseTo(GUINCHO_3D.prancha, 5)
+    expect(Math.hypot(levou.carro!.x - levou.x, levou.carro!.y - levou.y)).toBeCloseTo(GUINCHO_3D.carroAtras, 1)
     expect(poseDoGuincho(p, q, GUINCHO_3D.some).sumiu).toBe(true)
   })
 })
