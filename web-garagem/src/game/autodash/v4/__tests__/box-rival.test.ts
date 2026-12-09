@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import { CARRO_TESTE, HZ, velocidade } from "../carro"
 import { BOX_RIVAL, type ParadaRival, pilotoDoBox, querBox } from "../boxRival"
 import { novoDano } from "../dano"
-import { PIT, entre, faixaTrabalho, vagaDe } from "../pit"
+import { PIT, entre, faixaPassagem, faixaTrabalho, muroDoLado, vagaDe } from "../pit"
 import { PISTAS, PISTA_TESTE, montarPista } from "../pista"
 import { novoPneu, pneuGasto } from "../pneus"
 import { RIVAIS, novosRivais, passoRivais } from "../rivais"
@@ -33,6 +33,23 @@ describe("garagens", () => {
       expect(pit.garagens[0] - pit.largura / 2).toBeGreaterThan(pit.limita + 10)
       expect(pit.garagens[pit.garagens.length - 1] + pit.largura / 2).toBeLessThan(pit.libera - 10)
       expect(pit.largura).toBeGreaterThan(2 * PIT.vaga + 2)
+    }
+  })
+
+  it("a pit lane na frente delas tem ~10 m: o muro recua e a vaga fica longe da faixa de passagem", () => {
+    for (const d of PISTAS) {
+      const p = montarPista(d), pit = p.pit
+      if (!pit) continue
+      const g = pit.garagens
+      for (const s of [g[0] - pit.largura / 2, g[3], g[g.length - 1] + pit.largura / 2]) expect(muroDoLado(p, s, pit.lado)).toBe(p.muro + PIT.recuo)
+      // longe das garagens, o muro de sempre
+      expect(muroDoLado(p, pit.entra, pit.lado)).toBe(p.muro)
+      expect(muroDoLado(p, g[3], -pit.lado)).toBe(p.muro)
+      expect(muroDoLado(p, g[3], pit.lado) - 0.4 - pit.dentro).toBeGreaterThan(9)
+      // entre o carro na vaga e o da faixa de passagem sobram ~4 m (os carros têm ~2 m)
+      expect(Math.abs(faixaTrabalho(p, pit) - faixaPassagem(pit)) - CARRO_TESTE.largura).toBeGreaterThan(3.5)
+      // e o carro na vaga não encosta no muro do fundo
+      expect(p.muro + PIT.recuo - Math.abs(faixaTrabalho(p, pit)) - CARRO_TESTE.largura / 2).toBeGreaterThan(0.8)
     }
   })
 })

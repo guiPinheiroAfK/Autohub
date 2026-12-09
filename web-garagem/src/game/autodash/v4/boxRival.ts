@@ -24,8 +24,15 @@ export const BOX_RIVAL = {
   dano: 0.45,
   /** m antes da entrada em que ele já vai para o lado da pit lane. */
   aproxima: 250,
-  /** m da reta depois do limitador e antes da vaga em que ele troca de faixa. */
-  muda: 16,
+  /**
+   * m em que ele troca de faixa: chegando (da passagem até a vaga) e saindo (da vaga de volta
+   * à passagem). A saída é curta: o carro da vaga da frente está a 9 m, e quem sai da de trás
+   * tem que desviar dele (antes, com 16 m, ficava atrás dele até ele sair: dono, 09/12, "a
+   * parte para sair fica meio sufocada").
+   */
+  muda: 14, sai: 11,
+  /** m/s com que ele arranca da vaga, mais `arranca` m/s por metro andado (até o limitador). */
+  arranca0: 3, arranca: 1.2,
   /** m/s² da freada até a linha do limitador e até a vaga. */
   freada: 6,
   /** m/s em que ele chega se arrastando na vaga, e m dela em que conta como parado. */
@@ -74,7 +81,7 @@ function tracadoDoBox(p: Pista, pit: Pit, base: Trajeto, vaga: number): Trajeto 
     else if (s > pit.libera) lado = F + (base.n[i] - F) * suave((s - pit.libera) / (pit.sai - pit.libera))
     else {
       // na faixa de passagem, e na de trabalho só perto da vaga (entra e sai em diagonal)
-      const perto = 1 - Math.min(1, Math.max(0, (Math.abs(s - vaga) - 2) / B.muda))
+      const perto = s < vaga ? 1 - Math.min(1, Math.max(0, (vaga - s - 3.5) / B.muda)) : 1 - Math.min(1, Math.max(0, (s - vaga - 0.5) / B.sai))
       lado = F + (W - F) * suave(perto)
     }
     n[i] = lado
@@ -91,12 +98,19 @@ function tracadoDoBox(p: Pista, pit: Pit, base: Trajeto, vaga: number): Trajeto 
  */
 export function pilotoDoBox(p: Pista, pit: Pit, base: Piloto, vaga: number, fase: () => FaseBox): Piloto {
   const B = BOX_RIVAL, L = p.comprimento, N = base.trajeto.n.length, passo = L / N
-  const lim = PIT.limite / 3.6 - 1
+  const lim = PIT.limite / 3.6 - 1, F = faixaPassagem(pit)
   return {
     trajeto: tracadoDoBox(p, pit, base.trajeto, vaga),
     alvo: (w: Pilotado, i: number) => {
       const s = i * passo, corrida = base.alvo(w, i)
-      if (fase() === "sai") return entre(s, pit.limita, pit.libera) ? Math.min(lim, corrida) : corrida
+      // saindo: arranca devagar da vaga (desviando do carro da frente) e acelera até o limitador.
+      // Até chegar à faixa de passagem ele não segue o alvo da corrida: esse alvo vê o carro
+      // parado na vaga da frente como alguém no caminho e o segurava ali atrás (dono, 09/12)
+      if (fase() === "sai") {
+        if (!entre(s, pit.limita, pit.libera)) return corrida
+        const naPassagem = Math.abs(w.proj.lado - F) < 1.5
+        return Math.min(lim, naPassagem ? corrida : lim, B.arranca0 + B.arranca * Math.max(0, s - vaga))
+      }
       // indo: freia para chegar a 80 km/h na linha do limitador, e depois para na vaga
       if (entre(s, pit.limita, pit.sai)) {
         const ate = vaga - s

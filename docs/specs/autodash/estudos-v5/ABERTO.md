@@ -385,3 +385,19 @@ estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.
   - Na sala ao vivo, a volta de desaceleração não termina no box (só na corrida solo).
   - Recordes e fantasmas são separados por tempo (seco, chuva, neve); o desgaste não entra.
   - `jogo.ts` (1556 linhas) e `render3d.ts` (1295) continuam os maiores arquivos.
+
+**Pneus por roda e boxes largos (09/12, depois do lote 5):**
+- botão EVENTO no lobby (modo Corrida): começa na 4ª de 8 voltas, todos com o pneu gasto pela
+  metade, sem classificação;
+- dono: "os pneus não gastam tanto para chegar na 5ª e já trocar". O gasto passou a ser por
+  volta (~0,12 do médio por volta em qualquer pista, o penhasco lá pela 6ª; antes ~0,04) e
+  por roda: o eixo que trabalha mais e a roda de fora da curva gastam mais, e a aderência de
+  cada eixo segue as rodas dele. No HUD, as quatro rodas no carrinho, coloridas e com o que
+  resta. O rival para pelo pneu se ele vai passar de 0,8 no fim (antes 0,45);
+- dono: "os boxes são muito apertados, a saída fica sufocada, um bot se perdeu". Na F1 a faixa
+  rápida tem até 3,5 m e os pontos de parada ficam a ~14–16 m. Aqui: o muro recua 4 m no
+  trecho das garagens (a pit lane vai de ~6,4 m a ~10 m ali), garagens de 22 m, vagas a 9 m
+  uma da outra, e o rival sai da vaga em diagonal curta sem esperar o carro parado da frente
+  (o alvo de corrida o segurava atrás dele). No evento com 7 rivais todos pararam e voltaram,
+  sem muro e sem sair da pista; a maior espera foi de 3 s (companheiro de equipe).
+- **(testar)** a parada do jogador na garagem recuada, e se o gasto novo pede a estratégia certa.

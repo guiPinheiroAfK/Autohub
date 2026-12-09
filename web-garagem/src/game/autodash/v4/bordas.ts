@@ -11,7 +11,7 @@
 //   muro sozinho em vez de deixá-lo de bico;
 // - um arrasto leve enquanto raspa, para raspar custar alguma coisa.
 // O jogador e os rivais usam a mesma função.
-import { PIT, temMureta } from "./pit"
+import { PIT, muroDoLado, temMureta } from "./pit"
 import { type Carro, HZ } from "./carro"
 import { type Pista, type Projecao, projetar } from "./pista"
 
@@ -73,7 +73,8 @@ export function segurarNoMuro(p: Pista, c: Carro, proj: Projecao, dt = 1 / HZ): 
     return encostar(p, c, proj, dt, fora ? pit.lado : -pit.lado, fora ? pit.mureta - PIT.meiaMureta : -(pit.mureta + PIT.meiaMureta))
   }
   const sg = Math.sign(proj.lado) || 1
-  return encostar(p, c, proj, dt, sg, p.muro)
+  // do lado da pit lane, na frente das garagens, o muro recua (pit.ts)
+  return encostar(p, c, proj, dt, sg, p.pit ? muroDoLado(p, proj.s, sg) : p.muro)
 }
 
 /**

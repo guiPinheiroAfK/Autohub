@@ -9,7 +9,7 @@
 import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshLambertMaterial, PlaneGeometry, SphereGeometry, type BufferGeometry } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { peca } from "./feicao"
-import { GARAGENS, PIT, type Pit } from "./pit"
+import { GARAGENS, PIT, type Pit, portaDasGaragens } from "./pit"
 import { type Pista, pontoLateral } from "./pista"
 import { EQUIPES } from "./visual"
 
@@ -49,7 +49,7 @@ export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
   GARAGENS.equipes.forEach((equipe, k) => {
     const id = identidade(equipe, doJogador), s = pit.garagens[k]
     const i = ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
-    const q = pontoLateral(p, i, pit.lado * p.muro)
+    const q = pontoLateral(p, i, pit.lado * portaDasGaragens(p))
     const g = new Group()
     g.position.set(q.x, p.z[i], -q.y)
     // +z do grupo aponta para longe da pista (como o prédio dos boxes do cenário)

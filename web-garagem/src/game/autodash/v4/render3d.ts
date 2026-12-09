@@ -22,9 +22,9 @@ import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posar
 import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
 import { VISUAL_PADRAO, type VisualCarro, normalizarVisual } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
-import { PIT, type Pit, entre, naFrenteDasGaragens } from "./pit"
+import { PIT, type Pit, entre, naFrenteDasGaragens, portaDasGaragens, recuoDo } from "./pit"
 import { amassarCarro } from "./amassado"
-import { montarGaragens } from "./garagens3d"
+import { GARAGEM_3D, montarGaragens } from "./garagens3d"
 import { GUINCHO_3D, type Quebra, montarBraco, montarGuincho, poseDoGuincho } from "./guincho3d"
 import { type Dano, ativo, destruido } from "./dano"
 import { texAsfalto, texBeiraDeNeve, texBrita, texDoChao, texLamaDeNeve, texPoca } from "./texturas"
@@ -57,23 +57,24 @@ export function alturaNaPista(p: Pista, x: number, y: number, dica = -1): number
 }
 
 /** Faixa de triângulos ao longo da pista, entre dois afastamentos laterais. */
-export function faixa(p: Pista, de: number, ate: number, altura: number, filtro?: (i: number) => boolean, cor?: (i: number) => number) {
+export function faixa(p: Pista, de: number, ate: number | ((i: number) => number), altura: number, filtro?: (i: number) => boolean, cor?: (i: number) => number) {
   const pos: number[] = [], cores: number[] = [], idx: number[] = [], uv: number[] = []
   const c = new Color()
   let v = 0
   for (let i = 0; i < p.n; i++) {
     if (filtro && !filtro(i) && !filtro((i + 1) % p.n)) continue
     const j = (i + 1) % p.n
-    const a = pontoLateral(p, i, de), b = pontoLateral(p, i, ate), a2 = pontoLateral(p, j, de), b2 = pontoLateral(p, j, ate)
+    const ai = typeof ate === "number" ? ate : ate(i), aj = typeof ate === "number" ? ate : ate(j)
+    const a = pontoLateral(p, i, de), b = pontoLateral(p, i, ai), a2 = pontoLateral(p, j, de), b2 = pontoLateral(p, j, aj)
     const h = altura + p.z[i], h2 = altura + p.z[j]
     pos.push(a.x, h, -a.y, b.x, h, -b.y, a2.x, h2, -a2.y, b2.x, h2, -b2.y)
     // em metros: a textura do asfalto repete a cada TEX_ASFALTO m (texturas.ts)
-    uv.push(de, i, ate, i, de, i + 1, ate, i + 1)
+    uv.push(de, i, ai, i, de, i + 1, aj, i + 1)
     c.setHex(cor ? cor(i) : 0xffffff)
     for (let k = 0; k < 4; k++) cores.push(c.r, c.g, c.b)
     // a face aponta para cima com `de` < `ate`; do lado direito (afastamentos negativos,
     // de > ate) a ordem inverte, senão a faixa fica de costas e some (linha e zebra da direita)
-    if (ate > de) idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
+    if (ai > de) idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
     else idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2)
     v += 4
   }
@@ -102,8 +103,8 @@ const TOM_ASFALTO = (i: number) => (Math.floor(i / 6) % 2 ? 0x6e7177 : 0x686b71)
 /** O que as rodas levantam (spray) na chuva e na neve, em cor RGB 0..1. */
 const SPRAY = { chuva: [0.78, 0.8, 0.84], neve: [0.95, 0.96, 0.98] } as const
 
-/** Parede vertical ao longo de um afastamento lateral. */
-function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number, filtro?: (i: number) => boolean) {
+/** Parede vertical ao longo de um afastamento lateral (fixo, ou um por amostra). */
+function parede(p: Pista, lado: number | ((i: number) => number), alt: number, cor: (i: number) => number, filtro?: (i: number) => boolean) {
   const pos: number[] = [], cores: number[] = [], idx: number[] = []
   const c = new Color()
   // o pé desce um metro para dentro do chão (no morro o terreno não deixa fresta embaixo) e
@@ -113,7 +114,7 @@ function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number,
   for (let i = 0; i < p.n; i += 2) {
     if (filtro && !filtro(i)) continue
     const j = (i + 2) % p.n
-    const a = pontoLateral(p, i, lado), b = pontoLateral(p, j, lado)
+    const a = pontoLateral(p, i, typeof lado === "number" ? lado : lado(i)), b = pontoLateral(p, j, typeof lado === "number" ? lado : lado(j))
     const za = p.z[i], zb = p.z[j]
     c.setHex(cor(i))
     for (const [q, z] of [[a, za], [b, zb]] as const) for (let r = 0; r < L; r++) {
@@ -345,7 +346,7 @@ export class Cena3D {
    * A pit lane (pit.ts): o asfalto na faixa de grama da reta dos boxes, a mureta entre as
    * linhas do limitador, as duas linhas brancas e o box amarelo onde o carro para.
    */
-  private pitLane(s: Scene, p: Pista, pit: Pit, asfalto: MeshLambertMaterial | MeshPhongMaterial, vc: <M extends MeshLambertMaterial | MeshBasicMaterial | MeshPhongMaterial>(m: M) => M, doJogador: number) {
+  private pitLane(s: Scene, p: Pista, pit: Pit, asfalto: MeshLambertMaterial | MeshPhongMaterial, vc: <M extends MeshLambertMaterial | MeshBasicMaterial | MeshPhongMaterial>(m: M) => M, doJogador: number, [muroA, muroB]: readonly [number, number]) {
     const passo = p.comprimento / p.n, sDe = (i: number) => i * passo
     const no = (a: number, b: number) => (i: number) => entre(sDe(i), a, b)
     const L = pit.lado, fora = p.muro - 0.4
@@ -373,6 +374,11 @@ export class Cena3D {
       }
       s.add(new Mesh(geo, branco))
     }
+    // o recuo na frente das garagens: o chão de asfalto até as portas e o muro em diagonal nas pontas
+    const recuo = (i: number) => recuoDo(pit, sDe(i)), noRecuo = (i: number) => recuo(i) > 0
+    s.add(new Mesh(faixa(p, L * (fora - 0.05), (i) => L * (p.muro + recuo(i) + 0.3), 0.006, noRecuo, tom), asfalto))
+    const g = pit.garagens, naFila = no(g[0] - pit.largura / 2, g[g.length - 1] + pit.largura / 2)
+    s.add(new Mesh(parede(p, (i) => L * (p.muro + recuo(i)), 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), (i) => noRecuo(i) && !naFila(i)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     // linhas do limitador (de lado a lado da pit lane) e as garagens com as vagas (lote 4)
     for (const lin of [pit.limita, pit.libera]) s.add(new Mesh(faixa(p, L * pit.dentro, L * fora, 0.024, no(lin - 0.6, lin + 0.6)), branco))
     s.add(montarGaragens(p, pit, doJogador))
@@ -458,7 +464,7 @@ export class Cena3D {
       const semMuro = pista.pit?.lado === lado ? (i: number) => !naFrenteDasGaragens(pista.pit, i * passo, lado, 0) : undefined
       s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), semMuro), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     }
-    if (pista.pit) this.pitLane(s, pista, pista.pit, matAsfalto, vc, normalizarVisual(visual).equipe)
+    if (pista.pit) this.pitLane(s, pista, pista.pit, matAsfalto, vc, normalizarVisual(visual).equipe, amb.muro ?? [COR.muro, COR.muroFaixa])
     // a reta de arrancada tem o desenho dela (cenario-arrancada.ts): sem o quadriculado, o pórtico e as placas de freada
     const naArrancada = pista.def.id === PISTA_ARRANCADA.id, naRodovia = pista.def.id === PISTA_RODOVIA.id
     if (naArrancada) this.arrancada = montarArrancada(s, pista)
@@ -492,10 +498,14 @@ export class Cena3D {
     const cen = montarCenario(s, pista, this.terreno.altura, amb)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
     // placas no muro, arquibancadas nas curvas lentas, tendas e postos de fiscal (arredores.ts)
-    const arredor = montarArredores(s, pista, amb, this.terreno.altura, cen.evitar)
+    // as garagens recuadas (pit.ts) ocupam o que era mato atrás do muro: ali não nasce nada
+    const pit = pista.pit, fundoGaragens = portaDasGaragens(pista) + GARAGEM_3D.fundo + 4
+    const naGaragem = (x: number, y: number) => { if (!pit) return false; const pr = projetar(pista, x, y); return naFrenteDasGaragens(pit, pr.s, pr.lado) && Math.abs(pr.lado) < fundoGaragens }
+    const evitarCen = (x: number, y: number) => cen.evitar(x, y) || naGaragem(x, y)
+    const arredor = montarArredores(s, pista, amb, this.terreno.altura, evitarCen)
     // a estação: bonecos e montes de neve, folhas caídas, canteiros (estacao3d.ts)
-    const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => cen.evitar(x, y) || arredor(x, y))
-    const evitar = (x: number, y: number) => cen.evitar(x, y) || arredor(x, y) || daEstacao(x, y)
+    const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y))
+    const evitar = (x: number, y: number) => evitarCen(x, y) || arredor(x, y) || daEstacao(x, y)
     this.arvores(s, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve)
     const queda = quedaDo(clima)
     if (queda) this.queda = new Precipitacao(s, queda, !!amb.escuro)
