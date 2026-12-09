@@ -7,7 +7,7 @@
 // com a aceleração. Linha, ponto de freada e deriva saem daqui, sem regra especial.
 
 import { type Pneu, aderenciaDoPneu, gastar } from "./pneus"
-import { DANO, type Dano, arrastoDano, gripEixo, motorDano, puxaDano } from "./dano"
+import { DANO, type Dano, arrastoDano, destruido, gripEixo, motorDano, puxaDano } from "./dano"
 import { type Cambio, EMBREAGEM, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor } from "./motor"
 
 export const G = 9.81
@@ -243,7 +243,10 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
 
   // pedidos longitudinais por eixo (N, > 0 empurra para frente do carro)
   const anda = Math.abs(c.vx) > 0.3
-  const freio = anda ? cmd.freio * d.freio * m * G * Math.sign(c.vx) : 0 // freio segura para onde o carro anda
+  // destruído (dano.ts): o carro morto vai parando sozinho, como o piloto que encosta e espera o
+  // guincho (antes ele seguia rolando, e o guindaste o pegava onde ele quebrou: dono, 09/12)
+  const pede = c.dano && destruido(c.dano) ? Math.max(cmd.freio, DANO.parando) : cmd.freio
+  const freio = anda ? pede * d.freio * m * G * Math.sign(c.vx) : 0 // freio segura para onde o carro anda
   // motor e câmbio (sem gás o motor segura: freio-motor)
   // com a embreagem apertada o gás chega ao motor mesmo freando: no grid (preso no freio até a
   // verde) dá para subir o giro e largar soltando a embreagem

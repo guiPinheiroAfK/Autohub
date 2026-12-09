@@ -23,15 +23,32 @@ export interface Pit {
   dentro: number; mureta: number
   /** Centro da pit lane (m, com sinal), onde o carro anda e para. */
   eixo: number
+  /** s (m) do meio de cada garagem (GARAGENS), na ordem em que ficam na pit lane. */
+  garagens: number[]
+  /** m de frente de cada garagem. */
+  largura: number
 }
+
+/**
+ * As garagens (lote 4, dono 09/12: "não é um box propriamente dito, é só um pit lane, tinha
+ * que ter um box ali dentro"): uma por equipe dos rivais (EQUIPES 0 a 5, em dupla como na F1) e
+ * a do jogador no meio. Cada uma tem duas vagas, uma atrás da outra.
+ */
+export const GARAGENS = { equipes: [0, 1, 2, -1, 3, 4, 5] as readonly number[], frente: 14, minima: 9 }
+export const JOGADOR_GARAGEM = GARAGENS.equipes.indexOf(-1)
 
 export const PIT = {
   /** km/h do limitador. */
   limite: 80,
   /** s de parada (troca dos quatro pneus). */
   troca: 2.6,
-  /** m de cada lado do box em que o carro pode parar para trocar. */
-  folgaBox: 9,
+  /** m de cada lado da vaga em que o carro pode parar para trocar. */
+  folgaBox: 4.5,
+  /** m entre o meio da garagem e cada uma das duas vagas. */
+  vaga: 3.3,
+  /** m das bordas da pit lane até o centro do carro: a faixa de passagem (perto da mureta)
+   * e a de trabalho (na porta da garagem). */
+  passagem: 1.4, trabalho: 1.5,
   /** m/s abaixo dos quais o carro conta como parado no box. */
   parado: 1.2,
   /** Meia espessura da mureta (m). */
@@ -48,11 +65,35 @@ export function pitDa(p: Pista, comBoxes: boolean): Pit | null {
   const reta = Math.min(500, p.comprimento * 0.2)
   const sai = reta - 40
   const dentro = p.meia + 2.2, mureta = p.meia + 1.1
+  const limita = 70, libera = sai - 70, n = GARAGENS.equipes.length
+  // as garagens ocupam o trecho do limitador, com folga para entrar e sair da faixa de trabalho
+  const largura = Math.max(GARAGENS.minima, Math.min(GARAGENS.frente, (libera - limita - 30) / n))
+  const meio = (limita + libera) / 2, garagens = Array.from({ length: n }, (_, k) => Math.round(meio + (k - (n - 1) / 2) * largura))
   return {
-    lado: -1, entra: 12, limita: 70, box: Math.round(sai * 0.5), libera: sai - 70, sai,
-    dentro, mureta, eixo: -(dentro + (p.muro - 0.4 - dentro) / 2),
+    lado: -1, entra: 12, limita, box: garagens[JOGADOR_GARAGEM], libera, sai,
+    dentro, mureta, eixo: -(dentro + (p.muro - 0.4 - dentro) / 2), garagens, largura,
   }
 }
+
+/** A vaga (s) do carro: a garagem da equipe dele, a 1ª ou a 2ª vaga. */
+export function vagaDe(pit: Pit, equipe: number, segundo: boolean): number {
+  const k = Math.max(0, GARAGENS.equipes.indexOf(equipe))
+  return pit.garagens[k] + (segundo ? PIT.vaga : -PIT.vaga)
+}
+
+/**
+ * Na frente das garagens (o trecho delas, do lado da pit lane, com `folga` m a mais nas
+ * pontas): ali não há muro, placa nem torcida, só as portas.
+ */
+export function naFrenteDasGaragens(pit: Pit | null, s: number, lado: number, folga = 2): boolean {
+  if (!pit || Math.sign(lado) !== pit.lado) return false
+  const g = pit.garagens, meia = pit.largura / 2 + folga
+  return s > g[0] - meia && s < g[g.length - 1] + meia
+}
+
+/** Lado (m, com sinal) da faixa de passagem e da de trabalho da pit lane. */
+export const faixaPassagem = (pit: Pit) => pit.lado * (pit.dentro + PIT.passagem)
+export const faixaTrabalho = (p: Pista, pit: Pit) => pit.lado * (p.muro - 0.4 - PIT.trabalho)
 
 /** s dentro do trecho [a, b] (m desde a linha; sem volta, a pit lane não cruza a linha). */
 export const entre = (s: number, a: number, b: number) => s >= a && s <= b

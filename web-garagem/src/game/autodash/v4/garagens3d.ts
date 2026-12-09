@@ -1,0 +1,91 @@
+// AutoDash V4 — as garagens da pit lane (lote 4, dono 09/12: "não é um box propriamente dito,
+// é só um pit lane, tinha que ter um box ali dentro"). Só desenho: onde fica cada garagem e
+// cada vaga está em pit.ts.
+//
+// Uma garagem por equipe (e a do jogador no meio), de frente para a pit lane, no lugar do muro:
+// a boca aberta com o fundo na cor da equipe, o letreiro com o nome em cima, pneus empilhados
+// dentro, três mecânicos na porta e as duas vagas pintadas no chão da faixa de trabalho.
+// Cada garagem é uma malha com cor por vértice e um letreiro (duas chamadas de desenho).
+import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshLambertMaterial, PlaneGeometry, SphereGeometry, type BufferGeometry } from "three"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { peca } from "./feicao"
+import { GARAGENS, PIT, type Pit } from "./pit"
+import { type Pista, pontoLateral } from "./pista"
+import { EQUIPES } from "./visual"
+
+/** Medidas da garagem (m): altura, fundo e a distância da porta até o meio da faixa de trabalho. */
+export const GARAGEM_3D = { alto: 5, fundo: 9, faixa: 1.9 }
+
+/** Nome e cores de cada garagem, pela ordem de GARAGENS.equipes (-1 é a do jogador). */
+function identidade(equipe: number, doJogador: number): { nome: string; corpo: number; detalhe: number } {
+  const e = EQUIPES[equipe >= 0 ? equipe : doJogador]
+  if (e) return { nome: equipe < 0 ? `${e.nome} · VOCÊ` : e.nome, corpo: e.corpo, detalhe: e.detalhe }
+  return { nome: "GARAGEM V4 · VOCÊ", corpo: 0xd11a2a, detalhe: 0xf4f4f4 }
+}
+
+const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`
+
+function letreiro(nome: string, fundo: number, cor: number, largura: number): Mesh {
+  const cv = document.createElement("canvas"); cv.width = 512; cv.height = 64
+  const x = cv.getContext("2d")!
+  x.fillStyle = hex(fundo); x.fillRect(0, 0, 512, 64)
+  x.fillStyle = hex(cor); x.font = "bold 40px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"
+  const larg = x.measureText(nome).width
+  if (larg > 490) x.font = `bold ${Math.floor(40 * 490 / larg)}px system-ui, sans-serif`
+  x.fillText(nome.toUpperCase(), 256, 34)
+  const m = new Mesh(new PlaneGeometry(largura, 1.1), new MeshLambertMaterial({ map: new CanvasTexture(cv) }))
+  m.rotation.y = Math.PI // de frente para a pista (-z)
+  return m
+}
+
+/**
+ * Monta as garagens da pit lane. `doJogador`: a equipe da pintura do jogador (EQUIPES), ou -1
+ * (a garagem dele leva o nome da casa).
+ */
+export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
+  const raiz = new Group(), W = pit.largura, G = GARAGEM_3D
+  const material = new MeshLambertMaterial({ vertexColors: true })
+  const box = (sx: number, sy: number, sz: number) => new BoxGeometry(sx, sy, sz)
+  GARAGENS.equipes.forEach((equipe, k) => {
+    const id = identidade(equipe, doJogador), s = pit.garagens[k]
+    const i = ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
+    const q = pontoLateral(p, i, pit.lado * p.muro)
+    const g = new Group()
+    g.position.set(q.x, p.z[i], -q.y)
+    // +z do grupo aponta para longe da pista (como o prédio dos boxes do cenário)
+    g.rotation.y = p.rumo[i] + (pit.lado === 1 ? Math.PI : 0)
+    const partes: BufferGeometry[] = [
+      // paredes dos lados, fundo na cor da equipe, teto e o chão de concreto da garagem
+      peca(box(0.5, G.alto, G.fundo), [-W / 2 + 0.25, G.alto / 2, G.fundo / 2], { cor: 0xd1d5db }),
+      peca(box(0.5, G.alto, G.fundo), [W / 2 - 0.25, G.alto / 2, G.fundo / 2], { cor: 0xd1d5db }),
+      peca(box(W, G.alto, 0.3), [0, G.alto / 2, G.fundo], { cor: id.corpo }),
+      peca(box(W - 1, 0.9, 0.05), [0, 2.2, G.fundo - 0.2], { cor: id.detalhe }),
+      peca(box(W + 0.4, 0.5, G.fundo + 0.6), [0, G.alto + 0.25, G.fundo / 2 - 0.3], { cor: 0xeef0f2 }),
+      peca(box(W - 0.6, 0.05, G.fundo), [0, 0.02, G.fundo / 2], { cor: 0x8b9099 }),
+      // pneus empilhados num canto e a bancada no outro
+      ...[0, 1, 2, 3].map((n) => peca(new CylinderGeometry(0.34, 0.34, 0.26, 10), [-W / 2 + 1.2, 0.15 + n * 0.27, G.fundo - 1.4], { cor: 0x1a1a1a })),
+      ...[0, 1, 2].map((n) => peca(new CylinderGeometry(0.34, 0.34, 0.26, 10), [-W / 2 + 2, 0.15 + n * 0.27, G.fundo - 1.6], { cor: 0x1a1a1a })),
+      peca(box(2.4, 0.9, 0.8), [W / 2 - 1.8, 0.45, G.fundo - 0.8], { cor: id.detalhe }),
+    ]
+    // mecânicos na porta (dentro da garagem, a salvo dos carros), na cor da equipe
+    for (const [x, z] of [[-PIT.vaga - 2.2, 0.9], [-PIT.vaga + 2.2, 0.7], [PIT.vaga + 2.2, 0.9]] as const) {
+      partes.push(peca(box(0.5, 0.9, 0.32), [x, 0.95, z], { cor: id.corpo }))
+      partes.push(peca(box(0.46, 0.8, 0.28), [x, 0.4, z], { cor: 0x2a2d33 }))
+      partes.push(peca(new SphereGeometry(0.19, 8, 6), [x, 1.6, z], { cor: id.detalhe }))
+    }
+    // as duas vagas: o contorno no chão da faixa de trabalho, na cor de destaque
+    for (const v of [-PIT.vaga, PIT.vaga]) {
+      const zc = -G.faixa, comp = 5.4, larg = 2.6, e = 0.14
+      partes.push(peca(box(comp, 0.02, e), [v, 0.03, zc - larg / 2], { cor: id.detalhe }))
+      partes.push(peca(box(comp, 0.02, e), [v, 0.03, zc + larg / 2], { cor: id.detalhe }))
+      partes.push(peca(box(e, 0.02, larg), [v + comp / 2, 0.03, zc], { cor: id.detalhe }))
+      partes.push(peca(box(e, 0.02, larg), [v - comp / 2, 0.03, zc], { cor: id.detalhe }))
+    }
+    g.add(new Mesh(mergeGeometries(partes, false)!, material))
+    const placa = letreiro(id.nome, id.corpo, id.detalhe, W - 0.6)
+    placa.position.set(0, G.alto - 0.7, -0.02)
+    g.add(placa)
+    raiz.add(g)
+  })
+  return raiz
+}

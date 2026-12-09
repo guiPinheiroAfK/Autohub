@@ -20,10 +20,11 @@ import { type Clima, climaDe, pocasDa } from "./clima"
 import { Precipitacao, montarEstacao, quedaDo } from "./estacao3d"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
 import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
-import { VISUAL_PADRAO, type VisualCarro } from "./visual"
+import { VISUAL_PADRAO, type VisualCarro, normalizarVisual } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
-import { PIT, type Pit, entre } from "./pit"
+import { PIT, type Pit, entre, naFrenteDasGaragens } from "./pit"
 import { amassarCarro } from "./amassado"
+import { montarGaragens } from "./garagens3d"
 import { GUINCHO_3D, type Quebra, montarBraco, montarGuincho, poseDoGuincho } from "./guincho3d"
 import { type Dano, ativo, destruido } from "./dano"
 import { texAsfalto, texBeiraDeNeve, texBrita, texDoChao, texLamaDeNeve, texPoca } from "./texturas"
@@ -344,7 +345,7 @@ export class Cena3D {
    * A pit lane (pit.ts): o asfalto na faixa de grama da reta dos boxes, a mureta entre as
    * linhas do limitador, as duas linhas brancas e o box amarelo onde o carro para.
    */
-  private pitLane(s: Scene, p: Pista, pit: Pit, asfalto: MeshLambertMaterial | MeshPhongMaterial, vc: <M extends MeshLambertMaterial | MeshBasicMaterial | MeshPhongMaterial>(m: M) => M) {
+  private pitLane(s: Scene, p: Pista, pit: Pit, asfalto: MeshLambertMaterial | MeshPhongMaterial, vc: <M extends MeshLambertMaterial | MeshBasicMaterial | MeshPhongMaterial>(m: M) => M, doJogador: number) {
     const passo = p.comprimento / p.n, sDe = (i: number) => i * passo
     const no = (a: number, b: number) => (i: number) => entre(sDe(i), a, b)
     const L = pit.lado, fora = p.muro - 0.4
@@ -372,10 +373,9 @@ export class Cena3D {
       }
       s.add(new Mesh(geo, branco))
     }
-    // linhas do limitador (de lado a lado da pit lane) e o box
+    // linhas do limitador (de lado a lado da pit lane) e as garagens com as vagas (lote 4)
     for (const lin of [pit.limita, pit.libera]) s.add(new Mesh(faixa(p, L * pit.dentro, L * fora, 0.024, no(lin - 0.6, lin + 0.6)), branco))
-    s.add(new Mesh(faixa(p, L * (pit.dentro + 0.5), L * (fora - 0.6), 0.02, no(pit.box - PIT.folgaBox, pit.box + PIT.folgaBox)), new MeshBasicMaterial({ color: 0xf5c518 })))
-    s.add(new Mesh(faixa(p, L * (pit.dentro + 0.9), L * (fora - 1), 0.024, no(pit.box - PIT.folgaBox + 0.6, pit.box + PIT.folgaBox - 0.6), tom), asfalto))
+    s.add(montarGaragens(p, pit, doJogador))
     // mureta: concreto com faixas vermelhas e brancas, baixa (o carro vê por cima)
     const concreto = vc(new MeshLambertMaterial({ side: DoubleSide })), trecho = no(pit.limita, pit.libera - 2)
     s.add(new Mesh(parede(p, L * (pit.mureta - PIT.meiaMureta), 0.85, (i) => (Math.floor(i / 4) % 2 ? 0xd92b2b : 0xeef0f2), trecho), concreto))
@@ -453,9 +453,12 @@ export class Cena3D {
         s.add(new Mesh(faixa(pista, lado * (m + 1.1), lado * (pista.muro - 0.2), 0.012, (i) => pista.brita[i] === lado), new MeshLambertMaterial({ map: brita })))
       }
       const [muroA, muroB] = amb.muro ?? [COR.muro, COR.muroFaixa]
-      s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
+      // na frente das garagens (pit.ts) o muro dá lugar a elas (a física segue com ele: é a porta)
+      const passo = pista.comprimento / pista.n
+      const semMuro = pista.pit?.lado === lado ? (i: number) => !naFrenteDasGaragens(pista.pit, i * passo, lado, 0) : undefined
+      s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), semMuro), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     }
-    if (pista.pit) this.pitLane(s, pista, pista.pit, matAsfalto, vc)
+    if (pista.pit) this.pitLane(s, pista, pista.pit, matAsfalto, vc, normalizarVisual(visual).equipe)
     // a reta de arrancada tem o desenho dela (cenario-arrancada.ts): sem o quadriculado, o pórtico e as placas de freada
     const naArrancada = pista.def.id === PISTA_ARRANCADA.id, naRodovia = pista.def.id === PISTA_RODOVIA.id
     if (naArrancada) this.arrancada = montarArrancada(s, pista)
@@ -939,6 +942,11 @@ export class Cena3D {
       this.scene.add(rec.caminhao, rec.braco, rec.cabo)
       this.guinchos.set(c, rec)
     }
+    // até o braço alcançar, o carro ainda pode estar rolando: o roteiro segue de onde ele está
+    if (this.tempo - rec.t0 < GUINCHO_3D.alcanca && Math.hypot(c.x - rec.q.x, c.y - rec.q.y) < 50) {
+      const pr = projetar(this.pista, c.x, c.y, rec.q.i)
+      rec.q = { x: c.x, y: c.y, psi: c.psi, i: pr.i, s: pr.s, lado: pr.lado }
+    }
     const G = GUINCHO_3D, t = this.tempo - rec.t0, pose = poseDoGuincho(this.pista, rec.q, t), cam = rec.caminhao
     cam.visible = !pose.sumiu
     rec.braco.visible = rec.cabo.visible = pose.braco
@@ -964,6 +972,17 @@ export class Cena3D {
       rec.cabo.scale.y = Math.max(0.1, topo - (g.position.y + 1.3))
     }
     return !!pose.carro
+  }
+
+  /** A câmera do guincho: do lado de dentro da pista, um pouco atrás, mirando entre o carro e o caminhão. */
+  private olharGuincho(r: { q: Quebra; caminhao: Group }, g: Group, h: number): number {
+    const q = r.q, cp = Math.cos(q.psi), sp = Math.sin(q.psi), dentro = -(Math.sign(q.lado) || 1) * 9
+    const alvo = new Vector3(q.x - cp * 14 - sp * dentro, g.position.y + 5, -(q.y - sp * 14 + cp * dentro))
+    this.camPos.lerp(alvo, Math.min(1, h * 1.5))
+    this.camera.position.copy(this.camPos)
+    const cam = r.caminhao.visible ? r.caminhao.position : g.position
+    this.camera.lookAt((g.position.x + cam.x) / 2, g.position.y + 1.2, (g.position.z + cam.z) / 2)
+    return 62
   }
 
   private largarGuincho(r: { caminhao: Group; braco: Mesh; cabo: Mesh }) {
@@ -1208,6 +1227,14 @@ export class Cena3D {
       this.camera.rotateX(-VISTA.dentro.olhaBaixo)
       ;(this.cockpit.userData.volante as Group).rotation.x = -rodaNaTela(c) * 4.5
       fov = VISTA.dentro.fov + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) * 0.6
+    }
+    // guinchado: a câmera sai do carro e mostra o resgate de fora (a da física ficava olhando a
+    // pista vazia enquanto o guindaste levava o carro: dono, 09/12)
+    const resgate = this.guinchos.get(c)
+    if (resgate && !vista) {
+      fov = this.olharGuincho(resgate, g, h)
+      this.cockpit.visible = false
+      for (const m of g.userData.carroceria as Mesh[]) m.visible = true
     }
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix() }
     if (this.podio) this.olharPodio(h)

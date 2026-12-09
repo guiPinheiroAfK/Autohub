@@ -118,6 +118,18 @@ está nos lotes abaixo; o que ainda precisa de resposta está marcado **(pergunt
 - **Box de verdade** (dono): a pit lane precisa de garagens dentro, talvez com retas mais
   longas. Entra no lote 4 (box por equipe).
 
+**Lote 4 (box 2) feito em 09/12:**
+- sete garagens no lugar do muro da pit lane: uma por equipe dos rivais e a do jogador no meio,
+  com letreiro, cores da equipe, mecânicos na porta e duas vagas pintadas no chão;
+- a pit lane tem faixa de passagem (perto da mureta) e faixa de trabalho (na porta);
+- os rivais param: pelo pneu (no meio da prova longa, se o pneu chegaria gasto ao fim) ou pelo
+  dano (grave como o aviso do jogador). Entram, param na vaga da equipe, trocam/consertam e
+  voltam. Corrida de 3 voltas: ninguém para pelo pneu;
+- carro destruído freia sozinho até parar, o guincho pega de onde ele parou de fato, e a
+  câmera sai do carro e mostra o guindaste (antes olhava a pista vazia).
+- **(testar)** uma corrida de 8 voltas com 7 ou 11 rivais: quando param, e se a pit lane
+  embola.
+
 A parede fantasma do tutorial de drift **não foi achada**: a volta do Pátio roda sem
 nenhuma batida no muro, do centro a 22 m para cada lado, e a vista da linha não mostra nada
 estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.

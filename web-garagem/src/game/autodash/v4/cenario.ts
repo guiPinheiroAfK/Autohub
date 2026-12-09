@@ -10,6 +10,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { type Hora, LUZES, type Luz, comNevoa, misturar } from "./hora"
 import { type Clima, climaDe } from "./clima"
+import { naFrenteDasGaragens } from "./pit"
 import { type NomeAmbiente, type Pista, pontoLateral } from "./pista"
 
 export const CEU = { zenite: 0x4f8fd6, horizonte: 0xcfe4f4, morro: 0x7f9fae, morroLonge: 0xa9c2cf }
@@ -423,6 +424,8 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
     const i0 = lado === -1 && p.pit ? Math.round(p.pit.box / (p.comprimento / p.n)) : 0
     const q = pontoLateral(p, i0, lado * d)
     if (!livre(p, pontoLateral(p, i0, lado * (d + 20)).x, pontoLateral(p, i0, lado * (d + 20)).y, p.muro + 4)) continue
+    // com pit lane, as garagens das equipes ficam no lugar do muro (garagens3d.ts)
+    if (lado === -1 && p.pit) continue
     const obj = lado === 1 ? arquibancada(110) : boxes(140)
     obj.position.set(q.x, p.z[i0], -q.y)
     // o eixo +z do objeto aponta para longe da pista
@@ -462,7 +465,7 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   for (let i = 30; i < p.n; i += 90) {
     if (Math.abs(p.k[i]) > 1 / 300) continue
     const lado = rnd() < 0.5 ? -1 : 1, q = pontoLateral(p, i, lado * (p.muro + 3))
-    if (!livre(p, q.x, q.y, p.muro + 2)) continue
+    if (!livre(p, q.x, q.y, p.muro + 2) || naFrenteDasGaragens(p.pit, i * (p.comprimento / p.n), lado, 8)) continue
     const h = p.z[i]
     pl.position.set(q.x, h + 1.6, -q.y)
     pl.rotation.set(0, p.rumo[i] + (lado > 0 ? 0 : Math.PI), 0) // ao longo da pista, a frente virada para ela
@@ -500,6 +503,7 @@ function torcida(p: Pista): InstancedMesh | null {
   for (const lado of [1, -1]) for (let s = -60; s < 120; s += 1.3) for (const fila of [0, 1]) {
     if (rnd() < 0.25) continue
     const i = (Math.round(s) + p.n) % p.n, d = p.muro + 0.9 + fila * 0.9 + rnd() * 0.3
+    if (naFrenteDasGaragens(p.pit, i * (p.comprimento / p.n), lado)) continue
     const q = pontoLateral(p, i, lado * d)
     if (!livre(p, q.x, q.y, p.muro + 0.6)) continue
     lugares.push({ x: q.x, y: q.y, z: p.z[i], rumo: p.rumo[i] + (lado > 0 ? -Math.PI / 2 : Math.PI / 2) + (rnd() - 0.5) * 0.6, esc: 0.9 + rnd() * 0.2 })

@@ -13,6 +13,8 @@ import { NIVEIS, NOME_NIVEL, fatorPara, temposDosRivais } from "./ritmo"
 import { PINTURAS } from "./modelo"
 import { VISUAL_PADRAO, formaDoCarro, lerVisual, salvarVisual } from "./visual"
 import { CONTATO, RIVAIS, type Rival, VISUAIS_RIVAIS, type Toque, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
+import { type ParadaRival, naJanela, pilotoDoBox, querBox } from "./boxRival"
+import { entre, vagaDe } from "./pit"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, aoLongo, novoBox, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, type Projecao, montarPista, pontoLateral, projetar } from "./pista"
@@ -1219,6 +1221,29 @@ export class JogoV4 {
   /** Quem os bots da sala enxergam neste quadro (o jogador primeiro), ou null para montar. */
   private corredoresSala: CorredorDaDisputa[] | null = null
 
+  private olhouBox = 0
+  /**
+   * Os rivais decidem ir ao box (lote 4, boxRival.ts), a cada meio segundo: pelo pneu ou pelo
+   * dano, na corrida, longe da entrada (decidir já em cima dela jogaria o carro de lado).
+   */
+  private rivaisAoBox(dt: number) {
+    const c = this.corrida, pit = this.pista.pit
+    if (!c || c.fase !== "corrida" || !pit || (this.olhouBox += dt) < 0.5) return
+    this.olhouBox = 0
+    const L = this.pista.comprimento, equipes = this.rivais.map((r) => VISUAIS_RIVAIS[RIVAIS.findIndex((q) => q.nome === r.nome)]?.equipe ?? 0)
+    this.rivais.forEach((r, k) => {
+      if (r.box || r.guinchado || c.chegada.has(r.nome)) return
+      const longe = !naJanela(this.pista, pit, r.proj.s) && !entre(r.proj.s, pit.entra, pit.sai)
+      const motivo = longe ? querBox(r.carro, Math.floor(distanciaCorrida(r, L) / L), c.voltas, r.paradas ?? 0) : null
+      if (!motivo) return
+      // a garagem da equipe dele; o segundo carro da equipe usa a vaga de trás
+      const vaga = vagaDe(pit, equipes[k], equipes.indexOf(equipes[k]) < k)
+      const b: ParadaRival = { vaga, fase: "vai", troca: 0, motivo, piloto: null! }
+      b.piloto = pilotoDoBox(this.pista, pit, r.mente.piloto, vaga, () => b.fase)
+      r.box = b
+    })
+  }
+
   /** Rivais andam e batem: entre eles e com o jogador (a batida não invalida a volta). */
   private passoRivais(dt: number) {
     const w = this.mundo, rs = this.rivais
@@ -1229,6 +1254,7 @@ export class JogoV4 {
       return
     }
     passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, [w])
+    this.rivaisAoBox(dt)
     this.toqueCarro = null
     if (!rs.length) return
     // um evento por contato (ou um toque forte no meio dele), como no muro; o rival tocado

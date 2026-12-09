@@ -21,6 +21,7 @@
 // só, com tipo (raspão, toque, batida), e não invalida a volta: só o muro invalida.
 import { aderenciaDoPneu } from "./pneus"
 import { foraDoAsfalto } from "./pit"
+import { type ParadaRival, passoDoBox } from "./boxRival"
 import { type Ar, type Carro, type CarroDef, type Comando, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { defNoTempo } from "./clima"
@@ -35,6 +36,9 @@ export interface Rival {
   nome: string
   /** Saiu de guincho (carro destruído, dano.ts): longe da pista e fora da disputa. */
   guinchado?: boolean
+  /** Indo ao box, trocando ou saindo dele (boxRival.ts), e quantas paradas já fez. */
+  box?: ParadaRival
+  paradas?: number
   /** O carro do rival (carros.ts), se não for o do jogador. */
   idCarro?: string
   /** Número do carro (na etiqueta sobre ele); 0 sem número. */
@@ -225,7 +229,14 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     // cada rival decide num passo diferente dos outros (a carga dos 20 Hz se espalha)
     const vista = conduzir(r.mente, r, todos, p, dt, k * 4)
     // na grade, preso no freio até a reação dele passar
-    const cmd = r.espera > 0 ? NO_FREIO : comandar(vista, r.mente.piloto)
+    let cmd: Comando | null = r.espera > 0 ? NO_FREIO : null
+    // no box (boxRival.ts): o piloto do box guia da entrada à saída da pit lane
+    if (!cmd && r.box && p.pit) {
+      const b = passoDoBox(r.box, { carro: c, proj: r.proj }, p, p.pit, dt)
+      if (b.acabou) { r.box = undefined; r.paradas = (r.paradas ?? 0) + 1 }
+      else cmd = b.cmd
+    }
+    cmd ??= comandar(vista, r.mente.piloto)
     if (r.espera > 0) r.espera -= dt
     r.gas = cmd.gas
     // vácuo só depois do bolo da largada (como o DRS, que não abre na 1ª volta): com ele ali, o
@@ -244,7 +255,7 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     if (m.encostou && !r.noMuro) r.muros++
     r.noMuro = m.encostou
     r.impacto = Math.max(r.impacto, m.vn)
-    const preso = (velocidade(c) < 1.5 && r.espera <= 0) || Math.abs(deriva(c)) > 1.2
+    const preso = ((velocidade(c) < 1.5 && r.espera <= 0) || Math.abs(deriva(c)) > 1.2) && r.box?.fase !== "troca"
     r.parado = preso ? r.parado + dt : 0
     // resgate seguro: só volta à pista sem ninguém chegando atrás do ponto
     // (estudo 12: com um carro parado logo à frente, o ponto de sempre nunca ficava livre e

@@ -1,0 +1,73 @@
+// Lote 4 (dono, 09/12): o rival para no box como o jogador. Decide pelo pneu ou pelo dano, entra
+// na pit lane, para na vaga da garagem da equipe dele, troca e volta para a pista.
+import { describe, expect, it } from "vitest"
+import { CARRO_TESTE, HZ, velocidade } from "../carro"
+import { BOX_RIVAL, type ParadaRival, pilotoDoBox, querBox } from "../boxRival"
+import { novoDano } from "../dano"
+import { PIT, entre, faixaTrabalho, vagaDe } from "../pit"
+import { PISTAS, PISTA_TESTE, montarPista } from "../pista"
+import { novoPneu } from "../pneus"
+import { RIVAIS, novosRivais, passoRivais } from "../rivais"
+
+describe("box do rival: a decisão", () => {
+  const carro = (desgaste: number) => ({ pneu: { ...novoPneu("medio"), desgaste }, dano: novoDano() }) as never
+  it("pelo pneu: no meio da prova longa, quando o pneu vai chegar gasto ao fim; nunca na curta", () => {
+    expect(querBox(carro(0.25), 5, 11, 0)).toBe("pneu") // 0,25 em 5 voltas: 0,55 no fim
+    expect(querBox(carro(0.25), 5, 11, 1)).toBeNull() // já parou
+    expect(querBox(carro(0.05), 1, 3, 0)).toBeNull() // corrida curta
+    expect(querBox(carro(0.3), 10, 11, 0)).toBeNull() // falta 1 volta
+  })
+  it("pelo dano: batido como o aviso do jogador, faltando ao menos uma volta", () => {
+    const c = { pneu: novoPneu("medio"), dano: { ...novoDano(), frente: 1, direita: 0.9 } } as never
+    expect(querBox(c, 2, 5, 0)).toBe("dano")
+    expect(querBox(c, 5, 5, 0)).toBeNull()
+  })
+})
+
+describe("garagens", () => {
+  it("cabem no trecho do limitador em todas as pistas com pit lane, sem se encostar", () => {
+    for (const d of PISTAS) {
+      const pit = montarPista(d).pit
+      if (!pit) continue
+      expect(pit.garagens[0] - pit.largura / 2).toBeGreaterThan(pit.limita + 10)
+      expect(pit.garagens[pit.garagens.length - 1] + pit.largura / 2).toBeLessThan(pit.libera - 10)
+      expect(pit.largura).toBeGreaterThan(2 * PIT.vaga + 2)
+    }
+  })
+})
+
+describe("box do rival: a parada", () => {
+  it("entra, para na vaga da equipe, troca o pneu e volta para a pista", () => {
+    const p = montarPista(PISTA_TESTE), pit = p.pit!, L = p.comprimento
+    const [r] = novosRivais(p, CARRO_TESTE, RIVAIS.slice(0, 1))
+    r.carro.pneu = { ...novoPneu("medio"), desgaste: 0.5 }
+    r.carro.dano = novoDano()
+    // decide longe da entrada, como no jogo (rivaisAoBox): anda até a metade da volta
+    for (let k = 0; k < HZ * 120 && !(r.proj.s > L / 2 && r.proj.s < L - 2 * BOX_RIVAL.aproxima); k++) passoRivais([r], p, null, 1 / HZ)
+    const vaga = vagaDe(pit, 0, true)
+    const b: ParadaRival = { vaga, fase: "vai", troca: 0, motivo: "pneu", piloto: null! }
+    b.piloto = pilotoDoBox(p, pit, r.mente.piloto, vaga, () => b.fase)
+    r.box = b
+    let parou: { s: number; lado: number } | null = null, maxNoLimitador = 0, passos = 0
+    // até a parada acabar (no máximo 3 voltas)
+    while (r.box && passos < HZ * 300) {
+      passoRivais([r], p, null, 1 / HZ)
+      passos++
+      const s = r.proj.s
+      if (r.box?.fase === "troca" && !parou) parou = { s, lado: r.proj.lado }
+      if (entre(s, pit.limita + 5, pit.libera - 5) && r.box) maxNoLimitador = Math.max(maxNoLimitador, velocidade(r.carro) * 3.6)
+    }
+    expect(parou).not.toBeNull()
+    expect(Math.abs(parou!.s - vaga)).toBeLessThan(BOX_RIVAL.chegou + 0.7)
+    expect(Math.abs(parou!.lado - faixaTrabalho(p, pit))).toBeLessThan(0.8)
+    expect(maxNoLimitador).toBeLessThan(PIT.limite + 3)
+    expect(r.paradas).toBe(1)
+    expect(r.carro.pneu!.desgaste).toBeLessThan(0.05)
+    expect(r.muros).toBe(0)
+    // e segue correndo: mais meia volta sem parar nem bater
+    const s0 = r.proj.s
+    for (let k = 0; k < HZ * 15; k++) passoRivais([r], p, null, 1 / HZ)
+    expect(((r.proj.s - s0) % L + L) % L).toBeGreaterThan(300)
+    expect(r.muros).toBe(0)
+  })
+})
