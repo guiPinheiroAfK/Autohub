@@ -7,6 +7,7 @@ import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
 import { NOME_TRASEIRA, TRASEIRAS } from "@/game/autodash/v4/drift"
 import { HORAS } from "@/game/autodash/v4/hora"
 import { ESTACOES, TEMPOS } from "@/game/autodash/v4/clima"
+import { COMPOSTOS, LISTA_COMPOSTOS, compostoDoTempo } from "@/game/autodash/v4/pneus"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import { PISTA_PARQUE } from "@/game/autodash/v4/drift"
 import { NIVEIS, NOME_NIVEL, type Nivel } from "@/game/autodash/v4/ritmo"
@@ -264,6 +265,19 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada }: { aoCorrer: () => v
                         ? `${CORRIDA.classificacao} voltas sozinho valem a classificação; depois, ${e.voltas} voltas. Cada corte de caminho soma ${CORRIDA.penalidade} s.`
                         : "Sem fim: os rivais andam enquanto você quiser."}
                     />
+                    {e.voltas > 0 && (
+                      <Seletor
+                        {...fila()}
+                        nome="Pneu"
+                        valor={e.pneu}
+                        aoMudar={(v) => mudar({ pneu: v })}
+                        opcoes={[{ valor: "auto" as const, rotulo: "Engenheiro" }, ...LISTA_COMPOSTOS.map((c) => ({ valor: c, rotulo: COMPOSTOS[c].nome }))]}
+                        classeOpcao="px-2.5 py-1 text-[12px]"
+                        dica={e.pneu === "auto"
+                          ? `Larga de ${COMPOSTOS[compostoDoTempo(e.tempo, e.voltas)].nome.toLowerCase()} (pelo tempo e pelas voltas). O pneu gasta: troque no box (pit lane depois da linha, tecla 4 escolhe o pneu).`
+                          : `${COMPOSTOS[e.pneu].dica} Troque no box: pit lane depois da linha, tecla 4 escolhe o pneu.`}
+                      />
+                    )}
                     {!e.voltas && (
                       <Seletor
                         {...fila()}

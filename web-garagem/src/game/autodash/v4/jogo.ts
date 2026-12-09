@@ -14,7 +14,7 @@ import { PINTURAS } from "./modelo"
 import { VISUAL_PADRAO, formaDoCarro, lerVisual, salvarVisual } from "./visual"
 import { CONTATO, RIVAIS, type Rival, VISUAIS_RIVAIS, type Toque, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
-import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
+import { type Fantasma, type Mundo, RESGATE, novoBox, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, type Projecao, montarPista, pontoLateral, projetar } from "./pista"
 import { Cena3D } from "./render3d"
 import { SomMotor, descreverMotor } from "./som"
@@ -41,11 +41,14 @@ import { type CorridaOnline, irParaGrid } from "./online/corrida"
 import type { NoPodio } from "./podio"
 import { defDoJogador } from "./online/sala"
 import { type Clima, atualizarTempo, climaDe, molhado, novoTempo } from "./clima"
+import { type Composto, COMPOSTOS, compostoDoTempo, novoPneu, proximoComposto } from "./pneus"
+import { desenharPneus } from "./hud-pneus"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
   gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente, lerVoltasCorrida,
   lerSequencial, lerComEmbreagem, lerControlesSalvos, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, lerParque, lerDrift, lerTraseira,
+  lerPneuLargada,
 } from "./salvos"
 
 export type { ResumoVolta }
@@ -78,7 +81,8 @@ export interface EstadoPausa {
 /** Volta de desaceleração (`desacelerar`): m/s enquanto os outros correm, e a dose de freio. */
 const FIM_DE_PROVA = { ritmo: 18, freio: 0.3 }
 /** Pódio: segundos entre a bandeirada do jogador e os três primeiros no pódio. */
-const JOGO_PODIO = { espera: 3 }
+/** voltaDeVolta: s, depois da bandeirada, que o pódio espera o carro chegar ao box. */
+const JOGO_PODIO = { espera: 3, voltaDeVolta: 45 }
 
 const SEM_TECLA: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false }
 /** O piloto de teste dirige sempre com a direção de drift ligada (ele conta com ela). */
@@ -374,6 +378,12 @@ export class JogoV4 {
     else if (k === "u") this.trocarAcerto()
     else if (k === "y") this.baixarVoltas()
     else if (k === "z" && this.sequencial) this.usarSequencial(false)
+    else if (k === "4" && this.mundo.carro.pneu) {
+      // o pneu da próxima parada (vale a qualquer hora: dá para escolher antes de entrar)
+      const b = this.mundo.box
+      b.trocar = proximoComposto(b.trocar)
+      this.aviso = { titulo: `Box: ${COMPOSTOS[b.trocar].nome}`, linha: COMPOSTOS[b.trocar].dica, t: performance.now() }
+    }
     else if (k === "i") this.mostrarTeclas = !this.mostrarTeclas
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
     else if (k === "1") {
@@ -614,6 +624,7 @@ export class JogoV4 {
     if (!daGrade) this.irParaGradeEm = null
     this.ouvido = { pos: 0, volta: 0, t: 0, ultimoSom: -Infinity }
     if (!daGrade) this.corrida = nivel && this.voltasCorrida && !this.desafio ? novaCorrida(this.voltasCorrida) : null
+    this.calcarPneus()
     if (this.corrida?.fase === "classificacao") {
       this.rivais = []; this.longe = []; this.toqueCarro = null; this.largada = null
       this.cena.montarRivais([], false)
@@ -641,6 +652,7 @@ export class JogoV4 {
       naCasa = quais.map((q) => { const g = casaDaGrade(grade.findIndex((x) => x.nome === q.nome)); return { ...q, adiante: g.s, lado: g.lado } })
     }
     this.rivais = nivel ? novosRivais(this.pista, this.carro.def, naCasa, semente, true) : []
+    if (this.corrida) for (const r of this.rivais) r.carro.pneu = novoPneu(this.pneuDoRival(r.nome))
     if (this.rivais.length) this.porNaGrade(casa)
     this.longe = []; this.toqueCarro = null
     // cada rival com a física e a forma do seu carro
@@ -652,6 +664,40 @@ export class JogoV4 {
     this.carrosDosRivais = new Map(montados.map((m) => [m.nome, m]))
     this.cena.montarRivais(montados, false)
   }
+
+  /** O pneu que o engenheiro põe para o tempo e o tamanho da corrida (pneus.ts). */
+  private pneuDoEngenheiro(): Composto {
+    return compostoDoTempo(this.clima.tempo, this.corrida?.voltas ?? 5)
+  }
+
+  /**
+   * Pneus só na corrida com voltas (pneus.ts): o jogador larga com o do lobby (ou o do
+   * engenheiro) e a troca no box sugere o do engenheiro. Fora da corrida o carro anda sem
+   * eles, como sempre (os recordes seguem comparáveis).
+   */
+  private calcarPneus() {
+    const c = this.mundo.carro
+    if (!this.corrida) { delete c.pneu; return }
+    const escolha = lerPneuLargada(), eng = this.pneuDoEngenheiro()
+    c.pneu = novoPneu(escolha === "auto" ? eng : escolha)
+    this.mundo.box = novoBox(eng)
+  }
+
+  /**
+   * O pneu de cada rival: o do engenheiro, e no seco um passo mais macio para quem ataca e
+   * um mais duro para quem poupa (jeito, disputa.ts). Numa corrida longa a escolha pesa.
+   */
+  private pneuDoRival(nome: string): Composto {
+    const eng = this.pneuDoEngenheiro()
+    if (molhado(this.clima.tempo)) return eng
+    const j = RIVAIS.find((q) => q.nome === nome)?.jeito
+    const secos: Composto[] = ["macio", "medio", "duro"], k = secos.indexOf(eng)
+    if (!j || k < 0) return eng
+    return secos[Math.max(0, Math.min(2, k + (j.agressao > 0.75 ? -1 : j.agressao < 0.4 ? 1 : 0)))]
+  }
+
+  /** Depois da bandeirada, com pit lane: o pódio espera o carro parar no box (ou este tempo do mundo). */
+  private voltaDeVoltaAte: number | null = null
 
   /** Estação e tempo desta corrida (clima.ts): o lobby escolhe, a sala impõe o do dono. */
   private clima: Clima = climaDe()
@@ -714,6 +760,7 @@ export class JogoV4 {
   private recomecar() {
     if (this.online) return // na sala ao vivo não há recomeço: a largada é uma só
     this.podioEm = null
+    this.voltaDeVoltaAte = null
     this.cena.esconderPodio()
     descartarVolta(this.telemetria)
     zerarVolta(this.setores)
@@ -787,7 +834,11 @@ export class JogoV4 {
 
   /** O jogador recebeu a bandeirada: o som da melhor volta se ganhou, e a linha do registro. */
   private bandeirada() {
-    if (this.rivais.length && !this.online) this.podioEm = this.mundo.t + JOGO_PODIO.espera
+    if (this.rivais.length && !this.online) {
+      // com pit lane e pneus, a volta de desaceleração acaba no box (dono, 08/12: a saída da pista ao acabar a partida)
+      if (this.pista.pit && this.mundo.carro.pneu) this.voltaDeVoltaAte = this.mundo.t + JOGO_PODIO.voltaDeVolta
+      else this.podioEm = this.mundo.t + JOGO_PODIO.espera
+    }
     const c = this.corrida!, r = resultado(c, this.mundo.t, this.pista.comprimento, this.naCorrida(), this.mundo.cortes)
     const pos = r.findIndex((x) => x.eu) + 1, eu = r[pos - 1]
     this.som?.evento("chegada")
@@ -1019,6 +1070,7 @@ export class JogoV4 {
         if (fase === "corrida" && c.fase === "fim") this.bandeirada()
         else if (c.fase === "corrida") this.sonsDaCorrida(w.t)
       }
+      if (this.voltaDeVoltaAte !== null && (w.box.parado || w.t >= this.voltaDeVoltaAte)) { this.voltaDeVoltaAte = null; this.podioEm = w.t + 0.8 }
       if (this.podioEm !== null && w.t >= this.podioEm) { this.podioEm = null; this.subirAoPodio() }
       if (acabou) continue // depois da chegada nada conta: nem volta, nem setor, nem telemetria
       if (w.voltaIni !== antes) this.cruzouLinha(antes !== null, melhorAntes)
@@ -1341,6 +1393,7 @@ export class JogoV4 {
         volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
         penal: penalidade(c, w.cortes), resultado: c.fase === "fim" ? resultado(c, w.t, L, todos, w.cortes) : null,
       })
+      if (w.carro.pneu) desenharPneus(this.hud, hc.width, hc.height, { pneu: w.carro.pneu, box: w.box, temPit: !!this.pista.pit, tecla: "4", voltaDeVolta: this.voltaDeVoltaAte !== null })
     }
     if (this.tutorial) desenharTutorial(this.hud, hc.width, hc.height, this.tutorial, w.t)
     if (this.arrancada) desenharArrancada(this.hud, hc.width, hc.height, { a: this.arrancada, recorde: this.recordeArrancada, novoRecorde: this.novoRecordeArrancada, rival: this.online?.outros()[0]?.nome ?? "RIVAL", online: !!this.online, totalOutro: this.totalDoOutro() })

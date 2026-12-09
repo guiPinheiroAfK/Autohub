@@ -6,6 +6,7 @@
 // acelerar e força para virar disputam a mesma aderência. A carga muda de eixo
 // com a aceleração. Linha, ponto de freada e deriva saem daqui, sem regra especial.
 
+import { type Pneu, aderenciaDoPneu, gastar } from "./pneus"
 import { type Cambio, EMBREAGEM, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor } from "./motor"
 
 export const G = 9.81
@@ -74,7 +75,8 @@ export const formaPneu = (alfa: number) => Math.sin(PNEU.C * Math.atan(PNEU.B * 
 /** Eixo saturado (roda travando ou patinando): a força cai e quase não sobra para virar. */
 const SATURADO = { longitudinal: 0.9, lateral: 0.35 }
 
-export interface Superficie { mu: number; rolamento: number } // rolamento em m/s²
+/** `agua`: chão molhado ou com neve (clima.ts); o pneu (pneus.ts) agarra conforme o composto. */
+export interface Superficie { mu: number; rolamento: number; agua?: "chuva" | "neve" } // rolamento em m/s²
 
 export const ASFALTO: Superficie = { mu: 1, rolamento: 0.12 }
 export const GRAMA: Superficie = { mu: 0.55, rolamento: 1.6 }
@@ -112,6 +114,8 @@ export interface Carro {
   paraquedas?: number
   /** 0..1: o vácuo de quem vai logo à frente (disputa.ts `vacuoAtras`). Sem ele, nada muda. */
   vacuo?: number
+  /** Composto e desgaste (pneus.ts), só na corrida com voltas. Sem ele, nada muda. */
+  pneu?: Pneu
 }
 
 /**
@@ -219,7 +223,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   c.delta += Math.max(-RAPIDEZ_VOLANTE * dt, Math.min(RAPIDEZ_VOLANTE * dt, alvo - c.delta))
 
   // carga por eixo, com a aceleração do passo anterior
-  const mu = d.mu * sup.mu
+  const mu = d.mu * sup.mu * (c.pneu ? aderenciaDoPneu(c.pneu, sup) : 1)
   const transf = m * c.ax * d.altura / L
   const vac = c.vacuo ?? 0
   const aero = 0.5 * RHO * d.cla * ar * ar * (1 - VACUO.carga * vac)
@@ -306,6 +310,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   c.fyF = fyF; c.fyR = fyR
   c.usoF = eF.sat ? 1.1 : Math.hypot(eF.fx, fyF) / Math.max(capF, 1)
   c.usoR = eR.sat ? 1.1 : Math.hypot(eR.fx, fyR) / Math.max(capR, 1)
+  if (c.pneu) gastar(c.pneu, sup, vel * dt, Math.max(c.usoF, c.usoR))
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
   // arrasto pelo ar relativo; rolamento pela velocidade no chão

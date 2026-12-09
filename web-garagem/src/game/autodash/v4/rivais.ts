@@ -19,6 +19,7 @@
 // sobreposição separa os dois pela massa e troca um impulso com atrito; o impulso fora do
 // centro faz girar (um toque de lado na traseira roda o outro). Cada contato é um evento
 // só, com tipo (raspão, toque, batida), e não invalida a volta: só o muro invalida.
+import { aderenciaDoPneu } from "./pneus"
 import { type Ar, type Carro, type CarroDef, type Comando, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { defNoTempo } from "./clima"
@@ -223,7 +224,11 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     // vácuo só depois do bolo da largada (como o DRS, que não abre na 1ª volta): com ele ali, o
     // bolo chegava rápido demais no primeiro grampo e um rodava no meio dos outros
     c.vacuo = r.mente.andou > VACUO_LARGADA ? vacuoAtras(r, todos, p.comprimento) : 0
-    passoCarro(c, cmd, superficie(p, r.proj, grama), dt, ar, chaoDaPista(p, r.proj, c))
+    const sup = superficie(p, r.proj, grama)
+    // o pneu muda a aderência: o rival anda no ritmo do que o pneu dele aguenta (a curva no
+    // limite vai com √ da aderência). Lido no asfalto, não na grama: fora ele só volta.
+    if (c.pneu && !grama) r.mente.pneu = Math.sqrt(aderenciaDoPneu(c.pneu, sup))
+    passoCarro(c, cmd, sup, dt, ar, chaoDaPista(p, r.proj, c))
     r.proj = projetar(p, c.x, c.y, r.proj.i)
     const m = segurarNoMuro(p, c, r.proj, dt)
     if (m.proj) r.proj = m.proj

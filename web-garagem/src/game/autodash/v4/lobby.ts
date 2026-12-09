@@ -15,6 +15,7 @@ import {
   CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, chaveRecordeTransito, defDe, gravar, gravarNivelRivais,
   gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
   lerQuantosRivais, lerSequencial, lerComEmbreagem, lerTransito, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, gravarTraseira, lerDrift, lerTraseira, gravarParque, lerParque,
+  type PneuLargada, gravarPneuLargada, lerPneuLargada,
 } from "./salvos"
 import { type VoltasCorrida, tempoCorrida } from "./corrida"
 import { type Traseira, lerRecordeDrift } from "./drift"
@@ -56,6 +57,8 @@ export interface Escolhas {
   hora: Hora; nevoa: boolean
   /** Estação e tempo (clima.ts): a estação só no desenho; chuva e neve mudam a aderência. */
   estacao: Estacao; tempo: Tempo
+  /** Pneu de largada da corrida com voltas (pneus.ts). */
+  pneu: PneuLargada
 }
 
 export function lerEscolhas(): Escolhas {
@@ -66,7 +69,7 @@ export function lerEscolhas(): Escolhas {
     modo,
     pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
     camera: lerCamera(), sequencial: lerSequencial(), embreagem: lerComEmbreagem(), pintura: lerVisual(carro.id).pintura,
-    hora: lerHora(), nevoa: lerNevoa(), estacao: lerEstacao(), tempo: lerTempo(),
+    hora: lerHora(), nevoa: lerNevoa(), estacao: lerEstacao(), tempo: lerTempo(), pneu: lerPneuLargada(),
   }
 }
 
@@ -90,6 +93,7 @@ export function gravarEscolhas(e: Escolhas) {
   gravarNevoa(e.nevoa)
   gravarEstacao(e.estacao)
   gravarTempo(e.tempo)
+  gravarPneuLargada(e.pneu)
   const v = lerVisual(e.carro)
   if (v.pintura !== e.pintura) salvarVisual(e.carro, { ...v, pintura: e.pintura })
 }

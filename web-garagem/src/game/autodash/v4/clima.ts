@@ -125,10 +125,10 @@ export function novoTempo(p: Pista, tempo: Tempo): TempoNaPista | null {
   const neve = tempo === "neve"
   const w: TempoNaPista = {
     tempo, pocaLado, pocaMeia,
-    asfalto: { ...ASFALTO, mu: neve ? f.neve.asfalto : f.chuva.garoa },
-    grama: { ...GRAMA, mu: GRAMA.mu * (neve ? f.neve.grama : f.chuva.grama) },
-    brita: { ...BRITA },
-    poca: { ...ASFALTO, mu: neve ? f.neve.poca : f.chuva.poca, rolamento: 0.6 },
+    asfalto: { ...ASFALTO, mu: neve ? f.neve.asfalto : f.chuva.garoa, agua: tempo },
+    grama: { ...GRAMA, mu: GRAMA.mu * (neve ? f.neve.grama : f.chuva.grama), agua: tempo },
+    brita: { ...BRITA, agua: tempo },
+    poca: { ...ASFALTO, mu: neve ? f.neve.poca : f.chuva.poca, rolamento: 0.6, agua: tempo },
     planejada: neve ? f.neve.asfalto : f.chuva.pancada,
     forca: neve ? 0.6 : 0,
   }

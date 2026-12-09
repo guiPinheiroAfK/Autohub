@@ -206,6 +206,8 @@ export interface Mente {
   tracado: Float64Array
   /** Multiplicador do ritmo em cada curva nesta volta (constância). */
   mult: Float64Array
+  /** √ da aderência do pneu (pneus.ts): o alvo de velocidade acompanha o composto e o desgaste. */
+  pneu: number
   erro: PlanoErro
   /** Erros que aconteceram (para medir). */
   erros: number
@@ -342,7 +344,7 @@ export function novaMente(t: Trajeto, v: Float64Array, fator: number, jeito: Jei
   const kap = curvaturas(t), { curvas, prox } = curvasDoPerfil(v, kap)
   const m: Mente = {
     jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, ladoDesvio: 0, ladoVai: 0, obstaculo: null, porFora: false, frente: null, adiante: [], perto: [], solto: 0, defesas: 0, cautela: 0, andou: 0, bravo: 0, pressao: false,
-    teto: Infinity, tetoMin: 0, gap: 0, vF: 0, aF: DISPUTA.freada, aEu: DISPUTA.freada, mergulha: false, mergulho: 0, mergulhoMax: DISPUTA.mergulho, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1), tracado: new Float64Array(3 * Math.max(1, curvas.length)),
+    teto: Infinity, tetoMin: 0, gap: 0, vF: 0, aF: DISPUTA.freada, aEu: DISPUTA.freada, mergulha: false, mergulho: 0, mergulhoMax: DISPUTA.mergulho, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1), pneu: 1, tracado: new Float64Array(3 * Math.max(1, curvas.length)),
     erro: { curva: -1, tipo: "freiaTarde", u: 1, mais: 1, decidido: true, ativo: false }, erros: 0, semente: semente >>> 0, sementeTracado: hashSemente(semente, "tracado"),
     trajeto: t, v, kap, curvas, prox, fator,
     piloto: { trajeto: t, alvo: () => 0 },
@@ -397,7 +399,7 @@ export const ERROS: Record<TipoErro, { mais: [number, number]; corrige: number; 
 }
 
 function alvoBase(m: Mente, k: number): number {
-  let v = m.v[k] * m.mult[m.prox[k]]
+  let v = m.v[k] * m.mult[m.prox[k]] * m.pneu
   const e = m.erro
   if (e.ativo && e.curva >= 0) {
     const c = m.curvas[e.curva], N = m.v.length, E = ERROS[e.tipo]

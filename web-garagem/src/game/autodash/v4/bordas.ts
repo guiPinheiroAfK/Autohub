@@ -11,6 +11,7 @@
 //   muro sozinho em vez de deixá-lo de bico;
 // - um arrasto leve enquanto raspa, para raspar custar alguma coisa.
 // O jogador e os rivais usam a mesma função.
+import { PIT, temMureta } from "./pit"
 import { type Carro, HZ } from "./carro"
 import { type Pista, type Projecao, projetar } from "./pista"
 
@@ -61,16 +62,36 @@ const CANTOS = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const
 export function segurarNoMuro(p: Pista, c: Carro, proj: Projecao, dt = 1 / HZ): ToqueMuro {
   const d = c.def, hl = d.comprimento / 2, hw = d.largura / 2
   // longe do muro: nem o canto mais de fora alcança
-  if (Math.abs(proj.lado) + Math.hypot(hl, hw) < p.muro - MURO.encosta) return SEM_TOQUE
-  const sg = Math.sign(proj.lado) || 1, h = proj.rumo
-  const nx = -Math.sin(h) * sg, ny = Math.cos(h) * sg // normal para fora
+  if (Math.abs(proj.lado) + Math.hypot(hl, hw) < p.muro - MURO.encosta) {
+    // a mureta da pit lane (pit.ts): um muro baixo no meio da faixa, dos dois lados
+    const pit = p.pit
+    if (!pit || !temMureta(pit, proj.s)) return SEM_TOQUE
+    const de = proj.lado * pit.lado // > 0 do lado da pit lane
+    if (Math.abs(de - pit.mureta) > Math.hypot(hl, hw) + PIT.meiaMureta + MURO.encosta) return SEM_TOQUE
+    // do lado da pista a mureta fica para fora (como o muro); do lado da pit lane, para dentro
+    const fora = de < pit.mureta
+    return encostar(p, c, proj, dt, fora ? pit.lado : -pit.lado, fora ? pit.mureta - PIT.meiaMureta : -(pit.mureta + PIT.meiaMureta))
+  }
+  const sg = Math.sign(proj.lado) || 1
+  return encostar(p, c, proj, dt, sg, p.muro)
+}
+
+/**
+ * Empurra o carro para fora de uma parede reta ao longo da pista. `sg`: para que lado fica a
+ * parede (a normal para dentro dela); `limite`: até onde o carro pode ir, medido como
+ * `lado · sg` (o muro de sempre: `p.muro`).
+ */
+function encostar(p: Pista, c: Carro, proj: Projecao, dt: number, sg: number, limite: number): ToqueMuro {
+  const d = c.def, hl = d.comprimento / 2, hw = d.largura / 2
+  const h = proj.rumo
+  const nx = -Math.sin(h) * sg, ny = Math.cos(h) * sg // normal para dentro da parede
   const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
   // canto mais fundo (ou a média dos empatados, quando o carro encosta de lado)
   let pen = -Infinity, rx = 0, ry = 0, n = 0
   for (const [a, b] of CANTOS) {
     const lx = a * hl, ly = b * hw
     const x = lx * cp - ly * sp, y = lx * sp + ly * cp
-    const fundo = Math.abs(proj.lado) + x * nx + y * ny - p.muro
+    const fundo = proj.lado * sg + x * nx + y * ny - limite
     if (fundo > pen + 0.02) { pen = fundo; rx = x; ry = y; n = 1 }
     else if (fundo > pen - 0.02) { rx = (rx * n + x) / (n + 1); ry = (ry * n + y) / (n + 1); n++ }
   }

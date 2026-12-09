@@ -22,6 +22,7 @@ import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posar
 import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
 import { VISUAL_PADRAO, type VisualCarro } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
+import { PIT, type Pit } from "./pit"
 import { type Terreno, montarTerreno } from "./terreno"
 import { DesenhoTransito } from "./trafego3d"
 import { casaDaGrade } from "./rivais"
@@ -299,7 +300,7 @@ function texDoChao(amb: Ambiente, c: Clima): () => CanvasTexture {
 }
 
 /** Parede vertical ao longo de um afastamento lateral. */
-function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number) {
+function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number, filtro?: (i: number) => boolean) {
   const pos: number[] = [], cores: number[] = [], idx: number[] = []
   const c = new Color()
   // o pé desce um metro para dentro do chão (no morro o terreno não deixa fresta embaixo) e
@@ -307,6 +308,7 @@ function parede(p: Pista, lado: number, alt: number, cor: (i: number) => number)
   const ALTURAS = [-1, 0.02, 0.5, alt], TOM = [0.42, 0.5, 1, 1], L = ALTURAS.length
   let v = 0
   for (let i = 0; i < p.n; i += 2) {
+    if (filtro && !filtro(i)) continue
     const j = (i + 2) % p.n
     const a = pontoLateral(p, i, lado), b = pontoLateral(p, j, lado)
     const za = p.z[i], zb = p.z[j]
@@ -536,6 +538,47 @@ export class Cena3D {
 
   /** O que cai do céu perto da câmera (estacao3d.ts), quando o clima tem. */
   private queda: Precipitacao | null = null
+  /**
+   * A pit lane (pit.ts): o asfalto na faixa de grama da reta dos boxes, a mureta entre as
+   * linhas do limitador, as duas linhas brancas e o box amarelo onde o carro para.
+   */
+  private pitLane(s: Scene, p: Pista, pit: Pit, asfalto: MeshLambertMaterial | MeshPhongMaterial, vc: <M extends MeshLambertMaterial | MeshBasicMaterial | MeshPhongMaterial>(m: M) => M) {
+    const passo = p.comprimento / p.n, sDe = (i: number) => i * passo
+    const no = (a: number, b: number) => (i: number) => sDe(i) >= a && sDe(i) <= b
+    const L = pit.lado, fora = p.muro - 0.4
+    // o mesmo tom do asfalto da pista (a textura sozinha, sem a cor por vértice, sai clara)
+    const tom = (i: number) => (Math.floor(i / 6) % 2 ? 0x6e7177 : 0x686b71)
+    s.add(new Mesh(faixa(p, L * p.meia, L * fora, 0.006, no(pit.entra, pit.sai), tom), asfalto))
+    // borda branca da pit lane e linha tracejada da entrada e da saída (o caminho em diagonal)
+    const branco = new MeshBasicMaterial({ color: COR.linha })
+    s.add(new Mesh(faixa(p, L * (fora - 0.25), L * (fora - 0.05), 0.02, no(pit.entra, pit.sai)), branco))
+    const tracejado = (a: number, b: number) => (i: number) => no(a, b)(i) && Math.floor(i / 3) % 2 === 0
+    for (const [a, b] of [[pit.entra, pit.limita], [pit.libera, pit.sai]]) {
+      const dentroDe = (i: number) => {
+        // a borda da pit lane vem da beira da pista até a mureta (entrada) e volta (saída)
+        const k = Math.max(0, Math.min(1, (sDe(i) - a) / (b - a)))
+        return p.meia + (a === pit.entra ? k : 1 - k) * (pit.mureta - p.meia)
+      }
+      const geo = faixa(p, L * p.meia, L * (p.meia + 0.2), 0.022, tracejado(a, b))
+      // puxa cada ponto da linha para a borda inclinada: a faixa sai reta e é deslocada por amostra
+      const pos = geo.getAttribute("position")
+      for (let v = 0; v < pos.count; v++) {
+        const x = pos.getX(v), z = -pos.getZ(v)
+        const pr = projetar(p, x, z), alvo = dentroDe(pr.i) - p.meia
+        const nx = -Math.sin(p.rumo[pr.i]) * L, ny = Math.cos(p.rumo[pr.i]) * L
+        pos.setX(v, x + nx * alvo); pos.setZ(v, -(z + ny * alvo))
+      }
+      s.add(new Mesh(geo, branco))
+    }
+    // linhas do limitador (de lado a lado da pit lane) e o box
+    for (const lin of [pit.limita, pit.libera]) s.add(new Mesh(faixa(p, L * pit.dentro, L * fora, 0.024, no(lin - 0.6, lin + 0.6)), branco))
+    s.add(new Mesh(faixa(p, L * (pit.dentro + 0.5), L * (fora - 0.6), 0.02, no(pit.box - PIT.folgaBox, pit.box + PIT.folgaBox)), new MeshBasicMaterial({ color: 0xf5c518 })))
+    s.add(new Mesh(faixa(p, L * (pit.dentro + 0.9), L * (fora - 1), 0.024, no(pit.box - PIT.folgaBox + 0.6, pit.box + PIT.folgaBox - 0.6), tom), asfalto))
+    // mureta: concreto com faixas vermelhas e brancas, baixa (o carro vê por cima)
+    s.add(new Mesh(parede(p, L * (pit.mureta - PIT.meiaMureta), 0.85, (i) => (Math.floor(i / 4) % 2 ? 0xd92b2b : 0xeef0f2), no(pit.limita, pit.libera - 2)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
+    s.add(new Mesh(parede(p, L * (pit.mureta + PIT.meiaMureta), 0.85, () => 0xc9cdd3, no(pit.limita, pit.libera - 2)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
+  }
+
   /** Neve: os pinheiros ganham neve nos galhos (arvores). */
   private nevando = false
   /** Chuva ou neve: as rodas levantam água ou neve (spray) andando rápido. */
@@ -611,6 +654,7 @@ export class Cena3D {
       const [muroA, muroB] = amb.muro ?? [COR.muro, COR.muroFaixa]
       s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     }
+    if (pista.pit) this.pitLane(s, pista, pista.pit, matAsfalto, vc)
     // a reta de arrancada tem o desenho dela (cenario-arrancada.ts): sem o quadriculado, o pórtico e as placas de freada
     const naArrancada = pista.def.id === PISTA_ARRANCADA.id, naRodovia = pista.def.id === PISTA_RODOVIA.id
     if (naArrancada) this.arrancada = montarArrancada(s, pista)

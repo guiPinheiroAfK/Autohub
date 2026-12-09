@@ -419,12 +419,14 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   const rumo = p.rumo[0]
   for (const lado of amb.boxes === false ? [] : [1, -1]) {
     const d = p.muro + 6
-    const q = pontoLateral(p, 0, lado * d)
-    if (!livre(p, pontoLateral(p, 0, lado * (d + 20)).x, pontoLateral(p, 0, lado * (d + 20)).y, p.muro + 4)) continue
+    // com pit lane (pit.ts) o prédio dos boxes fica de frente para o box, no meio dela
+    const i0 = lado === -1 && p.pit ? Math.round(p.pit.box / (p.comprimento / p.n)) : 0
+    const q = pontoLateral(p, i0, lado * d)
+    if (!livre(p, pontoLateral(p, i0, lado * (d + 20)).x, pontoLateral(p, i0, lado * (d + 20)).y, p.muro + 4)) continue
     const obj = lado === 1 ? arquibancada(110) : boxes(140)
-    obj.position.set(q.x, p.z[0], -q.y)
+    obj.position.set(q.x, p.z[i0], -q.y)
     // o eixo +z do objeto aponta para longe da pista
-    obj.rotation.y = rumo + (lado === 1 ? Math.PI : 0)
+    obj.rotation.y = (i0 ? p.rumo[i0] : rumo) + (lado === 1 ? Math.PI : 0)
     s.add(obj)
   }
 
