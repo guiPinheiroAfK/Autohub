@@ -100,6 +100,16 @@ está nos lotes abaixo; o que ainda precisa de resposta está marcado **(pergunt
 - **Falta:** o guincho é só o relógio e o carro some (o caminhão vindo por fora fica para o
   lote 3, o do 3D); os rivais ainda não param no box (lote 4); na sala, destruído fica parado.
 
+**Lote 3 (dano no 3D) feito em 09/12:**
+- a lataria amassa por zona (frente encolhe o bico e afunda o capô, traseira idem, os lados
+  ganham mossas na porta), com o metal enrugado e facetado; o box desamassa os 70%;
+- motor batido fumega: fumaça cinza do capô com a frente a partir de ~40%, preta com o
+  carro destruído;
+- o caminhão do guincho (laranja, giroflex) vem por fora do muro, para à frente do carro,
+  leva o carro na prancha aos 15 s e vai embora. Vale para o jogador e para os rivais;
+- **(testar)** se o amassado está forte demais ou de menos, e se o caminhão parece certo
+  (só foi visto parado, com a câmera solta, não numa corrida de verdade).
+
 A parede fantasma do tutorial de drift **não foi achada**: a volta do Pátio roda sem
 nenhuma batida no muro, do centro a 22 m para cada lado, e a vista da linha não mostra nada
 estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.

@@ -23,6 +23,9 @@ import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
 import { VISUAL_PADRAO, type VisualCarro } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { PIT, type Pit, entre } from "./pit"
+import { amassarCarro } from "./amassado"
+import { GUINCHO_3D, type Quebra, montarGuincho, poseDoGuincho } from "./guincho3d"
+import { type Dano, ativo, destruido } from "./dano"
 import { texAsfalto, texBeiraDeNeve, texBrita, texDoChao, texLamaDeNeve, texPoca } from "./texturas"
 import { type Terreno, montarTerreno } from "./terreno"
 import { DesenhoTransito } from "./trafego3d"
@@ -829,6 +832,32 @@ export class Cena3D {
   }
 
   /** Fumaça das rodas de trás: nasce quando o pneu escorrega, sobe, espalha e some. */
+  /**
+   * O motor batido fumega (lote 3): com a frente amassada a partir de ~40%, ou o carro
+   * destruído, sai fumaça escura do capô, mais grossa quanto pior. Usa as partículas da fumaça
+   * dos pneus (soltarFumaca as anda e apaga).
+   */
+  private fumacaDoMotor(c: Carro, d: Dano, h: number, z: number) {
+    const frente = ativo(d, "frente"), quebrado = destruido(d)
+    const forca = quebrado ? 1 : Math.max(0, (frente - 0.4) / 0.6)
+    if (forca <= 0) return
+    let sobra = (this.fumegando.get(c) ?? 0) + forca * 26 * h
+    const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
+    const P = pos.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi), na = c.def.a + 0.5
+    while (sobra >= 1) {
+      sobra--
+      const q = this.fumacaIdx++ % n
+      P[q * 3] = c.x + cp * na + (Math.random() - 0.5) * 0.5; P[q * 3 + 1] = z + 0.9; P[q * 3 + 2] = -(c.y + sp * na) + (Math.random() - 0.5) * 0.5
+      V[q * 3] = (Math.random() - 0.5) * 0.6; V[q * 3 + 1] = 1.2 + Math.random(); V[q * 3 + 2] = (Math.random() - 0.5) * 0.6
+      this.fumacaVida[q] = EMOCAO.fumacaVida * 1.4
+      this.fumacaTom.set(quebrado ? [0.22, 0.22, 0.24] : [0.42, 0.42, 0.44], q * 3)
+    }
+    this.fumegando.set(c, sobra)
+  }
+  /** Partícula que sobrou de cada carro fumegando (a fração de um quadro para o outro). */
+  private fumegando = new WeakMap<Carro, number>()
+
   private soltarFumaca(c: Carro, h: number, z: number) {
     const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
     const cor = this.fumaca.geometry.getAttribute("color") as BufferAttribute
@@ -889,7 +918,47 @@ export class Cena3D {
    * HUD (`etiquetasRivais`), que não custa chamada de desenho (estudo 12: com 7 rivais o
    * sprite passava o teto).
    */
+  /** Carro destruído → o caminhão do guincho que vem buscá-lo (guincho3d.ts). */
+  private guinchos = new Map<Carro, { q: Quebra; t0: number; caminhao: Group }>()
+
+  /**
+   * O guincho (lote 3): com o carro destruído, o caminhão vem por fora, para à frente dele e o
+   * leva na prancha. Tudo pelo relógio do desenho; o jogo tira o carro da prova (jogo.ts).
+   * Devolve true com o carro já na prancha (aí a fumaça para).
+   */
+  private guinchar(c: Carro, g: Group, i: number): boolean {
+    let rec = this.guinchos.get(c)
+    if (!c.dano || !destruido(c.dano)) {
+      if (rec) { this.scene.remove(rec.caminhao); soltar(rec.caminhao); this.guinchos.delete(c); g.visible = true }
+      return false
+    }
+    if (!rec) {
+      const pr = projetar(this.pista, c.x, c.y, i)
+      rec = { q: { x: c.x, y: c.y, psi: c.psi, i: pr.i, s: pr.s, lado: pr.lado }, t0: this.tempo, caminhao: montarGuincho() }
+      this.scene.add(rec.caminhao)
+      this.guinchos.set(c, rec)
+    }
+    const t = this.tempo - rec.t0, pose = poseDoGuincho(this.pista, rec.q, t), cam = rec.caminhao
+    cam.visible = !pose.sumiu
+    if (pose.sumiu) { g.visible = false; return true }
+    this.assentar(cam, pose.x, pose.y, pose.psi, pose.i)
+    const luz = cam.userData.giroflex as Mesh
+    ;(luz.material as MeshLambertMaterial).emissiveIntensity = Math.floor(t * 3) % 2 ? 1.4 : 0.2
+    // na prancha: o jogo já pode ter levado o carro para longe (o rival guinchado)
+    if (pose.levou || Math.hypot(c.x - rec.q.x, c.y - rec.q.y) > 50) {
+      const cp = Math.cos(pose.psi), sp = Math.sin(pose.psi), atras = GUINCHO_3D.carroAtras
+      g.position.set(pose.x - cp * atras, cam.position.y + GUINCHO_3D.prancha, -(pose.y - sp * atras))
+      g.rotation.set(0, pose.psi, 0)
+      g.visible = true
+      return true
+    }
+    return false
+  }
+
   montarRivais(quais: { nome: string; pintura: number; def?: CarroDef; visual?: VisualCarro }[], comEtiqueta = true) {
+    // corrida nova: os caminhões de antes vão embora
+    for (const r of this.guinchos.values()) { this.scene.remove(r.caminhao); soltar(r.caminhao) }
+    this.guinchos.clear()
     // cada carro tem os próprios materiais e texturas (modelo.ts), então solta tudo
     for (const g of this.rivais) { this.scene.remove(g); soltar(g) }
     this.rivais = quais.map((q) => {
@@ -926,6 +995,8 @@ export class Cena3D {
       const g = this.rivais[k]
       if (!g) return
       this.assentar(g, c.x, c.y, c.psi, is[k] ?? 0)
+      amassarCarro(g, c.dano)
+      if (c.dano && !this.guinchar(c, g, is[k] ?? 0)) this.fumacaDoMotor(c, c.dano, h, g.position.y)
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
       posarRodas(g, rodaNaTela(c), g.userData.giro)
       const ch = g.userData.chassi as Group
@@ -1009,6 +1080,9 @@ export class Cena3D {
     this.assentar(g, c.x, c.y, c.psi, i)
     if (this.arrancada) posarParaquedas(g, c, this.tempo)
     const h = Math.min(dt, 1 / 30)
+    // dano (dano.ts): a lataria amassa e o motor batido solta fumaça
+    amassarCarro(g, c.dano)
+    if (c.dano && !this.guinchar(c, g, i)) this.fumacaDoMotor(c, c.dano, h, g.position.y)
     // rodas: as da frente esterçam, todas giram com a velocidade
     this.giroRoda -= (c.vx / (g.userData.raioRoda as number)) * h
     posarRodas(g, rodaNaTela(c), this.giroRoda)
