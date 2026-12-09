@@ -6,10 +6,10 @@
 // a boca aberta com o fundo na cor da equipe, o letreiro com o nome em cima, pneus empilhados
 // dentro, três mecânicos na porta e as duas vagas pintadas no chão da faixa de trabalho.
 // Cada garagem é uma malha com cor por vértice e um letreiro (duas chamadas de desenho).
-import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshLambertMaterial, PlaneGeometry, SphereGeometry, type BufferGeometry } from "three"
+import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, SphereGeometry, type BufferGeometry } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { peca } from "./feicao"
-import { GARAGENS, PIT, type Pit, portaDasGaragens } from "./pit"
+import { GARAGENS, PIT, type Pit, equipeVisivel, portaDasGaragens } from "./pit"
 import { type Pista, pontoLateral } from "./pista"
 import { EQUIPES } from "./visual"
 
@@ -18,7 +18,7 @@ export const GARAGEM_3D = { alto: 5, fundo: 9, faixa: PIT.trabalho + 0.4, cobre:
 
 /** Nome e cores de cada garagem, pela ordem de GARAGENS.equipes (-1 é a do jogador). */
 function identidade(equipe: number, doJogador: number): { nome: string; corpo: number; detalhe: number } {
-  const e = EQUIPES[equipe >= 0 ? equipe : doJogador]
+  const e = EQUIPES[equipe >= 0 ? equipeVisivel(equipe, doJogador) : doJogador]
   if (e) return { nome: equipe < 0 ? `${e.nome} · VOCÊ` : e.nome, corpo: e.corpo, detalhe: e.detalhe }
   return { nome: "GARAGEM V4 · VOCÊ", corpo: 0xd11a2a, detalhe: 0xf4f4f4 }
 }
@@ -43,7 +43,7 @@ function letreiro(nome: string, fundo: number, cor: number, largura: number): Me
  * (a garagem dele leva o nome da casa).
  */
 export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
-  const raiz = new Group(), W = pit.largura, G = GARAGEM_3D
+  const raiz = new Group(), W = pit.largura, G = GARAGEM_3D, destaque: BufferGeometry[] = []
   const material = new MeshLambertMaterial({ vertexColors: true })
   const box = (sx: number, sy: number, sz: number) => new BoxGeometry(sx, sy, sz)
   GARAGENS.equipes.forEach((equipe, k) => {
@@ -77,23 +77,29 @@ export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
       partes.push(peca(box(0.46, 0.8, 0.28), [x, 0.4, z], { cor: 0x2a2d33 }))
       partes.push(peca(new SphereGeometry(0.19, 8, 6), [x, 1.6, z], { cor: id.detalhe }))
     }
-    // as duas vagas: o contorno no chão da faixa de trabalho. As do jogador são as únicas
-    // amarelas, com o chão pintado; as dos rivais, cinza (dono, 09/12: parava no amarelo de
-    // outra equipe, o detalhe dela, e nada acontecia)
-    const minha = equipe === -1, corVaga = minha ? 0xfacc15 : 0x9ca3af
+    // as duas vagas: o contorno no chão da faixa de trabalho, na cor de destaque da equipe (cada
+    // equipe tem a sua, sem repetir). As do jogador ganham em volta uma borda branca que pisca
+    // (render3d.ts), para achar a sua de longe (dono, 09/12)
+    const minha = equipe === -1
+    const contorno = (v: number, comp: number, larg: number, e: number, y: number, cor: number) => [
+      peca(box(comp, 0.02, e), [v, y, -G.faixa - larg / 2], { cor }), peca(box(comp, 0.02, e), [v, y, -G.faixa + larg / 2], { cor }),
+      peca(box(e, 0.02, larg), [v + comp / 2, y, -G.faixa], { cor }), peca(box(e, 0.02, larg), [v - comp / 2, y, -G.faixa], { cor }),
+    ]
     for (const v of [-PIT.vaga, PIT.vaga]) {
-      const zc = -G.faixa, comp = 5.4, larg = 2.6, e = minha ? 0.25 : 0.12
-      partes.push(peca(box(comp, 0.02, e), [v, 0.03, zc - larg / 2], { cor: corVaga }))
-      partes.push(peca(box(comp, 0.02, e), [v, 0.03, zc + larg / 2], { cor: corVaga }))
-      partes.push(peca(box(e, 0.02, larg), [v + comp / 2, 0.03, zc], { cor: corVaga }))
-      partes.push(peca(box(e, 0.02, larg), [v - comp / 2, 0.03, zc], { cor: corVaga }))
-      if (minha) partes.push(peca(box(comp - 0.4, 0.015, larg - 0.4), [v, 0.025, zc], { cor: 0x8a7417 }))
+      partes.push(...contorno(v, 5.4, 2.6, minha ? 0.22 : 0.14, 0.03, id.detalhe))
+      if (minha) destaque.push(...contorno(v, 6.3, 3.5, 0.18, 0.035, 0xffffff))
     }
     g.add(new Mesh(mergeGeometries(partes, false)!, material))
     const placa = letreiro(id.nome, id.corpo, id.detalhe, W - 0.6)
     // o nome vai na frente da cobertura, por cima das vagas
     placa.position.set(0, G.alto - 0.35, -G.cobre - 0.1)
     g.add(placa)
+    if (destaque.length && !g.userData.destaque) {
+      // a borda das vagas do jogador: material sem luz, que o render faz pulsar (userData.destaque da raiz)
+      const brilho = new MeshBasicMaterial({ vertexColors: true, transparent: true })
+      g.add(new Mesh(mergeGeometries(destaque.splice(0), false)!, brilho))
+      raiz.userData.destaque = brilho; g.userData.destaque = true
+    }
     raiz.add(g)
   })
   return raiz

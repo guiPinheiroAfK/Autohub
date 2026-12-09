@@ -14,7 +14,7 @@ import { PINTURAS } from "./modelo"
 import { VISUAL_PADRAO, formaDoCarro, lerVisual, salvarVisual } from "./visual"
 import { CONTATO, RIVAIS, type Rival, VISUAIS_RIVAIS, type Toque, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
 import { type ParadaRival, naJanela, pilotoDoBox, querBox } from "./boxRival"
-import { entre, vagaDe } from "./pit"
+import { entre, equipeVisivel, vagaDe } from "./pit"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, aoLongo, novoBox, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, type Projecao, montarPista, pontoLateral, projetar } from "./pista"
@@ -686,7 +686,9 @@ export class JogoV4 {
     const montados = this.rivais.map((r) => {
       const c = CARROS.find((x) => x.id === r.idCarro) ?? this.carro
       const k = RIVAIS.findIndex((q) => q.nome === r.nome), estilo = VISUAIS_RIVAIS[k] ?? {}
-      return { nome: r.nome, pintura: r.pintura, def: c.def, visual: { ...VISUAL_PADRAO, ...estilo, forma: formaDoCarro(c.id), pintura: r.pintura, numero: r.numero } }
+      // a dupla da mesma equipe do jogador pinta com a reserva (pit.ts equipeVisivel), como a garagem dela
+      const equipe = equipeVisivel(estilo.equipe ?? -1, this.visual.equipe)
+      return { nome: r.nome, pintura: r.pintura, def: c.def, visual: { ...VISUAL_PADRAO, ...estilo, equipe, forma: formaDoCarro(c.id), pintura: r.pintura, numero: r.numero } }
     })
     this.carrosDosRivais = new Map(montados.map((m) => [m.nome, m]))
     this.cena.montarRivais(montados, false)

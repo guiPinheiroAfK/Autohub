@@ -342,6 +342,8 @@ export class Cena3D {
 
   /** O que cai do céu perto da câmera (estacao3d.ts), quando o clima tem. */
   private queda: Precipitacao | null = null
+  /** O material da borda das vagas do jogador (pisca). */
+  private destaqueVaga: MeshBasicMaterial | null = null
   /**
    * A pit lane (pit.ts): o asfalto na faixa de grama da reta dos boxes, a mureta entre as
    * linhas do limitador, as duas linhas brancas e o box amarelo onde o carro para.
@@ -381,7 +383,9 @@ export class Cena3D {
     s.add(new Mesh(parede(p, (i) => L * (p.muro + recuo(i)), 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), (i) => noRecuo(i) && !naFila(i)), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     // linhas do limitador (de lado a lado da pit lane) e as garagens com as vagas (lote 4)
     for (const lin of [pit.limita, pit.libera]) s.add(new Mesh(faixa(p, L * pit.dentro, L * fora, 0.024, no(lin - 0.6, lin + 0.6)), branco))
-    s.add(montarGaragens(p, pit, doJogador))
+    const garagens = montarGaragens(p, pit, doJogador)
+    this.destaqueVaga = (garagens.userData.destaque as MeshBasicMaterial | undefined) ?? null
+    s.add(garagens)
     // mureta: concreto com faixas vermelhas e brancas, baixa (o carro vê por cima)
     const concreto = vc(new MeshLambertMaterial({ side: DoubleSide })), trecho = no(pit.limita, pit.libera - 2)
     s.add(new Mesh(parede(p, L * (pit.mureta - PIT.meiaMureta), 0.85, (i) => (Math.floor(i / 4) % 2 ? 0xd92b2b : 0xeef0f2), trecho), concreto))
@@ -1201,6 +1205,8 @@ export class Cena3D {
     this.camera.position.copy(this.camPos)
     // tremor: um pouco com a velocidade, muito na zebra e na grama, e o tranco da batida
     this.tempo += h
+    // a borda das vagas do jogador pisca (garagens3d.ts)
+    if (this.destaqueVaga) this.destaqueVaga.opacity = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.tempo * 6))
     this.tranco = Math.max(0, this.tranco - h * 3)
     const kmh = v * 3.6, rapido = Math.min(1, kmh / 120)
     const amp = EMOCAO.tremorVel * kmh / 100 + rapido * (EMOCAO.tremorZebra * this.zebra + EMOCAO.tremorGrama * this.grama) + EMOCAO.tremorBatida * this.tranco * 6 + EMOCAO.tremorRaspa * this.raspa

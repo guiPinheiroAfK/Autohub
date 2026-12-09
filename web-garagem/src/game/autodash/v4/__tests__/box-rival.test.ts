@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest"
 import { CARRO_TESTE, HZ, velocidade } from "../carro"
 import { BOX_RIVAL, type ParadaRival, pilotoDoBox, querBox } from "../boxRival"
 import { novoDano } from "../dano"
-import { PIT, entre, faixaPassagem, faixaTrabalho, muroDoLado, noBox, vagaDe } from "../pit"
+import { GARAGENS, PIT, entre, equipeVisivel, faixaPassagem, faixaTrabalho, muroDoLado, noBox, vagaDe } from "../pit"
+import { EQUIPES } from "../visual"
 import { PISTAS, PISTA_TESTE, montarPista } from "../pista"
 import { novoPneu, pneuGasto } from "../pneus"
 import { RIVAIS, novosRivais, passoRivais } from "../rivais"
@@ -61,6 +62,18 @@ describe("box do jogador", () => {
     for (const v of [pit.box - PIT.vaga, pit.box + PIT.vaga]) { expect(na(v)).toBe(true); expect(na(v + 2)).toBe(true); expect(na(v - 2)).toBe(true) }
     expect(na(pit.box - PIT.vaga - 4)).toBe(false)
     expect(na(pit.box + 22)).toBe(false) // a garagem do vizinho
+  })
+})
+
+describe("cores das garagens", () => {
+  it("cada equipe tem a sua cor de vaga, e a do jogador nunca aparece duas vezes", () => {
+    const detalhes = EQUIPES.map((e) => e.detalhe)
+    expect(new Set(detalhes).size).toBe(detalhes.length)
+    for (let eu = -1; eu < EQUIPES.length; eu++) {
+      const rivais = GARAGENS.equipes.filter((e) => e >= 0).map((e) => equipeVisivel(e, eu))
+      expect(new Set(rivais).size).toBe(rivais.length)
+      if (eu >= 0) expect(rivais).not.toContain(eu)
+    }
   })
 })
 

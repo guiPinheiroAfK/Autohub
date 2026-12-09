@@ -36,7 +36,17 @@ export interface Pit {
  */
 // 22 m por garagem (a F1 tem ~14–16 m de um ponto de parada ao outro, com uma vaga por equipe;
 // aqui são duas vagas, e quem sai da de trás desvia do carro da da frente e do vizinho)
-export const GARAGENS = { equipes: [0, 1, 2, -1, 3, 4, 5] as readonly number[], frente: 22, minima: 12 }
+export const GARAGENS = { equipes: [0, 1, 2, -1, 3, 4, 5] as readonly number[], frente: 22, minima: 12, reservas: [6, 7] as readonly number[] }
+
+/**
+ * A equipe que um rival mostra (carro e garagem): a dele, menos quando o jogador pinta o carro
+ * com ela; aí a dupla vira uma equipe reserva (dono, 09/12: "não poderia ter duas vezes a mesma
+ * coisa"). A vaga continua a da garagem de sempre: só as cores mudam.
+ */
+export function equipeVisivel(equipe: number, doJogador: number): number {
+  if (equipe < 0 || equipe !== doJogador) return equipe
+  return GARAGENS.reservas.find((r) => r !== doJogador) ?? equipe
+}
 export const JOGADOR_GARAGEM = GARAGENS.equipes.indexOf(-1)
 
 export const PIT = {
