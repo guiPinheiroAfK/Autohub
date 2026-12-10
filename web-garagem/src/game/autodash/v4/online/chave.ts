@@ -42,7 +42,7 @@ export async function lerChave(texto: string): Promise<Chave> {
   try {
     if (t.startsWith(CONVITE)) {
       const o = JSON.parse(await desempacotar(t.slice(CONVITE.length))) as Partial<Convite>
-      if (!Number.isInteger(o.v) || !Number.isInteger(o.fisica) || typeof o.pista !== "string" || o.pista.length > 40 || !Number.isInteger(o.voltas) || o.voltas! < 1 || o.voltas! > 9 || typeof o.oferta !== "string" || !ehDescricao(o.oferta, "offer"))
+      if (!Number.isInteger(o.v) || !Number.isInteger(o.fisica) || typeof o.pista !== "string" || o.pista.length > 40 || !Number.isInteger(o.voltas) || o.voltas! < 0 || o.voltas! > 9 || typeof o.oferta !== "string" || !ehDescricao(o.oferta, "offer"))
         return { tipo: "erro", erro: "Convite estragado: peça outro ao dono da sala." }
       if (o.v !== VERSAO_PROTOCOLO) return { tipo: "erro", erro: "Convite de outra versão do jogo: os dois precisam recarregar a página." }
       return { tipo: "convite", convite: o as Convite }

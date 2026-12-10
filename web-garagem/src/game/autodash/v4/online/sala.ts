@@ -270,7 +270,8 @@ export class SalaHost extends Sessao {
     if (this.cfg.iniciou) return
     const trocouCarro = c.carro !== undefined && c.carro !== this.cfg.carro
     this.cfg = { ...this.cfg, ...c }
-    if (voltas !== undefined) this.voltas = Math.max(1, Math.min(9, Math.round(voltas)))
+    // 0: voltas livres (a prova não acaba; cada um sai quando quiser)
+    if (voltas !== undefined) this.voltas = voltas === 0 ? 0 : Math.max(1, Math.min(9, Math.round(voltas)))
     // outro carro: cada um escolhe de novo o acerto e a estética dele
     if (trocouCarro) for (const j of this.humanos) if (j.id !== 0) j.pronto = false
     this.montarBots()

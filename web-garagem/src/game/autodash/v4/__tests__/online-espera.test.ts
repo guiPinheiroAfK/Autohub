@@ -53,6 +53,17 @@ describe("espera da sala", () => {
     expect(a.jogadores.filter((j) => j.bot).map((j) => j.carro)).toEqual([OUTRO.id, OUTRO.id])
   })
 
+  it("voltas livres (0) e o reviver chegam ao convidado (dono, 10/12)", () => {
+    const { host, convidados: [a], esperar } = montar(1)
+    host.ajustar({ reviver: false }, 0)
+    esperar(300)
+    expect(a.voltas).toBe(0)
+    expect(a.cfg.reviver).toBe(false)
+    host.ajustar({}, 12)
+    esperar(300)
+    expect(a.voltas).toBe(9)
+  })
+
   it("bots ocupam as vagas de cima e dão lugar a quem chega; nunca passa de 12", () => {
     const { host, convidados, esperar, rel } = montar(1)
     host.ajustar({ bots: 11 })
