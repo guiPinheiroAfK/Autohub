@@ -9,7 +9,11 @@
 // desde que o carro quebrou, então o mesmo roteiro serve ao jogador e aos rivais.
 import { BoxGeometry, type BufferGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { type Pista, pontoLateral } from "./pista"
+import { ASFALTO, type Carro, type CarroDef, HZ, novoCarro, passoCarro } from "./carro"
+import { CARROS } from "./carros"
+import { K_CURVA, type Trajeto, curvatura } from "./linha"
+import { type Piloto, comandar } from "./piloto"
+import { PASSO, type Pista, type Projecao, pontoLateral, projetar } from "./pista"
 
 export const GUINCHO_3D = {
   /** s: chega e para ao lado do carro; o braço alcança; o carro sobe; passa por cima do muro;
@@ -102,4 +106,69 @@ export function poseDoGuincho(p: Pista, q: Quebra, t: number): PoseGuincho {
     carro = { x: q.x + (naPrancha.x - q.x) * vai, y: q.y + (naPrancha.y - q.y) * vai, alt, psi: giro(q.psi, rumo, vai) }
   }
   return { x: pt.x, y: pt.y, psi: rumo, i, carro, braco: t >= G.para + 0.3 && t < G.levanta + 0.6, levou: t >= G.levanta, sumiu: t >= G.some }
+}
+
+// ── indo embora: um carro da física com o piloto dos rivais ───────────────────
+
+/**
+ * O caminhão indo embora (dono, 10/12: "o guincho dirigindo pra longe tá horrível, tem que ter a
+ * mesma física e o mesmo pensamento de um carro NPC, mas com pathfinding diferente"). Antes ele
+ * deslizava pela faixa de fora num roteiro de tempo, virando de uma vez em cada amostra da
+ * pista. Agora é um carro de verdade (passoCarro), pesado e devagar, guiado pelo piloto dos
+ * rivais (comandar) numa linha só dele: a faixa de serviço por fora do muro.
+ */
+export const CAMINHAO = {
+  /** m/s no máximo (~55 km/h), m/s² de lado nas curvas e de freada para o perfil. */
+  maxima: 15, lado: 2.5, freada: 2.5,
+  /** Quanto mais pesado que o carro de rua em que ele se baseia (arranca devagar). */
+  peso: 2.6,
+}
+
+const RUA = CARROS.find((c) => c.id === "raijin")?.acertos[0].def ?? CARROS[0].acertos[0].def
+/** A física do caminhão: o carro de rua, bem mais pesado (o motor é o mesmo: arranca devagar). */
+export const DEF_CAMINHAO: CarroDef = { ...RUA, id: "guincho", nome: "GUINCHO", massa: RUA.massa * CAMINHAO.peso, inercia: RUA.inercia * CAMINHAO.peso * 1.6 }
+
+/** A linha e o ritmo do caminhão, por pista e lado (feitos uma vez). */
+const linhas = new WeakMap<Pista, Map<number, Piloto>>()
+
+export function pilotoDoCaminhao(p: Pista, lado: number): Piloto {
+  let m = linhas.get(p)
+  if (!m) { m = new Map(); linhas.set(p, m) }
+  const pronto = m.get(lado)
+  if (pronto) return pronto
+  const N = p.n, x = new Float64Array(N), y = new Float64Array(N), n = new Float64Array(N).fill(lado)
+  for (let i = 0; i < N; i++) { const q = pontoLateral(p, i, lado); x[i] = q.x; y[i] = q.y }
+  const t: Trajeto = { x, y, n }, C = CAMINHAO, v = new Float64Array(N)
+  for (let i = 0; i < N; i++) v[i] = Math.min(C.maxima, Math.sqrt(C.lado / Math.max(1e-4, Math.max(Math.abs(curvatura(t, i, K_CURVA)), Math.abs(curvatura(t, i, 3))))))
+  // a freada antes de cada curva (duas voltas para trás fecham a emenda da volta)
+  for (let k = 2 * N - 1; k >= 0; k--) { const i = k % N, j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * C.freada * PASSO)) }
+  const piloto: Piloto = { trajeto: t, alvo: (_w, k) => v[k] }
+  m.set(lado, piloto)
+  return piloto
+}
+
+/** O caminhão andando: parte parado de onde pegou o carro e segue a faixa de fora. */
+export class CaminhaoIndo {
+  readonly carro: Carro
+  proj: Projecao
+  private sobra = 0
+  private readonly piloto: Piloto
+  private readonly pista: Pista
+
+  constructor(p: Pista, x: number, y: number, psi: number, i: number, lado: number) {
+    this.pista = p
+    this.carro = novoCarro(DEF_CAMINHAO, x, y, psi)
+    this.proj = projetar(p, x, y, i)
+    this.piloto = pilotoDoCaminhao(p, lado)
+  }
+
+  /** Anda `dt` s (no máximo 0,25 s de uma vez: aba que voltou do fundo). */
+  andar(dt: number) {
+    this.sobra += Math.min(0.25, Math.max(0, dt)) * HZ
+    while (this.sobra >= 1) {
+      this.sobra--
+      passoCarro(this.carro, comandar(this, this.piloto), ASFALTO)
+      this.proj = projetar(this.pista, this.carro.x, this.carro.y, this.proj.i)
+    }
+  }
 }

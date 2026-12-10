@@ -16,7 +16,7 @@ import { CONTATO, RIVAIS, type Rival, VISUAIS_RIVAIS, type Toque, casaDaGrade, c
 import { BOX_RIVAL, type ParadaRival, naJanela, paradaFinal, passoDoBox, pilotoDoBox, querBox } from "./boxRival"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { type Piloto, comandar } from "./piloto"
-import { PIT, entre, equipeVisivel, vagaDe } from "./pit"
+import { PIT, entre, equipeVisivel, faixaTrabalho, vagaDe } from "./pit"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, aoLongo, novoBox, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, type Projecao, montarPista, pontoLateral, projetar } from "./pista"
@@ -308,6 +308,25 @@ export class JogoV4 {
     this.caixa.addEventListener("wheel", this.onRoda, { passive: false })
     this.ajustar()
     this.raf = requestAnimationFrame((t) => this.quadro(t))
+    if (this.online) this.fundo = setInterval(() => { if (document.hidden && this.raf !== -1) this.quadroEscondido() }, 200)
+  }
+
+  /**
+   * Sala ao vivo com a aba escondida (dono, 10/12: a amiga entrou, marcou pronto e "não estava na
+   * mesma partida"): o navegador para o requestAnimationFrame da aba do fundo, o carro parava de
+   * mandar estado e em 6 s sumia da sala para os outros. Este relógio de reserva segue a física e
+   * a sala sem desenhar (o navegador o deixa a ~1 Hz no fundo: basta para não sumir).
+   */
+  private fundo: ReturnType<typeof setInterval> | null = null
+  private quadroEscondido() {
+    const t = performance.now(), dt = this.ultimoT ? Math.min(0.25, (t - this.ultimoT) / 1000) : 1 / 60
+    this.ultimoT = t
+    this.sobra += dt * HZ
+    const n = Math.min(MAX_PASSOS, Math.floor(this.sobra))
+    this.sobra -= n
+    if (this.sobra > MAX_PASSOS) this.sobra = 0
+    this.passos(n)
+    this.quadroOnline(dt)
   }
 
   private ajustar() {
@@ -707,7 +726,8 @@ export class JogoV4 {
    */
   private voltasComPneu(): number {
     if (this.corrida) return this.corrida.voltas
-    return this.online && !this.arrancada ? this.online.sessao.voltas : 0
+    // voltas livres (0): pneu e dano valem como numa prova longa
+    return this.online && !this.arrancada ? this.online.sessao.voltas || 10 : 0
   }
 
   /** Pneus e dano valem? Na corrida solo com voltas sempre; na sala, se o dono ligou (desligados por padrão). */
@@ -1225,6 +1245,27 @@ export class JogoV4 {
     }
   }
 
+  /**
+   * Sala com reviver (dono, 10/12: "se o carro ficar todo destruído, guindaste pegar a gente, é só
+   * a gente voltar na pit lane com dano zero e pneus novos"): o guincho levou e o carro aparece
+   * parado na vaga da garagem (sem pit lane, na beira da pista onde quebrou). A volta aberta não
+   * conta (a próxima abre na linha), e ninguém ganha metros: o box fica logo depois da chegada.
+   */
+  private reviver() {
+    const w = this.mundo, c = w.carro, p = this.pista, pit = p.pit
+    const s = pit ? pit.box - PIT.vaga : w.proj.s
+    const i = ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
+    const q = pontoLateral(p, i, pit ? faixaTrabalho(p, pit) : Math.sign(w.proj.lado || 1) * (p.meia - 2))
+    c.x = q.x; c.y = q.y; c.psi = p.rumo[i]; c.vx = 0; c.vy = 0; c.r = 0; c.delta = 0
+    c.dano = novoDano()
+    if (c.pneu) c.pneu = novoPneu(c.pneu.composto, c.pneu.volta)
+    w.proj = projetar(p, c.x, c.y, i)
+    w.voltaIni = null; w.invalida = false
+    w.box.trocou = true // já sai consertado: a equipe não segura o carro de novo
+    this.destruidoEm = null
+    this.aviso = { titulo: "De volta", linha: "Carro consertado e pneu novo na garagem", t: performance.now() }
+  }
+
   /** Relógio do mundo em que o carro do jogador ficou destruído (dano.ts), ou null. */
   private destruidoEm: number | null = null
   /** Rival destruído → relógio em que quebrou (o guincho chega `GUINCHO` s depois). */
@@ -1242,6 +1283,8 @@ export class JogoV4 {
         this.destruidoEm = t; this.ofertaBox = null; this.boxChamado = false
         this.som?.evento("perdeu")
         if (this.placar && !this.placar.fim) { bater(this.placar); this.fimDoTransito() }
+      } else if (t - this.destruidoEm >= GUINCHO && this.online && !this.arrancada && this.online.sessao.cfg.reviver) {
+        this.reviver()
       } else if (t - this.destruidoEm >= GUINCHO && this.corrida?.fase === "classificacao") {
         // na classificação o guincho leva o carro para os boxes: larga com o tempo que fez (ou em último)
         this.corrida.fase = "grade"; this.irParaGradeEm = t
@@ -1704,6 +1747,7 @@ export class JogoV4 {
 
   destruir() {
     cancelAnimationFrame(this.raf)
+    if (this.fundo !== null) clearInterval(this.fundo)
     this.raf = -1
     removeEventListener("keydown", this.onKey)
     removeEventListener("keyup", this.onKey)

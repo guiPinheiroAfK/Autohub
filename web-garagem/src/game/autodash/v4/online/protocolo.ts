@@ -11,7 +11,7 @@ import { type VisualCarro, normalizarVisual } from "../visual"
  * "ola". 3: "chegada" sem tempo (desclassificado na arrancada). 5: clima da sala. 6: pneus e
  * dano ligados pelo dono.
  */
-export const VERSAO_PROTOCOLO = 6
+export const VERSAO_PROTOCOLO = 7
 /**
  * Carros por sala, gente e bots somados (dono, 08/12: "total de 12 é mais legal"). Era 4
  * (decisão C1). 4: sala com espera (carro do dono, pronto), bots e classificação.
@@ -31,8 +31,12 @@ export interface Jogador { id: number; nome: string; idFisica: string; carro: st
  */
 /** estacao e tempo: o cenário e a pista molhada ou com neve são os mesmos para todos (o dono escolhe). */
 /** pneus e dano: desgaste com pit lane e batidas que amassam (dono, 09/12: desligados por padrão). */
-export interface CfgSala { carro: string; bots: number; nivel: Nivel; classif: number; estacao: Estacao; tempo: Tempo; pneus: boolean; dano: boolean; iniciou: boolean }
-export const CFG_PADRAO: CfgSala = { carro: "carcara", bots: 0, nivel: "pareo", classif: 0, estacao: "pista", tempo: "seco", pneus: false, dano: false, iniciou: false }
+/**
+ * `reviver` (7, dono 10/12): com o carro destruído, o guincho leva e ele volta na garagem com dano
+ * zero e pneu novo, e segue na prova; sem, fica fora. As voltas da sala 0 são livres (não acaba).
+ */
+export interface CfgSala { carro: string; bots: number; nivel: Nivel; classif: number; estacao: Estacao; tempo: Tempo; pneus: boolean; dano: boolean; reviver: boolean; iniciou: boolean }
+export const CFG_PADRAO: CfgSala = { carro: "carcara", bots: 0, nivel: "pareo", classif: 0, estacao: "pista", tempo: "seco", pneus: false, dano: false, reviver: true, iniciou: false }
 /** Minutos de classificação que a sala oferece (0: sem). */
 export const CLASSIF_SALA = [0, 2, 5] as const
 
@@ -81,9 +85,9 @@ function jogador(j: unknown): Jogador | null {
 function cfg(c: unknown): CfgSala | null {
   const o = c as Record<string, unknown>
   if (!o || typeof o !== "object") return null
-  return texto(o.carro, 40) && inteiro(o.bots, 0, MAX_JOGADORES - 1) && NIVEIS.includes(o.nivel as Nivel) && inteiro(o.classif, 0, 30) && typeof o.iniciou === "boolean" && typeof o.pneus === "boolean" && typeof o.dano === "boolean"
+  return texto(o.carro, 40) && inteiro(o.bots, 0, MAX_JOGADORES - 1) && NIVEIS.includes(o.nivel as Nivel) && inteiro(o.classif, 0, 30) && typeof o.iniciou === "boolean" && typeof o.pneus === "boolean" && typeof o.dano === "boolean" && typeof o.reviver === "boolean"
     && ESTACOES.some((e) => e.id === o.estacao) && TEMPOS.some((t) => t.id === o.tempo)
-    ? { carro: o.carro, bots: o.bots, nivel: o.nivel as Nivel, classif: o.classif, estacao: o.estacao as Estacao, tempo: o.tempo as Tempo, pneus: o.pneus, dano: o.dano, iniciou: o.iniciou } : null
+    ? { carro: o.carro, bots: o.bots, nivel: o.nivel as Nivel, classif: o.classif, estacao: o.estacao as Estacao, tempo: o.tempo as Tempo, pneus: o.pneus, dano: o.dano, reviver: o.reviver, iniciou: o.iniciou } : null
 }
 
 /** Ids de uma grade: inteiros da sala, sem repetir. */
@@ -104,7 +108,7 @@ export function lerEvento(dado: unknown): Evento | null {
     }
     case "recusa": return texto(o.motivo, 200) ? { t: "recusa", motivo: o.motivo } : null
     case "sala": {
-      if (!inteiro(o.voce, 0, MAX_JOGADORES - 1) || !inteiro(o.voltas, 1, 9) || !texto(o.pista, 40) || !Array.isArray(o.jogadores) || o.jogadores.length > MAX_JOGADORES) return null
+      if (!inteiro(o.voce, 0, MAX_JOGADORES - 1) || !inteiro(o.voltas, 0, 9) || !texto(o.pista, 40) || !Array.isArray(o.jogadores) || o.jogadores.length > MAX_JOGADORES) return null
       const js = o.jogadores.map(jogador), c = cfg(o.cfg)
       return js.every((j) => j) && c ? { t: "sala", voce: o.voce, voltas: o.voltas, pista: o.pista, jogadores: js as Jogador[], cfg: c } : null
     }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { type Desafio, abrir, desafioNoEndereco } from "@/game/autodash/v4/online/fantasma-amigo"
 import { formatar } from "@/game/autodash/v4/hud"
+import { BOTAO_FORTE } from "./estilo"
 import { Janela } from "./Janela"
 
 /**
@@ -45,7 +46,7 @@ export function CartaoDesafio({ aoAceitar }: { aoAceitar: (d: Desafio) => void }
           <p className="text-[12px] text-muted-foreground">O fantasma dele corre com você e o delta mostra onde se ganha ou perde. Seus recordes continuam seus.</p>
           <div className="flex items-center gap-3">
             <button ref={aceitar} type="button" onClick={() => aoAceitar(estado.d)}
-              className="rounded-lg bg-red-600 px-5 py-2 font-display font-bold text-white outline-none hover:bg-red-500 focus-visible:ring-2 focus-visible:ring-red-300">
+              className={`${BOTAO_FORTE} rounded-lg py-2`}>
               ACEITAR <kbd className="ml-1 font-mono text-[11px] opacity-80">Enter</kbd>
             </button>
             <button type="button" onClick={fechar} className="rounded-lg px-3 py-1.5 text-sm text-muted-foreground outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-red-500">Ir para o lobby</button>

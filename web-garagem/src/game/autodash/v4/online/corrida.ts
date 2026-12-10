@@ -13,6 +13,8 @@ import type { Pacote } from "./protocolo"
 import { type SalaHost, type Sessao, ehArrancada } from "./sala"
 
 export const CORRIDA = { hz: 30 }
+/** ms sem estado de alguém da sala para o painel avisar "sem sinal". */
+const SEM_SINAL = 1500
 
 /**
  * A grade da sala: a mesma da corrida contra os rivais (rivais.ts casaDaGrade), casas
@@ -110,7 +112,7 @@ export class CorridaOnline {
       this.linhas++
       // a primeira linha (saindo do grid, 40 m antes) abre a volta 1
       this.voltasFeitas = Math.max(0, this.linhas - 1)
-      if (this.voltasFeitas >= this.sessao.voltas && this.simChegada === null && this.apagaEm !== null) this.simChegada = w.t
+      if (this.sessao.voltas > 0 && this.voltasFeitas >= this.sessao.voltas && this.simChegada === null && this.apagaEm !== null) this.simChegada = w.t
     }
   }
 
@@ -178,7 +180,7 @@ export class CorridaOnline {
       // (vale também com quadros espaçados, aba no fundo, em que o bot anda dezenas de metros)
       if (b.sAnt - s > L / 2) b.linhas++
       b.sAnt = s
-      if (!b.chegou && b.linhas - 1 >= this.sessao.voltas) {
+      if (!b.chegou && this.sessao.voltas > 0 && b.linhas - 1 >= this.sessao.voltas) {
         b.chegou = true
         ;(this.sessao as SalaHost).chegadaBot(id, Math.max(0, (agora - this.apagaEm!) / 1000))
       }
@@ -259,12 +261,21 @@ export class CorridaOnline {
       x.fillText(`CLASSIFICAÇÃO · ${Math.floor(resta / 60)}:${String(Math.floor(resta % 60)).padStart(2, "0")}`, 24, y)
       y += 17; x.fillStyle = "#facc15"
       x.fillText(`sua melhor: ${this.melhorClassif === null ? "—" : formatar(this.melhorClassif)}`, 24, y)
-    } else x.fillText(`AO VIVO · VOLTA ${Math.min(this.voltasFeitas + 1, s.voltas)}/${s.voltas}`, 24, y)
+    } else x.fillText(s.voltas ? `AO VIVO · VOLTA ${Math.min(this.voltasFeitas + 1, s.voltas)}/${s.voltas}` : `AO VIVO · VOLTA ${this.voltasFeitas + 1} · LIVRE`, 24, y)
     for (const [k, o] of ordem.entries()) {
       y += 17
       const p = s.ping(o.id)
       x.fillStyle = o.id === s.eu ? "#facc15" : "#e5e7eb"
       x.fillText(`${k + 1}º ${nome(o.id)}${o.id === s.eu && !s.host && p !== null ? ` · ${Math.round(p)} ms` : ""}`, 24, y)
+    }
+    // quem está na sala e não manda o carro: avisa (antes só não aparecia, e parecia outra partida)
+    const local = s.agenda.agora()
+    for (const j of this.outros()) {
+      if (j.bot) continue
+      const r = s.remotos.get(j.id)
+      if (r?.ultimo && local - r.vistoEm < SEM_SINAL) continue
+      y += 17; x.fillStyle = "#fbbf24"
+      x.fillText(`${j.nome} · sem sinal${r?.ultimo ? "" : " (ainda não chegou)"}`, 24, y)
     }
     // avisos no meio
     x.textAlign = "center"

@@ -3,10 +3,11 @@ import { AlertTriangle } from "lucide-react"
 import { leituraPintura } from "@/game/autodash/cosmetic/contraste"
 import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
 import { hex } from "@/game/autodash/v4/lobby"
-import type { Vitrine } from "@/game/autodash/v4/vitrine"
 import { ACABAMENTOS, ADESIVOS, AROS, ASAS, CAPOS, CORES_ARO, EQUIPES, KITS, NUMEROS, PINTURAS, PRONTOS, type VisualCarro, coresDe, equipeDe, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
 import { Janela } from "./Janela"
+import { PreviaCarro } from "./PreviaCarro"
+import { BOTAO_FORTE } from "./estilo"
 import { Seletor } from "./Seletor"
 
 const Bola = ({ cor, nome }: { cor: number; nome: string }) => (
@@ -21,27 +22,14 @@ const Bola = ({ cor, nome }: { cor: number; nome: string }) => (
 export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar: () => void }) {
   const carro = CARROS.find((c) => c.id === idCarro) ?? CARRO_PADRAO
   const [v, setV] = useState<VisualCarro>(() => lerVisual(carro.id))
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const vitrine = useRef<Vitrine | null>(null)
   const linhas = useRef<(HTMLElement | null)[]>([])
   const pronto = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    let vivo = true
-    import("@/game/autodash/v4/vitrine").then(({ Vitrine }) => {
-      if (!vivo || !canvas.current) return
-      vitrine.current = new Vitrine(canvas.current, carro.def, lerVisual(carro.id))
-      if (import.meta.env.DEV) (globalThis as { __vitrine?: Vitrine }).__vitrine = vitrine.current
-    })
-    return () => { vivo = false; vitrine.current?.destruir(); vitrine.current = null }
-  }, [carro])
 
   useEffect(() => { linhas.current[0]?.focus() }, [])
 
   const mudar = (p: Partial<VisualCarro>) => setV((a) => {
     const n = { ...a, ...p }
     salvarVisual(carro.id, n)
-    vitrine.current?.mostrar(n)
     return n
   })
 
@@ -54,17 +42,6 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
   }
   const linha = (k: number) => (el: HTMLElement | null) => { linhas.current[k] = el }
 
-  // arrastar a prévia gira o carro; solto, ele volta a girar sozinho
-  const arrasto = useRef<{ x: number; a: number } | null>(null)
-  const descer = (e: React.PointerEvent) => {
-    const vt = vitrine.current
-    if (!vt) return
-    arrasto.current = { x: e.clientX, a: vt.angulo }; vt.arrastando = true
-    ;(e.target as Element).setPointerCapture(e.pointerId)
-  }
-  const mover = (e: React.PointerEvent) => { const d = arrasto.current, vt = vitrine.current; if (d && vt) vt.angulo = d.a + (e.clientX - d.x) * 0.012 }
-  const subir = () => { arrasto.current = null; if (vitrine.current) vitrine.current.arrastando = false }
-
   const equipe = equipeDe(v)
   const corpo = coresDe(v).corpo
   const contraste = leituraPintura(hex(corpo), 1)
@@ -74,12 +51,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
     <Janela titulo={<>Garagem <span className="font-medium text-muted-foreground">· {carro.nome}</span></>} aoFechar={aoFechar} className="w-[min(68rem,96vw)]">
       <div className="grid grid-cols-1 gap-5 md:grid-cols-[1fr_1.1fr]">
         <div className="flex flex-col gap-2">
-          <canvas
-            ref={canvas}
-            onPointerDown={descer} onPointerMove={mover} onPointerUp={subir} onPointerCancel={subir}
-            className="aspect-[4/3] w-full cursor-grab touch-none rounded-xl bg-[#15161a] active:cursor-grabbing"
-            aria-label={`Prévia do ${carro.nome} girando`}
-          />
+          <PreviaCarro def={carro.def} visual={v} rotulo={`Prévia do ${carro.nome} girando`} />
           <p className="text-[12px] text-muted-foreground">Arraste para girar. Só o desenho muda: a física do carro é a mesma.</p>
         </div>
 
@@ -130,7 +102,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
             type="button"
             onClick={aoFechar}
             onKeyDown={(ev) => { if (ev.key === "ArrowUp") { ev.preventDefault(); linhas.current[11]?.focus() } }}
-            className={cn("mt-2 rounded-xl bg-red-600 px-5 py-2.5 font-display font-bold text-white outline-none ring-offset-2 ring-offset-background hover:bg-red-500 focus:ring-4 focus:ring-red-400")}
+            className={cn(BOTAO_FORTE, "mt-2 justify-center py-2.5 ring-offset-2 ring-offset-background focus:ring-4 focus:ring-red-400")}
           >
             PRONTO <span className="ml-2 text-[12px] font-normal text-white/80">Enter · fica salvo</span>
           </button>

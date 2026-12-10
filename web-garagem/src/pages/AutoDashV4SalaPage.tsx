@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowLeft, Bot, Check, Copy, Flag, KeyRound, Users } from "lucide-react"
+import { ArrowLeft, Bot, Check, Copy, Flag, KeyRound, Paintbrush, Users } from "lucide-react"
 import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
 import { hex, km, miniatura } from "@/game/autodash/v4/lobby"
 import { gravarNome, lerNome } from "@/game/autodash/v4/online/fantasma-amigo"
@@ -20,9 +20,13 @@ import { cn } from "@/lib/utils"
 import { ESTACOES, TEMPOS, ajustarClima } from "@/game/autodash/v4/clima"
 import { OPCAO_COMPACTA, Seletor } from "./autodash-v4/Seletor"
 import { TelaJogo } from "./autodash-v4/TelaJogo"
+import { Garagem } from "./autodash-v4/Garagem"
+import { BOTAO_FORTE, BOTAO_LEVE } from "./autodash-v4/estilo"
+import { PreviaCarro } from "./autodash-v4/PreviaCarro"
 
-const botao = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50"
-const VOLTAS_SALA = [1, 2, 3, 5]
+/** 0 = voltas livres (dono, 10/12: "deveríamos ter voltas livres"). */
+const VOLTAS_SALA = [0, 1, 2, 3, 5, 8]
+const nomeVoltas = (n: number) => (n ? `${n} ${n === 1 ? "volta" : "voltas"}` : "voltas livres")
 /** As pistas da sala: as de corrida e a reta da arrancada (402 m, dois jogadores). */
 const PISTAS_SALA = [...PISTAS, PISTA_ARRANCADA]
 const campo = "rounded-lg border border-border-strong bg-background px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-red-500"
@@ -72,6 +76,9 @@ export default function AutoDashV4SalaPage() {
   // ?pista=reta-arrancada (atalho do lobby na arrancada) abre a sala já na reta
   const [pista, setPista] = useState(() => PISTAS_SALA.find((p) => p.id === busca.get("pista"))?.id ?? lerPista().id)
   const [voltas, setVoltas] = useState(2)
+  // o estilo do carro na prévia 3D; a Garagem grava e a prévia relê ao fechar
+  const [meuVisual, setMeuVisual] = useState(() => lerVisual(lerCarro().id))
+  const [garagem, setGaragem] = useState(false)
   const [chave, setChave] = useState(chaveInicial ?? "")
   const [estado, setEstado] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -124,7 +131,8 @@ export default function AutoDashV4SalaPage() {
       return resposta
     }
     try {
-      const i = await sinal.criar(cfg)
+      // a API guarda 1 a 9 voltas; livre (0) chega ao convidado pelo evento da sala
+      const i = await sinal.criar({ ...cfg, voltas: cfg.voltas || 1 })
       setEstado(null)
       ligar(sessao, pista, { sinal, codigo: i.code, convites: null })
     } catch (e) {
@@ -224,7 +232,7 @@ export default function AutoDashV4SalaPage() {
 
   const copiar = async (t: string) => { try { await navigator.clipboard.writeText(t); setCopiado(t) } catch { setCopiado(null) } }
   const BotaoCopiar = ({ texto, rotulo }: { texto: string; rotulo: string }) => (
-    <button type="button" onClick={(e) => { e.currentTarget.blur(); void copiar(texto) }} className={`${botao} bg-surface-2`}><Copy className="size-4" />{copiado === texto ? "Copiado" : rotulo}</button>
+    <button type="button" onClick={(e) => { e.currentTarget.blur(); void copiar(texto) }} className={BOTAO_LEVE}><Copy className="size-4" />{copiado === texto ? "Copiado" : rotulo}</button>
   )
 
   if (ligado) {
@@ -252,14 +260,14 @@ export default function AutoDashV4SalaPage() {
     )
   }
 
-  const carro = lerCarro(), acerto = lerAcerto(carro), visual = lerVisual(carro.id)
-  const tinta = PINTURAS[visual.pintura] ?? PINTURAS[0]
+  const carro = lerCarro(), acerto = lerAcerto(carro), equipe = meuVisual.equipe >= 0 ? EQUIPES[meuVisual.equipe] : null
+  const tinta = PINTURAS[meuVisual.pintura] ?? PINTURAS[0]
   return (
     <div className="flex min-h-dvh flex-col bg-background font-sans text-foreground">
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 lg:px-6">
         {entrando ? <KeyRound className="size-5 text-red-400" /> : <Users className="size-5 text-red-400" />}
         <h1 className="font-display text-[17px] font-bold">{entrando ? "Entrar com chave" : "Criar sala"} <span className="font-medium text-muted-foreground">· ao vivo</span></h1>
-        <Link to="/autodash/v4" className={`${botao} ml-auto text-[13px] text-muted-foreground hover:bg-surface-2 hover:text-foreground`}><ArrowLeft className="size-4" /> Lobby</Link>
+        <Link to="/autodash/v4" className={`${BOTAO_LEVE} ml-auto`}><ArrowLeft className="size-4" /> Lobby</Link>
       </header>
 
       <main className="mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 gap-x-8 gap-y-6 px-4 py-5 md:grid-cols-[1fr_18rem] lg:grid-cols-[1fr_20rem] lg:px-6">
@@ -297,7 +305,7 @@ export default function AutoDashV4SalaPage() {
                 </div>
               </div>
               {!ehArrancada(pista) && <Seletor nome="Voltas" valor={voltas} aoMudar={setVoltas}
-                opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: `${n} ${n === 1 ? "volta" : "voltas"}` }))}
+                opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: n ? nomeVoltas(n) : "Livre" }))}
                 classeOpcao={OPCAO_COMPACTA} />}
             </>
           )}
@@ -306,19 +314,21 @@ export default function AutoDashV4SalaPage() {
         <aside className="flex flex-col gap-3 md:sticky md:top-5 md:self-start">
           <div className="rounded-2xl border border-border bg-surface p-4">
             <span className={ROTULO}>Seu carro</span>
+            <PreviaCarro def={carro.def} visual={meuVisual} rotulo={`Prévia do ${carro.nome} girando`} className="mt-2" />
             <div className="mt-2 flex items-center gap-3">
-              <span className="size-9 shrink-0 rounded-lg border border-border-strong" style={{ background: `linear-gradient(135deg, ${hex(tinta.corpo)} 60%, ${hex(tinta.detalhe)} 60%)` }} aria-hidden />
               <div className="min-w-0">
                 <div className="font-display text-[17px] font-bold leading-tight">{carro.nome}</div>
-                <div className="text-[12px] text-muted-foreground">{CLASSES[carro.classe].nome} · {acerto.nome.toLowerCase()} · {tinta.nome}</div>
+                <div className="text-[12px] text-muted-foreground">{CLASSES[carro.classe].nome} · {acerto.nome.toLowerCase()} · {equipe ? `equipe ${equipe.nome}` : tinta.nome}</div>
               </div>
+              <button type="button" onClick={() => setGaragem(true)} className={`${BOTAO_LEVE} ml-auto`}><Paintbrush className="size-4" /> Garagem</button>
             </div>
             <p className="mt-2 text-[12px] text-muted-foreground">Começa neste carro; na sala você troca o carro de todos, e cada um escolhe o acerto e a pintura. <Link to="/autodash/v4" className="underline hover:text-foreground">Trocar no lobby</Link></p>
           </div>
 
+          {garagem && <Garagem carro={carro.id} aoFechar={() => { setGaragem(false); setMeuVisual(lerVisual(carro.id)) }} />}
           {entrando
-            ? <button type="button" disabled={!chave.trim() || estado !== null} onClick={() => void entrar()} className={`${botao} w-full justify-center bg-red-600 py-3 font-display text-base font-bold text-white hover:bg-red-500`}><KeyRound className="size-5" /> Entrar na sala</button>
-            : <button type="button" disabled={estado !== null} onClick={() => void criar()} className={`${botao} w-full justify-center bg-red-600 py-3 font-display text-base font-bold text-white hover:bg-red-500`}><Flag className="size-5" /> Criar sala</button>}
+            ? <button type="button" disabled={!chave.trim() || estado !== null} onClick={() => void entrar()} className={`${BOTAO_FORTE} w-full justify-center text-base`}><KeyRound className="size-5" /> Entrar na sala</button>
+            : <button type="button" disabled={estado !== null} onClick={() => void criar()} className={`${BOTAO_FORTE} w-full justify-center text-base`}><Flag className="size-5" /> Criar sala</button>}
           {estado && <p className="text-sm text-muted-foreground">{estado}</p>}
           {erro && <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{erro}</p>}
           {minhaResposta && (
@@ -369,6 +379,7 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
   const carro = CARROS.find((c) => c.id === s.cfg.carro) ?? CARRO_PADRAO
   const [acertoId, setAcertoId] = useState(() => lerAcerto(carro).id)
   const [visual, setVisual] = useState<VisualCarro>(() => lerVisual(carro.id))
+  const [garagem, setGaragem] = useState(false)
   const eu = s.euJogador, pronto = host ? true : eu?.pronto ?? false
   const arrancada = ehArrancada(s.pista)
   const max = maxJogadores(s.pista)
@@ -400,8 +411,8 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
     <div className="flex min-h-dvh flex-col bg-background font-sans text-foreground">
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 lg:px-6">
         <Users className="size-5 text-red-400" />
-        <h1 className="font-display text-[17px] font-bold">Sala ao vivo <span className="font-medium text-muted-foreground">· {pistaDef?.nome ?? s.pista} · {arrancada ? "arrancada" : `${s.voltas} ${s.voltas === 1 ? "volta" : "voltas"}`}</span></h1>
-        <button type="button" onClick={sair} className={`${botao} ml-auto text-[13px] text-muted-foreground hover:bg-surface-2 hover:text-foreground`}><ArrowLeft className="size-4" /> Sair da sala</button>
+        <h1 className="font-display text-[17px] font-bold">Sala ao vivo <span className="font-medium text-muted-foreground">· {pistaDef?.nome ?? s.pista} · {arrancada ? "arrancada" : nomeVoltas(s.voltas)}</span></h1>
+        <button type="button" onClick={sair} className={`${BOTAO_LEVE} ml-auto`}><ArrowLeft className="size-4" /> Sair da sala</button>
       </header>
       <main className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 gap-x-8 gap-y-6 px-4 py-5 lg:grid-cols-[1fr_1.1fr] lg:px-6">
         <section className="flex min-w-0 flex-col gap-4">
@@ -430,7 +441,7 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
                   <p className="text-[12px]"><b>2.</b> Cole a resposta dele (começa com AD4R.):</p>
                   <div className="flex gap-1">
                     <input value={colada} onChange={(e) => setColada(e.target.value)} className={`${campo} min-w-0 flex-1 font-mono text-[11px]`} placeholder="AD4R.…" />
-                    <button type="button" disabled={!colada.trim()} onClick={(e) => void colarResposta(e.currentTarget)} className={`${botao} bg-surface-2`}>Ligar</button>
+                    <button type="button" disabled={!colada.trim()} onClick={(e) => void colarResposta(e.currentTarget)} className={BOTAO_LEVE}>Ligar</button>
                   </div>
                   {erroColar && <p className="text-[12px] text-red-400">{erroColar}</p>}
                 </>
@@ -474,7 +485,7 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
                 classeOpcao={OPCAO_COMPACTA} dica={`${CLASSES[carro.classe].nome} · todos correm neste carro`} />
               {!arrancada && <>
                 <Seletor nome="Voltas" valor={s.voltas} aoMudar={(v) => host.ajustar({}, v)}
-                  opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: `${n}` }))} classeOpcao={OPCAO_COMPACTA} />
+                  opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: n ? `${n}` : "Livre" }))} classeOpcao={OPCAO_COMPACTA} />
                 <Seletor nome="Bots" valor={s.cfg.bots} aoMudar={(v) => host.ajustar({ bots: v })}
                   opcoes={BOTS_SALA.map((n) => ({ valor: n, rotulo: n ? String(n) : "Sem", desligada: n > MAX_JOGADORES - 1 }))} classeOpcao={OPCAO_COMPACTA}
                   dica={s.cfg.bots ? `Até ${MAX_JOGADORES} carros: os bots dão lugar a quem entra.` : "Só gente na pista."} />
@@ -496,6 +507,9 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
                 <Seletor nome="Dano" valor={s.cfg.dano} aoMudar={(v) => host.ajustar({ dano: v })}
                   opcoes={[{ valor: false, rotulo: "Desligado" }, { valor: true, rotulo: "Ligado" }]} classeOpcao={OPCAO_COMPACTA}
                   dica={s.cfg.dano ? "Batidas amassam o carro (menos motor, puxa para o lado); o box conserta." : "Bater não estraga o carro."} />
+                {s.cfg.dano && <Seletor nome="Reviver" valor={s.cfg.reviver} aoMudar={(v) => host.ajustar({ reviver: v })}
+                  opcoes={[{ valor: true, rotulo: "Volta no box" }, { valor: false, rotulo: "Fica fora" }]} classeOpcao={OPCAO_COMPACTA}
+                  dica={s.cfg.reviver ? "Carro destruído: o guincho leva e ele volta na garagem consertado e de pneu novo." : "Carro destruído sai da prova."} />}
               </>}
             </div>
           )}
@@ -504,16 +518,21 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
             <div className="rounded-2xl border border-border bg-surface p-4">
               <span className={ROTULO}>A sala (o dono escolhe)</span>
               <p className="mt-1.5 text-[13px]">
-                <b className="font-display">{carro.nome}</b> para todos · {arrancada ? "arrancada" : `${s.voltas} ${s.voltas === 1 ? "volta" : "voltas"}`}
+                <b className="font-display">{carro.nome}</b> para todos · {arrancada ? "arrancada" : nomeVoltas(s.voltas)}
                 {!arrancada && <> · {s.cfg.bots ? `${s.cfg.bots} ${s.cfg.bots === 1 ? "bot" : "bots"} ${NOME_NIVEL[s.cfg.nivel]}` : "sem bots"} · {s.cfg.classif ? `classificação de ${s.cfg.classif} min` : "sem classificação"}</>}
                 {" · "}{ESTACOES.find((e) => e.id === s.cfg.estacao)?.nome} · {TEMPOS.find((t) => t.id === s.cfg.tempo)?.nome}
-                {!arrancada && <> · {s.cfg.pneus ? "pneus com desgaste" : "pneus sem desgaste"} · {s.cfg.dano ? "com dano" : "sem dano"}</>}
+                {!arrancada && <> · {s.cfg.pneus ? "pneus com desgaste" : "pneus sem desgaste"} · {s.cfg.dano ? `com dano${s.cfg.reviver ? " (destruído volta no box)" : ""}` : "sem dano"}</>}
               </p>
             </div>
           )}
 
           <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4">
-            <span className={ROTULO}>Seu carro · {carro.nome}</span>
+            <div className="flex items-center gap-2">
+              <span className={ROTULO}>Seu carro · {carro.nome}</span>
+              <button type="button" onClick={() => setGaragem(true)} className={`${BOTAO_LEVE} ml-auto`}><Paintbrush className="size-4" /> Garagem</button>
+            </div>
+            <PreviaCarro def={carro.def} visual={visual} rotulo={`Prévia do seu ${carro.nome} girando`} className="aspect-[16/9]" />
+            {garagem && <Garagem carro={carro.id} aoFechar={() => { setGaragem(false); const v = lerVisual(carro.id); setVisual(v); mandar({ visual: v }) }} />}
             <Seletor nome="Acerto" valor={acertoId} aoMudar={trocarAcerto}
               opcoes={carro.acertos.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))} classeOpcao={OPCAO_COMPACTA}
               dica={acertoDe(carro, acertoId).resumo} />
@@ -525,16 +544,16 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
               classeOpcao="rounded-full p-[3px]" dica={visual.equipe >= 0 ? "A equipe pinta o carro com as cores dela." : PINTURAS[visual.pintura]?.nome} />
             <Seletor nome="Equipe" valor={visual.equipe} aoMudar={(v) => trocarVisual({ equipe: v })}
               opcoes={[{ valor: -1, rotulo: "Nenhuma" }, ...EQUIPES.map((q, i) => ({ valor: i, rotulo: q.nome }))]} classeOpcao={OPCAO_COMPACTA} />
-            <p className="text-[12px] text-muted-foreground">Rodas, kit, número e adesivos vêm da sua Garagem para este carro.</p>
+            <p className="text-[12px] text-muted-foreground">Rodas, kit, número e adesivos: no botão Garagem.</p>
           </div>
 
           {host ? (
-            <button type="button" disabled={!pode} onClick={iniciar} className="flex items-center justify-between rounded-2xl bg-red-600 px-6 py-4 text-white shadow-lg shadow-red-900/30 outline-none transition-colors hover:bg-red-500 focus-visible:ring-4 focus-visible:ring-red-400 disabled:opacity-50">
+            <button type="button" disabled={!pode} onClick={iniciar} className={cn(BOTAO_FORTE, "justify-between rounded-2xl px-6 py-4")}>
               <span className="flex items-center gap-2 font-display text-xl font-bold tracking-wide"><Flag className="size-5" /> INICIAR</span>
               <span className="text-[13px] text-white/80">{pode ? (s.cfg.classif && !arrancada ? `classificação de ${s.cfg.classif} min, depois a corrida` : "todos para a grade") : humanos.length < 2 && !s.cfg.bots ? "esperando alguém (ou ponha bots)" : "esperando todos ficarem prontos"}</span>
             </button>
           ) : (
-            <button type="button" onClick={() => mandar({ pronto: !pronto })} className={cn("flex items-center justify-between rounded-2xl px-6 py-4 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-red-400", pronto ? "border border-green-500/50 bg-green-500/15 text-green-300" : "bg-red-600 text-white hover:bg-red-500")}>
+            <button type="button" onClick={() => mandar({ pronto: !pronto })} className={cn(BOTAO_FORTE, "justify-between rounded-2xl px-6 py-4", pronto && "from-emerald-600/30 to-emerald-800/30 text-emerald-200 shadow-emerald-950/30 ring-1 ring-inset ring-emerald-400/50 hover:from-emerald-600/40 hover:to-emerald-800/40")}>
               <span className="flex items-center gap-2 font-display text-xl font-bold tracking-wide">{pronto ? <><Check className="size-5" /> PRONTO</> : "ESTOU PRONTO"}</span>
               <span className="text-[13px] opacity-80">{pronto ? "esperando o dono iniciar (clique para mudar algo)" : "escolha o acerto e a pintura e marque"}</span>
             </button>

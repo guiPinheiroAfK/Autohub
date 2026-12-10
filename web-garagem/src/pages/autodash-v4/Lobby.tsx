@@ -21,6 +21,7 @@ import { Garagem } from "./Garagem"
 import { Janela } from "./Janela"
 import { Bolinha } from "./Bolinha"
 import { Recordes } from "./Recordes"
+import { BOTAO_FORTE, BOTAO_LEVE } from "./estilo"
 import { OPCAO_COMPACTA, Seletor } from "./Seletor"
 
 const AMBIENTE: Record<string, string> = { dia: "dia claro", serra: "morro · tarde", porto: "rua · noite", litoral: "praia · pôr do sol" }
@@ -124,10 +125,10 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
           <Botao onClick={() => setJanela("controles")}><Gamepad2 className="size-4" /> Controles</Botao>
           <Botao onClick={() => setJanela("recordes")}><Trophy className="size-4" /> Recordes</Botao>
           {/* fase E (decisão C5): o desafio, a sonda e a sala moram na tela de amigos */}
-          <Link to="/autodash/v4/amigos" className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px] text-muted-foreground outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-red-500"><Users className="size-4" /> Amigos</Link>
+          <Link to="/autodash/v4/amigos" className={BOTAO_LEVE}><Users className="size-4" /> Amigos</Link>
           {/* sala ao vivo: com a API, a chave é o código; sem ela, convite por copiar e colar */}
-          <Link to="/autodash/v4/sala" className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px] text-muted-foreground outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-red-500"><Radio className="size-4" /> Criar sala</Link>
-          <Link to="/autodash/v4/sala?entrar" className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px] text-muted-foreground outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-red-500"><KeyRound className="size-4" /> Entrar com chave</Link>
+          <Link to="/autodash/v4/sala" className={BOTAO_LEVE}><Radio className="size-4" /> Criar sala</Link>
+          <Link to="/autodash/v4/sala?entrar" className={BOTAO_LEVE}><KeyRound className="size-4" /> Entrar com chave</Link>
           <Link to="/autodash" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] text-muted-foreground outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-red-500">
             <ArrowLeft className="size-4" /> AutoDash
           </Link>
@@ -444,7 +445,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
                   if (naPista && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) { ev.preventDefault(); trocarPista(ev.key === "ArrowRight" ? 1 : -1) }
                   else if (ev.key === "ArrowUp") { ev.preventDefault(); linhas.current[n - 1]?.focus() }
                 }}
-                className="flex items-center justify-between rounded-2xl bg-red-600 px-6 py-4 text-white shadow-lg shadow-red-900/30 outline-none ring-offset-2 ring-offset-background transition-colors hover:bg-red-500 focus:ring-4 focus:ring-red-400"
+                className={cn(BOTAO_FORTE, "justify-between rounded-2xl px-6 py-4 ring-offset-2 ring-offset-background focus:ring-4 focus:ring-red-400")}
               >
                 <span className="font-display text-xl font-bold tracking-wide">{MODO[e.modo].botao}</span>
                 <span className="text-[13px] text-white/80">
@@ -500,7 +501,7 @@ function Lugar({ titulo, linha, children }: { titulo: string; linha: string; chi
 
 function Botao({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px] text-muted-foreground outline-none hover:border-border-strong hover:text-foreground focus-visible:ring-2 focus-visible:ring-red-500">
+    <button type="button" onClick={onClick} className={BOTAO_LEVE}>
       {children}
     </button>
   )

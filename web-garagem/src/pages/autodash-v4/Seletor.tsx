@@ -25,6 +25,8 @@ interface Props<T> {
 /** Opção pequena (os seletores em fila do lobby e da sala). */
 export const OPCAO_COMPACTA = "px-2.5 py-1 text-[12px]"
 
+/** As opções numa trilha só, como um controle segmentado; a escolhida acende em vermelho. */
+
 export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desligado, className, classeOpcao, ref }: Props<T>) {
   const validas = opcoes.filter((o) => !o.desligada)
   const tecla = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -52,7 +54,7 @@ export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desl
         {desligado ? (
           <p className="px-2 py-1.5 text-[13px] text-muted-foreground">{desligado}</p>
         ) : (
-          <div className="flex flex-wrap gap-1.5">
+          <div className="inline-flex max-w-full flex-wrap gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-border">
             {opcoes.map((o, i) => {
               const ativa = o.valor === valor
               return (
@@ -66,8 +68,10 @@ export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desl
                   disabled={o.desligada}
                   onClick={() => aoMudar(o.valor)}
                   className={cn(
-                    "rounded-lg border px-3 py-1.5 text-[13px] transition-colors disabled:opacity-40",
-                    ativa ? "border-red-500/60 bg-red-500/15 text-foreground" : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground",
+                    "rounded-lg px-3 py-1.5 text-[13px] font-medium transition disabled:opacity-40",
+                    ativa
+                      ? "bg-gradient-to-b from-red-500 to-red-700 text-white shadow-md shadow-red-950/40 ring-1 ring-inset ring-white/15"
+                      : "text-muted-foreground hover:bg-surface hover:text-foreground",
                     classeOpcao,
                   )}
                 >
