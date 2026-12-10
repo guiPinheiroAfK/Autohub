@@ -25,7 +25,7 @@ import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { PIT, type Pit, entre, naFrenteDasGaragens, naGaragem, portaDasGaragens, recuoDo } from "./pit"
 import { amassarCarro } from "./amassado"
 import { GARAGEM_3D, montarGaragens } from "./garagens3d"
-import { GUINCHO_3D, type Quebra, montarBraco, montarGuincho, poseDoGuincho } from "./guincho3d"
+import { CaminhaoIndo, GUINCHO_3D, type Quebra, montarBraco, montarGuincho, poseDoGuincho } from "./guincho3d"
 import { type Dano, ativo, destruido } from "./dano"
 import { texAsfalto, texBeiraDeNeve, texBrita, texDoChao, texLamaDeNeve, texPoca } from "./texturas"
 import { type Terreno, montarTerreno } from "./terreno"
@@ -936,7 +936,7 @@ export class Cena3D {
    * sprite passava o teto).
    */
   /** Carro destruído → o caminhão do guincho que vem buscá-lo (guincho3d.ts). */
-  private guinchos = new Map<Carro, { q: Quebra; t0: number; caminhao: Group; braco: Mesh; cabo: Mesh }>()
+  private guinchos = new Map<Carro, { q: Quebra; t0: number; caminhao: Group; braco: Mesh; cabo: Mesh; indo?: CaminhaoIndo; tAnt?: number }>()
 
   /**
    * O guincho (lote 3): com o carro destruído, o caminhão vem por fora do muro, para ao lado e
@@ -962,6 +962,17 @@ export class Cena3D {
       rec.q = { x: c.x, y: c.y, psi: c.psi, i: pr.i, s: pr.s, lado: pr.lado }
     }
     const G = GUINCHO_3D, t = this.tempo - rec.t0, pose = poseDoGuincho(this.pista, rec.q, t), cam = rec.caminhao
+    // com o carro na prancha ele vai embora dirigindo (CaminhaoIndo: física e piloto de carro)
+    if (t >= G.levanta + 1 && !pose.sumiu) {
+      if (!rec.indo) {
+        const parado = poseDoGuincho(this.pista, rec.q, G.levanta + 1)
+        rec.indo = new CaminhaoIndo(this.pista, parado.x, parado.y, parado.psi, parado.i, (Math.sign(rec.q.lado) || 1) * (this.pista.muro + G.fora))
+      } else rec.indo.andar(this.tempo - (rec.tAnt ?? this.tempo))
+      const v = rec.indo.carro, cp = Math.cos(v.psi), sp = Math.sin(v.psi)
+      pose.x = v.x; pose.y = v.y; pose.psi = v.psi; pose.i = rec.indo.proj.i
+      pose.carro = { x: v.x - cp * G.carroAtras, y: v.y - sp * G.carroAtras, alt: G.prancha, psi: v.psi }
+    }
+    rec.tAnt = this.tempo
     cam.visible = !pose.sumiu
     rec.braco.visible = rec.cabo.visible = pose.braco
     if (pose.sumiu) { g.visible = false; return true }

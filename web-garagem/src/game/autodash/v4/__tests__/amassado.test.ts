@@ -5,9 +5,10 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { amassarCarro } from "../amassado"
 import { CARRO_TESTE } from "../carro"
 import { novoDano } from "../dano"
-import { GUINCHO_3D, poseDoGuincho } from "../guincho3d"
+import { CAMINHAO, CaminhaoIndo, GUINCHO_3D, poseDoGuincho } from "../guincho3d"
+import { deriva, velocidade } from "../carro"
 import { montarCarro } from "../modelo"
-import { PISTA_TESTE, montarPista } from "../pista"
+import { PISTAS, PISTA_TESTE, montarPista } from "../pista"
 
 // o carro pinta adesivos e a sombra num canvas: no Node basta um de mentira (como visual.test)
 beforeAll(() => {
@@ -53,5 +54,30 @@ describe("guincho", () => {
     expect(levou.carro!.alt).toBeCloseTo(GUINCHO_3D.prancha, 5)
     expect(Math.hypot(levou.carro!.x - levou.x, levou.carro!.y - levou.y)).toBeCloseTo(GUINCHO_3D.carroAtras, 1)
     expect(poseDoGuincho(p, q, GUINCHO_3D.some).sumiu).toBe(true)
+  })
+
+  it("vai embora dirigindo: física e piloto de carro na faixa de fora, sem rodar nem sair dela (dono, 10/12)", () => {
+    for (const d of [PISTA_TESTE, ...PISTAS]) {
+      const p = montarPista(d), L = p.comprimento
+      for (const s0 of [0.2, 0.55, 0.8].map((f) => Math.round(f * p.n))) for (const lado of [-1, 1]) {
+        const q = { x: p.x[s0], y: p.y[s0], psi: p.rumo[s0], i: s0, s: s0 * (L / p.n), lado }
+        const pose = poseDoGuincho(p, q, GUINCHO_3D.levanta + 1), faixa = lado * (p.muro + GUINCHO_3D.fora)
+        const v = new CaminhaoIndo(p, pose.x, pose.y, pose.psi, pose.i, faixa)
+        let pior = 0, maxDer = 0, maxVel = 0
+        for (let k = 0; k < 11 * 60; k++) {
+          v.andar(1 / 60)
+          pior = Math.max(pior, Math.abs(v.proj.lado - faixa))
+          // (devagar, numa esquina de rua, o ângulo da virada é geometria, não derrapagem)
+          if (velocidade(v.carro) > 6) maxDer = Math.max(maxDer, Math.abs(deriva(v.carro))); maxVel = Math.max(maxVel, velocidade(v.carro))
+        }
+        const andou = ((v.proj.s - q.s) % L + L) % L
+
+        expect(andou).toBeGreaterThan(50) // devagar nas esquinas da rua
+        // (na Rua do Porto a faixa de fora de uma esquina de 14 m de raio passa pelo centro dela)
+        expect(pior).toBeLessThan(2)
+        expect(maxDer).toBeLessThan(0.15)
+        expect(maxVel).toBeLessThan(CAMINHAO.maxima + 1)
+      }
+    }
   })
 })
