@@ -363,7 +363,7 @@ export const LONGO: FormaCarro = {
   perfilCorpo: [
     [0.496, 0.245], [0.5, 0.35], [0.5, 0.56], [0.479, 0.62], [0.385, 0.719], [0.263, 0.802], [0.168, 0.845], // nariz e capô
     [0.082, 0.876], [-0.109, 0.932], [-0.195, 0.945], [-0.451, 0.95], // cintura subindo até a tampa
-    [-0.493, 0.815], [-0.5, 0.55], [-0.5, 0.33], [-0.477, 0.254], // traseira
+    [-0.476, 0.94], [-0.494, 0.86], [-0.5, 0.7], [-0.5, 0.42], [-0.488, 0.3], [-0.47, 0.254], // traseira: o pato, a tampa caindo e o para-choque recolhido
   ],
   perfilCabine: [[0.168, 0.845], [-0.014, 1.235], [-0.071, 1.265], [-0.166, 1.213], [-0.262, 1.104], [-0.36, 1.017], [-0.451, 0.95], [-0.195, 0.945], [-0.109, 0.932], [0.082, 0.876]],
   chanfro: 0.08, chanfroCabine: 0.06, larguraCorpo: 0.9, larguraCabine: 0.78,
@@ -376,7 +376,9 @@ export const LONGO: FormaCarro = {
   retrovisor: { x: 0.12, y: 1.0, z: 0.56 },
   estilo: {
     farol: "vertical", boca: "larga", lanterna: "bumerangue", asa: "labio", escape: "dois", colunas: [-0.12], janelaAte: -0.2,
-    afina: { nariz: 0.1, cauda: 0.04, ombro: 0.08, teto: 0.24 },
+    // a cauda afina mais (dono, 11/12: "a traseira do KITSUNE tem que ficar igual 350Z"): a tampa
+    // estreita entre os para-lamas largos, os quadris do carro
+    afina: { nariz: 0.1, cauda: 0.1, ombro: 0.1, teto: 0.24 },
   },
   medidas: { comprimento: 4.315, frente: 0.67 },
 }

@@ -299,9 +299,13 @@ export function feicao(
       um(-1, f.lanternas, caixa(0.05, 0.06, 2 * hw - 0.02), 0.05, T, 0, 0.012, verm)
       par(-1, f.lanternas, caixa(0.05, 0.11, 0.3), 0.05, T, hw - 0.16, 0.014, verm)
       break
-    case "bumerangue": // KITSUNE: o bumerangue nas quinas
-      par(-1, f.lanternas, caixa(0.05, 0.24, 0.08), 0.05, T - 0.04, hw - 0.05, 0.014, verm)
-      par(-1, f.lanternas, caixa(0.05, 0.06, 0.24), 0.05, T + 0.05, hw - 0.18, 0.014, verm)
+    case "bumerangue": // KITSUNE (estilo 350Z): o bumerangue grande, a perna em pé descendo pela
+      // quina e o braço deitado entrando na tampa, numa moldura fumê; no meio, a faixa escura da placa
+      par(-1, f.fosco, caixa(0.05, 0.38, 0.17), 0.05, T - 0.07, hw - 0.09, 0.004, preto)
+      par(-1, f.fosco, caixa(0.05, 0.12, 0.4), 0.05, T + 0.06, hw - 0.24, 0.004, preto)
+      par(-1, f.lanternas, caixa(0.05, 0.32, 0.1), 0.05, T - 0.07, hw - 0.08, 0.014, verm)
+      par(-1, f.lanternas, caixa(0.05, 0.07, 0.32), 0.05, T + 0.06, hw - 0.24, 0.014, verm)
+      um(-1, f.fosco, caixa(0.05, 0.17, 0.52), 0.05, T - 0.19, 0, 0.004, preto)
       break
     case "duplas": // TAIFU: duas redondas grandes de cada lado, numa caixa escura
       par(-1, f.fosco, caixa(0.05, 0.26, 0.6), 0.05, T, hw - 0.3, 0.004, preto)

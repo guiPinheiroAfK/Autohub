@@ -56,9 +56,10 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
   const linhas = useRef<(HTMLElement | null)[]>([])
   const correr = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => { correr.current?.focus() }, [])
+  // o foco começa no CORRER sem rolar a página: o carro em exposição fica à vista no alto
+  useEffect(() => { correr.current?.focus({ preventScroll: true }) }, [])
   // depois que o <dialog> fecha (ele devolve o foco a quem o abriu)
-  const focarCorrer = () => setTimeout(() => correr.current?.focus(), 0)
+  const focarCorrer = () => setTimeout(() => correr.current?.focus({ preventScroll: true }), 0)
 
   const mudar = (parcial: Partial<Escolhas>) => setE((a) => {
     const n = { ...a, ...parcial }
