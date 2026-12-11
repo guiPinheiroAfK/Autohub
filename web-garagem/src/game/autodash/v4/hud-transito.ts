@@ -2,7 +2,7 @@
 // escala (960×540): pontos e km, o estágio do trânsito, o combo com a barra do tempo que sobra,
 // o aviso de contramão (x2), o "QUASE! +400 x2" de cada passagem raspando, o aviso de trânsito
 // mais bravo e, na batida, o placar final.
-import { PLACAR, type Placar, type RecordeTransito } from "./trafego"
+import { PLACAR, type Placar, type RecordeTransito, type Via } from "./trafego"
 
 const pts = (n: number) => Math.round(n).toLocaleString("pt-BR")
 const seg = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0").replace(".", ",")}`
@@ -18,6 +18,8 @@ export interface EstadoTransito {
   t: number
   /** O jogador está na contramão agora. */
   contramao: boolean
+  /** Na expressa a batida zera a rodada: o HUD mostra a melhor e o "BATEU! -12.345". */
+  via: Via
 }
 
 export function desenharTransito(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoTransito) {
@@ -30,7 +32,8 @@ export function desenharTransito(x: CanvasRenderingContext2D, W: number, H: numb
   x.font = "bold 30px ui-monospace, monospace"; x.fillStyle = "#fde047"
   x.fillText(`${pts(pl.pontos)}`, L / 2, y)
   x.font = "bold 11px system-ui"; x.fillStyle = "#e5e7eb"
-  x.fillText(`PONTOS · ${km(pl.m)} km${e.recorde ? ` · RECORDE ${pts(e.recorde.pontos)}` : ""}`, L / 2, y + 16)
+  const melhor = e.via === "expressa" && pl.melhorRodada > pl.pontos ? ` · MELHOR ${pts(pl.melhorRodada)}` : ""
+  x.fillText(`PONTOS · ${km(pl.m)} km${melhor}${e.recorde ? ` · RECORDE ${pts(e.recorde.pontos)}` : ""}`, L / 2, y + 16)
   x.fillStyle = est.cor
   x.fillText(`TRÂNSITO ${est.nome}`, L / 2, y + 30)
   // combo: o multiplicador e quanto tempo falta para o próximo QUASE
@@ -55,6 +58,14 @@ export function desenharTransito(x: CanvasRenderingContext2D, W: number, H: numb
     x.globalAlpha = 1 - idade / 1.2
     x.font = "bold 26px system-ui"; x.fillStyle = u.contra ? "#f87171" : "#fde047"
     x.fillText(`${u.raspou ? "RASPOU! " : u.contra ? "NA CARA! " : "QUASE! "}+${pts(u.pontos)}  x${u.mult}`, L / 2, 236 - idade * 30)
+    x.globalAlpha = 1
+  }
+  // expressa: bateu, a rodada zerou (a corrida segue)
+  const z = pl.zerou, iz = z ? e.t - z.t : Infinity
+  if (z && iz < 2) {
+    x.globalAlpha = Math.min(1, (2 - iz) * 2)
+    x.font = "bold 28px system-ui"; x.fillStyle = "#ef4444"
+    x.fillText(z.pontos > 0 ? `BATEU!  -${pts(z.pontos)}` : "BATEU!", L / 2, 250)
     x.globalAlpha = 1
   }
   // o trânsito ficou mais bravo

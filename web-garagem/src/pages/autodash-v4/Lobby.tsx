@@ -35,7 +35,7 @@ const MODO: Record<ModoLobby, { nome: string; resumo: string; botao: string; Ico
   corrida: { nome: "Corrida", resumo: "contra rivais, com grade", botao: "CORRER", Icone: Flag },
   relogio: { nome: "Contra o relógio", resumo: "sozinho, contra o fantasma", botao: "CORRER", Icone: Timer },
   drift: { nome: "Drift", resumo: "pontos andando de lado", botao: "CORRER", Icone: Wind },
-  transito: { nome: "Trânsito", resumo: "rodovia sem fim, até bater", botao: "CORRER", Icone: TrafficCone },
+  transito: { nome: "Trânsito", resumo: "expressa sem fim, costurando", botao: "CORRER", Icone: TrafficCone },
   arrancada: { nome: "Arrancada", resumo: "402 m contra um rival", botao: "ARRANCAR", Icone: Gauge },
   tutorial: { nome: "Tutorial de drift", resumo: "seis lições no Pátio", botao: "COMEÇAR", Icone: GraduationCap },
 }
@@ -82,7 +82,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
   const cartoes = useMemo(() => lista.map((p) => ({ def: p, mini: miniatura(p), info: cartao(p.id, e.carro) })), [lista, e.carro])
   const carro = CARROS.find((c) => c.id === e.carro) ?? CARRO_PADRAO
   const escolhida = cartoes.find((c) => c.def.id === pistaAtual)
-  const recTransito = useMemo(() => recordeTransito(e.carro), [e.carro])
+  const recTransito = useMemo(() => recordeTransito(e.carro, e.via), [e.carro, e.via])
   const recDrift = useMemo(() => recordeDrift(pistaAtual, e.carro), [pistaAtual, e.carro])
   const recArrancada = useMemo(() => recordeArrancada(e.carro), [e.carro])
   const acerto = carro.acertos.find((a) => a.id === e.acerto) ?? carro.acertos[0]
@@ -95,11 +95,20 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
   /** O nível dos rivais da Corrida, lembrado enquanto o modo é outro (no relógio `rivais` é null). */
   const nivel = useRef<Nivel>(e.rivais ?? "pareo")
   const trocarModo = (m: ModoLobby) => mudar(escolherModo(m, nivel.current))
+  const linhaRecTransito = (
+    <li className="text-foreground">
+      {recTransito !== null
+        ? <>Seu recorde com o {carro.nome}: <b className="tabular-nums">{recTransito.toLocaleString("pt-BR")}</b> pontos</>
+        : <>Sem corrida na rodovia com o {carro.nome} ainda.</>}
+    </li>
+  )
   const pontos = (n: number | null) => n === null ? "" : ` Recorde: ${n.toLocaleString("pt-BR")} pontos.`
   const dicaModo = e.modo === "corrida" ? `${e.quantos} rivais ${NOME_NIVEL[e.rivais ?? nivel.current].toLowerCase()}, pedidos em tempo contra o seu recorde.`
     : e.modo === "relogio" ? "Você, o cronômetro e o fantasma da sua melhor volta."
     : e.modo === "drift" ? `3 voltas sozinho: ande de lado para somar pontos; a sequência entra quando o carro endireita. Sem controle de tração. No jogo, a tecla 3 mostra o piloto de drift fazendo a volta.${pontos(recDrift)}`
-    : e.modo === "transito" ? `Rodovia de mão dupla, sem fim: pontos pela velocidade e por passar raspando, em combo. Bateu, acabou.${pontos(recTransito)}`
+    : e.modo === "transito" ? (e.via === "expressa"
+      ? `Expressa de mão única, sem fim: costure o trânsito rápido e raspando para o combo subir. Bateu, a rodada zera e você segue.${pontos(recTransito)}`
+      : `Rodovia de mão dupla, sem fim: pontos pela velocidade e por passar raspando, em combo. Bateu, acabou.${pontos(recTransito)}`)
     : e.modo === "arrancada" ? "402 m saindo parado, lado a lado com um rival no mesmo carro."
     : "Aprenda o drift em seis lições no Pátio, da meia-volta à sequência longa."
 
@@ -365,17 +374,33 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
                 )}
               </>
             ) : e.modo === "transito" ? (
+              <>
+              <Seletor
+                {...fila()}
+                nome="Via"
+                valor={e.via}
+                aoMudar={(v) => mudar({ via: v })}
+                opcoes={[{ valor: "expressa" as const, rotulo: "Expressa" }, { valor: "dupla" as const, rotulo: "Mão dupla" }]}
+                classeOpcao={OPCAO_COMPACTA}
+              />
+              {e.via === "expressa" ? (
+              <Lugar titulo="Expressa" linha="~10 km de mão única · quatro faixas · sem fim">
+                <li>Todo mundo no mesmo sentido: a faixa da esquerda anda mais, caminhão e ônibus só nas duas da direita.</li>
+                <li>Os pontos sobem com a velocidade; passar raspando e mais rápido dá QUASE em combo (até x8), e raspando de verdade vale o dobro.</li>
+                <li>O trânsito engrossa com os pontos: calmo, movimentado, pesado e caótico.</li>
+                <li>Toque leve zera o combo; batida forte zera a rodada, e a corrida segue. A melhor rodada vira recorde.</li>
+                {linhaRecTransito}
+              </Lugar>
+              ) : (
               <Lugar titulo="Rodovia" linha="~10 km de mão dupla · carros, caminhões e ônibus · sem fim">
                 <li>Os pontos sobem com a velocidade; passar raspando e mais rápido dá QUASE em combo (até x8).</li>
                 <li>Na contramão tudo vale o dobro, e quem vem não desvia.</li>
                 <li>O trânsito fica mais bravo com os pontos: calmo, movimentado, pesado e caótico.</li>
                 <li>Toque leve zera o combo; batida forte acaba a corrida.</li>
-                <li className="text-foreground">
-                  {recTransito !== null
-                    ? <>Seu recorde com o {carro.nome}: <b className="tabular-nums">{recTransito.toLocaleString("pt-BR")}</b> pontos</>
-                    : <>Sem corrida na rodovia com o {carro.nome} ainda.</>}
-                </li>
+                {linhaRecTransito}
               </Lugar>
+              )}
+              </>
             ) : e.modo === "arrancada" ? (
               <Lugar titulo="Reta da Arrancada" linha="402 m · duas faixas · árvore esportiva · paraquedas na frenagem">
                 <li>Sair antes da verde é queimar: luz vermelha e derrota.</li>

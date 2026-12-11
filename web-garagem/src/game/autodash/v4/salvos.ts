@@ -124,7 +124,17 @@ export const gravarNivelRivais = (n: Nivel | null) => gravar(CHAVE_RIVAIS, n ?? 
 export const CHAVE_TRANSITO = "autodash_v4_transito"
 export const lerTransito = (): boolean => ler(CHAVE_TRANSITO) === "1"
 export const gravarTransito = (sim: boolean) => gravar(CHAVE_TRANSITO, sim ? "1" : "0")
-export const chaveRecordeTransito = (pista: string, idFisica: string) => `autodash_v4_transito_recorde:f${FISICA}:${pista}:${idFisica}`
+/**
+ * A via do Trânsito (trafego.ts, VIAS): "expressa" (mão única nas quatro faixas, a batida zera a
+ * rodada e segue, no jeito do No Hesi; o padrão desde 11/12) ou "dupla" (a do 2D, acaba na batida).
+ */
+export type ViaTransito = "dupla" | "expressa"
+export const CHAVE_VIA = "autodash_v4_via"
+export const lerVia = (): ViaTransito => (ler(CHAVE_VIA) === "dupla" ? "dupla" : "expressa")
+export const gravarVia = (v: ViaTransito) => gravar(CHAVE_VIA, v)
+/** O recorde é por via: a de mão dupla fica na chave de sempre. */
+export const chaveRecordeTransito = (pista: string, idFisica: string, via: ViaTransito = "dupla") =>
+  `autodash_v4_transito_recorde:f${FISICA}:${pista}:${idFisica}${via === "dupla" ? "" : `:${via}`}`
 /** Modo Drift (drift.ts): como o Trânsito, manda sobre os rivais; os dois não ligam juntos. */
 export const CHAVE_DRIFT = "autodash_v4_drift"
 export const lerDrift = (): boolean => ler(CHAVE_DRIFT) === "1"

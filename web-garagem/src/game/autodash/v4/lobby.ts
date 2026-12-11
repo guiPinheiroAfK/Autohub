@@ -13,7 +13,7 @@ import { type Nivel } from "./ritmo"
 import { type PosicaoLargada, type QuantosRivais } from "./rivais"
 import {
   CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, chaveRecordeTransito, defDe, gravar, gravarNivelRivais,
-  gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
+  gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, gravarVia, lerVia, type ViaTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
   lerQuantosRivais, lerSequencial, lerComEmbreagem, lerTransito, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, gravarTraseira, lerDrift, lerTraseira, gravarParque, lerParque,
   type PneuLargada, gravarPneuLargada, lerPneuLargada,
 } from "./salvos"
@@ -40,6 +40,8 @@ export interface Escolhas {
   pista: string; carro: string; acerto: string; rivais: Nivel | null
   /** Modo Trânsito (trafego.ts): manda sobre os rivais. */
   transito: boolean
+  /** A via do Trânsito: expressa (mão única, no jeito do No Hesi) ou de mão dupla. */
+  via: ViaTransito
   /** Modo Drift (drift.ts): também manda sobre os rivais; nunca junto com o Trânsito. */
   drift: boolean
   /** A traseira do acerto de drift. */
@@ -67,7 +69,7 @@ export function lerEscolhas(): Escolhas {
   const modo: ModoLobby = salvo === "arrancada" || salvo === "tutorial" ? salvo : transito ? "transito" : drift ? "drift" : rivais ? "corrida" : "relogio"
   return {
     modo,
-    pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
+    pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), via: lerVia(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
     camera: lerCamera(), sequencial: lerSequencial(), embreagem: lerComEmbreagem(), pintura: lerVisual(carro.id).pintura,
     hora: lerHora(), nevoa: lerNevoa(), estacao: lerEstacao(), tempo: lerTempo(), pneu: lerPneuLargada(),
   }
@@ -81,6 +83,7 @@ export function gravarEscolhas(e: Escolhas) {
   gravar(CHAVE_ACERTO, e.acerto)
   gravarNivelRivais(e.rivais)
   gravarTransito(e.transito)
+  gravarVia(e.via)
   gravarDrift(e.drift && !e.transito)
   gravarTraseira(e.traseira)
   gravarParque(e.parque)
@@ -125,12 +128,12 @@ export const VARIANTES: Variante[] = CARROS.flatMap((c): Variante[] =>
 )
 
 /** O melhor placar do Trânsito do carro na rodovia (entre as variantes dele), ou null. */
-export function recordeTransito(carro: string): number | null {
+export function recordeTransito(carro: string, via: ViaTransito = "dupla"): number | null {
   let melhor: number | null = null
   for (const v of VARIANTES) {
     if (v.carro.id !== carro) continue
-    const r = lerRecordeTransito(ler(chaveRecordeTransito(PISTA_RODOVIA.id, v.idFisica)))
-    if (r && (melhor === null || r.pontos > melhor)) melhor = r.pontos
+    const r = lerRecordeTransito(ler(chaveRecordeTransito(PISTA_RODOVIA.id, v.idFisica, via)))
+    if (r && (melhor === null || r.pontos > melhor)) melhor = Math.round(r.pontos)
   }
   return melhor
 }
@@ -141,7 +144,7 @@ export function recordeDrift(pista: string, carro: string): number | null {
   for (const v of VARIANTES) {
     if (v.carro.id !== carro) continue
     const r = lerRecordeDrift(ler(chaveRecordeDrift(pista, v.idFisica)))
-    if (r && (melhor === null || r.pontos > melhor)) melhor = r.pontos
+    if (r && (melhor === null || r.pontos > melhor)) melhor = Math.round(r.pontos)
   }
   return melhor
 }

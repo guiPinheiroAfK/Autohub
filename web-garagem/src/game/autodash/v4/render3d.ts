@@ -33,6 +33,7 @@ import { DesenhoTransito } from "./trafego3d"
 import { casaDaGrade } from "./rivais"
 import { ARRANCADA, PISTA_ARRANCADA } from "./arrancada"
 import { PISTA_RODOVIA, TRANSITO, type TipoVeiculo } from "./trafego"
+import { lerVia } from "./salvos"
 import { type CenaArrancada, type EstadoArvore, montarArrancada, posarParaquedas } from "./cenario-arrancada"
 
 const COR = {
@@ -791,7 +792,7 @@ export class Cena3D {
   /**
    * As marcações da rodovia (trafego.ts): faixa dupla amarela no meio (a contramão do outro
    * lado), tracejado branco entre as duas faixas de cada mão e a linha da borda das faixas,
-   * com o acostamento de fora.
+   * com o acostamento de fora. Na via expressa (mão única) o meio é tracejado branco também.
    */
   private pintarRodovia(s: Scene) {
     const p = this.pista, F = TRANSITO.faixas, borda = Math.abs(F[0]) + 1.75
@@ -803,8 +804,9 @@ export class Cena3D {
       linhas.push(faixa(p, lado * (Math.abs(F[1]) + 1.75 - 0.08), lado * (Math.abs(F[1]) + 1.75 + 0.08), 0.012, tracejado))
       linhas.push(faixa(p, lado * (borda - 0.1), lado * (borda + 0.1), 0.012))
     }
+    if (lerVia() === "expressa") linhas.push(faixa(p, -0.08, 0.08, 0.012, tracejado))
+    else s.add(new Mesh(mergeGeometries([faixa(p, 0.08, 0.22, 0.012), faixa(p, -0.22, -0.08, 0.012)])!, amarela))
     s.add(new Mesh(mergeGeometries(linhas)!, branca))
-    s.add(new Mesh(mergeGeometries([faixa(p, 0.08, 0.22, 0.012), faixa(p, -0.22, -0.08, 0.012)])!, amarela))
     // o acostamento, um cinza mais claro que o asfalto das faixas
     s.add(new Mesh(mergeGeometries([faixa(p, borda + 0.1, p.meia - 0.35, 0.008), faixa(p, -(p.meia - 0.35), -(borda + 0.1), 0.008)])!,
       new MeshLambertMaterial({ color: 0x8a8d92, polygonOffset: true, polygonOffsetFactor: -1 })))

@@ -21,6 +21,7 @@ import { segurarNoMuro } from "./bordas"
 import { difS, hashSemente } from "./disputa"
 import { chaoDaPista, superficie } from "./mundo"
 import type { Pilotado } from "./piloto"
+import type { ViaTransito } from "./salvos"
 import { type Pista, type PistaDef, pontoLateral, projetar } from "./pista"
 
 /**
@@ -51,6 +52,28 @@ export const PISTA_RODOVIA: PistaDef = {
 }
 
 export type TipoVeiculo = "carro" | "caminhao" | "onibus"
+
+/**
+ * A via (11/12, dono: "fazer o trânsito ficar igual o No Hesi"). "dupla" é a do 2D, de mão dupla
+ * e acaba na batida. "expressa" é mão única nas quatro faixas, como as madrugadas de rodovia
+ * expressa dos servidores de costura (No Hesi): todo mundo no mesmo sentido, os da esquerda mais
+ * rápidos, caminhão e ônibus só nas duas da direita, e a batida não acaba a corrida, zera a
+ * rodada (o melhor fica guardado) e o jogo segue.
+ */
+export type Via = ViaTransito
+
+/** O que muda de uma via para a outra. */
+export const VIAS = {
+  dupla: { mao: [0, 1], contra: [2, 3], quantosMao: [9, 20], quantosContra: [3, 7], pesadas: [0, 1], porFaixa: 0 },
+  expressa: { mao: [0, 1, 2, 3], contra: [], quantosMao: [24, 34], quantosContra: [0, 0], pesadas: [0, 1], porFaixa: 7 },
+} as const satisfies Record<Via, {
+  mao: readonly number[]; contra: readonly number[]
+  quantosMao: readonly [number, number]; quantosContra: readonly [number, number]
+  /** Faixas onde andam caminhão e ônibus (na sua mão). */
+  pesadas: readonly number[]
+  /** km/h a mais no cruzeiro do carro por faixa à esquerda (a da esquerda é a rápida). */
+  porFaixa: number
+}>
 
 /** Os números do trânsito. */
 export const TRANSITO = {
@@ -139,10 +162,13 @@ export interface Transito {
   semente: number
   /** 0..1: o trânsito do calmo ao caótico (pelos pontos). */
   intensidade: number
+  via: Via
 }
 
-/** +1 na sua mão (a pista andando para a frente), -1 na contramão. */
+/** +1 na sua mão (a pista andando para a frente), -1 na contramão (na via de mão dupla). */
 export const sentidoDa = (f: number) => (f < 2 ? 1 : -1)
+/** O sentido da faixa `f` nesta via: na expressa, todas para a frente. */
+const sentido = (t: Transito, f: number) => (t.via === "expressa" ? 1 : sentidoDa(f))
 const mistura = (par: readonly [number, number], x: number) => par[0] + (par[1] - par[0]) * x
 
 // sorteio com semente (mulberry32), como a disputa
@@ -193,28 +219,30 @@ function corpos(t: Transito, outros: readonly Outro[], sem?: CarroTransito): Cor
  * fica a menos de `contraEspaco` m de outro da contramão.
  */
 export function cabe(p: Pista, t: Transito, s: number, f: number, v: number, comp: number, outros: readonly Outro[] = [], sem?: CarroTransito): boolean {
-  const T = TRANSITO, L = p.comprimento, lado = T.faixas[f], sen = sentidoDa(f)
+  const T = TRANSITO, L = p.comprimento, lado = T.faixas[f], sen = sentido(t, f)
   const ocupadas = new Set<number>([f])
   for (const o of corpos(t, outros, sem)) {
     const ds = difS(o.s - s, L) // > 0: o outro adiante na pista
     if (sen < 0) {
-      if (sentidoDa(o.faixa) < 0 && Math.abs(ds) < T.contraEspaco) return false
+      if (sentido(t, o.faixa) < 0 && Math.abs(ds) < T.contraEspaco) return false
       if (Math.abs(o.lado - lado) < T.mesmaFaixa && Math.abs(ds) < (comp + o.comp) / 2 + 30) return false
       continue
     }
-    if (sentidoDa(o.faixa) > 0 && Math.abs(ds) < T.janela) ocupadas.add(o.faixa)
-    if (Math.abs(o.lado - lado) >= T.mesmaFaixa) continue
+    if (sentido(t, o.faixa) > 0 && Math.abs(ds) < T.janela) ocupadas.add(o.faixa)
+    // na faixa: pelo lado ou porque está entrando nela (a troca já marcou a faixa nova)
+    if (Math.abs(o.lado - lado) >= T.mesmaFaixa && o.faixa !== f) continue
     const sep = (comp + o.comp) / 2 + T.folga
     if (Math.abs(ds) < sep + 2) return false
     if (ds > 0 ? freioNecessario(v, o.v, ds - sep) > T.conforto : freioNecessario(o.v, v, -ds - sep) > T.conforto) return false
   }
-  return sen < 0 || !(ocupadas.has(0) && ocupadas.has(1))
+  // na sua mão sempre sobra uma faixa livre na janela
+  return sen < 0 || !VIAS[t.via].mao.every((x) => ocupadas.has(x))
 }
 
 /** Põe (ou repõe) o veículo na faixa `f` em `s`, andando a `v` m/s no sentido dela. */
-function colocar(p: Pista, k: CarroTransito, s: number, f: number, v: number) {
+function colocar(p: Pista, t: Transito, k: CarroTransito, s: number, f: number, v: number) {
   const i = amostra(p, s), q = pontoLateral(p, i, TRANSITO.faixas[f]), c = k.carro
-  c.x = q.x; c.y = q.y; c.psi = p.rumo[i] + (sentidoDa(f) < 0 ? Math.PI : 0)
+  c.x = q.x; c.y = q.y; c.psi = p.rumo[i] + (sentido(t, f) < 0 ? Math.PI : 0)
   c.vx = v; c.vy = 0; c.r = 0; c.delta = 0; c.ax = 0; c.ay = 0
   k.proj = projetar(p, c.x, c.y, i)
   k.faixa = f; k.lado = TRANSITO.faixas[f]; k.troca = null; k.parado = 0; k.teto = Infinity; k.dsAntes = null; k.ativo = true
@@ -244,40 +272,44 @@ function lugar(p: Pista, t: Transito, s0: number, de: number, ate: number, faixa
     const s = s0 + de + sortear(t) * (ate - de)
     const f0 = Math.floor(sortear(t) * faixas.length)
     for (let d = 0; d < faixas.length; d++) {
-      const f = faixas[(f0 + d) % faixas.length], v = 0.85 * k.cruzeiro
+      const f = faixas[(f0 + d) % faixas.length], v = 0.85 * (k.cruzeiro + cruzeiroDaFaixa(t, k, f))
       if (cabe(p, t, ((s % p.comprimento) + p.comprimento) % p.comprimento, f, v, k.carro.def.comprimento, outros, k)) return { s, f, v }
     }
   }
   return null
 }
 
-const MAO = [0, 1] as const, CONTRA = [2, 3] as const
+/** m/s a mais no cruzeiro de um carro na faixa `f` (a da esquerda é a rápida, na expressa). */
+const cruzeiroDaFaixa = (t: Transito, k: CarroTransito, f: number) => (k.tipo === "carro" ? VIAS[t.via].porFaixa * f / 3.6 : 0)
+/** As faixas da sua mão onde este veículo anda (caminhão e ônibus, só nas da direita). */
+const faixasDo = (t: Transito, k: CarroTransito): readonly number[] => (k.tipo === "carro" ? VIAS[t.via].mao : VIAS[t.via].pesadas)
 
 /** Repõe `k` adiante do jogador, na mão dele ou na contramão (null: não coube agora). */
 function repor(p: Pista, t: Transito, k: CarroTransito, contra: boolean, s0: number, outros: readonly Outro[], de?: number, ate?: number) {
   const T = TRANSITO
   sortearTipo(t, k)
   const [a, b] = contra ? T.contraFrente : T.frente
-  const l = lugar(p, t, s0, de ?? a, ate ?? b, contra ? CONTRA : MAO, k, outros)
+  const l = lugar(p, t, s0, de ?? a, ate ?? b, contra ? VIAS[t.via].contra : faixasDo(t, k), k, outros)
   if (!l) return false
-  colocar(p, k, l.s, l.f, l.v)
+  colocar(p, t, k, l.s, l.f, l.v)
   k.repostos++
   return true
 }
 
 /** Quantos devem estar na pista agora, na sua mão e na contramão. */
-export function quantos(intensidade: number) {
-  return { mao: Math.round(mistura(TRANSITO.mao, intensidade)), contra: Math.round(mistura(TRANSITO.contramao, intensidade)) }
+export function quantos(intensidade: number, via: Via = "dupla") {
+  const v = VIAS[via]
+  return { mao: Math.round(mistura(v.quantosMao, intensidade)), contra: Math.round(mistura(v.quantosContra, intensidade)) }
 }
 
 /**
  * O trânsito do começo: espalhado à frente do jogador (de 80 m ao fim da janela de reposição),
  * já andando, com a reserva para quando a intensidade subir. A mesma semente dá o mesmo trânsito.
  */
-export function novoTransito(p: Pista, semente: number, jogador: Outro, intensidade = 0): Transito {
-  const T = TRANSITO
-  const tr: Transito = { carros: [], semente: hashSemente("rodovia", semente), intensidade }
-  const n = quantos(intensidade), total = T.mao[1] + T.contramao[1]
+export function novoTransito(p: Pista, semente: number, jogador: Outro, intensidade = 0, via: Via = "dupla"): Transito {
+  const T = TRANSITO, V = VIAS[via]
+  const tr: Transito = { carros: [], semente: hashSemente(via === "dupla" ? "rodovia" : "rodovia-expressa", semente), intensidade, via }
+  const n = quantos(intensidade, via), total = V.quantosMao[1] + V.quantosContra[1]
   for (let k = 0; k < total; k++) {
     const ct: CarroTransito = {
       carro: novoCarro(CARRO_RUA), tipo: "carro", proj: { i: 0, s: 0, lado: 0, rumo: 0 }, ativo: false, faixa: 0, lado: 0, troca: null,
@@ -295,42 +327,52 @@ export function novoTransito(p: Pista, semente: number, jogador: Outro, intensid
   }
   for (let k = 0; k < n.contra; k++) {
     const fatia = (T.contraFrente[1] - 150) / n.contra
-    repor(p, tr, tr.carros[T.mao[1] + k], true, s0, [jogador], 150 + k * fatia, 150 + (k + 1) * fatia)
+    repor(p, tr, tr.carros[V.quantosMao[1] + k], true, s0, [jogador], 150 + k * fatia, 150 + (k + 1) * fatia)
   }
   for (const c of tr.carros) c.repostos = 0
   return tr
 }
 
 /** O teto de quem vai na frente na mesma faixa e no mesmo sentido (m/s). */
-function tetoDaFrente(p: Pista, k: CarroTransito, carros: readonly CarroTransito[], outros: readonly Outro[]): number {
-  const L = p.comprimento, T = TRANSITO, sen = sentidoDa(k.faixa), comp = k.carro.def.comprimento
+function tetoDaFrente(p: Pista, t: Transito, k: CarroTransito, carros: readonly CarroTransito[], outros: readonly Outro[]): number {
+  const L = p.comprimento, T = TRANSITO, sen = sentido(t, k.faixa), comp = k.carro.def.comprimento
   let teto = Infinity
-  const ver = (c: Carro, s: number, lado: number, rumo: number) => {
+  const ver = (c: Carro, s: number, lado: number, rumo: number, faixa: number) => {
     if (c === k.carro) return
     const ds = sen * difS(s - k.proj.s, L)
     if (ds <= 0 || ds > T.olha) return
-    // quem troca de faixa olha as duas
-    if (Math.abs(lado - k.proj.lado) >= T.mesmaFaixa && Math.abs(lado - k.lado) >= T.mesmaFaixa) return
+    // quem troca de faixa olha as duas; quem está entrando na faixa dele já conta; e o lado
+    // de verdade conta pela largura dos dois (o caminhão de 2,5 m encosta antes de 1,9 m)
+    const encosta = Math.max(T.mesmaFaixa, (k.carro.def.largura + c.def.largura) / 2 + 0.6)
+    if (Math.abs(lado - k.proj.lado) >= encosta && Math.abs(lado - k.lado) >= T.mesmaFaixa && faixa !== k.faixa) return
     const gap = ds - (comp + c.def.comprimento) / 2 - T.folga
     const vF = Math.max(0, sen * vAoLongo(c, rumo))
     teto = Math.min(teto, gap > 0 ? Math.sqrt(vF * vF + 2 * T.freada * gap) : Math.max(0, vF - 2))
   }
-  for (const o of carros) if (o.ativo && sentidoDa(o.faixa) === sen) ver(o.carro, o.proj.s, o.proj.lado, o.proj.rumo)
+  for (const o of carros) if (o.ativo && sentido(t, o.faixa) === sen) ver(o.carro, o.proj.s, o.proj.lado, o.proj.rumo, o.faixa)
   // na sua mão eles freiam atrás do jogador; na contramão vêm retos, como no 2D
-  if (sen > 0) for (const o of outros) ver(o.carro, o.proj.s, o.proj.lado, o.proj.rumo)
+  if (sen > 0) for (const o of outros) ver(o.carro, o.proj.s, o.proj.lado, o.proj.rumo, faixaDe(o.proj.lado))
   // trava de pista cheia (a do 2D, traffic/faixas.ts): perto adiante do jogador, quem chega por
   // trás de alguém da outra faixa da mão segura a meia janela dele, senão as duas fecham
   const jog = outros[0]
   if (sen > 0 && jog) {
     const adiante = difS(k.proj.s - jog.proj.s, L)
     if (adiante > -20 && adiante < T.trava) {
+      // as outras faixas da mão com alguém logo adiante dele: se só a dele sobra, ele segura
+      // (com duas faixas é a regra do 2D; com quatro, a parede só fecha se as outras três fecharam)
+      const naFrente: CarroTransito[] = [], fechadas = new Set<number>()
       for (const o of carros) {
-        if (o === k || !o.ativo || sentidoDa(o.faixa) < 0 || o.faixa === k.faixa) continue
+        if (o === k || !o.ativo || sentido(t, o.faixa) < 0 || o.faixa === k.faixa) continue
         const ds = difS(o.proj.s - k.proj.s, L)
         // só quem vem atrás segura (lado a lado, os dois frearem juntos não desfaz a parede)
         if (ds <= 0 || ds > T.janela) continue
-        const vF = Math.max(0, vAoLongo(o.carro, o.proj.rumo)), gap = ds - T.janela / 2
-        teto = Math.min(teto, gap > 0 ? Math.sqrt(vF * vF + 2 * T.freada * gap) : Math.max(0, vF - 2))
+        naFrente.push(o); fechadas.add(o.faixa)
+      }
+      if (fechadas.size >= VIAS[t.via].mao.length - 1) {
+        for (const o of naFrente) {
+          const ds = difS(o.proj.s - k.proj.s, L), vF = Math.max(0, vAoLongo(o.carro, o.proj.rumo)), gap = ds - T.janela / 2
+          teto = Math.min(teto, gap > 0 ? Math.sqrt(vF * vF + 2 * T.freada * gap) : Math.max(0, vF - 2))
+        }
       }
     }
   }
@@ -341,16 +383,18 @@ function tetoDaFrente(p: Pista, k: CarroTransito, carros: readonly CarroTransito
  * O volante e os pedais de quem segue a faixa: mira o lado da faixa e o rumo da pista (ao
  * contrário na contramão), com a curva da pista adiantada; gás e freio até o alvo.
  */
-function dirigir(p: Pista, k: CarroTransito): Comando {
-  const c = k.carro, d = c.def, i = k.proj.i, sen = sentidoDa(k.faixa), v = velocidade(c)
+function dirigir(p: Pista, t: Transito, k: CarroTransito): Comando {
+  const c = k.carro, d = c.def, i = k.proj.i, sen = sentido(t, k.faixa), v = velocidade(c)
   const rumo = p.rumo[i] + (sen < 0 ? Math.PI : 0)
   const dr = c.psi + deriva(c) - rumo, eRumo = Math.atan2(Math.sin(dr), Math.cos(dr))
   const eLado = sen * (k.proj.lado - k.lado) // > 0: à esquerda (dele) de onde quer estar
   const olhar = 6 + 0.35 * v
   const kappa = sen * p.k[i] - 2 * Math.sin(eRumo) / olhar - eLado / (olhar * olhar)
   const angulo = Math.atan((d.a + d.b) * kappa)
-  const alvo = Math.min(k.cruzeiro, k.teto)
-  const gas = v < alvo - 0.3 ? Math.max(0.2, Math.min(1, (alvo - v) * 0.4)) : 0
+  const alvo = Math.min(k.cruzeiro + cruzeiroDaFaixa(t, k, k.faixa), k.teto)
+  // gás de quem vai trabalhar, não de largada: no fundo, o pneu de rua patina acima de 90 km/h e
+  // o carro rabeia para a faixa do lado (11/12, visto na expressa caótica)
+  const gas = v < alvo - 0.3 ? Math.max(0.2, Math.min(0.6, (alvo - v) * 0.4)) : 0
   const freio = v > alvo + 0.3 ? Math.min(1, (v - alvo) * 0.3) : 0
   return { volante: 0, angulo, gas, freio, mao: false }
 }
@@ -372,11 +416,11 @@ function podeTrocar(p: Pista, t: Transito, k: CarroTransito, f: number, outros: 
  * quantidade e o tipo acompanham a intensidade. Colisão entre carros é de quem chama.
  */
 export function passoTransito(tr: Transito, p: Pista, ar: Ar | null, dt: number, outros: readonly Outro[]) {
-  const T = TRANSITO, L = p.comprimento, jog = outros[0]
-  const n = quantos(tr.intensidade), trocaPorS = mistura(T.troca, tr.intensidade) / 60
+  const T = TRANSITO, L = p.comprimento, jog = outros[0], V = VIAS[tr.via]
+  const n = quantos(tr.intensidade, tr.via), trocaPorS = mistura(T.troca, tr.intensidade) / 60
   let mao = 0, contra = 0
   tr.carros.forEach((k, idx) => {
-    const contraSlot = idx >= T.mao[1]
+    const contraSlot = idx >= V.quantosMao[1]
     if (!k.ativo) {
       // reserva: entra quando a intensidade pede mais gente
       if (jog && (contraSlot ? contra < n.contra : mao < n.mao) && repor(p, tr, k, contraSlot, jog.proj.s, outros)) { if (contraSlot) contra++; else mao++ }
@@ -392,12 +436,14 @@ export function passoTransito(tr: Transito, p: Pista, ar: Ar | null, dt: number,
       // a troca acaba com o carro já assentado na faixa nova (uns segundos depois do alvo chegar)
       if (k.troca.resta <= -T.assenta) { k.troca = null; k.lado = T.faixas[k.faixa] }
     } else if (!contraSlot && k.parado === 0 && sortear(tr) < trocaPorS * dt) {
-      const f = 1 - k.faixa
-      if (podeTrocar(p, tr, k, f, outros)) { k.troca = { de: k.faixa, resta: T.trocaDura }; k.faixa = f }
+      // para uma faixa vizinha das que ele pode usar (na dupla, a outra da mão)
+      const pode = faixasDo(tr, k), viz = pode.filter((x) => Math.abs(x - k.faixa) === 1)
+      const f = viz.length ? viz[Math.floor(sortear(tr) * viz.length)] : -1
+      if (f >= 0 && podeTrocar(p, tr, k, f, outros)) { k.troca = { de: k.faixa, resta: T.trocaDura }; k.faixa = f }
     }
-    k.teto = tetoDaFrente(p, k, tr.carros, outros)
+    k.teto = tetoDaFrente(p, tr, k, tr.carros, outros)
     const fora = Math.abs(k.proj.lado) > p.meia + c.def.largura / 2
-    passoCarro(c, dirigir(p, k), superficie(p, k.proj, fora), dt, ar, chaoDaPista(p, k.proj, c))
+    passoCarro(c, dirigir(p, tr, k), superficie(p, k.proj, fora), dt, ar, chaoDaPista(p, k.proj, c))
     k.proj = projetar(p, c.x, c.y, k.proj.i)
     const m = segurarNoMuro(p, c, k.proj, dt)
     if (m.proj) k.proj = m.proj
@@ -463,10 +509,15 @@ export interface Placar {
   /** O último QUASE (para o HUD mostrar "+400 x2" por um instante) e o último estágio novo. */
   ultimo: { pontos: number; mult: number; t: number; contra: boolean; raspou: boolean } | null
   aviso: { estagio: number; t: number } | null
+  /** Na via expressa: a melhor rodada desta corrida, as batidas e a última (o HUD mostra "-12.345"). */
+  melhorRodada: number
+  batidas: number
+  zerou: { pontos: number; t: number } | null
 }
 
 export const novoPlacar = (): Placar => ({
   pontos: 0, combo: 0, comboT: 0, maiorCombo: 0, quase: 0, passou: 0, toques: 0, t: 0, m: 0, contramao: 0, estagio: 0, fim: null, ultimo: null, aviso: null,
+  melhorRodada: 0, batidas: 0, zerou: null,
 })
 
 /** O combo acabou (toque, guard-rail ou fora do asfalto). */
@@ -482,8 +533,8 @@ export function estagioDe(x: number): number {
   return e
 }
 
-/** O jogador está na contramão (o centro do carro passou da linha do meio). */
-export const naContramao = (jog: Outro) => jog.proj.lado > 0
+/** O jogador está na contramão (o centro do carro passou da linha do meio; na via expressa, nunca). */
+export const naContramao = (jog: Outro, via: Via = "dupla") => via === "dupla" && jog.proj.lado > 0
 
 /**
  * Um passo do placar: os pontos da velocidade, o "QUASE!" de quem o jogador acabou de passar
@@ -493,7 +544,7 @@ export const naContramao = (jog: Outro) => jog.proj.lado > 0
 export function passoPlacar(pl: Placar, tr: Transito, jog: Outro, p: Pista, dt: number, t: number) {
   if (pl.fim) return
   if (pl.comboT > 0) { pl.comboT -= dt; if (pl.comboT <= 0) perderCombo(pl) }
-  const L = p.comprimento, vJ = vAoLongo(jog.carro, jog.proj.rumo), contra = naContramao(jog)
+  const L = p.comprimento, vJ = vAoLongo(jog.carro, jog.proj.rumo), contra = naContramao(jog, tr.via)
   const mult = (1 + pl.combo) * (contra ? PLACAR.contramao : 1)
   pl.t += dt
   if (vJ > 0) { pl.m += vJ * dt; pl.pontos += vJ * 3.6 * dt * PLACAR.porKmh * mult }
@@ -511,14 +562,16 @@ export function passoPlacar(pl: Placar, tr: Transito, jog: Outro, p: Pista, dt: 
     pl.combo = Math.min(PLACAR.comboMax, pl.combo + 1)
     pl.comboT = PLACAR.janela
     pl.maiorCombo = Math.max(pl.maiorCombo, pl.combo)
-    const doContra = sentidoDa(k.faixa) < 0
+    const doContra = sentido(tr, k.faixa) < 0
     const raspou = folga < PLACAR.raspou
     const m = (1 + pl.combo) * (contra ? PLACAR.contramao : 1) * (raspou ? 2 : 1), pts = (doContra ? PLACAR.baseContra : PLACAR.base) * m
     pl.pontos += pts
     pl.quase++
     pl.ultimo = { pontos: pts, mult: m, t, contra: doContra, raspou }
   }
-  tr.intensidade = intensidadeDe(pl)
+  pl.melhorRodada = Math.max(pl.melhorRodada, pl.pontos)
+  // a intensidade só sobe (na via expressa a batida zera os pontos, não o trânsito)
+  tr.intensidade = Math.max(tr.intensidade, intensidadeDe(pl))
   const e = estagioDe(tr.intensidade)
   if (e > pl.estagio) { pl.estagio = e; pl.aviso = { estagio: e, t } }
 }
@@ -530,11 +583,24 @@ export function bater(pl: Placar) {
   perderCombo(pl)
 }
 
+/**
+ * Batida na via expressa: a rodada acaba (os pontos zeram, o combo também), a corrida segue e
+ * a melhor rodada fica guardada (é ela que vira recorde).
+ */
+export function zerarRodada(pl: Placar, t: number) {
+  if (pl.fim) return
+  pl.melhorRodada = Math.max(pl.melhorRodada, pl.pontos)
+  pl.zerou = { pontos: pl.pontos, t }
+  pl.pontos = 0
+  pl.batidas++
+  perderCombo(pl)
+}
+
 /** O que fica salvo do melhor placar. */
 export interface RecordeTransito { pontos: number; km: number; quase: number; combo: number }
 
 export function resumo(pl: Placar): RecordeTransito {
-  return { pontos: pl.pontos, km: pl.m / 1000, quase: pl.quase, combo: pl.maiorCombo }
+  return { pontos: Math.max(pl.pontos, pl.melhorRodada), km: pl.m / 1000, quase: pl.quase, combo: pl.maiorCombo }
 }
 
 /** O recorde salvo, se for válido. */
