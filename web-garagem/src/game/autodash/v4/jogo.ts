@@ -1625,6 +1625,7 @@ export class JogoV4 {
     if (this.ajudaAuto && velocidade(w.carro) > 15) { this.ajudaAuto = false; this.mostrarAjuda = false }
     // sugere o [R] quando o carro está parado fora do traçado
     desenharHud(this.hud, hc.width, hc.height, w, {
+      toque: this.opcoes.toque,
       semErro: this.tutorial !== null,
       semVolta: this.tutorial !== null || this.arrancada !== null || this.transito !== null,
       ajudas: this.ajudas, fantasmaLigado: this.fantasmaLigado && !this.desafio && !this.transito && !this.temDrift, pausado: this.pausado,

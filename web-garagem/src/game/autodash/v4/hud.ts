@@ -15,7 +15,15 @@ export const formatar = (s: number | null) =>
 
 const sinal = (d: number) => `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(2).replace(".", ",")}`
 
+/** Quanto (px de tela) o bloco da velocidade anda para a esquerda no toque: os botões de freio e gás ocupam ~218 px do canto (Toque.tsx), menos os 24 px da margem que o bloco já tem, mais folga. */
+const TOQUE_DIREITA = 206
+
 export interface EstadoHud {
+  /**
+   * Jogando no toque (celular): o canto de baixo à direita é do freio e do gás (Toque.tsx);
+   * velocidade, marcha e giro vão para o meio, entre os polegares.
+   */
+  toque?: boolean
   /** Sem o motivo do erro em letras grandes (o tutorial de drift tem o seu "DE NOVO"). */
   semErro?: boolean
   /** Sem o painel de volta (tempo, melhor, última, setores, medalhas): o tutorial e a arrancada não têm volta. */
@@ -382,7 +390,11 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.textBaseline = "alphabetic"
   linhasVelocidade(x, L, velocidade(c) * 3.6, w.t)
 
-  // velocidade
+  // velocidade (no toque, o bloco todo encosta à esquerda dos botões de freio e gás, que
+  // ocupam ~168 px de tela no canto: Toque.tsx)
+  x.save()
+  // (px de tela → unidades do HUD: a tela tem clientWidth px e L unidades)
+  if (e.toque) x.translate(-TOQUE_DIREITA * L / Math.max(1, x.canvas.clientWidth || W), 0)
   x.textAlign = "right"; x.fillStyle = "#fff"; x.font = "bold 54px system-ui"
   x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 6
   x.fillText(String(Math.round(velocidade(c) * 3.6)), L - 36, 510)
@@ -405,7 +417,8 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(bx, by + 13, bw, 4)
     x.fillStyle = "#38bdf8"; x.fillRect(bx + 1, by + 14, (bw - 2) * cb.pressao, 2)
   }
-  x.shadowBlur = 6
+  x.restore()
+  x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 6
 
   // tempo da volta, última, melhor, delta
   x.textAlign = "left"

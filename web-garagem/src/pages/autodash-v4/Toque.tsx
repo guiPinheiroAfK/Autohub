@@ -9,8 +9,8 @@ interface Props {
 }
 
 /**
- * Comandos de toque da corrida: ◀ ▶ embaixo à esquerda, freio e gás embaixo à direita
- * (polegares), pausa, câmera e resgate no alto. Cada botão segura uma "tecla" enquanto o
+ * Comandos de toque da corrida: ◀ ▶ embaixo à esquerda, freio (com o freio de mão em cima)
+ * e gás embaixo à direita (polegares); freio e gás juntos parado armam a largada; pausa, câmera e resgate no alto. Cada botão segura uma "tecla" enquanto o
  * dedo está nele; vários dedos ao mesmo tempo valem (virar acelerando).
  */
 export function Toque({ tocar, acao }: Props) {
@@ -21,7 +21,11 @@ export function Toque({ tocar, acao }: Props) {
         <Segura tecla="dir" tocar={tocar} rotulo="Direita">▶</Segura>
       </div>
       <div className="absolute bottom-3 right-3 flex items-end gap-3">
-        <Segura tecla="freio" tocar={tocar} rotulo="Freio" className="h-16 w-16 text-[13px]">FREIO</Segura>
+        {/* freio de mão em cima do freio (o polegar escorrega de um para o outro no drift) */}
+        <div className="flex flex-col items-center gap-2">
+          <Segura tecla="mao" tocar={tocar} rotulo="Freio de mão" className="h-12 w-16 text-[11px]">MÃO</Segura>
+          <Segura tecla="freio" tocar={tocar} rotulo="Freio" className="h-16 w-16 text-[13px]">FREIO</Segura>
+        </div>
         <Segura tecla="gas" tocar={tocar} rotulo="Acelerar" className="h-24 w-20 text-[13px]">GÁS</Segura>
       </div>
       <div className="absolute right-2 top-2 flex gap-2">
