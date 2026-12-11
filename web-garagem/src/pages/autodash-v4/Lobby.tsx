@@ -33,7 +33,7 @@ const MODO: Record<ModoLobby, { nome: string; resumo: string; botao: string; Ico
   drift: { nome: "Drift", resumo: "pontos andando de lado", botao: "CORRER", Icone: Wind },
   transito: { nome: "Trânsito", resumo: "rodovia sem fim, até bater", botao: "CORRER", Icone: TrafficCone },
   arrancada: { nome: "Arrancada", resumo: "402 m contra um rival", botao: "ARRANCAR", Icone: Gauge },
-  tutorial: { nome: "Tutorial de drift", resumo: "três lições no Pátio", botao: "COMEÇAR", Icone: GraduationCap },
+  tutorial: { nome: "Tutorial de drift", resumo: "seis lições no Pátio", botao: "COMEÇAR", Icone: GraduationCap },
 }
 const DICA_TRASEIRA = {
   presa: "Segura mais: sai de lado só com o freio de mão e gás firme. Para quem já pegou o jeito.",
@@ -92,7 +92,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
     : e.modo === "drift" ? `3 voltas sozinho: ande de lado para somar pontos; a sequência entra quando o carro endireita. Sem controle de tração. No jogo, a tecla 3 mostra o piloto de drift fazendo a volta.${pontos(recDrift)}`
     : e.modo === "transito" ? `Rodovia de mão dupla, sem fim: pontos pela velocidade e por passar raspando, em combo. Bateu, acabou.${pontos(recTransito)}`
     : e.modo === "arrancada" ? "402 m saindo parado, lado a lado com um rival no mesmo carro."
-    : "Aprenda o drift em três lições, no Pátio."
+    : "Aprenda o drift em seis lições no Pátio, da meia-volta à sequência longa."
 
   const trocarPista = (d: number) => {
     const i = lista.findIndex((p) => p.id === pistaAtual)
@@ -340,7 +340,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
                 </li>
               </Lugar>
             ) : (
-              <Lugar titulo="Pátio de Drift" linha="três lições que repetem até acertar · tecla 3 mostra o piloto de teste">
+              <Lugar titulo="Pátio de Drift" linha="seis lições que repetem até acertar · tecla 3 mostra o piloto de teste">
                 <li>1 · Zerinho: o carro girando de lado no lugar.</li>
                 <li>2 · Entrar de lado na curva e segurar.</li>
                 <li>3 · Uma sequência de pontos sem perder.</li>

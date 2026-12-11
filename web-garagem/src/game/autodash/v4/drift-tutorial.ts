@@ -29,10 +29,20 @@ export const PISTA_PATIO: PistaDef = {
   ],
 }
 
-export type IdLicao = "zerinho" | "curva" | "sequencia"
+export type IdLicao = "meia-volta" | "zerinho" | "curva" | "sequencia" | "curva-longa" | "sequencia-longa"
+/** O que a lição mede: o giro de lado parado, o tempo de lado nas curvas ou os pontos de uma sequência. */
+export type TipoLicao = "zerinho" | "curva" | "sequencia"
 
 export interface Licao {
   id: IdLicao
+  tipo: TipoLicao
+  /** Quanto pedir: voltas (zerinho), s de lado em cada curva (curva) ou pontos (sequência). */
+  meta: number
+  /** Curva: as curvas em que o tempo de lado conta, `meta` s em cada (passar da última sem
+   * isso é erro). */
+  curvas?: string[]
+  /** O piloto de teste da volta inteira (pilotoDeDrift) mostra esta: emenda as curvas. */
+  emenda?: boolean
   titulo: string
   /** O que fazer, em duas linhas curtas (o HUD mostra embaixo do título). */
   como: [string, string]
@@ -52,25 +62,45 @@ export const TUTORIAL = {
   derivaCurva: 0.35,
   /** Sequência: pontos de uma só, fechada sem perder. */
   pontosSequencia: 2000,
+  /** Os níveis a mais (dono, 09/12: "quer mais níveis, mais fáceis e mais difíceis"): meia
+   * volta parado; de lado pelas Curvas 1 e 2 emendadas; e uma sequência bem mais longa. */
+  meiaVolta: 0.5, deLadoNaCurvaLonga: 2, pontosSequenciaLonga: 8000,
   /** s mostrando "Boa!" ou "De novo" antes de pôr o carro no lugar. */
   pausa: 1.6,
 }
 
+const fmt = (n: number) => n.toLocaleString("pt-BR")
+
 export const LICOES: readonly Licao[] = [
   {
-    id: "zerinho", titulo: "1 · Zerinho",
+    id: "meia-volta", tipo: "zerinho", meta: TUTORIAL.meiaVolta, titulo: "1 · Meia-volta",
+    como: ["Parado: segure gás, esquerda e o freio de mão.", "A traseira solta e o carro vira de frente para trás. Só meia volta!"],
+    largada: { fracao: 0.5, lado: 0, kmh: 0 }, tempo: 10,
+  },
+  {
+    id: "zerinho", tipo: "zerinho", meta: TUTORIAL.voltasZerinho, titulo: "2 · Zerinho",
     como: ["Parado: segure gás, esquerda e o freio de mão juntos.", "A traseira solta e o carro gira de lado no lugar. Duas voltas!"],
     largada: { fracao: 0.5, lado: 0, kmh: 0 }, tempo: 15,
   },
   {
-    id: "curva", titulo: "2 · Entrar de lado na curva",
+    id: "curva", tipo: "curva", meta: TUTORIAL.deLadoNaCurva, curvas: ["Curva 1"], titulo: "3 · Entrar de lado na curva",
     como: ["Chegando na curva: vire à esquerda e dê um toque no freio de mão.", "Depois gás para segurar a traseira de lado (1,5 s)."],
     largada: { fracao: 0.1, lado: -8, kmh: 60 }, tempo: 12,
   },
   {
-    id: "sequencia", titulo: "3 · Segure a sequência",
-    como: [`Faça ${TUTORIAL.pontosSequencia.toLocaleString("pt-BR")} pontos numa derrapagem só.`, "Ela entra quando o carro endireita; rodar ou sair perde tudo."],
+    id: "sequencia", tipo: "sequencia", meta: TUTORIAL.pontosSequencia, titulo: "4 · Segure a sequência",
+    como: [`Faça ${fmt(TUTORIAL.pontosSequencia)} pontos numa derrapagem só.`, "Ela entra quando o carro endireita; rodar ou sair perde tudo."],
     largada: { fracao: 0.1, lado: -8, kmh: 65 }, tempo: 20,
+  },
+  {
+    id: "curva-longa", tipo: "curva", meta: TUTORIAL.deLadoNaCurvaLonga, curvas: ["Curva 1", "Curva 2"], emenda: true, titulo: "5 · A curva longa",
+    como: ["As Curvas 1 e 2 emendam: entre de lado na 1 e não endireite.", `Dose o gás: ${fmt(TUTORIAL.deLadoNaCurvaLonga)} s de lado na 1 e mais ${fmt(TUTORIAL.deLadoNaCurvaLonga)} s na 2.`],
+    largada: { fracao: 0.1, lado: -8, kmh: 65 }, tempo: 18,
+  },
+  {
+    id: "sequencia-longa", tipo: "sequencia", meta: TUTORIAL.pontosSequenciaLonga, emenda: true, titulo: "6 · Sequência longa",
+    como: [`${fmt(TUTORIAL.pontosSequenciaLonga)} pontos numa derrapagem só: o multiplicador sobe com o tempo.`, "Segure de lado o máximo que der e endireite antes de perder."],
+    largada: { fracao: 0.1, lado: -8, kmh: 65 }, tempo: 30,
   },
 ]
 
@@ -87,14 +117,16 @@ export interface Tutorial {
   motivo: string | null
   /** rad girados de lado (zerinho) e s de lado na curva (lição 2). */
   giro: number
+  /** s de lado em cada curva da lição de curva (na ordem de `curvas`); `deLado` é a soma. */
   deLado: number
+  deLadoPor: number[]
   /** O placar de drift da tentativa (lição 3 e os pontos que aparecem em todas). */
   drift: Drift
   /** O piloto de teste está mostrando a lição (tecla 3): não conta tentativa nem passa de lição. */
   demo: boolean
 }
 
-export const novoTutorial = (t = 0): Tutorial => ({ licao: 0, fase: "tentando", desde: t, tentativa: 1, motivo: null, giro: 0, deLado: 0, drift: novoDrift(), demo: false })
+export const novoTutorial = (t = 0): Tutorial => ({ licao: 0, fase: "tentando", desde: t, tentativa: 1, motivo: null, giro: 0, deLado: 0, deLadoPor: [], drift: novoDrift(), demo: false })
 
 export const licaoAtual = (tu: Tutorial) => LICOES[Math.min(tu.licao, LICOES.length - 1)]
 
@@ -102,9 +134,14 @@ export const licaoAtual = (tu: Tutorial) => LICOES[Math.min(tu.licao, LICOES.len
 export function progresso(tu: Tutorial): number {
   const l = licaoAtual(tu)
   if (tu.fase === "acertou" || tu.fase === "fim") return 1
-  if (l.id === "zerinho") return Math.min(1, Math.abs(tu.giro) / (TUTORIAL.voltasZerinho * 2 * Math.PI))
-  if (l.id === "curva") return Math.min(1, tu.deLado / TUTORIAL.deLadoNaCurva)
-  return Math.min(1, (tu.drift.atual * tu.drift.mult) / TUTORIAL.pontosSequencia)
+  if (l.tipo === "zerinho") return Math.min(1, Math.abs(tu.giro) / (l.meta * 2 * Math.PI))
+  if (l.tipo === "curva") {
+    const n = Math.max(1, l.curvas?.length ?? 1)
+    let feito = 0
+    for (let k = 0; k < n; k++) feito += Math.min(l.meta, tu.deLadoPor[k] ?? 0)
+    return Math.min(1, feito / (l.meta * n))
+  }
+  return Math.min(1, (tu.drift.atual * tu.drift.mult) / l.meta)
 }
 
 /** Põe o carro no começo da lição: no lugar, alinhado com a pista e na velocidade dela. */
@@ -120,7 +157,7 @@ export function posicionar(w: Mundo, tu: Tutorial) {
   c.cambio.marcha = l.largada.kmh > 45 ? 2 : 1
   w.proj = projetar(p, c.x, c.y, i)
   w.voltaIni = null; w.invalida = false
-  tu.giro = 0; tu.deLado = 0; tu.drift = novoDrift(); tu.motivo = null
+  tu.giro = 0; tu.deLado = 0; tu.deLadoPor = []; tu.drift = novoDrift(); tu.motivo = null
 }
 
 function errou(tu: Tutorial, motivo: string, t: number) { tu.fase = "errou"; tu.motivo = motivo; tu.desde = t }
@@ -149,22 +186,22 @@ export function passoTutorial(tu: Tutorial, w: Mundo, falta: Falta, dt: number):
   passoDrift(tu.drift, c, falta, dt, t)
   if (falta.muro) { errou(tu, "Bateu no muro", t); return false }
   if (falta.fora) { errou(tu, "Saiu do asfalto", t); return false }
-  if (l.id === "zerinho") {
+  if (l.tipo === "zerinho") {
     // no zerinho o carro gira de lado no lugar: rodar é o certo, então só conta o giro
     if (Math.abs(b) > TUTORIAL.derivaZerinho || velocidade(c) < 3) tu.giro += c.r * dt
-    if (Math.abs(tu.giro) >= TUTORIAL.voltasZerinho * 2 * Math.PI) { acertou(tu, t); return false }
+    if (Math.abs(tu.giro) >= l.meta * 2 * Math.PI) { acertou(tu, t); return false }
   } else {
     // rodar e voltar vale (o 360): a lição 2 só pede o tempo de lado na curva, e a 3 erra quando
     // a sequência se perde (de costas por 1,5 s ou parado rodado)
-    if (l.id === "curva") {
-      const curva = w.pista.curvas.find((k) => k.nome === "Curva 1")
-      const dentro = curva ? w.proj.i >= curva.ini && w.proj.i <= curva.fim : Math.abs(w.pista.k[w.proj.i]) > 0
-      if (dentro && ang >= TUTORIAL.derivaCurva) tu.deLado += dt
-      if (tu.deLado >= TUTORIAL.deLadoNaCurva) { acertou(tu, t); return false }
-      if (curva && w.proj.i > curva.fim + Math.round(20 / PASSO)) { errou(tu, "Passou da curva sem ficar de lado", t); return false }
+    if (l.tipo === "curva") {
+      const curvas = (l.curvas ?? []).map((nome) => w.pista.curvas.find((k) => k.nome === nome)!).filter(Boolean), ultima = curvas[curvas.length - 1]
+      const k = curvas.findIndex((c) => w.proj.i >= c.ini && w.proj.i <= c.fim)
+      if (k >= 0 && ang >= TUTORIAL.derivaCurva) { tu.deLado += dt; tu.deLadoPor[k] = (tu.deLadoPor[k] ?? 0) + dt }
+      if (curvas.every((_c, j) => (tu.deLadoPor[j] ?? 0) >= l.meta)) { acertou(tu, t); return false }
+      if (ultima && w.proj.i > ultima.fim + Math.round(20 / PASSO)) { errou(tu, curvas.length > 1 ? "Endireitou antes do fim da curva" : "Passou da curva sem ficar de lado", t); return false }
     } else {
       const u = tu.drift.ultimo
-      if (u && !u.perdeu && u.pontos >= TUTORIAL.pontosSequencia) { acertou(tu, t); return false }
+      if (u && !u.perdeu && u.pontos >= l.meta) { acertou(tu, t); return false }
       if (u?.perdeu) { errou(tu, "Perdeu a sequência (ficou de costas ou parou)", t); return false }
     }
   }
@@ -189,11 +226,19 @@ export function mostrarComoFaz(w: Mundo, tu: Tutorial) {
  */
 export function pilotoDeTeste(tu: Tutorial, t0: number): (w: Mundo) => Analogico {
   const l = licaoAtual(tu)
-  if (l.id === "zerinho") return (w) => {
+  if (l.tipo === "zerinho") return (w) => {
     const t = w.t - t0
     return { volante: 1, gas: velocidade(w.carro) < 7 ? 1 : 0, freio: 0, mao: t > 0.6 && t < 1 }
   }
-  const kmh = l.largada.kmh, basta = l.id === "sequencia" ? TUTORIAL.pontosSequencia * 1.05 : Infinity
+  const kmh = l.largada.kmh, basta = l.tipo === "sequencia" ? l.meta * 1.05 : Infinity
+  // as lições de emendar: o piloto da volta inteira, tirando o pé quando a sequência já vale
+  if (l.emenda) {
+    const volta = pilotoDeDrift()
+    return (w) => {
+      const a = volta(w)
+      return tu.drift.atual * tu.drift.mult >= basta ? { ...a, gas: 0, mao: false } : a
+    }
+  }
   let puxou = -1
   return (w) => {
     const c = w.carro, p = w.pista, t = w.t - t0
