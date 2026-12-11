@@ -444,8 +444,10 @@ novos no lobby (PR #47).
 **Acabamento**
 - Mixagem dos motores dos rivais (frequências que se somam) e eventos um pouco mais altos.
 - Traseira do KITSUNE; capricho na garagem; o modo Trânsito.
-- Faróis dos rivais (só o jogador tem facho).
-- Aviso de "carregando" ao montar pista grande (Planalto: 6,1 s com a CPU 4× mais lenta).
+- ~~Faróis dos rivais~~ (11/12: à noite os rivais acendem o facho no chão, só de perto, e o
+  brilho dos faróis de todos num Points só).
+- ~~Aviso de "carregando"~~ (11/12: o "Montando a pista…" já existia; agora a montagem espera
+  ele ser pintado antes de travar a página).
 - Nome do carro remoto ainda no sprite antigo.
 
 **Online**

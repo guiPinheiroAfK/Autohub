@@ -156,26 +156,71 @@ function peDoMuro(p: Pista, opacidade: number): BufferGeometry {
   return g
 }
 
-/**
- * Faróis acesos à noite, sem luz de verdade (frentes 1 e 5): o facho é uma mancha aditiva no
- * chão à frente do carro e cada farol ganha um brilho (ponto aditivo). Filhos do carro, andam
- * com ele: 2 chamadas.
- */
-function farois(def: CarroDef): Group {
+/** A mancha redonda dos faróis (branca no meio, sumindo na borda), numa textura de 64 px. */
+function haloDeFarol(): CanvasTexture {
   const cv = document.createElement("canvas"); cv.width = cv.height = 64
   const x = cv.getContext("2d")!, gr = x.createRadialGradient(32, 32, 0, 32, 32, 32)
   gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.4, "rgba(255,255,255,0.5)"); gr.addColorStop(1, "rgba(255,255,255,0)")
   x.fillStyle = gr; x.fillRect(0, 0, 64, 64)
-  const halo = new CanvasTexture(cv), g = new Group(), frente = def.comprimento / 2
-  const facho = new Mesh(new CircleGeometry(1, 24).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: halo, color: 0xfff1c8, transparent: true, opacity: 0.32, blending: AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
-  facho.scale.set(9, 1, 4.2); facho.position.set(frente + 7.5, 0.06, 0); facho.renderOrder = -1
-  const pos = new Float32BufferAttribute([frente, 0.62, def.largura / 2 - 0.35, frente, 0.62, -(def.largura / 2 - 0.35)], 3)
+  return new CanvasTexture(cv)
+}
+
+/** O brilho de cada farol: um ponto aditivo por farol. */
+function brilhoDeFarol(pos: Float32BufferAttribute): Points {
   const pg = new BufferGeometry(); pg.setAttribute("position", pos)
-  const brilho = new Points(pg, new PointsMaterial({ map: halo, color: 0xfff6dc, size: 1.6, sizeAttenuation: true, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false }))
-  brilho.frustumCulled = facho.frustumCulled = false
-  g.add(facho, brilho)
+  const brilho = new Points(pg, new PointsMaterial({ map: haloDeFarol(), color: 0xfff6dc, size: 1.6, sizeAttenuation: true, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false }))
+  brilho.frustumCulled = false
+  return brilho
+}
+
+/** Onde ficam os dois faróis do carro, na frente (x), na altura e de cada lado (z). */
+const ondeFarol = (def: CarroDef) => ({ x: def.comprimento / 2, y: 0.62, z: def.largura / 2 - 0.35 })
+
+/**
+ * Faróis acesos à noite, sem luz de verdade (frentes 1 e 5): o facho é uma mancha aditiva no
+ * chão à frente do carro e cada farol ganha um brilho (ponto aditivo). Filhos do carro, andam
+ * com ele: 2 chamadas. Os rivais levam só o facho (`comBrilho` false): o brilho de todos eles
+ * é um Points só (`BrilhoRivais`).
+ */
+function farois(def: CarroDef, comBrilho = true): Group {
+  const g = new Group(), f = ondeFarol(def)
+  const facho = new Mesh(new CircleGeometry(1, 24).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: haloDeFarol(), color: 0xfff1c8, transparent: true, opacity: 0.32, blending: AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
+  facho.scale.set(9, 1, 4.2); facho.position.set(f.x + 7.5, 0.06, 0); facho.renderOrder = -1
+  facho.frustumCulled = false
+  g.add(facho)
+  if (comBrilho) g.add(brilhoDeFarol(new Float32BufferAttribute([f.x, f.y, f.z, f.x, f.y, -f.z], 3)))
   return g
 }
+
+/**
+ * Os faróis dos rivais à noite (ABERTO, "só o jogador tem facho"): o brilho dos dois faróis de
+ * cada rival num Points só, refeito a cada quadro em coordenadas do mundo (1 chamada para todos;
+ * com 11 rivais, um Points por carro seriam 11). O facho no chão é filho de cada rival e só
+ * aparece de perto (`FACHO_PERTO`), como a sombra.
+ */
+class BrilhoRivais {
+  readonly pontos: Points
+  private readonly pos: Float32BufferAttribute
+  constructor(n: number) {
+    this.pos = new Float32BufferAttribute(new Float32Array(n * 6), 3)
+    this.pos.setUsage(DynamicDrawUsage)
+    for (let k = 1; k < n * 6; k += 3) (this.pos.array as Float32Array)[k] = -1000 // escondidos até o primeiro quadro
+    this.pontos = brilhoDeFarol(this.pos)
+  }
+  /** Os faróis do rival `k` (grupo `g`, só com o giro em y: a rampa mexe centímetros); fora da prova, escondidos. */
+  posar(k: number, g: Group, def: CarroDef) {
+    const a = this.pos.array as Float32Array, o = k * 6
+    if (!g.visible) { a.fill(0, o, o + 6); a[o + 1] = a[o + 4] = -1000; return }
+    // as contas de ondeFarol, sem o objeto (é por rival e por quadro)
+    const fx = def.comprimento / 2, fz = def.largura / 2 - 0.35, c = Math.cos(g.rotation.y), sn = Math.sin(g.rotation.y), p = g.position
+    const x = p.x + fx * c, y = p.y + 0.62, z = p.z - fx * sn, dx = fz * sn, dz = fz * c
+    a[o] = x + dx; a[o + 1] = y; a[o + 2] = z + dz
+    a[o + 3] = x - dx; a[o + 4] = y; a[o + 5] = z - dz
+  }
+  pronto() { this.pos.needsUpdate = true }
+}
+/** m da câmera até onde o facho no chão de um rival aparece. */
+const FACHO_PERTO = 90
 
 /** Placa de distância (150, 100, 50) antes de uma curva. */
 function placa(texto: string): Mesh {
@@ -556,6 +601,7 @@ export class Cena3D {
 
     this.fantasma = montarCarro(def, VISUAL_PADRAO, "fantasma"); this.fantasma.visible = false
     this.carro = montarCarro(def, visual, "jogador")
+    this.escuro = !!amb.escuro
     if (amb.escuro) this.carro.add(farois(def)) // à noite, o facho dos faróis no chão (estudo 01, mais vida)
     this.cockpit = montarCockpit(def); this.cockpit.visible = false
     ;(this.carro.userData.chassi as Group).add(this.cockpit)
@@ -952,6 +998,10 @@ export class Cena3D {
    */
   /** Carro destruído → o caminhão do guincho que vem buscá-lo (guincho3d.ts). */
   private guinchos = new Map<Carro, RegGuincho>()
+  /** Noite: o jogador e os rivais acendem os faróis. */
+  private escuro = false
+  private brilhoRivais: BrilhoRivais | null = null
+  private defRivais: CarroDef[] = []
 
   /**
    * O guincho (lote 3): com o carro destruído, o caminhão vem por fora do muro, para ao lado e
@@ -1052,12 +1102,16 @@ export class Cena3D {
     this.guinchos.clear()
     // cada carro tem os próprios materiais e texturas (modelo.ts), então solta tudo
     for (const g of this.rivais) { this.scene.remove(g); soltar(g) }
-    this.rivais = quais.map((q) => {
-      const g = montarCarro(q.def ?? this.def, q.visual ?? { ...VISUAL_PADRAO, pintura: q.pintura }, "rival")
+    if (this.brilhoRivais) { this.scene.remove(this.brilhoRivais.pontos); soltar(this.brilhoRivais.pontos); this.brilhoRivais = null }
+    this.defRivais = quais.map((q) => q.def ?? this.def)
+    this.rivais = quais.map((q, k) => {
+      const g = montarCarro(this.defRivais[k], q.visual ?? { ...VISUAL_PADRAO, pintura: q.pintura }, "rival")
       if (comEtiqueta) g.add(etiqueta(q.nome))
+      if (this.escuro) { const f = farois(this.defRivais[k], false); g.userData.facho = f; g.add(f) }
       this.scene.add(g)
       return g
     })
+    if (this.escuro && quais.length) { this.brilhoRivais = new BrilhoRivais(quais.length); this.scene.add(this.brilhoRivais.pontos) }
   }
 
   /**
@@ -1097,9 +1151,14 @@ export class Cena3D {
       if (this.arrancada) posarParaquedas(g, c, this.tempo + k)
       // a mancha de sombra só de perto: de longe não se vê e é 1 chamada por carro (estudo 12:
       // 7 rivais na tela passavam o pico de 180)
+      const longe = g.position.distanceToSquared(this.camera.position)
       const sb = g.userData.sombra as Mesh | undefined
-      if (sb) sb.visible = g.position.distanceToSquared(this.camera.position) < 70 * 70
+      if (sb) sb.visible = longe < 70 * 70
+      const facho = g.userData.facho as Group | undefined
+      if (facho) facho.visible = longe < FACHO_PERTO * FACHO_PERTO
+      this.brilhoRivais?.posar(k, g, this.defRivais[k] ?? this.def)
     })
+    this.brilhoRivais?.pronto()
   }
 
   /** Monta (ou desmonta, com zero) o trânsito: `vagas` veículos, a reserva junto (trafego3d.ts). */
