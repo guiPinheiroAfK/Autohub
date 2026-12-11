@@ -10,6 +10,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { type Hora, LUZES, type Luz, comNevoa, misturar } from "./hora"
 import { type Clima, climaDe } from "./clima"
+import { cenarioRodovia } from "./cenario-rodovia"
 import { naFrenteDasGaragens } from "./pit"
 import { type NomeAmbiente, type Pista, pontoLateral } from "./pista"
 
@@ -88,12 +89,14 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     hora: "noite", horaFixa: true, escuro: true,
   },
   // Rodovia (trânsito, trafego.ts): a tarde do Autódromo, sem arquibancada nem boxes, com
-  // guard-rail cinza e mata dos dois lados até longe
+  // guard-rail cinza; em volta, trechos de cidade, subúrbio, campo e mata como no 2D
+  // (cenario-rodovia.ts)
   rodovia: {
     ...CEU, alturaMorro: [120, 260], distanciaMorro: [500, 900], aspero: 0.2,
     sol: { cor: 0xfff1dc, forca: 1.7, pos: [350, 420, -260] }, ceuLuz: 0xdcefff, chaoLuz: 0x3c5a2a, hemisferio: 1.55, ambiente: 0.35,
     neblina: [320, 1500], arvores: 1400, copa: 0x2f6b2f, nuvem: 0xffffff, nuvens: 16,
     chao: "grama", alcanceArvores: 140, hora: "tarde", boxes: false, muro: [0xc3c8cf, 0xa7adb5], rodovia: true,
+    extras: (s, p, alt, manchas) => cenarioRodovia(s, p, alt, manchas),
   },
   // Litoral ao pôr do sol (estudo 01-cenarios.md, passo 4): o sol baixo sobre o mar, à
   // direita de quem anda na Orla; ilhas baixas no horizonte (os "morros"), restinga de

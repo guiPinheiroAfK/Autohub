@@ -1,0 +1,424 @@
+// AutoDash V4 — o cenário da rodovia do Trânsito (dono, 12/12: "o modo de trânsito tá vazio
+// demais o ambiente, só grama, tem que fazer o cenário tipo o AutoDash 2D").
+//
+// Como no 2D (world/cenario.ts do motor antigo), a estrada é dividida em TRECHOS que se
+// alternam, cada um com os seus enfeites:
+// - cidade (a entrada da cidade): prédios baixos com janelas, posto de gasolina, galpões,
+//   postes de luz e outdoors;
+// - subúrbio: casinhas coloridas de telhado de duas águas, muros baixos, bar e borracharia
+//   com placa, postes;
+// - campo: cerca dos dois lados, plantações (milho e trigo), celeiro com silo, fardos de feno,
+//   vacas e outdoors de beira de estrada ("PAMONHA QUENTINHA");
+// - mata: só a mata fechada (as árvores do ambiente vão para lá, o campo fica aberto).
+// Em toda a estrada: pórticos verdes de saída por cima das pistas e o marco de km.
+//
+// Custo: tudo que é cor lisa vai numa malha só (cores por vértice), os prédios noutra (a
+// textura das janelas), as plantações noutra, as placas num atlas e as estacas da cerca e as
+// vacas instanciadas. ~8 chamadas de desenho para a estrada inteira.
+import {
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute,
+  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, RepeatWrapping, type Scene,
+} from "three"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import type { Altura, Mancha } from "./cenario"
+import { type Pista, pontoLateral } from "./pista"
+
+export type TipoTrecho = "cidade" | "suburbio" | "campo" | "mata"
+
+export const RODOVIA_CENARIO = {
+  /** Comprimento de cada trecho (m), sorteado entre os dois. */
+  trecho: [650, 1250] as const,
+  /** A ordem em que os trechos se alternam (repete); a largada é na cidade. */
+  ordem: ["cidade", "suburbio", "campo", "mata", "campo", "suburbio", "campo", "mata"] as TipoTrecho[],
+  /** Um pórtico de saída a cada tantos metros. */
+  porticoCada: 2100,
+  /** Fração das árvores do ambiente que NÃO nasce no campo e na cidade (vão para a mata e o subúrbio). */
+  semArvore: { campo: 0.85, cidade: 0.9, suburbio: 0.35, mata: 0 } as Record<TipoTrecho, number>,
+}
+
+/** Os trechos ao longo da estrada: [início, fim) em amostras da pista e o tipo. */
+export function trechosDaRodovia(p: Pista, semente = 41): { a: number; b: number; tipo: TipoTrecho }[] {
+  const rnd = sorteio(semente), passo = p.comprimento / p.n, [m0, m1] = RODOVIA_CENARIO.trecho
+  const out: { a: number; b: number; tipo: TipoTrecho }[] = []
+  for (let i = 0, k = 0; i < p.n; k++) {
+    const len = Math.round((m0 + rnd() * (m1 - m0)) / passo)
+    out.push({ a: i, b: Math.min(p.n, i + len), tipo: RODOVIA_CENARIO.ordem[k % RODOVIA_CENARIO.ordem.length] })
+    i += len
+  }
+  // o último trecho não pode ser curtinho: junta com o anterior
+  if (out.length > 1 && out[out.length - 1].b - out[out.length - 1].a < m0 / passo / 2) { out[out.length - 2].b = p.n; out.pop() }
+  return out
+}
+
+function sorteio(semente: number) {
+  let s = semente
+  return () => ((s = (s * 16807) % 2147483647) / 2147483647)
+}
+
+/** Grade das amostras da pista (células de 24 m): "longe da pista?" e "qual a amostra mais perto?" rápidos. */
+function gradeDaPista(p: Pista) {
+  const C = 24, grade = new Map<number, number[]>()
+  const chave = (cx: number, cy: number) => cx * 100003 + cy
+  for (let i = 0; i < p.n; i += 2) {
+    const k = chave(Math.floor(p.x[i] / C), Math.floor(p.y[i] / C))
+    let l = grade.get(k); if (!l) grade.set(k, l = []); l.push(i)
+  }
+  /** A amostra mais perto de (x, y) até `raio` m, ou -1; e a distância. */
+  const maisPerto = (x: number, y: number, raio: number): [number, number] => {
+    const r = Math.ceil(raio / C), cx = Math.floor(x / C), cy = Math.floor(y / C)
+    let melhor = -1, d2 = raio * raio
+    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
+      const l = grade.get(chave(cx + a, cy + b)); if (!l) continue
+      for (const i of l) { const d = (p.x[i] - x) ** 2 + (p.y[i] - y) ** 2; if (d < d2) { d2 = d; melhor = i } }
+    }
+    return [melhor, Math.sqrt(d2)]
+  }
+  return { longe: (x: number, y: number, folga: number) => maisPerto(x, y, folga)[0] < 0, maisPerto }
+}
+
+/** Pinta a geometria toda de uma cor (cor por vértice) e tira o índice (para juntar tudo numa malha). */
+function pinta(g: BufferGeometry, cor: number): BufferGeometry {
+  const ng = g.index ? g.toNonIndexed() : g, n = ng.getAttribute("position").count, c = new Color(cor), cs = new Float32Array(n * 3)
+  for (let k = 0; k < n; k++) { cs[3 * k] = c.r; cs[3 * k + 1] = c.g; cs[3 * k + 2] = c.b }
+  ng.setAttribute("color", new BufferAttribute(cs, 3))
+  if (ng.getAttribute("uv")) ng.deleteAttribute("uv")
+  return ng
+}
+
+/** Telhado de duas águas: cumeeira ao longo de x, largura W (x), fundo D (z), altura R; a base em y = 0. */
+function telhado(W: number, D: number, R: number, beiral = 0.4): BufferGeometry {
+  const w = W / 2 + beiral, d = D / 2 + beiral
+  const v = [
+    // água da frente (+z) e de trás (-z)
+    -w, 0, d, w, 0, d, w, R, 0, -w, 0, d, w, R, 0, -w, R, 0,
+    w, 0, -d, -w, 0, -d, -w, R, 0, w, 0, -d, -w, R, 0, w, R, 0,
+    // oitões (os triângulos das pontas)
+    w, 0, d, w, 0, -d, w, R, 0,
+    -w, 0, -d, -w, 0, d, -w, R, 0,
+  ]
+  const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(v, 3)); g.computeVertexNormals()
+  return g
+}
+
+/** Plantação: atlas de duas faixas (milho verde e trigo dourado), linhas de plantio ao longo de v. */
+function texPlantacao(): CanvasTexture {
+  const cv = document.createElement("canvas"); cv.width = 64; cv.height = 128
+  const x = cv.getContext("2d")!
+  // de longe a faixa vira a média das cores: linhas largas e fundo escuro, para ler verde e dourado
+  // (o milho em linhas verde-amarelas sobre a terra marrom; o trigo dourado: os dois longe do verde da grama)
+  for (const [y0, fundo, linha, larg] of [[0, "#5a3d22", "#a3d13a", 5], [64, "#b8892c", "#f0cf5a", 6]] as const) {
+    x.fillStyle = fundo; x.fillRect(0, y0, 64, 64)
+    x.fillStyle = linha; for (let c = 0; c < 64; c += 8) x.fillRect(c + 1, y0, larg, 64)
+  }
+  const t = new CanvasTexture(cv); t.wrapS = RepeatWrapping
+  return t
+}
+
+/** Fachada de dia: parede clara e janelas de vidro em grade (4 por largura, 1 andar por repetição). */
+function texFachada(): CanvasTexture {
+  const cv = document.createElement("canvas"); cv.width = 128; cv.height = 32
+  const x = cv.getContext("2d")!
+  x.fillStyle = "#ffffff"; x.fillRect(0, 0, 128, 32)
+  for (let c = 0; c < 4; c++) { x.fillStyle = "#5b6b80"; x.fillRect(c * 32 + 7, 8, 18, 15); x.fillStyle = "#93a7bf"; x.fillRect(c * 32 + 8, 9, 7, 6) }
+  const t = new CanvasTexture(cv); t.wrapS = t.wrapT = RepeatWrapping
+  return t
+}
+
+/** Placas (marcas inventadas): outdoors de beira de estrada, letreiros de loja e pórticos de saída. */
+const OUTDOORS = [
+  ["PAMONHA QUENTINHA · 2 km", "#facc15", "#14532d"], ["PNEUS CARCARÁ", "#d11a2a", "#ffffff"], ["HOTEL FAZENDA BOA VISTA", "#0f766e", "#ffffff"],
+  ["CHURRASCARIA RODEIO", "#7c2d12", "#fde68a"], ["AUTOHUB · SUA GARAGEM", "#111827", "#facc15"], ["ÓLEO TORMENTA", "#1d4ed8", "#ffffff"],
+  ["CAFÉ DA SERRA", "#3f2a1d", "#f5deb3"], ["ZEBRA SEGUROS", "#f8fafc", "#111827"],
+] as const
+const LETREIROS = [["BAR DO ZÉ", "#b91c1c", "#ffffff"], ["BORRACHARIA 24h", "#facc15", "#111827"], ["MERCADINHO", "#15803d", "#ffffff"], ["LANCHONETE", "#ea580c", "#ffffff"]] as const
+const SAIDAS = [["SAÍDA 12", "Vila Esperança"], ["SAÍDA 18", "São Jerônimo do Campo"], ["SAÍDA 23", "Porto das Águas"], ["SAÍDA 31", "Serra Alta"], ["SAÍDA 37", "Centro · Rodoviária"]] as const
+const POSTO = [["POSTO ESTRELA", "#1d4ed8", "#facc15"]] as const
+
+/** Atlas: uma faixa de 512×128 por placa, de cima para baixo. Devolve a textura e o v (0..1) de cada faixa. */
+function atlasDePlacas() {
+  const faixas: ((x: CanvasRenderingContext2D, y: number) => void)[] = []
+  const texto = (t: string, fundo: string, cor: string) => (x: CanvasRenderingContext2D, y: number) => {
+    x.fillStyle = fundo; x.fillRect(0, y, 512, 128)
+    x.strokeStyle = cor; x.lineWidth = 6; x.strokeRect(6, y + 6, 500, 116)
+    x.fillStyle = cor; x.textAlign = "center"; x.textBaseline = "middle"
+    let tam = 58; x.font = `bold ${tam}px system-ui, sans-serif`
+    while (x.measureText(t).width > 470 && tam > 20) x.font = `bold ${--tam}px system-ui, sans-serif`
+    x.fillText(t, 256, y + 66)
+  }
+  for (const [t, f, c] of OUTDOORS) faixas.push(texto(t, f, c))
+  for (const [t, f, c] of LETREIROS) faixas.push(texto(t, f, c))
+  for (const [t, f, c] of POSTO) faixas.push(texto(t, f, c))
+  for (const [saida, nome] of SAIDAS) faixas.push((x, y) => {
+    x.fillStyle = "#0b6b3a"; x.fillRect(0, y, 512, 128)
+    x.strokeStyle = "#ffffff"; x.lineWidth = 5; x.strokeRect(8, y + 8, 496, 112)
+    x.fillStyle = "#ffffff"; x.textAlign = "left"; x.textBaseline = "middle"
+    x.font = "bold 30px system-ui, sans-serif"; x.fillText(saida, 26, y + 36)
+    let tam = 46; x.font = `bold ${tam}px system-ui, sans-serif`
+    while (x.measureText(nome).width > 400 && tam > 20) x.font = `bold ${--tam}px system-ui, sans-serif`
+    x.fillText(nome, 26, y + 84)
+    x.font = "bold 64px system-ui, sans-serif"; x.textAlign = "right"; x.fillText("↗", 492, y + 64)
+  })
+  const cv = document.createElement("canvas"); cv.width = 512; cv.height = 128 * faixas.length
+  const x = cv.getContext("2d")!
+  faixas.forEach((f, k) => f(x, k * 128))
+  const n = faixas.length, faixa = (k: number): [number, number] => [1 - (k + 1) / n, 1 - k / n]
+  return {
+    tex: new CanvasTexture(cv),
+    outdoor: (k: number) => faixa(k % OUTDOORS.length),
+    letreiro: (k: number) => faixa(OUTDOORS.length + (k % LETREIROS.length)),
+    posto: () => faixa(OUTDOORS.length + LETREIROS.length),
+    saida: (k: number) => faixa(OUTDOORS.length + LETREIROS.length + POSTO.length + (k % SAIDAS.length)),
+  }
+}
+
+/** Plano de placa com a faixa [v0, v1] do atlas; a frente olha para +z. */
+function placa(larg: number, alt: number, [v0, v1]: [number, number]): BufferGeometry {
+  const g = new PlaneGeometry(larg, alt), uv = g.getAttribute("uv") as BufferAttribute
+  for (let k = 0; k < uv.count; k++) uv.setY(k, v0 + uv.getY(k) * (v1 - v0))
+  return g
+}
+
+/**
+ * Monta o cenário da rodovia (o `extras` do ambiente). Devolve onde não plantar árvore: em
+ * cima do que foi construído e, por sorteio, no campo e na cidade (que ficam abertos).
+ */
+export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[]): ((x: number, y: number) => boolean)[] {
+  const rnd = sorteio(1207), { longe, maisPerto } = gradeDaPista(p), trechos = trechosDaRodovia(p)
+  const passo = p.comprimento / p.n, M = (m: number) => Math.max(1, Math.round(m / passo))
+  const atlas = atlasDePlacas()
+  const lisas: BufferGeometry[] = [], placas: BufferGeometry[] = [], predios: BufferGeometry[] = [], roca: BufferGeometry[] = []
+  const estacas: Matrix4[] = [], vacas: Matrix4[] = []
+  const ocupado: { x: number; y: number; r: number }[] = []
+
+  /** Matriz que põe o objeto em (x, y) no chão, com o +z local apontando para `olha` (rad, física). */
+  // (Three: a rotação θ leva o +z local para a direção física (sin θ, -cos θ) e o +x para
+  // (cos θ, sin θ); olhar para `olha` pede θ = olha + π/2)
+  const em = (x: number, y: number, olha: number, dz = 0) => new Matrix4().makeRotationY(olha + Math.PI / 2).setPosition(x, alt(x, y) + dz, -y)
+  const rumoParaPista = (i: number, lado: number) => p.rumo[i] + (lado > 0 ? -Math.PI / 2 : Math.PI / 2)
+  /** O lote (centro c, largura ao longo da estrada `larg`, fundo `fundo`) fica longe de toda a estrada? */
+  const cabe = (i: number, c: { x: number; y: number }, larg: number, fundo: number, folga: number) => {
+    const h = p.rumo[i], ux = Math.cos(h), uy = Math.sin(h), vx = -uy, vy = ux
+    if (!longe(c.x, c.y, p.muro + folga)) return false
+    for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (!longe(c.x + ux * a * larg / 2 + vx * b * fundo / 2, c.y + uy * a * larg / 2 + vy * b * fundo / 2, p.muro + folga)) return false
+    return !ocupado.some((o) => (o.x - c.x) ** 2 + (o.y - c.y) ** 2 < (o.r + Math.max(larg, fundo) / 2) ** 2)
+  }
+  const ocupar = (c: { x: number; y: number }, r: number) => ocupado.push({ x: c.x, y: c.y, r })
+  const junta = (lista: BufferGeometry[], g: BufferGeometry, m: Matrix4) => lista.push(g.applyMatrix4(m))
+  const sombra = (c: { x: number; y: number }, larg: number, comp: number, rumo: number) => manchas.push({ x: c.x, y: c.y, z: alt(c.x, c.y) + 0.04, larg, comp, angulo: rumo })
+
+  // ---------- peças ----------
+  const CASAS = [0xf5e6c8, 0xcfe3f0, 0xf2d0c4, 0xe6efc9, 0xe7d7f2, 0xf7f1e1, 0xfde68a]
+  const TELHAS = [0x9a3412, 0x7c2d12, 0x475569, 0xb45309]
+  const casa = (i: number, lado: number, d: number, comLetreiro: boolean) => {
+    const W = 7 + rnd() * 4, D = 6 + rnd() * 3, H = 2.9 + rnd() * 0.5, c = pontoLateral(p, i, lado * d)
+    if (!cabe(i, c, W + 2, D + 2, 6)) return
+    const m = em(c.x, c.y, rumoParaPista(i, lado), -0.2)
+    junta(lisas, pinta(new BoxGeometry(W, H + 0.2, D).translate(0, (H + 0.2) / 2, 0), CASAS[Math.floor(rnd() * CASAS.length)]), m)
+    junta(lisas, pinta(telhado(W, D, 1.6 + rnd() * 0.6).translate(0, H + 0.2, 0), TELHAS[Math.floor(rnd() * TELHAS.length)]), m)
+    junta(lisas, pinta(new BoxGeometry(1, 2.1, 0.1).translate(-W / 4, 1.15, D / 2 + 0.03), 0x5b3a22), m) // porta
+    for (const x of [W / 8, W * 3 / 8 - 0.3]) junta(lisas, pinta(new BoxGeometry(1.2, 1, 0.1).translate(x, 1.7, D / 2 + 0.03), 0x334155), m) // janelas
+    if (comLetreiro) junta(placas, placa(W * 0.8, W * 0.2, atlas.letreiro(Math.floor(rnd() * 99))).translate(0, H + 0.9, D / 2 + 0.6), m)
+    // muro baixo na frente (às vezes), com o portão aberto
+    if (rnd() < 0.45) junta(lisas, pinta(new BoxGeometry(W + 3, 1.1, 0.2).translate(0, 0.45, D / 2 + 3), 0xe5e1d8), m)
+    sombra(c, W + 2, D + 2, p.rumo[i]); ocupar(c, Math.max(W, D) / 2 + 3)
+  }
+  const predio = (i: number, lado: number, d: number) => {
+    const W = 10 + rnd() * 12, D = 9 + rnd() * 8, andares = 2 + Math.floor(rnd() * 5), H = andares * 3.2, c = pontoLateral(p, i, lado * d)
+    if (!cabe(i, c, W, D, 8)) return
+    const g = new BoxGeometry(W, H, D).translate(0, H / 2 - 0.3, 0), uv = g.getAttribute("uv") as BufferAttribute
+    // janelas: uma a cada ~3 m na largura e um andar por repetição; o teto (faces 2 e 3) fica liso
+    for (let k = 0; k < uv.count; k++) {
+      const face = Math.floor(k / 4), lateral = face === 0 || face === 1
+      if (face === 2 || face === 3) { uv.setXY(k, 0.02, 0.05); continue }
+      uv.setXY(k, uv.getX(k) * Math.max(1, Math.round((lateral ? D : W) / 3)) / 4, uv.getY(k) * andares)
+    }
+    const cor = new Color([0xe2d6c3, 0xcbd5e1, 0xd6c7b2, 0xf1e4cf, 0xc7d2fe][Math.floor(rnd() * 5)]), ng = g.toNonIndexed()
+    const cs = new Float32Array(ng.getAttribute("position").count * 3); for (let k = 0; k < cs.length; k += 3) { cs[k] = cor.r; cs[k + 1] = cor.g; cs[k + 2] = cor.b }
+    ng.setAttribute("color", new BufferAttribute(cs, 3))
+    const m = em(c.x, c.y, rumoParaPista(i, lado))
+    junta(predios, ng, m)
+    junta(lisas, pinta(new BoxGeometry(W + 0.3, 0.5, D + 0.3).translate(0, H - 0.05, 0), 0x6b7280), m) // platibanda
+    if (rnd() < 0.5) junta(placas, placa(W * 0.7, W * 0.17, atlas.letreiro(Math.floor(rnd() * 99))).translate(0, 4, D / 2 + 0.08), m)
+    sombra(c, W + 3, D + 3, p.rumo[i]); ocupar(c, Math.max(W, D) / 2 + 3)
+  }
+  const galpao = (i: number, lado: number, d: number) => {
+    const W = 20 + rnd() * 10, D = 14 + rnd() * 6, H = 6, c = pontoLateral(p, i, lado * d)
+    if (!cabe(i, c, W, D, 8)) return
+    const m = em(c.x, c.y, rumoParaPista(i, lado), -0.2)
+    junta(lisas, pinta(new BoxGeometry(W, H, D).translate(0, H / 2, 0), [0xd1d5db, 0x9ca3af, 0xe5e7eb][Math.floor(rnd() * 3)]), m)
+    junta(lisas, pinta(telhado(W, D, 1.4, 0.2).translate(0, H, 0), 0x64748b), m)
+    junta(lisas, pinta(new BoxGeometry(5, 4.2, 0.1).translate(0, 2.3, D / 2 + 0.03), 0x475569), m) // portão
+    sombra(c, W + 3, D + 3, p.rumo[i]); ocupar(c, Math.max(W, D) / 2 + 3)
+  }
+  const posto = (i: number, lado: number) => {
+    const c = pontoLateral(p, i, lado * (p.muro + 16))
+    if (!cabe(i, c, 30, 22, 4)) return
+    const m = em(c.x, c.y, rumoParaPista(i, lado))
+    // cobertura branca com a faixa azul, em quatro colunas; as bombas embaixo; a loja atrás
+    junta(lisas, pinta(new BoxGeometry(20, 0.8, 11).translate(0, 5.6, 0), 0xf8fafc), m)
+    junta(lisas, pinta(new BoxGeometry(20.1, 0.35, 11.1).translate(0, 5.35, 0), 0x1d4ed8), m)
+    for (const [x, z] of [[-8, -4], [8, -4], [-8, 4], [8, 4]]) junta(lisas, pinta(new BoxGeometry(0.5, 5.2, 0.5).translate(x, 2.6, z), 0xe5e7eb), m)
+    for (const x of [-5, 0, 5]) {
+      junta(lisas, pinta(new BoxGeometry(2.4, 0.3, 1.2).translate(x, 0.15, 0), 0x9ca3af), m)
+      for (const z of [-0.3, 0.3]) junta(lisas, pinta(new BoxGeometry(0.7, 1.6, 0.45).translate(x + (z < 0 ? -0.6 : 0.6), 1.1, 0), 0xdc2626), m)
+    }
+    junta(lisas, pinta(new BoxGeometry(14, 3.6, 7).translate(0, 1.8, -10), 0xf1f5f9), m)
+    junta(lisas, pinta(new BoxGeometry(10, 2, 0.1).translate(0, 1.6, -6.45), 0x60a5fa), m) // vitrine
+    junta(placas, placa(14, 2.2, atlas.posto()).translate(0, 4.6, -6.4), m)
+    // o totem do preço na beira da estrada
+    const tq = pontoLateral(p, (i + M(16)) % p.n, lado * (p.muro + 3)), tm = em(tq.x, tq.y, rumoParaPista(i, lado))
+    junta(lisas, pinta(new BoxGeometry(0.6, 6, 0.6).translate(0, 3, 0), 0x1d4ed8), tm)
+    junta(placas, placa(3, 0.75, atlas.posto()).translate(0, 6.2, 0.35), tm)
+    sombra(c, 24, 14, p.rumo[i]); ocupar(c, 17)
+  }
+  const outdoor = (i: number, lado: number, d: number) => {
+    const c = pontoLateral(p, i, lado * d)
+    if (!cabe(i, c, 13, 3, 6)) return
+    // vira um pouco para quem vem (a frente da estrada é o rumo crescente)
+    const m = em(c.x, c.y, rumoParaPista(i, lado) - lado * 0.45)
+    for (const x of [-4, 4]) junta(lisas, pinta(new BoxGeometry(0.35, 5, 0.35).translate(x, 2.5, -0.3), 0x6b7280), m)
+    junta(lisas, pinta(new BoxGeometry(12.4, 4.4, 0.3).translate(0, 6.6, -0.2), 0x374151), m)
+    junta(placas, placa(12, 4, atlas.outdoor(Math.floor(rnd() * 99))).translate(0, 6.6, 0), m)
+    ocupar(c, 7)
+  }
+  const celeiro = (i: number, lado: number, d: number) => {
+    const c = pontoLateral(p, i, lado * d)
+    if (!cabe(i, c, 22, 14, 10)) return
+    const m = em(c.x, c.y, rumoParaPista(i, lado) + (rnd() - 0.5) * 0.6, -0.2)
+    junta(lisas, pinta(new BoxGeometry(12, 6, 9).translate(0, 3, 0), 0xb91c1c), m)
+    junta(lisas, pinta(telhado(12, 9, 3.2).translate(0, 6, 0), 0x3f3f46), m)
+    junta(lisas, pinta(new BoxGeometry(3.6, 4, 0.12).translate(0, 2.2, 4.52), 0xf8fafc), m) // portão com o X branco
+    junta(lisas, pinta(new BoxGeometry(3.2, 3.6, 0.14).translate(0, 2.2, 4.55), 0x7f1d1d), m)
+    junta(lisas, pinta(new CylinderGeometry(2.2, 2.2, 11, 12).translate(9, 5.5, -1), 0xd4d4d8), m) // silo
+    junta(lisas, pinta(new ConeGeometry(2.4, 1.6, 12).translate(9, 11.8, -1), 0x71717a), m)
+    for (let k = 0; k < 5; k++) junta(lisas, pinta(new CylinderGeometry(0.75, 0.75, 1.3, 10).rotateX(Math.PI / 2).translate(-8 + rnd() * 4, 0.75, 6 + rnd() * 5), 0xd6b25e), m) // fardos
+    sombra(c, 20, 14, p.rumo[i]); ocupar(c, 13)
+  }
+  const plantacao = (i: number, lado: number, d: number, comp: number) => {
+    const fundo = 40 + rnd() * 50, larg = comp, c = pontoLateral(p, i, lado * (d + fundo / 2))
+    if (!cabe(i, c, larg, fundo, 5)) return
+    // uma grade que acompanha o chão (o terreno sobe e desce longe da estrada)
+    const nx = Math.max(2, Math.round(larg / 10)), nz = Math.max(2, Math.round(fundo / 10)), faixa = rnd() < 0.5 ? 0.5 : 0 // metade de cima do atlas ou a de baixo
+    const h = p.rumo[i], ux = Math.cos(h), uy = Math.sin(h), vx = -uy * lado, vy = ux * lado
+    const pos: number[] = [], uvs: number[] = [], idx: number[] = []
+    for (let a = 0; a <= nx; a++) for (let b = 0; b <= nz; b++) {
+      const u = (a / nx - 0.5) * larg, v = (b / nz - 0.5) * fundo, x = c.x + ux * u + vx * v, y = c.y + uy * u + vy * v
+      pos.push(x, alt(x, y) + 0.06, -y); uvs.push(u / 8, faixa + 0.02 + (b / nz) * 0.46)
+    }
+    for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) { const k = a * (nz + 1) + b; idx.push(...(lado > 0 ? [k, k + nz + 1, k + 1, k + 1, k + nz + 1, k + nz + 2] : [k, k + 1, k + nz + 1, k + 1, k + nz + 2, k + nz + 1])) }
+    // (virada para cima: o Three tem z = -y, e o lado espelha a grade, então a ordem muda com ele)
+    const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new Float32BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals()
+    roca.push(g.toNonIndexed()); ocupar(c, Math.max(larg, fundo) / 2)
+  }
+  const cerca = (a: number, b: number, lado: number) => {
+    // estaca a cada 3,5 m (instanciada); as duas tábuas são planos (o material tem os dois
+    // lados) de 4 em 4 estacas: as curvas da rodovia são abertas, a reta de 14 m não aparece
+    const d = p.muro + 5, cada = M(3.5), tabua = 4 * cada
+    for (let i = a; i < b - cada; i += cada) {
+      const q = pontoLateral(p, i, lado * d)
+      if (!longe(q.x, q.y, p.muro + 3)) continue
+      estacas.push(new Matrix4().setPosition(q.x, alt(q.x, q.y) + 0.6, -q.y))
+      if ((i - a) % tabua !== 0 || i + tabua >= b) continue
+      const q2 = pontoLateral(p, i + tabua, lado * d)
+      const len = Math.hypot(q2.x - q.x, q2.y - q.y), ang = Math.atan2(q2.y - q.y, q2.x - q.x), mx = (q.x + q2.x) / 2, my = (q.y + q2.y) / 2
+      const m = new Matrix4().makeRotationY(ang).setPosition(mx, alt(mx, my), -my)
+      for (const y of [0.55, 1.0]) junta(lisas, pinta(new PlaneGeometry(len, 0.1).translate(0, y, 0), 0x8b6a4a), m)
+    }
+  }
+  const pasto = (i: number, lado: number) => {
+    for (let k = 0, n = 3 + Math.floor(rnd() * 5); k < n; k++) {
+      const q = pontoLateral(p, (i + Math.floor(rnd() * M(60))) % p.n, lado * (p.muro + 10 + rnd() * 30))
+      if (!longe(q.x, q.y, p.muro + 7)) continue
+      vacas.push(new Matrix4().makeRotationY(rnd() * 6.3).setPosition(q.x, alt(q.x, q.y), -q.y))
+    }
+  }
+  const poste = (i: number, lado: number) => {
+    const pe = pontoLateral(p, i, lado * (p.muro + 1.2))
+    if (!longe(pe.x, pe.y, p.muro + 0.8)) return
+    const m = em(pe.x, pe.y, rumoParaPista(i, lado))
+    junta(lisas, pinta(new CylinderGeometry(0.1, 0.16, 10, 6).translate(0, 5, 0), 0x6b7280), m)
+    junta(lisas, pinta(new BoxGeometry(0.1, 0.1, 3.5).translate(0, 9.9, 1.75), 0x6b7280), m)
+    junta(lisas, pinta(new BoxGeometry(0.9, 0.18, 0.4).translate(0, 9.8, 3.4), 0xfff4d6), m)
+  }
+  const marcoKm = (i: number) => {
+    const q = pontoLateral(p, i, -(p.muro + 0.8))
+    if (!longe(q.x, q.y, p.muro + 0.4)) return
+    const m = em(q.x, q.y, p.rumo[i] + Math.PI)
+    junta(lisas, pinta(new BoxGeometry(0.08, 1.4, 0.08).translate(0, 0.7, 0), 0x9ca3af), m)
+    junta(lisas, pinta(new BoxGeometry(0.6, 0.45, 0.05).translate(0, 1.35, 0.05), 0x0b6b3a), m)
+  }
+  const portico = (i: number, k: number) => {
+    const L = p.muro + 0.6, a = pontoLateral(p, i, L), b = pontoLateral(p, i, -L)
+    if (!longe(a.x, a.y, p.muro) || !longe(b.x, b.y, p.muro)) return
+    // +z local para quem vem (rumo crescente: a placa olha para trás), x local para a direita
+    const c = pontoLateral(p, i, 0), m = new Matrix4().makeRotationY(p.rumo[i] - Math.PI / 2).setPosition(c.x, p.z[i], -c.y)
+    for (const x of [-L, L]) junta(lisas, pinta(new BoxGeometry(0.5, 7.6, 0.5).translate(x, 3.8, 0), 0x9ca3af), m)
+    junta(lisas, pinta(new BoxGeometry(2 * L + 0.5, 0.9, 0.5).translate(0, 7.4, 0), 0x9ca3af), m)
+    // duas placas: a saída à direita e o destino seguinte em cima das pistas da esquerda
+    junta(placas, placa(8, 2.4, atlas.saida(k)).translate(L / 2, 7.4, 0.3), m)
+    junta(placas, placa(8, 2.4, atlas.saida(k + 1)).translate(-L / 2, 7.4, 0.3), m)
+  }
+
+  // ---------- trechos ----------
+  for (const t of trechos) {
+    const dentro = (i: number) => i >= t.a && i < t.b
+    for (const lado of [1, -1]) {
+      if (t.tipo === "cidade") {
+        for (let i = t.a + M(30) + (lado > 0 ? 0 : M(15)); dentro(i); i += M(28 + rnd() * 18)) {
+          const r = rnd()
+          if (r < 0.55) predio(i, lado, p.muro + 14 + rnd() * 10)
+          else if (r < 0.75) galpao(i, lado, p.muro + 18 + rnd() * 10)
+          else if (r < 0.85) casa(i, lado, p.muro + 12 + rnd() * 6, true)
+        }
+        for (let i = t.a + M(20); dentro(i); i += M(40)) poste(i, lado)
+        for (let i = t.a + M(120); dentro(i); i += M(260 + rnd() * 120)) outdoor(i, lado, p.muro + 9 + rnd() * 5)
+      } else if (t.tipo === "suburbio") {
+        for (let i = t.a + M(15) + (lado > 0 ? 0 : M(10)); dentro(i); i += M(20 + rnd() * 14)) if (rnd() < 0.78) casa(i, lado, p.muro + 12 + rnd() * 10, rnd() < 0.1)
+        for (let i = t.a + M(10); dentro(i); i += M(45)) poste(i, lado)
+      } else if (t.tipo === "campo") {
+        cerca(t.a, t.b, lado)
+        for (let i = t.a + M(40); dentro(i); i += M(110 + rnd() * 80)) {
+          const comp = 60 + rnd() * 80
+          if (rnd() < 0.7) plantacao((i + M(comp / 2)) % p.n, lado, p.muro + 9 + rnd() * 10, comp)
+          else pasto(i, lado)
+          i += M(comp)
+        }
+        for (let i = t.a + M(200 + rnd() * 200); dentro(i); i += M(700 + rnd() * 400)) celeiro(i, lado, p.muro + 30 + rnd() * 25)
+        for (let i = t.a + M(150 + rnd() * 150); dentro(i); i += M(350 + rnd() * 250)) outdoor(i, lado, p.muro + 9 + rnd() * 6)
+      }
+    }
+    // um posto na entrada de cada cidade, do lado da mão (à direita de quem vem)
+    if (t.tipo === "cidade") posto(Math.min(t.b - 1, t.a + M(160)), -1)
+  }
+  for (let i = M(500), k = 0; i < p.n - M(200); i += M(RODOVIA_CENARIO.porticoCada), k++) portico(i, k)
+  for (let i = M(1000); i < p.n; i += M(1000)) marcoKm(i)
+
+  // ---------- malhas ----------
+  if (lisas.length) s.add(new Mesh(mergeGeometries(lisas)!, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })))
+  if (predios.length) s.add(new Mesh(mergeGeometries(predios)!, new MeshLambertMaterial({ map: texFachada(), vertexColors: true })))
+  if (roca.length) s.add(new Mesh(mergeGeometries(roca)!, new MeshLambertMaterial({ map: texPlantacao(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })))
+  if (placas.length) s.add(new Mesh(mergeGeometries(placas)!, new MeshBasicMaterial({ map: atlas.tex, side: DoubleSide })))
+  if (estacas.length) {
+    const m = new InstancedMesh(new BoxGeometry(0.12, 1.3, 0.12), new MeshLambertMaterial({ color: 0x6b4f35 }), estacas.length)
+    estacas.forEach((e, k) => m.setMatrixAt(k, e)); s.add(m)
+  }
+  if (vacas.length) {
+    // vaca de blocos: corpo, cabeça e quatro pernas; malhada (a cor por instância)
+    const g = mergeGeometries([
+      new BoxGeometry(1.8, 0.9, 0.8).translate(0, 1.15, 0), new BoxGeometry(0.55, 0.55, 0.5).translate(1.1, 1.45, 0),
+      ...[[-0.65, -0.28], [-0.65, 0.28], [0.65, -0.28], [0.65, 0.28]].map(([x, z]) => new BoxGeometry(0.2, 0.75, 0.2).translate(x, 0.37, z)),
+    ])!
+    const m = new InstancedMesh(g, new MeshLambertMaterial({ color: 0xffffff }), vacas.length), cores = [0xf5f5f4, 0x3f3f46, 0x8b5a2b, 0xe7e5e4]
+    vacas.forEach((e, k) => { m.setMatrixAt(k, e); m.setColorAt(k, new Color(cores[k % cores.length])) }); s.add(m)
+  }
+
+  // árvores: não nascem em cima do que foi construído; no campo e na cidade quase nenhuma
+  // (o sorteio é pela posição: o mesmo ponto dá sempre a mesma resposta)
+  const tipoEm = (i: number) => trechos.find((t) => i >= t.a && i < t.b)?.tipo ?? "mata"
+  const hash = (x: number, y: number) => { const v = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return v - Math.floor(v) }
+  return [
+    (x, y) => ocupado.some((o) => (o.x - x) ** 2 + (o.y - y) ** 2 < (o.r + 2) ** 2),
+    (x, y) => { const [i] = maisPerto(x, y, 200); return i >= 0 && hash(x, y) < RODOVIA_CENARIO.semArvore[tipoEm(i)] },
+  ]
+}
+
