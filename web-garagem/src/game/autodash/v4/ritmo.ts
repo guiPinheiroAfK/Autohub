@@ -22,13 +22,14 @@ export const FATORES = [0.6, 0.7, 0.8, 0.84, 0.88, 0.92, 0.96, 1] as const
  * Tempo de volta (s) do piloto em cada fator de `FATORES`: pista → id do carro (carros.ts).
  * Com o vento do jogo, média das duas primeiras voltas lançadas, no acerto de cada carro
  * (o CARCARÁ no acerto padrão). Gerado em 05/12 pelo piloto da C1; a TORMENTA de novo em
- * 06/12, na classe GT, e os cinco da classe Rua no mesmo dia; o FAÍSCA e o TROPEIRO em 11/12.
+ * 06/12, na classe GT, e os cinco da classe Rua no mesmo dia; o FAÍSCA, o TROPEIRO e o SUÇUARANA em 11/12.
  */
 export const RITMO: Record<string, Record<string, readonly number[]>> = {
   // TABELA_RITMO=1 npx vitest run ritmo imprime estas linhas de novo
   "serra-longa": {
     carcara: [74.40, 70.65, 68.52, 67.49, 66.56, 65.68, 65.04, 64.49],
     tormenta: [74.35, 71.21, 68.18, 67.16, 66.17, 65.28, 64.62, 64.14],
+    sucuarana: [74.05, 70.96, 68.00, 67.06, 66.12, 65.26, 64.52, 63.89],
     zenite: [64.74, 61.23, 58.74, 57.64, 56.67, 55.93, 55.51, 55.16],
     raijin: [83.89, 79.91, 76.95, 75.87, 74.93, 74.12, 73.43, 72.82],
     hayate: [83.83, 79.79, 76.65, 75.62, 74.75, 73.99, 73.34, 72.73],
@@ -41,6 +42,7 @@ export const RITMO: Record<string, Record<string, readonly number[]>> = {
   "proto-1": {
     carcara: [48.76, 46.24, 44.45, 43.89, 43.37, 42.92, 42.49, 42.09],
     tormenta: [48.58, 46.18, 44.53, 43.98, 43.48, 43.09, 42.67, 42.29],
+    sucuarana: [48.50, 46.08, 44.36, 43.83, 43.34, 42.94, 42.53, 42.14],
     zenite: [43.88, 41.18, 39.29, 38.70, 38.19, 37.73, 37.30, 36.92],
     raijin: [54.44, 51.60, 49.65, 49.03, 48.46, 47.94, 47.50, 47.11],
     hayate: [54.57, 51.69, 49.72, 49.08, 48.48, 47.95, 47.47, 47.00],
@@ -54,6 +56,7 @@ export const RITMO: Record<string, Record<string, readonly number[]>> = {
   "porto": {
     carcara: [43.46, 40.86, 39.17, 38.59, 38.08, 37.65, 37.24, 36.87],
     tormenta: [43.08, 40.65, 38.97, 38.42, 37.91, 37.46, 37.06, 36.69],
+    sucuarana: [43.14, 40.68, 38.97, 38.41, 37.89, 37.43, 37.03, 36.66],
     zenite: [41.15, 38.20, 36.14, 35.52, 34.98, 34.49, 34.08, 33.70],
     raijin: [48.18, 45.34, 43.37, 42.73, 42.17, 41.68, 41.23, 40.85],
     hayate: [48.55, 45.59, 43.60, 42.95, 42.36, 41.85, 41.40, 41.02],
@@ -67,6 +70,7 @@ export const RITMO: Record<string, Record<string, readonly number[]>> = {
   "planalto": {
     carcara: [107.84, 103.07, 99.37, 98.24, 97.29, 96.47, 95.96, 95.31],
     tormenta: [107.87, 103.04, 99.78, 99.00, 98.24, 97.56, 96.89, 96.45],
+    sucuarana: [107.69, 102.97, 99.44, 98.65, 97.90, 97.23, 96.52, 95.93],
     zenite: [94.44, 89.76, 86.49, 85.59, 85.03, 84.51, 84.06, 83.56],
     raijin: [122.00, 116.16, 112.24, 110.98, 109.85, 108.83, 108.07, 107.32],
     hayate: [122.33, 116.60, 112.54, 111.22, 110.04, 109.05, 108.18, 107.47],
@@ -80,6 +84,7 @@ export const RITMO: Record<string, Record<string, readonly number[]>> = {
   "litoral": {
     carcara: [51.76, 49.02, 46.97, 46.30, 45.79, 45.33, 44.96, 44.62],
     tormenta: [51.43, 48.66, 46.92, 46.44, 45.93, 45.54, 45.14, 44.94],
+    sucuarana: [51.40, 48.66, 46.79, 46.29, 45.78, 45.36, 44.92, 44.68],
     zenite: [45.75, 42.76, 40.75, 40.21, 39.67, 39.20, 38.80, 38.45],
     raijin: [58.21, 55.19, 52.98, 52.28, 51.61, 51.07, 50.63, 50.25],
     hayate: [58.36, 55.31, 52.96, 52.25, 51.60, 51.03, 50.56, 50.16],

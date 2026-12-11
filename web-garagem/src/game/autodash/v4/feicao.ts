@@ -330,6 +330,10 @@ export function feicao(
       par(-1, f.lanternas, caixa(0.05, 0.2, 0.08), 0.05, T - 0.06, hw - 0.05, 0.014, verm)
       um(-1, f.fosco, caixa(0.05, 0.08, 2 * (hw - 0.37)), 0.05, T, 0, 0.004, preto)
       break
+    case "fendas": // SUÇUARANA: três riscos finos de cada lado, numa faixa escura
+      par(-1, f.fosco, caixa(0.05, 0.16, 0.5), 0.05, T, hw - 0.27, 0.004, preto)
+      for (const dy of [-0.05, 0, 0.05]) par(-1, f.lanternas, caixa(0.05, 0.022, 0.44), 0.05, T + dy, hw - 0.27, 0.014, verm)
+      break
     case "led": // ZÊNITE: um risco de lado a lado e as pontas em pé
       um(-1, f.lanternas, caixa(0.05, 0.03, 2 * hw), 0.05, T, 0, 0.012, verm)
       par(-1, f.lanternas, caixa(0.05, 0.16, 0.035), 0.05, T - 0.05, hw - 0.02, 0.014, verm)

@@ -437,7 +437,8 @@ novos no lobby (PR #47).
   aspirado, empatado com o RAIJIN nas três asas; forma inventada, não traçada de foto), TROPEIRO
   (Rua), SUÇUARANA, BRASA e CANGACEIRO (GT), ESTRELA (Protótipo); depois, a picape de arrancada
   (2JZ de ~1000 whp) e a lista de motores para gravar (não há som de rotativo). TROPEIRO feito
-  em 11/12: sedã de tração traseira com o seis em linha aspirado.
+  em 11/12: sedã de tração traseira com o seis em linha aspirado. SUÇUARANA feito em 11/12: GT
+  de motor central com o V8 plano, empatado com o CARCARÁ.
 - ~~Tutorial de drift com mais níveis~~ (11/12: seis lições, com a meia-volta antes do zerinho e
   a curva longa e a sequência longa de 8.000 pontos no fim).
 - Pistas mais longas (mais curvas, retas maiores, curvas mais bruscas).

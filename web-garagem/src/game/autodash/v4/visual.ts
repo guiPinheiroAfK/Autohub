@@ -182,7 +182,7 @@ export function corpoDoCarro(forma: FormaCarro, def: { comprimento: number; a: n
 export interface Estilo {
   farol: "retangular" | "fino" | "vertical" | "redondo" | "triplo" | "angular" | "chapado" | "led"
   boca: "fenda" | "oval" | "larga" | "tres" | "bocao" | "splitter"
-  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led" | "coluna" | "angulo"
+  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led" | "coluna" | "angulo" | "fendas"
   asa: "postes" | "labio" | "arco" | "dupla"
   escape: "dois" | "um" | "duplo" | "centro" | "tres"
   colunas: readonly number[]
@@ -490,12 +490,46 @@ export const TRES_VOLUMES: FormaCarro = {
   medidas: { comprimento: 4.6, frente: 0.9 },
 }
 
-export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA, HATCH, TRES_VOLUMES]
+/**
+ * SUÇUARANA (11/12): GT de motor central, inventado. Bico baixo e curto, cabine adiantada e
+ * baixa, a tampa do motor comprida atrás dela subindo até a traseira alta com o lábio; as
+ * lanternas em fendas, três riscos de cada lado. 4,55 m, balanço dianteiro de 1,0 m.
+ */
+export const MEIO: FormaCarro = {
+  id: "meio",
+  perfilCorpo: [
+    [0.5, 0.28], [0.5, 0.44], [0.48, 0.55], [0.38, 0.66], [0.26, 0.74], [0.17, 0.78], // bico baixo e capô curto
+    [0.0, 0.82], [-0.2, 0.86], [-0.38, 0.92], [-0.49, 0.96], // cintura subindo pela tampa do motor
+    [-0.5, 0.86], [-0.5, 0.6], [-0.5, 0.45], [-0.48, 0.3], // traseira
+  ],
+  perfilCabine: [[0.17, 0.78], [0.02, 1.13], [-0.16, 1.19], [-0.25, 1.14], [-0.38, 0.92], [-0.2, 0.86], [0.0, 0.82]],
+  larguraCorpo: 0.9,
+  larguraCabine: 0.72,
+  chanfro: 0.08,
+  chanfroCabine: 0.06,
+  roda: { raio: 0.34, largura: 0.32, aro: 0.74, raios: 10 },
+  paraLama: { folga: 0.06, estica: 1.18 },
+  faixa: { comprimento: 0.3, x: 0.2, y: 0.76, largura: 0.28, inclina: -0.18 },
+  asa: { x: 0.14, y: 1.04, corda: 0.18, envergadura: 0.9, suporteZ: 0.3 },
+  saia: true,
+  difusor: true,
+  farol: { y: 0.62 },
+  lanterna: { y: 0.86 },
+  escape: { y: 0.34 },
+  retrovisor: { x: 0.1, y: 0.94, z: 0.56 },
+  estilo: {
+    farol: "fino", boca: "tres", lanterna: "fendas", asa: "labio", escape: "centro", colunas: [-0.14], janelaAte: -0.2,
+    afina: { nariz: 0.1, cauda: 0.04, ombro: 0.08, teto: 0.24 }, extra: "tomadas",
+  },
+  medidas: { comprimento: 4.55, frente: 1.0 },
+}
+
+export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA, HATCH, TRES_VOLUMES, MEIO]
 
 /** A forma é do carro, não da garagem (06/12): cada carro com o seu desenho. */
 export const FORMA_DO_CARRO: Readonly<Record<string, string>> = {
   carcara: CUPE.id, tormenta: CUNHA.id, zenite: PROTOTIPO.id,
-  raijin: QUADRADO.id, hayate: ARREDONDADO.id, kitsune: LONGO.id, taifu: LISO.id, oni: SEDA.id, faisca: HATCH.id, tropeiro: TRES_VOLUMES.id,
+  raijin: QUADRADO.id, hayate: ARREDONDADO.id, kitsune: LONGO.id, taifu: LISO.id, oni: SEDA.id, faisca: HATCH.id, tropeiro: TRES_VOLUMES.id, sucuarana: MEIO.id,
 }
 export const formaDoCarro = (idCarro: string) => FORMA_DO_CARRO[idCarro] ?? CUPE.id
 

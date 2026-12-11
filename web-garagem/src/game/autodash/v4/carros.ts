@@ -127,6 +127,25 @@ const TORMENTA: CarroDef = {
   }),
 }
 
+/** N·m de pico do SUÇUARANA (achado pelo piloto até empatar com o CARCARÁ, balanco.test). */
+const PICO_SUCUARANA = 448
+/**
+ * SUÇUARANA (11/12, plano de 06/12): GT de motor central, V8 plano de giro alto (a gravação do
+ * F136, até 8860). 58% do peso atrás: sai da curva tracionando e a traseira é a que mais pede
+ * cuidado na freada da GT. O mais leve da GT; menos torque que os muscle cars, mais giro.
+ */
+export const SUCUARANA: CarroDef = {
+  id: "sucuarana-1", nome: "SUÇUARANA",
+  massa: 1450, inercia: 2100, a: 1.52, b: 1.1, altura: 0.38,
+  mu: 1.8, equilibrio: 1.14, cda: 0.88, cla: 2.8, aeroFrente: 0.42,
+  freio: 2.2, freioFrente: 0.64, esterco: 0.55, circuloNaAssistida: true,
+  largura: 1.95, comprimento: 4.55,
+  motor: motor({
+    curva: [[1000, PICO_SUCUARANA * 0.55], [3000, PICO_SUCUARANA * 0.78], [4500, PICO_SUCUARANA * 0.92], [6000, PICO_SUCUARANA], [7800, PICO_SUCUARANA * 0.93], [8600, PICO_SUCUARANA * 0.82]].map(([r, t]) => [r, Math.round(t)] as const),
+    rpmLenta: 1000, rpmCorte: 8600, rpmSobe: 8350, rpmReduz: 6800, marchas: [80, 118, 158, 200, 244, 292], troca: 0.1, freioMotor: 100,
+  }),
+}
+
 /**
  * ZÊNITE: protótipo aberto de pista, V12 de giro alto, 920 kg e muita asa. O mais rápido
  * na curva rápida e na freada; o mais exigente. Se ficar rápido demais para o teclado ou a
@@ -256,6 +275,11 @@ export const CARROS: CarroV4[] = [
     id: "tormenta", nome: "TORMENTA", motor: "v8-cruzado", classe: "gt",
     resumo: "muscle car de pista, V8 na frente: mais pneu e asa, ganha na curva e perde na reta",
     def: TORMENTA, acertos: acertosDe(TORMENTA, 0.68, 1.07),
+  },
+  {
+    id: "sucuarana", nome: "SUÇUARANA", motor: "v8-plano", classe: "gt",
+    resumo: "GT de motor central, V8 plano de giro alto: sai da curva tracionando; a traseira pede cuidado",
+    def: SUCUARANA, acertos: acertosDe(SUCUARANA, 0.72, 1.05),
   },
   {
     id: "zenite", nome: "ZÊNITE", motor: "v12", classe: "prototipo",
