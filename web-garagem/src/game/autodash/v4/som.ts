@@ -25,8 +25,10 @@ export type MotorV4 = (typeof MOTORES_V4)[number]
 /** Nome e crédito da gravação do motor, para o HUD. */
 export function descreverMotor(id: MotorV4): { nome: string; credito: string } {
   const g = GRAVACAO_DO_PERFIL[id]
-  return { nome: ENGINE_PROFILES[id]?.nome ?? id, credito: g ? CREDITO_GRAVACAO[g.banco] ?? "" : "" }
+  return { nome: NOME_NA_V4[id] ?? ENGINE_PROFILES[id]?.nome ?? id, credito: g ? CREDITO_GRAVACAO[g.banco] ?? "" : "" }
 }
+/** Nomes que a V4 mostra diferente do motor antigo (só marcas inventadas na tela). */
+const NOME_NA_V4: Partial<Record<MotorV4, string>> = { "v8-cruzado-ford": "V8 cruzado aspirado, de giro baixo" }
 
 /** O que o mundo diz ao som em cada quadro, além do carro. */
 export interface Ambiente {
