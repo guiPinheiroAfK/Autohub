@@ -425,3 +425,37 @@ estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.
   (o alvo de corrida o segurava atrás dele). No evento com 7 rivais todos pararam e voltaram,
   sem muro e sem sair da pista; a maior espera foi de 3 s (companheiro de equipe).
 - **(testar)** a parada do jogador na garagem recuada, e se o gasto novo pede a estratégia certa.
+
+## Levantamento de 11/12: o que falta adicionar
+
+Feito desde 09/12: lotes 1 a 6, guincho dirigindo com a física dos rivais (rodas girando e
+carroceria inclinando desde 11/12), sala com reviver e voltas livres, garagem 3D na sala, botões
+novos no lobby (PR #47).
+
+**Conteúdo novo**
+- Os seis carros do plano: FAÍSCA e TROPEIRO (Rua), SUÇUARANA, BRASA e CANGACEIRO (GT),
+  ESTRELA (Protótipo); depois, a picape de arrancada (2JZ de ~1000 whp) e a lista de motores
+  para gravar (não há som de rotativo).
+- Pistas mais longas (mais curvas, retas maiores, curvas mais bruscas).
+- Tutorial de drift com mais níveis (mais fáceis e mais difíceis).
+- Medalhas por classe nos torneios (hoje só por carro).
+- Neve "fofinha" (blocos macios).
+
+**Acabamento**
+- Mixagem dos motores dos rivais (frequências que se somam) e eventos um pouco mais altos.
+- Traseira do KITSUNE; capricho na garagem; o modo Trânsito.
+- Faróis dos rivais (só o jogador tem facho).
+- Aviso de "carregando" ao montar pista grande (Planalto: 6,1 s com a CPU 4× mais lenta).
+- Nome do carro remoto ainda no sprite antigo.
+
+**Online**
+- Teste de verdade em redes diferentes (um no 4G): quantos pares falham sem TURN.
+- O caso da amiga que "não estava na mesma partida" (10/12): mitigado com o relógio de
+  reserva da aba escondida, não confirmado entre duas máquinas.
+- Pneus e dano dos remotos não vão no pacote; a volta de desaceleração da sala não termina no
+  box; limpeza de fantasmas e vagas no banco.
+
+**Decidir**
+- V4 no menu do AutoDash (hoje só por URL).
+- Reviver da sala ligado por padrão (hoje sim) ou desligado.
+- Dano no Drift e no Trânsito.

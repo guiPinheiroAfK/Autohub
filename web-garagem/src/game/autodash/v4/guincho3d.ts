@@ -7,7 +7,7 @@
 // cima do muro e o põe na prancha; aí o caminhão vai embora por fora. Nada atravessa o muro
 // (o dono, 09/12: o caminhão que entrava na pista atravessava as coisas). Tudo pelo tempo
 // desde que o carro quebrou, então o mesmo roteiro serve ao jogador e aos rivais.
-import { BoxGeometry, type BufferGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial } from "three"
+import { BoxGeometry, type BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Quaternion, Vector3 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { ASFALTO, type Carro, type CarroDef, HZ, novoCarro, passoCarro } from "./carro"
 import { CARROS } from "./carros"
@@ -29,9 +29,11 @@ export const GUINCHO_3D = {
 }
 
 /** O caminhão: cabine laranja com o giroflex, prancha, a coluna do guindaste e seis rodas. O
- * braço é peça à parte (montarBraco), porque aponta para o carro, fora do caminhão. */
+ * braço é peça à parte (montarBraco), porque aponta para o carro, fora do caminhão. A carroceria
+ * fica num grupo próprio (`corpo`, inclina na mola) e as rodas numa InstancedMesh só (giram e
+ * as da frente esterçam: posarGuincho), então o caminhão continua em poucas chamadas de desenho. */
 export function montarGuincho(): Group {
-  const G = GUINCHO_3D, g = new Group()
+  const G = GUINCHO_3D, g = new Group(), corpo = new Group()
   const peca = (geo: BufferGeometry, x: number, y: number, z: number) => geo.translate(x, y, z)
   // frente do caminhão é +x, como os carros
   const cabine = mergeGeometries([peca(new BoxGeometry(2.0, 1.9, 2.3), 2.6, 1.55, 0), peca(new BoxGeometry(0.6, 0.6, 2.2), 3.8, 0.95, 0)])!
@@ -41,15 +43,60 @@ export function montarGuincho(): Group {
   ])!
   const vidro = peca(new BoxGeometry(0.05, 0.75, 1.9), 3.61, 1.95, 0)
   const giroflex = peca(new BoxGeometry(0.35, 0.2, 1.4), 2.6, 2.6, 0)
-  const rodas = mergeGeometries([2.7, -1.2, -2.5].flatMap((x) => [-1, 1].map((s) => peca(new CylinderGeometry(0.5, 0.5, 0.35, 12).rotateX(Math.PI / 2), x, 0.5, s * 1.05))))!
-  g.add(new Mesh(cabine, new MeshLambertMaterial({ color: 0xf97316 })))
-  g.add(new Mesh(prancha, new MeshLambertMaterial({ color: 0x3f444c })))
-  g.add(new Mesh(vidro, new MeshLambertMaterial({ color: 0x1e293b })))
+  corpo.add(new Mesh(cabine, new MeshLambertMaterial({ color: 0xf97316 })))
+  corpo.add(new Mesh(prancha, new MeshLambertMaterial({ color: 0x3f444c })))
+  corpo.add(new Mesh(vidro, new MeshLambertMaterial({ color: 0x1e293b })))
   const luz = new Mesh(giroflex, new MeshLambertMaterial({ color: 0xfbbf24, emissive: 0xf59e0b }))
-  g.add(luz)
-  g.add(new Mesh(rodas, new MeshLambertMaterial({ color: 0x111111 })))
+  corpo.add(luz)
+  const rodas = new InstancedMesh(geometriaDaRoda(), new MeshLambertMaterial({ vertexColors: true }), RODAS.length)
+  rodas.frustumCulled = false // as instâncias andam em volta da origem do caminhão
+  g.add(corpo, rodas)
   g.userData.giroflex = luz
+  g.userData.corpo = corpo
+  g.userData.rodas = rodas
+  posarGuincho(g, 0, 0, 0, 0)
   return g
+}
+
+/** Onde ficam as rodas (x, lado) e se esterçam (as da frente). */
+const RODAS = [2.7, -1.2, -2.5].flatMap((x) => [-1, 1].map((l) => ({ x, z: l * 1.05, frente: x > 0 })))
+export const RAIO_RODA_GUINCHO = 0.5
+
+/** Pneu preto com o aro cinza e uma cruz escura no aro: girando, a cruz mostra o giro. */
+function geometriaDaRoda(): BufferGeometry {
+  const cor = (geo: BufferGeometry, hex: number) => {
+    const c = new Color(hex), n = geo.getAttribute("position").count, a = new Float32Array(n * 3)
+    for (let k = 0; k < n; k++) a.set([c.r, c.g, c.b], k * 3)
+    geo.setAttribute("color", new Float32BufferAttribute(a, 3))
+    return geo
+  }
+  const R = RAIO_RODA_GUINCHO
+  return mergeGeometries([
+    cor(new CylinderGeometry(R, R, 0.35, 14).rotateX(Math.PI / 2), 0x111111),
+    cor(new CylinderGeometry(R * 0.6, R * 0.6, 0.37, 10).rotateX(Math.PI / 2), 0x9ca3af),
+    cor(new BoxGeometry(R * 1.1, 0.09, 0.39), 0x1f2937),
+    cor(new BoxGeometry(0.09, R * 1.1, 0.39), 0x1f2937),
+  ])!
+}
+
+const _m = new Matrix4(), _q = new Quaternion(), _qg = new Quaternion(), _v = new Vector3(), _um = new Vector3(1, 1, 1)
+const EIXO_Y = new Vector3(0, 1, 0), EIXO_Z = new Vector3(0, 0, 1)
+
+/**
+ * Rodas e carroceria do caminhão neste quadro: `giro` (rad) é quanto as rodas já rodaram,
+ * `delta` o esterço das da frente, `rol`/`arf` a rolagem e a arfagem da carroceria (rad; a
+ * frente é +x, então rolar é girar em x e arfar em z, como o chassi dos carros).
+ */
+export function posarGuincho(g: Group, giro: number, delta: number, rol: number, arf: number) {
+  const corpo = g.userData.corpo as Group, rodas = g.userData.rodas as InstancedMesh
+  corpo.rotation.set(rol, 0, arf)
+  _qg.setFromAxisAngle(EIXO_Z, giro)
+  for (let k = 0; k < RODAS.length; k++) {
+    const r = RODAS[k]
+    _q.setFromAxisAngle(EIXO_Y, r.frente ? delta : 0).multiply(_qg)
+    rodas.setMatrixAt(k, _m.compose(_v.set(r.x, RAIO_RODA_GUINCHO, r.z), _q, _um))
+  }
+  rodas.instanceMatrix.needsUpdate = true
 }
 
 /** O braço (comprimento 1 em +x, esticado pelo desenho) e o cabo (altura 1, pendurado em -y). */
@@ -120,6 +167,9 @@ export function poseDoGuincho(p: Pista, q: Quebra, t: number): PoseGuincho {
 export const CAMINHAO = {
   /** m/s no máximo (~55 km/h), m/s² de lado nas curvas e de freada para o perfil. */
   maxima: 15, lado: 2.5, freada: 2.5,
+  /** Só desenho: rad de rolagem e de arfagem por g (caminhão alto e mole: bem mais que os
+   * 2,5°/g dos carros, senão a 0,25 g das curvas dele não aparece) e a mola que leva até lá. */
+  rolagemPorG: 9 * Math.PI / 180, arfagemPorG: 6 * Math.PI / 180, mola: 6, amortece: 0.35,
   /** Quanto mais pesado que o carro de rua em que ele se baseia (arranca devagar). */
   peso: 2.6,
 }
