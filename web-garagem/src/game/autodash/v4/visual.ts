@@ -182,7 +182,7 @@ export function corpoDoCarro(forma: FormaCarro, def: { comprimento: number; a: n
 export interface Estilo {
   farol: "retangular" | "fino" | "vertical" | "redondo" | "triplo" | "angular" | "chapado" | "led"
   boca: "fenda" | "oval" | "larga" | "tres" | "bocao" | "splitter"
-  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led" | "coluna" | "angulo" | "fendas"
+  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led" | "coluna" | "angulo" | "fendas" | "degrau" | "ponte" | "chuva"
   asa: "postes" | "labio" | "arco" | "dupla"
   escape: "dois" | "um" | "duplo" | "centro" | "tres"
   colunas: readonly number[]
@@ -524,12 +524,101 @@ export const MEIO: FormaCarro = {
   medidas: { comprimento: 4.55, frente: 1.0 },
 }
 
-export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA, HATCH, TRES_VOLUMES, MEIO]
+/**
+ * BRASA (11/12): GT de motor dianteiro, inventado. Capô muito comprido com o V10 atrás do eixo,
+ * cabine recuada e fastback que cai até a traseira curta e alta; lanternas em degrau nas quinas.
+ * 4,7 m, balanço dianteiro de 0,95 m.
+ */
+export const GRAN: FormaCarro = {
+  id: "gran",
+  perfilCorpo: [
+    [0.5, 0.28], [0.5, 0.46], [0.48, 0.58], [0.4, 0.68], [0.25, 0.76], [0.08, 0.81], // bico e capô comprido
+    [-0.08, 0.84], [-0.3, 0.88], [-0.44, 0.93], [-0.49, 0.92], // cintura e traseira curta
+    [-0.5, 0.82], [-0.5, 0.58], [-0.5, 0.44], [-0.48, 0.3],
+  ],
+  perfilCabine: [[0.08, 0.81], [-0.07, 1.2], [-0.2, 1.25], [-0.3, 1.18], [-0.44, 0.93], [-0.3, 0.88], [-0.08, 0.84]],
+  larguraCorpo: 0.9, larguraCabine: 0.74, chanfro: 0.08, chanfroCabine: 0.06,
+  roda: { raio: 0.34, largura: 0.31, aro: 0.74, raios: 7 },
+  paraLama: { folga: 0.06, estica: 1.16 },
+  faixa: { comprimento: 0.4, x: 0.28, y: 0.79, largura: 0.26, inclina: -0.1 },
+  asa: { x: 0.08, y: 0.98, corda: 0.14, envergadura: 0.88, suporteZ: 0.3 },
+  saia: true, difusor: true,
+  farol: { y: 0.64 },
+  lanterna: { y: 0.84 },
+  escape: { y: 0.32 },
+  retrovisor: { x: -0.06, y: 0.95, z: 0.56 },
+  estilo: {
+    farol: "fino", boca: "larga", lanterna: "degrau", asa: "labio", escape: "duplo", colunas: [-0.22], janelaAte: -0.36,
+    afina: { nariz: 0.08, cauda: 0.04, ombro: 0.06, teto: 0.22 }, extra: "respiro",
+  },
+  medidas: { comprimento: 4.7, frente: 0.95 },
+}
+
+/**
+ * CANGACEIRO (11/12): GT de motor traseiro, inventado. Bico curto e baixo entre os para-lamas
+ * altos, cabine pequena e o teto que cai numa curva só até a tampa do motor, com a asa em cima;
+ * faróis redondos e a lanterna em ponte, um risco ligando as duas. 4,5 m, balanço de 0,95 m.
+ */
+export const GOTA: FormaCarro = {
+  id: "gota",
+  perfilCorpo: [
+    [0.5, 0.3], [0.5, 0.46], [0.47, 0.6], [0.36, 0.7], [0.22, 0.77], [0.15, 0.79], // bico curto entre os para-lamas
+    [-0.05, 0.82], [-0.25, 0.86], [-0.42, 0.88], [-0.49, 0.84], // tampa do motor caindo
+    [-0.5, 0.72], [-0.5, 0.55], [-0.49, 0.42], [-0.46, 0.3],
+  ],
+  perfilCabine: [[0.15, 0.79], [0.02, 1.18], [-0.12, 1.24], [-0.24, 1.17], [-0.4, 0.9], [-0.25, 0.86], [-0.05, 0.82]],
+  larguraCorpo: 0.9, larguraCabine: 0.72, chanfro: 0.1, chanfroCabine: 0.08,
+  roda: { raio: 0.34, largura: 0.31, aro: 0.74, raios: 5 },
+  paraLama: { folga: 0.06, estica: 1.2 },
+  faixa: { comprimento: 0.3, x: 0.3, y: 0.76, largura: 0.24, inclina: -0.2 },
+  asa: { x: 0.36, y: 1.12, corda: 0.26, envergadura: 0.9, suporteZ: 0.28 },
+  saia: true, difusor: true,
+  farol: { y: 0.66 },
+  lanterna: { y: 0.76 },
+  escape: { y: 0.32 },
+  retrovisor: { x: 0.08, y: 0.94, z: 0.56 },
+  estilo: {
+    farol: "redondo", boca: "tres", lanterna: "ponte", asa: "postes", escape: "centro", colunas: [-0.12], janelaAte: -0.3,
+    afina: { nariz: 0.1, cauda: 0.06, ombro: 0.08, teto: 0.26 },
+  },
+  medidas: { comprimento: 4.5, frente: 0.95 },
+}
+
+/**
+ * ESTRELA (11/12): protótipo de cabine fechada, inventado (o ZÊNITE é o aberto). Bico baixo e
+ * comprido, cabine de vidro adiantada no meio, a cauda comprida com a barbatana e a asa larga;
+ * atrás, a luz de chuva no meio e dois riscos nas pontas. 4,75 m, balanço de 1,05 m.
+ */
+export const LMP: FormaCarro = {
+  id: "lmp",
+  perfilCorpo: [
+    [0.5, 0.22], [0.5, 0.34], [0.43, 0.46], [0.32, 0.56], [0.18, 0.64], // bico
+    [-0.05, 0.7], [-0.3, 0.74], [-0.46, 0.76], [-0.5, 0.72], [-0.5, 0.42], [-0.47, 0.24], // cauda comprida
+  ],
+  perfilCabine: [[0.14, 0.64], [0.03, 0.96], [-0.1, 1.03], [-0.2, 1.0], [-0.33, 0.74], [-0.05, 0.7]],
+  larguraCorpo: 0.92, larguraCabine: 0.56, chanfro: 0.1, chanfroCabine: 0.08,
+  roda: { raio: 0.34, largura: 0.34, aro: 0.74, raios: 10 },
+  paraLama: { folga: 0.05, estica: 1.28 },
+  faixa: { comprimento: 0.3, x: 0.3, y: 0.58, largura: 0.24, inclina: -0.2 },
+  asa: { x: 0.44, y: 1.0, corda: 0.4, envergadura: 0.98, suporteZ: 0.2 },
+  saia: true, difusor: true,
+  farol: { y: 0.42 },
+  lanterna: { y: 0.62 },
+  escape: { y: 0.36 },
+  retrovisor: { x: 0.14, y: 0.8, z: 0.62 },
+  estilo: {
+    farol: "led", boca: "splitter", lanterna: "chuva", asa: "postes", escape: "um", colunas: [],
+    afina: { nariz: 0.18, cauda: 0.04, ombro: 0.06, teto: 0.32 }, extra: "barbatana", cabineVidro: true,
+  },
+  medidas: { comprimento: 4.75, frente: 1.05 },
+}
+
+export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA, HATCH, TRES_VOLUMES, MEIO, GRAN, GOTA, LMP]
 
 /** A forma é do carro, não da garagem (06/12): cada carro com o seu desenho. */
 export const FORMA_DO_CARRO: Readonly<Record<string, string>> = {
   carcara: CUPE.id, tormenta: CUNHA.id, zenite: PROTOTIPO.id,
-  raijin: QUADRADO.id, hayate: ARREDONDADO.id, kitsune: LONGO.id, taifu: LISO.id, oni: SEDA.id, faisca: HATCH.id, tropeiro: TRES_VOLUMES.id, sucuarana: MEIO.id,
+  raijin: QUADRADO.id, hayate: ARREDONDADO.id, kitsune: LONGO.id, taifu: LISO.id, oni: SEDA.id, faisca: HATCH.id, tropeiro: TRES_VOLUMES.id, sucuarana: MEIO.id, brasa: GRAN.id, cangaceiro: GOTA.id, estrela: LMP.id,
 }
 export const formaDoCarro = (idCarro: string) => FORMA_DO_CARRO[idCarro] ?? CUPE.id
 

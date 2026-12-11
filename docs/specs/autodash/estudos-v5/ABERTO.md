@@ -438,7 +438,9 @@ novos no lobby (PR #47).
   (Rua), SUÇUARANA, BRASA e CANGACEIRO (GT), ESTRELA (Protótipo); depois, a picape de arrancada
   (2JZ de ~1000 whp) e a lista de motores para gravar (não há som de rotativo). TROPEIRO feito
   em 11/12: sedã de tração traseira com o seis em linha aspirado. SUÇUARANA feito em 11/12: GT
-  de motor central com o V8 plano, empatado com o CARCARÁ.
+  de motor central com o V8 plano, empatado com o CARCARÁ. BRASA (GT, V10 de motor dianteiro), CANGACEIRO (GT, boxer 6
+  de motor traseiro) e ESTRELA (Protótipo fechado, V6 biturbo) feitos em 11/12: o plano de 06/12
+  está completo, com 14 carros.
 - ~~Tutorial de drift com mais níveis~~ (11/12: seis lições, com a meia-volta antes do zerinho e
   a curva longa e a sequência longa de 8.000 pontos no fim).
 - Pistas mais longas (mais curvas, retas maiores, curvas mais bruscas).

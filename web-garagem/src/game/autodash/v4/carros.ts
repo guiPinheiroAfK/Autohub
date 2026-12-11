@@ -48,7 +48,7 @@ export interface CarroV4 {
 export const FAIXA_GRAVADA: Partial<Record<MotorV4, readonly [number, number]>> = {
   boxer6: [890, 7920], "v8-plano": [990, 8860], v12: [940, 11690], "v8-cruzado": [720, 6250], "v8-cruzado-ford": [710, 5450],
   "i6-corrida": [1000, 7900], i6: [1000, 5900], v6: [715, 7430], i4: [1000, 8400], "i4-turbo": [1000, 8400],
-  "i4-pequeno": [750, 7300], "i6-aspirado": [1050, 6900],
+  "i4-pequeno": [750, 7300], "i6-aspirado": [1050, 6900], v10: [900, 8890], "v6-biturbo": [1000, 6550],
 }
 
 const motor = (o: Partial<MotorDef>): MotorDef => ({ ...MOTOR_TESTE, ...o })
@@ -146,6 +146,50 @@ export const SUCUARANA: CarroDef = {
   }),
 }
 
+/** N·m de pico do BRASA e do CANGACEIRO (achados pelo piloto até empatar com o CARCARÁ). */
+const PICO_BRASA = 490
+const PICO_CANGACEIRO = 505
+/** A curva de torque de um aspirado de giro alto: cheia no meio, o pico em `pico`, cai até o corte. */
+const aspirado = (pico: number, rpmPico: number, corte: number) => ([
+  [1000, 0.52], [rpmPico * 0.45, 0.76], [rpmPico * 0.72, 0.9], [rpmPico, 1], [(rpmPico + corte) / 2, 0.95], [corte, 0.84],
+] as const).map(([r, t]) => [Math.round(r), Math.round(t * pico)] as const)
+
+/**
+ * BRASA (11/12, plano de 06/12): GT de motor dianteiro, o V10 atrás do eixo da frente (a gravação
+ * do 1LR, até 8890). Peso meio a meio, comprido e estável: o mais fácil da GT de levar no limite,
+ * e o que mais anda na reta comprida.
+ */
+export const BRASA: CarroDef = {
+  id: "brasa-1", nome: "BRASA",
+  massa: 1560, inercia: 2450, a: 1.36, b: 1.34, altura: 0.42,
+  mu: 1.77, equilibrio: 1.14, cda: 0.84, cla: 2.5, aeroFrente: 0.46,
+  freio: 2.2, freioFrente: 0.68, esterco: 0.55, circuloNaAssistida: true,
+  largura: 1.95, comprimento: 4.7,
+  motor: motor({
+    curva: aspirado(PICO_BRASA, 6800, 8700),
+    rpmLenta: 1000, rpmCorte: 8700, rpmSobe: 8450, rpmReduz: 6900, marchas: [84, 124, 166, 210, 256, 304], troca: 0.1, freioMotor: 110,
+  }),
+}
+
+/**
+ * CANGACEIRO (11/12, plano de 06/12): GT de motor traseiro, boxer seis aspirado (a gravação do
+ * boxer 6 de pista, até 7920). 58% do peso atrás: tração de sobra na saída e freada curta, mas a
+ * frente leve abre na curva rápida e a traseira, se solta, vem de uma vez. Com 63% atrás e pneu
+ * de 1,82 ele não saía de lado: o piloto do Parque ficava 2 s de lado por volta (os outros, 6 a
+ * 29) e o zerinho do tutorial saía do asfalto; com 58% e 1,74 faz os dois.
+ */
+export const CANGACEIRO: CarroDef = {
+  id: "cangaceiro-1", nome: "CANGACEIRO",
+  massa: 1420, inercia: 2050, a: 1.48, b: 1.06, altura: 0.4,
+  mu: 1.74, equilibrio: 1.2, cda: 0.86, cla: 2.6, aeroFrente: 0.4,
+  freio: 2.3, freioFrente: 0.6, esterco: 0.55, circuloNaAssistida: true,
+  largura: 1.9, comprimento: 4.5,
+  motor: motor({
+    curva: aspirado(PICO_CANGACEIRO, 6300, 7800),
+    rpmLenta: 1000, rpmCorte: 7800, rpmSobe: 7600, rpmReduz: 6200, marchas: [78, 116, 156, 198, 242, 288], troca: 0.1, freioMotor: 110,
+  }),
+}
+
 /**
  * ZÊNITE: protótipo aberto de pista, V12 de giro alto, 920 kg e muita asa. O mais rápido
  * na curva rápida e na freada; o mais exigente. Se ficar rápido demais para o teclado ou a
@@ -163,6 +207,25 @@ const ZENITE: CarroDef = {
     curva: [[1000, 150], [4000, 280], [7000, 380], [9500, 420], [11000, 390], [11500, 350]],
     rpmLenta: 1500, rpmCorte: 11500, rpmSobe: 11200, rpmReduz: 9600,
     marchas: [100, 140, 180, 218, 258, 300], troca: 0.07, freioMotor: 80,
+  }),
+}
+
+/** N·m de pico do ESTRELA (achado pelo piloto até empatar com o ZÊNITE). */
+const PICO_ESTRELA = 865
+/**
+ * ESTRELA (11/12, plano de 06/12): protótipo de cabine fechada, V6 biturbo (a gravação do V6
+ * 60°, até 6550). Torque cheio desde baixo e o giro curto: anda mais na saída da curva lenta
+ * que o ZÊNITE e menos na curva rápida (menos asa); mais pesado, mais manso de levar.
+ */
+export const ESTRELA: CarroDef = {
+  id: "estrela-1", nome: "ESTRELA",
+  massa: 990, inercia: 1300, a: 1.58, b: 1.32, altura: 0.31,
+  mu: 1.74, equilibrio: 1.18, cda: 1.0, cla: 3.6, aeroFrente: 0.46,
+  freio: 2.7, freioFrente: 0.64, esterco: 0.5, circuloNaAssistida: true,
+  largura: 2.0, comprimento: 4.75,
+  motor: motor({
+    curva: [[1000, PICO_ESTRELA * 0.45], [2500, PICO_ESTRELA * 0.85], [3200, PICO_ESTRELA], [5200, PICO_ESTRELA], [6000, PICO_ESTRELA * 0.9], [6500, PICO_ESTRELA * 0.78]].map(([r, t]) => [r, Math.round(t)] as const),
+    rpmLenta: 1000, rpmCorte: 6500, rpmSobe: 6300, rpmReduz: 5100, marchas: [100, 140, 180, 218, 258, 300], troca: 0.07, freioMotor: 70,
   }),
 }
 
@@ -282,9 +345,24 @@ export const CARROS: CarroV4[] = [
     def: SUCUARANA, acertos: acertosDe(SUCUARANA, 0.72, 1.05),
   },
   {
+    id: "brasa", nome: "BRASA", motor: "v10", classe: "gt",
+    resumo: "GT de motor dianteiro, V10 de giro alto: meio a meio, estável no limite, o melhor na reta",
+    def: BRASA, acertos: acertosDe(BRASA, 0.7, 1.0),
+  },
+  {
+    id: "cangaceiro", nome: "CANGACEIRO", motor: "boxer6", classe: "gt",
+    resumo: "GT de motor traseiro, boxer seis: tração e freada de sobra; a frente abre e a traseira vem de uma vez",
+    def: CANGACEIRO, acertos: acertosDe(CANGACEIRO, 0.7, 1.02),
+  },
+  {
     id: "zenite", nome: "ZÊNITE", motor: "v12", classe: "prototipo",
     resumo: "protótipo leve com muita asa: curva rápida e freada; o mais exigente",
     def: ZENITE, acertos: acertosDe(ZENITE, 0.80, 1.35),
+  },
+  {
+    id: "estrela", nome: "ESTRELA", motor: "v6-biturbo", classe: "prototipo",
+    resumo: "protótipo fechado, V6 biturbo: torque desde baixo, sai forte da curva lenta; mais manso que o ZÊNITE",
+    def: ESTRELA, acertos: acertosDe(ESTRELA, 0.7, 1.3),
   },
   {
     id: "raijin", nome: "RAIJIN", motor: "i6-corrida", classe: "rua",

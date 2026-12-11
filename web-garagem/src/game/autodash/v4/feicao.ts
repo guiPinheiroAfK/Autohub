@@ -334,6 +334,20 @@ export function feicao(
       par(-1, f.fosco, caixa(0.05, 0.16, 0.5), 0.05, T, hw - 0.27, 0.004, preto)
       for (const dy of [-0.05, 0, 0.05]) par(-1, f.lanternas, caixa(0.05, 0.022, 0.44), 0.05, T + dy, hw - 0.27, 0.014, verm)
       break
+    case "degrau": // BRASA: as lanternas em degrau, a de cima mais larga, a de baixo recolhida
+      par(-1, f.lanternas, caixa(0.05, 0.07, 0.4), 0.05, T + 0.04, hw - 0.21, 0.014, verm)
+      par(-1, f.lanternas, caixa(0.05, 0.07, 0.22), 0.05, T - 0.05, hw - 0.13, 0.014, verm)
+      par(-1, f.fosco, caixa(0.05, 0.08, 0.16), 0.05, T - 0.05, hw - 0.33, 0.004, preto)
+      break
+    case "ponte": // CANGACEIRO: duas lanternas baixas e largas, ligadas por um risco no alto
+      par(-1, f.lanternas, caixa(0.05, 0.1, 0.3), 0.05, T - 0.04, hw - 0.17, 0.014, verm)
+      um(-1, f.lanternas, caixa(0.05, 0.025, 2 * (hw - 0.3)), 0.05, T + 0.06, 0, 0.012, verm)
+      break
+    case "chuva": // ESTRELA: a luz de chuva no meio e um risco curto em pé nas pontas
+      um(-1, f.lanternas, caixa(0.05, 0.12, 0.08), 0.05, T, 0, 0.014, verm)
+      par(-1, f.lanternas, caixa(0.05, 0.12, 0.05), 0.05, T + 0.02, hw - 0.03, 0.014, verm)
+      par(-1, f.lanternas, caixa(0.05, 0.03, 0.2), 0.05, T + 0.07, hw - 0.12, 0.014, verm)
+      break
     case "led": // ZÊNITE: um risco de lado a lado e as pontas em pé
       um(-1, f.lanternas, caixa(0.05, 0.03, 2 * hw), 0.05, T, 0, 0.012, verm)
       par(-1, f.lanternas, caixa(0.05, 0.16, 0.035), 0.05, T - 0.05, hw - 0.02, 0.014, verm)
