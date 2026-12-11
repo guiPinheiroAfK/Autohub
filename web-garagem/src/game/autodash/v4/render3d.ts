@@ -25,7 +25,7 @@ import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { PIT, type Pit, entre, naFrenteDasGaragens, naGaragem, portaDasGaragens, recuoDo } from "./pit"
 import { amassarCarro } from "./amassado"
 import { GARAGEM_3D, montarGaragens } from "./garagens3d"
-import { CaminhaoIndo, GUINCHO_3D, type Quebra, montarBraco, montarGuincho, poseDoGuincho } from "./guincho3d"
+import { CAMINHAO, CaminhaoIndo, GUINCHO_3D, type Quebra, RAIO_RODA_GUINCHO, montarBraco, montarGuincho, posarGuincho, poseDoGuincho } from "./guincho3d"
 import { type Dano, ativo, destruido } from "./dano"
 import { texAsfalto, texBeiraDeNeve, texBrita, texDoChao, texLamaDeNeve, texPoca } from "./texturas"
 import { type Terreno, montarTerreno } from "./terreno"
@@ -193,6 +193,19 @@ function placa(texto: string): Mesh {
 /** Suspensão só de desenho: quanto a carroceria inclina por g e a mola que a leva até lá. */
 // rolagem 4°/g → 2,5°/g (08/12): carro esportivo rola uns 1,5–3°/g; com 4° parecia um sedã mole
 const SUSPENSAO = { rolagemPorG: 2.5 * Math.PI / 180, arfagemPorG: 2.2 * Math.PI / 180, mola: 11, amortece: 0.45 }
+/** Um passo `h` s da mola de desenho (frequência `w`, amortecimento `z`): [ângulo, velocidade]. */
+function mola(ang: number, vel: number, alvo: number, w: number, z: number, h: number): [number, number] {
+  vel += (w * w * (alvo - ang) - 2 * z * w * vel) * h
+  return [ang + vel * h, vel]
+}
+/** A aceleração (m/s²) virada em ângulo de desenho por g, até 1,6 g. */
+const porG = (a: number, k: number) => Math.max(-1.6, Math.min(1.6, a / 9.81)) * k
+
+/** Um guincho em cena: o roteiro, as peças e o estado das rodas e das molas da carroceria. */
+interface RegGuincho {
+  q: Quebra; t0: number; caminhao: Group; braco: Mesh; cabo: Mesh; indo?: CaminhaoIndo; tAnt?: number
+  giro: number; rol: number; rolV: number; arf: number; arfV: number
+}
 
 
 const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
@@ -299,6 +312,8 @@ export class Cena3D {
   private camRumo = 0
   private olhar = 0 // câmera do capô: quanto a "cabeça" já virou para dentro da curva (rad)
   private camPos = new Vector3()
+  /** Para onde a câmera vai neste quadro (reusado: um Vector3 a menos por quadro). */
+  private alvoCam = new Vector3()
   // estado da suspensão de desenho (ângulo e rapidez) e das acelerações suavizadas da câmera
   private rol = 0; private rolV = 0; private arf = 0; private arfV = 0
   private axS = 0; private ayS = 0
@@ -936,7 +951,7 @@ export class Cena3D {
    * sprite passava o teto).
    */
   /** Carro destruído → o caminhão do guincho que vem buscá-lo (guincho3d.ts). */
-  private guinchos = new Map<Carro, { q: Quebra; t0: number; caminhao: Group; braco: Mesh; cabo: Mesh; indo?: CaminhaoIndo; tAnt?: number }>()
+  private guinchos = new Map<Carro, RegGuincho>()
 
   /**
    * O guincho (lote 3): com o carro destruído, o caminhão vem por fora do muro, para ao lado e
@@ -952,7 +967,7 @@ export class Cena3D {
     }
     if (!rec) {
       const pr = projetar(this.pista, c.x, c.y, i)
-      rec = { q: { x: c.x, y: c.y, psi: c.psi, i: pr.i, s: pr.s, lado: pr.lado }, t0: this.tempo, caminhao: montarGuincho(), ...montarBraco() }
+      rec = { q: { x: c.x, y: c.y, psi: c.psi, i: pr.i, s: pr.s, lado: pr.lado }, t0: this.tempo, caminhao: montarGuincho(), ...montarBraco(), giro: 0, rol: 0, rolV: 0, arf: 0, arfV: 0 }
       this.scene.add(rec.caminhao, rec.braco, rec.cabo)
       this.guinchos.set(c, rec)
     }
@@ -962,27 +977,43 @@ export class Cena3D {
       rec.q = { x: c.x, y: c.y, psi: c.psi, i: pr.i, s: pr.s, lado: pr.lado }
     }
     const G = GUINCHO_3D, t = this.tempo - rec.t0, pose = poseDoGuincho(this.pista, rec.q, t), cam = rec.caminhao
+    const dt = this.tempo - (rec.tAnt ?? this.tempo)
+    // como ele anda agora (m/s de frente, esterço, m/s² de frente e de lado): rodas e molas
+    let vel = 0, delta = 0, ax = 0, ay = 0
+    if (t < G.para) {
+      // chegando: o roteiro de tempo (vemDe·suave(t/para)), derivado à mão
+      const u = t / G.para
+      vel = G.vemDe * 6 * u * (1 - u) / G.para
+      ax = G.vemDe * 6 * (1 - 2 * u) / (G.para * G.para)
+    }
     // com o carro na prancha ele vai embora dirigindo (CaminhaoIndo: física e piloto de carro)
     if (t >= G.levanta + 1 && !pose.sumiu) {
       if (!rec.indo) {
         const parado = poseDoGuincho(this.pista, rec.q, G.levanta + 1)
         rec.indo = new CaminhaoIndo(this.pista, parado.x, parado.y, parado.psi, parado.i, (Math.sign(rec.q.lado) || 1) * (this.pista.muro + G.fora))
-      } else rec.indo.andar(this.tempo - (rec.tAnt ?? this.tempo))
+      } else rec.indo.andar(dt)
       const v = rec.indo.carro, cp = Math.cos(v.psi), sp = Math.sin(v.psi)
       pose.x = v.x; pose.y = v.y; pose.psi = v.psi; pose.i = rec.indo.proj.i
       pose.carro = { x: v.x - cp * G.carroAtras, y: v.y - sp * G.carroAtras, alt: G.prancha, psi: v.psi }
+      vel = v.vx; delta = v.delta; ax = v.ax; ay = v.ay
     }
     rec.tAnt = this.tempo
+    const h = Math.min(dt, 1 / 30), C = CAMINHAO
+    rec.giro = (rec.giro - (vel / RAIO_RODA_GUINCHO) * h) % (Math.PI * 2)
+    ;[rec.rol, rec.rolV] = mola(rec.rol, rec.rolV, porG(ay, C.rolagemPorG), C.mola, C.amortece, h)
+    ;[rec.arf, rec.arfV] = mola(rec.arf, rec.arfV, porG(ax, C.arfagemPorG), C.mola, C.amortece, h)
     cam.visible = !pose.sumiu
     rec.braco.visible = rec.cabo.visible = pose.braco
     if (pose.sumiu) { g.visible = false; return true }
     this.assentar(cam, pose.x, pose.y, pose.psi, pose.i)
+    posarGuincho(cam, rec.giro, delta, rec.rol, rec.arf)
     const base = cam.position.y, luz = cam.userData.giroflex as Mesh
     ;(luz.material as MeshLambertMaterial).emissiveIntensity = Math.floor(t * 3) % 2 ? 1.4 : 0.2
     // pendurado ou na prancha (o jogo pode já ter levado o rival guinchado para longe)
     if (pose.carro) {
       g.position.set(pose.carro.x, base + pose.carro.alt, -pose.carro.y)
-      g.rotation.set(0, pose.carro.psi, 0)
+      // na prancha ele balança junto com a carroceria (pendurado, o caminhão está parado)
+      g.rotation.set(rec.rol, pose.carro.psi, rec.arf)
       g.visible = true
     }
     if (pose.braco) {
@@ -1002,7 +1033,7 @@ export class Cena3D {
   /** A câmera do guincho: do lado de dentro da pista, um pouco atrás, mirando entre o carro e o caminhão. */
   private olharGuincho(r: { q: Quebra; caminhao: Group }, g: Group, h: number): number {
     const q = r.q, cp = Math.cos(q.psi), sp = Math.sin(q.psi), dentro = -(Math.sign(q.lado) || 1) * 9
-    const alvo = new Vector3(q.x - cp * 14 - sp * dentro, g.position.y + 5, -(q.y - sp * 14 + cp * dentro))
+    const alvo = this.alvoCam.set(q.x - cp * 14 - sp * dentro, g.position.y + 5, -(q.y - sp * 14 + cp * dentro))
     this.camPos.lerp(alvo, Math.min(1, h * 1.5))
     this.camera.position.copy(this.camPos)
     const cam = r.caminhao.visible ? r.caminhao.position : g.position
@@ -1060,8 +1091,8 @@ export class Cena3D {
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
       posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano)
       const ch = g.userData.chassi as Group
-      ch.rotation.x = Math.max(-1.6, Math.min(1.6, c.ay / 9.81)) * SUSPENSAO.rolagemPorG
-      ch.rotation.z = Math.max(-1.6, Math.min(1.6, c.ax / 9.81)) * SUSPENSAO.arfagemPorG
+      ch.rotation.x = porG(c.ay, SUSPENSAO.rolagemPorG)
+      ch.rotation.z = porG(c.ax, SUSPENSAO.arfagemPorG)
       acenderFreio(g, c.ax < -3 || !!alerta[k]) // alerta: as lanternas piscam depois de um toque
       if (this.arrancada) posarParaquedas(g, c, this.tempo + k)
       // a mancha de sombra só de perto: de longe não se vê e é 1 chamada por carro (estudo 12:
@@ -1149,13 +1180,9 @@ export class Cena3D {
     // carroceria: rola para fora da curva e mergulha na freada, numa mola que passa um
     // pouco do ponto (é aí que a inércia aparece). Esquerda da física é -z no Three.
     const ch = g.userData.chassi as Group
-    const mola = (ang: number, vel: number, alvo: number) => {
-      const w = SUSPENSAO.mola, acel = w * w * (alvo - ang) - 2 * SUSPENSAO.amortece * w * vel
-      vel += acel * h
-      return [ang + vel * h, vel]
-    }
-    ;[this.rol, this.rolV] = mola(this.rol, this.rolV, Math.max(-1.6, Math.min(1.6, c.ay / 9.81)) * SUSPENSAO.rolagemPorG)
-    ;[this.arf, this.arfV] = mola(this.arf, this.arfV, Math.max(-1.6, Math.min(1.6, c.ax / 9.81)) * SUSPENSAO.arfagemPorG)
+    const S = SUSPENSAO
+    ;[this.rol, this.rolV] = mola(this.rol, this.rolV, porG(c.ay, S.rolagemPorG), S.mola, S.amortece, h)
+    ;[this.arf, this.arfV] = mola(this.arf, this.arfV, porG(c.ax, S.arfagemPorG), S.mola, S.amortece, h)
     ch.rotation.x = this.rol
     ch.rotation.z = this.arf
     acenderFreio(g, freando)
@@ -1209,7 +1236,7 @@ export class Cena3D {
     const zCarro = g.position.y
     const zCam = capo ? zCarro - p.inclina[i] * atras : p.z[i]
     const zOlha = capo ? zCarro + (zDe(frente) - p.z[i]) * CAPO.rampa : p.z[i]
-    const alvo = new Vector3(c.x - cx * atras - cy * fora, alto + this.panoCam * 2.2 + zCam, -(c.y - cy * atras + cx * fora))
+    const alvo = this.alvoCam.set(c.x - cx * atras - cy * fora, alto + this.panoCam * 2.2 + zCam, -(c.y - cy * atras + cx * fora))
     if (capo) { const cp = Math.cos(c.psi), sp = Math.sin(c.psi); alvo.set(c.x - cp * atras, alto + zCam, -(c.y - sp * atras)) }
     this.camPos.lerp(alvo, capo ? 1 : Math.min(1, dt * 12))
     if (this.camPos.lengthSq() === 0) this.camPos.copy(alvo)

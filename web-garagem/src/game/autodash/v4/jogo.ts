@@ -326,7 +326,7 @@ export class JogoV4 {
     this.sobra -= n
     if (this.sobra > MAX_PASSOS) this.sobra = 0
     this.passos(n)
-    this.quadroOnline(dt)
+    if (this.online) this.quadroOnline(dt)
   }
 
   private ajustar() {
