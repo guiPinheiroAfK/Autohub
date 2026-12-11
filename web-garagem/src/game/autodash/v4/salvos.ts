@@ -60,6 +60,8 @@ export function lerPista(): PistaDef {
   return PISTAS.find((p) => p.id === id) ?? PISTAS[0]
 }
 
+/** "1" quando o jogador desligou o som (tecla M ou a pausa): vale para as próximas corridas. */
+export const CHAVE_MUDO = "autodash_v4_mudo"
 export const CHAVE_CAMBIO = "autodash_v4_cambio"
 /** Câmbio salvo: "automatico", "sequencial" ou "embreagem" (Manual com embreagem: troca no sequencial, só com a embreagem). */
 export const lerSequencial = (): boolean => ler(CHAVE_CAMBIO) === "sequencial" || ler(CHAVE_CAMBIO) === "embreagem"

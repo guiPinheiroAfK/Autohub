@@ -50,7 +50,7 @@ import { desenharPneus } from "./hud-pneus"
 import { DANO, bater as amassar, destruido, gravidade, novoDano, zonaDa } from "./dano"
 import type { Corredor as CorredorDaDisputa } from "./disputa"
 import {
-  CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
+  CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_MUDO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
   gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente, lerVoltasCorrida,
   lerSequencial, lerComEmbreagem, lerControlesSalvos, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, lerParque, lerDrift, lerTraseira,
@@ -343,7 +343,7 @@ export class JogoV4 {
     const desce = e.type === "keydown", k = /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key.toLowerCase()
     // o navegador só deixa tocar som depois de um gesto: o motor nasce na primeira tecla,
     // qualquer uma (antes só nas de ação, e quem só pilotava nunca ouvia nada)
-    if (desce && !this.som) { try { this.som = new SomMotor(this.carro.motor) } catch { /* sem Web Audio: segue mudo */ } }
+    if (desce) this.criarSom()
     // pausado, o jogo fica surdo: só Esc e P valem, e o resto (setas, espaço, Tab, Enter)
     // é do menu da página, sem preventDefault
     if (this.pausado) {
@@ -432,7 +432,7 @@ export class JogoV4 {
   private lerPad() {
     const { cmd, acoes } = this.leitorPad.ler()
     this.pad = cmd
-    if (this.leitorPad.ativo && !this.som) { try { this.som = new SomMotor(this.carro.motor) } catch { /* sem Web Audio */ } }
+    if (this.leitorPad.ativo) this.criarSom()
     for (const a of acoes) {
       if (a === "pausa") { this.pausar(!this.pausado); continue }
       if (this.pausado) continue // pausado, só o Start vale
@@ -473,7 +473,7 @@ export class JogoV4 {
    * com as mesmas rampas. O primeiro toque também liga o som (o navegador pede um gesto).
    */
   tocar(tecla: keyof Teclas, apertada: boolean) {
-    if (apertada && !this.som) { try { this.som = new SomMotor(this.carro.motor) } catch { /* sem Web Audio: segue mudo */ } }
+    if (apertada) this.criarSom()
     if (this.pausado) return
     this.teclas[tecla] = apertada
   }
@@ -489,8 +489,16 @@ export class JogoV4 {
   alternarLinha() { this.cena.linhaVisivel = !this.cena.linhaVisivel }
   /** Liga ou desliga o som (o clique no menu é o gesto que deixa o navegador tocar). */
   alternarSom() {
-    if (!this.som) { try { this.som = new SomMotor(this.carro.motor) } catch { return } }
-    this.som.alternar()
+    if (!this.criarSom()) return
+    this.som!.alternar()
+    salvar(CHAVE_MUDO, this.som!.mudo ? "1" : "0")
+  }
+  /** O som nasce no primeiro gesto (o navegador só toca depois dele), mudo se o jogador deixou mudo. */
+  private criarSom(): boolean {
+    if (this.som) return true
+    try { this.som = new SomMotor(this.carro.motor) } catch { return false /* sem Web Audio: segue mudo */ }
+    if (ler(CHAVE_MUDO) === "1") this.som.alternar()
+    return true
   }
 
   get estadoPausa(): EstadoPausa {
