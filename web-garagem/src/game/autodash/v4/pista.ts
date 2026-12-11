@@ -254,10 +254,52 @@ export const PISTA_LITORAL: PistaDef = {
 }
 
 /**
- * As pistas do protótipo, na ordem da tecla X (e dos cartões do lobby): Autódromo, Serra,
- * Rua do Porto, Planalto, Litoral. Só dados, sem Three: o lobby lê daqui sem carregar o 3D.
+ * A sexta pista (dono, 11/12: "pistas mais longas: mais curvas, retas maiores, curvas mais
+ * bruscas"): ~6,9 km de autódromo grande, a maior de todas. Duas retas de quase 1 km (o Retão
+ * e a Reta do Lago) que acabam em freadas de grampo (o Grampo, de 16 m, a curva mais fechada do
+ * jogo) e de cotovelo; a Chicane de 18 m logo depois; e o miolo rápido dos Esses e da Curvona,
+ * para andar lado a lado. Sobe ~30 m do Lago até o Grampo.
  */
-export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO, PISTA_PLANALTO, PISTA_LITORAL]
+export const PISTA_INTERNACIONAL: PistaDef = {
+  id: "internacional",
+  nome: "Circuito Internacional",
+  largura: 13,
+  grama: 10,
+  pit: true,
+  britas: ["Grampo", "Cotovelo", "Chicane"],
+  ambiente: "dia",
+  pecas: [
+    { tipo: "reta", m: 250, nome: "Reta dos Boxes", alt: 12 },
+    { tipo: "reta", m: 0, livre: true, nome: "Retão", alt: 22 },
+    { tipo: "arco", raio: 16, graus: 140, nome: "Grampo", alt: 24 },
+    { tipo: "reta", m: 260, alt: 18 },
+    { tipo: "arco", raio: 80, graus: -50, nome: "Esse do Bosque", alt: 12 },
+    { tipo: "arco", raio: 80, graus: 50, alt: 8 },
+    { tipo: "reta", m: 0, livre: true, nome: "Reta do Bosque", alt: 2 },
+    { tipo: "arco", raio: 140, graus: 40, nome: "Curva do Lago", alt: -4 },
+    { tipo: "reta", m: 750, nome: "Reta do Lago", alt: -6 },
+    { tipo: "arco", raio: 22, graus: 95, nome: "Cotovelo", alt: -4 },
+    { tipo: "reta", m: 180, alt: 0 },
+    { tipo: "arco", raio: 18, graus: -70, nome: "Chicane", alt: 2 },
+    { tipo: "reta", m: 10, alt: 2.5 },
+    { tipo: "arco", raio: 18, graus: 70, alt: 3 },
+    { tipo: "reta", m: 650, nome: "Reta da Torre", alt: 10 },
+    { tipo: "arco", raio: 110, graus: -45, nome: "Esses Rápidos", alt: 14 },
+    { tipo: "arco", raio: 110, graus: 45, alt: 16 },
+    { tipo: "reta", m: 200, alt: 18 },
+    { tipo: "arco", raio: 200, graus: 60, nome: "Curvona", alt: 16 },
+    { tipo: "reta", m: 150, alt: 14 },
+    { tipo: "arco", raio: 45, graus: 25, nome: "Saída", alt: 12 },
+    { tipo: "reta", m: 80, alt: 12 },
+  ],
+}
+
+/**
+ * As pistas do protótipo, na ordem da tecla X (e dos cartões do lobby): Autódromo, Serra,
+ * Rua do Porto, Planalto, Litoral e Internacional. Só dados, sem Three: o lobby lê daqui sem
+ * carregar o 3D.
+ */
+export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO, PISTA_PLANALTO, PISTA_LITORAL, PISTA_INTERNACIONAL]
 
 /** Percorre as peças com as retas livres em `livres` metros. Devolve as amostras e o erro de fechamento. */
 function percorrer(def: PistaDef, livres: number[]) {

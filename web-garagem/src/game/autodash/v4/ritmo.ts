@@ -109,6 +109,22 @@ export const RITMO: Record<string, Record<string, readonly number[]>> = {
     faisca: [57.93, 55.18, 52.97, 52.22, 51.62, 51.08, 50.59, 50.15],
     tropeiro: [58.30, 55.25, 53.03, 52.32, 51.68, 51.10, 50.64, 50.26],
   },
+  internacional: {
+    carcara: [124.02, 118.95, 114.55, 113.06, 111.77, 110.81, 109.74, 108.85],
+    tormenta: [124.42, 118.90, 114.49, 113.04, 111.85, 111.14, 110.91, 110.59],
+    sucuarana: [124.42, 119.03, 114.86, 113.32, 112.00, 111.05, 110.28, 109.88],
+    brasa: [124.12, 118.91, 114.49, 113.01, 111.67, 110.57, 109.53, 108.65],
+    cangaceiro: [124.50, 119.02, 114.91, 113.36, 112.00, 110.81, 109.95, 109.08],
+    zenite: [109.11, 104.14, 100.91, 100.14, 99.69, 99.33, 99.00, 98.70],
+    estrela: [109.90, 104.62, 101.01, 99.86, 99.01, 98.33, 97.86, 97.56],
+    raijin: [139.64, 134.45, 130.14, 128.71, 127.41, 126.17, 125.05, 124.10],
+    hayate: [141.13, 136.07, 132.13, 130.86, 129.67, 128.55, 127.57, 126.70],
+    kitsune: [139.96, 134.87, 130.73, 129.36, 128.04, 126.80, 125.74, 124.84],
+    taifu: [138.17, 132.74, 128.31, 126.91, 125.50, 124.15, 123.01, 121.97],
+    faisca: [141.56, 136.90, 133.04, 131.76, 130.60, 129.56, 128.63, 127.85],
+    tropeiro: [139.22, 134.03, 129.78, 128.37, 127.10, 125.94, 124.93, 123.97],
+    oni: [142.18, 137.05, 133.07, 131.77, 130.62, 129.77, 129.08, 128.53],
+  },
 }
 
 /**
@@ -121,7 +137,8 @@ export function tempoDoPiloto(p: Pista, def: CarroDef, fator: number): number {
   const pil = { trajeto: t, alvo: (_: unknown, i: number) => v[i] }
   const tempos: number[] = []
   let linhas = 0, parado = 0
-  for (let q = 0; q < 400 * HZ && tempos.length < 2; q++) {
+  // três voltas e pouco: no Internacional (6,9 km) o piloto de 60% da Rua passa de 400 s
+  for (let q = 0; q < 600 * HZ && tempos.length < 2; q++) {
     const antes = w.voltaIni
     passoMundo(w, comandar(w, pil))
     parado = velocidade(w.carro) < 1.5 ? parado + 1 / HZ : 0
