@@ -182,7 +182,7 @@ export function corpoDoCarro(forma: FormaCarro, def: { comprimento: number; a: n
 export interface Estilo {
   farol: "retangular" | "fino" | "vertical" | "redondo" | "triplo" | "angular" | "chapado" | "led"
   boca: "fenda" | "oval" | "larga" | "tres" | "bocao" | "splitter"
-  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led"
+  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led" | "coluna"
   asa: "postes" | "labio" | "arco" | "dupla"
   escape: "dois" | "um" | "duplo" | "centro" | "tres"
   colunas: readonly number[]
@@ -434,12 +434,40 @@ export const SEDA: FormaCarro = {
   medidas: { comprimento: 4.49, frente: 1.08 },
 }
 
-export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA]
+/**
+ * FAÍSCA (11/12): hatch curto de duas portas, sem inspiração de foto (o carro é inventado).
+ * Capô curto e inclinado, para-brisa adiantado, teto reto até a tampa quase em pé
+ * com o aerofólio no alto. Medidas de hatch compacto: 4,1 m, balanço dianteiro de 0,92 m.
+ */
+export const HATCH: FormaCarro = {
+  ...DE_RUA, id: "hatch",
+  perfilCorpo: [
+    [0.5, 0.3], [0.5, 0.5], [0.482, 0.63], [0.41, 0.74], [0.31, 0.81], [0.23, 0.85], // bico alto e capô curto
+    [-0.2, 0.89], [-0.44, 0.93], [-0.49, 0.9], // cintura subindo até a tampa
+    [-0.5, 0.78], [-0.5, 0.6], [-0.5, 0.42], [-0.49, 0.3], // traseira reta
+  ],
+  perfilCabine: [[0.23, 0.85], [0.01, 1.33], [-0.31, 1.38], [-0.4, 1.33], [-0.47, 1.03], [-0.44, 0.93], [-0.2, 0.89]],
+  chanfro: 0.08, chanfroCabine: 0.06,
+  roda: { raio: 0.3, largura: 0.24, aro: 0.66, raios: 4 },
+  faixa: { comprimento: 0.16, x: 0.36, y: 0.8, largura: 0.22, inclina: -0.25 },
+  asa: { x: 0.3, y: 1.36, corda: 0.16, envergadura: 0.8, suporteZ: 0.3 },
+  farol: { y: 0.64 },
+  lanterna: { y: 0.82 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.1, y: 0.95, z: 0.54 },
+  estilo: {
+    farol: "angular", boca: "larga", lanterna: "coluna", asa: "labio", escape: "um", colunas: [-0.1],
+    afina: { nariz: 0.06, cauda: 0.03, ombro: 0.05, teto: 0.1 },
+  },
+  medidas: { comprimento: 4.1, frente: 0.92 },
+}
+
+export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA, HATCH]
 
 /** A forma é do carro, não da garagem (06/12): cada carro com o seu desenho. */
 export const FORMA_DO_CARRO: Readonly<Record<string, string>> = {
   carcara: CUPE.id, tormenta: CUNHA.id, zenite: PROTOTIPO.id,
-  raijin: QUADRADO.id, hayate: ARREDONDADO.id, kitsune: LONGO.id, taifu: LISO.id, oni: SEDA.id,
+  raijin: QUADRADO.id, hayate: ARREDONDADO.id, kitsune: LONGO.id, taifu: LISO.id, oni: SEDA.id, faisca: HATCH.id,
 }
 export const formaDoCarro = (idCarro: string) => FORMA_DO_CARRO[idCarro] ?? CUPE.id
 

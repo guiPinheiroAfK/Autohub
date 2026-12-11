@@ -48,6 +48,7 @@ export interface CarroV4 {
 export const FAIXA_GRAVADA: Partial<Record<MotorV4, readonly [number, number]>> = {
   boxer6: [890, 7920], "v8-plano": [990, 8860], v12: [940, 11690], "v8-cruzado": [720, 6250], "v8-cruzado-ford": [710, 5450],
   "i6-corrida": [1000, 7900], i6: [1000, 5900], v6: [715, 7430], i4: [1000, 8400], "i4-turbo": [1000, 8400],
+  "i4-pequeno": [750, 7300],
 }
 
 const motor = (o: Partial<MotorDef>): MotorDef => ({ ...MOTOR_TESTE, ...o })
@@ -152,6 +153,8 @@ const ZENITE: CarroDef = {
  * Serra. Cada um tem caráter próprio; a potência de cada um foi achada pelo piloto
  * automático até a média das cinco pistas empatar com o RAIJIN (balanco.test).
  */
+/** N·m de pico do FAÍSCA (achado pelo piloto até empatar com o RAIJIN, balanco.test). */
+const PICO_FAISCA = 320
 const RUA = { altura: 0.48, freioFrente: 0.66, esterco: 0.6, circuloNaAssistida: true, largura: 1.8, comprimento: 4.4, aeroFrente: 0.45 }
 /** Seis em linha turbo: torque cheio de 3500 a 5500 giros, corte a 7400. */
 const i6 = (pico: number, marchas: number[]) => motor({
@@ -204,6 +207,28 @@ const ONI: CarroDef = {
   motor: i4(385, [56, 88, 122, 156, 192, 228]),
 }
 
+/**
+ * Quatro aspirado que gosta de giro: o comando variável entra a 5300 e o torque segue até o
+ * corte de 7300 (o fim da gravação do 1.6 aspirado, `i4-pequeno`).
+ */
+const i4Alto = (pico: number, marchas: number[]) => motor({
+  curva: [[1000, pico * 0.5], [2700, pico * 0.72], [4800, pico * 0.82], [5300, pico * 0.95], [6700, pico], [7300, pico * 0.9]].map(([r, t]) => [r, Math.round(t)] as const),
+  rpmLenta: 850, rpmCorte: 7300, rpmSobe: 7100, rpmReduz: 5700, marchas,
+})
+/**
+ * FAÍSCA (plano de 06/12, estudo 07): hatch leve de tração dianteira, quatro aspirado que gira
+ * até 7300. 57% do peso na frente (com 60% o zerinho do tutorial não saía: no acerto de drift a
+ * tração vai para trás e o carro girava 1,8 volta em 15 s); a traseira leve gira na freada, então
+ * `equilibrio` alto segura (no estudo, com 1,15 a deriva freando e virando chegava a 33°). O
+ * mais leve da Rua; a potência foi achada pelo piloto até empatar com o RAIJIN (balanco.test).
+ */
+export const FAISCA: CarroDef = {
+  ...RUA, id: "faisca-1", nome: "FAÍSCA", massa: 1090, inercia: 1500, a: 1.08, b: 1.44,
+  mu: 1.48, equilibrio: 1.35, cda: 0.66, cla: 0.9, freio: 1.7, freioFrente: 0.72, tracaoFrente: 1,
+  largura: 1.75, comprimento: 4.1,
+  motor: i4Alto(PICO_FAISCA, [58, 90, 124, 158, 192, 228]),
+}
+
 export const CARROS: CarroV4[] = [
   {
     id: "carcara", nome: "CARCARÁ", motor: "v8-cruzado-ford", classe: "gt",
@@ -239,6 +264,11 @@ export const CARROS: CarroV4[] = [
     id: "taifu", nome: "TAIFU", motor: "i6", classe: "rua",
     resumo: "cupê longo de tração traseira: a maior máxima; sai de frente na curva fechada",
     def: TAIFU, acertos: acertosDe(TAIFU, 0.52, 0.77),
+  },
+  {
+    id: "faisca", nome: "FAÍSCA", motor: "i4-pequeno", classe: "rua",
+    resumo: "hatch leve de tração dianteira, 4 aspirado: o mais leve da Rua, puxa pela frente na curva",
+    def: FAISCA, acertos: acertosDe(FAISCA, 0.62, 0.72),
   },
   {
     id: "oni", nome: "ONI", motor: "i4", classe: "rua",

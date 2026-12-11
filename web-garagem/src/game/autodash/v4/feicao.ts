@@ -321,6 +321,10 @@ export function feicao(
       um(-1, f.fosco, caixa(0.05, 0.26, 2 * hw), 0.05, T - 0.02, 0, 0.004, preto)
       for (const dz of [0.15, 0.45]) par(-1, f.lanternas, caixa(0.05, 0.1, 0.26), 0.05, T, hw - dz, 0.014, verm)
       break
+    case "coluna": // FAÍSCA: as lanternas em pé, subindo pelas quinas da tampa do hatch
+      par(-1, f.lanternas, caixa(0.05, 0.34, 0.1), 0.05, T + 0.08, hw - 0.06, 0.014, verm)
+      par(-1, f.fosco, caixa(0.05, 0.05, 0.12), 0.05, T - 0.12, hw - 0.06, 0.004, preto)
+      break
     case "led": // ZÊNITE: um risco de lado a lado e as pontas em pé
       um(-1, f.lanternas, caixa(0.05, 0.03, 2 * hw), 0.05, T, 0, 0.012, verm)
       par(-1, f.lanternas, caixa(0.05, 0.16, 0.035), 0.05, T - 0.05, hw - 0.02, 0.014, verm)
