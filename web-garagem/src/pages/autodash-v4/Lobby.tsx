@@ -5,6 +5,7 @@ import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
 import { type Escolhas, MODOS_LOBBY, type ModoLobby, cartao, escolherModo, gravarEscolhas, hex, km, lerEscolhas, miniatura, modoNaPista, recordeArrancada, recordeDrift, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
 import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
 import { NOME_TRASEIRA, TRASEIRAS } from "@/game/autodash/v4/drift"
+import { LICOES } from "@/game/autodash/v4/drift-tutorial"
 import { HORAS } from "@/game/autodash/v4/hora"
 import { ESTACOES, TEMPOS, ajustarClima } from "@/game/autodash/v4/clima"
 import { COMPOSTOS, LISTA_COMPOSTOS, compostoDoTempo } from "@/game/autodash/v4/pneus"
@@ -341,9 +342,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
               </Lugar>
             ) : (
               <Lugar titulo="Pátio de Drift" linha="seis lições que repetem até acertar · tecla 3 mostra o piloto de teste">
-                <li>1 · Zerinho: o carro girando de lado no lugar.</li>
-                <li>2 · Entrar de lado na curva e segurar.</li>
-                <li>3 · Uma sequência de pontos sem perder.</li>
+                {LICOES.map((l) => <li key={l.id}>{l.titulo}</li>)}
                 <li>O carro anda no acerto de drift, com a traseira escolhida no modo Drift.</li>
               </Lugar>
             )}
