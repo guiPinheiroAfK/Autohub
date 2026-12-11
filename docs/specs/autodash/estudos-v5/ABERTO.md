@@ -170,13 +170,14 @@ estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.
 6. **Rivais que se ultrapassam:** traçados diferentes e ataque entre eles; a sanfona.
 7. **Carros novos:** FAÍSCA, TROPEIRO, SUÇUARANA, BRASA, CANGACEIRO e ESTRELA. Depois, a lista
    de motores para gravar.
-8. **Pistas mais longas**, neve fofinha, mais níveis no tutorial de drift, medalhas por classe.
-9. **Som e visual:**
-   - mixagem dos rivais (frequências que se somam);
-   - eventos um pouco mais altos;
-   - traseira do KITSUNE;
-   - capricho na garagem;
-   - o modo Trânsito.
+8. ~~**Pistas mais longas**, neve fofinha, mais níveis no tutorial de drift, medalhas por classe.~~
+   (11/12, ver Rodagem.)
+9. ~~**Som e visual:**~~ (11/12, ver Acabamento):
+   - ~~mixagem dos rivais (frequências que se somam)~~;
+   - ~~eventos um pouco mais altos~~;
+   - ~~traseira do KITSUNE~~;
+   - ~~capricho na garagem~~;
+   - ~~o modo Trânsito~~.
 
 ## Só o dono pode fazer
 
@@ -443,22 +444,32 @@ novos no lobby (PR #47).
   está completo, com 14 carros.
 - ~~Tutorial de drift com mais níveis~~ (11/12: seis lições, com a meia-volta antes do zerinho e
   a curva longa e a sequência longa de 8.000 pontos no fim).
-- Pistas mais longas (mais curvas, retas maiores, curvas mais bruscas).
-- Medalhas por classe nos torneios (hoje só por carro).
-- Neve "fofinha" (blocos macios).
+- ~~Pistas mais longas~~ (11/12: Circuito Internacional, 6,9 km, duas retas de quase 1 km, o
+  Grampo de 16 m e a Chicane de 18 m; as pistas de antes não mudaram).
+- ~~Medalhas por classe~~ (11/12: a meta da classe é a média das metas dos carros dela; nos
+  Recordes, a tabela "Por classe" em cima).
+- ~~Neve "fofinha"~~ (11/12: montes em pilhas de almofadas de quinas redondas e capa de neve em
+  cima do muro).
 
 **Acabamento**
-- Mixagem dos motores dos rivais (frequências que se somam) e eventos um pouco mais altos.
+- ~~Mixagem dos motores dos rivais~~ (11/12: no giro do jogador, até um semitom, o rival é
+  empurrado até 70 cents para longe e baixa até 60%) ~~e eventos um pouco mais altos~~ (0,22 → 0,3).
 - ~~Traseira do KITSUNE~~ (11/12: bumerangue grande em moldura fumê, tampa afinando entre os
   para-lamas); ~~capricho na garagem~~ (11/12: lobby com o carro em exposição e a ficha, garagem em
-  abas); o modo Trânsito (próximo: no jeito do No Hesi, ver "Direção" abaixo).
+  abas); ~~o modo Trânsito no jeito do No Hesi~~ (11/12: via "Expressa", quatro faixas na mão,
+  sem dano, a batida zera a rodada e grava o melhor; a "Mão dupla" de antes continua).
 
 **Direção (11/12, o que falta na física e nas ajudas)**
-- Turbo com atraso (lag e pressão subindo) e alívio na troca; hoje o turbo é só o formato da curva.
-- Diferencial (aberto, autoblocante, travado): hoje as duas rodas da tração recebem igual.
-- Controle de largada (launch) no automático; hoje só a embreagem segura o giro.
-- Ajudas no lobby: controle de tração e ABS em níveis (a tecla T só liga e desliga o TC; o ABS
-  não tem tecla).
+- ~~Turbo com atraso~~ (11/12: pressão que sobe com atraso, o "pssh" do alívio na troca e o
+  fio azul da pressão no HUD; o KITSUNE é aspirado).
+- ~~Diferencial~~ (11/12: o FAÍSCA tem o aberto, que tira força da roda de dentro na curva; os
+  outros seguem autoblocantes; no Parque de drift todos travam).
+- ~~Controle de largada~~ (11/12: parado, freio e gás juntos seguram o giro e enchem o turbo;
+  solta o freio e sai; vale no toque).
+- ~~Ajudas no lobby~~ (11/12: controle de tração Forte, Leve ou Desligado e "Freio e direção";
+  T troca o nível, B e K ligam e desligam, tudo gravado).
+- ~~Comandos de toque~~ (11/12: botão MÃO, o freio de mão, em cima do FREIO; velocidade e marcha
+  fora de baixo dos botões).
 - ~~Faróis dos rivais~~ (11/12: à noite os rivais acendem o facho no chão, só de perto, e o
   brilho dos faróis de todos num Points só).
 - ~~Aviso de "carregando"~~ (11/12: o "Montando a pista…" já existia; agora a montagem espera
