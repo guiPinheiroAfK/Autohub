@@ -63,7 +63,7 @@ export const FICHAS: Readonly<Record<string, Medida>> = {
   raijin: { maxima: 256, zeroCem: 3.6 },
   hayate: { maxima: 236, zeroCem: 3.4 },
   kitsune: { maxima: 250, zeroCem: 3.7 },
-  taifu: { maxima: 282, zeroCem: 3.4 },
+  taifu: { maxima: 282, zeroCem: 3.7 },
   faisca: { maxima: 228, zeroCem: 4.9 },
   tropeiro: { maxima: 258, zeroCem: 3.6 },
   oni: { maxima: 228, zeroCem: 3.9 },

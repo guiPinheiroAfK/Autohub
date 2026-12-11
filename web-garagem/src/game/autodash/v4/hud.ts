@@ -400,6 +400,11 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(bx, by, bw, 12)
   x.fillStyle = cb.rpm > mt.rpmSobe - 300 ? "#ef4444" : cb.rpm > mt.rpmSobe - 1500 ? "#facc15" : "#e5e7eb"
   x.fillRect(bx + 2, by + 2, (bw - 4) * Math.min(1, cb.rpm / mt.rpmCorte), 8)
+  // turbo (motor.ts): a pressão, num fio azul embaixo do giro (só nos carros com turbo)
+  if (mt.turbo) {
+    x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(bx, by + 13, bw, 4)
+    x.fillStyle = "#38bdf8"; x.fillRect(bx + 1, by + 14, (bw - 2) * cb.pressao, 2)
+  }
   x.shadowBlur = 6
 
   // tempo da volta, última, melhor, delta

@@ -18,7 +18,29 @@ export interface MotorDef {
   rendimento: number    // perda na transmissão
   troca: number         // s sem força durante a troca
   freioMotor: number    // N·m que o motor segura sem gás (no corte)
+  /** Turbo (11/12): a curva é a de pressão cheia; sem pressão o motor entrega só `minimo` dela. */
+  turbo?: Turbo
 }
+
+/**
+ * O turbo de verdade (dono, 11/12: "turbo com atraso"): antes o turbo era só o formato da
+ * curva. Agora a pressão sobe atrasada depois de pisar (mais devagar com o giro baixo, nada
+ * abaixo de `entra`), cai rápido ao tirar o pé e, tirando com pressão alta, a válvula de
+ * alívio assobia (som.ts). Na troca do automático a pressão se mantém (o pé segue no fundo).
+ */
+export interface Turbo {
+  /** s para encher a pressão com o giro alto (no `entra` leva o dobro). */
+  atraso: number
+  /** Fração do torque com o turbo vazio. */
+  minimo: number
+  /** rpm em que a turbina começa a encher; cheia a partir de `entra` + 1500. */
+  entra: number
+}
+
+/** O turbo de rua dos carros (i4, i6 e o V6 do protótipo ajustam o atraso). */
+export const TURBO_RUA: Turbo = { atraso: 0.5, minimo: 0.62, entra: 2300 }
+/** s para a pressão cair com o pé fora. */
+const ALIVIO = 0.22
 
 export const MOTOR_TESTE: MotorDef = {
   curva: [[900, 200], [2500, 330], [4500, 430], [5800, 450], [7000, 410], [7600, 360]],
@@ -46,6 +68,12 @@ export interface Cambio {
   kick: number
   /** s mostrando que a troca pediu a embreagem (Manual com embreagem). */
   semEmbreagem: number
+  /** Pressão do turbo, 0..1 (1 sem turbo). */
+  pressao: number
+  /** Quantas vezes a válvula de alívio abriu (tirou o pé com pressão alta): o som conta. */
+  alivios: number
+  /** Gás no passo anterior (o alívio é na hora em que o pé sai). */
+  gasAntes: number
 }
 
 /**
@@ -84,7 +112,26 @@ export const TROCA_SEQUENCIAL = 0.6 // fração de `troca`
 export const FOLGA_REDUCAO = 250
 
 /** Câmbio novo em 1ª, com o motor na lenta (a de cada carro; sem dizer, a do motor de teste). */
-export const novoCambio = (manual = false, lenta = MOTOR_TESTE.rpmLenta): Cambio => ({ marcha: 1, rpm: lenta, trocando: 0, desde: 1, cortou: false, manual, pedido: 0, recusou: 0, re: false, embreagem: false, comEmbreagem: false, kick: 0, semEmbreagem: 0 })
+export const novoCambio = (manual = false, lenta = MOTOR_TESTE.rpmLenta): Cambio => ({ marcha: 1, rpm: lenta, trocando: 0, desde: 1, cortou: false, manual, pedido: 0, recusou: 0, re: false, embreagem: false, comEmbreagem: false, kick: 0, semEmbreagem: 0, pressao: 1, alivios: 0, gasAntes: 0 })
+
+/**
+ * Um passo da pressão do turbo (sem turbo fica em 1). Enche atrasada com o gás e o giro, cai
+ * rápido sem gás; devolve o multiplicador do torque.
+ */
+export function passoTurbo(m: MotorDef, cb: Cambio, gas: number, dt: number): number {
+  const t = m.turbo, soprava = cb.gasAntes > 0.3
+  cb.gasAntes = gas
+  if (!t) { cb.pressao = 1; return 1 }
+  const giroBom = Math.max(0, Math.min(1, (cb.rpm - t.entra) / 1500))
+  // na troca o pé continua no fundo: a pressão fica onde está
+  const alvo = cb.trocando > 0 ? cb.pressao : gas * giroBom
+  if (alvo > cb.pressao) cb.pressao = Math.min(alvo, cb.pressao + dt / (t.atraso * (2 - giroBom)))
+  else {
+    if (soprava && gas === 0 && cb.pressao > 0.6) cb.alivios++
+    cb.pressao = Math.max(alvo, cb.pressao - dt / ALIVIO)
+  }
+  return t.minimo + (1 - t.minimo) * cb.pressao
+}
 
 /** Redução da ré: a da 1ª esticada para cortar a `RE.kmh`. */
 const reducaoRe = (m: MotorDef) => (m.rpmCorte / RAD) * m.raioRoda / (RE.kmh / 3.6)
@@ -194,12 +241,13 @@ export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt:
   cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * (agarrando ? EMBREAGEM.agarra : cb.trocando > 0 ? 25 : 18))
   cb.cortou = false
   const k = reducao(m, cb.marcha) / m.raioRoda * m.rendimento
+  const sopro = passoTurbo(m, cb, gas, dt)
   if (cb.trocando > 0) return 0
   // logo depois de soltar a embreagem, o giro que cai vira torque na roda (clutch kick)
   const kick = cb.kick > 0 && antes > cb.rpm ? EMBREAGEM.inercia * ((antes - cb.rpm) / RAD) / dt * k : 0
   if (gas > 0) {
     if (cb.rpm >= m.rpmCorte) { cb.cortou = true; return kick }
-    return gas * torque(m, cb.rpm) * k + kick
+    return gas * torque(m, cb.rpm) * sopro * k + kick
   }
   if (v < 0.3) return kick
   return kick - m.freioMotor * (cb.rpm / m.rpmCorte) * k * Math.sign(vx)

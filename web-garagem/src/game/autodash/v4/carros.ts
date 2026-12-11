@@ -12,7 +12,7 @@
 // por ora o desenho só segue `largura`, `comprimento`, `a` e `b`.
 import { ACERTO_PADRAO, type Acerto } from "./acertos"
 import { type CarroDef } from "./carro"
-import { MOTOR_TESTE, type MotorDef } from "./motor"
+import { MOTOR_TESTE, type MotorDef, TURBO_RUA } from "./motor"
 import type { MotorV4 } from "./som" // só o tipo: o lobby lê carros.ts sem baixar o som
 
 /**
@@ -226,6 +226,8 @@ export const ESTRELA: CarroDef = {
   motor: motor({
     curva: [[1000, PICO_ESTRELA * 0.45], [2500, PICO_ESTRELA * 0.85], [3200, PICO_ESTRELA], [5200, PICO_ESTRELA], [6000, PICO_ESTRELA * 0.9], [6500, PICO_ESTRELA * 0.78]].map(([r, t]) => [r, Math.round(t)] as const),
     rpmLenta: 1000, rpmCorte: 6500, rpmSobe: 6300, rpmReduz: 5100, marchas: [100, 140, 180, 218, 258, 300], troca: 0.07, freioMotor: 70,
+    // turbina de corrida: enche mais rápido e o motor vazio entrega mais
+    turbo: { atraso: 0.3, minimo: 0.8, entra: 2000 },
   }),
 }
 
@@ -240,15 +242,15 @@ const PICO_FAISCA = 320
 /** N·m de pico do TROPEIRO (achado pelo piloto até empatar com o RAIJIN, balanco.test). */
 const PICO_TROPEIRO = 485
 const RUA = { altura: 0.48, freioFrente: 0.66, esterco: 0.6, circuloNaAssistida: true, largura: 1.8, comprimento: 4.4, aeroFrente: 0.45 }
-/** Seis em linha turbo: torque cheio de 3500 a 5500 giros, corte a 7400. */
-const i6 = (pico: number, marchas: number[]) => motor({
+/** Seis em linha turbo: torque cheio de 3500 a 5500 giros, corte a 7400 (o KITSUNE usa a curva sem o turbo). */
+const i6 = (pico: number, marchas: number[], turbo: MotorDef["turbo"] | null = TURBO_RUA) => motor({
   curva: [[1000, pico * 0.45], [2500, pico * 0.85], [3500, pico], [5500, pico], [6800, pico * 0.85], [7400, pico * 0.7]].map(([r, t]) => [r, Math.round(t)] as const),
-  rpmCorte: 7400, rpmSobe: 7150, rpmReduz: 6000, marchas,
+  rpmCorte: 7400, rpmSobe: 7150, rpmReduz: 6000, marchas, turbo: turbo ?? undefined,
 })
 /** Quatro cilindros turbo: o torque cai mais cedo, corte a 7500. */
 const i4 = (pico: number, marchas: number[]) => motor({
   curva: [[1000, pico * 0.4], [2800, pico * 0.85], [3500, pico], [5500, pico * 0.95], [6800, pico * 0.8], [7500, pico * 0.65]].map(([r, t]) => [r, Math.round(t)] as const),
-  rpmCorte: 7500, rpmSobe: 7250, rpmReduz: 6100, marchas,
+  rpmCorte: 7500, rpmSobe: 7250, rpmReduz: 6100, marchas, turbo: { ...TURBO_RUA, atraso: 0.4, entra: 2600 },
 })
 
 /** RAIJIN (estilo R32): cupê quadrado, seis em linha biturbo, integral 40/60. A referência da Rua. */
@@ -270,7 +272,7 @@ const HAYATE: CarroDef = {
 const KITSUNE: CarroDef = {
   ...RUA, id: "kitsune-1", nome: "KITSUNE", massa: 1450, inercia: 2000, a: 1.32, b: 1.33,
   mu: 1.5, equilibrio: 1.12, cda: 0.74, cla: 1.0, freio: 1.75,
-  motor: i6(410, [62, 98, 138, 176, 214, 250]),
+  motor: i6(410, [62, 98, 138, 176, 214, 250], null),
 }
 /**
  * TAIFU (estilo Supra): cupê longo, seis em linha turbo, tração traseira. A maior máxima; sai
@@ -282,6 +284,8 @@ const TAIFU: CarroDef = {
   motor: motor({
     curva: [[1000, 251], [2500, 474], [3500, 561], [5000, 561], [5600, 503], [5900, 445]],
     rpmCorte: 5900, rpmSobe: 5700, rpmReduz: 4700, marchas: [66, 106, 150, 194, 238, 282],
+    // a turbina grande do seis em linha: a que mais demora a encher
+    turbo: { ...TURBO_RUA, atraso: 0.65, entra: 2500 },
   }),
 }
 /** ONI (estilo Evo): sedã de asa enorme, quatro turbo, integral 45/55. Gruda na curva, morre na reta. */

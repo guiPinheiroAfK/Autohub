@@ -42,7 +42,7 @@ export interface Ambiente {
 }
 
 /** Volumes de cada camada (0..1 no mestre). */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, rival: 0.18, buzina: 0.22, evento: 0.22, torcida: 0.3 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, buzina: 0.22, evento: 0.22, torcida: 0.3 }
 
 /**
  * Momentos da corrida que pedem um som próprio (dono, 07/12: "alguns efeitos sonoros quando
@@ -104,6 +104,7 @@ export class SomMotor {
   private rivalGas = 0
   private rivalPipocos = 0
   mudo = false
+  private alivios = 0
 
   constructor(motor: MotorV4 = MOTORES_V4[0]) {
     try {
@@ -266,6 +267,8 @@ export class SomMotor {
     if (!this.bus && this.gasAntes > 0.6 && a.gas < 0.1 && cb.rpm > 5200) this.pipocos = 2 + Math.floor(Math.random() * 3)
     if (this.pipocos > 0 && Math.random() < 0.18) { this.pipocos--; this.golpe("bandpass", 180 + Math.random() * 120, MIXAGEM.pipoco, 0.07, 90) }
     this.gasAntes = a.gas
+    // o turbo aliviou (motor.ts): o "pssh" da válvula, chiado agudo que some rápido
+    if (cb.alivios !== this.alivios) { this.golpe("highpass", 2400, MIXAGEM.alivio, 0.32); this.alivios = cb.alivios }
   }
 
   /** Sinal curto de cronometragem: setor recorde, melhor volta, volta fechada. */
