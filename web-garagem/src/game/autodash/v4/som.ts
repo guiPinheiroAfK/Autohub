@@ -42,7 +42,28 @@ export interface Ambiente {
 }
 
 /** Volumes de cada camada (0..1 no mestre). */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, buzina: 0.22, evento: 0.22, torcida: 0.3 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, buzina: 0.22, evento: 0.3, torcida: 0.3 }
+
+/**
+ * O rival perto do giro do jogador (dono, 11/12, ABERTO.md: "mixagem dos rivais, frequências
+ * que se somam"): dois motores quase no mesmo tom batem (o volume sobe e desce devagar, o
+ * "uá-uá") e um some dentro do outro. Até um semitom de distância (comparando também uma
+ * oitava acima e abaixo, as ordens do motor), o rival é empurrado para longe do tom do jogador
+ * (até `desvio` cents) e baixa até `ganho`: fica um motor à parte, que se ouve chegando.
+ */
+export const SEPARAR_RIVAL = { desvio: 70, ganho: 0.6 }
+
+/** Fator de volume e desvio (cents) do rival, pelos giros dos dois. Longe de um semitom: 1 e 0. */
+export function separarDoJogador(rpmRival: number, rpmJogador: number): { ganho: number; cents: number } {
+  if (rpmRival <= 0 || rpmJogador <= 0) return { ganho: 1, cents: 0 }
+  const oitavas = Math.log2(rpmRival / rpmJogador)
+  // distância em semitons até a oitava mais perto (0, ±1): o tom igual ou uma ordem acima/abaixo
+  const resto = oitavas - Math.round(oitavas), semitons = Math.abs(resto) * 12
+  const perto = Math.max(0, 1 - semitons)
+  if (perto === 0) return { ganho: 1, cents: 0 }
+  const lado = resto >= 0 ? 1 : -1
+  return { ganho: 1 - (1 - SEPARAR_RIVAL.ganho) * perto, cents: lado * SEPARAR_RIVAL.desvio * perto }
+}
 
 /**
  * Momentos da corrida que pedem um som próprio (dono, 07/12: "alguns efeitos sonoros quando
@@ -103,6 +124,7 @@ export class SomMotor {
   private rivalMarcha = 0
   private rivalGas = 0
   private rivalPipocos = 0
+  private rpmJogador = 0
   mudo = false
   private alivios = 0
 
@@ -222,6 +244,7 @@ export class SomMotor {
 
     // motor: o gravado (AudioBus) quando existe; os osciladores daqui são a reserva
     const f = cb.rpm / 30, carga = cb.trocando > 0 ? 0.25 : a.gas
+    this.rpmJogador = cb.rpm
     const proprio = this.bus ? 0 : 1
     this.bus?.engine(cb.rpm, carga, false, true, cb.cortou, 0, cb.trocando > 0)
     set(this.osc[0].frequency, f, 0.012); set(this.osc[1].frequency, f / 2, 0.012); set(this.osc[2].frequency, f * 2, 0.012)
@@ -288,7 +311,8 @@ export class SomMotor {
     if (!r || this.mudo) { this.rivalGanho.gain.setTargetAtTime(0, t, 0.1); this.rivalMarcha = 0; return }
     const set = (p: AudioParam, x: number, tau: number) => p.setTargetAtTime(x, t, tau)
     const doppler = 343 / Math.max(200, 343 - r.aproxima)
-    const f = (r.rpm / 30) * doppler
+    const sep = separarDoJogador(r.rpm * doppler, this.rpmJogador)
+    const f = (r.rpm / 30) * doppler * 2 ** (sep.cents / 1200)
     set(this.rivalOsc[0].frequency, f, 0.02); set(this.rivalOsc[1].frequency, f / 2, 0.02); set(this.rivalOsc[2].frequency, f * 2, 0.02)
     const gas = r.gas ?? 1, carga = r.trocando ? 0.2 : gas
     const perto = 1 / (1 + (r.dist / 14) ** 2)
@@ -297,7 +321,7 @@ export class SomMotor {
     set(this.rivalCarga.gain, r.cortou ? 0.3 : r.trocando ? 0.35 : 0.5 + 0.5 * carga, 0.02)
     set(this.rivalAdm.frequency, 600 + r.rpm * 0.4, 0.03)
     set(this.rivalAdmGanho.gain, 0.35 * carga * (r.rpm / 7600), 0.03)
-    set(this.rivalGanho.gain, MIXAGEM.rival * perto, 0.05)
+    set(this.rivalGanho.gain, MIXAGEM.rival * perto * sep.ganho, 0.05)
     set(this.rivalPan.pan, Math.max(-1, Math.min(1, r.lado)) * 0.8, 0.05)
     // a troca: um estalo seco; tirou o pé em giro alto: pipocos (só perto, senão não se ouve)
     const vol = MIXAGEM.rival * perto
