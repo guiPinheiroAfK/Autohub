@@ -8,6 +8,7 @@
 // pintada) + 0,4 s; bronze = piloto a 80% + 1,2 s. Ouro pede andar acima do piloto mais
 // rápido; bronze é uma volta limpa sem atacar. Até 05/12 o piloto mais rápido era o de 92%
 // e era 3–4 s mais lento que o dono; o da C1 chega a 100% (PROTOTIPO-V4.md, C1).
+import { CARROS, type Classe } from "./carros"
 import { FATORES, RITMO } from "./ritmo"
 
 export type Medalha = "ouro" | "prata" | "bronze"
@@ -30,7 +31,34 @@ export const MEDALHAS: Record<string, Record<string, Record<Medalha, number>>> =
   Object.entries(RITMO).map(([pista, carros]) => [pista, Object.fromEntries(Object.entries(carros).map(([c, t]) => [c, medalhasDoPiloto(t)]))]),
 )
 
+/**
+ * Medalhas por classe (dono, 06/12: "todos iguais → por carro; torneio com diferenças → por
+ * classe"): a meta da classe é a média das metas dos carros dela, que empatam ±0,5% na média das
+ * pistas (balanco.test). Qualquer carro da classe vale; o quadro de recordes mostra a melhor.
+ */
+export const MEDALHAS_CLASSE: Record<string, Partial<Record<Classe, Record<Medalha, number>>>> = Object.fromEntries(
+  Object.entries(MEDALHAS).map(([pista, porCarro]) => {
+    const porClasse: Partial<Record<Classe, Record<Medalha, number>>> = {}
+    for (const classe of ["rua", "gt", "prototipo"] as const) {
+      const ms = CARROS.filter((c) => c.classe === classe).map((c) => porCarro[c.id]).filter(Boolean)
+      if (!ms.length) continue
+      const media = (k: Medalha) => Math.round(ms.reduce((s, m) => s + m[k], 0) / ms.length * 10) / 10
+      porClasse[classe] = { ouro: media("ouro"), prata: media("prata"), bronze: media("bronze") }
+    }
+    return [pista, porClasse]
+  }),
+)
+
 const ORDEM: Medalha[] = ["bronze", "prata", "ouro"]
+
+/** A medalha da classe que `tempo` ganha na pista (null sem medalha). */
+export function medalhaDaClasse(pista: string, classe: Classe, tempo: number | null): Medalha | null {
+  const m = MEDALHAS_CLASSE[pista]?.[classe]
+  if (!m || tempo === null) return null
+  let tem: Medalha | null = null
+  for (const k of ORDEM) if (tempo <= m[k]) tem = k
+  return tem
+}
 
 /** A medalha que `melhor` já ganhou e a próxima, com quanto falta (s). */
 export function metas(pista: string, carro: string, melhor: number | null): { tem: Medalha | null; proxima: Medalha | null; alvo: number | null; falta: number | null } {

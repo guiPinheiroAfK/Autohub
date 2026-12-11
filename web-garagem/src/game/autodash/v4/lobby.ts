@@ -4,10 +4,10 @@
 // e só então o jogo é criado, que lê as mesmas chaves. As teclas do jogo (X, N, U, O, V, C)
 // gravam nas mesmas chaves, então o lobby reflete o que foi trocado dentro da corrida.
 import { type Acerto } from "./acertos"
-import { CARROS, type CarroV4 } from "./carros"
+import { CARROS, type CarroV4, type Classe } from "./carros"
 import { type Hora, gravarHora, gravarNevoa, lerHora, lerNevoa } from "./hora"
 import { type Estacao, type Tempo, gravarEstacao, gravarTempo, lerEstacao, lerTempo } from "./clima"
-import { MEDALHAS, type Medalha, metas } from "./medalhas"
+import { MEDALHAS, MEDALHAS_CLASSE, type Medalha, medalhaDaClasse, metas } from "./medalhas"
 import { PISTAS, type PistaDef, montarPista } from "./pista"
 import { type Nivel } from "./ritmo"
 import { type PosicaoLargada, type QuantosRivais } from "./rivais"
@@ -192,6 +192,27 @@ export function quadroDeRecordes(): LinhaRecordes[] {
   return VARIANTES.map((v) => ({
     variante: v,
     tempos: PISTAS.map((p) => { const t = recorde(p.id, v.idFisica); return { tempo: t, medalha: metas(p.id, v.carro.id, t).tem } }),
+  }))
+}
+
+export interface LinhaClasse {
+  classe: Classe
+  /** Por pista: a melhor volta com qualquer carro da classe, quem fez, a medalha e as metas da classe. */
+  pistas: { tempo: number | null; carro: string | null; medalha: Medalha | null; metas: Record<Medalha, number> | null }[]
+}
+
+/** O quadro por classe: a melhor volta de cada classe em cada pista contra a meta da classe. */
+export function quadroPorClasse(linhas: LinhaRecordes[] = quadroDeRecordes()): LinhaClasse[] {
+  return (["rua", "gt", "prototipo"] as const).map((classe) => ({
+    classe,
+    pistas: PISTAS.map((p, i) => {
+      let tempo: number | null = null, carro: string | null = null
+      for (const l of linhas) {
+        const t = l.tempos[i].tempo
+        if (l.variante.carro.classe === classe && t !== null && (tempo === null || t < tempo)) { tempo = t; carro = l.variante.carro.nome }
+      }
+      return { tempo, carro, medalha: medalhaDaClasse(p.id, classe, tempo), metas: MEDALHAS_CLASSE[p.id]?.[classe] ?? null }
+    }),
   }))
 }
 
