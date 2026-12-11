@@ -10,24 +10,26 @@ import { cn } from "@/lib/utils"
  * qual o estilo da equipe dele?"). Arrastar gira; solto, volta a girar sozinho. O Three só é
  * baixado quando a prévia aparece.
  */
-export function PreviaCarro({ def, visual, rotulo, className }: { def: CarroDef; visual: VisualCarro; rotulo: string; className?: string }) {
+/** `desvio`: o carro mais à direita do quadro (0 a 1), para um texto por cima à esquerda. */
+export function PreviaCarro({ def, visual, rotulo, className, desvio = 0 }: { def: CarroDef; visual: VisualCarro; rotulo: string; className?: string; desvio?: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const vitrine = useRef<Vitrine | null>(null)
-  // o visual mais novo, para a vitrine que termina de carregar depois de uma troca
-  const ultimo = useRef(visual)
-  ultimo.current = visual
+  // o carro mais novo, para a vitrine que termina de carregar depois de uma troca
+  const ultimo = useRef({ def, visual, desvio })
+  ultimo.current = { def, visual, desvio }
 
+  // um renderer só por prévia: trocar de carro troca o modelo, não o contexto WebGL
   useEffect(() => {
     let vivo = true
     import("@/game/autodash/v4/vitrine").then(({ Vitrine }) => {
       if (!vivo || !canvas.current) return
-      vitrine.current = new Vitrine(canvas.current, def, ultimo.current)
+      vitrine.current = new Vitrine(canvas.current, ultimo.current.def, ultimo.current.visual, ultimo.current.desvio)
       if (import.meta.env.DEV) (globalThis as { __vitrine?: Vitrine }).__vitrine = vitrine.current
     })
     return () => { vivo = false; vitrine.current?.destruir(); vitrine.current = null }
-  }, [def])
+  }, [])
 
-  useEffect(() => { vitrine.current?.mostrar(visual) }, [visual])
+  useEffect(() => { vitrine.current?.trocar(def, visual) }, [def, visual])
 
   const arrasto = useRef<{ x: number; a: number } | null>(null)
   const descer = (e: PointerEvent) => {

@@ -2,8 +2,8 @@
 // palco simples. Usa o mesmo `montarCarro` do jogo, então o que se vê aqui é o que vai à
 // pista. Carregada só quando a garagem abre (import() na página): o lobby segue sem Three.
 import {
-  CircleGeometry, Color, DirectionalLight, Group, HemisphereLight, type InstancedMesh, type Material, Mesh, MeshLambertMaterial,
-  type MeshBasicMaterial, type Object3D, PerspectiveCamera, Scene, WebGLRenderer,
+  CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, type InstancedMesh, type Material, Mesh, MeshBasicMaterial,
+  MeshLambertMaterial, type Object3D, PerspectiveCamera, RingGeometry, Scene, SpotLight, WebGLRenderer,
 } from "three"
 import type { CarroDef } from "./carro"
 import { montarCarro, posarRodas } from "./modelo"
@@ -31,24 +31,35 @@ export class Vitrine {
   /** Ângulo da volta (rad). Arrastar com o mouse gira; solto, volta a girar sozinho. */
   angulo = 0.6
   arrastando = false
+  /** Quanto o carro vai para a direita do quadro (0 no meio; o lobby põe a ficha à esquerda). */
+  desvio = 0
   private readonly canvas: HTMLCanvasElement
-  private readonly def: CarroDef
+  private def: CarroDef
+  private readonly observador: ResizeObserver | null
 
-  constructor(canvas: HTMLCanvasElement, def: CarroDef, visual: VisualCarro) {
+  constructor(canvas: HTMLCanvasElement, def: CarroDef, visual: VisualCarro, desvio = 0) {
     this.canvas = canvas
+    this.desvio = desvio
     this.def = def
     this.renderer = new WebGLRenderer({ canvas, antialias: true })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2))
-    this.cena.background = new Color(0x15161a)
-    this.cena.add(new HemisphereLight(0xdfe8ff, 0x30302c, 1.4))
-    const sol = new DirectionalLight(0xffffff, 2.2); sol.position.set(4, 6, 3); this.cena.add(sol)
-    const chao = new Mesh(new CircleGeometry(3.6, 48), new MeshLambertMaterial({ color: 0x2b2d33 }))
-    chao.rotation.x = -Math.PI / 2
-    this.cena.add(chao, this.palco)
-    this.camera.position.set(0, 1.7, 7.4)
-    this.camera.lookAt(0, 0.55, 0)
+    // o palco de exposição (11/12, lobby novo): chão escuro que some na névoa, um foco de cima
+    // e o anel vermelho em volta do carro
+    this.cena.background = new Color(0x0f1013)
+    this.cena.fog = new Fog(0x0f1013, 9, 22)
+    this.cena.add(new HemisphereLight(0xdfe8ff, 0x30302c, 1.1))
+    const sol = new DirectionalLight(0xffffff, 1.8); sol.position.set(4, 6, 3); this.cena.add(sol)
+    const foco = new SpotLight(0xfff2e0, 60, 16, 0.5, 0.6); foco.position.set(0, 8, 1.5); this.cena.add(foco)
+    const chao = new Mesh(new CircleGeometry(30, 64), new MeshLambertMaterial({ color: 0x1d1f24 }))
+    const disco = new Mesh(new CircleGeometry(3.4, 64), new MeshLambertMaterial({ color: 0x2b2d33 }))
+    const anel = new Mesh(new RingGeometry(3.4, 3.48, 96), new MeshBasicMaterial({ color: 0xdc2626 }))
+    for (const m of [chao, disco, anel]) m.rotation.x = -Math.PI / 2
+    disco.position.y = 0.004; anel.position.y = 0.006
+    this.cena.add(chao, disco, anel, this.palco)
     this.mostrar(visual)
     this.tamanho()
+    this.observador = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.tamanho())
+    this.observador?.observe(canvas)
     const quadro = (t: number) => {
       if (this.raf === -1) return
       const dt = Math.min(0.05, (t - this.t0) / 1000); this.t0 = t
@@ -60,6 +71,12 @@ export class Vitrine {
     this.raf = requestAnimationFrame(quadro)
   }
 
+  /** Troca o carro sem trocar o renderer (o lobby troca de carro a toda hora). */
+  trocar(def: CarroDef, visual: VisualCarro) {
+    this.def = def
+    this.mostrar(visual)
+  }
+
   /** Remonta o carro com a receita nova e solta o anterior (não acumula memória). */
   mostrar(visual: VisualCarro) {
     if (this.carro) { this.palco.remove(this.carro); soltar(this.carro) }
@@ -68,6 +85,17 @@ export class Vitrine {
     posarRodas(g, 0.25, 0)
     this.carro = g
     this.palco.add(g)
+    this.enquadrar()
+  }
+
+  /** A câmera de três-quartos, mais longe para o carro comprido e para a tela estreita. */
+  private enquadrar() {
+    const L = this.def.comprimento, estreita = Math.max(1, 1.5 / this.camera.aspect)
+    const d = (5.6 + L * 0.45) * estreita * (1 + this.desvio * 0.6)
+    this.camera.position.set(0, 0.26 * d, d)
+    this.camera.lookAt(0, 0.5, 0)
+    // anda de lado olhando para a mesma direção: o carro desliza no quadro sem girar
+    this.camera.translateX(-this.desvio * d * 0.2)
   }
 
   tamanho() {
@@ -76,6 +104,7 @@ export class Vitrine {
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
+    this.enquadrar()
   }
 
   /** Só para medir: a memória do renderer (geometrias, texturas) e as chamadas do último quadro. */
@@ -84,6 +113,7 @@ export class Vitrine {
   destruir() {
     cancelAnimationFrame(this.raf)
     this.raf = -1
+    this.observador?.disconnect()
     soltar(this.cena)
     this.renderer.dispose()
     this.renderer.forceContextLoss()

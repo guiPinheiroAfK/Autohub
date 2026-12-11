@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowLeft, Flag, Gamepad2, Gauge, GraduationCap, KeyRound, Keyboard, Paintbrush, Radio, Timer, TrafficCone, Trophy, Users, Wind } from "lucide-react"
-import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
+import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
 import { type Escolhas, MODOS_LOBBY, type ModoLobby, cartao, escolherModo, gravarEscolhas, hex, km, lerEscolhas, miniatura, modoNaPista, recordeArrancada, recordeDrift, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
 import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
 import { NOME_TRASEIRA, TRASEIRAS } from "@/game/autodash/v4/drift"
@@ -18,7 +18,10 @@ import { PINTURAS, lerVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
 import { Comandos } from "./Comandos"
 import { Controles } from "./Controles"
+import { FichaCarro, NomeCarro } from "./FichaCarro"
+import { FilaCarros } from "./FilaCarros"
 import { Garagem } from "./Garagem"
+import { PreviaCarro } from "./PreviaCarro"
 import { Janela } from "./Janela"
 import { Bolinha } from "./Bolinha"
 import { Recordes } from "./Recordes"
@@ -82,6 +85,10 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
   const recDrift = useMemo(() => recordeDrift(pistaAtual, e.carro), [pistaAtual, e.carro])
   const recArrancada = useMemo(() => recordeArrancada(e.carro), [e.carro])
   const acerto = carro.acertos.find((a) => a.id === e.acerto) ?? carro.acertos[0]
+  // a receita do carro na vitrine: a da garagem, com a cor escolhida aqui. Com a garagem aberta a
+  // vitrine do lobby sai (a garagem tem a dela; duas cenas 3D ao mesmo tempo só gastam), e ao
+  // fechar volta com o que mudou lá
+  const visual = useMemo(() => janela === "garagem" ? null : { ...lerVisual(carro.id), pintura: e.pintura }, [carro.id, e.pintura, janela])
   const pistaSempreNoite = lista.find((p) => p.id === pistaAtual)?.ambiente === "porto"
   const naPista = modoNaPista(e.modo)
   /** O nível dos rivais da Corrida, lembrado enquanto o modo é outro (no relógio `rivais` é null). */
@@ -102,7 +109,9 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
   // as linhas da tela em ordem (↑↓ anda entre elas): o modo é a 0, a pista a 1 (quando tem)
   let n = 1
   const prox = () => n++
-  const kModo = 0, kPista = naPista ? prox() : -1
+  // a pista ganha o número dela quando aparece na tela (depois das linhas do carro)
+  const kModo = 0
+  let kPista = -1
   /** ↑↓ move entre as linhas; Enter vai de qualquer linha. */
   const navegar = (k: number) => (ev: KeyboardEvent<HTMLElement>) => {
     const alvo = ev.key === "ArrowUp" ? k - 1 : ev.key === "ArrowDown" ? k + 1 : null
@@ -180,14 +189,56 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
           <p className="min-h-5 text-[13px] text-muted-foreground">{dicaModo}</p>
         </section>
 
-        <div className="grid min-h-0 grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-[1.05fr_1fr]">
-          {/* 2. onde: a pista e as opções do modo (a arrancada e o tutorial têm lugar próprio) */}
+        <div className="grid min-h-0 grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-[1.25fr_1fr]">
+          {/* 2. com o quê (11/12, lobby novo): o carro em exposição, a ficha dele e a fila por classe */}
+          <section className="flex min-h-0 flex-col gap-3">
+            <div className="relative shrink-0 overflow-hidden rounded-2xl ring-1 ring-border">
+              {visual
+                ? <PreviaCarro def={carro.def} visual={visual} rotulo={`${carro.nome} em exposição, girando`} className="aspect-[16/9] rounded-none" desvio={0.15} />
+                : <div className="aspect-[16/9] bg-[#0f1013]" />}
+              <NomeCarro carro={carro} className="pointer-events-none absolute left-0 top-0 p-4 sm:p-5" />
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={() => setJanela("garagem")}
+                className={cn(BOTAO_LEVE, "absolute bottom-3 right-3 bg-black/60 backdrop-blur")}
+              >
+                <Paintbrush className="size-4" /> Garagem
+              </button>
+            </div>
+            <FichaCarro carro={carro} className="px-1" />
+            <FilaCarros {...fila()} valor={e.carro} aoMudar={(v) => mudar({ carro: v })} />
+            <Seletor
+              {...fila()}
+              nome="Acerto"
+              valor={acerto.id}
+              aoMudar={(v) => mudar({ acerto: v })}
+              opcoes={carro.acertos.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))}
+              classeOpcao={OPCAO_COMPACTA}
+              dica={acerto.resumo}
+            />
+            <Seletor
+              {...fila()}
+              nome="Pintura"
+              valor={e.pintura}
+              aoMudar={(v) => mudar({ pintura: v })}
+              opcoes={PINTURAS.map((p, i) => ({
+                valor: i,
+                titulo: p.nome,
+                rotulo: <span className="block size-[18px] rounded-full border border-black/30" style={{ background: hex(p.corpo), boxShadow: `inset -5px -5px 0 ${hex(p.detalhe)}` }}><span className="sr-only">{p.nome}</span></span>,
+              }))}
+              classeOpcao="rounded-full p-[3px]"
+              dica={<>{PINTURAS[e.pintura]?.nome} · rodas, acabamento e aerofólio na <button type="button" tabIndex={-1} onClick={() => setJanela("garagem")} className="underline underline-offset-2 hover:text-foreground">Garagem</button></>}
+            />
+          </section>
+
+          {/* 3. onde e como: a pista, as opções do modo, o clima e o resto; CORRER no fim */}
           <section className="flex min-h-0 flex-col gap-3">
             {naPista ? (
               <>
             <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Pista</span>
             <div
-              ref={linha(kPista)}
+              ref={linha((kPista = prox()))}
               role="radiogroup"
               aria-label="Pista"
               tabIndex={0}
@@ -386,40 +437,6 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
                 dica={e.tempo === "chuva" || e.tempo === "neve" ? `${TEMPOS.find((x) => x.id === e.tempo)!.dica} Recorde e fantasma à parte.` : undefined}
               />
             </div>
-          </section>
-
-          {/* 3. com o quê: carro, acerto e o resto; CORRER no fim */}
-          <section className="flex min-h-0 flex-col gap-2.5">
-            <Seletor
-              {...fila()}
-              nome="Carro"
-              valor={e.carro}
-              aoMudar={(v) => mudar({ carro: v })}
-              opcoes={CARROS.map((c) => ({ valor: c.id, rotulo: <span className="font-display font-semibold">{c.nome}</span> }))}
-              dica={`${CLASSES[carro.classe].nome} · ${carro.resumo}`}
-            />
-            <Seletor
-              {...fila()}
-              nome="Acerto"
-              valor={acerto.id}
-              aoMudar={(v) => mudar({ acerto: v })}
-              opcoes={carro.acertos.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))}
-              classeOpcao={OPCAO_COMPACTA}
-              dica={acerto.resumo}
-            />
-            <Seletor
-              {...fila()}
-              nome="Pintura"
-              valor={e.pintura}
-              aoMudar={(v) => mudar({ pintura: v })}
-              opcoes={PINTURAS.map((p, i) => ({
-                valor: i,
-                titulo: p.nome,
-                rotulo: <span className="block size-[18px] rounded-full border border-black/30" style={{ background: hex(p.corpo), boxShadow: `inset -5px -5px 0 ${hex(p.detalhe)}` }}><span className="sr-only">{p.nome}</span></span>,
-              }))}
-              classeOpcao="rounded-full p-[3px]"
-              dica={<>{PINTURAS[e.pintura]?.nome} · rodas, acabamento e aerofólio na <button type="button" tabIndex={-1} onClick={() => setJanela("garagem")} className="underline underline-offset-2 hover:text-foreground">Garagem</button></>}
-            />
             <Seletor
               {...fila()}
               nome="Câmera"
