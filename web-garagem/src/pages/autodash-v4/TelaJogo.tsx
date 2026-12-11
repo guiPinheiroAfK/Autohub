@@ -49,8 +49,12 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
   useEffect(() => {
     let vivo = true
     const t0 = performance.now()
-    import("@/game/autodash/v4")
-      .then(({ JogoV4 }) => {
+    // montar a pista trava a página (o Planalto leva ~6 s num PC lento): espera o aviso
+    // "Montando a pista…" ser pintado antes (um quadro e mais um ciclo), senão a tela fica
+    // parada no lobby sem dizer nada
+    const pintado = () => new Promise<void>((ok) => requestAnimationFrame(() => setTimeout(ok, 0)))
+    Promise.all([import("@/game/autodash/v4"), pintado()])
+      .then(([{ JogoV4 }]) => {
         if (!vivo || !caixaRef.current || !glRef.current || !hudRef.current) return
         const jogo = new JogoV4(glRef.current, hudRef.current, caixaRef.current, {
           aoPausar: (p) => setPausa(p ? jogo.estadoPausa : null),
