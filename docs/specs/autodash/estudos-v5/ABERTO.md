@@ -449,7 +449,16 @@ novos no lobby (PR #47).
 
 **Acabamento**
 - Mixagem dos motores dos rivais (frequências que se somam) e eventos um pouco mais altos.
-- Traseira do KITSUNE; capricho na garagem; o modo Trânsito.
+- ~~Traseira do KITSUNE~~ (11/12: bumerangue grande em moldura fumê, tampa afinando entre os
+  para-lamas); ~~capricho na garagem~~ (11/12: lobby com o carro em exposição e a ficha, garagem em
+  abas); o modo Trânsito (próximo: no jeito do No Hesi, ver "Direção" abaixo).
+
+**Direção (11/12, o que falta na física e nas ajudas)**
+- Turbo com atraso (lag e pressão subindo) e alívio na troca; hoje o turbo é só o formato da curva.
+- Diferencial (aberto, autoblocante, travado): hoje as duas rodas da tração recebem igual.
+- Controle de largada (launch) no automático; hoje só a embreagem segura o giro.
+- Ajudas no lobby: controle de tração e ABS em níveis (a tecla T só liga e desliga o TC; o ABS
+  não tem tecla).
 - ~~Faróis dos rivais~~ (11/12: à noite os rivais acendem o facho no chão, só de perto, e o
   brilho dos faróis de todos num Points só).
 - ~~Aviso de "carregando"~~ (11/12: o "Montando a pista…" já existia; agora a montagem espera
