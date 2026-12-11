@@ -182,7 +182,7 @@ export function corpoDoCarro(forma: FormaCarro, def: { comprimento: number; a: n
 export interface Estilo {
   farol: "retangular" | "fino" | "vertical" | "redondo" | "triplo" | "angular" | "chapado" | "led"
   boca: "fenda" | "oval" | "larga" | "tres" | "bocao" | "splitter"
-  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led" | "coluna"
+  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led" | "coluna" | "angulo"
   asa: "postes" | "labio" | "arco" | "dupla"
   escape: "dois" | "um" | "duplo" | "centro" | "tres"
   colunas: readonly number[]
@@ -462,12 +462,40 @@ export const HATCH: FormaCarro = {
   medidas: { comprimento: 4.1, frente: 0.92 },
 }
 
-export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA, HATCH]
+/**
+ * TROPEIRO (11/12): sedã de três volumes dos anos 90, inventado. Capô comprido e baixo,
+ * cabine de quatro portas com o teto reto, porta-malas comprido com um lábio discreto; faróis
+ * retangulares e as lanternas em L dobrando as quinas. 4,6 m, balanço dianteiro de 0,9 m.
+ */
+export const TRES_VOLUMES: FormaCarro = {
+  ...DE_RUA, id: "tres-volumes",
+  perfilCorpo: [
+    [0.5, 0.3], [0.5, 0.48], [0.49, 0.6], [0.44, 0.69], [0.32, 0.77], [0.2, 0.82], // bico e capô comprido
+    [-0.1, 0.87], [-0.28, 0.9], [-0.33, 0.95], [-0.47, 0.96], // cintura e porta-malas
+    [-0.5, 0.86], [-0.5, 0.6], [-0.5, 0.45], [-0.49, 0.32], // traseira
+  ],
+  perfilCabine: [[0.2, 0.82], [0.03, 1.3], [-0.13, 1.35], [-0.22, 1.32], [-0.3, 1.1], [-0.33, 0.95], [-0.28, 0.9], [-0.1, 0.87]],
+  chanfro: 0.08, chanfroCabine: 0.06,
+  roda: { raio: 0.32, largura: 0.25, aro: 0.68, raios: 5 },
+  faixa: { comprimento: 0.26, x: 0.32, y: 0.79, largura: 0.22, inclina: -0.12 },
+  asa: { x: 0.12, y: 1.0, corda: 0.12, envergadura: 0.86, suporteZ: 0.3 },
+  farol: { y: 0.62 },
+  lanterna: { y: 0.8 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.13, y: 0.94, z: 0.55 },
+  estilo: {
+    farol: "retangular", boca: "tres", lanterna: "angulo", asa: "labio", escape: "dois", colunas: [-0.06],
+    afina: { nariz: 0.03, cauda: 0.02, ombro: 0.04, teto: 0.12 },
+  },
+  medidas: { comprimento: 4.6, frente: 0.9 },
+}
+
+export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA, HATCH, TRES_VOLUMES]
 
 /** A forma é do carro, não da garagem (06/12): cada carro com o seu desenho. */
 export const FORMA_DO_CARRO: Readonly<Record<string, string>> = {
   carcara: CUPE.id, tormenta: CUNHA.id, zenite: PROTOTIPO.id,
-  raijin: QUADRADO.id, hayate: ARREDONDADO.id, kitsune: LONGO.id, taifu: LISO.id, oni: SEDA.id, faisca: HATCH.id,
+  raijin: QUADRADO.id, hayate: ARREDONDADO.id, kitsune: LONGO.id, taifu: LISO.id, oni: SEDA.id, faisca: HATCH.id, tropeiro: TRES_VOLUMES.id,
 }
 export const formaDoCarro = (idCarro: string) => FORMA_DO_CARRO[idCarro] ?? CUPE.id
 

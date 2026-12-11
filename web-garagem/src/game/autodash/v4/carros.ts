@@ -48,7 +48,7 @@ export interface CarroV4 {
 export const FAIXA_GRAVADA: Partial<Record<MotorV4, readonly [number, number]>> = {
   boxer6: [890, 7920], "v8-plano": [990, 8860], v12: [940, 11690], "v8-cruzado": [720, 6250], "v8-cruzado-ford": [710, 5450],
   "i6-corrida": [1000, 7900], i6: [1000, 5900], v6: [715, 7430], i4: [1000, 8400], "i4-turbo": [1000, 8400],
-  "i4-pequeno": [750, 7300],
+  "i4-pequeno": [750, 7300], "i6-aspirado": [1050, 6900],
 }
 
 const motor = (o: Partial<MotorDef>): MotorDef => ({ ...MOTOR_TESTE, ...o })
@@ -155,6 +155,8 @@ const ZENITE: CarroDef = {
  */
 /** N·m de pico do FAÍSCA (achado pelo piloto até empatar com o RAIJIN, balanco.test). */
 const PICO_FAISCA = 320
+/** N·m de pico do TROPEIRO (achado pelo piloto até empatar com o RAIJIN, balanco.test). */
+const PICO_TROPEIRO = 485
 const RUA = { altura: 0.48, freioFrente: 0.66, esterco: 0.6, circuloNaAssistida: true, largura: 1.8, comprimento: 4.4, aeroFrente: 0.45 }
 /** Seis em linha turbo: torque cheio de 3500 a 5500 giros, corte a 7400. */
 const i6 = (pico: number, marchas: number[]) => motor({
@@ -229,6 +231,21 @@ export const FAISCA: CarroDef = {
   motor: i4Alto(PICO_FAISCA, [58, 90, 124, 158, 192, 228]),
 }
 
+/**
+ * TROPEIRO (11/12, plano de 06/12): sedã de três volumes de tração traseira, seis em linha
+ * aspirado de torque largo (o som do M52, até 6900). Pesado e comprido, com o peso quase
+ * meio a meio: entra na curva manso e sai de lado no gás. Inércia de 2600 (com 2300 o piloto de
+ * drift do Parque batia no muro duas vezes por volta: o carro girava rápido demais para o peso).
+ */
+export const TROPEIRO: CarroDef = {
+  ...RUA, id: "tropeiro-1", nome: "TROPEIRO", massa: 1480, inercia: 2600, a: 1.32, b: 1.41,
+  mu: 1.45, equilibrio: 1.16, cda: 0.7, cla: 0.8, freio: 1.7, comprimento: 4.6,
+  motor: motor({
+    curva: [[1000, PICO_TROPEIRO * 0.62], [2500, PICO_TROPEIRO * 0.88], [3800, PICO_TROPEIRO], [4800, PICO_TROPEIRO], [6000, PICO_TROPEIRO * 0.9], [6900, PICO_TROPEIRO * 0.76]].map(([r, t]) => [r, Math.round(t)] as const),
+    rpmLenta: 1000, rpmCorte: 6900, rpmSobe: 6700, rpmReduz: 5400, marchas: [62, 100, 140, 180, 220, 258],
+  }),
+}
+
 export const CARROS: CarroV4[] = [
   {
     id: "carcara", nome: "CARCARÁ", motor: "v8-cruzado-ford", classe: "gt",
@@ -269,6 +286,11 @@ export const CARROS: CarroV4[] = [
     id: "faisca", nome: "FAÍSCA", motor: "i4-pequeno", classe: "rua",
     resumo: "hatch leve de tração dianteira, 4 aspirado: o mais leve da Rua, puxa pela frente na curva",
     def: FAISCA, acertos: acertosDe(FAISCA, 0.62, 0.72),
+  },
+  {
+    id: "tropeiro", nome: "TROPEIRO", motor: "i6-aspirado", classe: "rua",
+    resumo: "sedã de tração traseira, seis em linha aspirado: manso na entrada, sai de lado no gás",
+    def: TROPEIRO, acertos: acertosDe(TROPEIRO, 0.64, 0.76),
   },
   {
     id: "oni", nome: "ONI", motor: "i4", classe: "rua",

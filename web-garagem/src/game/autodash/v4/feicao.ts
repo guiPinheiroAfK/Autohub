@@ -325,6 +325,11 @@ export function feicao(
       par(-1, f.lanternas, caixa(0.05, 0.34, 0.1), 0.05, T + 0.08, hw - 0.06, 0.014, verm)
       par(-1, f.fosco, caixa(0.05, 0.05, 0.12), 0.05, T - 0.12, hw - 0.06, 0.004, preto)
       break
+    case "angulo": // TROPEIRO: as lanternas em L, deitadas na tampa e dobrando a quina para baixo
+      par(-1, f.lanternas, caixa(0.05, 0.08, 0.34), 0.05, T, hw - 0.2, 0.014, verm)
+      par(-1, f.lanternas, caixa(0.05, 0.2, 0.08), 0.05, T - 0.06, hw - 0.05, 0.014, verm)
+      um(-1, f.fosco, caixa(0.05, 0.08, 2 * (hw - 0.37)), 0.05, T, 0, 0.004, preto)
+      break
     case "led": // ZÊNITE: um risco de lado a lado e as pontas em pé
       um(-1, f.lanternas, caixa(0.05, 0.03, 2 * hw), 0.05, T, 0, 0.012, verm)
       par(-1, f.lanternas, caixa(0.05, 0.16, 0.035), 0.05, T - 0.05, hw - 0.02, 0.014, verm)

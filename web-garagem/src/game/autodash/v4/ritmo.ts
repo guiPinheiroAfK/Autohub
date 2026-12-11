@@ -22,7 +22,7 @@ export const FATORES = [0.6, 0.7, 0.8, 0.84, 0.88, 0.92, 0.96, 1] as const
  * Tempo de volta (s) do piloto em cada fator de `FATORES`: pista → id do carro (carros.ts).
  * Com o vento do jogo, média das duas primeiras voltas lançadas, no acerto de cada carro
  * (o CARCARÁ no acerto padrão). Gerado em 05/12 pelo piloto da C1; a TORMENTA de novo em
- * 06/12, na classe GT, e os cinco da classe Rua no mesmo dia; o FAÍSCA em 11/12.
+ * 06/12, na classe GT, e os cinco da classe Rua no mesmo dia; o FAÍSCA e o TROPEIRO em 11/12.
  */
 export const RITMO: Record<string, Record<string, readonly number[]>> = {
   // TABELA_RITMO=1 npx vitest run ritmo imprime estas linhas de novo
@@ -36,6 +36,7 @@ export const RITMO: Record<string, Record<string, readonly number[]>> = {
     taifu: [84.09, 79.88, 76.58, 75.52, 74.90, 74.03, 73.59, 72.91],
     oni: [83.51, 79.83, 77.20, 76.20, 75.28, 74.41, 73.66, 73.02],
     faisca: [83.84, 79.56, 76.64, 76.29, 75.50, 74.53, 73.71, 73.03],
+    tropeiro: [83.87, 79.88, 77.02, 75.92, 74.96, 74.14, 73.45, 72.87],
   },
   "proto-1": {
     carcara: [48.76, 46.24, 44.45, 43.89, 43.37, 42.92, 42.49, 42.09],
@@ -47,6 +48,7 @@ export const RITMO: Record<string, Record<string, readonly number[]>> = {
     taifu: [54.80, 51.86, 49.81, 49.15, 48.55, 48.00, 47.51, 47.07],
     oni: [53.79, 51.27, 49.43, 48.85, 48.34, 47.88, 47.45, 47.06],
     faisca: [54.08, 51.47, 49.65, 49.04, 48.43, 47.87, 47.49, 47.07],
+    tropeiro: [54.46, 51.60, 49.63, 49.01, 48.44, 47.93, 47.49, 47.06],
   },
   // Rua do Porto (D3, 05/12), gerada pelo mesmo piloto
   "porto": {
@@ -59,6 +61,7 @@ export const RITMO: Record<string, Record<string, readonly number[]>> = {
     taifu: [48.71, 45.69, 43.74, 43.11, 42.55, 42.03, 41.58, 41.19],
     oni: [47.15, 44.53, 42.74, 42.14, 41.60, 41.12, 40.69, 40.32],
     faisca: [48.31, 45.62, 43.67, 43.04, 42.45, 41.94, 41.49, 41.12],
+    tropeiro: [48.19, 45.33, 43.41, 42.79, 42.23, 41.71, 41.27, 40.88],
   },
   // Circuito do Planalto (estudo 11, 05/12), gerado pelo mesmo piloto
   "planalto": {
@@ -71,6 +74,7 @@ export const RITMO: Record<string, Record<string, readonly number[]>> = {
     taifu: [122.10, 115.96, 111.61, 110.18, 108.98, 107.94, 107.04, 106.25],
     oni: [121.80, 116.80, 112.94, 111.78, 110.92, 110.14, 109.42, 108.76],
     faisca: [121.55, 116.57, 112.46, 111.15, 110.00, 109.01, 108.15, 107.47],
+    tropeiro: [122.14, 116.33, 112.04, 110.78, 109.69, 108.69, 107.87, 107.17],
   },
   // Circuito do Litoral (estudo 01, passo 4, 06/12), gerado pelo mesmo piloto
   "litoral": {
@@ -83,6 +87,7 @@ export const RITMO: Record<string, Record<string, readonly number[]>> = {
     taifu: [58.51, 55.34, 53.14, 52.40, 51.75, 51.19, 50.68, 50.31],
     oni: [57.42, 54.47, 52.50, 51.95, 51.44, 50.97, 50.55, 50.17],
     faisca: [57.76, 54.78, 52.67, 51.95, 51.28, 50.77, 50.31, 49.89],
+    tropeiro: [58.30, 55.25, 53.03, 52.32, 51.68, 51.11, 50.65, 50.26],
   },
 }
 
