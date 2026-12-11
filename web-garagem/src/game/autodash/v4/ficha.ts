@@ -21,6 +21,9 @@ export interface Ficha extends Medida {
   /** Fração do peso na frente (0–1). */
   frente: number
   tracao: "traseira" | "dianteira" | "integral"
+  diferencial: "aberto" | "autoblocante"
+  /** Com turbo (motor.ts): a potência é a de pressão cheia. */
+  turbo: boolean
   /** kg por cv. */
   kgPorCv: number
 }
@@ -77,5 +80,7 @@ export function fichaDe(id: string, def: CarroDef): Ficha {
     cv, rpmCv: rpm, kg: def.massa, kgPorCv: def.massa / cv,
     frente: def.b / (def.a + def.b),
     tracao: tf >= 1 ? "dianteira" : tf > 0 ? "integral" : "traseira",
+    diferencial: def.diferencial ?? "autoblocante",
+    turbo: !!def.motor.turbo,
   }
 }

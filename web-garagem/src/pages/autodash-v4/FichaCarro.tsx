@@ -62,10 +62,11 @@ export function FichaCarro({ carro, className }: { carro: CarroV4; className?: s
         ))}
       </dl>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] tabular-nums text-muted-foreground">
-        <span><b className="text-foreground">{f.cv}</b> cv a {f.rpmCv.toLocaleString("pt-BR")} rpm</span>
+        <span><b className="text-foreground">{f.cv}</b> cv a {f.rpmCv.toLocaleString("pt-BR")} rpm{f.turbo && <> · <b className="text-sky-400">turbo</b></>}</span>
         <span><b className="text-foreground">{f.kg.toLocaleString("pt-BR")}</b> kg</span>
         <span><b className="text-foreground">{Math.round(f.frente * 100)}%</b> na frente</span>
         <span>Tração <b className="text-foreground">{TRACAO[f.tracao].toLowerCase()}</b></span>
+        <span>Diferencial <b className="text-foreground">{f.diferencial}</b></span>
       </div>
     </div>
   )

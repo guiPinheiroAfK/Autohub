@@ -106,8 +106,9 @@ export function escalaMotorDrift(def: CarroDef): number {
 /** O carro com o acerto de drift. O id muda: fantasma e telemetria não se misturam com os de pista. */
 export function defDrift(def: CarroDef, traseira: Traseira): CarroDef {
   const k = escalaMotorDrift(def)
+  // o acerto de drift troca a tração para trás e fecha o diferencial (o FAÍSCA vem aberto)
   const motor = { ...def.motor, curva: def.motor.curva.map(([rpm, nm]) => [rpm, nm * k] as const) }
-  return { ...def, id: `${def.id}~drift-${traseira}`, esterco: Math.max(def.esterco, ACERTO_DRIFT.esterco), maoLat: ACERTO_DRIFT.mao, maoComGas: true, tracaoFrente: 0, equilibrio: ACERTO_DRIFT.equilibrio[traseira], motor, inercia: Math.max(def.inercia, def.massa * ACERTO_DRIFT.inerciaPorKg) / k }
+  return { ...def, id: `${def.id}~drift-${traseira}`, esterco: Math.max(def.esterco, ACERTO_DRIFT.esterco), maoLat: ACERTO_DRIFT.mao, maoComGas: true, tracaoFrente: 0, diferencial: "autoblocante", equilibrio: ACERTO_DRIFT.equilibrio[traseira], motor, inercia: Math.max(def.inercia, def.massa * ACERTO_DRIFT.inerciaPorKg) / k }
 }
 
 export interface Drift {

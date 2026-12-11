@@ -238,7 +238,7 @@ export const ESTRELA: CarroDef = {
  * automático até a média das cinco pistas empatar com o RAIJIN (balanco.test).
  */
 /** N·m de pico do FAÍSCA (achado pelo piloto até empatar com o RAIJIN, balanco.test). */
-const PICO_FAISCA = 320
+const PICO_FAISCA = 350
 /** N·m de pico do TROPEIRO (achado pelo piloto até empatar com o RAIJIN, balanco.test). */
 const PICO_TROPEIRO = 485
 const RUA = { altura: 0.48, freioFrente: 0.66, esterco: 0.6, circuloNaAssistida: true, largura: 1.8, comprimento: 4.4, aeroFrente: 0.45 }
@@ -313,7 +313,7 @@ const i4Alto = (pico: number, marchas: number[]) => motor({
 export const FAISCA: CarroDef = {
   ...RUA, id: "faisca-1", nome: "FAÍSCA", massa: 1090, inercia: 1500, a: 1.08, b: 1.44,
   mu: 1.48, equilibrio: 1.35, cda: 0.66, cla: 0.9, freio: 1.7, freioFrente: 0.72, tracaoFrente: 1,
-  largura: 1.75, comprimento: 4.1,
+  largura: 1.75, comprimento: 4.1, diferencial: "aberto",
   motor: i4Alto(PICO_FAISCA, [58, 90, 124, 158, 192, 228]),
 }
 

@@ -11,6 +11,12 @@ import { DANO, type Dano, arrastoDano, destruido, gripEixo, motorDano, puxaDano 
 import { type Cambio, EMBREAGEM, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor } from "./motor"
 
 export const G = 9.81
+
+/**
+ * Diferencial aberto (CarroDef.diferencial): bitola como fração da largura, e o mínimo do eixo
+ * que sobra com a roda de dentro no ar (ela ainda gira a outra um pouco).
+ */
+export const ABERTO = { bitola: 0.85, minimo: 0.3 }
 export const HZ = 240 // passos de física por segundo (fixo: tempo e fantasma não dependem da máquina)
 
 /** 0..1 com começo e fim macios (0 abaixo de 0, 1 acima de 1). */
@@ -54,6 +60,12 @@ export interface CarroDef {
    * carro parado e sobe até a inteira em `ate` m/s; dali em diante gruda. Só o carro preparado.
    */
   sabao?: { mu: number; ate: number }
+  /**
+   * Diferencial do eixo de tração (11/12): "autoblocante" (sem dizer, todos os de antes) leva a
+   * força às duas rodas; "aberto" leva só o que a roda de dentro aguenta, e na curva ela
+   * descarrega: acelerando de lado a roda de dentro patina e o carro não sai (ABERTO).
+   */
+  diferencial?: "aberto" | "autoblocante"
   largura: number    // m (desenho e muro)
   comprimento: number
 }
@@ -273,6 +285,13 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const tf = d.tracaoFrente ?? 0
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = -freio * (1 - d.freioFrente) + motor * (1 - tf)
+  // diferencial aberto: o eixo empurra no máximo o dobro do que a roda de dentro aguenta, e ela
+  // perde carga com a curva (transferência ay·h/(g·bitola/2)); de reta, nada muda
+  if (d.diferencial === "aberto" && motor > 0) {
+    const dentro = Math.max(ABERTO.minimo, 1 - 2 * Math.abs(c.ay) * d.altura / (G * d.largura * ABERTO.bitola))
+    if (tf > 0 && pedeF > 0) pedeF = Math.min(pedeF, dentro * capF)
+    if (tf < 1 && pedeR > 0) pedeR = Math.min(pedeR, dentro * capR)
+  }
   // freio de mão: freia a traseira e tira 40% da aderência de lado dela, sem travar
   // de vez. Um toque solta a traseira; segurar muito roda (playtest: travar roda sempre).
   let maoLat = 1
