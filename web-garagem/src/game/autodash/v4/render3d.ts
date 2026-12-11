@@ -569,7 +569,10 @@ export class Cena3D {
     const evitarCen = (x: number, y: number) => cen.evitar(x, y) || naGaragem(x, y)
     const arredor = montarArredores(s, pista, amb, this.terreno.altura, evitarCen)
     // a estação: bonecos e montes de neve, folhas caídas, canteiros (estacao3d.ts)
-    const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y))
+    // a capa de neve do muro só onde há muro (na frente das garagens não)
+    const passoMuro = pista.comprimento / pista.n
+    const temMuro = (i: number, lado: number) => pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passoMuro, lado, 0)
+    const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y), temMuro)
     const evitar = (x: number, y: number) => evitarCen(x, y) || arredor(x, y) || daEstacao(x, y)
     this.arvores(s, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve)
     const queda = quedaDo(clima)
