@@ -74,7 +74,17 @@ export interface Cambio {
   alivios: number
   /** Gás no passo anterior (o alívio é na hora em que o pé sai). */
   gasAntes: number
+  /** Controle de largada segurando o giro (carro.ts): o motor solto para no giro de largada. */
+  lancando: boolean
 }
+
+/**
+ * Controle de largada (dono, 11/12: "tipo o launch control"): parado, freio e gás juntos no
+ * automático ou no sequencial. O giro fica numa fração do corte (no turbo, acima de onde a
+ * turbina enche: larga com pressão) e soltar o freio larga com o tranco da embreagem.
+ */
+export const LARGADA = { giro: 0.55 }
+export const giroDeLargada = (m: MotorDef) => Math.max(m.rpmCorte * LARGADA.giro, m.turbo ? m.turbo.entra + 1500 : 0)
 
 /**
  * Embreagem (pedido do dono, 07/12: "falta um botão para embreagem… para poder fazer clutch
@@ -112,7 +122,7 @@ export const TROCA_SEQUENCIAL = 0.6 // fração de `troca`
 export const FOLGA_REDUCAO = 250
 
 /** Câmbio novo em 1ª, com o motor na lenta (a de cada carro; sem dizer, a do motor de teste). */
-export const novoCambio = (manual = false, lenta = MOTOR_TESTE.rpmLenta): Cambio => ({ marcha: 1, rpm: lenta, trocando: 0, desde: 1, cortou: false, manual, pedido: 0, recusou: 0, re: false, embreagem: false, comEmbreagem: false, kick: 0, semEmbreagem: 0, pressao: 1, alivios: 0, gasAntes: 0 })
+export const novoCambio = (manual = false, lenta = MOTOR_TESTE.rpmLenta): Cambio => ({ marcha: 1, rpm: lenta, trocando: 0, desde: 1, cortou: false, manual, pedido: 0, recusou: 0, re: false, embreagem: false, comEmbreagem: false, kick: 0, semEmbreagem: 0, pressao: 1, alivios: 0, gasAntes: 0, lancando: false })
 
 /**
  * Um passo da pressão do turbo (sem turbo fica em 1). Enche atrasada com o gás e o giro, cai
@@ -272,9 +282,11 @@ function motorSolto(m: MotorDef, cb: Cambio, v: number, gas: number, dt: number)
     }
   }
   cb.pedido = 0; cb.trocando = 0
-  const alvo = m.rpmLenta + (m.rpmCorte + 200 - m.rpmLenta) * gas
+  const alvo = cb.lancando ? giroDeLargada(m) : m.rpmLenta + (m.rpmCorte + 200 - m.rpmLenta) * gas
   cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * EMBREAGEM.solto)
   cb.cortou = cb.rpm >= m.rpmCorte
   if (cb.cortou) cb.rpm = m.rpmCorte - 150
+  // segurando a largada o turbo enche (o giro está acima de onde ele começa)
+  if (cb.lancando) passoTurbo(m, cb, gas, dt)
   return 0
 }

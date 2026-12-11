@@ -115,6 +115,10 @@ export interface Comando {
   /** Ajudas (padrão ligadas): o controle de tração e o ABS cortam o pedido no que o pneu aguenta. */
   tc?: boolean
   abs?: boolean
+  /** O corte de estabilidade do controle de tração (sem dizer, ligado; o TC leve desliga). */
+  estabilidade?: boolean
+  /** Controle de largada (motor.ts, LARGADA): parado com freio e gás, o giro fica no de largada. */
+  lancar?: boolean
 }
 
 export interface Carro {
@@ -281,7 +285,11 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // e descer da 3ª para a 1ª; o gás voltava com o motor no corte (dono: "o carro voltou a ser manco")
   const vMotor = c.vx > 0 && Math.abs(beta) > 0.15 ? vel : c.vx
   // a frente amassada tira força do motor; destruído, o motor morre (dano.ts)
-  const motor = passoMotor(d.motor, c.cambio, vMotor, cmd.freio > 0 && !cmd.embreagem ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, !!cmd.embreagem) * (c.dano ? motorDano(c.dano) : 1)
+  // controle de largada: o motor gira solto no giro de largada (como a embreagem apertada) e, ao
+  // soltar o freio, a embreagem "solta" de uma vez (o tranco do motor.ts, EMBREAGEM)
+  const lancar = !!cmd.lancar && !cmd.embreagem && !c.cambio.comEmbreagem
+  c.cambio.lancando = lancar
+  const motor = passoMotor(d.motor, c.cambio, vMotor, lancar ? 1 : cmd.freio > 0 && !cmd.embreagem ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, !!cmd.embreagem || lancar) * (c.dano ? motorDano(c.dano) : 1)
   const tf = d.tracaoFrente ?? 0
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = -freio * (1 - d.freioFrente) + motor * (1 - tf)
@@ -312,7 +320,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     if (pedeR > sobra(capR, c.fyR)) { pedeR = sobra(capR, c.fyR); c.ajudou = true }
     // controle de estabilidade: traseira saindo além de ~5°, o motor corta para segurar
     const b = Math.abs(beta)
-    if (b > 0.09 && Math.abs(c.vx) > 3) {
+    if (cmd.estabilidade !== false && b > 0.09 && Math.abs(c.vx) > 3) {
       const k = Math.max(0.1, 1 - (b - 0.09) * 6)
       pedeR *= k; if (tf > 0 && pedeF > 0) pedeF *= k
       c.ajudou = true

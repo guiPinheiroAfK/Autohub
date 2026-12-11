@@ -392,7 +392,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.font = "bold 26px system-ui"; x.fillText(cb.re ? "R" : `${cb.marcha}ª`, L - 36, 452)
   // sequencial: o modo embaixo da barra, e a redução recusada pisca em vermelho
   x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 || cb.semEmbreagem > 0 ? "#ef4444" : cb.embreagem ? "#facc15" : "rgba(229,231,235,.8)"
-  x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.semEmbreagem > 0 ? "APERTE A EMBREAGEM" : cb.embreagem ? "EMBREAGEM" : cb.comEmbreagem ? "MANUAL · EMBREAGEM + MARCHA" : cb.manual ? "SEQUENCIAL" : "AUTOMÁTICO", L - 86, 464)
+  x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.semEmbreagem > 0 ? "APERTE A EMBREAGEM" : cb.lancando ? "LARGADA: SOLTE O FREIO" : cb.embreagem ? "EMBREAGEM" : cb.comEmbreagem ? "MANUAL · EMBREAGEM + MARCHA" : cb.manual ? "SEQUENCIAL" : "AUTOMÁTICO", L - 86, 464)
   if (e.acerto) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
   x.fillStyle = "#fff"
   x.shadowBlur = 0
@@ -438,7 +438,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillStyle = "#111"; x.textAlign = "center"; x.font = "bold 12px system-ui"
     x.fillText(nome, px + 33, 507)
   }
-  luz("TC", e.ajudas.tc, c.ajudou && !freando, 24)
+  luz(e.ajudas.tcLeve ? "TC LEVE" : "TC", e.ajudas.tc, c.ajudou && !freando, 24)
   luz("ABS", e.ajudas.abs, c.ajudou && freando, 94)
   luz("DIREÇÃO", e.ajudas.contra, false, 164)
   if (e.controle) luz("CONTROLE", true, false, 234)

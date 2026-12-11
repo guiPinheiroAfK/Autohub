@@ -30,6 +30,8 @@ export const ASSISTIDA = { ganho: 0.6, margemGrip: 0.95, manobra: 4 }
 
 export interface Ajudas {
   tc: boolean; abs: boolean; contra: boolean
+  /** Controle de tração leve (11/12): só segura a roda que patina, sem o corte de estabilidade (deixa a traseira mexer). */
+  tcLeve?: boolean
   /** Modo Drift (drift.ts): com `contra` ligada, a direção é a de drift (anguloDrift), não a que endireita. */
   drift?: boolean
 }
@@ -135,6 +137,9 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
     volante: ct.volante,
     angulo: aj.contra && aj.drift ? anguloDrift(carro, ct.volante) : aj.contra && !mao ? anguloAssistido(carro, ct.volante) : undefined,
     gas: freio > 0.05 ? 0 : gas, freio, mao, embreagem: !!t.embreagem || !!pad?.embreagem, tc: aj.tc, abs: aj.abs,
+    estabilidade: !aj.tcLeve,
+    // controle de largada (11/12): parado, freio e gás juntos seguram o giro de largada; soltar o freio larga
+    lancar: !cb.re && parado && freio > 0.5 && gas > 0.5,
   }
 }
 

@@ -8,7 +8,7 @@ import { type Controles, lerControles } from "./controles"
 import { type Acerto } from "./acertos"
 import type { Traseira } from "./drift"
 import { CARROS, CARRO_PADRAO, type CarroV4 } from "./carros"
-import type { Ajudas } from "./controle"
+import { AJUDAS_PADRAO, type Ajudas } from "./controle"
 import type { Fantasma } from "./mundo"
 import { PISTAS, type PistaDef } from "./pista"
 import { NIVEIS, type Nivel } from "./ritmo"
@@ -129,6 +129,24 @@ export const gravarTransito = (sim: boolean) => gravar(CHAVE_TRANSITO, sim ? "1"
  * rodada e segue, no jeito do No Hesi; o padrão desde 11/12) ou "dupla" (a do 2D, acaba na batida).
  */
 export type ViaTransito = "dupla" | "expressa"
+
+/**
+ * As ajudas do jogador (11/12): antes só nas teclas T, B e K e esquecidas a cada corrida; agora
+ * no lobby também (no celular não há tecla) e guardadas. O controle de tração tem três níveis.
+ */
+export type NivelTc = "forte" | "leve" | "desligado"
+export const NIVEIS_TC: readonly NivelTc[] = ["forte", "leve", "desligado"]
+export const CHAVE_AJUDAS = "autodash_v4_ajudas"
+export const nivelTc = (a: Ajudas): NivelTc => (!a.tc ? "desligado" : a.tcLeve ? "leve" : "forte")
+export const comNivelTc = (a: Ajudas, n: NivelTc): Ajudas => ({ ...a, tc: n !== "desligado", tcLeve: n === "leve" })
+export function lerAjudas(): Ajudas {
+  try {
+    const a = JSON.parse(ler(CHAVE_AJUDAS) ?? "null") as Partial<Ajudas> | null
+    if (!a) return { ...AJUDAS_PADRAO }
+    return { tc: a.tc !== false, tcLeve: a.tcLeve === true, abs: a.abs !== false, contra: a.contra !== false }
+  } catch { return { ...AJUDAS_PADRAO } }
+}
+export const gravarAjudas = (a: Ajudas) => gravar(CHAVE_AJUDAS, JSON.stringify({ tc: a.tc, tcLeve: !!a.tcLeve, abs: a.abs, contra: a.contra }))
 export const CHAVE_VIA = "autodash_v4_via"
 export const lerVia = (): ViaTransito => (ler(CHAVE_VIA) === "dupla" ? "dupla" : "expressa")
 export const gravarVia = (v: ViaTransito) => gravar(CHAVE_VIA, v)

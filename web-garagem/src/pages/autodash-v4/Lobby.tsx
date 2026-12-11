@@ -407,7 +407,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
                 <li>Ganha quem cruza primeiro: reação + tempo da prova (+0,2 s por escorregada de lado).</li>
                 <li>Cada um na sua faixa: passar da linha amarela do meio desclassifica.</li>
                 <li>Depois da chegada o freio é leve: o freio de mão abre o paraquedas. Quem não para até o fim da área de frenagem (250 m) é desclassificado.</li>
-                <li>Segure a embreagem e o gás para subir o giro, e solte na verde.</li>
+                <li>Segure a embreagem e o gás para subir o giro, e solte na verde. No automático, freio e gás juntos seguram o giro de largada: solte o freio na verde.</li>
                 <li className="text-foreground">
                   {recArrancada
                     ? <>Seu recorde com o {carro.nome}: <b className="tabular-nums">{recArrancada.et.toFixed(3).replace(".", ",")} s</b> a {Math.round(recArrancada.v402)} km/h</>
@@ -476,6 +476,31 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
               valor={e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico"}
               aoMudar={(v) => mudar({ sequencial: v !== "automatico", embreagem: v === "embreagem" })}
               opcoes={[{ valor: "automatico", rotulo: "Automático" }, { valor: "sequencial", rotulo: "Sequencial" }, { valor: "embreagem", rotulo: "Manual com embreagem" }]}
+            />
+            <Seletor
+              {...fila()}
+              nome="Controle de tração"
+              valor={e.tc}
+              aoMudar={(v) => mudar({ tc: v })}
+              opcoes={[{ valor: "forte" as const, rotulo: "Forte" }, { valor: "leve" as const, rotulo: "Leve" }, { valor: "desligado" as const, rotulo: "Desligado" }]}
+              classeOpcao={OPCAO_COMPACTA}
+              dica={e.tc === "forte" ? "Segura a roda que patina e corta o motor se a traseira sair."
+                : e.tc === "leve" ? "Só segura a roda que patina: a traseira mexe no gás."
+                : "Tudo com o seu pé. No jogo, a tecla T troca o nível."}
+            />
+            <Seletor
+              {...fila()}
+              nome="Freio e direção"
+              valor={`${e.abs ? "abs" : "sem"}-${e.contra ? "dir" : "sem"}`}
+              aoMudar={(v) => mudar({ abs: v.startsWith("abs"), contra: v.endsWith("dir") })}
+              opcoes={[
+                { valor: "abs-dir", rotulo: "ABS + direção" },
+                { valor: "abs-sem", rotulo: "Só ABS" },
+                { valor: "sem-dir", rotulo: "Só direção" },
+                { valor: "sem-sem", rotulo: "Nenhum" },
+              ]}
+              classeOpcao={OPCAO_COMPACTA}
+              dica="ABS: freia sem travar e deixa virar freando. Direção: assistida, segura o contra-esterço. Parado, freio e gás juntos seguram o giro de largada."
             />
   
             <div className="mt-auto flex flex-col items-stretch gap-2 pt-2">

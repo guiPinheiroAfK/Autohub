@@ -53,7 +53,7 @@ import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_MUDO, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
   gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente, lerVoltasCorrida,
-  lerSequencial, lerComEmbreagem, lerControlesSalvos, lerVia, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, lerParque, lerDrift, lerTraseira,
+  lerSequencial, lerComEmbreagem, lerControlesSalvos, lerVia, lerAjudas, gravarAjudas, comNivelTc, nivelTc, NIVEIS_TC, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, lerParque, lerDrift, lerTraseira,
   lerPneuLargada,
 } from "./salvos"
 
@@ -111,7 +111,7 @@ export class JogoV4 {
   private hud: CanvasRenderingContext2D
   private ct = novoControle()
   private teclas: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false, embreagem: false }
-  private ajudas: Ajudas = { ...AJUDAS_PADRAO }
+  private ajudas: Ajudas = lerAjudas()
   private fantasmaLigado = true
   private pausado = false
   private mostrarAjuda = true
@@ -383,9 +383,11 @@ export class JogoV4 {
     else if (k === "enter") this.recomecar()
     else if (k === "c") this.trocarCamera()
     else if (k === "g") this.fantasmaLigado = !this.fantasmaLigado
-    else if (k === "t") this.ajudas.tc = !this.ajudas.tc
-    else if (k === "b") this.ajudas.abs = !this.ajudas.abs
-    else if (k === "k") this.ajudas.contra = !this.ajudas.contra
+    // T passa pelos três níveis do controle de tração (forte, leve, desligado); B e K ligam e
+    // desligam o ABS e a direção. Tudo fica guardado (o lobby mostra o mesmo)
+    else if (k === "t") { this.ajudas = comNivelTc(this.ajudas, NIVEIS_TC[(NIVEIS_TC.indexOf(nivelTc(this.ajudas)) + 1) % NIVEIS_TC.length]); gravarAjudas(this.ajudas) }
+    else if (k === "b") { this.ajudas.abs = !this.ajudas.abs; gravarAjudas(this.ajudas) }
+    else if (k === "k") { this.ajudas.contra = !this.ajudas.contra; gravarAjudas(this.ajudas) }
     else if (k === "h") { this.mostrarAjuda = !this.mostrarAjuda; this.ajudaAuto = false }
     else if (k === "f") this.mostrarFps = !this.mostrarFps
     else if (k === "m") this.som?.alternar()

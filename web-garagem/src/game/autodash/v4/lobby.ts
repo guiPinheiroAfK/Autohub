@@ -13,7 +13,7 @@ import { type Nivel } from "./ritmo"
 import { type PosicaoLargada, type QuantosRivais } from "./rivais"
 import {
   CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, chaveRecordeTransito, defDe, gravar, gravarNivelRivais,
-  gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, gravarVia, lerVia, type ViaTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
+  gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, gravarVia, lerVia, type ViaTransito, lerAjudas, gravarAjudas, nivelTc, comNivelTc, type NivelTc, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
   lerQuantosRivais, lerSequencial, lerComEmbreagem, lerTransito, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, gravarTraseira, lerDrift, lerTraseira, gravarParque, lerParque,
   type PneuLargada, gravarPneuLargada, lerPneuLargada,
 } from "./salvos"
@@ -61,6 +61,13 @@ export interface Escolhas {
   estacao: Estacao; tempo: Tempo
   /** Pneu de largada da corrida com voltas (pneus.ts). */
   pneu: PneuLargada
+  /** Ajudas (salvos.ts, CHAVE_AJUDAS): controle de tração em três níveis, ABS e direção assistida. */
+  tc: NivelTc; abs: boolean; contra: boolean
+}
+
+function ajudasDoLobby() {
+  const a = lerAjudas()
+  return { tc: nivelTc(a), abs: a.abs, contra: a.contra }
 }
 
 export function lerEscolhas(): Escolhas {
@@ -72,6 +79,7 @@ export function lerEscolhas(): Escolhas {
     pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), via: lerVia(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
     camera: lerCamera(), sequencial: lerSequencial(), embreagem: lerComEmbreagem(), pintura: lerVisual(carro.id).pintura,
     hora: lerHora(), nevoa: lerNevoa(), estacao: lerEstacao(), tempo: lerTempo(), pneu: lerPneuLargada(),
+    ...ajudasDoLobby(),
   }
 }
 
@@ -97,6 +105,7 @@ export function gravarEscolhas(e: Escolhas) {
   gravarEstacao(e.estacao)
   gravarTempo(e.tempo)
   gravarPneuLargada(e.pneu)
+  gravarAjudas({ ...comNivelTc(lerAjudas(), e.tc), abs: e.abs, contra: e.contra })
   const v = lerVisual(e.carro)
   if (v.pintura !== e.pintura) salvarVisual(e.carro, { ...v, pintura: e.pintura })
 }
