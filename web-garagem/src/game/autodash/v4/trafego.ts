@@ -668,6 +668,9 @@ export const PLACAR = {
   batida: 6,
 }
 
+/** O combo que o placar mostra no máximo (x8): nenhuma meta pode pedir mais. */
+export const COMBO_MAXIMO = PLACAR.comboMax + 1
+
 export type FimTransito = "batida" | "preso"
 
 export interface Placar {

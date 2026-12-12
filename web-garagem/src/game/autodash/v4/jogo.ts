@@ -607,7 +607,7 @@ export class JogoV4 {
       if (this.pausado) continue // pausado, só o Start vale
       else if (a === "resgate") this.resgate()
       else if (a === "camera") this.trocarCamera()
-      else if (a === "recomeca") this.recomecar()
+      else if (a === "recomeca") this.recomecarOuSeguir()
       else if (a === "alerta" || a === "setaEsq" || a === "setaDir") this.sinalizar(a, true, "pad")
       else if (a === "sobe") this.trocarMarcha(1)
       else if (a === "reduz") this.trocarMarcha(-1)
@@ -1360,7 +1360,7 @@ export class JogoV4 {
     this.transito = null; this.placar = null; this.policia = null; this.novoRecordeTransito = false
     if (this.temTransito && this.online) { this.criarTransitoDaSala(this.online); return }
     if (this.temTransito) {
-      const semente = this.semente ?? hashSemente("transito", this.pista.def.id, ++this.corridas)
+      const semente = this.opcoes.prova?.semente ?? this.semente ?? hashSemente("transito", this.pista.def.id, ++this.corridas)
       const w = this.mundo, c = w.carro, p = this.pista, i = Math.round(30 / PASSO), q = pontoLateral(p, i, TRANSITO.faixas[0])
       c.x = q.x; c.y = q.y; c.psi = p.rumo[i]; c.vx = 0; c.vy = 0; c.r = 0
       w.proj = projetar(p, c.x, c.y, i)
@@ -2240,9 +2240,9 @@ export class JogoV4 {
     return foto
   }
 
-  /** Sala ao vivo: semáforo na hora da sala, estado a 30 Hz e os carros dos outros. */
   /** A prova da sala acabou e já foi contada como feito. */
   private contouSala = false
+  /** Sala ao vivo: semáforo na hora da sala, estado a 30 Hz e os carros dos outros. */
   private quadroOnline(dt: number) {
     const on = this.online!
     const sorte = on.quadro(this.mundo, dt)

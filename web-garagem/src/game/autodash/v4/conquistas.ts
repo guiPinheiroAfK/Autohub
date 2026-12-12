@@ -4,6 +4,7 @@ import { CARROS } from "./carros"
 import { PISTAS } from "./pista"
 import type { Feito } from "./prova"
 import { gravar, ler } from "./salvos"
+import { COMBO_MAXIMO } from "./trafego"
 
 export type Grupo = "Pista" | "Corrida" | "Campeonato" | "Drift" | "Trânsito" | "Arrancada" | "Jogo"
 
@@ -41,7 +42,7 @@ export const CONQUISTAS: readonly Conquista[] = [
 
   { id: "transito-10", grupo: "Trânsito", nome: "Costureiro", como: "Faça 10.000 pontos numa rodada.", alvo: 10000, maior: (f) => (f.tipo === "transito" ? f.pontos : 0) },
   { id: "transito-50", grupo: "Trânsito", nome: "Sem piscar", como: "Faça 50.000 pontos numa rodada.", alvo: 50000, maior: (f) => (f.tipo === "transito" ? f.pontos : 0) },
-  { id: "combo", grupo: "Trânsito", nome: "Por um triz", como: "Chegue ao combo x10.", alvo: 10, maior: (f) => (f.tipo === "transito" ? f.combo : 0) },
+  { id: "combo", grupo: "Trânsito", nome: "Por um triz", como: `Chegue ao combo x${COMBO_MAXIMO}, o maior que há.`, alvo: COMBO_MAXIMO, maior: (f) => (f.tipo === "transito" ? f.combo : 0) },
   { id: "fuga", grupo: "Trânsito", nome: "Sumiu no horizonte", como: "Escape da polícia.", alvo: 1, soma: (f) => vez(f.tipo === "fuga") },
   { id: "fuga-4", grupo: "Trânsito", nome: "Quatro estrelas", como: "Escape da polícia com quatro estrelas ou mais.", alvo: 4, maior: (f) => (f.tipo === "fuga" ? f.estrelas : 0) },
   { id: "multas", grupo: "Trânsito", nome: "Cliente do radar", como: "Leve dez multas.", alvo: 10, soma: (f) => vez(f.tipo === "multa") },
@@ -49,7 +50,7 @@ export const CONQUISTAS: readonly Conquista[] = [
 
   { id: "arrancada", grupo: "Arrancada", nome: "Verde!", como: "Vença uma arrancada.", alvo: 1, soma: (f) => vez(f.tipo === "arrancada" && f.ganhou) },
   { id: "reacao", grupo: "Arrancada", nome: "Reflexo de gato", como: "Vença com reação abaixo de 0,150 s.", alvo: 1, soma: (f) => vez(f.tipo === "arrancada" && f.ganhou && f.reacao !== null && f.reacao < 0.15) },
-  { id: "trezentos", grupo: "Arrancada", nome: "Trezentos", como: "Cruze os 402 m a 300 km/h.", alvo: 300, maior: (f) => (f.tipo === "arrancada" && f.v !== null ? Math.floor(f.v) : 0) },
+  { id: "passada", grupo: "Arrancada", nome: "Passou voando", como: "Cruze os 402 m a 250 km/h.", alvo: 250, maior: (f) => (f.tipo === "arrancada" && f.v !== null ? Math.floor(f.v) : 0) },
 
   { id: "desafio", grupo: "Jogo", nome: "Missão dada", como: "Cumpra um desafio do dia.", alvo: 1, soma: (f) => vez(f.tipo === "desafio") },
   { id: "semana", grupo: "Jogo", nome: "Sete dias", como: "Cumpra o desafio do dia por sete dias seguidos.", alvo: 7, maior: (f) => (f.tipo === "desafio" ? f.seguidos : 0) },

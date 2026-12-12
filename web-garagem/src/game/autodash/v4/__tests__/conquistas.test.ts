@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { CONQUISTAS, andou, contar, semProgresso } from "../conquistas"
 import { PISTAS } from "../pista"
 import type { Feito } from "../prova"
+import { COMBO_MAXIMO } from "../trafego"
 
 const volta = (pista: string, carro = "carcara"): Feito => ({ tipo: "volta", pista, carro, tempo: 90, medalha: null, molhado: false })
 const c = (id: string) => CONQUISTAS.find((x) => x.id === id)!
@@ -10,6 +11,12 @@ describe("conquistas", () => {
   it("ids sem repetir e metas possíveis", () => {
     expect(new Set(CONQUISTAS.map((x) => x.id)).size).toBe(CONQUISTAS.length)
     for (const x of CONQUISTAS) expect(x.alvo, x.id).toBeGreaterThan(0)
+  })
+
+  it("o combo máximo do trânsito e a passada do carro mais rápido (280 km/h) bastam", () => {
+    const p = semProgresso()
+    expect(contar(p, { tipo: "transito", pontos: 0, combo: COMBO_MAXIMO, km: 1 }, "h").novas.map((x) => x.id)).toContain("combo")
+    expect(contar(p, { tipo: "arrancada", ganhou: true, reacao: 0.2, et: 8.6, v: 280 }, "h").novas.map((x) => x.id)).toContain("passada")
   })
 
   it("junta pistas diferentes: a mesma duas vezes não conta, e a última ganha uma vez só", () => {

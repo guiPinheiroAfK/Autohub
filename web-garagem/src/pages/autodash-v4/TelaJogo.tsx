@@ -60,7 +60,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
   const [opcoes, setOpcoes] = useState(lerOpcoes)
   const [modoDica] = useState<ModoDica>(() => online ? "sala" : prova ? prova.modo : tutorial ? "tutorial" : arrancada ? "arrancada" : desafio ? "relogio"
     : lerTransito() ? "transito" : lerDrift() ? "drift" : lerNivelRivais() ? "corrida" : "relogio")
-  usePadMenu(!!pausa && !replay)
+  usePadMenu(!!pausa) // o replay abre por cima da pausa: B (Esc) sai dele
   const [empe, setEmpe] = useState(() => typeof matchMedia === "function" && matchMedia("(orientation: portrait)").matches)
 
   // celular em pé: a pista 16:9 vira uma faixa. Avisa para girar e, no toque, tenta tela

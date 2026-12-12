@@ -36,9 +36,11 @@ export function ler(chave: string): string | null {
  * que a 40ª volta antiga. Devolve se gravou.
  */
 export function gravar(chave: string, valor: string): boolean {
-  const l = globalThis.localStorage
+  // com os dados do site bloqueados, só de pedir o armazenamento o navegador lança erro
+  let l: Storage | undefined
+  try { l = globalThis.localStorage } catch { return false }
   if (!l) return false
-  const por = (v: string) => { try { l.setItem(chave, v); return true } catch { return false } }
+  const por = (v: string) => { try { l!.setItem(chave, v); return true } catch { return false } }
   if (por(valor)) return true
   const metade = (txt: string | null): string | null => {
     try { const a: unknown = JSON.parse(txt ?? ""); return Array.isArray(a) && a.length > 1 ? JSON.stringify(a.slice(Math.ceil(a.length / 2))) : null } catch { return null }

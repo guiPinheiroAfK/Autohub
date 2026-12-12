@@ -8,6 +8,7 @@ import { PISTAS } from "./pista"
 import type { Feito, ModoProva, Prova } from "./prova"
 import { RIVAIS } from "./rivais"
 import { gravar, ler } from "./salvos"
+import { COMBO_MAXIMO } from "./trafego"
 
 export interface DesafioDoDia {
   dia: string
@@ -66,7 +67,7 @@ export function desafioDe(dia: string): DesafioDoDia {
     return { ...base, titulo: umaSo ? "Uma sequência só" : "Fumaça", meta, prova: prova(umaSo ? "uma sequência só" : "fumaça", meta), cumpriu: (f) => f.tipo === "drift" && (umaSo ? f.maior : f.pontos) >= alvo }
   }
   if (modo === "transito") {
-    const combo = sorte("jeito", 2) === 0, alvo = combo ? um("combo", [8, 10, 12]) : um("pontos", [8000, 12000, 16000])
+    const combo = sorte("jeito", 2) === 0, alvo = combo ? um("combo", [COMBO_MAXIMO - 2, COMBO_MAXIMO - 1, COMBO_MAXIMO]) : um("pontos", [8000, 12000, 16000])
     const meta = combo ? `Combo de x${alvo} na expressa, de ${carro.nome}.` : `${pontos(alvo)} pontos numa rodada na expressa, de ${carro.nome}.`
     return { ...base, titulo: combo ? "Costura fina" : "Sem bater", meta, prova: prova(combo ? "costura fina" : "sem bater", meta, { via: "expressa" }), cumpriu: (f) => f.tipo === "transito" && (combo ? f.combo : f.pontos) >= alvo }
   }

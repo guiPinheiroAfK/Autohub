@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { CARROS } from "../carros"
 import { desafioDe, seguidosAgora, somarDia, vespera } from "../desafio-do-dia"
 import { PISTAS } from "../pista"
+import { COMBO_MAXIMO } from "../trafego"
 
 const dias = (de: string, n: number) => { const r = [de]; while (r.length < n) r.push(vespera(r[r.length - 1])); return r.reverse() }
 
@@ -18,6 +19,8 @@ describe("desafio do dia", () => {
       expect(CARROS.some((c) => c.id === d.prova.carro)).toBe(true)
       if (d.prova.pista) expect(PISTAS.some((p) => p.id === d.prova.pista)).toBe(true)
       expect(d.meta).not.toMatch(/undefined|NaN|null/)
+      // o placar do trânsito não passa de COMBO_MAXIMO: pedir mais seria um dia impossível
+      if (d.meta.startsWith("Combo")) expect(d.cumpriu({ tipo: "transito", pontos: 0, combo: COMBO_MAXIMO, km: 1 }), d.meta).toBe(true)
     }
   })
 
