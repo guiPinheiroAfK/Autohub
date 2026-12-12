@@ -6,9 +6,11 @@ import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
 import type { CorridaOnline } from "@/game/autodash/v4/online/corrida"
 import type { DesafioDoDia } from "@/game/autodash/v4/desafio-do-dia"
 import type { Prova } from "@/game/autodash/v4/prova"
+import { FILTROS, type Filtro, type SalaDeReplay } from "@/game/autodash/v4/sala-de-replay"
 import { Avisos } from "./Avisos"
 import { Dicas, type ModoDica } from "./Dicas"
 import { Pausa } from "./Pausa"
+import { Replay } from "./Replay"
 import { Toque } from "./Toque"
 import { useFeitos } from "./useFeitos"
 import { usePadMenu } from "./usePadMenu"
@@ -49,6 +51,8 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
   useEffect(() => { seguir.current = aoSeguir }, [aoSeguir])
   const { avisos, tirar, aoFeito, aoEtapa } = useFeitos(desafioDoDia)
   const [pausa, setPausa] = useState<EstadoPausa | null>(null)
+  const [replay, setReplay] = useState<SalaDeReplay | null>(null)
+  const [filtro, setFiltro] = useState<Filtro>("nenhum")
   const [pronto, setPronto] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const toque = useToque()
@@ -56,7 +60,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
   const [opcoes, setOpcoes] = useState(lerOpcoes)
   const [modoDica] = useState<ModoDica>(() => online ? "sala" : prova ? prova.modo : tutorial ? "tutorial" : arrancada ? "arrancada" : desafio ? "relogio"
     : lerTransito() ? "transito" : lerDrift() ? "drift" : lerNivelRivais() ? "corrida" : "relogio")
-  usePadMenu(!!pausa)
+  usePadMenu(!!pausa && !replay)
   const [empe, setEmpe] = useState(() => typeof matchMedia === "function" && matchMedia("(orientation: portrait)").matches)
 
   // celular em pé: a pista 16:9 vira uma faixa. Avisa para girar e, no toque, tenta tela
@@ -97,6 +101,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
           prova: provaInicial.current,
           aoFeito, aoEtapa,
           aoSeguir: () => seguir.current?.(),
+          aoReplay: () => setReplay(jogo.abrirReplay()),
         })
         jogoRef.current = jogo
         if (import.meta.env.DEV) (globalThis as { __v4?: JogoV4 }).__v4 = jogo
@@ -147,6 +152,8 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
 
   const volanteDoToque = useCallback((v: number | null) => jogoRef.current?.volanteDoToque(v), [])
 
+  const fecharReplay = useCallback(() => { jogoRef.current?.fecharReplay(); setReplay(null); setFiltro("nenhum") }, [])
+
   const alternar = (o: "fantasma" | "linha" | "som") => {
     const j = jogoRef.current!
     if (o === "fantasma") j.alternarFantasma()
@@ -163,7 +170,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
       onContextMenu={(e) => { if (!pausa) e.preventDefault() }}
     >
       <div ref={caixaRef} className="relative" style={{ aspectRatio: "16 / 9", width: "min(100vw, 177.8dvh)" }}>
-        <canvas ref={glRef} className="absolute inset-0 h-full w-full" />
+        <canvas ref={glRef} className="absolute inset-0 h-full w-full" style={replay ? { filter: FILTROS.find((f) => f.id === filtro)!.css } : undefined} />
         {/* na pausa o HUD some: os painéis dele (placar, resultado, avisos) ficavam embolados atrás do menu (dono, 08/12) */}
         <canvas ref={hudRef} className={`pointer-events-none absolute inset-0 h-full w-full ${pausa ? "invisible" : ""}`} />
         {!pronto && (
@@ -187,7 +194,9 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
       {toque && empe && !pausa && (
         <div className="pointer-events-none absolute inset-x-0 top-6 text-center font-display text-white/80">Gire o celular para jogar deitado ↻</div>
       )}
-      {pausa && (
+      {replay && <Replay sala={replay} filtro={filtro} aoFiltrar={setFiltro} aoFotografar={() => jogoRef.current!.fotografar(filtro)} aoSair={fecharReplay} />}
+      {replay && <Avisos avisos={avisos} aoSair={tirar} />}
+      {pausa && !replay && (
         <Pausa
           estado={pausa}
           toque={toque}
@@ -195,6 +204,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
           aoContinuar={() => jogoRef.current?.pausar(false)}
           aoRecomecar={() => jogoRef.current?.recomecarDoGrid()}
           aoVoltar={aoVoltar}
+          aoReplay={() => setReplay(jogoRef.current!.abrirReplay())}
           alternar={alternar}
         />
       )}

@@ -37,6 +37,7 @@ import { casaDaGrade } from "./rivais"
 import { ARRANCADA, PISTA_ARRANCADA } from "./arrancada"
 import { DesenhoBloqueios } from "./bloqueios3d"
 import type { Bloqueios } from "./bloqueios"
+import type { Olhar } from "./camera-replay"
 import type { Policia } from "./policia"
 import { type CarroTransito, PISTA_RODOVIA, TRANSITO, sinaisDoTransito } from "./trafego"
 import { lerVia } from "./salvos"
@@ -687,7 +688,7 @@ export class Cena3D {
   /** Pinta a linha à frente do carro (índice `i` da pista) pela velocidade atual. */
   private pintarLinha(c: Carro, i: number) {
     // na rodovia não há traçado: o caminho é a faixa, e a linha passaria por cima do trânsito
-    const mostra = this.linhaVisivel && this.pista.def.id !== PISTA_RODOVIA.id
+    const mostra = this.linhaVisivel && !this.emReplay && this.pista.def.id !== PISTA_RODOVIA.id
     this.linhaMesh.visible = mostra
     if (!mostra) return
     const N = this.pista.n, cor = this.linhaCor.array as Float32Array, v = velocidade(c)
@@ -848,6 +849,51 @@ export class Cena3D {
   /** Acende as luzes do pórtico (0..5) junto com o semáforo do HUD. */
   luzesLargada(acesas: number) {
     this.luzes.forEach((m, k) => m.color.setHex(k < acesas ? 0xff2a1a : 0x2a0a0a))
+  }
+
+  /** A câmera do replay neste quadro (camera-replay.ts); null: a do jogo. */
+  olharDe: Olhar | null = null
+  /** Os bloqueios (obras, acidentes) do último quadro do jogo: o replay os desenha parados onde ficaram. */
+  bloqueiosNaTela: Bloqueios | null = null
+  private emReplay = false
+
+  /** Entra no replay: sem marcas novas, retrovisor, guincho nem pódio, com os carros à vista. */
+  entrarNoReplay() {
+    this.emReplay = true
+    if (this.podio) this.podio.visible = false
+    this.fantasma.visible = false
+    this.carro.visible = true
+    for (const r of this.rivais) r.visible = true
+    for (const r of this.guinchos.values()) r.caminhao.visible = r.braco.visible = r.cabo.visible = false
+  }
+
+  sairDoReplay() {
+    this.emReplay = false
+    this.olharDe = null
+    if (this.podio) this.podio.visible = true
+    for (const r of this.guinchos.values()) r.caminhao.visible = r.braco.visible = r.cabo.visible = true
+    this.corte(this.camRumo)
+  }
+
+  /** O carro saltou: a câmera corta para trás dele em vez de correr até lá. */
+  corte(psi: number) {
+    this.camPos.set(0, 0, 0)
+    this.camRumo = psi
+    this.ultimaRoda = [null, null]
+  }
+
+  alturaEm(x: number, y: number, dica: number) { return this.pista.plana ? 0 : alturaNaPista(this.pista, x, y, dica) }
+
+  /** Desenha o quadro atual em outra resolução e o entrega ainda pintado (o navegador apaga a tela depois). */
+  fotografar(w: number, h: number, usar: (gl: HTMLCanvasElement) => void) {
+    const r = this.renderer, antes = r.getSize(new Vector2()), px = r.getPixelRatio(), aspecto = this.camera.aspect
+    r.setPixelRatio(1); r.setSize(w, h, false)
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix()
+    r.render(this.scene, this.camera)
+    usar(r.domElement)
+    r.setPixelRatio(px); r.setSize(antes.x, antes.y, false)
+    this.camera.aspect = aspecto; this.camera.updateProjectionMatrix()
+    r.render(this.scene, this.camera)
   }
 
   tamanho(w: number, h: number) {
@@ -1180,7 +1226,7 @@ export class Cena3D {
       if (!g) return
       this.assentar(g, c.x, c.y, c.psi, is[k] ?? 0)
       amassarCarro(g, c.dano)
-      if (c.dano && !this.guinchar(c, g, is[k] ?? 0)) this.fumacaDoMotor(c, c.dano, h, g.position.y)
+      if (c.dano && (this.emReplay || !this.guinchar(c, g, is[k] ?? 0))) this.fumacaDoMotor(c, c.dano, h, g.position.y)
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
       posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano)
       const ch = g.userData.chassi as Group
@@ -1222,6 +1268,7 @@ export class Cena3D {
   /** Posição do trânsito neste quadro: assentado no relevo como os rivais, rodas girando. A reserva some. */
   desenharTrafego(vs: readonly CarroTransito[], dt: number, b: Bloqueios | null = null, pol: Policia | null = null) {
     const d = this.transito
+    this.bloqueiosNaTela = b
     if (!d) return
     const h = Math.min(dt, 1 / 30), g = this.poseTransito
     d.comecar()
@@ -1309,7 +1356,7 @@ export class Cena3D {
     const h = Math.min(dt, 1 / 30)
     // dano (dano.ts): a lataria amassa e o motor batido solta fumaça
     amassarCarro(g, c.dano)
-    if (c.dano && !this.guinchar(c, g, i)) this.fumacaDoMotor(c, c.dano, h, g.position.y)
+    if (c.dano && (this.emReplay || !this.guinchar(c, g, i))) this.fumacaDoMotor(c, c.dano, h, g.position.y)
     // rodas: as da frente esterçam, todas giram com a velocidade
     this.giroRoda -= (c.vx / (g.userData.raioRoda as number)) * h
     posarRodas(g, rodaNaTela(c), this.giroRoda, c.dano)
@@ -1340,7 +1387,7 @@ export class Cena3D {
       this.assentar(this.fantasma, fantasma.x, fantasma.y, fantasma.psi, this.dicaFantasma)
       this.fantasma.position.y += 0.01
     } else this.dicaFantasma = -1
-    this.marcar(c, i)
+    if (!this.emReplay) this.marcar(c, i)
     this.soltarFumaca(c, h, p.z[i])
     this.soltarFaiscas(c, h, p.z[i])
 
@@ -1433,7 +1480,8 @@ export class Cena3D {
     // interior piscava (dono, 09/12: "vendo o teto transparente"). Lá dentro o corte é a 8 cm
     const perto = this.cockpit.visible ? 0.08 : 0.3
     if (Math.abs(this.camera.fov - fov) > 0.05 || this.camera.near !== perto) { this.camera.fov = fov; this.camera.near = perto; this.camera.updateProjectionMatrix() }
-    if (this.podio) this.olharPodio(h)
+    if (this.podio && !this.emReplay) this.olharPodio(h)
+    if (this.olharDe) this.porOlhar(this.olharDe)
     // bandeiras: apontam para onde o ar vai, esticam com a força e tremulam
     const fa = Math.hypot(this.ar.x, this.ar.y), ang = Math.atan2(this.ar.y, this.ar.x)
     this.bandeiras.forEach((b, k) => {
@@ -1451,8 +1499,15 @@ export class Cena3D {
       this.queda.obj.visible = coberto < 1
     }
     this.renderer.render(this.scene, this.camera)
-    if (this.retrovisorLigado && !vista && !this.podio) this.desenharRetrovisor(c, i)
+    if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay) this.desenharRetrovisor(c, i)
     else this.retroValido = false
+  }
+
+  private porOlhar(o: Olhar) {
+    this.camera.position.set(o.de[0], o.de[2], -o.de[1])
+    this.camera.up.set(0, 1, 0)
+    this.camera.lookAt(o.para[0], o.para[2], -o.para[1])
+    if (this.camera.fov !== o.fov || this.camera.near !== 0.3) { this.camera.fov = o.fov; this.camera.near = 0.3; this.camera.updateProjectionMatrix() }
   }
 
   /**

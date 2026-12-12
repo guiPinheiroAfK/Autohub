@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useState } from "react"
-import { Home, Play, RotateCcw } from "lucide-react"
+import { Clapperboard, Home, Play, RotateCcw } from "lucide-react"
 import type { EstadoPausa, MudancaPausa } from "@/game/autodash/v4/jogo"
 import { tempo } from "@/game/autodash/v4/lobby"
 import { CAMERAS, NIVEIS_TC } from "@/game/autodash/v4/salvos"
@@ -15,6 +15,7 @@ interface Props {
   aoContinuar: () => void
   aoRecomecar: () => void
   aoVoltar: () => void
+  aoReplay: () => void
   /** Liga ou desliga e devolve o estado novo. */
   alternar: (o: "fantasma" | "linha" | "som") => EstadoPausa
   /** Muda câmera, ajudas, volumes… e devolve o estado novo. */
@@ -28,7 +29,7 @@ const LIGA = [{ valor: true, rotulo: "Ligado" }, { valor: false, rotulo: "Deslig
  * Menu de pausa (Esc, P ou Start). Quem escuta Esc e P é o jogo, que fica surdo ao resto:
  * setas, Tab e Enter são deste menu.
  */
-export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVoltar, alternar, mudar }: Props) {
+export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVoltar, aoReplay, alternar, mudar }: Props) {
   const [estado, setEstado] = useState(inicial)
   const [aberta, setAberta] = useState<"ajustes" | "comandos" | null>(null)
   const troca = (m: MudancaPausa) => setEstado(mudar(m))
@@ -49,6 +50,7 @@ export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVolt
       <div className="mt-4 flex flex-col gap-1" onKeyDown={setas}>
         <Item autoFocus onClick={aoContinuar} icone={<Play className="size-4" />} tecla="Esc">Continuar</Item>
         {!estado.online && <Item onClick={aoRecomecar} icone={<RotateCcw className="size-4" />}>Recomeçar</Item>}
+        {estado.replay && <Item onClick={aoReplay} icone={<Clapperboard className="size-4" />} tecla="8">Replay e modo foto</Item>}
         <Item onClick={aoVoltar} icone={<Home className="size-4" />}>{estado.online ? "Sair da corrida" : "Voltar ao lobby"}</Item>
         <hr className="my-2 border-border" />
         <Chave nome="Fantasma" ligado={estado.fantasma} tecla="G" onClick={() => setEstado(alternar("fantasma"))} />
