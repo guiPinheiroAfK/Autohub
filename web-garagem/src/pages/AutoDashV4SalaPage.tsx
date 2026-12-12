@@ -253,10 +253,10 @@ export default function AutoDashV4SalaPage() {
       <>
         <TelaJogo online={ligado.corrida} aoVoltar={() => nav("/autodash/v4/amigos")} />
         {s.aviso && (
-          <div className="fixed right-3 top-3 z-50 w-80 space-y-2 rounded-2xl border border-border-strong bg-surface/95 p-3 text-sm text-foreground shadow-xl">
+          <div className="sempre-escuro fixed right-3 top-16 z-50 w-64 max-w-[80vw] space-y-2 rounded-2xl border border-border-strong bg-surface/95 p-3 text-sm text-foreground shadow-xl">
             <h2 className="flex items-center gap-2 font-display font-bold"><Users className="size-4" /> Sala ao vivo</h2>
             <p className="text-amber-400">{s.aviso}</p>
-            <p className="text-[11px] text-muted-foreground">Esc → sair</p>
+            <button type="button" onClick={() => nav("/autodash/v4/amigos")} className={`${BOTAO_LEVE} w-full justify-center`}><ArrowLeft className="size-4" /> Sair da sala</button>
           </div>
         )}
       </>

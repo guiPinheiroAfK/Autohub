@@ -48,7 +48,7 @@ export function Dicas({ modo, toque }: { modo: ModoDica; toque: boolean }) {
   if (vista) return null
   const d = DICAS[modo]
   return (
-    <div className="pointer-events-none absolute left-1/2 top-[24%] w-[min(25rem,72%)] -translate-x-1/2 rounded-2xl bg-black/75 px-4 py-3 text-white" role="status">
+    <div className="pointer-events-none absolute left-1/2 top-[22%] w-[min(32rem,72%)] -translate-x-1/2 rounded-2xl bg-black/75 px-4 py-3 text-white" role="status">
       <div className="font-display text-[15px] font-bold">{d.titulo}</div>
       <ul className="mt-1 space-y-0.5 text-[13px] text-white/85">{((toque && d.toque) || d.linhas).map((l) => <li key={l}>{l}</li>)}</ul>
     </div>
