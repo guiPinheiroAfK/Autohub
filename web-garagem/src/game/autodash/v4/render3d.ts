@@ -13,6 +13,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type CarroDef, G, aderencia, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
+import { ligarSomePerto, sumirPerto } from "./some-perto"
 import { montarArredores } from "./arredores"
 import { type Mancha, ambienteDe, direcaoDaSombra, malhaDeManchas, montarCenario, opacidadeDaSombra } from "./cenario"
 import { lerHora, lerNevoa, misturar } from "./hora"
@@ -1192,6 +1193,7 @@ export class Cena3D {
     this.defRivais = quais.map((q) => q.def ?? this.def)
     this.rivais = quais.map((q, k) => {
       const g = montarCarro(this.defRivais[k], q.visual ?? { ...VISUAL_PADRAO, pintura: q.pintura }, "rival")
+      sumirPerto(g)
       if (this.escuro) { const f = farois(this.defRivais[k], false); g.userData.facho = f; g.add(f) }
       this.scene.add(g)
       return g
@@ -1260,6 +1262,7 @@ export class Cena3D {
     if (!vagas) return
     // a mais: os carros parados dos acidentes e as viaturas
     this.transito = new DesenhoTransito(vagas + 6 + (policia ? 4 : 0), this.escuro)
+    sumirPerto(this.transito.grupo); sumirPerto(this.luzesSinais.grupo)
     this.scene.add(this.transito.grupo)
     this.bloqueios = new DesenhoBloqueios(this.pista, this.escuro)
     this.scene.add(this.bloqueios.grupo)
@@ -1498,7 +1501,11 @@ export class Cena3D {
       this.queda.atualizar(h, this.camera.position, this.ar, this.pista.tempo?.forca ?? 0.5)
       this.queda.obj.visible = coberto < 1
     }
+    // só na câmera de trás do carro: quem cola na traseira não tapa a vista
+    const deTras = !capo && !dentro && !vista && !resgate && !this.podio && !this.olharDe
+    ligarSomePerto(deTras ? this.camera.position.distanceTo(g.position) : null, this.camera, this.renderer.domElement.width)
     this.renderer.render(this.scene, this.camera)
+    ligarSomePerto(null)
     if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay) this.desenharRetrovisor(c, i)
     else this.retroValido = false
   }
