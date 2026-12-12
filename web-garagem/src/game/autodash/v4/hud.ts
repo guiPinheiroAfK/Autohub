@@ -397,7 +397,8 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   // ocupam ~168 px de tela no canto: Toque.tsx)
   x.save()
   // (px de tela → unidades do HUD: a tela tem clientWidth px e L unidades)
-  if (e.toque) x.translate(-e.toque * L / Math.max(1, x.canvas.clientWidth || W), 0)
+  const daDireita = e.toque ? e.toque * L / Math.max(1, x.canvas.clientWidth || W) : 0
+  x.translate(-daDireita, 0)
   x.textAlign = "right"; x.fillStyle = "#fff"; x.font = "bold 54px system-ui"
   x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 6
   x.fillText(String(Math.round(velocidade(c) * 3.6)), L - 36, 510)
@@ -492,11 +493,11 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   if (e.etiquetas?.length) etiquetas(x, L, e.etiquetas)
   minimapa(x, w.pista, c, fantasma?.x ?? null, fantasma?.y ?? null, L - 90, 90 + desce, 140, e.rivais)
   if (e.vizinhos) {
-    // o rival mais perto à frente e atrás, acima da marcha
+    // o rival mais perto à frente e atrás, acima do vácuo, do acerto e da marcha (e fora dos botões do toque)
     x.save(); x.shadowBlur = 0; x.textAlign = "right"; x.font = "bold 13px system-ui"
     const { frente, tras } = e.vizinhos
-    if (frente && frente.m < 400) { x.fillStyle = frente.m < 30 ? "#facc15" : "#e5e7eb"; x.fillText(`▲ ${frente.nome} ${Math.round(frente.m)} m`, L - 36, 404) }
-    if (tras && tras.m < 150) { x.fillStyle = tras.m < 20 ? "#f87171" : "#cbd5e1"; x.fillText(`▼ ${tras.nome} ${Math.round(tras.m)} m`, L - 36, 422) }
+    if (frente && frente.m < 400) { x.fillStyle = frente.m < 30 ? "#facc15" : "#e5e7eb"; x.fillText(`▲ ${frente.nome} ${Math.round(frente.m)} m`, L - 36 - daDireita, 380) }
+    if (tras && tras.m < 150) { x.fillStyle = tras.m < 20 ? "#f87171" : "#cbd5e1"; x.fillText(`▼ ${tras.nome} ${Math.round(tras.m)} m`, L - 36 - daDireita, 397) }
     x.restore()
   }
   if (e.spotter) {
