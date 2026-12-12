@@ -54,7 +54,7 @@ export default function AutoDashV4AmigosPage() {
   }
 
   return (
-    <div className="min-h-dvh bg-background px-4 py-6 text-foreground">
+    <div className="sempre-escuro min-h-dvh bg-background px-4 py-6 text-foreground">
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="flex items-center justify-between">
           <h1 className="flex items-center gap-2 font-display text-2xl font-bold"><Users className="size-6" /> Amigos</h1>

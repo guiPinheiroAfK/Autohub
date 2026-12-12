@@ -266,7 +266,7 @@ export default function AutoDashV4SalaPage() {
   const carro = lerCarro(), acerto = lerAcerto(carro), equipe = meuVisual.equipe >= 0 ? EQUIPES[meuVisual.equipe] : null
   const tinta = PINTURAS[meuVisual.pintura] ?? PINTURAS[0]
   return (
-    <div className="flex min-h-dvh flex-col bg-background font-sans text-foreground">
+    <div className="sempre-escuro flex min-h-dvh flex-col bg-background font-sans text-foreground">
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 lg:px-6">
         {entrando ? <KeyRound className="size-5 text-red-400" /> : <Users className="size-5 text-red-400" />}
         <h1 className="font-display text-[17px] font-bold">{entrando ? "Entrar com chave" : "Criar sala"} <span className="font-medium text-muted-foreground">· ao vivo</span></h1>
@@ -414,7 +414,7 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
   const pode = host ? host.todosProntos && (humanos.length >= 2 || s.cfg.bots > 0) : false
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background font-sans text-foreground">
+    <div className="sempre-escuro flex min-h-dvh flex-col bg-background font-sans text-foreground">
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 lg:px-6">
         <Users className="size-5 text-red-400" />
         <h1 className="font-display text-[17px] font-bold">Sala ao vivo <span className="font-medium text-muted-foreground">· {pistaDef?.nome ?? s.pista} · {modoDaSala(s.pista, s.voltas)}</span></h1>

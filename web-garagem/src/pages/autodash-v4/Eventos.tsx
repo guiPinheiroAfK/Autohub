@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 
 interface Props { desafio: DesafioDoDia; aoCampeonato: () => void; aoDesafio: () => void; aoConquistas: () => void }
 
-/** A faixa do alto do lobby: a copa em andamento, o desafio de hoje e as conquistas. */
+/** Os eventos do lobby (ao lado do carro no PC, embaixo no celular): a copa em andamento, o desafio de hoje e as conquistas. */
 export function Eventos({ desafio, aoCampeonato, aoDesafio, aoConquistas }: Props) {
   const [copa] = useState(lerCampeonato)
   const [s] = useState(lerSequencia)
@@ -16,7 +16,7 @@ export function Eventos({ desafio, aoCampeonato, aoDesafio, aoConquistas }: Prop
   const ganhas = CONQUISTAS.filter((c) => p.ganhas[c.id]).length
   const lugar = copa ? tabela(copa).findIndex((l) => l.eu) + 1 : 0
   return (
-    <section aria-label="Eventos" className="grid gap-2 sm:grid-cols-[1fr_1.4fr_1fr]">
+    <section aria-label="Eventos" className="grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
       <Cartao Icone={Trophy} titulo="Campeonato" onClick={aoCampeonato}>
         {!copa ? "Três copas, pontos por posição e troféu." : acabou(copa) ? `${copaDe(copa).nome}: ${posicaoFinal(copa)}º lugar` : `${copaDe(copa).nome}: etapa ${copa.resultados.length + 1} de ${copaDe(copa).etapas.length}${copa.resultados.length ? `, você em ${lugar}º` : ""}`}
       </Cartao>
@@ -32,7 +32,7 @@ function Cartao({ Icone, titulo, selo, aceso, onClick, children }: { Icone: type
   return (
     <button
       type="button" onClick={onClick}
-      className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-left outline-none transition hover:border-amber-500/60 focus-visible:ring-2 focus-visible:ring-red-500"
+      className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#121317]/80 px-3 py-2.5 backdrop-blur text-left outline-none transition hover:border-amber-500/60 focus-visible:ring-2 focus-visible:ring-red-500"
     >
       <Icone className={cn("size-6 shrink-0", aceso ? "text-green" : "text-amber-500")} />
       <span className="min-w-0">

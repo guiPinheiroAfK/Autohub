@@ -50,7 +50,7 @@ export function FichaCarro({ carro, className }: { carro: CarroV4; className?: s
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <p className="text-[13px] leading-snug text-muted-foreground">{carro.resumo}</p>
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2">
+      <dl className="flex flex-col gap-1.5">
         {barras.map((b) => (
           <div key={b.nome} className="grid grid-cols-[6.5rem_1fr_5rem] items-center gap-2 text-[12px]">
             <dt className="font-semibold uppercase tracking-[0.08em] text-faint-foreground">{b.nome}</dt>

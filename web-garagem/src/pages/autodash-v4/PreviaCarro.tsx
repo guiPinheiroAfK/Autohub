@@ -1,6 +1,6 @@
 import { type PointerEvent, useEffect, useRef } from "react"
 import type { CarroDef } from "@/game/autodash/v4/carro"
-import type { Vitrine } from "@/game/autodash/v4/vitrine"
+import type { Margens, Vitrine } from "@/game/autodash/v4/vitrine"
 import type { VisualCarro } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
 
@@ -10,26 +10,28 @@ import { cn } from "@/lib/utils"
  * qual o estilo da equipe dele?"). Arrastar gira; solto, volta a girar sozinho. O Three só é
  * baixado quando a prévia aparece.
  */
-/** `desvio`: o carro mais à direita do quadro (0 a 1), para um texto por cima à esquerda. */
-export function PreviaCarro({ def, visual, rotulo, className, desvio = 0 }: { def: CarroDef; visual: VisualCarro; rotulo: string; className?: string; desvio?: number }) {
+/** `margens`: o que cobre o canvas em volta (os painéis do lobby); o carro fica no meio do vão. */
+export function PreviaCarro({ def, visual, rotulo, className, margens }: { def: CarroDef; visual: VisualCarro; rotulo: string; className?: string; margens?: Margens }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const vitrine = useRef<Vitrine | null>(null)
   // o carro mais novo, para a vitrine que termina de carregar depois de uma troca
-  const ultimo = useRef({ def, visual, desvio })
-  ultimo.current = { def, visual, desvio }
+  const ultimo = useRef({ def, visual, margens })
+  ultimo.current = { def, visual, margens }
 
   // um renderer só por prévia: trocar de carro troca o modelo, não o contexto WebGL
   useEffect(() => {
     let vivo = true
     import("@/game/autodash/v4/vitrine").then(({ Vitrine }) => {
       if (!vivo || !canvas.current) return
-      vitrine.current = new Vitrine(canvas.current, ultimo.current.def, ultimo.current.visual, ultimo.current.desvio)
+      vitrine.current = new Vitrine(canvas.current, ultimo.current.def, ultimo.current.visual, ultimo.current.margens)
       if (import.meta.env.DEV) (globalThis as { __vitrine?: Vitrine }).__vitrine = vitrine.current
     })
     return () => { vivo = false; vitrine.current?.destruir(); vitrine.current = null }
   }, [])
 
   useEffect(() => { vitrine.current?.trocar(def, visual) }, [def, visual])
+
+  useEffect(() => { if (margens) vitrine.current?.cobrir(margens) }, [margens])
 
   const arrasto = useRef<{ x: number; a: number } | null>(null)
   const descer = (e: PointerEvent) => {
@@ -45,7 +47,7 @@ export function PreviaCarro({ def, visual, rotulo, className, desvio = 0 }: { de
     <canvas
       ref={canvas}
       onPointerDown={descer} onPointerMove={mover} onPointerUp={subir} onPointerCancel={subir}
-      className={cn("aspect-[4/3] w-full cursor-grab touch-none rounded-xl bg-[#15161a] active:cursor-grabbing", className)}
+      className={cn("aspect-[4/3] w-full cursor-grab touch-pan-y rounded-xl bg-[#15161a] active:cursor-grabbing", className)}
       aria-label={rotulo}
     />
   )

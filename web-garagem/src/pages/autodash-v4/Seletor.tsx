@@ -48,6 +48,7 @@ export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desl
         aria-label={nome}
         aria-disabled={desligado ? true : undefined}
         tabIndex={0}
+        data-linha
         onKeyDown={tecla}
         className="group min-w-0 rounded-xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
       >

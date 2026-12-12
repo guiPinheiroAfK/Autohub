@@ -749,6 +749,12 @@ function lerTudo(a: Armazem): Salvo {
   return { v: 1, carros }
 }
 
+/** A cor de fábrica de cada carro (índice em PINTURAS), até o jogador pintar: a fila do lobby não fica toda vermelha. */
+const COR_DE_FABRICA: Record<string, number> = {
+  carcara: 0, tormenta: 8, sucuarana: 2, brasa: 4, cangaceiro: 7, zenite: 3, estrela: 1,
+  raijin: 7, hayate: 5, kitsune: 4, taifu: 1, faisca: 5, tropeiro: 6, oni: 2, vaqueiro: 9,
+}
+
 /** A receita salva do carro `idCarro` (ou o padrão, com a pintura antiga se houver). */
 export function lerVisual(idCarro = ID_CARRO_PADRAO, a: Armazem | null = armazemPadrao()): VisualCarro {
   const forma = formaDoCarro(idCarro)
@@ -757,7 +763,7 @@ export function lerVisual(idCarro = ID_CARRO_PADRAO, a: Armazem | null = armazem
   if (salvo) return { ...salvo, forma }
   let antiga: string | null = null
   try { antiga = a.getItem(CHAVE_PINTURA_ANTIGA) } catch { /* sem armazém */ }
-  return normalizarVisual({ ...VISUAL_PADRAO, forma, pintura: antiga === null ? undefined : Number(antiga) })
+  return normalizarVisual({ ...VISUAL_PADRAO, forma, pintura: antiga === null ? COR_DE_FABRICA[idCarro] : Number(antiga) })
 }
 
 /** Guarda a receita do carro `idCarro` sem mexer na dos outros. Falha calada (vale só nesta visita). */

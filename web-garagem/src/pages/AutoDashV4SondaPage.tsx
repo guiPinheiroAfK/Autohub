@@ -76,7 +76,7 @@ export default function AutoDashV4SondaPage() {
   const resultadoTexto = res ? semEnderecos(textoSemIp(res, papel === "convida" ? "quem convidou" : "quem recebeu")) : null
 
   return (
-    <div className="min-h-dvh bg-background px-4 py-6 text-foreground">
+    <div className="sempre-escuro min-h-dvh bg-background px-4 py-6 text-foreground">
       <div className="mx-auto max-w-2xl space-y-5">
         <div className="flex items-center justify-between">
           <h1 className="flex items-center gap-2 font-display text-2xl font-bold"><Radio className="size-6" /> Sonda de conexão</h1>

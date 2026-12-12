@@ -3,7 +3,9 @@
 
 /* ── Dark theme (padrão) ─────────────────────────────────────────────────── */
 :root,
-html.dark {
+html.dark,
+/* o AutoDash 3D é sempre escuro: o palco da garagem e o jogo não têm versão clara */
+.sempre-escuro {
   --background: #0e0e0e;
   --surface: #161616;
   --surface2: #1e1e1e;
@@ -26,6 +28,13 @@ html.dark {
   --coral-bg: rgba(216, 90, 48, 0.12);
   --red: #e24b4a;
   --red-bg: rgba(226, 75, 74, 0.12);
+}
+
+/* sobre o palco da garagem os textos secundários precisam de mais contraste (AA) */
+.sempre-escuro {
+  color-scheme: dark;
+  --muted-foreground: #a3a3a3;
+  --faint-foreground: #858585;
 }
 
 /* ── Light theme ─────────────────────────────────────────────────────────── */
