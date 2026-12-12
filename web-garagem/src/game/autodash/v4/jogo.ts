@@ -2,6 +2,7 @@
 import { type AcaoControle, ACOES, type AcaoSinal, ehSinal, mapaTeclas, rotuloAcao } from "./controles"
 import { type FonteSinal, SEM_SINAIS, type Sinais, SinaisJogador, bitsDosSinais, pisca, sinaisDosBits } from "./sinais"
 import { desenharSinais } from "./hud-sinais"
+import { acusticaDaRodovia } from "./marcos-rodovia"
 import { type Opcoes, gravarOpcoes, lerOpcoes } from "./opcoes"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
@@ -142,7 +143,7 @@ export class JogoV4 {
   private ajudas: Ajudas = lerAjudas()
   private fantasmaLigado = true
   private pausado = false
-  private mostrarAjuda = true
+  private mostrarAjuda = false // a primeira vez de cada modo tem as Dicas (TelaJogo); a tecla 0 abre a lista toda
   /** A ajuda some sozinha quando o carro anda de verdade pela primeira vez (H mostra de novo). */
   private ajudaAuto = true
   private mostrarFps = false
@@ -1884,6 +1885,7 @@ export class JogoV4 {
     const w = this.mundo, chao = piso(w)
     const c = w.carro, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
     const ar = Math.hypot(c.vx * cp - c.vy * sp - w.ar.x, c.vx * sp + c.vy * cp - w.ar.y)
+    if (this.transito) this.som?.ambiente(acusticaDaRodovia(w.proj.s))
     this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, raspa: w.raspa, ar })
     this.som?.rival(this.somDoRival())
     for (const r of this.rivais) r.impacto = 0

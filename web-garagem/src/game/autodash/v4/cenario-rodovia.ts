@@ -20,11 +20,13 @@
 // lâmpadas e a cobertura do posto são cor própria; a luz no chão é uma mancha aditiva e o
 // brilho da lâmpada, um ponto aditivo. São mais 3 chamadas, e de dia nada disso é montado.
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute,
-  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, RepeatWrapping, type Scene, Vector3,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute,
+  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, RepeatWrapping, type Scene, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { type Altura, type Mancha, texHalo } from "./cenario"
+import { type Altura, type Lampada, type Mancha, type PocaDeLuz, acenderLampadas } from "./cenario"
+import { MARCOS } from "./marcos-rodovia"
+import { obrasDaRodovia } from "./obras-rodovia3d"
 import { type Pista, pontoLateral } from "./pista"
 
 export type TipoTrecho = "cidade" | "suburbio" | "campo" | "mata"
@@ -158,6 +160,25 @@ const LETREIROS = [["BAR DO ZÉ", "#b91c1c", "#ffffff"], ["BORRACHARIA 24h", "#f
 const SAIDAS = [["SAÍDA 12", "Vila Esperança"], ["SAÍDA 18", "São Jerônimo do Campo"], ["SAÍDA 23", "Porto das Águas"], ["SAÍDA 31", "Serra Alta"], ["SAÍDA 37", "Centro · Rodoviária"]] as const
 const POSTO = [["POSTO ESTRELA", "#1d4ed8", "#facc15"]] as const
 
+const OBRAS = [["PONTE DO RIO PARDO", "180 m"], ["TÚNEL DA SERRA", "400 m · acenda os faróis"]] as const
+
+/** As placas pequenas, quatro numa faixa: 110, 80, curva à esquerda e curva à direita. */
+function quadrinhos(x: CanvasRenderingContext2D, y: number) {
+  x.textAlign = "center"; x.textBaseline = "middle"
+  ;["110", "80"].forEach((t, k) => {
+    x.fillStyle = "#ffffff"; x.beginPath(); x.arc(64 + k * 128, y + 64, 60, 0, 7); x.fill()
+    x.strokeStyle = "#d11a2a"; x.lineWidth = 13; x.beginPath(); x.arc(64 + k * 128, y + 64, 53, 0, 7); x.stroke()
+    x.fillStyle = "#111827"; x.font = `bold ${t.length > 2 ? 48 : 58}px system-ui, sans-serif`; x.fillText(t, 64 + k * 128, y + 68)
+  })
+  ;[-1, 1].forEach((l, k) => {
+    const c = 320 + k * 128
+    const losango = (r: number) => { x.beginPath(); x.moveTo(c, y + 64 - r); x.lineTo(c + r, y + 64); x.lineTo(c, y + 64 + r); x.lineTo(c - r, y + 64); x.closePath(); x.fill() }
+    x.fillStyle = "#111827"; losango(62); x.fillStyle = "#facc15"; losango(55)
+    x.strokeStyle = "#111827"; x.lineWidth = 10; x.beginPath(); x.moveTo(c - l * 12, y + 94); x.quadraticCurveTo(c - l * 12, y + 56, c + l * 14, y + 52); x.stroke()
+    x.fillStyle = "#111827"; x.beginPath(); x.moveTo(c + l * 30, y + 50); x.lineTo(c + l * 10, y + 36); x.lineTo(c + l * 12, y + 68); x.closePath(); x.fill()
+  })
+}
+
 /** Atlas: uma faixa de 512×128 por placa, de cima para baixo. Devolve a textura e o v (0..1) de cada faixa. */
 function atlasDePlacas() {
   const faixas: ((x: CanvasRenderingContext2D, y: number) => void)[] = []
@@ -182,6 +203,12 @@ function atlasDePlacas() {
     x.fillText(nome, 26, y + 84)
     x.font = "bold 64px system-ui, sans-serif"; x.textAlign = "right"; x.fillText("↗", 492, y + 64)
   })
+  for (const [nome, det] of OBRAS) faixas.push((x, y) => {
+    x.fillStyle = "#0b6b3a"; x.fillRect(0, y, 512, 128); x.strokeStyle = "#ffffff"; x.lineWidth = 5; x.strokeRect(8, y + 8, 496, 112)
+    x.fillStyle = "#ffffff"; x.textAlign = "center"; x.textBaseline = "middle"
+    x.font = "bold 48px system-ui, sans-serif"; x.fillText(nome, 256, y + 48); x.font = "bold 28px system-ui, sans-serif"; x.fillText(det, 256, y + 96)
+  })
+  faixas.push(quadrinhos)
   const cv = document.createElement("canvas"); cv.width = 512; cv.height = 128 * faixas.length
   const x = cv.getContext("2d")!
   faixas.forEach((f, k) => f(x, k * 128))
@@ -191,8 +218,17 @@ function atlasDePlacas() {
     outdoor: (k: number) => faixa(k % OUTDOORS.length),
     letreiro: (k: number) => faixa(OUTDOORS.length + (k % LETREIROS.length)),
     posto: () => faixa(OUTDOORS.length + LETREIROS.length),
+    obra: (k: number) => faixa(n - 1 - OBRAS.length + k),
+    quadro: (k: number): [number, number, number, number] => [k / 4, (k + 1) / 4, ...faixa(n - 1)],
     saida: (k: number) => faixa(OUTDOORS.length + LETREIROS.length + POSTO.length + (k % SAIDAS.length)),
   }
+}
+
+/** Placa quadrada com o pedaço [u0, u1, v0, v1] do atlas (o resto do desenho é transparente). */
+function quadro(lado: number, [u0, u1, v0, v1]: [number, number, number, number]): BufferGeometry {
+  const g = new PlaneGeometry(lado, lado), uv = g.getAttribute("uv") as BufferAttribute
+  for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) * (u1 - u0), v0 + uv.getY(k) * (v1 - v0))
+  return g
 }
 
 /** Plano de placa com a faixa [v0, v1] do atlas; a frente olha para +z. */
@@ -216,7 +252,7 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
   const ocupado: { x: number; y: number; r: number }[] = []
   // as luzes têm o sorteio delas: acender não pode mudar uma casa de lugar
   const rndLuz = sorteio(3301), acesas: BufferGeometry[] = []
-  const lampadas: { x: number; y: number; z: number; cor: number }[] = [], pocas: { x: number; y: number; z: number; raio: number; cor: number }[] = []
+  const lampadas: Lampada[] = [], pocas: PocaDeLuz[] = []
 
   /** Matriz que põe o objeto em (x, y) no chão, com o +z local apontando para `olha` (rad, física). */
   // (Three: a rotação θ leva o +z local para a direção física (sin θ, -cos θ) e o +x para
@@ -382,7 +418,7 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
   }
   const poste = (i: number, lado: number) => {
     const pe = pontoLateral(p, i, lado * (p.muro + 1.2))
-    if (!longe(pe.x, pe.y, p.muro + 0.8)) return
+    if (!longe(pe.x, pe.y, p.muro + 0.8) || Math.abs(i * passo - MARCOS.viaduto.em) < MARCOS.viaduto.largura + 4) return
     const m = em(pe.x, pe.y, rumoParaPista(i, lado))
     junta(lisas, pinta(new CylinderGeometry(0.1, 0.16, 10, 6).translate(0, 5, 0), 0x6b7280), m)
     junta(lisas, pinta(new BoxGeometry(0.1, 0.1, 3.5).translate(0, 9.9, 1.75), 0x6b7280), m)
@@ -407,6 +443,28 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
     junta(placas, placa(8, 2.4, atlas.saida(k)).translate(L / 2, 7.4, 0.3), m)
     junta(placas, placa(8, 2.4, atlas.saida(k + 1)).translate(-L / 2, 7.4, 0.3), m)
   }
+
+  /** Placa de beira de estrada (`q`: o quadradinho do atlas), de frente para quem vem. */
+  const sinalizacao = (m: number, q: number) => {
+    const i = Math.round(m / passo) % p.n, c = pontoLateral(p, i, -(p.muro + 1.1)), mt = new Matrix4().makeRotationY(p.rumo[i] - Math.PI / 2).setPosition(c.x, p.z[i], -c.y)
+    junta(lisas, pinta(new BoxGeometry(0.1, 3.2, 0.1).translate(0, 1.6, -0.06), 0x9ca3af), mt)
+    junta(placas, quadro(1.7, atlas.quadro(q)).translate(0, 3.1, 0.02), mt)
+  }
+  /** Placa verde com o nome da obra que vem aí. */
+  const nomeDaObra = (m: number, k: number) => {
+    const i = Math.round(m / passo) % p.n, c = pontoLateral(p, i, -(p.muro + 3.2)), mt = new Matrix4().makeRotationY(p.rumo[i] - Math.PI / 2 - 0.12).setPosition(c.x, p.z[i], -c.y)
+    for (const x of [-2, 2]) junta(lisas, pinta(new BoxGeometry(0.14, 3.6, 0.14).translate(x, 1.8, -0.1), 0x9ca3af), mt)
+    junta(placas, placa(6, 1.5, atlas.obra(k)).translate(0, 3.4, 0.02), mt)
+  }
+
+  // ---------- obras grandes (antes do resto: ninguém constrói em cima) ----------
+  obrasDaRodovia(s, p, {
+    lisa: (g, cor, m) => junta(lisas, pinta(g, cor), m), luz: (g, dia, noite, m) => luz(g, dia, noite, m), lampada: (m, x, y, z, cor, raio) => lampada(m, x, y, z, cor, raio),
+    ocupar, manchas, escuro,
+  })
+  nomeDaObra(MARCOS.ponte.de - 160, 0); nomeDaObra(MARCOS.tunel.de - 220, 1)
+  for (let m = 700; m < p.comprimento - 200; m += 1150) sinalizacao(m, m % 3 === 1 ? 1 : 0)
+  for (const c of p.curvas) if (c.raio <= 700 && !c.nome.endsWith("(saída)")) sinalizacao(c.ini * passo - 130, c.lado > 0 ? 2 : 3)
 
   // ---------- trechos ----------
   for (const t of trechos) {
@@ -446,18 +504,9 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
   if (lisas.length) s.add(new Mesh(mergeGeometries(lisas)!, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })))
   if (predios.length) s.add(new Mesh(mergeGeometries(predios)!, new MeshLambertMaterial({ map: texFachada(), vertexColors: true, ...(escuro ? { emissiveMap: texJanelasAcesas(), emissive: 0xffffff } : {}) })))
   if (roca.length) s.add(new Mesh(mergeGeometries(roca)!, new MeshLambertMaterial({ map: texPlantacao(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })))
-  if (placas.length) s.add(new Mesh(mergeGeometries(placas)!, new MeshBasicMaterial({ map: atlas.tex, side: DoubleSide })))
+  if (placas.length) s.add(new Mesh(mergeGeometries(placas)!, new MeshBasicMaterial({ map: atlas.tex, side: DoubleSide, alphaTest: 0.5 })))
   if (acesas.length) s.add(new Mesh(mergeGeometries(acesas)!, new MeshBasicMaterial({ vertexColors: true })))
-  if (lampadas.length) {
-    const halo = texHalo(), cor = new Color(), o = new Object3D()
-    const chao = new InstancedMesh(new CircleGeometry(1, 20).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: halo, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false }), pocas.length)
-    chao.renderOrder = -1 // no chão, antes da sombra dos carros (como a linha)
-    pocas.forEach((q, k) => { o.position.set(q.x, q.y, q.z); o.scale.set(q.raio, 1, q.raio); o.updateMatrix(); chao.setMatrixAt(k, o.matrix); chao.setColorAt(k, cor.setHex(q.cor)) })
-    const g = new BufferGeometry()
-    g.setAttribute("position", new Float32BufferAttribute(lampadas.flatMap((q) => [q.x, q.y, q.z]), 3))
-    g.setAttribute("color", new Float32BufferAttribute(lampadas.flatMap((q) => cor.setHex(q.cor).toArray()), 3))
-    s.add(chao, new Points(g, new PointsMaterial({ map: halo, vertexColors: true, size: 4.5, sizeAttenuation: true, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false })))
-  }
+  acenderLampadas(s, lampadas, pocas)
   if (estacas.length) {
     const m = new InstancedMesh(new BoxGeometry(0.12, 1.3, 0.12), new MeshLambertMaterial({ color: 0x6b4f35 }), estacas.length)
     estacas.forEach((e, k) => m.setMatrixAt(k, e)); s.add(m)

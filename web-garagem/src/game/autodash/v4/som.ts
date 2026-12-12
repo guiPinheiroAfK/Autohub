@@ -433,6 +433,14 @@ export class SomMotor {
 
   alternar() { this.mudo = !this.mudo; this.bus?.setMuted(this.mudo); this.volumes(this.nivel) }
 
+  private acustica = "aberto"
+  /** Onde o carro está: o motor ecoa no túnel e embaixo do viaduto (rodovia). */
+  ambiente(tipo: "aberto" | "fechado" | "tunel") {
+    if (tipo === this.acustica || !this.bus) return
+    this.acustica = tipo
+    this.bus.ambiente(tipo)
+  }
+
   private nivel = { geral: 1, motor: 1, efeitos: 1 }
   /** Volumes de 0 a 1 (opcoes.ts). O motor gravado é do AudioBus, que tem a saída dele. */
   volumes(v: { geral: number; motor: number; efeitos: number }) {

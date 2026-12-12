@@ -11,7 +11,7 @@ import { superficie } from "../mundo"
 import { type Pista, montarPista, pontoLateral, projetar } from "../pista"
 import { colisoes } from "../rivais"
 import {
-  PISTA_RODOVIA, TRANSITO, VIAS, faixaDe, naContramao, novoPlacar, novoTransito, passoPlacar, passoTransito, quantos, resumo, vAoLongo, zerarRodada,
+  PISTA_RODOVIA, TRANSITO, VIAS, faixaDe, naContramao, novoPlacar, novoTransito, pesado, passoPlacar, passoTransito, quantos, resumo, vAoLongo, zerarRodada,
 } from "../trafego"
 
 const rod = montarPista(PISTA_RODOVIA)
@@ -79,8 +79,8 @@ function rodar(semente: number, segundos: number, kmh: number, intensidade = 0) 
       presoMax = Math.max(presoMax, c.parado)
       if (Math.abs(deriva(c.carro)) > 0.6) rodados++
       if (vAoLongo(c.carro, c.proj.rumo) < -1) paraTras++
-      if (c.tipo !== "carro" && faixaDe(c.proj.lado) > 1 && !c.troca) pesadaNaEsquerda++
-      if (!c.troca && c.tipo === "carro") { vPorFaixa[c.faixa] += vAoLongo(c.carro, c.proj.rumo); nPorFaixa[c.faixa]++ }
+      if (pesado(c.tipo) && faixaDe(c.proj.lado) > 1 && !c.troca) pesadaNaEsquerda++
+      if (!c.troca && !pesado(c.tipo)) { vPorFaixa[c.faixa] += vAoLongo(c.carro, c.proj.rumo); nPorFaixa[c.faixa]++ }
     }
     if (k % 24 === 0 && quatroFechadas(tr, e)) paredes++
   }
@@ -104,7 +104,7 @@ describe("trânsito na via expressa", () => {
     expect(quantos(0, "expressa").contra).toBe(0)
     for (const c of ativos) {
       expect(vAoLongo(c.carro, c.proj.rumo)).toBeGreaterThan(0)
-      if (c.tipo !== "carro") expect(VIAS.expressa.pesadas).toContain(c.faixa)
+      if (pesado(c.tipo)) expect(VIAS.expressa.pesadas).toContain(c.faixa)
     }
     expect(new Set(ativos.map((c) => c.faixa)).size).toBe(4)
   })

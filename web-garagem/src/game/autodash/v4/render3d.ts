@@ -31,7 +31,8 @@ import { CAMINHAO, CaminhaoIndo, GUINCHO_3D, type Quebra, RAIO_RODA_GUINCHO, mon
 import { type Dano, ativo, destruido } from "./dano"
 import { texAsfalto, texBeiraDeNeve, texBrita, texDoChao, texLamaDeNeve, texPoca } from "./texturas"
 import { type Terreno, montarTerreno } from "./terreno"
-import { ALTURA_LUZ, DesenhoTransito } from "./trafego3d"
+import { noTunel } from "./marcos-rodovia"
+import { ALTURA_LUZ, DesenhoTransito, RAIO_RODA } from "./trafego3d"
 import { casaDaGrade } from "./rivais"
 import { ARRANCADA, PISTA_ARRANCADA } from "./arrancada"
 import { type CarroTransito, PISTA_RODOVIA, TRANSITO, sinaisDoTransito } from "./trafego"
@@ -467,6 +468,9 @@ export class Cena3D {
 
   /** Chuva ou neve: as rodas levantam água ou neve (spray) andando rápido. */
   private spray: readonly [number, number, number] | null = null
+  private luzSol!: DirectionalLight
+  private forcaSol = 0
+  private naRodovia = false
 
   constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, clima: Clima = climaDe()) {
     this.pista = pista
@@ -479,6 +483,7 @@ export class Cena3D {
     s.fog = new Fog(amb.horizonte, amb.neblina[0], amb.neblina[1])
     s.add(new HemisphereLight(amb.ceuLuz, amb.chaoLuz, amb.hemisferio), new AmbientLight(0xffffff, amb.ambiente))
     const sol = new DirectionalLight(amb.sol.cor, amb.sol.forca); sol.position.set(...amb.sol.pos); s.add(sol)
+    this.luzSol = sol; this.forcaSol = amb.sol.forca
     this.sol = amb.sol.pos
 
     // chão, asfalto, linhas, zebras, muro
@@ -545,6 +550,7 @@ export class Cena3D {
     // a reta de arrancada tem o desenho dela (cenario-arrancada.ts): sem o quadriculado, o pórtico e as placas de freada
     const naArrancada = pista.def.id === PISTA_ARRANCADA.id, naRodovia = pista.def.id === PISTA_RODOVIA.id
     if (naArrancada) this.arrancada = montarArrancada(s, pista)
+    this.naRodovia = naRodovia
     if (naRodovia) this.pintarRodovia(s)
     // largada: quadriculado
     // deitada, atravessando a pista e inclinada com a rampa (reta, ficava meio enterrada na Serra)
@@ -1207,13 +1213,14 @@ export class Cena3D {
     const d = this.transito
     if (!d) return
     const h = Math.min(dt, 1 / 30), g = this.poseTransito
+    d.comecar()
     vs.forEach((v, k) => {
-      if (!v.ativo) { d.esconder(k); return }
+      if (!v.ativo) return
       const c = v.carro
       this.assentar(g, c.x, c.y, c.psi, v.proj.i)
       g.updateMatrix()
-      this.giroTransito[k] = ((this.giroTransito[k] ?? 0) - (c.vx / (v.tipo === "carro" ? 0.32 : 0.5)) * h) % (Math.PI * 2)
-      d.posar(k, v.tipo, v.cor, g.matrix, this.giroTransito[k], c.delta)
+      this.giroTransito[k] = ((this.giroTransito[k] ?? 0) - (c.vx / RAIO_RODA[v.tipo]) * h) % (Math.PI * 2)
+      d.por(v.tipo, v.cor, g.matrix, this.giroTransito[k], c.delta)
       if (g.position.distanceToSquared(this.camera.position) > SINAL_LONGE * SINAL_LONGE) return
       const def = c.def, cx = this.caixaTransito
       cx.comprimento = def.comprimento; cx.largura = def.largura; cx.altura = ALTURA_LUZ[v.tipo]
@@ -1403,7 +1410,13 @@ export class Cena3D {
       b.rotation.z = -(1 - Math.min(1, fa / 6)) * 1.1 // vento fraco: o pano cai
     })
     this.ceu.position.copy(this.camera.position) // o céu acompanha: nunca se chega perto dele
-    this.queda?.atualizar(h, this.camera.position, this.ar, this.pista.tempo?.forca ?? 0.5)
+    // no túnel (rodovia) não bate sol nem chove
+    const coberto = this.naRodovia ? noTunel(this.pista.comprimento * i / this.pista.n) : 0
+    this.luzSol.intensity = this.forcaSol * (1 - 0.7 * coberto)
+    if (this.queda) {
+      this.queda.atualizar(h, this.camera.position, this.ar, this.pista.tempo?.forca ?? 0.5)
+      this.queda.obj.visible = coberto < 1
+    }
     this.renderer.render(this.scene, this.camera)
     if (this.retrovisorLigado && !vista && !this.podio) this.desenharRetrovisor(c, i)
     else this.retroValido = false

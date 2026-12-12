@@ -12,7 +12,7 @@ import { PISTAS, type Pista, montarPista, pontoLateral, projetar } from "../pist
 import { colisoes } from "../rivais"
 import {
   CAMINHAO, PISTA_RODOVIA, PLACAR, TRANSITO, type Transito, bater, cabe, faixaDe, naContramao, novoPlacar, novoTransito, passoPlacar, passoTransito,
-  perderCombo, quantos, sentidoDa,
+  perderCombo, pesado, quantos, sentidoDa,
 } from "../trafego"
 
 const rod = montarPista(PISTA_RODOVIA)
@@ -149,7 +149,7 @@ describe("rodovia", () => {
     const ativos = (t: Transito) => t.carros.filter((c) => c.ativo)
     expect(ativos(caotico.tr).length).toBe(quantos(1).mao + quantos(1).contra)
     expect(ativos(caotico.tr).length).toBeGreaterThan(ativos(calmo.tr).length + 10)
-    const pesados = (t: Transito) => t.carros.reduce((n, c) => n + c.repostos * (c.tipo === "carro" ? 0 : 1), 0) / Math.max(1, t.carros.reduce((n, c) => n + c.repostos, 0))
+    const pesados = (t: Transito) => t.carros.reduce((n, c) => n + c.repostos * (pesado(c.tipo) ? 1 : 0), 0) / Math.max(1, t.carros.reduce((n, c) => n + c.repostos, 0))
     expect(pesados(caotico.tr)).toBeGreaterThan(pesados(calmo.tr))
     expect(caotico.batidasEntreEles).toBe(0)
     expect(caotico.rodados).toBe(0)
@@ -170,10 +170,13 @@ describe("rodovia", () => {
 
 describe("placar do trânsito", () => {
   it("na contramão os pontos valem o dobro, e o QUASE de quem vem paga mais", () => {
-    const mao = rodar(4, 40, 140), contra = rodar(4, 40, 140, true)
-    expect(contra.pl.contramao).toBeGreaterThan(1)
-    // a mesma distância rende mais com o tempo na contramão
-    expect(contra.pl.pontos / contra.pl.m).toBeGreaterThan(mao.pl.pontos / mao.pl.m)
+    // (o total de uma rodada não serve de medida: em 40 s são 2 a 6 QUASE, e um a mais vira a
+    // conta; aqui vale a regra, com o mesmo segundo rodado nas duas mãos)
+    expect(rodar(5, 40, 140, true).pl.contramao).toBeGreaterThan(1)
+    expect(PLACAR.baseContra).toBeGreaterThan(PLACAR.base)
+    const naMao = novoPlacar(), direito = eu(rod, 1, 100)
+    passoPlacar(naMao, novoTransito(rod, 4, direito), direito, rod, 1, 0)
+    expect(naMao.pontos).toBeCloseTo(100 * PLACAR.porKmh, 0)
     const p = novoPlacar(), e = eu(rod, 2, 100)
     expect(naContramao(e)).toBe(true)
     const tr = novoTransito(rod, 4, e)

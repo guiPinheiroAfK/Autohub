@@ -52,7 +52,10 @@ export const PISTA_RODOVIA: PistaDef = {
   ],
 }
 
-export type TipoVeiculo = "carro" | "caminhao" | "onibus"
+export type TipoVeiculo = "carro" | "moto" | "van" | "picape" | "caminhao" | "onibus"
+export const TIPOS_VEICULO: readonly TipoVeiculo[] = ["carro", "moto", "van", "picape", "caminhao", "onibus"]
+/** Caminhão e ônibus: andam na direita e não ganham velocidade pela faixa. */
+export const pesado = (t: TipoVeiculo) => t === "caminhao" || t === "onibus"
 
 /**
  * A via (11/12, dono: "fazer o trânsito ficar igual o No Hesi"). "dupla" é a do 2D, de mão dupla
@@ -84,10 +87,12 @@ export const TRANSITO = {
   mao: [9, 20] as const,
   contramao: [3, 7] as const,
   /** km/h de cruzeiro por tipo (na contramão também). */
-  cruzeiro: { carro: [75, 115], caminhao: [62, 82], onibus: [70, 92] } as const satisfies Record<TipoVeiculo, readonly [number, number]>,
+  cruzeiro: { carro: [75, 115], moto: [85, 122], van: [72, 100], picape: [75, 112], caminhao: [62, 82], onibus: [70, 92] } as const satisfies Record<TipoVeiculo, readonly [number, number]>,
   /** Chance de caminhão e de ônibus, do calmo ao caótico (o resto é carro). */
   caminhao: [0.1, 0.32] as const,
   onibus: [0.04, 0.12] as const,
+  /** Do que não é pesado, quanto é moto, van e picape (o resto é carro). */
+  leves: { moto: 0.1, van: 0.12, picape: 0.14 } as const,
   /** m: na sua mão, ficou mais que `atras` para trás ou passou de `longe` à frente, é reposto adiante. */
   atras: 220,
   longe: 1400,
@@ -153,7 +158,23 @@ export const ONIBUS: CarroDef = {
   mu: 0.95, cda: 6, cla: 0, freio: 0.7, esterco: 0.6, largura: 2.55, comprimento: 12,
 }
 
-export const DEFS: Record<TipoVeiculo, CarroDef> = { carro: CARRO_RUA, caminhao: CAMINHAO, onibus: ONIBUS }
+/** A van de entrega: alta e mais pesada. */
+export const VAN: CarroDef = {
+  ...CARRO_RUA, id: "van", nome: "Van", massa: 2300, inercia: 4200, a: 1.5, b: 1.7, altura: 0.7, cda: 1.4, largura: 2, comprimento: 5.3,
+}
+
+/** A picape cabine dupla. */
+export const PICAPE: CarroDef = {
+  ...CARRO_RUA, id: "picape", nome: "Picape", massa: 2000, inercia: 3600, a: 1.45, b: 1.65, altura: 0.62, cda: 1.1, largura: 1.95, comprimento: 5.2,
+}
+
+/** A moto: na física é um carro estreito, leve e baixo (não tomba, e com o entre-eixos
+ * curto a altura de verdade deixava a traseira sem peso na freada e ela rodava). */
+export const MOTO: CarroDef = {
+  ...CARRO_RUA, id: "moto", nome: "Moto", massa: 320, inercia: 260, a: 0.7, b: 0.9, altura: 0.22, freioFrente: 0.75, cda: 0.5, largura: 0.8, comprimento: 2.1,
+}
+
+export const DEFS: Record<TipoVeiculo, CarroDef> = { carro: CARRO_RUA, moto: MOTO, van: VAN, picape: PICAPE, caminhao: CAMINHAO, onibus: ONIBUS }
 
 export interface CarroTransito {
   carro: Carro
@@ -167,7 +188,7 @@ export interface CarroTransito {
   /** Troca de faixa em curso: de onde saiu e quanto falta (s). */
   troca: { de: number; resta: number } | null
   cruzeiro: number // m/s
-  cor: number      // índice de cor (trafego3d.ts)
+  cor: number      // 0..63: a cor e o modelo (trafego3d.ts)
   /** Teto de velocidade por quem vai na frente (m/s; Infinity sem ninguém). */
   teto: number
   parado: number
@@ -296,12 +317,15 @@ function guardar(k: CarroTransito, n: number) {
 /** Sorteia o tipo pela intensidade e troca a física do veículo se mudou. */
 function sortearTipo(t: Transito, k: CarroTransito) {
   const T = TRANSITO, x = sortear(t), cam = mistura(T.caminhao, t.intensidade), oni = mistura(T.onibus, t.intensidade)
-  const tipo: TipoVeiculo = x < cam ? "caminhao" : x < cam + oni ? "onibus" : "carro"
+  // o mesmo sorteio, no resto da reta de 0 a 1, escolhe entre os leves
+  const y = (x - cam - oni) / (1 - cam - oni), V = T.leves
+  const tipo: TipoVeiculo = x < cam ? "caminhao" : x < cam + oni ? "onibus"
+    : y < V.moto ? "moto" : y < V.moto + V.van ? "van" : y < V.moto + V.van + V.picape ? "picape" : "carro"
   if (tipo !== k.tipo) { const antes = k.carro; k.carro = novoCarro(DEFS[tipo]); k.carro.x = antes.x; k.carro.y = antes.y }
   k.tipo = tipo
   const [a, b] = T.cruzeiro[tipo]
   k.cruzeiro = (a + sortear(t) * (b - a)) / 3.6
-  k.cor = Math.floor(sortear(t) * 8)
+  k.cor = Math.floor(sortear(t) * 64)
 }
 
 /** Um lugar entre `de` e `ate` m à frente do jogador, numa das `faixas`, onde o veículo cabe. */
@@ -318,9 +342,9 @@ function lugar(p: Pista, t: Transito, s0: number, de: number, ate: number, faixa
 }
 
 /** m/s a mais no cruzeiro de um carro na faixa `f` (a da esquerda é a rápida, na expressa). */
-const cruzeiroDaFaixa = (t: Transito, k: CarroTransito, f: number) => (k.tipo === "carro" ? VIAS[t.via].porFaixa * f / 3.6 : 0)
+const cruzeiroDaFaixa = (t: Transito, k: CarroTransito, f: number) => (pesado(k.tipo) ? 0 : VIAS[t.via].porFaixa * f / 3.6)
 /** As faixas da sua mão onde este veículo anda (caminhão e ônibus, só nas da direita). */
-const faixasDo = (t: Transito, k: CarroTransito): readonly number[] => (k.tipo === "carro" ? VIAS[t.via].mao : VIAS[t.via].pesadas)
+const faixasDo = (t: Transito, k: CarroTransito): readonly number[] => (pesado(k.tipo) ? VIAS[t.via].pesadas : VIAS[t.via].mao)
 
 /** Repõe `k` adiante do jogador, na mão dele ou na contramão (null: não coube agora). */
 function repor(p: Pista, t: Transito, k: CarroTransito, contra: boolean, s0: number, outros: readonly Outro[], de?: number, ate?: number) {
@@ -432,7 +456,9 @@ function dirigir(p: Pista, t: Transito, k: CarroTransito): Comando {
   const alvo = Math.min(k.cruzeiro + cruzeiroDaFaixa(t, k, k.faixa), k.teto)
   // gás de quem vai trabalhar, não de largada: no fundo, o pneu de rua patina acima de 90 km/h e
   // o carro rabeia para a faixa do lado (11/12, visto na expressa caótica)
-  const gas = v < alvo - 0.3 ? Math.max(0.2, Math.min(0.6, (alvo - v) * 0.4)) : 0
+  // (a moto tem o mesmo motor num quarto do peso: a mão é leve na mesma conta)
+  const leve = Math.min(1, d.massa / CARRO_RUA.massa)
+  const gas = v < alvo - 0.3 ? leve * Math.max(0.2, Math.min(0.6, (alvo - v) * 0.4)) : 0
   const freio = v > alvo + 0.3 ? Math.min(1, (v - alvo) * 0.3) : 0
   return { volante: 0, angulo, gas, freio, mao: false }
 }

@@ -36,7 +36,7 @@ describe("cenário da rodovia (como no AutoDash 2D)", () => {
       const pos = (m.geometry as BufferGeometry).getAttribute("position")
       for (let k = 0; k < pos.count; k += 3) {
         v.fromBufferAttribute(pos, k); total++
-        if (v.y > 6) continue // o pórtico e o braço do poste passam por cima
+        if (v.y > 6 || v.y < 0.05) continue // o pórtico e o braço do poste passam por cima; o chão da ponte e do túnel, por baixo
         const x = v.x, y = -v.z
         let d = Infinity
         for (let i = 0; i < p.n; i += 3) d = Math.min(d, (p.x[i] - x) ** 2 + (p.y[i] - y) ** 2)

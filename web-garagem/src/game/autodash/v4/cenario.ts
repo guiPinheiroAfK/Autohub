@@ -10,6 +10,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { type Hora, LUZES, type Luz, comNevoa, misturar } from "./hora"
 import { type Clima, climaDe } from "./clima"
+import { PISTA_ARRANCADA } from "./arrancada"
 import { cenarioRodovia } from "./cenario-rodovia"
 import { naFrenteDasGaragens } from "./pit"
 import { type NomeAmbiente, type Pista, pontoLateral } from "./pista"
@@ -407,7 +408,7 @@ const MARCAS = [["AUTOHUB", "#111827", "#facc15"], ["AUTODASH", "#d11a2a", "#fff
 export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Ambiente = ambienteDe(p)): { ceu: Mesh; bandeiras: Mesh[]; evitar: (x: number, y: number) => boolean; manchas: Mancha[] } {
   const { cx, cy, raio } = caixa(p)
   const ceuM = ceu(2200, amb); ceuM.renderOrder = -1
-  if (amb.estrelas) ceuM.add(estrelas(2000))
+  if (amb.estrelas) ceuM.add(estrelas(2000), lua(1900, amb.sol.pos))
   s.add(ceuM)
   const [dPerto, dLonge] = amb.distanciaMorro, [hPerto, hLonge] = amb.alturaMorro
   const predios = amb.silhueta === "predios"
@@ -418,6 +419,8 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   if (amb.nuvens) s.add(nuvens(cx, cy, raio + 600, amb))
   const evitar: ((x: number, y: number) => boolean)[] = [], manchas: Mancha[] = []
   if (amb.extras) evitar.push(...amb.extras(s, p, alt, manchas, amb.sol.pos, !!amb.escuro))
+  // a cidade, a rodovia e a reta de arrancada têm as luzes delas
+  if (amb.escuro && !amb.horaFixa && !amb.rodovia && p.def.id !== PISTA_ARRANCADA.id) iluminarPista(s, p, alt)
   const luz = direcaoDaSombra(amb.sol.pos)
 
   // reta dos boxes: arquibancada de um lado, boxes do outro (onde houver espaço)
@@ -925,6 +928,66 @@ function texJanelas(): [CanvasTexture, CanvasTexture] {
     else if (r < 0.5) { e.fillStyle = "#22304a"; e.fillRect(x, y, 16, 15) } // tevê ligada, fraca
   }
   return cvs.map((c) => { const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; return t }) as [CanvasTexture, CanvasTexture]
+}
+
+/** Uma lâmpada no ar e a mancha de luz dela no chão (coordenadas do Three; `raio` do chão em m). */
+export interface Lampada { x: number; y: number; z: number; cor: number }
+export interface PocaDeLuz extends Lampada { raio: number }
+
+/** Todas as lâmpadas de uma vez: o chão claro embaixo e o brilho no ar (duas chamadas). */
+export function acenderLampadas(s: Scene, lampadas: readonly Lampada[], pocas: readonly PocaDeLuz[]) {
+  if (!lampadas.length) return
+  const halo = texHalo(), cor = new Color(), o = new Object3D()
+  const chao = new InstancedMesh(new CircleGeometry(1, 20).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: halo, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false }), pocas.length)
+  chao.renderOrder = -1 // no chão, antes da sombra dos carros (como a linha)
+  pocas.forEach((q, k) => { o.position.set(q.x, q.y, q.z); o.scale.set(q.raio, 1, q.raio); o.updateMatrix(); chao.setMatrixAt(k, o.matrix); chao.setColorAt(k, cor.setHex(q.cor)) })
+  const g = new BufferGeometry()
+  g.setAttribute("position", new Float32BufferAttribute(lampadas.flatMap((q) => [q.x, q.y, q.z]), 3))
+  g.setAttribute("color", new Float32BufferAttribute(lampadas.flatMap((q) => cor.setHex(q.cor).toArray()), 3))
+  s.add(chao, new Points(g, new PointsMaterial({ map: halo, vertexColors: true, size: 4.5, sizeAttenuation: true, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false })))
+}
+
+/**
+ * Autódromo, Serra e Litoral de noite (12/12): um poste de refletor a cada 55 m, trocando de
+ * lado, com a mancha de luz caindo na pista. Quatro chamadas; de dia nada disto existe.
+ */
+function iluminarPista(s: Scene, p: Pista, alt: Altura) {
+  const cada = Math.round(55 / (p.comprimento / p.n)), H = 11, lampadas: Lampada[] = [], pocas: PocaDeLuz[] = [], lugares: Object3D[] = []
+  for (let i = cada >> 1, n = 0; i < p.n; i += cada, n++) {
+    const lado = n % 2 ? 1 : -1, d = p.muro + 2, q = pontoLateral(p, i, lado * d)
+    if (!livre(p, q.x, q.y, p.muro + 1.5) || naFrenteDasGaragens(p.pit, i * (p.comprimento / p.n), lado, 4)) continue
+    const o = new Object3D(); o.position.set(q.x, alt(q.x, q.y), -q.y)
+    o.rotation.y = p.rumo[i] + (lado > 0 ? 0 : Math.PI) // o +z local aponta para a pista
+    o.updateMatrix(); lugares.push(o)
+    const c = pontoLateral(p, i, lado * (d - 3))
+    lampadas.push({ x: c.x, y: o.position.y + H - 0.3, z: -c.y, cor: 0xe3ecff })
+    const a = pontoLateral(p, i, lado * p.meia * 0.35)
+    pocas.push({ x: a.x, y: p.z[i] + 0.06, z: -a.y, raio: 15, cor: 0xaebfe6 })
+  }
+  if (!lugares.length) return
+  const haste = mergeGeometries([new CylinderGeometry(0.1, 0.17, H, 6).translate(0, H / 2, 0), new BoxGeometry(0.1, 0.1, 3).translate(0, H - 0.1, 1.5)])!
+  const hastes = new InstancedMesh(haste, new MeshLambertMaterial({ color: 0x6b7280 }), lugares.length)
+  const cabecas = new InstancedMesh(new BoxGeometry(1.5, 0.2, 0.5).translate(0, H - 0.2, 3), new MeshBasicMaterial({ color: 0xf2f6ff }), lugares.length)
+  lugares.forEach((o, k) => { hastes.setMatrixAt(k, o.matrix); cabecas.setMatrixAt(k, o.matrix) })
+  s.add(hastes, cabecas)
+  acenderLampadas(s, lampadas, pocas)
+}
+
+/** A lua, na direção da luz da noite, com o brilho em volta; presa ao céu como as estrelas. */
+function lua(raio: number, sol: readonly [number, number, number]): Points {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 128
+  const x = cv.getContext("2d")!, g = x.createRadialGradient(64, 64, 20, 64, 64, 64)
+  g.addColorStop(0, "rgba(190,205,255,.5)"); g.addColorStop(1, "rgba(190,205,255,0)")
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128)
+  x.fillStyle = "#eef1fb"; x.beginPath(); x.arc(64, 64, 24, 0, 7); x.fill()
+  x.fillStyle = "rgba(150,160,190,.45)"
+  for (const [a, b, r] of [[56, 56, 6], [72, 62, 4], [62, 74, 5], [75, 76, 3], [52, 70, 3]]) { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill() }
+  // mais baixa que a luz dela: assim aparece no alto da tela de quem dirige
+  const l = Math.hypot(sol[0], sol[2]) || 1, e = 0.3, c = Math.cos(e) * raio
+  const geo = new BufferGeometry(); geo.setAttribute("position", new Float32BufferAttribute([sol[0] / l * c, Math.sin(e) * raio, sol[2] / l * c], 3))
+  const m = new Points(geo, new PointsMaterial({ map: new CanvasTexture(cv), size: 460, sizeAttenuation: true, fog: false, transparent: true, depthWrite: false }))
+  m.renderOrder = -1; m.frustumCulled = false
+  return m
 }
 
 /** Mancha redonda que some para a borda (luz do poste no chão e halo da lâmpada). */
