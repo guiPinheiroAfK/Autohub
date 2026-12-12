@@ -74,7 +74,7 @@ export function Toque({ estado: e, opcoes, tocar, sinal, volante, acao }: Props)
             onClick={() => acao(e.fim ? "recomeca" : "box")}
             className="pointer-events-auto flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 font-display text-[14px] font-bold text-white shadow-lg"
           >
-            {e.fim ? <><RotateCcw className="size-4" /> Correr de novo</> : "Ir ao box"}
+            {e.fim ? <><RotateCcw className="size-4" /> {e.segue ? "Ver a tabela" : "Correr de novo"}</> : "Ir ao box"}
           </button>
         </div>
       )}

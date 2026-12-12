@@ -15,7 +15,11 @@ import { NIVEIS, NOME_NIVEL, type Nivel } from "@/game/autodash/v4/ritmo"
 import { POSICOES_LARGADA, QUANTOS_RIVAIS } from "@/game/autodash/v4/rivais"
 import { CAMERAS } from "@/game/autodash/v4/salvos"
 import { PINTURAS, lerVisual } from "@/game/autodash/v4/visual"
+import { type DesafioDoDia, desafioDe, diaDe } from "@/game/autodash/v4/desafio-do-dia"
 import { cn } from "@/lib/utils"
+import { Campeonato } from "./Campeonato"
+import { Conquistas } from "./Conquistas"
+import { Eventos } from "./Eventos"
 import { Comandos } from "./Comandos"
 import { Controles } from "./Controles"
 import { OpcoesDoAparelho } from "./Opcoes"
@@ -53,9 +57,22 @@ const DICA_TRASEIRA = {
  * CORRER. Cada troca grava na hora as chaves que o jogo lê (salvos.ts); CORRER grava de
  * novo e só então a página cria o jogo.
  */
-export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorrer: () => void; aoTutorial?: () => void; aoArrancada?: () => void; aoEvento?: () => void }) {
+interface Props {
+  aoCorrer: () => void
+  aoTutorial: () => void
+  aoArrancada: () => void
+  aoEvento: () => void
+  /** Correr a próxima etapa da copa e o desafio de hoje (provas marcadas, prova.ts). */
+  aoEtapa: () => void
+  aoDesafioDoDia: (d: DesafioDoDia) => void
+  /** Abre já na tabela do campeonato (voltou de uma etapa). */
+  naTabela?: boolean
+}
+
+export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela }: Props) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
-  const [janela, setJanela] = useState<"recordes" | "comandos" | "controles" | "garagem" | null>(null)
+  const [janela, setJanela] = useState<"recordes" | "comandos" | "controles" | "garagem" | "campeonato" | "conquistas" | null>(naTabela ? "campeonato" : null)
+  const [doDia] = useState(() => desafioDe(diaDe()))
   const toque = useToque()
   usePadMenu(true)
   const linhas = useRef<(HTMLElement | null)[]>([])
@@ -74,8 +91,8 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
   })
   const ir = () => {
     gravarEscolhas(e)
-    if (e.modo === "arrancada") aoArrancada?.()
-    else if (e.modo === "tutorial") aoTutorial?.()
+    if (e.modo === "arrancada") aoArrancada()
+    else if (e.modo === "tutorial") aoTutorial()
     else aoCorrer()
   }
 
@@ -162,6 +179,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
 
       {/* no PC a página tem a altura da janela: o que não cabe rola aqui, com o cabeçalho parado */}
       <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-5 px-4 py-4 lg:overflow-y-auto lg:px-6">
+        <Eventos key={janela} desafio={doDia} aoCampeonato={() => setJanela("campeonato")} aoDesafio={() => aoDesafioDoDia(doDia)} aoConquistas={() => setJanela("conquistas")} />
         {/* 1. o modo, em cartões (dono, 08/12): primeiro o que vai fazer, depois só as opções dele */}
         <section className="flex flex-col gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Modo</span>
@@ -554,7 +572,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
                 </span>
               </button>
               {/* o evento de teste (dono, 09/12): a corrida já na 4ª de 8 voltas, todo mundo com o pneu gasto */}
-              {e.modo === "corrida" && aoEvento && (
+              {e.modo === "corrida" && (
                 <button
                   type="button"
                   onClick={() => { gravarEscolhas(e); aoEvento() }}
@@ -572,6 +590,8 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
       </main>
 
       {janela === "garagem" && <Garagem carro={e.carro} aoFechar={() => { setJanela(null); setE(lerEscolhas()); focarCorrer() }} />}
+      {janela === "campeonato" && <Campeonato escolhas={e} aoCorrer={aoEtapa} aoFechar={() => { setJanela(null); focarCorrer() }} />}
+      {janela === "conquistas" && <Conquistas aoFechar={() => { setJanela(null); focarCorrer() }} />}
       {janela === "recordes" && <Recordes aoFechar={() => { setJanela(null); focarCorrer() }} />}
       {janela === "controles" && (
         <Janela titulo="Controles e som" aoFechar={() => { setJanela(null); focarCorrer() }} className="w-[min(46rem,94vw)]">

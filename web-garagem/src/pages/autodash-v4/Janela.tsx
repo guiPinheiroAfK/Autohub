@@ -23,6 +23,9 @@ export function Janela({ titulo, aoFechar, children, className, escFecha = true,
     if (d && !d.open) d.showModal()
     return () => d?.close()
   }, [])
+  // o <dialog> foca o primeiro botão (o Fechar); quem tem um principal marca com data-foco (e de
+  // novo quando o conteúdo muda, junto com o título)
+  useEffect(() => { ref.current?.querySelector<HTMLElement>("[data-foco]")?.focus() }, [titulo])
   return (
     <dialog
       ref={ref}

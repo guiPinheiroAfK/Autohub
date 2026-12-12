@@ -136,3 +136,31 @@ body {
 .animate-wheel-spin {
   animation: wheel-spin 0.75s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
+
+/* AutoDash 3D: o cartão de conquista entra, fica e sai (a duração vem do componente) */
+@keyframes aviso-entra-e-sai {
+  0% { opacity: 0; transform: translateX(-110%); }
+  9% { opacity: 1; transform: translateX(6px); }
+  13%, 90% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateX(-60%); }
+}
+.animate-aviso { animation: aviso-entra-e-sai 4.5s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+
+@keyframes medalha-gira {
+  0% { transform: rotateY(-180deg) scale(0.4); }
+  70% { transform: rotateY(20deg) scale(1.12); }
+  100% { transform: none; }
+}
+.animate-medalha { animation: medalha-gira 0.8s 0.25s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+
+/* a linha da tabela sai de onde estava na etapa anterior (--de: linhas de diferença) */
+@keyframes linha-troca {
+  from { transform: translateY(calc(var(--de, 0) * 100%)); }
+  to { transform: none; }
+}
+.animate-linha { animation: linha-troca 0.9s 0.35s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-aviso { animation-name: none; }
+  .animate-medalha, .animate-linha { animation: none; }
+}

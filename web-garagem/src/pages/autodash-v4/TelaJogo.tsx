@@ -4,9 +4,13 @@ import { larguraDoToque, lerOpcoes } from "@/game/autodash/v4/opcoes"
 import { lerDrift, lerNivelRivais, lerTransito } from "@/game/autodash/v4/salvos"
 import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
 import type { CorridaOnline } from "@/game/autodash/v4/online/corrida"
+import type { DesafioDoDia } from "@/game/autodash/v4/desafio-do-dia"
+import type { Prova } from "@/game/autodash/v4/prova"
+import { Avisos } from "./Avisos"
 import { Dicas, type ModoDica } from "./Dicas"
 import { Pausa } from "./Pausa"
 import { Toque } from "./Toque"
+import { useFeitos } from "./useFeitos"
 import { usePadMenu } from "./usePadMenu"
 import { useToque } from "./useToque"
 
@@ -14,7 +18,21 @@ import { useToque } from "./useToque"
  * A corrida: o jogo (e o Three.js) só é baixado aqui, quando alguém aperta CORRER; o
  * lobby não carrega nada disso. Voltar ao lobby desmonta esta tela e destrói o jogo.
  */
-export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, evento }: { aoVoltar: () => void; desafio?: Desafio | null; online?: CorridaOnline; tutorial?: boolean; arrancada?: boolean; evento?: boolean }) {
+interface Props {
+  aoVoltar: () => void
+  desafio?: Desafio | null
+  online?: CorridaOnline
+  tutorial?: boolean
+  arrancada?: boolean
+  evento?: boolean
+  /** Prova marcada (campeonato ou desafio do dia) e, no segundo caso, a meta. */
+  prova?: Prova
+  desafioDoDia?: DesafioDoDia
+  /** Enter depois da etapa do campeonato. */
+  aoSeguir?: () => void
+}
+
+export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, evento, prova, desafioDoDia, aoSeguir }: Props) {
   const caixaRef = useRef<HTMLDivElement>(null)
   const glRef = useRef<HTMLCanvasElement>(null)
   const hudRef = useRef<HTMLCanvasElement>(null)
@@ -26,13 +44,17 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
   const tutorialInicial = useRef(tutorial)
   const arrancadaInicial = useRef(arrancada)
   const eventoInicial = useRef(evento)
+  const provaInicial = useRef(prova)
+  const seguir = useRef(aoSeguir)
+  useEffect(() => { seguir.current = aoSeguir }, [aoSeguir])
+  const { avisos, tirar, aoFeito, aoEtapa } = useFeitos(desafioDoDia)
   const [pausa, setPausa] = useState<EstadoPausa | null>(null)
   const [pronto, setPronto] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const toque = useToque()
   const [estadoToque, setEstadoToque] = useState<EstadoToque | null>(null)
   const [opcoes, setOpcoes] = useState(lerOpcoes)
-  const [modoDica] = useState<ModoDica>(() => online ? "sala" : tutorial ? "tutorial" : arrancada ? "arrancada" : desafio ? "relogio"
+  const [modoDica] = useState<ModoDica>(() => online ? "sala" : prova ? prova.modo : tutorial ? "tutorial" : arrancada ? "arrancada" : desafio ? "relogio"
     : lerTransito() ? "transito" : lerDrift() ? "drift" : lerNivelRivais() ? "corrida" : "relogio")
   usePadMenu(!!pausa)
   const [empe, setEmpe] = useState(() => typeof matchMedia === "function" && matchMedia("(orientation: portrait)").matches)
@@ -72,6 +94,9 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
           tutorial: tutorialInicial.current,
           arrancada: arrancadaInicial.current,
           evento: eventoInicial.current,
+          prova: provaInicial.current,
+          aoFeito, aoEtapa,
+          aoSeguir: () => seguir.current?.(),
         })
         jogoRef.current = jogo
         if (import.meta.env.DEV) (globalThis as { __v4?: JogoV4 }).__v4 = jogo
@@ -88,7 +113,10 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
       jogoRef.current = null
       if (import.meta.env.DEV) delete (globalThis as { __v4?: JogoV4 }).__v4
     }
-  }, [])
+  }, [aoFeito, aoEtapa])
+
+  const avisoAgora = avisos[0]?.id
+  useEffect(() => { if (avisoAgora !== undefined) jogoRef.current?.somDeConquista() }, [avisoAgora])
 
   // os botões de toque: o que aparece muda com o câmbio, o box e o fim da prova
   useEffect(() => {
@@ -153,6 +181,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
             acao={(a) => jogoRef.current?.acaoToque(a)}
           />
         )}
+        {!pausa && <Avisos avisos={avisos} aoSair={tirar} />}
         {pronto && !pausa && <Dicas modo={modoDica} toque={toque} />}
       </div>
       {toque && empe && !pausa && (

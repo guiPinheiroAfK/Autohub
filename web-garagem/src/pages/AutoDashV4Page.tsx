@@ -1,8 +1,21 @@
 import { useState } from "react"
+import { lerCampeonato, proximaProva } from "@/game/autodash/v4/campeonato"
+import type { DesafioDoDia } from "@/game/autodash/v4/desafio-do-dia"
 import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
+import type { Prova } from "@/game/autodash/v4/prova"
 import { CartaoDesafio } from "./autodash-v4/CartaoDesafio"
 import { Lobby } from "./autodash-v4/Lobby"
 import { TelaJogo } from "./autodash-v4/TelaJogo"
+
+/**
+ * O que se vai jogar: a escolha do lobby (`livre`), o desafio de um amigo, uma prova marcada
+ * (etapa do campeonato ou desafio do dia) ou uma das telas especiais: o tutorial de drift, a
+ * arrancada e o evento que começa na 4ª volta com o pneu gasto (corrida.ts, EVENTO).
+ */
+type Jogo =
+  | { tipo: "livre" | "tutorial" | "arrancada" | "evento" }
+  | { tipo: "amigo"; desafio: Desafio }
+  | { tipo: "prova"; prova: Prova; dia?: DesafioDoDia }
 
 /**
  * Protótipo da V4 do AutoDash: física nova e desenho em 3D (ADR 0016). Abre no lobby; o
@@ -10,16 +23,42 @@ import { TelaJogo } from "./autodash-v4/TelaJogo"
  * Um desafio de amigo no endereço (`?desafio=` ou `#d=`) abre o cartão por cima do lobby.
  */
 export default function AutoDashV4Page() {
-  const [tela, setTela] = useState<"lobby" | "jogo">("lobby")
-  const [desafio, setDesafio] = useState<Desafio | null>(null)
-  /**
-   * Telas especiais: o tutorial de drift (drift-tutorial.ts) abre o jogo no Pátio, com as
-   * lições; a arrancada (arrancada.ts), na reta de arrancada contra um rival.
-   */
-  // o evento (corrida.ts, EVENTO): a corrida que já começa na 4ª volta, com o pneu gasto
-  const [especial, setEspecial] = useState<"tutorial" | "arrancada" | "evento" | null>(null)
-  const jogar = (e: typeof especial, d: Desafio | null = null) => { setDesafio(d); setEspecial(e); setTela("jogo") }
-  return tela === "lobby"
-    ? <><Lobby aoCorrer={() => jogar(null)} aoTutorial={() => jogar("tutorial")} aoArrancada={() => jogar("arrancada")} aoEvento={() => jogar("evento")} /><CartaoDesafio aoAceitar={(d) => jogar(null, d)} /></>
-    : <TelaJogo desafio={desafio} tutorial={especial === "tutorial"} arrancada={especial === "arrancada"} evento={especial === "evento"} aoVoltar={() => { setDesafio(null); setEspecial(null); setTela("lobby") }} />
+  const [jogo, setJogo] = useState<Jogo | null>(null)
+  /** Depois de uma etapa o lobby já abre na tabela da copa. */
+  const [naTabela, setNaTabela] = useState(false)
+  const jogar = (j: Jogo) => { setNaTabela(false); setJogo(j) }
+  const correrEtapa = () => {
+    const c = lerCampeonato(), prova = c && proximaProva(c)
+    if (prova) jogar({ tipo: "prova", prova })
+  }
+  const voltar = () => { setNaTabela(jogo?.tipo === "prova" && !!jogo.prova.campeonato); setJogo(null) }
+
+  if (!jogo) {
+    return (
+      <>
+        <Lobby
+          naTabela={naTabela}
+          aoCorrer={() => jogar({ tipo: "livre" })}
+          aoTutorial={() => jogar({ tipo: "tutorial" })}
+          aoArrancada={() => jogar({ tipo: "arrancada" })}
+          aoEvento={() => jogar({ tipo: "evento" })}
+          aoEtapa={correrEtapa}
+          aoDesafioDoDia={(dia) => jogar({ tipo: "prova", prova: dia.prova, dia })}
+        />
+        <CartaoDesafio aoAceitar={(desafio) => jogar({ tipo: "amigo", desafio })} />
+      </>
+    )
+  }
+  return (
+    <TelaJogo
+      desafio={jogo.tipo === "amigo" ? jogo.desafio : null}
+      tutorial={jogo.tipo === "tutorial"}
+      arrancada={jogo.tipo === "arrancada"}
+      evento={jogo.tipo === "evento"}
+      prova={jogo.tipo === "prova" ? jogo.prova : undefined}
+      desafioDoDia={jogo.tipo === "prova" ? jogo.dia : undefined}
+      aoSeguir={voltar}
+      aoVoltar={voltar}
+    />
+  )
 }
