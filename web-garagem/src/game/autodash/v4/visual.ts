@@ -182,12 +182,12 @@ export function corpoDoCarro(forma: FormaCarro, def: { comprimento: number; a: n
 export interface Estilo {
   farol: "retangular" | "fino" | "vertical" | "redondo" | "triplo" | "angular" | "chapado" | "led"
   boca: "fenda" | "oval" | "larga" | "tres" | "bocao" | "splitter"
-  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led" | "coluna" | "angulo" | "fendas" | "degrau" | "ponte" | "chuva"
+  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led" | "coluna" | "angulo" | "fendas" | "degrau" | "ponte" | "chuva" | "tampa"
   asa: "postes" | "labio" | "arco" | "dupla"
   escape: "dois" | "um" | "duplo" | "centro" | "tres"
   colunas: readonly number[]
   afina: { nariz: number; cauda: number; ombro: number; teto: number }
-  extra?: "tomadas" | "barbatana" | "respiro"
+  extra?: "tomadas" | "barbatana" | "respiro" | "cacamba"
   cabineVidro?: boolean
   /** A janela de lado acaba aqui (fração do comprimento); atrás, a coluna é pintada (fastback). */
   janelaAte?: number
@@ -615,12 +615,41 @@ export const LMP: FormaCarro = {
   medidas: { comprimento: 4.75, frente: 1.05 },
 }
 
-export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA, HATCH, TRES_VOLUMES, MEIO, GRAN, GOTA, LMP]
+/**
+ * VAQUEIRO (12/12): picape média de cabine simples dos anos 80, inventada. Capô comprido e reto,
+ * para-brisa em pé, cabine curta e a caçamba aberta (as laterais e a tampa são peças a mais,
+ * feicao.ts "cacamba"), com o santo-antônio e o tambor de combustível. 4,75 m.
+ */
+export const PICAPE_MEDIA: FormaCarro = {
+  ...DE_RUA, id: "picape",
+  perfilCorpo: [
+    [0.49, 0.34], [0.5, 0.46], [0.5, 0.66], [0.49, 0.78], [0.44, 0.85], [0.3, 0.89], [0.18, 0.91], // frente reta e capô
+    [0.0, 0.9], [-0.12, 0.9], [-0.15, 0.62], [-0.46, 0.62], // a cintura e o assoalho da caçamba
+    [-0.49, 0.6], [-0.5, 0.5], [-0.5, 0.42], [-0.49, 0.34],
+  ],
+  perfilCabine: [[0.18, 0.91], [0.07, 1.38], [0.02, 1.43], [-0.09, 1.43], [-0.125, 1.38], [-0.14, 0.92], [0.0, 0.9]],
+  larguraCorpo: 0.9, larguraCabine: 0.86, chanfro: 0.06, chanfroCabine: 0.05,
+  roda: { raio: 0.35, largura: 0.34, aro: 0.6, raios: 5 },
+  paraLama: { folga: 0.06, estica: 1.1 },
+  faixa: { comprimento: 0.24, x: 0.32, y: 0.9, largura: 0.34, inclina: -0.06 },
+  asa: null,
+  farol: { y: 0.7 },
+  lanterna: { y: 0.78 },
+  escape: { y: 0.34 },
+  retrovisor: { x: 0.13, y: 1.02, z: 0.56 },
+  estilo: {
+    farol: "retangular", boca: "bocao", lanterna: "tampa", asa: "labio", escape: "um", colunas: [],
+    afina: { nariz: 0.02, cauda: 0, ombro: 0.02, teto: 0.1 }, extra: "cacamba",
+  },
+  medidas: { comprimento: 4.75, frente: 0.88 },
+}
+
+export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA, HATCH, TRES_VOLUMES, MEIO, GRAN, GOTA, LMP, PICAPE_MEDIA]
 
 /** A forma é do carro, não da garagem (06/12): cada carro com o seu desenho. */
 export const FORMA_DO_CARRO: Readonly<Record<string, string>> = {
   carcara: CUPE.id, tormenta: CUNHA.id, zenite: PROTOTIPO.id,
-  raijin: QUADRADO.id, hayate: ARREDONDADO.id, kitsune: LONGO.id, taifu: LISO.id, oni: SEDA.id, faisca: HATCH.id, tropeiro: TRES_VOLUMES.id, sucuarana: MEIO.id, brasa: GRAN.id, cangaceiro: GOTA.id, estrela: LMP.id,
+  raijin: QUADRADO.id, hayate: ARREDONDADO.id, kitsune: LONGO.id, taifu: LISO.id, oni: SEDA.id, faisca: HATCH.id, tropeiro: TRES_VOLUMES.id, sucuarana: MEIO.id, brasa: GRAN.id, cangaceiro: GOTA.id, estrela: LMP.id, vaqueiro: PICAPE_MEDIA.id,
 }
 export const formaDoCarro = (idCarro: string) => FORMA_DO_CARRO[idCarro] ?? CUPE.id
 

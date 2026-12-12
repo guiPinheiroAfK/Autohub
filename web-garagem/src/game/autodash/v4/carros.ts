@@ -35,6 +35,8 @@ export interface CarroV4 {
   resumo: string
   /** Som do motor (perfil do som antigo, som.ts). */
   motor: MotorV4
+  /** Só corre num modo (a picape, na Arrancada): fora das pistas, dos rivais e das medalhas. */
+  so?: "arrancada"
   /** A física de fábrica (o acerto "Asa média"). */
   def: CarroDef
   /** Asa média (de fábrica), baixa e alta, todas empatadas na classe (balanco.test.ts). */
@@ -404,6 +406,34 @@ export const CARROS: CarroV4[] = [
     def: ONI, acertos: acertosDe(ONI, 0.83, 1.02),
   },
 ]
+
+/**
+ * VAQUEIRO (dono, 12/12: "picape de arrancada, ~1000 cv"): picape leve dos anos 80 com um seis em
+ * linha de turbina enorme, inventada. Só corre na Arrancada, já preparada (`preparado` não mexe):
+ * entre-eixos comprido, o peso no eixo de trás, pneu de arrancada e quatro marchas. A turbina
+ * demora a encher: largar com o giro embaixo é ficar parado vendo o outro ir.
+ */
+const PICO_VAQUEIRO = 1085
+export const VAQUEIRO: CarroDef = {
+  ...RUA, id: "vaqueiro-1", nome: "VAQUEIRO", massa: 1200, inercia: 2700, a: 1.62, b: 1.28, altura: 0.5,
+  mu: 1.95, equilibrio: 1.2, cda: 0.72, cla: 0.6, freio: 2.5, comprimento: 4.75, largura: 1.82,
+  preparada: true, sabao: { mu: 0.65, ate: 120 / 3.6 },
+  motor: motor({
+    curva: [[1000, 0.32], [2800, 0.6], [4200, 0.9], [5200, 1], [6600, 0.98], [7200, 0.94], [7800, 0.82]].map(([r, t]) => [r, Math.round(PICO_VAQUEIRO * t)] as const),
+    rpmCorte: 7800, rpmSobe: 7500, rpmReduz: 5200, marchas: [95, 150, 215, 305],
+    turbo: { atraso: 0.55, minimo: 0.5, entra: 3200 },
+  }),
+}
+
+export const PICAPE: CarroV4 = {
+  id: "vaqueiro", nome: "VAQUEIRO", motor: "i6-corrida", classe: "rua", so: "arrancada",
+  resumo: "picape de 1000 cv, seis em linha com turbina enorme: a mais forte da reta, e a mais brava na saída",
+  def: VAQUEIRO, acertos: [{ id: "media", nome: "Arrancada", resumo: "pneu de arrancada e a turbina grande", def: VAQUEIRO }],
+}
+
+/** Todos os que têm desenho, ficha e garagem: os das pistas e a picape. */
+export const GARAGEM: readonly CarroV4[] = [...CARROS, PICAPE]
+export const nomeDaClasse = (c: CarroV4) => (c.so ? "Arrancada" : CLASSES[c.classe].nome)
 
 /** O carro de quem abre o jogo. */
 export const CARRO_PADRAO = CARROS[0]

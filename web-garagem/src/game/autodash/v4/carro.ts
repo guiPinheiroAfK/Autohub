@@ -60,6 +60,8 @@ export interface CarroDef {
    * carro parado e sobe até a inteira em `ate` m/s; dali em diante gruda. Só o carro preparado.
    */
   sabao?: { mu: number; ate: number }
+  /** Já sai preparado para a arrancada (a picape): `preparado` (arrancada.ts) não mexe nele. */
+  preparada?: boolean
   /**
    * Diferencial do eixo de tração (11/12): "autoblocante" (sem dizer, todos os de antes) leva a
    * força às duas rodas; "aberto" leva só o que a roda de dentro aguenta, e na curva ela

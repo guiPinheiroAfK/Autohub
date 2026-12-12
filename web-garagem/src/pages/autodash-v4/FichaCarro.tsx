@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { CARROS, CLASSES, type CarroV4 } from "@/game/autodash/v4/carros"
+import { CARROS, type CarroV4, GARAGEM, nomeDaClasse } from "@/game/autodash/v4/carros"
 import { type Ficha, fichaDe } from "@/game/autodash/v4/ficha"
 import { descreverMotor } from "@/game/autodash/v4/som"
 import { cn } from "@/lib/utils"
@@ -8,7 +8,7 @@ const TRACAO = { traseira: "Traseira", dianteira: "Dianteira", integral: "Integr
 
 /** As fichas de todos, uma vez: as barras são relativas ao melhor e ao pior da garagem. */
 let todas: Map<string, Ficha> | null = null
-const fichas = () => (todas ??= new Map(CARROS.map((c) => [c.id, fichaDe(c.id, c.def)])))
+const fichas = () => (todas ??= new Map(GARAGEM.map((c) => [c.id, fichaDe(c.id, c.def)])))
 
 /** A aderência da barra: o pneu e um tanto da asa. */
 const aderencia = (c: CarroV4) => c.def.mu + c.def.cla * 0.04
@@ -16,7 +16,7 @@ const aderencia = (c: CarroV4) => c.def.mu + c.def.cla * 0.04
 /** 0..1 entre o pior e o melhor da garagem (com folga de 12% embaixo, para a barra não sumir). */
 function faixa(c: CarroV4, f: (c: CarroV4, x: Ficha) => number, menorMelhor = false) {
   const vs = CARROS.map((x) => f(x, fichas().get(x.id)!)), lo = Math.min(...vs), hi = Math.max(...vs)
-  const t = hi === lo ? 1 : (f(c, fichas().get(c.id)!) - lo) / (hi - lo)
+  const t = hi === lo ? 1 : Math.max(0, Math.min(1, (f(c, fichas().get(c.id)!) - lo) / (hi - lo))) // a picape passa da régua das pistas
   return 0.12 + 0.88 * (menorMelhor ? 1 - t : t)
 }
 
@@ -30,7 +30,7 @@ export function NomeCarro({ carro, className }: { carro: CarroV4; className?: st
   return (
     <div className={className}>
       <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em]">
-        <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-400 ring-1 ring-inset ring-red-500/30">{CLASSES[carro.classe].nome}</span>
+        <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-400 ring-1 ring-inset ring-red-500/30">{nomeDaClasse(carro)}</span>
         <span className="text-white/60">{descreverMotor(carro.motor).nome}</span>
       </div>
       <h2 className="mt-1 font-display text-3xl font-black italic sm:text-4xl leading-none tracking-tight text-white drop-shadow">{carro.nome}</h2>

@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react"
 import { AlertTriangle, CircleDot, Paintbrush, Sticker, Wrench } from "lucide-react"
 import { leituraPintura } from "@/game/autodash/cosmetic/contraste"
-import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
+import { CARRO_PADRAO, GARAGEM } from "@/game/autodash/v4/carros"
 import { hex } from "@/game/autodash/v4/lobby"
 import { ACABAMENTOS, ADESIVOS, AROS, ASAS, CAPOS, CORES_ARO, EQUIPES, KITS, NUMEROS, PINTURAS, PRONTOS, type VisualCarro, coresDe, equipeDe, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
@@ -34,7 +34,7 @@ type Linha = (ref: (el: HTMLElement | null) => void, aoNavegar: (ev: KeyboardEve
  * Enter fecha.
  */
 export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar: () => void }) {
-  const carro = CARROS.find((c) => c.id === idCarro) ?? CARRO_PADRAO
+  const carro = GARAGEM.find((c) => c.id === idCarro) ?? CARRO_PADRAO
   const [v, setV] = useState<VisualCarro>(() => lerVisual(carro.id))
   const [aba, setAba] = useState<Aba>("pintura")
   const linhas = useRef<(HTMLElement | null)[]>([])

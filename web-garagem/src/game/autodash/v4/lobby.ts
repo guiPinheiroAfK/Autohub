@@ -4,7 +4,7 @@
 // e só então o jogo é criado, que lê as mesmas chaves. As teclas do jogo (X, N, U, O, V, C)
 // gravam nas mesmas chaves, então o lobby reflete o que foi trocado dentro da corrida.
 import { type Acerto } from "./acertos"
-import { CARROS, type CarroV4, type Classe } from "./carros"
+import { CARROS, type CarroV4, type Classe, GARAGEM } from "./carros"
 import { type Hora, gravarHora, gravarNevoa, lerHora, lerNevoa } from "./hora"
 import { type Estacao, type Tempo, gravarEstacao, gravarTempo, lerEstacao, lerTempo } from "./clima"
 import { MEDALHAS, MEDALHAS_CLASSE, type Medalha, medalhaDaClasse, metas } from "./medalhas"
@@ -16,6 +16,7 @@ import {
   gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, gravarVia, lerVia, type ViaTransito, lerAjudas, gravarAjudas, nivelTc, comNivelTc, type NivelTc, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
   lerQuantosRivais, lerSequencial, lerComEmbreagem, lerTransito, lerDanoOpcional, gravarDanoOpcional, lerPolicia, gravarPolicia, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, gravarTraseira, lerDrift, lerTraseira, gravarParque, lerParque,
   type PneuLargada, gravarPneuLargada, lerPneuLargada,
+  gravarPicape, lerPicape,
 } from "./salvos"
 import { type VoltasCorrida, tempoCorrida } from "./corrida"
 import { type Traseira, lerRecordeDrift } from "./drift"
@@ -37,6 +38,8 @@ export const modoNaPista = (m: ModoLobby) => m !== "arrancada" && m !== "tutoria
 
 export interface Escolhas {
   modo: ModoLobby
+  /** Na Arrancada, a picape no lugar do carro (salvos.ts, CHAVE_PICAPE). */
+  picape: boolean
   pista: string; carro: string; acerto: string; rivais: Nivel | null
   /** Modo Trânsito (trafego.ts): manda sobre os rivais. */
   transito: boolean
@@ -78,7 +81,7 @@ export function lerEscolhas(): Escolhas {
   const modo: ModoLobby = salvo === "arrancada" || salvo === "tutorial" ? salvo : transito ? "transito" : drift ? "drift" : rivais ? "corrida" : "relogio"
   return {
     modo,
-    pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), dano: lerDanoOpcional(), policia: lerPolicia(), via: lerVia(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
+    picape: lerPicape(), pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), dano: lerDanoOpcional(), policia: lerPolicia(), via: lerVia(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
     camera: lerCamera(), sequencial: lerSequencial(), embreagem: lerComEmbreagem(), pintura: lerVisual(carro.id).pintura,
     hora: lerHora(), nevoa: lerNevoa(), estacao: lerEstacao(), tempo: lerTempo(), pneu: lerPneuLargada(),
     ...ajudasDoLobby(),
@@ -90,6 +93,7 @@ export function gravarEscolhas(e: Escolhas) {
   gravar(CHAVE_MODO_LOBBY, e.modo)
   gravar(CHAVE_PISTA, e.pista)
   gravar(CHAVE_CARRO, e.carro)
+  gravarPicape(e.picape)
   gravar(CHAVE_ACERTO, e.acerto)
   gravarNivelRivais(e.rivais)
   gravarTransito(e.transito)
@@ -126,9 +130,8 @@ export function escolherModo(m: ModoLobby, nivel: Nivel): Partial<Escolhas> {
 /** O melhor da arrancada do carro (a de fábrica e as asas), ou null. */
 export function recordeArrancada(carro: string): RecordeArrancada | null {
   let melhor: RecordeArrancada | null = null
-  for (const v of VARIANTES) {
-    if (v.carro.id !== carro) continue
-    const r = lerRecordeArrancada(ler(chaveRecordeArrancada(v.idFisica)))
+  for (const a of GARAGEM.find((c) => c.id === carro)?.acertos ?? []) {
+    const r = lerRecordeArrancada(ler(chaveRecordeArrancada(a.def.id)))
     if (r && (!melhor || r.et < melhor.et)) melhor = r
   }
   return melhor

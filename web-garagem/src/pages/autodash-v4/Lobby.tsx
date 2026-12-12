@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowLeft, Flag, Gamepad2, Gauge, GraduationCap, KeyRound, Keyboard, Paintbrush, Radio, Timer, TrafficCone, Trophy, Users, Wind } from "lucide-react"
-import { CARROS, CARRO_PADRAO } from "@/game/autodash/v4/carros"
+import { CARROS, CARRO_PADRAO, PICAPE } from "@/game/autodash/v4/carros"
 import { type Escolhas, MODOS_LOBBY, type ModoLobby, cartao, escolherModo, gravarEscolhas, hex, km, lerEscolhas, miniatura, modoNaPista, recordeArrancada, recordeDrift, recordeTransito, tempo } from "@/game/autodash/v4/lobby"
 import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
 import { NOME_TRASEIRA, TRASEIRAS } from "@/game/autodash/v4/drift"
@@ -14,7 +14,7 @@ import { PISTA_PARQUE } from "@/game/autodash/v4/drift"
 import { NIVEIS, NOME_NIVEL, type Nivel } from "@/game/autodash/v4/ritmo"
 import { POSICOES_LARGADA, QUANTOS_RIVAIS } from "@/game/autodash/v4/rivais"
 import { CAMERAS } from "@/game/autodash/v4/salvos"
-import { PINTURAS, lerVisual } from "@/game/autodash/v4/visual"
+import { PINTURAS, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
 import { type DesafioDoDia, desafioDe, diaDe } from "@/game/autodash/v4/desafio-do-dia"
 import { cn } from "@/lib/utils"
 import { Campeonato } from "./Campeonato"
@@ -86,6 +86,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, ao
   const mudar = (parcial: Partial<Escolhas>) => setE((a) => {
     const n = { ...a, ...parcial }
     if (parcial.carro && parcial.carro !== a.carro) n.pintura = lerVisual(parcial.carro).pintura
+    if (parcial.carro) n.picape = false
     gravarEscolhas(n)
     return n
   })
@@ -102,16 +103,24 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, ao
   const pistaAtual = noParque ? PISTA_PARQUE.id : e.pista
   const escolherPista = (id: string) => mudar(id === PISTA_PARQUE.id ? { parque: true } : { pista: id, parque: false })
   const cartoes = useMemo(() => lista.map((p) => ({ def: p, mini: miniatura(p), info: cartao(p.id, e.carro) })), [lista, e.carro])
-  const carro = CARROS.find((c) => c.id === e.carro) ?? CARRO_PADRAO
+  // na Arrancada a picape pode tomar o lugar do carro, sem mexer na escolha das pistas
+  const carro = e.modo === "arrancada" && e.picape ? PICAPE : CARROS.find((c) => c.id === e.carro) ?? CARRO_PADRAO
   const escolhida = cartoes.find((c) => c.def.id === pistaAtual)
   const recTransito = useMemo(() => recordeTransito(e.carro, e.via, e.dano), [e.carro, e.via, e.dano])
   const recDrift = useMemo(() => recordeDrift(pistaAtual, e.carro, e.dano), [pistaAtual, e.carro, e.dano])
-  const recArrancada = useMemo(() => recordeArrancada(e.carro), [e.carro])
+  const recArrancada = useMemo(() => recordeArrancada(carro.id), [carro.id])
   const acerto = carro.acertos.find((a) => a.id === e.acerto) ?? carro.acertos[0]
   // a receita do carro na vitrine: a da garagem, com a cor escolhida aqui. Com a garagem aberta a
   // vitrine do lobby sai (a garagem tem a dela; duas cenas 3D ao mesmo tempo só gastam), e ao
   // fechar volta com o que mudou lá
-  const visual = useMemo(() => janela === "garagem" ? null : { ...lerVisual(carro.id), pintura: e.pintura }, [carro.id, e.pintura, janela])
+  const [corPicape, setCorPicape] = useState(() => lerVisual(PICAPE.id).pintura)
+  const pintura = carro.so ? corPicape : e.pintura
+  const trocarPintura = (v: number) => {
+    if (!carro.so) return mudar({ pintura: v })
+    salvarVisual(carro.id, { ...lerVisual(carro.id), pintura: v })
+    setCorPicape(v)
+  }
+  const visual = useMemo(() => janela === "garagem" ? null : { ...lerVisual(carro.id), pintura }, [carro, pintura, janela])
   const pistaSempreNoite = lista.find((p) => p.id === pistaAtual)?.ambiente === "porto"
   const naPista = modoNaPista(e.modo)
   /** O nível dos rivais da Corrida, lembrado enquanto o modo é outro (no relógio `rivais` é null). */
@@ -131,7 +140,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, ao
     : e.modo === "transito" ? (e.via === "expressa"
       ? `Expressa de mão única, sem fim: costure o trânsito rápido e raspando para o combo subir. Bateu, a rodada zera e você segue.${pontos(recTransito)}`
       : `Rodovia de mão dupla, sem fim: pontos pela velocidade e por passar raspando, em combo. Bateu, acabou.${pontos(recTransito)}`)
-    : e.modo === "arrancada" ? "402 m saindo parado, lado a lado com um rival no mesmo carro."
+    : e.modo === "arrancada" ? "402 m saindo parado, lado a lado com um rival no mesmo carro. A picape VAQUEIRO, de 1000 cv, só corre aqui."
     : "Aprenda o drift em seis lições no Pátio, da meia-volta à sequência longa."
 
   const trocarPista = (d: number) => {
@@ -240,7 +249,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, ao
               </button>
             </div>
             <FichaCarro carro={carro} className="px-1" />
-            <FilaCarros {...fila()} valor={e.carro} aoMudar={(v) => mudar({ carro: v })} />
+            <FilaCarros {...fila()} valor={carro.id} comPicape={e.modo === "arrancada"} aoMudar={(v) => mudar(v === PICAPE.id ? { picape: true } : { carro: v })} />
             <Seletor
               {...fila()}
               nome="Acerto"
@@ -253,15 +262,15 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, ao
             <Seletor
               {...fila()}
               nome="Pintura"
-              valor={e.pintura}
-              aoMudar={(v) => mudar({ pintura: v })}
+              valor={pintura}
+              aoMudar={trocarPintura}
               opcoes={PINTURAS.map((p, i) => ({
                 valor: i,
                 titulo: p.nome,
                 rotulo: <span className="block size-[18px] rounded-full border border-black/30" style={{ background: hex(p.corpo), boxShadow: `inset -5px -5px 0 ${hex(p.detalhe)}` }}><span className="sr-only">{p.nome}</span></span>,
               }))}
               classeOpcao="rounded-full p-[3px]"
-              dica={<>{PINTURAS[e.pintura]?.nome} · rodas, acabamento e aerofólio na <button type="button" tabIndex={-1} onClick={() => setJanela("garagem")} className="underline underline-offset-2 hover:text-foreground">Garagem</button></>}
+              dica={<>{PINTURAS[pintura]?.nome} · rodas, acabamento e aerofólio na <button type="button" tabIndex={-1} onClick={() => setJanela("garagem")} className="underline underline-offset-2 hover:text-foreground">Garagem</button></>}
             />
           </section>
 
@@ -589,7 +598,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, ao
         </div>
       </main>
 
-      {janela === "garagem" && <Garagem carro={e.carro} aoFechar={() => { setJanela(null); setE(lerEscolhas()); focarCorrer() }} />}
+      {janela === "garagem" && <Garagem carro={carro.id} aoFechar={() => { setJanela(null); setE(lerEscolhas()); setCorPicape(lerVisual(PICAPE.id).pintura); focarCorrer() }} />}
       {janela === "campeonato" && <Campeonato escolhas={e} aoCorrer={aoEtapa} aoFechar={() => { setJanela(null); focarCorrer() }} />}
       {janela === "conquistas" && <Conquistas aoFechar={() => { setJanela(null); focarCorrer() }} />}
       {janela === "recordes" && <Recordes aoFechar={() => { setJanela(null); focarCorrer() }} />}

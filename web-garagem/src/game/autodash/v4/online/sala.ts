@@ -12,7 +12,7 @@
 import { ACERTO_PADRAO } from "../acertos"
 import { PISTA_ARRANCADA } from "../arrancada"
 import { type CarroDef } from "../carro"
-import { CARROS, CARRO_PADRAO } from "../carros"
+import { CARRO_PADRAO, GARAGEM } from "../carros"
 import { RIVAIS, VISUAIS_RIVAIS } from "../rivais"
 import { temposDosRivais } from "../ritmo"
 import { VISUAL_PADRAO, type VisualCarro, formaDoCarro } from "../visual"
@@ -57,9 +57,15 @@ export function defDoJogador(idFisica: string): CarroDef | null {
   return q ? defDe(q.carro, q.acerto) : null
 }
 
+/** Este carro corre nesta sala? A picape só na arrancada. */
+function carroServe(idFisica: string, pista: string): boolean {
+  const q = carroDaFisica(idFisica)
+  return !!q && (!q.carro.so || ehArrancada(pista))
+}
+
 /** O bot k da sala: um rival (nome, número, equipe) no carro da sala, na asa de fábrica. */
 export function botDaSala(k: number, id: number, carro: string): Jogador {
-  const c = CARROS.find((x) => x.id === carro) ?? CARRO_PADRAO, q = RIVAIS[k % RIVAIS.length], estilo = VISUAIS_RIVAIS[k % VISUAIS_RIVAIS.length] ?? {}
+  const c = GARAGEM.find((x) => x.id === carro) ?? CARRO_PADRAO, q = RIVAIS[k % RIVAIS.length], estilo = VISUAIS_RIVAIS[k % VISUAIS_RIVAIS.length] ?? {}
   const visual: VisualCarro = { ...VISUAL_PADRAO, ...estilo, forma: formaDoCarro(c.id), pintura: q.pintura, numero: q.numero ?? 0 }
   return { id, nome: q.nome, idFisica: defDe(c, c.acertos[0]).id, carro: c.id, pintura: q.pintura, visual, pronto: true, bot: true }
 }
@@ -233,7 +239,7 @@ export class SalaHost extends Sessao {
       if (c.jogador) return
       if (e.v !== VERSAO_PROTOCOLO || e.fisica !== this.fisica) return this.recusar(c, "Vocês estão em versões diferentes do jogo: os dois precisam recarregar a página.")
       if (e.pista !== this.pista) return this.recusar(c, "A sala está em outra pista.")
-      if (!defDoJogador(e.idFisica)) return this.recusar(c, "Carro desconhecido: recarregue a página.")
+      if (!carroServe(e.idFisica, this.pista)) return this.recusar(c, "Carro desconhecido: recarregue a página.")
       if (this.largada || this.cfg.iniciou) return this.recusar(c, "A corrida já começou.")
       const max = maxJogadores(this.pista), humanos = this.humanos
       const livre = Array.from({ length: max - 1 }, (_, k) => k + 1).find((id) => !humanos.some((j) => j.id === id))
@@ -243,7 +249,7 @@ export class SalaHost extends Sessao {
       this.montarBots()
       this.anunciarSala()
     } else if (e.t === "perfil" && c.jogador) {
-      if (this.cfg.iniciou || !defDoJogador(e.idFisica)) return
+      if (this.cfg.iniciou || !carroServe(e.idFisica, this.pista)) return
       Object.assign(c.jogador, { idFisica: e.idFisica, carro: e.carro, visual: e.visual, pintura: e.visual.pintura, pronto: e.pronto })
       this.anunciarSala()
     } else if (e.t === "ping") {

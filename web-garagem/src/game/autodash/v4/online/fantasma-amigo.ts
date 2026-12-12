@@ -9,7 +9,7 @@
 // Texto compacto: JSON de inteiros em diferenças (x, y e s em cm, rumo em milirradianos) →
 // deflate-raw (CompressionStream, nativo) → base64url. Sem Three e sem som: entra no lobby.
 import { type Acerto } from "../acertos"
-import { CARROS, type CarroV4 } from "../carros"
+import { type CarroV4, GARAGEM } from "../carros"
 import { FANTASMA_HZ, type Fantasma } from "../mundo"
 import { PISTAS, type PistaDef } from "../pista"
 import { FISICA, gravar, ler } from "../salvos"
@@ -46,7 +46,7 @@ export interface Desafio {
  * CARCARÁ (antes de 06/12, menos o de fábrica) saíram do jogo: desafio com eles não abre.
  */
 export function carroDaFisica(id: string): { carro: CarroV4; acerto: Acerto } | null {
-  for (const carro of CARROS) {
+  for (const carro of GARAGEM) {
     const acerto = carro.acertos.find((a) => a.def.id === id)
     if (acerto) return { carro, acerto }
   }
@@ -128,7 +128,7 @@ export async function decodificar(texto: string, codigo: string | null = null): 
   const pista = PISTAS.find((p) => p.id === o.pista)
   if (!pista) return { ok: false, erro: "Desafio numa pista que este jogo não tem. Recarregue a página." }
   const qual = typeof o.carro === "string" ? carroDaFisica(o.carro) : null
-  if (!qual) return { ok: false, erro: "Desafio com um carro que este jogo não tem. Recarregue a página." }
+  if (!qual || qual.carro.so) return { ok: false, erro: "Desafio com um carro que este jogo não tem. Recarregue a página." }
   const n = Array.isArray(o.x) ? o.x.length : -1
   const tempo = o.tempo
   if (!Number.isInteger(tempo) || (tempo as number) < 5_000 || (tempo as number) > 600_000) return { ok: false, erro: "Tempo do desafio inválido." }

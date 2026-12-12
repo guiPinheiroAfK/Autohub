@@ -7,7 +7,7 @@ import { COMPOSTOS, type Composto } from "./pneus"
 import { type Controles, lerControles } from "./controles"
 import { type Acerto } from "./acertos"
 import type { Traseira } from "./drift"
-import { CARROS, CARRO_PADRAO, type CarroV4 } from "./carros"
+import { CARROS, CARRO_PADRAO, type CarroV4, PICAPE } from "./carros"
 import { AJUDAS_PADRAO, type Ajudas } from "./controle"
 import type { Fantasma } from "./mundo"
 import { PISTAS, type PistaDef } from "./pista"
@@ -67,6 +67,11 @@ export function lerCarro(): CarroV4 {
   const id = ler(CHAVE_CARRO)
   return CARROS.find((c) => c.id === id) ?? CARRO_PADRAO
 }
+/** "1": na Arrancada quem corre é a picape, e o carro das pistas fica como estava. */
+export const CHAVE_PICAPE = "autodash_v4_picape"
+export const lerPicape = (): boolean => ler(CHAVE_PICAPE) === "1"
+export const gravarPicape = (sim: boolean) => gravar(CHAVE_PICAPE, sim ? "1" : "0")
+export const lerCarroDaArrancada = (): CarroV4 => (lerPicape() ? PICAPE : lerCarro())
 /** A física do carro no acerto (U): se o acerto não for do carro, a de fábrica. */
 export const defDe = (carro: CarroV4, acerto: Acerto) => (carro.acertos.includes(acerto) ? acerto.def : carro.def)
 /** O acerto de mesmo `id` (asa média, baixa, alta) em outro carro; se não houver, o de fábrica. */
@@ -196,8 +201,8 @@ export const gravarParque = (sim: boolean) => gravar(CHAVE_DRIFT_PARQUE, sim ? "
 export const CHAVE_DRIFT_TRASEIRA = "autodash_v4_drift_traseira"
 export const lerTraseira = (): Traseira => { const t = ler(CHAVE_DRIFT_TRASEIRA); return t === "presa" || t === "solta" ? t : "media" }
 export const gravarTraseira = (t: Traseira) => gravar(CHAVE_DRIFT_TRASEIRA, t)
-/** Recorde da arrancada (arrancada.ts), por carro e acerto, com a versão da física como os outros. */
-export const chaveRecordeArrancada = (idFisica: string) => `autodash_v4_arrancada_recorde:f${FISICA}:${idFisica}`
+/** Recorde da arrancada (arrancada.ts), por carro e acerto; `preparado`: à parte dos de quando ela era com o carro de rua. */
+export const chaveRecordeArrancada = (idFisica: string) => `autodash_v4_arrancada_recorde:f${FISICA}:${idFisica}:preparado`
 export const chaveRecordeDrift = (pista: string, idFisica: string, dano = false) => `autodash_v4_drift_recorde:f${FISICA}:${pista}:${idFisica}${dano ? ":dano" : ""}`
 
 /** Onde o jogador larga na grade dos rivais (rivais.ts): sorteio pela semente, pole, meio ou último. */

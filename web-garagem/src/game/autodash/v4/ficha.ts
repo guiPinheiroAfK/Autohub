@@ -70,6 +70,7 @@ export const FICHAS: Readonly<Record<string, Medida>> = {
   faisca: { maxima: 228, zeroCem: 4.9 },
   tropeiro: { maxima: 258, zeroCem: 3.6 },
   oni: { maxima: 228, zeroCem: 3.9 },
+  vaqueiro: { maxima: 306, zeroCem: 2.4 },
 }
 
 /** A ficha do carro: a parte da tabela e a parte que sai da definição. */

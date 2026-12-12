@@ -212,7 +212,7 @@ export interface Feicao {
  */
 export function feicao(
   forma: FormaCarro, L: number, desloca: number, Wc: number,
-  cores: { farol: number; lanterna: number; plastico: number; escape: number }, capoLiso: boolean,
+  cores: { farol: number; lanterna: number; plastico: number; escape: number; aro: number }, capoLiso: boolean,
 ): Feicao {
   const e = forma.estilo, CH = forma.chanfro, hw = Wc / 2 - CH // meia largura útil de frente e de trás
   const f: Feicao = { tinta: [], detalhe: [], fosco: [], farois: [], lanternas: [], escapes: [] }
@@ -329,6 +329,9 @@ export function feicao(
       par(-1, f.lanternas, caixa(0.05, 0.34, 0.1), 0.05, T + 0.08, hw - 0.06, 0.014, verm)
       par(-1, f.fosco, caixa(0.05, 0.05, 0.12), 0.05, T - 0.12, hw - 0.06, 0.004, preto)
       break
+    case "tampa": // VAQUEIRO: em pé nas pontas da tampa da caçamba, que sai para trás do assoalho
+      for (const s of [-1, 1]) f.lanternas.push(peca(caixa(0.05, 0.22, 0.13), [desloca - L / 2 - CH + 0.015, T, s * (hw - 0.09)], { cor: verm }))
+      break
     case "angulo": // TROPEIRO: as lanternas em L, deitadas na tampa e dobrando a quina para baixo
       par(-1, f.lanternas, caixa(0.05, 0.08, 0.34), 0.05, T, hw - 0.2, 0.014, verm)
       par(-1, f.lanternas, caixa(0.05, 0.2, 0.08), 0.05, T - 0.06, hw - 0.05, 0.014, verm)
@@ -382,6 +385,29 @@ export function feicao(
     const y0 = alturaCorpo(forma, -0.3) - 0.04, yA = (forma.asa?.y ?? topo) - 0.04
     const pol: P2[] = [[xc, topo + forma.chanfroCabine - 0.02], [xa, yA], [xa, y0], [xc - 0.3, y0]]
     for (const s of [1, -1] as const) f.tinta.push(plano(pol, s * 0.012, s))
+  } else if (e.extra === "cacamba") {
+    // VAQUEIRO: as laterais, a testa e a tampa da caçamba (com a borda preta), o santo-antônio e o
+    // tambor de combustível; embaixo, a barra com as duas rodinhas que seguram a empinada
+    const x0 = desloca - 0.15 * L, x1 = desloca - L / 2 - CH + 0.03, meio = (x0 + x1) / 2, comp = x0 - x1
+    const piso = 0.62 + CH, alto = 0.9 + CH - piso, y = piso + alto / 2, z = Wc / 2 - 0.03
+    for (const s of [-1, 1]) {
+      f.tinta.push(peca(caixa(comp, alto, 0.06), [meio, y, s * z]))
+      f.fosco.push(peca(caixa(comp, 0.025, 0.075), [meio, piso + alto + 0.01, s * z], { cor: preto }))
+    }
+    f.tinta.push(peca(caixa(0.05, alto, Wc - 0.06), [x1 + 0.03, y, 0]))
+    f.fosco.push(peca(caixa(comp - 0.05, 0.012, Wc - 0.12), [meio, piso + 0.008, 0], { cor: preto }))
+    const tubo = 0.06, xs = x0 - 0.1
+    for (const s of [-1, 1]) {
+      f.fosco.push(peca(caixa(tubo, 0.82, tubo), [xs, piso + 0.41, s * (z - 0.14)], { cor: cores.aro }))
+      f.fosco.push(peca(caixa(tubo, 1.02, tubo), [xs - 0.3, piso + 0.38, s * (z - 0.14)], { rz: -0.72, cor: cores.aro }))
+    }
+    f.fosco.push(peca(caixa(tubo, tubo, 2 * z - 0.22), [xs, piso + 0.82, 0], { cor: cores.aro }))
+    const tambor = new CylinderGeometry(0.17, 0.17, Wc * 0.5, 14); tambor.rotateX(Math.PI / 2)
+    f.fosco.push(peca(tambor, [x1 + 0.34, piso + 0.2, 0], { cor: cores.aro }))
+    for (const s of [-1, 1]) {
+      f.fosco.push(peca(caixa(0.75, 0.045, 0.045), [x1 - 0.22, 0.27, s * 0.2], { rz: 0.16, cor: preto }))
+      f.fosco.push(peca(roda(0.09, 0.05, 12), [x1 - 0.6, 0.13, s * 0.2], { cor: preto }))
+    }
   } else if (e.extra === "respiro" && capoLiso) {
     // ONI: o respiro grande no capô
     const xn = 0.32, y = alturaCorpo(forma, xn) + 0.004

@@ -35,10 +35,11 @@ export function desenharArrancada(x: CanvasRenderingContext2D, W: number, H: num
   x.textAlign = "center"
   if (a.fase === "preparar" || a.fase === "arvore") {
     const e = a.estagio, encostando = e && a.fase === "preparar" && !Number.isFinite(a.amarelaEm)
-    x.font = "bold 22px system-ui"; x.fillStyle = "#fde68a"
-    x.fillText(encostando ? (e.stage ? "NO ESTÁGIO · PARE" : e.pre ? "PRÉ-ESTÁGIO · MAIS UM POUCO" : "ENCOSTE NO ESTÁGIO") : a.fase === "preparar" ? "NA LINHA" : "ATENÇÃO…", L / 2, 120)
+    x.font = "bold 22px system-ui"; x.fillStyle = a.jog.queimou ? "#f87171" : "#fde68a"
+    x.fillText(a.jog.queimou ? "QUEIMOU · LUZ VERMELHA" : encostando ? (e.stage ? "NO ESTÁGIO · PARE" : e.pre ? "PRÉ-ESTÁGIO · MAIS UM POUCO" : "ENCOSTE NO ESTÁGIO") : a.fase === "preparar" ? "NA LINHA" : "ATENÇÃO…", L / 2, 120)
     x.font = "13px system-ui"; x.fillStyle = "#e5e7eb"
-    if (encostando) {
+    if (a.jog.queimou) x.fillText("Saiu antes da verde: a prova é do outro.", L / 2, 142)
+    else if (encostando) {
       x.fillText("Ande devagar até as duas luzes brancas acenderem e pare: a árvore arma sozinha.", L / 2, 142)
       x.fillText("Passou da linha antes da verde: queimou (luz vermelha).", L / 2, 160)
     } else {

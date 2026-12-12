@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowLeft, Bot, Check, Copy, Flag, KeyRound, Paintbrush, Users } from "lucide-react"
-import { CARROS, CARRO_PADRAO, CLASSES } from "@/game/autodash/v4/carros"
+import { CARROS, CARRO_PADRAO, GARAGEM, nomeDaClasse } from "@/game/autodash/v4/carros"
 import { hex, km, miniatura } from "@/game/autodash/v4/lobby"
 import { gravarNome, lerNome } from "@/game/autodash/v4/online/fantasma-amigo"
 import { ConvitesHost, type Convite, criarResposta, lerChave, linkDoConvite } from "@/game/autodash/v4/online/chave"
@@ -12,7 +12,7 @@ import { SinalHost, lerSala, novoId, pedirEntrada } from "@/game/autodash/v4/onl
 import { agendaReal, canalRtc } from "@/game/autodash/v4/online/transporte"
 import { PISTA_ARRANCADA } from "@/game/autodash/v4/arrancada"
 import { PISTAS, montarPista } from "@/game/autodash/v4/pista"
-import { CHAVE_ACERTO, CHAVE_CARRO, FISICA, acertoDe, defDe, gravar, lerAcerto, lerCarro, lerPista } from "@/game/autodash/v4/salvos"
+import { CHAVE_ACERTO, CHAVE_CARRO, FISICA, acertoDe, defDe, gravar, gravarPicape, lerAcerto, lerCarro, lerCarroDaArrancada, lerPista } from "@/game/autodash/v4/salvos"
 import { CLASSIF_SALA, MAX_JOGADORES } from "@/game/autodash/v4/online/protocolo"
 import { NIVEIS, NOME_NIVEL } from "@/game/autodash/v4/ritmo"
 import { EQUIPES, PINTURAS, type VisualCarro, coresDe, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
@@ -39,8 +39,8 @@ const ESPERA_DONO = 10 * 60_000
 const ROTULO = "text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground"
 
 /** O meu carro como vai no "ola" (o mesmo que o jogo vai usar: a escolha salva no lobby e na garagem). */
-function euNaSala(nome: string) {
-  const carro = lerCarro(), def = defDe(carro, lerAcerto(carro)), visual = lerVisual(carro.id)
+function euNaSala(nome: string, pista: string) {
+  const carro = ehArrancada(pista) ? lerCarroDaArrancada() : lerCarro(), def = defDe(carro, lerAcerto(carro)), visual = lerVisual(carro.id)
   return { nome: nome.trim().slice(0, 12) || "PILOTO", idFisica: def.id, carro: carro.id, pintura: visual.pintura, visual }
 }
 
@@ -116,7 +116,7 @@ export default function AutoDashV4SalaPage() {
     gravarNome(nome)
     setErro(null); setAviso(null); setEstado("Criando a sala…")
     const cfg = { pista, voltas: ehArrancada(pista) ? 1 : voltas, fisica: FISICA }
-    const sessao = new SalaHost(agendaReal, euNaSala(nome), cfg)
+    const sessao = new SalaHost(agendaReal, euNaSala(nome, pista), cfg)
     const sinal = new SinalHost(agendaReal)
     sinal.aoConvidado = async (_peerId, _nome, ofertaTexto) => {
       const pc = new RTCPeerConnection(CONFIG_RTC)
@@ -173,7 +173,7 @@ export default function AutoDashV4SalaPage() {
     await aceitarResposta(pc, resp)
     if (!(await aberto(v, ESPERA_CONEXAO))) throw new Error("Não deu para conectar direto com o dono da sala (a rede de um dos dois bloqueia). A sonda de conexão mostra o porquê.")
     pendente.current = null
-    ligar(new SalaConvidado(agendaReal, canalRtc(pc, e, v), euNaSala(nome), { pista: info.pista, voltas: info.voltas, fisica: FISICA }), info.pista, { sinal: null, codigo: null, convites: null })
+    ligar(new SalaConvidado(agendaReal, canalRtc(pc, e, v), euNaSala(nome, info.pista), { pista: info.pista, voltas: info.voltas, fisica: FISICA }), info.pista, { sinal: null, codigo: null, convites: null })
   }
 
   /** Sem API: responde ao convite e espera o dono colar a resposta. */
@@ -190,7 +190,7 @@ export default function AutoDashV4SalaPage() {
     if (!(await aberto(v, ESPERA_CONEXAO))) throw new Error("Não deu para conectar direto com o dono da sala (a rede de um dos dois bloqueia). A sonda de conexão mostra o porquê.")
     pendente.current = null
     setMinhaResposta(null)
-    ligar(new SalaConvidado(agendaReal, canalRtc(pc, e, v), euNaSala(nome), { pista: c.pista, voltas: c.voltas, fisica: FISICA }), c.pista, { sinal: null, codigo: null, convites: null })
+    ligar(new SalaConvidado(agendaReal, canalRtc(pc, e, v), euNaSala(nome, c.pista), { pista: c.pista, voltas: c.voltas, fisica: FISICA }), c.pista, { sinal: null, codigo: null, convites: null })
   }
 
   const entrar = async () => {
@@ -318,7 +318,7 @@ export default function AutoDashV4SalaPage() {
             <div className="mt-2 flex items-center gap-3">
               <div className="min-w-0">
                 <div className="font-display text-[17px] font-bold leading-tight">{carro.nome}</div>
-                <div className="text-[12px] text-muted-foreground">{CLASSES[carro.classe].nome} · {acerto.nome.toLowerCase()} · {equipe ? `equipe ${equipe.nome}` : tinta.nome}</div>
+                <div className="text-[12px] text-muted-foreground">{nomeDaClasse(carro)} · {acerto.nome.toLowerCase()} · {equipe ? `equipe ${equipe.nome}` : tinta.nome}</div>
               </div>
               <button type="button" onClick={() => setGaragem(true)} className={`${BOTAO_LEVE} ml-auto`}><Paintbrush className="size-4" /> Garagem</button>
             </div>
@@ -376,7 +376,7 @@ interface PropsEspera {
  */
 function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada, erroColar, colarResposta, BotaoCopiar, iniciar, sair }: PropsEspera) {
   const host = s instanceof SalaHost ? s : null
-  const carro = CARROS.find((c) => c.id === s.cfg.carro) ?? CARRO_PADRAO
+  const carro = GARAGEM.find((c) => c.id === s.cfg.carro) ?? CARRO_PADRAO
   const [acertoId, setAcertoId] = useState(() => lerAcerto(carro).id)
   const [visual, setVisual] = useState<VisualCarro>(() => lerVisual(carro.id))
   const [garagem, setGaragem] = useState(false)
@@ -387,7 +387,10 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
   /** Manda (e guarda) o meu carro: o da sala, no acerto e na estética escolhidos. */
   const mandar = (p: { acerto?: string; visual?: VisualCarro; pronto?: boolean }) => {
     const a = acertoDe(carro, p.acerto ?? acertoId), v = p.visual ?? visual
-    gravar(CHAVE_CARRO, carro.id); gravar(CHAVE_ACERTO, a.id); salvarVisual(carro.id, v)
+    // a picape não vira o carro das pistas: só marca que a arrancada é com ela
+    if (arrancada) gravarPicape(!!carro.so)
+    if (!carro.so) { gravar(CHAVE_CARRO, carro.id); gravar(CHAVE_ACERTO, a.id) }
+    salvarVisual(carro.id, v)
     s.perfil({ idFisica: defDe(carro, a).id, carro: carro.id, visual: v, pronto: p.pronto ?? pronto })
   }
   // o dono trocou o carro da sala: começa do acerto e da estética guardados desse carro
@@ -481,8 +484,8 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
             <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4">
               <span className={ROTULO}>A sala (você escolhe)</span>
               <Seletor nome="Carro" valor={s.cfg.carro} aoMudar={(v) => host.ajustar({ carro: v })}
-                opcoes={CARROS.map((c) => ({ valor: c.id, rotulo: <span className="font-display font-semibold">{c.nome}</span> }))}
-                classeOpcao={OPCAO_COMPACTA} dica={`${CLASSES[carro.classe].nome} · todos correm neste carro`} />
+                opcoes={(arrancada ? GARAGEM : CARROS).map((c) => ({ valor: c.id, rotulo: <span className="font-display font-semibold">{c.nome}</span> }))}
+                classeOpcao={OPCAO_COMPACTA} dica={`${nomeDaClasse(carro)} · todos correm neste carro`} />
               {!arrancada && <>
                 <Seletor nome="Voltas" valor={s.voltas} aoMudar={(v) => host.ajustar({}, v)}
                   opcoes={VOLTAS_SALA.map((n) => ({ valor: n, rotulo: n ? `${n}` : "Livre" }))} classeOpcao={OPCAO_COMPACTA} />

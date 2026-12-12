@@ -29,7 +29,7 @@ import { type Fantasma, type Mundo, RESGATE, aoLongo, novoBox, novoMundo, passoM
 import { PASSO, PISTAS, type Projecao, montarPista, pontoLateral, projetar } from "./pista"
 import { Cena3D } from "./render3d"
 import { SomMotor, descreverMotor } from "./som"
-import { CARROS, CLASSES } from "./carros"
+import { CARROS, nomeDaClasse } from "./carros"
 import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
 import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
 import { VENTO_PADRAO } from "./vento"
@@ -62,7 +62,7 @@ import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_MUDO, CHAVE_VIU_TECLAS, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
   gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente, lerVoltasCorrida,
-  lerSequencial, lerComEmbreagem, lerControlesSalvos, lerVia, lerDanoOpcional, lerPolicia, lerAjudas, gravarAjudas, comNivelTc, nivelTc, NIVEIS_TC, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, lerParque, lerDrift, lerTraseira,
+  lerCarroDaArrancada, lerSequencial, lerComEmbreagem, lerControlesSalvos, lerVia, lerDanoOpcional, lerPolicia, lerAjudas, gravarAjudas, comNivelTc, nivelTc, NIVEIS_TC, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, lerParque, lerDrift, lerTraseira,
   lerPneuLargada, type NivelTc,
 } from "./salvos"
 
@@ -310,6 +310,11 @@ export class JogoV4 {
       this.modoDrift = true; this.modoTransito = false
       this.largada = null
       this.tutorial = novoTutorial()
+    }
+    if (opcoes.arrancada || opcoes.online?.arrancada) {
+      this.carro = lerCarroDaArrancada()
+      this.acerto = lerAcerto(this.carro)
+      this.def = defDe(this.carro, this.acerto)
     }
     if (opcoes.arrancada || opcoes.prova?.modo === "arrancada") {
       // a arrancada é na reta dela, sem semáforo de pista, rivais de volta, trânsito nem drift
@@ -703,7 +708,7 @@ export class JogoV4 {
     this.som?.trocarMotor(this.carro.motor)
     this.remontar()
     const d = descreverMotor(this.carro.motor)
-    this.aviso = { titulo: `Carro: ${this.carro.nome}`, linha: `${CLASSES[this.carro.classe].nome} · ${this.carro.resumo} · N troca`, t: performance.now() }
+    this.aviso = { titulo: `Carro: ${this.carro.nome}`, linha: `${nomeDaClasse(this.carro)} · ${this.carro.resumo} · N troca`, t: performance.now() }
     console.info(`[V4] carro ${this.carro.nome} (${this.def.id}) · motor ${d.nome}${d.credito ? ` (${d.credito})` : ""}`)
   }
 
@@ -1182,8 +1187,7 @@ export class JogoV4 {
     this.cena.montarRivais([{ nome: this.carro.nome, pintura, def: this.def, visual: { ...VISUAL_PADRAO, forma: formaDoCarro(this.carro.id), pintura } }])
   }
 
-  // o carro de arrancada é o preparado (lote 5): recorde à parte dos de antes, com o carro de rua
-  private get chaveArrancada() { return chaveRecordeArrancada(`${this.def.id}:preparado`) }
+  private get chaveArrancada() { return chaveRecordeArrancada(this.def.id) }
 
   /** A faixa do jogador na arrancada: +1 a esquerda; na sala, o convidado fica na direita. */
   private get ladoArrancada(): 1 | -1 { return this.online && this.online.sessao.eu !== 0 ? -1 : 1 }
