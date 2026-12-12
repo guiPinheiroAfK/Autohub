@@ -54,9 +54,10 @@ export interface Ambiente extends Luz {
   vales?: (p: Pista) => { x: number; y: number }[]
   /**
    * Peças que só este ambiente tem. Devolve as áreas onde não se planta árvore; as sombras
-   * pintadas das peças vão para `manchas` (uma malha só, montada no fim).
+   * pintadas das peças vão para `manchas` (uma malha só, montada no fim). `escuro`: de noite,
+   * com as luzes do cenário acesas.
    */
-  extras?: (s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number]) => ((x: number, y: number) => boolean)[]
+  extras?: (s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number], escuro: boolean) => ((x: number, y: number) => boolean)[]
   /** Estação e tempo (clima.ts) com que este ambiente foi montado. */
   /** Cores das copas (cada árvore sorteia uma): a estação pinta a mata. Sem: só `copa`. */
   copas?: number[]
@@ -96,7 +97,7 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     sol: { cor: 0xfff1dc, forca: 1.7, pos: [350, 420, -260] }, ceuLuz: 0xdcefff, chaoLuz: 0x3c5a2a, hemisferio: 1.55, ambiente: 0.35,
     neblina: [320, 1500], arvores: 1400, copa: 0x2f6b2f, nuvem: 0xffffff, nuvens: 16,
     chao: "grama", alcanceArvores: 140, hora: "tarde", boxes: false, muro: [0xc3c8cf, 0xa7adb5], rodovia: true,
-    extras: (s, p, alt, manchas) => cenarioRodovia(s, p, alt, manchas),
+    extras: (s, p, alt, manchas, _sol, escuro) => cenarioRodovia(s, p, alt, manchas, escuro),
   },
   // Litoral ao pôr do sol (estudo 01-cenarios.md, passo 4): o sol baixo sobre o mar, à
   // direita de quem anda na Orla; ilhas baixas no horizonte (os "morros"), restinga de
@@ -416,7 +417,7 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   )
   if (amb.nuvens) s.add(nuvens(cx, cy, raio + 600, amb))
   const evitar: ((x: number, y: number) => boolean)[] = [], manchas: Mancha[] = []
-  if (amb.extras) evitar.push(...amb.extras(s, p, alt, manchas, amb.sol.pos))
+  if (amb.extras) evitar.push(...amb.extras(s, p, alt, manchas, amb.sol.pos, !!amb.escuro))
   const luz = direcaoDaSombra(amb.sol.pos)
 
   // reta dos boxes: arquibancada de um lado, boxes do outro (onde houver espaço)
@@ -927,7 +928,7 @@ function texJanelas(): [CanvasTexture, CanvasTexture] {
 }
 
 /** Mancha redonda que some para a borda (luz do poste no chão e halo da lâmpada). */
-function texHalo(): CanvasTexture {
+export function texHalo(): CanvasTexture {
   const cv = document.createElement("canvas"); cv.width = cv.height = 64
   const x = cv.getContext("2d")!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32)
   g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.35, "rgba(255,255,255,0.45)"); g.addColorStop(1, "rgba(255,255,255,0)")

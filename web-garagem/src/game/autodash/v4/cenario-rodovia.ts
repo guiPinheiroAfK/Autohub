@@ -15,12 +15,16 @@
 // Custo: tudo que é cor lisa vai numa malha só (cores por vértice), os prédios noutra (a
 // textura das janelas), as plantações noutra, as placas num atlas e as estacas da cerca e as
 // vacas instanciadas. ~8 chamadas de desenho para a estrada inteira.
+//
+// De noite (dono, 12/12: "acende"), como na Rua do Porto: nada é luz de verdade. Janelas,
+// lâmpadas e a cobertura do posto são cor própria; a luz no chão é uma mancha aditiva e o
+// brilho da lâmpada, um ponto aditivo. São mais 3 chamadas, e de dia nada disso é montado.
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute,
-  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, RepeatWrapping, type Scene,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute,
+  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, RepeatWrapping, type Scene, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import type { Altura, Mancha } from "./cenario"
+import { type Altura, type Mancha, texHalo } from "./cenario"
 import { type Pista, pontoLateral } from "./pista"
 
 export type TipoTrecho = "cidade" | "suburbio" | "campo" | "mata"
@@ -124,6 +128,26 @@ function texFachada(): CanvasTexture {
   return t
 }
 
+/**
+ * O que acende nos prédios: 16 janelas × 8 andares (cada repetição da fachada é uma célula de
+ * 4 × 1), perto da metade acesa, quentes e frias. Cada prédio começa numa célula diferente.
+ */
+const ACESAS = { colunas: 4, andares: 8 }
+function texJanelasAcesas(): CanvasTexture {
+  const cv = document.createElement("canvas"); cv.width = 128 * ACESAS.colunas; cv.height = 32 * ACESAS.andares
+  const x = cv.getContext("2d")!, rnd = sorteio(23), cores = ["#ffd58a", "#ffe2a8", "#fff1cf", "#a9dcff", "#ffb347"]
+  x.fillStyle = "#000000"; x.fillRect(0, 0, cv.width, cv.height)
+  for (let a = 0; a < ACESAS.andares; a++) for (let c = 0; c < 4 * ACESAS.colunas; c++) {
+    const r = rnd(), cor = cores[Math.floor(rnd() * cores.length)]
+    if (r > 0.55) continue
+    x.fillStyle = r < 0.45 ? cor : "#22304a" // tevê ligada, fraca
+    x.fillRect(c * 32 + 7, a * 32 + 8, 18, 15)
+  }
+  const t = new CanvasTexture(cv); t.wrapS = t.wrapT = RepeatWrapping
+  t.repeat.set(1 / ACESAS.colunas, 1 / ACESAS.andares) // o uv é o da fachada
+  return t
+}
+
 /** Placas (marcas inventadas): outdoors de beira de estrada, letreiros de loja e pórticos de saída. */
 const OUTDOORS = [
   ["PAMONHA QUENTINHA · 2 km", "#facc15", "#14532d"], ["PNEUS CARCARÁ", "#d11a2a", "#ffffff"], ["HOTEL FAZENDA BOA VISTA", "#0f766e", "#ffffff"],
@@ -181,14 +205,18 @@ function placa(larg: number, alt: number, [v0, v1]: [number, number]): BufferGeo
 /**
  * Monta o cenário da rodovia (o `extras` do ambiente). Devolve onde não plantar árvore: em
  * cima do que foi construído e, por sorteio, no campo e na cidade (que ficam abertos).
+ * `escuro`: de noite, com as luzes acesas (o desenho de dia é o mesmo, peça por peça).
  */
-export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[]): ((x: number, y: number) => boolean)[] {
+export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], escuro = false): ((x: number, y: number) => boolean)[] {
   const rnd = sorteio(1207), { longe, maisPerto } = gradeDaPista(p), trechos = trechosDaRodovia(p)
   const passo = p.comprimento / p.n, M = (m: number) => Math.max(1, Math.round(m / passo))
   const atlas = atlasDePlacas()
   const lisas: BufferGeometry[] = [], placas: BufferGeometry[] = [], predios: BufferGeometry[] = [], roca: BufferGeometry[] = []
   const estacas: Matrix4[] = [], vacas: Matrix4[] = []
   const ocupado: { x: number; y: number; r: number }[] = []
+  // as luzes têm o sorteio delas: acender não pode mudar uma casa de lugar
+  const rndLuz = sorteio(3301), acesas: BufferGeometry[] = []
+  const lampadas: { x: number; y: number; z: number; cor: number }[] = [], pocas: { x: number; y: number; z: number; raio: number; cor: number }[] = []
 
   /** Matriz que põe o objeto em (x, y) no chão, com o +z local apontando para `olha` (rad, física). */
   // (Three: a rotação θ leva o +z local para a direção física (sin θ, -cos θ) e o +x para
@@ -204,6 +232,18 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
   }
   const ocupar = (c: { x: number; y: number }, r: number) => ocupado.push({ x: c.x, y: c.y, r })
   const junta = (lista: BufferGeometry[], g: BufferGeometry, m: Matrix4) => lista.push(g.applyMatrix4(m))
+  /** Peça que acende de noite: cor própria `noite` quando acesa; de dia (ou apagada), a cor lisa `dia`. */
+  const luz = (g: BufferGeometry, dia: number, noite: number, m: Matrix4, acesa = true) => {
+    if (escuro && acesa) junta(acesas, pinta(g, noite), m)
+    else junta(lisas, pinta(g, dia), m)
+  }
+  /** Lâmpada no ponto local (x, y, z) da peça `m`, com a mancha de luz de `raio` m no chão embaixo. */
+  const lampada = (m: Matrix4, x: number, y: number, z: number, cor: number, raio: number, chao?: number) => {
+    if (!escuro) return
+    const v = new Vector3(x, y, z).applyMatrix4(m)
+    lampadas.push({ x: v.x, y: v.y, z: v.z, cor })
+    if (raio) pocas.push({ x: v.x, y: (chao ?? alt(v.x, -v.z)) + 0.07, z: v.z, raio, cor })
+  }
   const sombra = (c: { x: number; y: number }, larg: number, comp: number, rumo: number) => manchas.push({ x: c.x, y: c.y, z: alt(c.x, c.y) + 0.04, larg, comp, angulo: rumo })
 
   // ---------- peças ----------
@@ -216,7 +256,7 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
     junta(lisas, pinta(new BoxGeometry(W, H + 0.2, D).translate(0, (H + 0.2) / 2, 0), CASAS[Math.floor(rnd() * CASAS.length)]), m)
     junta(lisas, pinta(telhado(W, D, 1.6 + rnd() * 0.6).translate(0, H + 0.2, 0), TELHAS[Math.floor(rnd() * TELHAS.length)]), m)
     junta(lisas, pinta(new BoxGeometry(1, 2.1, 0.1).translate(-W / 4, 1.15, D / 2 + 0.03), 0x5b3a22), m) // porta
-    for (const x of [W / 8, W * 3 / 8 - 0.3]) junta(lisas, pinta(new BoxGeometry(1.2, 1, 0.1).translate(x, 1.7, D / 2 + 0.03), 0x334155), m) // janelas
+    for (const x of [W / 8, W * 3 / 8 - 0.3]) luz(new BoxGeometry(1.2, 1, 0.1).translate(x, 1.7, D / 2 + 0.03), 0x334155, rndLuz() < 0.75 ? 0xffd58a : 0xa9dcff, m, rndLuz() < 0.6) // janelas
     if (comLetreiro) junta(placas, placa(W * 0.8, W * 0.2, atlas.letreiro(Math.floor(rnd() * 99))).translate(0, H + 0.9, D / 2 + 0.6), m)
     // muro baixo na frente (às vezes), com o portão aberto
     if (rnd() < 0.45) junta(lisas, pinta(new BoxGeometry(W + 3, 1.1, 0.2).translate(0, 0.45, D / 2 + 3), 0xe5e1d8), m)
@@ -227,10 +267,12 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
     if (!cabe(i, c, W, D, 8)) return
     const g = new BoxGeometry(W, H, D).translate(0, H / 2 - 0.3, 0), uv = g.getAttribute("uv") as BufferAttribute
     // janelas: uma a cada ~3 m na largura e um andar por repetição; o teto (faces 2 e 3) fica liso
+    // (o começo em células inteiras muda só quais janelas acendem; a fachada repete igual)
+    const u0 = Math.floor(rndLuz() * ACESAS.colunas), v0 = Math.floor(rndLuz() * ACESAS.andares)
     for (let k = 0; k < uv.count; k++) {
       const face = Math.floor(k / 4), lateral = face === 0 || face === 1
       if (face === 2 || face === 3) { uv.setXY(k, 0.02, 0.05); continue }
-      uv.setXY(k, uv.getX(k) * Math.max(1, Math.round((lateral ? D : W) / 3)) / 4, uv.getY(k) * andares)
+      uv.setXY(k, uv.getX(k) * Math.max(1, Math.round((lateral ? D : W) / 3)) / 4 + u0, uv.getY(k) * andares + v0)
     }
     const cor = new Color([0xe2d6c3, 0xcbd5e1, 0xd6c7b2, 0xf1e4cf, 0xc7d2fe][Math.floor(rnd() * 5)]), ng = g.toNonIndexed()
     const cs = new Float32Array(ng.getAttribute("position").count * 3); for (let k = 0; k < cs.length; k += 3) { cs[k] = cor.r; cs[k + 1] = cor.g; cs[k + 2] = cor.b }
@@ -264,6 +306,12 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
     }
     junta(lisas, pinta(new BoxGeometry(14, 3.6, 7).translate(0, 1.8, -10), 0xf1f5f9), m)
     junta(lisas, pinta(new BoxGeometry(10, 2, 0.1).translate(0, 1.6, -6.45), 0x60a5fa), m) // vitrine
+    if (escuro) {
+      // o forro da cobertura e a vitrine acesos, e o pátio claro embaixo
+      junta(acesas, pinta(new BoxGeometry(18, 0.06, 9).translate(0, 5.13, 0), 0xf4f8ff), m)
+      junta(acesas, pinta(new BoxGeometry(9.8, 1.8, 0.1).translate(0, 1.6, -6.4), 0xffe9b8), m)
+      for (const x of [-6, 0, 6]) lampada(m, x, 5, 0, 0xe8f1ff, 8)
+    }
     junta(placas, placa(14, 2.2, atlas.posto()).translate(0, 4.6, -6.4), m)
     // o totem do preço na beira da estrada
     const tq = pontoLateral(p, (i + M(16)) % p.n, lado * (p.muro + 3)), tm = em(tq.x, tq.y, rumoParaPista(i, lado))
@@ -338,7 +386,8 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
     const m = em(pe.x, pe.y, rumoParaPista(i, lado))
     junta(lisas, pinta(new CylinderGeometry(0.1, 0.16, 10, 6).translate(0, 5, 0), 0x6b7280), m)
     junta(lisas, pinta(new BoxGeometry(0.1, 0.1, 3.5).translate(0, 9.9, 1.75), 0x6b7280), m)
-    junta(lisas, pinta(new BoxGeometry(0.9, 0.18, 0.4).translate(0, 9.8, 3.4), 0xfff4d6), m)
+    luz(new BoxGeometry(0.9, 0.18, 0.4).translate(0, 9.8, 3.4), 0xfff4d6, 0xffd08a, m)
+    lampada(m, 0, 9.6, 3.4, 0xffb347, 14, p.z[i])
   }
   const marcoKm = (i: number) => {
     const q = pontoLateral(p, i, -(p.muro + 0.8))
@@ -395,9 +444,20 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
 
   // ---------- malhas ----------
   if (lisas.length) s.add(new Mesh(mergeGeometries(lisas)!, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })))
-  if (predios.length) s.add(new Mesh(mergeGeometries(predios)!, new MeshLambertMaterial({ map: texFachada(), vertexColors: true })))
+  if (predios.length) s.add(new Mesh(mergeGeometries(predios)!, new MeshLambertMaterial({ map: texFachada(), vertexColors: true, ...(escuro ? { emissiveMap: texJanelasAcesas(), emissive: 0xffffff } : {}) })))
   if (roca.length) s.add(new Mesh(mergeGeometries(roca)!, new MeshLambertMaterial({ map: texPlantacao(), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })))
   if (placas.length) s.add(new Mesh(mergeGeometries(placas)!, new MeshBasicMaterial({ map: atlas.tex, side: DoubleSide })))
+  if (acesas.length) s.add(new Mesh(mergeGeometries(acesas)!, new MeshBasicMaterial({ vertexColors: true })))
+  if (lampadas.length) {
+    const halo = texHalo(), cor = new Color(), o = new Object3D()
+    const chao = new InstancedMesh(new CircleGeometry(1, 20).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: halo, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false }), pocas.length)
+    chao.renderOrder = -1 // no chão, antes da sombra dos carros (como a linha)
+    pocas.forEach((q, k) => { o.position.set(q.x, q.y, q.z); o.scale.set(q.raio, 1, q.raio); o.updateMatrix(); chao.setMatrixAt(k, o.matrix); chao.setColorAt(k, cor.setHex(q.cor)) })
+    const g = new BufferGeometry()
+    g.setAttribute("position", new Float32BufferAttribute(lampadas.flatMap((q) => [q.x, q.y, q.z]), 3))
+    g.setAttribute("color", new Float32BufferAttribute(lampadas.flatMap((q) => cor.setHex(q.cor).toArray()), 3))
+    s.add(chao, new Points(g, new PointsMaterial({ map: halo, vertexColors: true, size: 4.5, sizeAttenuation: true, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false })))
+  }
   if (estacas.length) {
     const m = new InstancedMesh(new BoxGeometry(0.12, 1.3, 0.12), new MeshLambertMaterial({ color: 0x6b4f35 }), estacas.length)
     estacas.forEach((e, k) => m.setMatrixAt(k, e)); s.add(m)

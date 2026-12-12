@@ -1,13 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest"
-import type { BufferGeometry, InstancedMesh, Mesh, Scene } from "three"
+import type { BufferGeometry, InstancedMesh, Mesh, MeshLambertMaterial, Points, Scene } from "three"
 import { Vector3 } from "three"
+import type { Mancha } from "../cenario"
 import { cenarioRodovia, trechosDaRodovia } from "../cenario-rodovia"
 import { montarPista } from "../pista"
 import { PISTA_RODOVIA } from "../trafego"
 
 // sem navegador: um canvas de mentira (as placas e texturas só desenham nele)
 beforeAll(() => {
-  const ctx = new Proxy({}, { get: (_t, k) => (k === "measureText" ? () => ({ width: 100 }) : () => {}), set: () => true })
+  const ctx = new Proxy({}, { get: (_t, k) => (k === "measureText" ? () => ({ width: 100 }) : k === "createRadialGradient" ? () => ({ addColorStop: () => {} }) : () => {}), set: () => true })
   ;(globalThis as unknown as { document: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) }
 })
 
@@ -61,5 +62,21 @@ describe("cenário da rodovia (como no AutoDash 2D)", () => {
       for (let i = 0; i < p.n; i += 3) d = Math.min(d, (p.x[i] - e.x) ** 2 + (p.y[i] + e.z) ** 2)
       expect(Math.sqrt(d)).toBeGreaterThan(p.muro + 2)
     }
+  }, 60_000)
+
+  it("de noite acende (janelas, postes, posto) sem mudar o cenário de lugar; de dia não monta luz nenhuma", () => {
+    const montar = (escuro: boolean) => {
+      const malhas: Mesh[] = [], manchas: Mancha[] = []
+      cenarioRodovia({ add: (...m: Mesh[]) => malhas.push(...m) } as unknown as Scene, p, () => 0, manchas, escuro)
+      return { malhas, manchas }
+    }
+    const dia = montar(false), noite = montar(true)
+    const janelas = (l: Mesh[]) => l.filter((m) => (m.material as MeshLambertMaterial).emissiveMap).length
+    const pontos = (l: Mesh[]) => l.filter((m) => (m as unknown as Points).isPoints)
+    expect([janelas(dia.malhas), pontos(dia.malhas).length]).toEqual([0, 0])
+    expect([janelas(noite.malhas), pontos(noite.malhas).length]).toEqual([1, 1])
+    expect(pontos(noite.malhas)[0].geometry.getAttribute("position").count).toBeGreaterThan(50)
+    expect(noite.malhas.length - dia.malhas.length).toBe(3)
+    expect(noite.manchas).toEqual(dia.manchas)
   }, 60_000)
 })

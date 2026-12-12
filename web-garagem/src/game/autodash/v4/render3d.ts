@@ -1171,7 +1171,7 @@ export class Cena3D {
     if (this.transito) { this.scene.remove(this.transito.grupo); soltar(this.transito.grupo); this.transito = null }
     this.giroTransito = new Array(vagas).fill(0)
     if (!vagas) return
-    this.transito = new DesenhoTransito(vagas)
+    this.transito = new DesenhoTransito(vagas, this.escuro)
     this.scene.add(this.transito.grupo)
   }
 

@@ -4,7 +4,7 @@
 // as rodas. Cada vaga do trânsito desenha no tipo que tem agora e some dos outros (matriz zero);
 // a reserva (fora da pista) some de todos.
 import {
-  BoxGeometry, type BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3,
+  BoxGeometry, type BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Quaternion, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { CAMINHAO, CARRO_RUA, ONIBUS, type TipoVeiculo } from "./trafego"
@@ -16,6 +16,8 @@ const CORES_PESADO = [0xd11a2a, 0x1d4ed8, 0xf8fafc, 0x15803d, 0xf59e0b, 0x334155
 
 const RODA = 0.32 // m de raio (carro)
 const RODA_PESADO = 0.5
+/** Altura (m) das lanternas e faróis de cada tipo. */
+const ALTURA_LUZ: Record<TipoVeiculo, number> = { carro: RODA + 0.36, caminhao: RODA_PESADO + 0.45, onibus: RODA_PESADO + 0.65 }
 
 /** Uma caixa com uma cor em todos os vértices, posta em (x, y, z) do veículo (x à frente, z à direita). */
 function caixa(c: number, l: number, h: number, w: number, x: number, y: number, z = 0): BufferGeometry {
@@ -28,8 +30,9 @@ function caixa(c: number, l: number, h: number, w: number, x: number, y: number,
   return g
 }
 
-/** Lanternas e faróis nas pontas (vermelho atrás, amarelado na frente). */
-function luzes(L: number, W: number, y: number): BufferGeometry[] {
+/** Lanternas e faróis nas pontas (vermelho atrás, amarelado na frente); `fora` m a mais para fora. */
+function luzes(L0: number, W: number, y: number, fora = 0): BufferGeometry[] {
+  const L = L0 + 2 * fora
   return [
     caixa(0xff2a2a, 0.06, 0.14, 0.42, -L / 2 - 0.02, y, W / 2 - 0.3), caixa(0xff2a2a, 0.06, 0.14, 0.42, -L / 2 - 0.02, y, -W / 2 + 0.3),
     caixa(0xfff6d0, 0.06, 0.12, 0.38, L / 2 + 0.02, y, W / 2 - 0.3), caixa(0xfff6d0, 0.06, 0.12, 0.38, L / 2 + 0.02, y, -W / 2 + 0.3),
@@ -43,7 +46,7 @@ function carroceria(): BufferGeometry {
     caixa(0xffffff, L, 0.62, W, 0, RODA + 0.22),
     caixa(0x2a2f38, L * 0.48, 0.5, W * 0.86, -L * 0.06, RODA + 0.78),
     caixa(0xffffff, L * 0.4, 0.06, W * 0.84, -L * 0.06, RODA + 1.05),
-    ...luzes(L, W, RODA + 0.36),
+    ...luzes(L, W, ALTURA_LUZ.carro),
   ])!
 }
 
@@ -56,7 +59,7 @@ function caminhao(): BufferGeometry {
     caixa(0x2a2f38, 0.08, 0.8, W * 0.86, L / 2 + 0.01, y0 + 1.45),                   // para-brisa
     caixa(0xe5e7eb, L - cab - 0.4, 2.7, W, -cab / 2 - 0.2, y0 + 1.35),               // baú
     caixa(0x9ca3af, L - cab - 0.5, 0.25, W + 0.02, -cab / 2 - 0.2, y0 + 0.2),        // faixa do baú
-    ...luzes(L, W, y0 + 0.1),
+    ...luzes(L, W, ALTURA_LUZ.caminhao),
   ])!
 }
 
@@ -69,7 +72,7 @@ function onibus(): BufferGeometry {
     caixa(0x1f2937, L * 0.86, 0.9, W + 0.02, -L * 0.04, y0 + 2.05),                  // janelas
     caixa(0x2a2f38, 0.08, 1.3, W * 0.9, L / 2 + 0.01, y0 + 1.9),                     // para-brisa
     caixa(0xffffff, L + 0.02, 0.18, W + 0.02, 0, y0 + 1.3),                          // faixa (cor)
-    ...luzes(L, W, y0 + 0.35),
+    ...luzes(L, W, ALTURA_LUZ.onibus),
   ])!
 }
 
@@ -81,6 +84,8 @@ export class DesenhoTransito {
   readonly grupo = new Group()
   private corpos: Record<TipoVeiculo, InstancedMesh>
   private rodas: InstancedMesh
+  /** De noite, as lanternas e os faróis acesos (cor própria), por cima dos da carroceria. */
+  private luzes: Record<TipoVeiculo, InstancedMesh> | null = null
   private m = new Matrix4()
   private r = new Matrix4()
   private q = new Quaternion()
@@ -92,7 +97,7 @@ export class DesenhoTransito {
 
   readonly vagas: number
 
-  constructor(vagas: number) {
+  constructor(vagas: number, escuro = false) {
     this.vagas = vagas
     const n = Math.max(1, vagas)
     const mat = () => new MeshLambertMaterial({ vertexColors: true })
@@ -100,7 +105,12 @@ export class DesenhoTransito {
     const roda = new CylinderGeometry(1, 1, 0.26, 12)
     roda.rotateX(Math.PI / 2) // eixo da roda de lado (z)
     this.rodas = new InstancedMesh(roda, new MeshLambertMaterial({ color: 0x18181b }), n * 4)
-    for (const im of [...Object.values(this.corpos), this.rodas]) {
+    if (escuro) {
+      const acesa = new MeshBasicMaterial({ vertexColors: true })
+      const de = (t: TipoVeiculo, d: typeof CARRO_RUA) => new InstancedMesh(mergeGeometries(luzes(d.comprimento, d.largura, ALTURA_LUZ[t], 0.02))!, acesa, n)
+      this.luzes = { carro: de("carro", CARRO_RUA), caminhao: de("caminhao", CAMINHAO), onibus: de("onibus", ONIBUS) }
+    }
+    for (const im of [...Object.values(this.corpos), this.rodas, ...Object.values(this.luzes ?? {})]) {
       im.instanceMatrix.setUsage(DynamicDrawUsage)
       // as instâncias andam pela pista toda: a esfera de corte de uma vez só não vale
       im.frustumCulled = false
@@ -117,7 +127,7 @@ export class DesenhoTransito {
    * chão), com as rodas girando `giro` rad e as da frente esterçando `esterco` rad.
    */
   posar(k: number, tipo: TipoVeiculo, cor: number, pose: Matrix4, giro: number, esterco: number) {
-    for (const t of TIPOS) this.corpos[t].setMatrixAt(k, t === tipo ? pose : ZERO)
+    for (const t of TIPOS) { const m = t === tipo ? pose : ZERO; this.corpos[t].setMatrixAt(k, m); this.luzes?.[t].setMatrixAt(k, m) }
     this.corpos[tipo].setColorAt(k, this.cor.setHex(tipo === "carro" ? CORES_TRANSITO[cor % CORES_TRANSITO.length] : CORES_PESADO[cor % CORES_PESADO.length]))
     const { c, raio } = this.cantos[tipo]
     for (let j = 0; j < 4; j++) {
@@ -131,7 +141,7 @@ export class DesenhoTransito {
 
   /** A vaga `k` some (reserva, fora da pista). */
   esconder(k: number) {
-    for (const t of TIPOS) this.corpos[t].setMatrixAt(k, ZERO)
+    for (const t of TIPOS) { this.corpos[t].setMatrixAt(k, ZERO); this.luzes?.[t].setMatrixAt(k, ZERO) }
     for (let j = 0; j < 4; j++) this.rodas.setMatrixAt(k * 4 + j, ZERO)
   }
 
@@ -139,6 +149,7 @@ export class DesenhoTransito {
   pronto() {
     for (const t of TIPOS) {
       this.corpos[t].instanceMatrix.needsUpdate = true
+      if (this.luzes) this.luzes[t].instanceMatrix.needsUpdate = true
       if (this.corpos[t].instanceColor) this.corpos[t].instanceColor!.needsUpdate = true
     }
     this.rodas.instanceMatrix.needsUpdate = true
