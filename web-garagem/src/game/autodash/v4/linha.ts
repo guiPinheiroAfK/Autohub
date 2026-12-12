@@ -36,18 +36,20 @@ export function linhaDeCorrida(p: Pista, margem = 1.8): Trajeto {
     const M = Math.round(N / h), idx = Int32Array.from({ length: M }, (_, m) => Math.round((m * N) / M) % N)
     const nn = Float64Array.from(idx, (i) => n[i])
     const px = new Float64Array(M), py = new Float64Array(M)
-    const pos = (m: number) => { const q = pontoLateral(p, idx[m], nn[m]); px[m] = q.x; py[m] = q.y }
+    // seno e cosseno do rumo uma vez só: são ~2 milhões de contas por pista, e montar o jogo
+    // esperava por elas (12/12)
+    const sn = Float64Array.from(idx, (i) => Math.sin(p.rumo[i])), cs = Float64Array.from(idx, (i) => Math.cos(p.rumo[i]))
+    const pos = (m: number) => { px[m] = p.x[idx[m]] - sn[m] * nn[m]; py[m] = p.y[idx[m]] + cs[m] * nn[m] }
     for (let m = 0; m < M; m++) pos(m)
     // d: quanto o ponto está à esquerda do meio dos vizinhos (curvatura ≈ 2d/h²)
     const d = (m: number) => {
-      const a = (m - 1 + M) % M, b = (m + 1) % M, r = p.rumo[idx[m]]
-      const mx = (px[a] + px[b]) / 2, my = (py[a] + py[b]) / 2
-      return -(px[m] - mx) * Math.sin(r) + (py[m] - my) * Math.cos(r)
+      const a = m ? m - 1 : M - 1, b = m + 1 < M ? m + 1 : 0
+      return -(px[m] - (px[a] + px[b]) / 2) * sn[m] + (py[m] - (py[a] + py[b]) / 2) * cs[m]
     }
     for (let it = 0; it < 300; it++) {
       for (let m = 0; m < M; m++) {
         // mover o ponto 1 m de lado muda o seu d em 1 m e o dos vizinhos em -1/2 m
-        const passo = -(d(m) - (d((m - 1 + M) % M) + d((m + 1) % M)) / 2) / 1.5
+        const passo = -(d(m) - (d(m ? m - 1 : M - 1) + d(m + 1 < M ? m + 1 : 0)) / 2) / 1.5
         nn[m] = Math.max(-lim, Math.min(lim, nn[m] + passo))
         pos(m)
       }
