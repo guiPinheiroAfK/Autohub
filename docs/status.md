@@ -1,6 +1,6 @@
 # Estado atual do Autohub
 
-Atualizado em 2026-11-13, a partir da memória de sessões anteriores e do código em `master`. Itens marcados **(verificar)** não foram conferidos no código nesta revisão.
+Atualizado em 2026-12-12 (só o AutoDash 3D; o resto é de 2026-11-13), a partir da memória de sessões anteriores e do código em `master`. Itens marcados **(verificar)** não foram conferidos no código nesta revisão.
 
 ## Stack
 - **Front:** React 19, Vite, Tailwind v4, react-router, Leaflet e MapLibre (mapas), Lucide. Pasta `web-garagem/`.
@@ -20,6 +20,7 @@ Atualizado em 2026-11-13, a partir da memória de sessões anteriores e do códi
 - **Notificações**, incluindo Web Push (**verificar**).
 - **Marketplace:** listagem pública, busca e filtros, interesse, patrocínio, CRUD de anúncios. Minha Loja com preview ao vivo.
 - **AutoDash** (`/autodash`): minigame de corrida em Canvas, com leaderboard global, duelo 1v1 online e modo corrida de até 4 pilotos. Ver [specs/autodash](specs/autodash/README.md).
+- **AutoDash 3D** (`/autodash/v4`, Beta, com botão no menu do 2D): física própria e Three.js, em `game/autodash/v4/`. Corrida, contra o relógio, drift, trânsito, arrancada, tutorial, campeonato, desafio do dia, replay e salas ao vivo entre navegadores (ADR 0016 e 0017). As migrações v9 e v10 precisam rodar antes do deploy. O que está aberto: [ABERTO.md](specs/autodash/estudos-v5/ABERTO.md).
 
 ## Reorganização (branch `chore/reorganizacao`, ainda não está na master)
 - Plano em [plano-reorganizacao.md](plano-reorganizacao.md). Fases 0, 1, 2 (testes), 4 (páginas) e 5 (API) concluídas.
