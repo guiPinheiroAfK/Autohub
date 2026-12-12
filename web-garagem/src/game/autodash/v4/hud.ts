@@ -28,6 +28,8 @@ export interface EstadoHud {
   /** Sem o motivo do erro em letras grandes (o tutorial de drift tem o seu "DE NOVO"). */
   semErro?: boolean
   /** Sem o painel de volta (tempo, melhor, última, setores, medalhas): o tutorial e a arrancada não têm volta. */
+  /** A volta de agora caiu porque o jogador rebobinou. */
+  rebobinou?: boolean
   semVolta?: boolean
   ajudas: Ajudas
   fantasmaLigado: boolean
@@ -131,7 +133,7 @@ function painelVolta(x: CanvasRenderingContext2D, L: number, w: Mundo, e: Estado
   x.fillText(`MELHOR ${formatar(w.melhor)}`, 24, 70)
   x.fillStyle = w.ultima !== null && !w.ultimaValida ? "#f87171" : "#e5e7eb"
   x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
-  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText("VOLTA INVÁLIDA (cortou caminho ou bateu no muro)", 24, 110) }
+  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText(`VOLTA INVÁLIDA (${e.rebobinou ? "rebobinou" : "cortou caminho ou bateu no muro"})`, 24, 110) }
   caixasSetores(x, 24, 118, e.setores)
   linhaMedalhas(x, 24, 154, w.pista.def.id, e.carro, w.melhor)
   letreiroSetor(x, L, e.setores, w.t)

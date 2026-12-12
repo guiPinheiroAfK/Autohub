@@ -6,12 +6,12 @@
 import { describe, expect, it } from "vitest"
 import { type Carro, type Comando, HZ, deriva, novoCarro, passoCarro, velocidade } from "../carro"
 import { CARROS } from "../carros"
-import { difS } from "../disputa"
+import { difS, vacuoAtras } from "../disputa"
 import { superficie } from "../mundo"
 import { PISTAS, type Pista, montarPista, pontoLateral, projetar } from "../pista"
 import { colisoes } from "../rivais"
 import {
-  CAMINHAO, PISTA_RODOVIA, PLACAR, TRANSITO, type Transito, bater, cabe, faixaDe, naContramao, novoPlacar, novoTransito, passoPlacar, passoTransito,
+  CAMINHAO, CARRO_RUA, type CarroTransito, DEFS, PISTA_RODOVIA, PLACAR, TRANSITO, type TipoVeiculo, type Transito, abreOAr, bater, cabe, faixaDe, naContramao, novoPlacar, novoTransito, passoPlacar, passoTransito,
   perderCombo, pesado, quantos, sentidoDa,
 } from "../trafego"
 
@@ -196,5 +196,16 @@ describe("placar do trânsito", () => {
     const pts = p.pontos
     passoPlacar(p, tr, e, rod, 1, 1)
     expect(p.pontos).toBe(pts)
+  })
+})
+
+describe("vácuo atrás dos grandes", () => {
+  const L = 1000, eu = { carro: { ...novoCarro(CARRO_RUA), vx: 40 }, proj: { i: 0, s: 100, lado: 0, rumo: 0 } }
+  const k = (tipo: TipoVeiculo, psi = 0): CarroTransito => ({ ...novoTransito(montarPista(PISTA_RODOVIA), 1, { carro: novoCarro(CARRO_RUA), proj: { i: 0, s: 0, lado: 0, rumo: 0 } }).carros[0], ativo: true, tipo, carro: { ...novoCarro(DEFS[tipo]), vx: 25, psi }, proj: { i: 0, s: 108, lado: 0, rumo: 0 } })
+  it("caminhão e ônibus abrem o ar; carro, e caminhão que vem de frente, não", () => {
+    expect(vacuoAtras(eu, [k("caminhao")], L, abreOAr)).toBe(1)
+    expect(vacuoAtras(eu, [k("onibus")], L, abreOAr)).toBe(1)
+    expect(vacuoAtras(eu, [k("carro")], L, abreOAr)).toBe(0)
+    expect(vacuoAtras(eu, [k("caminhao", Math.PI)], L, abreOAr)).toBe(0)
   })
 })

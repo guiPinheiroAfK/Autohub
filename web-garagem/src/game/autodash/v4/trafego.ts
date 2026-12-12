@@ -177,6 +177,9 @@ export const MOTO: CarroDef = {
 
 export const DEFS: Record<TipoVeiculo, CarroDef> = { carro: CARRO_RUA, moto: MOTO, van: VAN, picape: PICAPE, caminhao: CAMINHAO, onibus: ONIBUS }
 
+/** Caminhão e ônibus na pista abrem o ar para quem vem atrás (disputa.ts `vacuoAtras`). Os que vêm de frente, não. */
+export const abreOAr = (k: CarroTransito) => k.ativo && pesado(k.tipo) && Math.cos(k.carro.psi - k.proj.rumo) > 0
+
 export interface CarroTransito {
   carro: Carro
   tipo: TipoVeiculo

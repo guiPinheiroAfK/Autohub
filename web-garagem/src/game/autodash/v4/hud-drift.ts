@@ -7,6 +7,8 @@ const pts = (n: number) => Math.round(n).toLocaleString("pt-BR")
 const seg = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, "0").replace(".", ",")}`
 
 export interface EstadoDrift {
+  /** A última linha do placar final: o que Enter e Esc fazem (vazia no toque, que tem botão). */
+  rodape: string
   drift: Drift
   /** O recorde de antes desta prova (null sem recorde). */
   recorde: RecordeDrift | null
@@ -88,5 +90,5 @@ function placarFinal(x: CanvasRenderingContext2D, L: number, e: EstadoDrift) {
   x.fillText(`${d.voltas.length} volta${d.voltas.length === 1 ? "" : "s"} em ${seg(d.voltas.reduce((a, b) => a + b, 0))}`, L / 2, py + 124)
   if (e.recorde && !e.novo) x.fillText(`Recorde: ${pts(e.recorde.pontos)} pontos`, L / 2, py + 144)
   x.fillStyle = "rgba(229,231,235,.75)"; x.font = "12px system-ui"
-  x.fillText("Enter corre de novo · O troca o modo · Esc lobby", L / 2, py + 174)
+  x.fillText(e.rodape, L / 2, py + 174)
 }

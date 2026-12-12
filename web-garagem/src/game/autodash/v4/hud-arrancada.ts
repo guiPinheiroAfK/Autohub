@@ -5,6 +5,8 @@
 import { ARRANCADA, type Arrancada, type Corredor, type Falta, type RecordeArrancada, total } from "./arrancada"
 
 export interface EstadoArrancada {
+  /** A última linha do placar final: o que Enter e Esc fazem (vazia no toque, que tem botão). */
+  rodape: string
   a: Arrancada
   recorde: RecordeArrancada | null
   novoRecorde: boolean
@@ -163,6 +165,6 @@ function placar(x: CanvasRenderingContext2D, L: number, e: EstadoArrancada) {
   x.fillStyle = e.novoRecorde ? "#4ade80" : "rgba(229,231,235,.8)"
   x.fillText(e.novoRecorde ? "NOVO RECORDE neste carro!" : e.recorde ? `Recorde neste carro: ${seg(e.recorde.et)} s a ${Math.round(e.recorde.v402)} km/h` : "Sem recorde ainda (queimar ou ser desclassificado não vale)", L / 2, py + h - 30)
   x.fillStyle = "rgba(229,231,235,.75)"
-  x.fillText(e.online ? "Esc sai da sala" : "Enter corre de novo · Esc lobby", L / 2, py + h - 12)
+  x.fillText(e.rodape, L / 2, py + h - 12)
   x.shadowBlur = 6
 }

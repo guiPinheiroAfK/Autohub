@@ -3,12 +3,12 @@
 // "De novo: <motivo>" entre uma tentativa e outra. No fim, o tutorial completo.
 import { LICOES, type Tutorial, licaoAtual, progresso } from "./drift-tutorial"
 
-export function desenharTutorial(x: CanvasRenderingContext2D, W: number, H: number, tu: Tutorial, t: number) {
+export function desenharTutorial(x: CanvasRenderingContext2D, W: number, H: number, tu: Tutorial, t: number, rodape: string) {
   const s = H / 540, L = W / s
   x.save(); x.scale(s, s)
   x.textAlign = "center"; x.textBaseline = "alphabetic"
   x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
-  if (tu.fase === "fim") { fim(x, L); x.restore(); return }
+  if (tu.fase === "fim") { fim(x, L, rodape); x.restore(); return }
   const l = licaoAtual(tu), w = 440, px = L / 2 - w / 2, py = 92
   // a caixa da lição
   x.shadowBlur = 0
@@ -47,7 +47,7 @@ export function desenharTutorial(x: CanvasRenderingContext2D, W: number, H: numb
   x.restore()
 }
 
-function fim(x: CanvasRenderingContext2D, L: number) {
+function fim(x: CanvasRenderingContext2D, L: number, rodape: string) {
   const w = 380, h = 150, px = L / 2 - w / 2, py = 170
   x.shadowBlur = 0
   x.fillStyle = "rgba(0,0,0,.72)"; x.fillRect(px, py, w, h)
@@ -58,5 +58,5 @@ function fim(x: CanvasRenderingContext2D, L: number) {
   x.fillText("Zerinho, entrar de lado e segurar a sequência: feito.", L / 2, py + 70)
   x.fillText("O Pátio fica livre para treinar. Agora é o modo Drift nas pistas.", L / 2, py + 92)
   x.fillStyle = "rgba(229,231,235,.75)"; x.font = "12px system-ui"
-  x.fillText("Enter repete o tutorial · Esc lobby", L / 2, py + 128)
+  x.fillText(rodape, L / 2, py + 128)
 }

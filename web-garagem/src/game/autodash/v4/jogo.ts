@@ -48,7 +48,7 @@ import { temposDaEtapa } from "./campeonato"
 import type { Feito, Prova } from "./prova"
 import { CORRIDA, type Corrida, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
 import { desenharCorrida } from "./hud-corrida"
-import {
+import { abreOAr,
   CONVERSA, PISTA_RODOVIA, PLACAR, type Placar, type RecordeTransito, TRANSITO, type Transito, VIAS, bater, lerRecordeTransito, cabe, naContramao, novoPlacar, vAoLongo, novoTransito, passoPlacar, passoTransito,
   perderCombo, resumo, sortear, zerarRodada,
 } from "./trafego"
@@ -546,6 +546,8 @@ export class JogoV4 {
   /** Rebobinar (rebobinar.ts): as fotos do estado e até quando a retomada anda devagar (relógio real, ms). */
   private fotos = new Rebobinador()
   private lentoAte = 0
+  /** O começo (s) da volta em que o jogador rebobinou por último: o HUD diz por que ela não vale. */
+  private voltaRebobinada: number | null = null
 
   /** Só onde tudo o que anda é daqui e nada vale ponto: pista livre e corrida solo, sem prova marcada. */
   private get podeRebobinar() {
@@ -566,7 +568,7 @@ export class JogoV4 {
     const { melhor, fantasma } = w, voltou = this.fotos.voltar(w.t)
     if (voltou === null) { nao("Ande mais um pouco primeiro"); return }
     w.melhor = melhor; w.fantasma = fantasma; w.recorde = false; w.impacto = 0
-    if (w.voltaIni !== null) w.invalida = true
+    if (w.voltaIni !== null) { w.invalida = true; this.voltaRebobinada = w.voltaIni }
     if (!w.carro.dano || !destruido(w.carro.dano)) this.destruidoEm = null
     if (this.fimVolta && this.fimVolta.t > w.t) this.fimVolta = null
     this.ofertaBox = null; this.boxChamado = false
@@ -682,6 +684,8 @@ export class JogoV4 {
     this.toquePx = px
   }
 
+  /** A última linha dos placares finais: no toque há botão no lugar das teclas. */
+  private rodape(texto: string) { return this.toquePx ? "" : texto }
   /** Volante do toque (dedo arrastando ou celular inclinado): -1..1, > 0 à esquerda; null solta. */
   private volanteToque: Analogico | null = null
   volanteDoToque(v: number | null) {
@@ -1101,6 +1105,7 @@ export class JogoV4 {
   }
 
   private recomecar() {
+    this.voltaRebobinada = null
     if (this.online || this.etapaValeu) return // na sala ao vivo a largada é uma só; a etapa do campeonato que valeu, também
     this.resultadoFinal = null
     this.podioEm = null
@@ -1425,7 +1430,7 @@ export class JogoV4 {
   private alternarBotDrift() {
     if (this.demo) {
       this.demo = null; this.ct = novoControle()
-      this.aviso = { titulo: "Carro de volta", linha: "Esta prova não vale recorde (Enter recomeça)", t: performance.now() }
+      this.aviso = { titulo: "Carro de volta", linha: `Esta prova não vale recorde${this.toquePx ? "" : " (Enter recomeça)"}`, t: performance.now() }
       return
     }
     this.demo = pilotoDeDrift(); this.driftDoBot = true
@@ -1478,6 +1483,8 @@ export class JogoV4 {
       // (na sala de corrida, atrás dos amigos também)
       w.carro.vacuo = this.rivais.length ? vacuoAtras(w, this.rivais, this.pista.comprimento) : 0
       if (this.online && !this.arrancada) w.carro.vacuo = Math.max(w.carro.vacuo, vacuoAtras(w, this.amigosNaPista ??= this.online.remotosComoCorredores(), this.pista.comprimento))
+      // e na rodovia, atrás de caminhão e ônibus
+      if (this.transito) w.carro.vacuo = Math.max(w.carro.vacuo, vacuoAtras(w, this.transito.carros, this.pista.comprimento, abreOAr))
       if (this.pista.tempo) atualizarTempo(this.pista.tempo, w.t)
       passoMundo(w, cmd)
       if (w.cortes > cortesAntes) this.som?.evento("corte")
@@ -2058,6 +2065,7 @@ export class JogoV4 {
     // sugere o [R] quando o carro está parado fora do traçado
     desenharHud(this.hud, hc.width, hc.height, w, {
       toque: this.toquePx,
+      rebobinou: this.voltaRebobinada !== null && this.voltaRebobinada === w.voltaIni,
       semErro: this.tutorial !== null,
       semVolta: this.tutorial !== null || this.arrancada !== null || this.transito !== null,
       ajudas: this.ajudas, fantasmaLigado: this.fantasmaLigado && !this.desafio && !this.transito && !this.temDrift, pausado: this.pausado,
@@ -2093,7 +2101,7 @@ export class JogoV4 {
         corrida: c, t: w.t, comAviso: !!this.avisoNaTela, foraDaLinha: w.voltaIni === null,
         volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
         penal: penalidade(c, w.cortes), resultado: c.fase === "fim" ? this.resultadoDaCorrida() : null,
-        rodape: this.etapaValeu ? "Enter segue para a tabela" : this.opcoes.prova ? "Enter tenta de novo · Esc lobby" : "Enter corre de novo (com classificação) · Esc lobby",
+        rodape: this.rodape(this.etapaValeu ? "Enter segue para a tabela" : this.opcoes.prova ? "Enter tenta de novo · Esc lobby" : "Enter corre de novo (com classificação) · Esc lobby"),
       })
       if (w.carro.pneu || w.carro.dano) {
         this.avisoDeBox()
@@ -2105,10 +2113,10 @@ export class JogoV4 {
         })
       }
     }
-    if (this.tutorial) desenharTutorial(this.hud, hc.width, hc.height, this.tutorial, w.t)
-    if (this.arrancada) desenharArrancada(this.hud, hc.width, hc.height, { a: this.arrancada, recorde: this.recordeArrancada, novoRecorde: this.novoRecordeArrancada, rival: this.online?.outros()[0]?.nome ?? "RIVAL", online: !!this.online, totalOutro: this.totalDoOutro() })
-    if (this.drift) desenharDrift(this.hud, hc.width, hc.height, { drift: this.drift, recorde: this.recordeDrift, novo: this.novoRecordeDrift, t: w.t, piloto: this.demo !== null && !this.tutorial, bot: this.driftDoBot, dano: this.danoDoCarro() })
-    if (this.placar) desenharTransito(this.hud, hc.width, hc.height, { placar: this.placar, recorde: this.recordeTransito, novo: this.novoRecordeTransito, t: w.t, contramao: naContramao(w, this.via), via: this.via, rodadas: this.porRodada,
+    if (this.tutorial) desenharTutorial(this.hud, hc.width, hc.height, this.tutorial, w.t, this.rodape("Enter repete o tutorial · Esc lobby"))
+    if (this.arrancada) desenharArrancada(this.hud, hc.width, hc.height, { rodape: this.rodape(this.online ? "Esc sai da sala" : "Enter corre de novo · Esc lobby"), a: this.arrancada, recorde: this.recordeArrancada, novoRecorde: this.novoRecordeArrancada, rival: this.online?.outros()[0]?.nome ?? "RIVAL", online: !!this.online, totalOutro: this.totalDoOutro() })
+    if (this.drift) desenharDrift(this.hud, hc.width, hc.height, { rodape: this.rodape("Enter corre de novo · O troca o modo · Esc lobby"), drift: this.drift, recorde: this.recordeDrift, novo: this.novoRecordeDrift, t: w.t, piloto: this.demo !== null && !this.tutorial, bot: this.driftDoBot, dano: this.danoDoCarro() })
+    if (this.placar) desenharTransito(this.hud, hc.width, hc.height, { rodape: this.rodape("Enter corre de novo · Esc lobby"), placar: this.placar, recorde: this.recordeTransito, novo: this.novoRecordeTransito, t: w.t, contramao: naContramao(w, this.via), via: this.via, rodadas: this.porRodada,
       dano: this.danoDoCarro(), policia: this.policia,
       bloqueio: this.transito?.bloqueios ? proximoBloqueio(this.transito.bloqueios, this.pista.comprimento, w.proj.s) : null,
       radar: this.policia ? proximoRadar(this.pista.comprimento, w.proj.s) : null,

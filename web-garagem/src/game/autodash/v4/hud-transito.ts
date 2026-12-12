@@ -12,6 +12,8 @@ const seg = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart
 const km = (m: number) => (m / 1000).toFixed(1).replace(".", ",")
 
 export interface EstadoTransito {
+  /** A última linha do placar final: o que Enter e Esc fazem (vazia no toque, que tem botão). */
+  rodape: string
   placar: Placar
   /** O recorde de antes desta corrida (null sem recorde). */
   recorde: RecordeTransito | null
@@ -71,14 +73,14 @@ export function desenharTransito(x: CanvasRenderingContext2D, W: number, H: numb
   }
   // expressa: bateu ou foi preso, a rodada zerou (a corrida segue)
   const z = pl.zerou
-  if (z) grande(`${z.preso ? "PRESO!" : "BATEU!"}${z.pontos > 0 ? `  -${pts(z.pontos)}` : ""}`, "#ef4444", z.t, 2, 250)
+  if (z) grande(`${z.preso ? "PRESO!" : "BATEU!"}${z.pontos > 0 ? `  -${pts(z.pontos)}` : ""}`, "#ef4444", z.t, 2, 264)
   if (!pl.fim) {
     // o trânsito ficou mais bravo
     const a = pl.aviso
-    if (a) grande(`TRÂNSITO ${PLACAR.estagios[a.estagio].nome}!`, PLACAR.estagios[a.estagio].cor, a.t, 2.2, 290, 24)
+    if (a) grande(`TRÂNSITO ${PLACAR.estagios[a.estagio].nome}!`, PLACAR.estagios[a.estagio].cor, a.t, 2.2, 176, 24)
     const p = e.policia?.aviso
-    if (p?.tipo === "estrela") grande(`${"★".repeat(p.estrelas)}  PROCURADO`, "#f87171", p.t, 2.2, 322, 24)
-    if (p?.tipo === "despistou") grande(`DESPISTOU!  +${pts(p.pontos)}`, "#4ade80", p.t, 2.2, 322, 24)
+    if (p?.tipo === "estrela") grande(`${"★".repeat(p.estrelas)}  PROCURADO`, "#f87171", p.t, 2.2, 264, 24)
+    if (p?.tipo === "despistou") grande(`DESPISTOU!  +${pts(p.pontos)}`, "#4ade80", p.t, 2.2, 264, 24)
   } else placarFinal(x, L, e)
   x.restore()
 }
@@ -165,5 +167,5 @@ function placarFinal(x: CanvasRenderingContext2D, L: number, e: EstadoTransito) 
   if (pol && pol.multas > 0) x.fillText(`${pol.multas} multa${pol.multas > 1 ? "s" : ""} de radar · ${pol.despistes} despiste${pol.despistes === 1 ? "" : "s"} · até ${"★".repeat(Math.max(1, pol.maxEstrelas))}`, L / 2, py + 150)
   if (e.recorde && !e.novo) x.fillText(`Recorde: ${pts(e.recorde.pontos)} pontos em ${km(e.recorde.km * 1000)} km`, L / 2, py + 172)
   x.fillStyle = "rgba(229,231,235,.75)"; x.font = "12px system-ui"
-  x.fillText("Enter corre de novo · Esc lobby", L / 2, py + h - 14)
+  x.fillText(e.rodape, L / 2, py + h - 14)
 }
