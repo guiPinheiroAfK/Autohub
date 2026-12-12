@@ -193,11 +193,14 @@ export const CANGACEIRO: CarroDef = {
 }
 
 /**
- * ZÊNITE: protótipo aberto de pista, V12 de giro alto, 920 kg e muita asa. O mais rápido
+ * ZÊNITE: protótipo aberto de pista, V10 de giro alto, 920 kg e muita asa. O mais rápido
  * na curva rápida e na freada; o mais exigente. Se ficar rápido demais para o teclado ou a
  * câmera, baixar a asa (`cla` 3,8 + `mu` 1,7 deu 39,2 s na Serra curta no estudo).
  * Acerto da B2: asa na frente 0,44 → 0,46, igual ao peso na frente. Com 0,44 e 4,0 m² de
  * asa a frente saturava na curva rápida da crista (s ≈ 3430 m) e saía a 92%.
+ * Nasceu V12 de 11500; virou V10 a pedido do dono (12/12). O giro baixou para caber na gravação
+ * do V10 e o torque subiu na mesma proporção (11500 ÷ 8850): a força na roda em cada velocidade
+ * é a mesma, então o ritmo, as medalhas e os recordes continuam valendo.
  */
 const ZENITE: CarroDef = {
   id: "zenite-1", nome: "ZÊNITE",
@@ -206,9 +209,9 @@ const ZENITE: CarroDef = {
   freio: 2.8, freioFrente: 0.64, esterco: 0.50, circuloNaAssistida: true,
   largura: 2.0, comprimento: 4.6,
   motor: motor({
-    curva: [[1000, 150], [4000, 280], [7000, 380], [9500, 420], [11000, 390], [11500, 350]],
-    rpmLenta: 1500, rpmCorte: 11500, rpmSobe: 11200, rpmReduz: 9600,
-    marchas: [100, 140, 180, 218, 258, 300], troca: 0.07, freioMotor: 80,
+    curva: [[770, 195], [3078, 364], [5387, 494], [7311, 546], [8465, 507], [8850, 455]],
+    rpmLenta: 1154, rpmCorte: 8850, rpmSobe: 8619, rpmReduz: 7388,
+    marchas: [100, 140, 180, 218, 258, 300], troca: 0.07, freioMotor: 104,
   }),
 }
 
@@ -361,8 +364,8 @@ export const CARROS: CarroV4[] = [
     def: CANGACEIRO, acertos: acertosDe(CANGACEIRO, 0.7, 1.02),
   },
   {
-    id: "zenite", nome: "ZÊNITE", motor: "v12", classe: "prototipo",
-    resumo: "protótipo leve com muita asa: curva rápida e freada; o mais exigente",
+    id: "zenite", nome: "ZÊNITE", motor: "v10", classe: "prototipo",
+    resumo: "protótipo leve, V10 de giro alto e muita asa: curva rápida e freada; o mais exigente",
     def: ZENITE, acertos: acertosDe(ZENITE, 0.80, 1.35),
   },
   {

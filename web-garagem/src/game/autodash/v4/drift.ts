@@ -83,7 +83,7 @@ export const ACERTO_DRIFT = {
   mao: 0.35,
   /**
    * Motor de drift (dono, 08/12: "o ZÊNITE parece 0 controle"). No teclado o gás é tudo ou
-   * nada, e o ZÊNITE (920 kg, V12) empurra a 60 km/h 0,91 do que o pneu segura: com o gás no
+   * nada, e o ZÊNITE (920 kg) empurra a 60 km/h 0,91 do que o pneu segura: com o gás no
    * fundo ele rodava em meio segundo. O acerto tira torque de quem passa de `forca` × peso ×
    * aderência a `aKmh` (até `min`; ninguém ganha motor): o ZÊNITE fica com ~77%. Com 0,6 o piloto
    * de teste do tutorial não segurava o ZÊNITE nem o TAIFU de lado. Junto vêm o pé de drift no

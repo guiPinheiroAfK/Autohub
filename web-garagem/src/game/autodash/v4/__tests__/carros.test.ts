@@ -57,7 +57,9 @@ describe("carros", () => {
   it("cada carro tem recordes próprios (id do carro e da física diferentes) e um som que existe", () => {
     expect(new Set(CARROS.map((c) => c.id)).size).toBe(CARROS.length)
     expect(new Set(CARROS.map((c) => c.def.id)).size).toBe(CARROS.length)
-    expect(new Set(CARROS.map((c) => c.motor)).size).toBe(CARROS.length)
+    // só o V10 se repete: BRASA e ZÊNITE (o dono pediu o V10 no ZÊNITE, 12/12)
+    const sons = CARROS.map((c) => c.motor)
+    expect(sons.filter((m, i) => sons.indexOf(m) !== i)).toEqual(["v10"])
     for (const c of CARROS) expect(MOTORES_V4).toContain(c.motor)
   })
 
