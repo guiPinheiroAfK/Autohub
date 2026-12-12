@@ -4,7 +4,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, type Matrix4, NormalBlending, Points, PointsMaterial, type Texture, Vector3 } from "three"
 import type { Sinais } from "./sinais"
 
-const COR = { seta: new Color(0xffa31a), farol: new Color(0xfff6dc), freio: new Color(0xff2418), re: new Color(0xf4f7ff) }
+const COR = { seta: new Color(0xffa31a), farol: new Color(0xfff6dc), freio: new Color(0xff2418), re: new Color(0xf4f7ff), vermelho: new Color(0xff2030), azul: new Color(0x2f6bff) }
 
 /** Um monte de pontos que se enche a cada quadro. */
 class Monte {
@@ -67,6 +67,13 @@ export class LuzesSinais {
     if (s.farol) { por(this.grandes, x, z - 0.2, COR.farol); por(this.grandes, x, 0.2 - z, COR.farol) }
     if (freio) { por(this.pequenos, -x, z - 0.14, COR.freio); por(this.pequenos, -x, 0.14 - z, COR.freio) }
     if (re) { por(this.pequenos, -x, z - 0.45, COR.re); por(this.pequenos, -x, 0.45 - z, COR.re) }
+  }
+
+  /** O giroflex da viatura: vermelho e azul, um de cada vez, em cima do teto. `t` em s. */
+  giroflex(m: Matrix4, altura: number, t: number) {
+    const f = Math.floor(t * 7) % 4
+    if (f < 2) this.grandes.por(this.v.set(-0.15, altura, -0.42).applyMatrix4(m), COR.vermelho)
+    else this.grandes.por(this.v.set(-0.15, altura, 0.42).applyMatrix4(m), COR.azul)
   }
 
   pronto() { this.pequenos.pronto(); this.grandes.pronto() }

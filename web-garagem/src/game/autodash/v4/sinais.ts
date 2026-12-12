@@ -7,6 +7,8 @@
 export interface Sinais { buzina: boolean; farol: boolean; alerta: boolean; seta: -1 | 0 | 1 }
 
 export const SEM_SINAIS: Readonly<Sinais> = { buzina: false, farol: false, alerta: false, seta: 0 }
+/** Só o pisca-alerta: o rival tocado, o carro parado na pista. */
+export const ALERTA: Readonly<Sinais> = { ...SEM_SINAIS, alerta: true }
 
 export const SINAL = {
   /** Piscadas por segundo da seta e do alerta (carro de rua: 1 a 2). */

@@ -168,9 +168,20 @@ export const gravarAjudas = (a: Ajudas) => gravar(CHAVE_AJUDAS, JSON.stringify({
 export const CHAVE_VIA = "autodash_v4_via"
 export const lerVia = (): ViaTransito => (ler(CHAVE_VIA) === "dupla" ? "dupla" : "expressa")
 export const gravarVia = (v: ViaTransito) => gravar(CHAVE_VIA, v)
-/** O recorde é por via: a de mão dupla fica na chave de sempre. */
-export const chaveRecordeTransito = (pista: string, idFisica: string, via: ViaTransito = "dupla") =>
-  `autodash_v4_transito_recorde:f${FISICA}:${pista}:${idFisica}${via === "dupla" ? "" : `:${via}`}`
+/**
+ * Dano no Trânsito e no Drift (dono, 12/12: "opção no lobby", desligado por padrão, com recorde
+ * separado). O da mão dupla com dano fica na chave de sempre (era assim que ela rodava antes); os
+ * outros modos ganham `:dano` quando ele está ligado.
+ */
+export const CHAVE_DANO = "autodash_v4_dano"
+export const lerDanoOpcional = (): boolean => ler(CHAVE_DANO) === "1"
+export const gravarDanoOpcional = (sim: boolean) => gravar(CHAVE_DANO, sim ? "1" : "0")
+/** A polícia no Trânsito (policia.ts), ligada de início. */
+export const CHAVE_POLICIA = "autodash_v4_policia"
+export const lerPolicia = (): boolean => ler(CHAVE_POLICIA) !== "0"
+export const gravarPolicia = (sim: boolean) => gravar(CHAVE_POLICIA, sim ? "1" : "0")
+export const chaveRecordeTransito = (pista: string, idFisica: string, via: ViaTransito = "dupla", dano = via === "dupla") =>
+  `autodash_v4_transito_recorde:f${FISICA}:${pista}:${idFisica}${via === "dupla" ? (dano ? "" : ":limpo") : `:${via}${dano ? ":dano" : ""}`}`
 /** Modo Drift (drift.ts): como o Trânsito, manda sobre os rivais; os dois não ligam juntos. */
 export const CHAVE_DRIFT = "autodash_v4_drift"
 export const lerDrift = (): boolean => ler(CHAVE_DRIFT) === "1"
@@ -185,7 +196,7 @@ export const lerTraseira = (): Traseira => { const t = ler(CHAVE_DRIFT_TRASEIRA)
 export const gravarTraseira = (t: Traseira) => gravar(CHAVE_DRIFT_TRASEIRA, t)
 /** Recorde da arrancada (arrancada.ts), por carro e acerto, com a versão da física como os outros. */
 export const chaveRecordeArrancada = (idFisica: string) => `autodash_v4_arrancada_recorde:f${FISICA}:${idFisica}`
-export const chaveRecordeDrift = (pista: string, idFisica: string) => `autodash_v4_drift_recorde:f${FISICA}:${pista}:${idFisica}`
+export const chaveRecordeDrift = (pista: string, idFisica: string, dano = false) => `autodash_v4_drift_recorde:f${FISICA}:${pista}:${idFisica}${dano ? ":dano" : ""}`
 
 /** Onde o jogador larga na grade dos rivais (rivais.ts): sorteio pela semente, pole, meio ou último. */
 export const CHAVE_LARGADA = "autodash_v4_largada"

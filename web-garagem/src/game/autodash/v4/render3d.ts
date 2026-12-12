@@ -18,7 +18,7 @@ import { type Mancha, ambienteDe, direcaoDaSombra, malhaDeManchas, montarCenario
 import { lerHora, lerNevoa, misturar } from "./hora"
 import { type Clima, climaDe, pocasDa } from "./clima"
 import { Precipitacao, montarEstacao, quedaDo } from "./estacao3d"
-import { SEM_SINAIS, type Sinais } from "./sinais"
+import { ALERTA, SEM_SINAIS, type Sinais } from "./sinais"
 import { LuzesSinais } from "./sinais3d"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
 import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
@@ -35,6 +35,9 @@ import { noTunel } from "./marcos-rodovia"
 import { ALTURA_LUZ, DesenhoTransito, RAIO_RODA } from "./trafego3d"
 import { casaDaGrade } from "./rivais"
 import { ARRANCADA, PISTA_ARRANCADA } from "./arrancada"
+import { DesenhoBloqueios } from "./bloqueios3d"
+import type { Bloqueios } from "./bloqueios"
+import type { Policia } from "./policia"
 import { type CarroTransito, PISTA_RODOVIA, TRANSITO, sinaisDoTransito } from "./trafego"
 import { lerVia } from "./salvos"
 import { type CenaArrancada, type EstadoArvore, montarArrancada, posarParaquedas } from "./cenario-arrancada"
@@ -404,6 +407,7 @@ export class Cena3D {
   /** O trânsito (trafego3d.ts): duas malhas instanciadas para todos os carros de rua. */
   private transito: DesenhoTransito | null = null
   private poseTransito = new Group()
+  private bloqueios: DesenhoBloqueios | null = null
   private giroTransito: number[] = []
   private bandeiras: Mesh[]
   private ar = { x: 0, y: 0 }
@@ -1197,19 +1201,26 @@ export class Cena3D {
     this.brilhoRivais?.pronto()
   }
 
+  private giroViatura: number[] = []
+  /** m da largada em que o jogador está (o jogo informa antes de desenhar). */
+  jogadorEmS = 0
   private caixaTransito = { comprimento: 0, largura: 0, altura: 0 }
   private sinalTransito: Sinais = { ...SEM_SINAIS }
   /** Monta (ou desmonta, com zero) o trânsito: `vagas` veículos, a reserva junto (trafego3d.ts). */
-  montarTrafego(vagas: number) {
+  montarTrafego(vagas: number, policia = false) {
     if (this.transito) { this.scene.remove(this.transito.grupo); soltar(this.transito.grupo); this.transito = null }
+    if (this.bloqueios) { this.scene.remove(this.bloqueios.grupo); soltar(this.bloqueios.grupo); this.bloqueios = null }
     this.giroTransito = new Array(vagas).fill(0)
     if (!vagas) return
-    this.transito = new DesenhoTransito(vagas, this.escuro)
+    // a mais: os carros parados dos acidentes e as viaturas
+    this.transito = new DesenhoTransito(vagas + 6 + (policia ? 4 : 0), this.escuro)
     this.scene.add(this.transito.grupo)
+    this.bloqueios = new DesenhoBloqueios(this.pista, this.escuro)
+    this.scene.add(this.bloqueios.grupo)
   }
 
   /** Posição do trânsito neste quadro: assentado no relevo como os rivais, rodas girando. A reserva some. */
-  desenharTrafego(vs: readonly CarroTransito[], dt: number) {
+  desenharTrafego(vs: readonly CarroTransito[], dt: number, b: Bloqueios | null = null, pol: Policia | null = null) {
     const d = this.transito
     if (!d) return
     const h = Math.min(dt, 1 / 30), g = this.poseTransito
@@ -1226,6 +1237,28 @@ export class Cena3D {
       cx.comprimento = def.comprimento; cx.largura = def.largura; cx.altura = ALTURA_LUZ[v.tipo]
       sinaisDoTransito(v, this.sinalTransito)
       this.luzesSinais.carro(g.matrix, cx, this.sinalTransito, this.sinais.aceso, v.freando)
+    })
+    const cx = this.caixaTransito, agora = performance.now() / 1000
+    cx.comprimento = 4.5; cx.largura = 1.85; cx.altura = ALTURA_LUZ.carro
+    // os carros parados na pista, com o alerta ligado
+    if (b) {
+      this.bloqueios?.desenhar(b, this.jogadorEmS, agora)
+      b.solidos.forEach((c, k) => {
+        const o = b.lista[k >> 1]
+        if (!o || o.tipo === "obra" || c.x > 1e6) return
+        this.assentar(g, c.x, c.y, c.psi, this.dicaChao); g.updateMatrix()
+        d.por("carro", (o.versao * 13 + k * 29) % 56, g.matrix, 0, 0.3)
+        this.luzesSinais.carro(g.matrix, cx, ALERTA, this.sinais.aceso)
+      })
+    }
+    pol?.viaturas.forEach((v, k) => {
+      if (!v.ativa) return
+      const c = v.carro
+      this.assentar(g, c.x, c.y, c.psi, v.proj.i); g.updateMatrix()
+      this.giroViatura[k] = ((this.giroViatura[k] ?? 0) - (c.vx / RAIO_RODA.carro) * h) % (Math.PI * 2)
+      d.por("carro", 0, g.matrix, this.giroViatura[k], c.delta, "viatura")
+      this.luzesSinais.carro(g.matrix, cx, SEM_SINAIS, false, v.freando)
+      if (pol.cacando) this.luzesSinais.giroflex(g.matrix, 1.62, agora + k * 0.13)
     })
     d.pronto()
   }

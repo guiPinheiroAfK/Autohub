@@ -22,8 +22,8 @@ const DICAS: Record<ModoDica, { titulo: string; linhas: string[]; toque?: string
   },
   transito: {
     titulo: "Trânsito",
-    linhas: ["Passe raspando e mais rápido: o combo sobe.", "F pisca o farol e H buzina: quem está na frente tenta sair.", "Vírgula e ponto ligam as setas; ponto e vírgula, o alerta."],
-    toque: ["Passe raspando e mais rápido: o combo sobe.", "O raio pisca o farol e o megafone buzina: quem está na frente tenta sair."],
+    linhas: ["Passe raspando e mais rápido: o combo sobe.", "F pisca o farol e H buzina: quem está na frente tenta sair.", "Cones e placas avisam faixa fechada; passar do limite no radar chama a polícia."],
+    toque: ["Passe raspando e mais rápido: o combo sobe.", "O raio pisca o farol e o megafone buzina: quem está na frente tenta sair.", "Passar do limite no radar chama a polícia."],
   },
   arrancada: {
     titulo: "Arrancada",

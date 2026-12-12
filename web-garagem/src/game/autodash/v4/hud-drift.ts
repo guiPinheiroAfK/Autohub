@@ -17,6 +17,8 @@ export interface EstadoDrift {
   /** O piloto de drift está dirigindo (tecla 3); `bot` pegou o carro nesta prova (não vale recorde). */
   piloto?: boolean
   bot?: boolean
+  /** Dano de 0 a 1 (1: quebrou), ou null com o dano desligado. */
+  dano?: number | null
 }
 
 export function desenharDrift(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoDrift) {
@@ -34,6 +36,11 @@ export function desenharDrift(x: CanvasRenderingContext2D, W: number, H: number,
   if (!d.fim) {
     x.font = "bold 10px system-ui"; x.fillStyle = e.piloto ? "#facc15" : "rgba(229,231,235,.6)"
     x.fillText(e.piloto ? "PILOTO DE DRIFT DIRIGINDO · 3 DEVOLVE O CARRO" : e.bot ? "O PILOTO DIRIGIU: ESTA PROVA NÃO VALE RECORDE · ENTER RECOMEÇA" : "3 · VER O PILOTO DE DRIFT FAZER A VOLTA", L / 2, y + 86)
+  }
+  if (e.dano != null && !d.fim) {
+    x.shadowBlur = 0; x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(L / 2 - 60, y + 92, 120, 5)
+    x.fillStyle = e.dano < 0.4 ? "#4ade80" : e.dano < 0.75 ? "#facc15" : "#ef4444"; x.fillRect(L / 2 - 60, y + 92, 120 * (1 - e.dano), 5)
+    x.shadowBlur = 6; x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"; x.fillText("CARRO", L / 2, y + 109)
   }
   // a sequência em andamento: pontos, multiplicador e o ângulo de agora
   if (d.atual > 0 && !d.fim) {
@@ -73,12 +80,12 @@ function placarFinal(x: CanvasRenderingContext2D, L: number, e: EstadoDrift) {
   x.fillStyle = "rgba(0,0,0,.72)"; x.fillRect(px, py, w, h)
   x.fillStyle = "#c084fc"; x.fillRect(px, py, w, 3)
   x.textAlign = "center"; x.fillStyle = e.novo ? "#4ade80" : "#fff"; x.font = "bold 18px system-ui"
-  x.fillText(e.novo ? "NOVO RECORDE!" : "FIM DO DRIFT", L / 2, py + 30)
+  x.fillText(e.novo ? "NOVO RECORDE!" : d.quebrou ? "O CARRO QUEBROU" : "FIM DO DRIFT", L / 2, py + 30)
   x.font = "bold 40px ui-monospace, monospace"; x.fillStyle = "#c084fc"
   x.fillText(pts(d.pontos), L / 2, py + 76)
   x.font = "13px system-ui"; x.fillStyle = "#e5e7eb"
   x.fillText(`${d.sequencias} sequência${d.sequencias === 1 ? "" : "s"} · maior ${pts(d.maior)} · ${d.perdidas} perdida${d.perdidas === 1 ? "" : "s"}`, L / 2, py + 104)
-  x.fillText(`${DRIFT.voltas} voltas em ${seg(d.voltas.reduce((a, b) => a + b, 0))}`, L / 2, py + 124)
+  x.fillText(`${d.voltas.length} volta${d.voltas.length === 1 ? "" : "s"} em ${seg(d.voltas.reduce((a, b) => a + b, 0))}`, L / 2, py + 124)
   if (e.recorde && !e.novo) x.fillText(`Recorde: ${pts(e.recorde.pontos)} pontos`, L / 2, py + 144)
   x.fillStyle = "rgba(229,231,235,.75)"; x.font = "12px system-ui"
   x.fillText("Enter corre de novo · O troca o modo · Esc lobby", L / 2, py + 174)

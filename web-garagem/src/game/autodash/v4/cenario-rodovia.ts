@@ -25,7 +25,7 @@ import {
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { type Altura, type Lampada, type Mancha, type PocaDeLuz, acenderLampadas } from "./cenario"
-import { MARCOS } from "./marcos-rodovia"
+import { MARCOS, RADARES } from "./marcos-rodovia"
 import { obrasDaRodovia } from "./obras-rodovia3d"
 import { type Pista, pontoLateral } from "./pista"
 
@@ -160,7 +160,7 @@ const LETREIROS = [["BAR DO ZÉ", "#b91c1c", "#ffffff"], ["BORRACHARIA 24h", "#f
 const SAIDAS = [["SAÍDA 12", "Vila Esperança"], ["SAÍDA 18", "São Jerônimo do Campo"], ["SAÍDA 23", "Porto das Águas"], ["SAÍDA 31", "Serra Alta"], ["SAÍDA 37", "Centro · Rodoviária"]] as const
 const POSTO = [["POSTO ESTRELA", "#1d4ed8", "#facc15"]] as const
 
-const OBRAS = [["PONTE DO RIO PARDO", "180 m"], ["TÚNEL DA SERRA", "400 m · acenda os faróis"]] as const
+const OBRAS = [["PONTE DO RIO PARDO", "180 m"], ["TÚNEL DA SERRA", "400 m · acenda os faróis"], ["RADAR", "máxima 110 km/h"]] as const
 
 /** As placas pequenas, quatro numa faixa: 110, 80, curva à esquerda e curva à direita. */
 function quadrinhos(x: CanvasRenderingContext2D, y: number) {
@@ -465,6 +465,17 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
   nomeDaObra(MARCOS.ponte.de - 160, 0); nomeDaObra(MARCOS.tunel.de - 220, 1)
   for (let m = 700; m < p.comprimento - 200; m += 1150) sinalizacao(m, m % 3 === 1 ? 1 : 0)
   for (const c of p.curvas) if (c.raio <= 700 && !c.nome.endsWith("(saída)")) sinalizacao(c.ini * passo - 130, c.lado > 0 ? 2 : 3)
+
+  // radares (policia.ts): a placa antes, o poste com a câmera e a caixa de concreto
+  for (const r of RADARES) {
+    nomeDaObra(r - 220, 2); sinalizacao(r - 120, 0)
+    const i = Math.round(r / passo) % p.n, c = pontoLateral(p, i, -(p.muro + 0.9)), mt = new Matrix4().makeRotationY(p.rumo[i] - Math.PI / 2).setPosition(c.x, p.z[i], -c.y)
+    junta(lisas, pinta(new BoxGeometry(0.7, 1.2, 0.6).translate(0, 0.6, 0), 0xd1d5db), mt)
+    junta(lisas, pinta(new CylinderGeometry(0.09, 0.12, 7, 6).translate(0, 3.5, -0.4), 0x9ca3af), mt)
+    junta(lisas, pinta(new BoxGeometry(3.2, 0.12, 0.12).translate(-1.6, 6.9, -0.4), 0x9ca3af), mt)
+    for (const x of [-1.6, -3.1]) { junta(lisas, pinta(new BoxGeometry(0.4, 0.36, 0.6).translate(x, 6.6, -0.35), 0xf5b301), mt); junta(lisas, pinta(new BoxGeometry(0.24, 0.22, 0.06).translate(x, 6.6, -0.02), 0x0b0f14), mt) }
+    ocupar(pontoLateral(p, i, -(p.muro + 3)), 5)
+  }
 
   // ---------- trechos ----------
   for (const t of trechos) {

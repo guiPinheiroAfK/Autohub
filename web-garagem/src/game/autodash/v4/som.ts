@@ -42,7 +42,7 @@ export interface Ambiente {
 }
 
 /** Volumes de cada camada (0..1 no mestre). */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, buzina: 0.22, evento: 0.3, torcida: 0.3 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3 }
 
 /**
  * O rival perto do giro do jogador (dono, 11/12, ABERTO.md: "mixagem dos rivais, frequências
@@ -367,6 +367,26 @@ export class SomMotor {
     }
     this.minhaBuzina.gain.setTargetAtTime(sim && !this.mudo ? MIXAGEM.buzina : 0, t, sim ? 0.008 : 0.03)
   }
+
+  /** A sirene da viatura mais perto (policia.ts): um tom que sobe e desce, pela distância e o lado. Null cala. */
+  private aSirene: { g: GainNode; pan: StereoPannerNode; f: BiquadFilterNode } | null = null
+  sirene(r: { dist: number; lado: number } | null) {
+    if (!r && !this.aSirene) return
+    const c = this.ctx, t = c.currentTime
+    if (!this.aSirene) {
+      const g = c.createGain(), pan = c.createStereoPanner(), f = c.createBiquadFilter(), o = c.createOscillator(), lfo = c.createOscillator(), amp = c.createGain()
+      g.gain.value = 0; f.type = "lowpass"; f.frequency.value = 2400
+      o.type = "sawtooth"; o.frequency.value = 950; lfo.type = "triangle"; lfo.frequency.value = 0.45; amp.gain.value = 420
+      lfo.connect(amp).connect(o.frequency); o.connect(f).connect(g).connect(pan).connect(this.efeitos); o.start(); lfo.start()
+      this.aSirene = { g, pan, f }
+    }
+    const s = this.aSirene, v = !r || this.mudo ? 0 : MIXAGEM.sirene / (1 + (r.dist / 35) ** 2)
+    s.g.gain.setTargetAtTime(v, t, 0.1)
+    if (r) { s.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, r.lado)) * 0.7, t, 0.1); s.f.frequency.setTargetAtTime(Math.max(700, 2600 - r.dist * 12), t, 0.1) }
+  }
+
+  /** O disparo do radar: dois cliques secos e agudos. */
+  radar() { this.golpe("highpass", 3500, 0.35, 0.05); this.golpe("bandpass", 1800, 0.25, 0.12) }
 
   /** O relé da seta: um estalinho seco, mais agudo ao acender. */
   rele(acende: boolean) {

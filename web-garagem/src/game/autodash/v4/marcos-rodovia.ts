@@ -11,6 +11,9 @@ export const MARCOS = {
   viaduto: { em: 5600, largura: 11 },
 } as const
 
+/** Onde ficam os radares (policia.ts), em m da largada: longe das obras (bloqueios.ts) e do túnel. */
+export const RADARES = [1450, 4350, 6380, 8640] as const
+
 /** Dentro do túnel (0..1: entra e sai em 15 m, para a luz e o som não darem um pulo)? */
 export function noTunel(s: number): number {
   const { de, ate } = MARCOS.tunel

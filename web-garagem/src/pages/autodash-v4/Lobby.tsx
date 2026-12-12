@@ -87,8 +87,8 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
   const cartoes = useMemo(() => lista.map((p) => ({ def: p, mini: miniatura(p), info: cartao(p.id, e.carro) })), [lista, e.carro])
   const carro = CARROS.find((c) => c.id === e.carro) ?? CARRO_PADRAO
   const escolhida = cartoes.find((c) => c.def.id === pistaAtual)
-  const recTransito = useMemo(() => recordeTransito(e.carro, e.via), [e.carro, e.via])
-  const recDrift = useMemo(() => recordeDrift(pistaAtual, e.carro), [pistaAtual, e.carro])
+  const recTransito = useMemo(() => recordeTransito(e.carro, e.via, e.dano), [e.carro, e.via, e.dano])
+  const recDrift = useMemo(() => recordeDrift(pistaAtual, e.carro, e.dano), [pistaAtual, e.carro, e.dano])
   const recArrancada = useMemo(() => recordeArrancada(e.carro), [e.carro])
   const acerto = carro.acertos.find((a) => a.id === e.acerto) ?? carro.acertos[0]
   // a receita do carro na vitrine: a da garagem, com a cor escolhida aqui. Com a garagem aberta a
@@ -377,6 +377,15 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
                     dica={DICA_TRASEIRA[e.traseira]}
                   />
                 )}
+                <Seletor
+                  {...fila()}
+                  nome="Dano"
+                  valor={e.dano}
+                  aoMudar={(v) => mudar({ dano: v })}
+                  opcoes={[{ valor: false, rotulo: "Desligado" }, { valor: true, rotulo: "Ligado" }]}
+                  classeOpcao={OPCAO_COMPACTA}
+                  dica={e.dano ? "O muro amassa o carro; se ele quebrar, a prova acaba. Recorde separado." : "O muro só derruba a sequência."}
+                />
               </>
             ) : e.modo === "transito" ? (
               <>
@@ -388,12 +397,31 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
                 opcoes={[{ valor: "expressa" as const, rotulo: "Expressa" }, { valor: "dupla" as const, rotulo: "Mão dupla" }]}
                 classeOpcao={OPCAO_COMPACTA}
               />
+              <Seletor
+                {...fila()}
+                nome="Polícia"
+                valor={e.policia}
+                aoMudar={(v) => mudar({ policia: v })}
+                opcoes={[{ valor: true, rotulo: "Ligada" }, { valor: false, rotulo: "Desligada" }]}
+                classeOpcao={OPCAO_COMPACTA}
+                dica={e.policia ? "Radar acima de 110 km/h vale uma estrela e uma viatura atrás. Suma da vista dela e ganhe pontos." : "Os radares não multam."}
+              />
+              <Seletor
+                {...fila()}
+                nome="Dano"
+                valor={e.dano}
+                aoMudar={(v) => mudar({ dano: v })}
+                opcoes={[{ valor: false, rotulo: "Desligado" }, { valor: true, rotulo: "Ligado" }]}
+                classeOpcao={OPCAO_COMPACTA}
+                dica={e.dano ? "As batidas amassam o carro; se ele quebrar, a corrida acaba. Recorde separado." : e.via === "expressa" ? "A batida forte zera a rodada." : "A batida forte acaba a corrida."}
+              />
               {e.via === "expressa" ? (
               <Lugar titulo="Expressa" linha="~10 km de mão única · quatro faixas · sem fim">
                 <li>Todo mundo no mesmo sentido: a faixa da esquerda anda mais, caminhão e ônibus só nas duas da direita.</li>
                 <li>Os pontos sobem com a velocidade; passar raspando e mais rápido dá QUASE em combo (até x8), e raspando de verdade vale o dobro.</li>
                 <li>O trânsito engrossa com os pontos: calmo, movimentado, pesado e caótico.</li>
                 <li>Toque leve zera o combo; batida forte zera a rodada, e a corrida segue. A melhor rodada vira recorde.</li>
+                <li>Obras e carros quebrados fecham uma faixa: as placas avisam 400 m antes.</li>
                 {linhaRecTransito}
               </Lugar>
               ) : (
@@ -401,7 +429,8 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
                 <li>Os pontos sobem com a velocidade; passar raspando e mais rápido dá QUASE em combo (até x8).</li>
                 <li>Na contramão tudo vale o dobro, e quem vem não desvia.</li>
                 <li>O trânsito fica mais bravo com os pontos: calmo, movimentado, pesado e caótico.</li>
-                <li>Toque leve zera o combo; batida forte acaba a corrida.</li>
+                <li>{e.dano ? "Toque leve zera o combo; batida forte amassa, e o carro quebrado acaba a corrida." : "Toque leve zera o combo; batida forte acaba a corrida."}</li>
+                <li>Obras e carros quebrados fecham a faixa da direita: as placas avisam 400 m antes.</li>
                 {linhaRecTransito}
               </Lugar>
               )}
