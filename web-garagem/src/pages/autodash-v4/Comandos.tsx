@@ -4,6 +4,7 @@ import { lerControlesSalvos } from "@/game/autodash/v4/salvos"
 /** As teclas fixas do jogo; as de dirigir vêm dos controles personalizados (controles.ts). */
 const FIXAS: [string, string][] = [
   ["Roda do mouse", "sobe e reduz marcha (liga o sequencial) · Z volta ao automático"],
+  ["Backspace", "rebobina 5 s (a volta não vale; 3 por corrida)"],
   ["8", "replay dos últimos segundos e modo foto"],
   ["R", "volta para a pista (a volta não vale)"],
   ["Enter", "recomeça do grid"],

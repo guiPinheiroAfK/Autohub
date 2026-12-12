@@ -150,3 +150,25 @@ describe("trânsito na via expressa", () => {
     expect(naContramao(e, "dupla")).toBe(true)
   })
 })
+
+describe("corredor", () => {
+  it("passar entre dois, um de cada lado, vale o dobro no segundo", () => {
+    const monta = (lados: [number, number]) => {
+      const e = eu(rod, 1, 150), tr = novoTransito(rod, 5, e, 0, "expressa"), pl = novoPlacar()
+      tr.carros.forEach((k) => { k.ativo = false })
+      const [a, b] = tr.carros, s = e.proj.s
+      ;[a, b].forEach((k, n) => { k.ativo = true; k.carro.vx = 10; k.proj = { ...e.proj, s: s + 1 + n * 4, lado: e.proj.lado + lados[n] * 3 }; k.carro.psi = e.proj.rumo })
+      let t = 0
+      for (let q = 0; q < HZ; q++) {
+        t += 1 / HZ
+        for (const k of [a, b]) k.proj = { ...k.proj, s: k.proj.s - 20 / HZ }
+        passoPlacar(pl, tr, e, rod, 1 / HZ, t)
+      }
+      return pl
+    }
+    const entre = monta([1, -1]), mesmo = monta([1, 1])
+    expect(entre.quase).toBe(2); expect(mesmo.quase).toBe(2)
+    expect(entre.corredores).toBe(1); expect(mesmo.corredores).toBe(0)
+    expect(entre.ultimo!.pontos).toBe(2 * mesmo.ultimo!.pontos)
+  })
+})

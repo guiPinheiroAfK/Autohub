@@ -126,6 +126,11 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, ao
   /** O nível dos rivais da Corrida, lembrado enquanto o modo é outro (no relógio `rivais` é null). */
   const nivel = useRef<Nivel>(e.rivais ?? "pareo")
   const trocarModo = (m: ModoLobby) => mudar(escolherModo(m, nivel.current))
+  const linhaSalaTransito = (
+    <li>
+      Com os amigos, ao vivo, no mesmo trânsito: <Link to="/autodash/v4/sala?pista=rodovia" className="font-semibold text-red-400 underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-red-500">criar sala na rodovia</Link>
+    </li>
+  )
   const linhaRecTransito = (
     <li className="text-foreground">
       {recTransito !== null
@@ -445,11 +450,12 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, ao
               {e.via === "expressa" ? (
               <Lugar titulo="Expressa" linha="~10 km de mão única · quatro faixas · sem fim">
                 <li>Todo mundo no mesmo sentido: a faixa da esquerda anda mais, caminhão e ônibus só nas duas da direita.</li>
-                <li>Os pontos sobem com a velocidade; passar raspando e mais rápido dá QUASE em combo (até x8), e raspando de verdade vale o dobro.</li>
+                <li>Os pontos sobem com a velocidade; passar raspando e mais rápido dá QUASE em combo (até x8), e raspando de verdade vale o dobro. Passar entre dois, um de cada lado, também dobra.</li>
                 <li>O trânsito engrossa com os pontos: calmo, movimentado, pesado e caótico.</li>
                 <li>Toque leve zera o combo; batida forte zera a rodada, e a corrida segue. A melhor rodada vira recorde.</li>
                 <li>Obras e carros quebrados fecham uma faixa: as placas avisam 400 m antes.</li>
                 {linhaRecTransito}
+                {linhaSalaTransito}
               </Lugar>
               ) : (
               <Lugar titulo="Rodovia" linha="~10 km de mão dupla · carros, caminhões e ônibus · sem fim">
@@ -459,6 +465,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, ao
                 <li>{e.dano ? "Toque leve zera o combo; batida forte amassa, e o carro quebrado acaba a corrida." : "Toque leve zera o combo; batida forte acaba a corrida."}</li>
                 <li>Obras e carros quebrados fecham a faixa da direita: as placas avisam 400 m antes.</li>
                 {linhaRecTransito}
+                {linhaSalaTransito}
               </Lugar>
               )}
               </>

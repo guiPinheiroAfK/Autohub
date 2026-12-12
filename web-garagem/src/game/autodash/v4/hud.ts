@@ -408,6 +408,13 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   // (no toque só os avisos: o bloco fica colado no volante)
   x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.semEmbreagem > 0 ? "APERTE A EMBREAGEM" : cb.lancando ? "LARGADA: SOLTE O FREIO" : cb.embreagem ? "EMBREAGEM" : cb.comEmbreagem ? "MANUAL · EMBREAGEM + MARCHA" : e.toque ? "" : cb.manual ? "SEQUENCIAL" : "AUTOMÁTICO", L - 86, 464)
   if (e.acerto && !e.toque) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
+  // vácuo: colado em quem vai à frente o ar abre e o carro anda mais (disputa.ts vacuoAtras)
+  const vac = c.vacuo ?? 0
+  if (vac > 0.15) {
+    x.fillStyle = "#67e8f9"; x.font = "bold 12px system-ui"; x.globalAlpha = Math.min(1, 0.4 + vac)
+    x.fillText(`${"›".repeat(1 + Math.min(2, Math.floor(vac * 3)))} VÁCUO`, L - 86, e.acerto && !e.toque ? 414 : 430)
+    x.globalAlpha = 1
+  }
   x.fillStyle = "#fff"
   x.shadowBlur = 0
   const bw = 150, bx = L - 236, by = 438
@@ -431,9 +438,10 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   if (e.largada) semaforo(x, L, e.largada)
   const d = e.fantasmaLigado ? deltaFantasma(w) : null
   if (d !== null) {
-    x.textAlign = "center"; x.font = "bold 26px ui-monospace, monospace"
+    // ao lado do retrovisor (em cima dele não se lia nem um nem outro)
+    x.textAlign = "left"; x.font = "bold 24px ui-monospace, monospace"
     x.fillStyle = d <= 0 ? "#4ade80" : "#f87171"
-    x.fillText(sinal(d), L / 2, 46)
+    x.fillText(sinal(d), L / 2 + 154, 48)
   }
 
   // pneus (frente e trás): dá para ver quem saturou antes da saída
@@ -466,15 +474,16 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   const ultimo = w.eventos[w.eventos.length - 1]
   if (ultimo && w.t - ultimo.t < 2.5 && !e.semErro) {
     x.textAlign = "center"; x.font = "bold 24px system-ui"
-    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 330, 150, 660, 40)
-    x.fillStyle = "#fbbf24"; x.fillText(TEXTO_ERRO[ultimo.erro], L / 2, 178)
+    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 330, 196, 660, 40)
+    x.fillStyle = "#fbbf24"; x.fillText(TEXTO_ERRO[ultimo.erro], L / 2, 224)
   }
 
+  // abaixo do retrovisor e do painel da corrida (hud-corrida.ts vai até ~132)
   if (e.aviso) {
     x.textAlign = "center"; x.shadowBlur = 0
-    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 260, 92, 520, 48)
-    x.fillStyle = "#fff"; x.font = "bold 18px system-ui"; x.fillText(e.aviso.titulo, L / 2, 113)
-    x.fillStyle = "rgba(255,255,255,.75)"; x.font = "12px system-ui"; x.fillText(e.aviso.linha, L / 2, 131)
+    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 260, 140, 520, 48)
+    x.fillStyle = "#fff"; x.font = "bold 18px system-ui"; x.fillText(e.aviso.titulo, L / 2, 161)
+    x.fillStyle = "rgba(255,255,255,.75)"; x.font = "12px system-ui"; x.fillText(e.aviso.linha, L / 2, 179)
     x.shadowBlur = 6
   }
 
@@ -506,7 +515,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
     const r = e.rotulos
-    const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas`, "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", `${r.buzina} buzina · ${r.farol} farol · ${r.setaEsq} ${r.setaDir} setas · ${r.alerta} alerta · T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · 9 fps · 0 esconde isto · Esc pausa`, "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
+    const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas`, "R volta para a pista · Backspace rebobina 5 s · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", `${r.buzina} buzina · ${r.farol} farol · ${r.setaEsq} ${r.setaDir} setas · ${r.alerta} alerta · T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · 9 fps · 0 esconde isto · Esc pausa`, "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
     // quebra nos " · " para não passar por baixo do câmbio e do velocímetro (à direita)
     const max = L - 246 - 200, quebradas: string[] = []
     for (const l of linhas) {

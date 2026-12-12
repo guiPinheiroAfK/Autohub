@@ -49,10 +49,11 @@ describe("eventos", () => {
   it("lê os eventos válidos", () => {
     expect(lerEvento(JSON.stringify({ t: "largada", em: 5000, sorte: 0.5, grade: [2, 0, 11] }))).toEqual({ t: "largada", em: 5000, sorte: 0.5, grade: [2, 0, 11] })
     expect(lerEvento(JSON.stringify({ t: "resultado", ordem: [{ id: 0, tempo: 48.9 }, { id: 1, tempo: null }], final: false }))?.t).toBe("resultado")
-    const sala = { t: "sala", voce: 1, voltas: 2, pista: "proto-1", jogadores: [{ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0, visual: { forma: "cupe", pintura: 3, detalhe: -1, acabamento: "fosco", aro: 1, corAro: 0, asa: 0, kit: 2, capo: 1, adesivo: 5, numero: 27, equipe: 2 }, pronto: true, bot: false }], cfg: { carro: "c", bots: 3, nivel: "pareo", classif: 2, estacao: "outono", tempo: "chuva", pneus: true, dano: false, reviver: true, iniciou: false } }
+    const sala = { t: "sala", voce: 1, voltas: 2, pista: "proto-1", jogadores: [{ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0, visual: { forma: "cupe", pintura: 3, detalhe: -1, acabamento: "fosco", aro: 1, corAro: 0, asa: 0, kit: 2, capo: 1, adesivo: 5, numero: 27, equipe: 2 }, pronto: true, bot: false }], cfg: { carro: "c", bots: 3, nivel: "pareo", classif: 2, estacao: "outono", tempo: "chuva", pneus: true, dano: false, reviver: true, via: "dupla", iniciou: false } }
     expect(lerEvento(JSON.stringify(sala))).toEqual(sala)
     expect(lerEvento(JSON.stringify({ ...sala, voltas: 0 }))?.t).toBe("sala") // voltas livres
     expect(lerEvento(JSON.stringify({ ...sala, cfg: { ...sala.cfg, reviver: undefined } }))).toBeNull() // versão 6 sem reviver
+    expect(lerEvento(JSON.stringify({ ...sala, cfg: { ...sala.cfg, via: undefined } }))).toBeNull() // versão 7 sem a via
     expect(lerEvento(JSON.stringify({ t: "perfil", idFisica: "f", carro: "c", pronto: true, visual: sala.jogadores[0].visual }))?.t).toBe("perfil")
     expect(lerEvento(JSON.stringify({ t: "classif", em: 1000, ate: 121000 }))).toEqual({ t: "classif", em: 1000, ate: 121000 })
     expect(lerEvento(JSON.stringify({ t: "volta", tempo: null }))).toEqual({ t: "volta", tempo: null })

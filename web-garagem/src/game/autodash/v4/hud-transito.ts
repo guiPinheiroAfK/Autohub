@@ -21,8 +21,9 @@ export interface EstadoTransito {
   t: number
   /** O jogador está na contramão agora. */
   contramao: boolean
-  /** Na expressa a batida zera a rodada: o HUD mostra a melhor e o "BATEU! -12.345". */
   via: Via
+  /** A batida zera a rodada e a corrida segue (expressa e sala com amigos). */
+  rodadas: boolean
   /** Dano do carro de 0 a 1 (1: quebrou), ou null com o dano desligado. */
   dano: number | null
   policia: Policia | null
@@ -57,8 +58,8 @@ export function desenharTransito(x: CanvasRenderingContext2D, W: number, H: numb
   const u = pl.ultimo, idade = u ? e.t - u.t : Infinity
   if (u && idade < 1.2 && !pl.fim) {
     x.globalAlpha = 1 - idade / 1.2
-    x.font = "bold 26px system-ui"; x.fillStyle = u.contra ? "#f87171" : "#fde047"
-    x.fillText(`${u.raspou ? "RASPOU! " : u.contra ? "NA CARA! " : "QUASE! "}+${pts(u.pontos)}  x${u.mult}`, L / 2, 236 - idade * 30)
+    x.font = "bold 26px system-ui"; x.fillStyle = u.corredor ? "#67e8f9" : u.contra ? "#f87171" : "#fde047"
+    x.fillText(`${u.corredor ? "CORREDOR! " : u.raspou ? "RASPOU! " : u.contra ? "NA CARA! " : "QUASE! "}+${pts(u.pontos)}  x${u.mult}`, L / 2, 236 - idade * 30)
     x.globalAlpha = 1
   }
   const grande = (texto: string, cor: string, desde: number, dura: number, y: number, tam = 28) => {
@@ -93,7 +94,7 @@ function painel(x: CanvasRenderingContext2D, e: EstadoTransito) {
   x.fillText(pts(pl.pontos), X + 16, 48)
   x.font = "bold 11px system-ui"; x.fillStyle = "rgba(229,231,235,.85)"
   // a expressa mostra a melhor rodada quando ela já ficou para trás
-  const melhor = e.via === "expressa" && pl.melhorRodada > pl.pontos ? pl.melhorRodada : null, alvo = e.recorde?.pontos ?? null
+  const melhor = e.rodadas && pl.melhorRodada > pl.pontos ? pl.melhorRodada : null, alvo = e.recorde?.pontos ?? null
   x.fillText(melhor !== null ? `MELHOR DE HOJE ${pts(melhor)}` : alvo !== null ? `RECORDE ${pts(alvo)}` : `${km(pl.m)} km`, X + 16, 65)
   if (melhor !== null || alvo !== null) { x.textAlign = "right"; x.fillText(`${km(pl.m)} km`, X + w - 12, 65); x.textAlign = "left" }
   // o trânsito: a barra enche até o próximo estágio, que fica marcado nela
@@ -160,7 +161,7 @@ function placarFinal(x: CanvasRenderingContext2D, L: number, e: EstadoTransito) 
   x.fillText(pts(Math.max(pl.pontos, pl.melhorRodada)), L / 2, py + 82)
   x.font = "13px system-ui"; x.fillStyle = "#e5e7eb"
   x.fillText(`${km(pl.m)} km em ${seg(pl.t)} · trânsito ${PLACAR.estagios[pl.estagio].nome.toLowerCase()}`, L / 2, py + 110)
-  x.fillText(`${pl.quase} QUASE · maior combo x${pl.maiorCombo + 1}${e.via === "dupla" ? ` · ${Math.round(pl.contramao)} s na contramão` : ""}`, L / 2, py + 130)
+  x.fillText(`${pl.quase} QUASE${pl.corredores ? ` · ${pl.corredores} no corredor` : ""} · maior combo x${pl.maiorCombo + 1}${e.via === "dupla" ? ` · ${Math.round(pl.contramao)} s na contramão` : ""}`, L / 2, py + 130)
   if (pol && pol.multas > 0) x.fillText(`${pol.multas} multa${pol.multas > 1 ? "s" : ""} de radar · ${pol.despistes} despiste${pol.despistes === 1 ? "" : "s"} · até ${"★".repeat(Math.max(1, pol.maxEstrelas))}`, L / 2, py + 150)
   if (e.recorde && !e.novo) x.fillText(`Recorde: ${pts(e.recorde.pontos)} pontos em ${km(e.recorde.km * 1000)} km`, L / 2, py + 172)
   x.fillStyle = "rgba(229,231,235,.75)"; x.font = "12px system-ui"

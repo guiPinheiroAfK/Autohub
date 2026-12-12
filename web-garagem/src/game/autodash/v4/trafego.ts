@@ -223,6 +223,8 @@ export interface Transito {
   via: Via
   /** Obras e acidentes que fecham uma faixa (bloqueios.ts), ou null sem eles. */
   bloqueios: Bloqueios | null
+  /** Quantos de `carros`, do começo, são da sua mão (o resto é da contramão). */
+  vagasMao: number
 }
 
 /** +1 na sua mão (a pista andando para a frente), -1 na contramão (na via de mão dupla). */
@@ -254,8 +256,8 @@ export function freioNecessario(v: number, vF: number, folga: number): number {
   return fecha <= 0 ? 0 : fecha * fecha / (2 * Math.max(0.5, folga))
 }
 
-/** Os outros que estão na pista (o jogador), como o trânsito os enxerga. */
-export type Outro = Pilotado
+/** Os outros que estão na pista (o jogador, as viaturas), como o trânsito os enxerga. `sinais`: numa sala, os de cada um. */
+export interface Outro extends Pilotado { sinais?: Readonly<Sinais> | null }
 
 /** A faixa mais perto de `lado`. */
 export function faixaDe(lado: number): number {
@@ -372,12 +374,13 @@ export function quantos(intensidade: number, via: Via = "dupla") {
 /**
  * O trânsito do começo: espalhado à frente do jogador (de 80 m ao fim da janela de reposição),
  * já andando, com a reserva para quando a intensidade subir. A mesma semente dá o mesmo trânsito.
+ * `grupos`: na sala com amigos, vagas para o trânsito de mais de um grupo de jogadores espalhados.
  */
-export function novoTransito(p: Pista, semente: number, jogador: Outro, intensidade = 0, via: Via = "dupla", comBloqueios = false): Transito {
-  const T = TRANSITO, V = VIAS[via]
-  const tr: Transito = { carros: [], semente: hashSemente(via === "dupla" ? "rodovia" : "rodovia-expressa", semente), intensidade, via, bloqueios: null }
+export function novoTransito(p: Pista, semente: number, jogador: Outro, intensidade = 0, via: Via = "dupla", comBloqueios = false, grupos = 1): Transito {
+  const T = TRANSITO, V = VIAS[via], vagasMao = V.quantosMao[1] * grupos
+  const tr: Transito = { carros: [], semente: hashSemente(via === "dupla" ? "rodovia" : "rodovia-expressa", semente), intensidade, via, bloqueios: null, vagasMao }
   if (comBloqueios) tr.bloqueios = novosBloqueios(p, jogador.proj.s, V.mao, T.faixas, () => sortear(tr))
-  const n = quantos(intensidade, via), total = V.quantosMao[1] + V.quantosContra[1]
+  const n = quantos(intensidade, via), total = vagasMao + V.quantosContra[1] * grupos
   for (let k = 0; k < total; k++) {
     const ct: CarroTransito = {
       carro: novoCarro(CARRO_RUA), tipo: "carro", proj: { i: 0, s: 0, lado: 0, rumo: 0 }, ativo: false, faixa: 0, lado: 0, troca: null,
@@ -395,14 +398,14 @@ export function novoTransito(p: Pista, semente: number, jogador: Outro, intensid
   }
   for (let k = 0; k < n.contra; k++) {
     const fatia = (T.contraFrente[1] - 150) / n.contra
-    repor(p, tr, tr.carros[V.quantosMao[1] + k], true, s0, [jogador], 150 + k * fatia, 150 + (k + 1) * fatia)
+    repor(p, tr, tr.carros[vagasMao + k], true, s0, [jogador], 150 + k * fatia, 150 + (k + 1) * fatia)
   }
   for (const c of tr.carros) c.repostos = 0
   return tr
 }
 
 /** O teto de quem vai na frente na mesma faixa e no mesmo sentido (m/s). */
-function tetoDaFrente(p: Pista, t: Transito, k: CarroTransito, carros: readonly CarroTransito[], outros: readonly Outro[]): number {
+function tetoDaFrente(p: Pista, t: Transito, k: CarroTransito, carros: readonly CarroTransito[], outros: readonly Outro[], jog: Outro | undefined): number {
   const L = p.comprimento, T = TRANSITO, sen = sentido(t, k.faixa), comp = k.carro.def.comprimento
   let teto = Infinity
   const ver = (c: Carro, s: number, lado: number, rumo: number, faixa: number) => {
@@ -430,7 +433,6 @@ function tetoDaFrente(p: Pista, t: Transito, k: CarroTransito, carros: readonly 
   }
   // trava de pista cheia (a do 2D, traffic/faixas.ts): perto adiante do jogador, quem chega por
   // trás de alguém da outra faixa da mão segura a meia janela dele, senão as duas fecham
-  const jog = outros[0]
   if (sen > 0 && jog) {
     const adiante = difS(k.proj.s - jog.proj.s, L)
     if (adiante > -20 && adiante < T.trava) {
@@ -520,20 +522,69 @@ function conversar(p: Pista, t: Transito, k: CarroTransito, jog: Outro, sinais: 
   k.chamado = C.reage - C.insiste // não coube: tenta de novo daqui a pouco
 }
 
+/** O jogador mais perto de `s` (na sala, cada veículo conversa com o que está perto dele). */
+function maisPerto(L: number, gente: readonly Outro[], s: number): Outro {
+  let m = gente[0], d = Infinity
+  for (const o of gente) { const x = Math.abs(difS(s - o.proj.s, L)); if (x < d) { d = x; m = o } }
+  return m
+}
+
+/** `ds` m à frente de um jogador, este veículo já saiu de cena? (a contramão some logo que passa) */
+const saiuDeCena = (ds: number, contra: boolean) => {
+  const T = TRANSITO
+  return contra ? ds < -T.contraAtras || ds > T.contraFrente[1] + 300 : ds < -T.atras || ds > T.longe
+}
+
+/** Nascendo a menos disto de outro jogador da sala, o veículo apareceria do nada na frente dele (m atrás e à frente). */
+const A_VISTA = [120, 420] as const
+
+/**
+ * Na sala: o jogador com menos veículos em volta, se ainda faltam para `n` (null: ninguém precisa).
+ * Quem anda junto divide o mesmo trânsito; quem se afasta ganha o dele, até acabarem as vagas.
+ */
+function quemPrecisa(tr: Transito, L: number, gente: readonly Outro[], contra: boolean, n: number): Outro | null {
+  let alvo: Outro | null = null, menos = n
+  const de = contra ? tr.vagasMao : 0, ate = contra ? tr.carros.length : tr.vagasMao
+  for (const o of gente) {
+    let c = 0
+    for (let k = de; k < ate; k++) { const v = tr.carros[k]; if (v.ativo && !saiuDeCena(difS(v.proj.s - o.proj.s, L), contra)) c++ }
+    if (c < menos) { menos = c; alvo = o }
+  }
+  return alvo
+}
+
+/** Repõe `k` adiante de `alvo` sem que apareça do nada na frente de outro jogador da sala. */
+function reporNaSala(p: Pista, tr: Transito, k: CarroTransito, contra: boolean, alvo: Outro, gente: readonly Outro[], outros: readonly Outro[], idx: number) {
+  const L = p.comprimento
+  if (!repor(p, tr, k, contra, alvo.proj.s, outros)) return false
+  if (gente.some((o) => { const ds = difS(k.proj.s - o.proj.s, L); return ds > -A_VISTA[0] && ds < A_VISTA[1] })) { guardar(k, idx); return false }
+  return true
+}
+
 /**
  * Um passo de física do trânsito: cada um segue a sua faixa no cruzeiro (o teto atrás de
  * alguém), às vezes troca de faixa na sua mão, bate no guard-rail como os rivais e, batido e
  * longe, some. Quem ficou para trás do jogador (o primeiro de `outros`) volta adiante; a
  * quantidade e o tipo acompanham a intensidade. Colisão entre carros é de quem chama. `sinais`:
- * o farol e a buzina do jogador, que pedem passagem.
+ * o farol e a buzina do jogador, que pedem passagem. `gente`: quantos de `outros`, do começo, são
+ * jogadores (a sala com amigos): o trânsito mora em volta de todos, e cada um traz os seus sinais.
  */
-export function passoTransito(tr: Transito, p: Pista, ar: Ar | null, dt: number, outros: readonly Outro[], sinais: Readonly<Sinais> | null = null) {
-  const T = TRANSITO, L = p.comprimento, jog = outros[0], V = VIAS[tr.via]
+export function passoTransito(tr: Transito, p: Pista, ar: Ar | null, dt: number, outros: readonly Outro[], sinais: Readonly<Sinais> | null = null, gente = 1) {
+  const T = TRANSITO, L = p.comprimento, V = VIAS[tr.via], sala = gente > 1 ? outros.slice(0, gente) : null
   const n = quantos(tr.intensidade, tr.via), trocaPorS = mistura(T.troca, tr.intensidade) / 60
   let mao = 0, contra = 0
+  const tentou = [false, false]
   tr.carros.forEach((k, idx) => {
-    const contraSlot = idx >= V.quantosMao[1]
+    const contraSlot = idx >= tr.vagasMao, jog = sala ? maisPerto(L, sala, k.proj.s) : outros[0]
     if (!k.ativo) {
+      if (sala) {
+        // uma tentativa por passo e por mão já repõe de sobra (a conta de quem precisa passa por todos)
+        if (tentou[contraSlot ? 1 : 0]) return
+        tentou[contraSlot ? 1 : 0] = true
+        const alvo = quemPrecisa(tr, L, sala, contraSlot, contraSlot ? n.contra : n.mao)
+        if (alvo) reporNaSala(p, tr, k, contraSlot, alvo, sala, outros, idx)
+        return
+      }
       // reserva: entra quando a intensidade pede mais gente
       if (jog && (contraSlot ? contra < n.contra : mao < n.mao) && repor(p, tr, k, contraSlot, jog.proj.s, outros)) { if (contraSlot) contra++; else mao++ }
       return
@@ -562,9 +613,9 @@ export function passoTransito(tr: Transito, p: Pista, ar: Ar | null, dt: number,
       const f = viz.length ? viz[Math.floor(sortear(tr) * viz.length)] : -1
       if (f >= 0 && podeTrocar(p, tr, k, f, outros)) trocar(k, f, T.seta)
     }
-    k.teto = tetoDaFrente(p, tr, k, tr.carros, outros)
+    k.teto = tetoDaFrente(p, tr, k, tr.carros, outros, jog)
     const fora = Math.abs(k.proj.lado) > p.meia + c.def.largura / 2
-    if (jog) conversar(p, tr, k, jog, sinais, outros, dt)
+    if (jog) conversar(p, tr, k, jog, sala ? jog.sinais ?? null : sinais, outros, dt)
     const cmd = dirigir(p, tr, k)
     k.freando = cmd.freio > 0.12 || velocidade(c) < 0.5
     passoCarro(c, cmd, superficie(p, k.proj, fora), dt, ar, chaoDaPista(p, k.proj, c))
@@ -577,9 +628,10 @@ export function passoTransito(tr: Transito, p: Pista, ar: Ar | null, dt: number,
     if (!jog) return
     const ds = difS(k.proj.s - jog.proj.s, L)
     // ficou para trás (ou longe demais à frente), ou sobrou com a intensidade baixa: sai de cena
-    const longe = contraSlot ? ds < -T.contraAtras || ds > T.contraFrente[1] + 300 : ds < -T.atras || ds > T.longe
+    const longe = saiuDeCena(ds, contraSlot) && (!sala || sala.every((o) => saiuDeCena(difS(k.proj.s - o.proj.s, L), contraSlot)))
     const batidoLonge = k.parado > T.resgate && Math.abs(ds) > T.perto
     if (longe || batidoLonge) {
+      if (sala) { guardar(k, idx); return } // volta pela reserva, na frente de quem precisa
       const sobra = contraSlot ? contra > n.contra : mao > n.mao
       if (sobra) { guardar(k, idx); if (contraSlot) contra--; else mao-- }
       else if (!repor(p, tr, k, contraSlot, jog.proj.s, outros)) guardar(k, idx)
@@ -593,6 +645,7 @@ export const PLACAR = {
   /** Pontos por km/h por segundo (sim/update.ts:290). */
   porKmh: 0.35,
   folga: 1.8,       // m entre as laterais, no máximo, para contar QUASE (a faixa do lado, centrado, dá 1,6)
+  corredor: 0.6,    // s entre passar por um de cada lado para valer o CORREDOR
   raspou: 0.6,      // m: abaixo disto o QUASE vale o dobro ("RASPOU!")
   dv: 15 / 3.6,     // m/s mais rápido que ele, no mínimo
   base: 200,        // pontos × multiplicador, na sua mão
@@ -631,7 +684,7 @@ export interface Placar {
   estagio: number
   fim: FimTransito | null
   /** O último QUASE (para o HUD mostrar "+400 x2" por um instante) e o último estágio novo. */
-  ultimo: { pontos: number; mult: number; t: number; contra: boolean; raspou: boolean } | null
+  ultimo: { pontos: number; mult: number; t: number; contra: boolean; raspou: boolean; corredor: boolean } | null
   aviso: { estagio: number; t: number } | null
   /** Na via expressa: a melhor rodada desta corrida, as batidas e a última (o HUD mostra "-12.345"). */
   melhorRodada: number
@@ -639,11 +692,14 @@ export interface Placar {
   zerou: { pontos: number; t: number; preso: boolean } | null
   /** Cones derrubados. */
   cones: number
+  /** Relógio do último QUASE de cada lado (esquerda, direita) e quantas vezes passou entre dois. */
+  lados: [number, number]
+  corredores: number
 }
 
 export const novoPlacar = (): Placar => ({
   pontos: 0, combo: 0, comboT: 0, maiorCombo: 0, quase: 0, passou: 0, toques: 0, t: 0, m: 0, contramao: 0, estagio: 0, fim: null, ultimo: null, aviso: null,
-  melhorRodada: 0, batidas: 0, zerou: null, cones: 0,
+  melhorRodada: 0, batidas: 0, zerou: null, cones: 0, lados: [-Infinity, -Infinity], corredores: 0,
 })
 
 /** O combo acabou (toque, guard-rail ou fora do asfalto). */
@@ -690,10 +746,14 @@ export function passoPlacar(pl: Placar, tr: Transito, jog: Outro, p: Pista, dt: 
     pl.maiorCombo = Math.max(pl.maiorCombo, pl.combo)
     const doContra = sentido(tr, k.faixa) < 0
     const raspou = folga < PLACAR.raspou
-    const m = (1 + pl.combo) * (contra ? PLACAR.contramao : 1) * (raspou ? 2 : 1), pts = (doContra ? PLACAR.baseContra : PLACAR.base) * m
+    // passou entre dois, um de cada lado quase juntos (a costura do No Hesi): o segundo vale o dobro
+    const lado = k.proj.lado > jog.proj.lado ? 0 : 1, corredor = t - pl.lados[1 - lado] < PLACAR.corredor
+    pl.lados[lado] = t
+    if (corredor) { pl.corredores++; pl.lados[1 - lado] = -Infinity }
+    const m = (1 + pl.combo) * (contra ? PLACAR.contramao : 1) * (raspou ? 2 : 1) * (corredor ? 2 : 1), pts = (doContra ? PLACAR.baseContra : PLACAR.base) * m
     pl.pontos += pts
     pl.quase++
-    pl.ultimo = { pontos: pts, mult: m, t, contra: doContra, raspou }
+    pl.ultimo = { pontos: pts, mult: m, t, contra: doContra, raspou, corredor }
   }
   pl.melhorRodada = Math.max(pl.melhorRodada, pl.pontos)
   // a intensidade só sobe (na via expressa a batida zera os pontos, não o trânsito)

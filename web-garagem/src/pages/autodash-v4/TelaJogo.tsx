@@ -204,6 +204,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
           aoContinuar={() => jogoRef.current?.pausar(false)}
           aoRecomecar={() => jogoRef.current?.recomecarDoGrid()}
           aoVoltar={aoVoltar}
+          aoRebobinar={() => { jogoRef.current?.pausar(false); jogoRef.current?.rebobinar() }}
           aoReplay={() => setReplay(jogoRef.current!.abrirReplay())}
           alternar={alternar}
         />
