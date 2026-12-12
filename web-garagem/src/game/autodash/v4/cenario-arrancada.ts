@@ -17,7 +17,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { ARRANCADA } from "./arrancada"
 import type { Carro } from "./carro"
-import { arquibancada } from "./cenario"
+import { arquibancada } from "./cenario-pecas"
 import type { Pista } from "./pista"
 
 /** O que a cena da arrancada mexe a cada quadro: a árvore e os placares. */

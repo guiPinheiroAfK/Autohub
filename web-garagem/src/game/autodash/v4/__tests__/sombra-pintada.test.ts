@@ -1,7 +1,8 @@
 // Sombras pintadas do cenário (estudo 05-sombras-visual.md, passos 2 e 3): a mancha cai para
 // longe do sol, anda mais com o sol baixo, e some com a noite e a névoa.
 import { describe, expect, it } from "vitest"
-import { AMBIENTES, ambienteDe, direcaoDaSombra, opacidadeDaSombra } from "../cenario"
+import { AMBIENTES, ambienteDe } from "../ambiente"
+import { direcaoDaSombra, opacidadeDaSombra } from "../cenario-pecas"
 import { PISTAS, montarPista } from "../pista"
 
 describe("sombra pintada", () => {

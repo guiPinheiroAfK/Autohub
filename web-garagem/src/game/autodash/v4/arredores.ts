@@ -8,7 +8,8 @@ import {
   MeshLambertMaterial, Object3D, PlaneGeometry, RepeatWrapping, type Scene,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { type Altura, type Ambiente, sorteio } from "./cenario"
+import { type Altura, sorteio } from "./cenario-pecas"
+import type { Ambiente } from "./ambiente"
 import { naFrenteDasGaragens } from "./pit"
 import { type Pista, pontoLateral } from "./pista"
 

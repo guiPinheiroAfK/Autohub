@@ -24,7 +24,7 @@ import {
   InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, RepeatWrapping, type Scene, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { type Altura, type Lampada, type Mancha, type PocaDeLuz, acenderLampadas } from "./cenario"
+import { type Altura, type Lampada, type Mancha, type PocaDeLuz, acenderLampadas } from "./cenario-pecas"
 import { MARCOS, RADARES } from "./marcos-rodovia"
 import { obrasDaRodovia } from "./obras-rodovia3d"
 import { type Pista, pontoLateral } from "./pista"

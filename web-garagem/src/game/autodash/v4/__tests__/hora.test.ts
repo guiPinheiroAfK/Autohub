@@ -1,7 +1,7 @@
 // Hora do dia e névoa (estudo 01-cenarios.md, passo 3): só céu, luz e névoa mudam; a
 // paisagem é a da pista, a Rua do Porto é sempre noite e "Da pista" não muda nada.
 import { describe, expect, it } from "vitest"
-import { AMBIENTES, ambienteDe } from "../cenario"
+import { AMBIENTES, ambienteDe } from "../ambiente"
 import { HORAS, LUZES, misturar } from "../hora"
 import { PISTAS, montarPista } from "../pista"
 

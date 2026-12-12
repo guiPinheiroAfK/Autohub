@@ -5,7 +5,7 @@ import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Path, PlaneGeometry, type Scene, Shape,
   ShapeGeometry,
 } from "three"
-import type { Mancha } from "./cenario"
+import type { Mancha } from "./cenario-pecas"
 import { MARCOS } from "./marcos-rodovia"
 import { type Pista, pontoLateral } from "./pista"
 

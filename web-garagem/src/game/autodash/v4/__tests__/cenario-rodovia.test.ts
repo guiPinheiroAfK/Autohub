@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import type { BufferGeometry, InstancedMesh, Mesh, MeshLambertMaterial, Points, Scene } from "three"
 import { Vector3 } from "three"
-import type { Mancha } from "../cenario"
+import type { Mancha } from "../cenario-pecas"
 import { cenarioRodovia, trechosDaRodovia } from "../cenario-rodovia"
 import { montarPista } from "../pista"
 import { PISTA_RODOVIA } from "../trafego"

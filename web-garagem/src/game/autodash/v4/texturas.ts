@@ -2,7 +2,7 @@
 // estação, neve, lama de neve, concreto, areia, poça e a beira de neve. Saíram de render3d.ts
 // (só pintura de canvas, nada da cena).
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three"
-import type { Ambiente } from "./cenario"
+import type { Ambiente } from "./ambiente"
 import type { Clima } from "./clima"
 
 /**
