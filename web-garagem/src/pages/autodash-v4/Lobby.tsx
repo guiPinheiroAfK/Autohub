@@ -571,7 +571,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, ao
               dica="ABS: freia sem travar e deixa virar freando. Direção: assistida, segura o contra-esterço. Parado, freio e gás juntos seguram o giro de largada."
             />
   
-            <div className="mt-auto flex flex-col items-stretch gap-2 pt-2">
+            <div className="sticky bottom-0 z-10 mt-auto flex flex-col items-stretch gap-2 bg-background/95 pb-2 pt-3 backdrop-blur">
               <button
                 ref={correr}
                 type="button"
