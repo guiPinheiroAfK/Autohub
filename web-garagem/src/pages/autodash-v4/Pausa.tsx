@@ -1,52 +1,73 @@
 import { type KeyboardEvent, useState } from "react"
 import { Home, Play, RotateCcw } from "lucide-react"
-import type { EstadoPausa } from "@/game/autodash/v4/jogo"
+import type { EstadoPausa, MudancaPausa } from "@/game/autodash/v4/jogo"
 import { tempo } from "@/game/autodash/v4/lobby"
+import { CAMERAS, NIVEIS_TC } from "@/game/autodash/v4/salvos"
 import { cn } from "@/lib/utils"
 import { Comandos } from "./Comandos"
 import { Janela } from "./Janela"
+import { CamposOpcoes } from "./Opcoes"
+import { OPCAO_COMPACTA, Seletor } from "./Seletor"
 
 interface Props {
   estado: EstadoPausa
+  toque: boolean
   aoContinuar: () => void
   aoRecomecar: () => void
   aoVoltar: () => void
   /** Liga ou desliga e devolve o estado novo. */
   alternar: (o: "fantasma" | "linha" | "som") => EstadoPausa
+  /** Muda câmera, ajudas, volumes… e devolve o estado novo. */
+  mudar: (m: MudancaPausa) => EstadoPausa
 }
+
+const NOME_TC = { forte: "Forte", leve: "Leve", desligado: "Desligada" } as const
+const LIGA = [{ valor: true, rotulo: "Ligado" }, { valor: false, rotulo: "Desligado" }]
 
 /**
  * Menu de pausa (Esc, P ou Start). Quem escuta Esc e P é o jogo, que fica surdo ao resto:
  * setas, Tab e Enter são deste menu.
  */
-export function Pausa({ estado: inicial, aoContinuar, aoRecomecar, aoVoltar, alternar }: Props) {
+export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVoltar, alternar, mudar }: Props) {
   const [estado, setEstado] = useState(inicial)
-  const [comandos, setComandos] = useState(false)
+  const [aberta, setAberta] = useState<"ajustes" | "comandos" | null>(null)
+  const troca = (m: MudancaPausa) => setEstado(mudar(m))
   // ↑↓ também andam entre os itens (o Tab já anda; o <dialog> prende o foco)
   const setas = (ev: KeyboardEvent<HTMLDivElement>) => {
     if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return
     ev.preventDefault()
-    const itens = Array.from(ev.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-item]"))
-    const i = itens.indexOf(document.activeElement as HTMLButtonElement)
+    const itens = Array.from(ev.currentTarget.querySelectorAll<HTMLElement>("[data-item], [role=radiogroup]"))
+    const i = itens.indexOf(document.activeElement as HTMLElement)
     itens[(i + (ev.key === "ArrowDown" ? 1 : -1) + itens.length) % itens.length]?.focus()
   }
   return (
-    <Janela titulo="Pausa" aoFechar={aoContinuar} escFecha={false} fechar={false} className="w-[min(26rem,92vw)]">
+    <Janela titulo="Pausa" aoFechar={aoContinuar} escFecha={false} fechar={false} className="w-[min(30rem,94vw)]">
       <p className="text-[13px] text-muted-foreground">
         {estado.pista} · {estado.rivais}<br />
         {estado.carro}{estado.acerto ? ` · ${estado.acerto}` : ""} · melhor {tempo(estado.melhor)}
       </p>
       <div className="mt-4 flex flex-col gap-1" onKeyDown={setas}>
         <Item autoFocus onClick={aoContinuar} icone={<Play className="size-4" />} tecla="Esc">Continuar</Item>
-        <Item onClick={aoRecomecar} icone={<RotateCcw className="size-4" />}>Recomeçar do grid</Item>
-        <Item onClick={aoVoltar} icone={<Home className="size-4" />}>Voltar ao lobby</Item>
+        {!estado.online && <Item onClick={aoRecomecar} icone={<RotateCcw className="size-4" />}>Recomeçar</Item>}
+        <Item onClick={aoVoltar} icone={<Home className="size-4" />}>{estado.online ? "Sair da corrida" : "Voltar ao lobby"}</Item>
         <hr className="my-2 border-border" />
         <Chave nome="Fantasma" ligado={estado.fantasma} tecla="G" onClick={() => setEstado(alternar("fantasma"))} />
         <Chave nome="Linha de corrida" ligado={estado.linha} tecla="L" onClick={() => setEstado(alternar("linha"))} />
         <Chave nome="Som" ligado={estado.som} tecla="M" onClick={() => setEstado(alternar("som"))} />
-        <Item onClick={() => setComandos((c) => !c)} aria-expanded={comandos}>Comandos {comandos ? "▴" : "▾"}</Item>
+        <Item onClick={() => setAberta((a) => (a === "ajustes" ? null : "ajustes"))} aria-expanded={aberta === "ajustes"}>Câmera, ajudas e volume {aberta === "ajustes" ? "▴" : "▾"}</Item>
+        {aberta === "ajustes" && (
+          <div className="my-1 flex flex-col gap-2 rounded-xl border border-border p-3">
+            <Seletor nome="Câmera" valor={estado.camera} aoMudar={(camera) => troca({ camera })} opcoes={CAMERAS.map((c, i) => ({ valor: i, rotulo: c }))} classeOpcao={OPCAO_COMPACTA} />
+            <Seletor nome="Retrovisor" valor={estado.retrovisor} aoMudar={(retrovisor) => troca({ retrovisor })} opcoes={LIGA} classeOpcao={OPCAO_COMPACTA} />
+            <Seletor nome="Tração" valor={estado.tc} aoMudar={(tc) => troca({ tc })} opcoes={NIVEIS_TC.map((n) => ({ valor: n, rotulo: NOME_TC[n] }))} classeOpcao={OPCAO_COMPACTA} />
+            <Seletor nome="ABS" valor={estado.abs} aoMudar={(abs) => troca({ abs })} opcoes={LIGA} classeOpcao={OPCAO_COMPACTA} />
+            <Seletor nome="Assistida" valor={estado.contra} aoMudar={(contra) => troca({ contra })} opcoes={LIGA} classeOpcao={OPCAO_COMPACTA} />
+            <CamposOpcoes o={estado.opcoes} toque={toque} aoMudar={(opcoes) => troca({ opcoes })} />
+          </div>
+        )}
+        <Item onClick={() => setAberta((a) => (a === "comandos" ? null : "comandos"))} aria-expanded={aberta === "comandos"}>Comandos {aberta === "comandos" ? "▴" : "▾"}</Item>
       </div>
-      {comandos && <Comandos className="mt-3 grid max-h-64 grid-cols-[auto_1fr] gap-x-3 gap-y-1 overflow-auto text-[12px]" />}
+      {aberta === "comandos" && <Comandos className="mt-3 grid max-h-64 grid-cols-[auto_1fr] gap-x-3 gap-y-1 overflow-auto text-[12px]" />}
     </Janela>
   )
 }
@@ -63,7 +84,7 @@ function Item({ icone, tecla, children, className, ...resto }: ItemProps) {
     >
       {icone}
       <span className="flex-1">{children}</span>
-      {tecla && <kbd className="font-mono text-[12px] text-muted-foreground">{tecla}</kbd>}
+      {tecla && <kbd className="font-mono text-[12px] text-muted-foreground [@media(pointer:coarse)]:hidden">{tecla}</kbd>}
     </button>
   )
 }

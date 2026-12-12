@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState } from "react"
-import type { EstadoPausa, JogoV4 } from "@/game/autodash/v4/jogo"
+import { useCallback, useEffect, useRef, useState } from "react"
+import type { EstadoPausa, EstadoToque, JogoV4 } from "@/game/autodash/v4/jogo"
+import { larguraDoToque, lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { lerDrift, lerNivelRivais, lerTransito } from "@/game/autodash/v4/salvos"
 import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
 import type { CorridaOnline } from "@/game/autodash/v4/online/corrida"
+import { Dicas, type ModoDica } from "./Dicas"
 import { Pausa } from "./Pausa"
 import { Toque } from "./Toque"
+import { usePadMenu } from "./usePadMenu"
 import { useToque } from "./useToque"
 
 /**
@@ -26,6 +30,11 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
   const [pronto, setPronto] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const toque = useToque()
+  const [estadoToque, setEstadoToque] = useState<EstadoToque | null>(null)
+  const [opcoes, setOpcoes] = useState(lerOpcoes)
+  const [modoDica] = useState<ModoDica>(() => online ? "sala" : tutorial ? "tutorial" : arrancada ? "arrancada" : desafio ? "relogio"
+    : lerTransito() ? "transito" : lerDrift() ? "drift" : lerNivelRivais() ? "corrida" : "relogio")
+  usePadMenu(!!pausa)
   const [empe, setEmpe] = useState(() => typeof matchMedia === "function" && matchMedia("(orientation: portrait)").matches)
 
   // celular em pé: a pista 16:9 vira uma faixa. Avisa para girar e, no toque, tenta tela
@@ -63,7 +72,6 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
           tutorial: tutorialInicial.current,
           arrancada: arrancadaInicial.current,
           evento: eventoInicial.current,
-          toque: typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
         })
         jogoRef.current = jogo
         if (import.meta.env.DEV) (globalThis as { __v4?: JogoV4 }).__v4 = jogo
@@ -81,6 +89,35 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
       if (import.meta.env.DEV) delete (globalThis as { __v4?: JogoV4 }).__v4
     }
   }, [])
+
+  // os botões de toque: o que aparece muda com o câmbio, o box e o fim da prova
+  useEffect(() => {
+    const j = jogoRef.current
+    if (!pronto || !j) return
+    if (!toque) { j.usarToque(0); return }
+    const ver = () => {
+      const e = j.estadoToque
+      j.usarToque(larguraDoToque(opcoes, e.manual))
+      setEstadoToque((a) => (a && JSON.stringify(a) === JSON.stringify(e) ? a : e))
+    }
+    ver()
+    const id = setInterval(ver, 200)
+    return () => clearInterval(id)
+  }, [toque, pronto, opcoes])
+
+  // a tela do celular não apaga enquanto se corre (o navegador solta a trava ao trocar de aba)
+  useEffect(() => {
+    let vivo = true, trava: WakeLockSentinel | null = null
+    const pedir = () => {
+      if (document.visibilityState !== "visible" || !navigator.wakeLock) return
+      navigator.wakeLock.request("screen").then((t) => { if (vivo) trava = t; else void t.release() }).catch(() => { /* bateria fraca ou sem permissão */ })
+    }
+    pedir()
+    document.addEventListener("visibilitychange", pedir)
+    return () => { vivo = false; document.removeEventListener("visibilitychange", pedir); void trava?.release().catch(() => {}) }
+  }, [])
+
+  const volanteDoToque = useCallback((v: number | null) => jogoRef.current?.volanteDoToque(v), [])
 
   const alternar = (o: "fantasma" | "linha" | "som") => {
     const j = jogoRef.current!
@@ -106,9 +143,17 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
             {erro ? <span>Não deu para abrir o jogo: {erro}</span> : "Montando a pista…"}
           </div>
         )}
-        {toque && pronto && !pausa && (
-          <Toque tocar={(t, a) => jogoRef.current?.tocar(t, a)} acao={(a) => jogoRef.current?.acaoToque(a)} />
+        {toque && pronto && !pausa && estadoToque && (
+          <Toque
+            estado={estadoToque}
+            opcoes={opcoes}
+            tocar={(t, a) => jogoRef.current?.tocar(t, a)}
+            sinal={(a, desce) => jogoRef.current?.sinalToque(a, desce)}
+            volante={volanteDoToque}
+            acao={(a) => jogoRef.current?.acaoToque(a)}
+          />
         )}
+        {pronto && !pausa && <Dicas modo={modoDica} toque={toque} />}
       </div>
       {toque && empe && !pausa && (
         <div className="pointer-events-none absolute inset-x-0 top-6 text-center font-display text-white/80">Gire o celular para jogar deitado ↻</div>
@@ -116,6 +161,8 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
       {pausa && (
         <Pausa
           estado={pausa}
+          toque={toque}
+          mudar={(m) => { const n = jogoRef.current!.mudarNaPausa(m); setOpcoes(n.opcoes); return n }}
           aoContinuar={() => jogoRef.current?.pausar(false)}
           aoRecomecar={() => jogoRef.current?.recomecarDoGrid()}
           aoVoltar={aoVoltar}

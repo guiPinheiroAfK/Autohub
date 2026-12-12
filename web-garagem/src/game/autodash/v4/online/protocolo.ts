@@ -151,6 +151,8 @@ export interface Pacote {
   volta: number   // linhas cruzadas (a primeira, saindo do grid, abre a volta 1)
   terminou: boolean
   mao: boolean
+  /** Buzina, farol, setas e alerta (sinais.ts, `bitsDosSinais`); versões antigas mandam 0. */
+  sinais?: number
 }
 
 export const TAMANHO_PACOTE = 52
@@ -162,7 +164,7 @@ export function escreverPacote(p: Pacote): ArrayBuffer {
   d.setUint8(2, Math.round(Math.max(0, Math.min(1, p.gas)) * 255))
   d.setUint8(3, Math.round(Math.max(0, Math.min(1, p.freio)) * 255))
   d.setInt8(4, Math.max(-1, Math.min(9, p.marcha)))
-  d.setUint8(5, (p.terminou ? 1 : 0) | (p.mao ? 2 : 0))
+  d.setUint8(5, (p.terminou ? 1 : 0) | (p.mao ? 2 : 0) | ((p.sinais ?? 0) & 0x3c))
   d.setUint16(6, Math.max(0, Math.min(65535, Math.round(p.rpm))), true)
   d.setUint32(8, p.seq >>> 0, true)
   d.setFloat64(12, p.tempo, true)
@@ -186,7 +188,7 @@ export function lerPacote(b: unknown): Pacote | null {
   return {
     id, seq: d.getUint32(8, true), tempo: tempoMs, x, y, psi, vx, vy, r, delta, s,
     volta: d.getUint8(1), gas: d.getUint8(2) / 255, freio: d.getUint8(3) / 255, marcha: d.getInt8(4), rpm: d.getUint16(6, true),
-    terminou: (flags & 1) !== 0, mao: (flags & 2) !== 0,
+    terminou: (flags & 1) !== 0, mao: (flags & 2) !== 0, sinais: flags & 0x3c,
   }
 }
 

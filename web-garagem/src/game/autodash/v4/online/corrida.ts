@@ -60,6 +60,8 @@ export class CorridaOnline {
   private proxEnvio = 0
   private dicas = new Map<number, number>()
   private cmd: Comando | null = null
+  /** Os sinais do meu carro em bits (sinais.ts), que o jogo atualiza a cada quadro. */
+  sinais = 0
   /** Muda quando alguém entra ou sai (o jogo monta os carros de novo). */
   versao = 0
   private quantos = -1
@@ -157,7 +159,7 @@ export class CorridaOnline {
       x: c.x, y: c.y, psi: c.psi, vx: c.vx, vy: c.vy, r: c.r, delta: c.delta, s: w.proj.s,
       gas: cmd?.gas ?? 0, freio: cmd?.freio ?? 0, mao: cmd?.mao ?? false,
       marcha: c.cambio.re ? -1 : c.cambio.marcha, rpm: c.cambio.rpm,
-      volta: this.linhas, terminou: this.terminou,
+      volta: this.linhas, terminou: this.terminou, sinais: this.sinais,
     }
   }
 

@@ -17,7 +17,7 @@ const CORES_PESADO = [0xd11a2a, 0x1d4ed8, 0xf8fafc, 0x15803d, 0xf59e0b, 0x334155
 const RODA = 0.32 // m de raio (carro)
 const RODA_PESADO = 0.5
 /** Altura (m) das lanternas e faróis de cada tipo. */
-const ALTURA_LUZ: Record<TipoVeiculo, number> = { carro: RODA + 0.36, caminhao: RODA_PESADO + 0.45, onibus: RODA_PESADO + 0.65 }
+export const ALTURA_LUZ: Record<TipoVeiculo, number> = { carro: RODA + 0.36, caminhao: RODA_PESADO + 0.45, onibus: RODA_PESADO + 0.65 }
 
 /** Uma caixa com uma cor em todos os vértices, posta em (x, y, z) do veículo (x à frente, z à direita). */
 function caixa(c: number, l: number, h: number, w: number, x: number, y: number, z = 0): BufferGeometry {

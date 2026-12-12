@@ -23,6 +23,7 @@ import { chaoDaPista, superficie } from "./mundo"
 import type { Pilotado } from "./piloto"
 import type { ViaTransito } from "./salvos"
 import { type Pista, type PistaDef, pontoLateral, projetar } from "./pista"
+import type { Sinais } from "./sinais"
 
 /**
  * A rodovia: ~9,8 km de curvas abertas (raio de 520 m para cima) e retas longas, 16 m de
@@ -113,6 +114,26 @@ export const TRANSITO = {
   assenta: 2,
   /** Não troca para a faixa do jogador se ele vem a menos disto atrás (m). */
   trocaJogador: 45,
+  /** s de seta ligada antes de sair da faixa (menos para quem foi chamado). */
+  seta: 1,
+}
+
+/**
+ * O trânsito ouve e responde (12/12): farol ou buzina atrás de alguém pede passagem, e ele muda
+ * de faixa se couber (como nos servidores de costura); fechado ou encostado, ele buzina; na
+ * contramão, quem vem pisca o farol.
+ */
+export const CONVERSA = {
+  /** m à frente em que o pedido chega, e s de sinal até ele entender. */
+  alcance: 70, reage: 0.35,
+  /** s entre tentativas de quem não achou espaço, e entre duas buzinas do mesmo carro. */
+  insiste: 0.8, calado: 5,
+  /** Buzina se o jogador o faz frear mais que isto (m/s acima do teto) a menos de `cola` m. */
+  susto: 4, cola: 28,
+  /** Contramão: pisca e buzina a menos de tantos m de frente. */
+  frente: 130,
+  /** s de farol piscado e de pisca-alerta depois da batida. */
+  farol: 0.7, alerta: 9,
 }
 
 /** O carro de rua: o protótipo com pneu e aerodinâmica de rua (a caixa é a mesma). */
@@ -155,6 +176,21 @@ export interface CarroTransito {
   dsAntes: number | null
   /** Para medir: reposições. */
   repostos: number
+  /** Freando agora (a lanterna acende). */
+  freando: boolean
+  /** Conversa (CONVERSA): s de pedido ouvido, s até poder buzinar de novo, e s que faltam do farol e do alerta. */
+  chamado: number; calado: number; farolT: number; alertaT: number
+  /** Acabou de buzinar (o jogo toca o som e apaga). */
+  buzinou: boolean
+}
+
+/** As luzes deste veículo agora: a seta da troca de faixa, o alerta de quem bateu e o farol. */
+export function sinaisDoTransito(k: CarroTransito, s: Sinais) {
+  s.buzina = false
+  s.farol = k.farolT > 0
+  s.alerta = k.alertaT > 0
+  const d = k.troca && k.troca.resta > 0 ? Math.sign(TRANSITO.faixas[k.faixa] - TRANSITO.faixas[k.troca.de]) : 0
+  s.seta = d > 0 ? 1 : d < 0 ? -1 : 0
 }
 
 export interface Transito {
@@ -204,11 +240,11 @@ export function faixaDe(lado: number): number {
   return f
 }
 
-interface Corpo { s: number; lado: number; v: number; comp: number; faixa: number }
+interface Corpo { s: number; lado: number; v: number; comp: number; faixa: number; jogador?: boolean }
 function corpos(t: Transito, outros: readonly Outro[], sem?: CarroTransito): Corpo[] {
   const r: Corpo[] = []
   for (const o of t.carros) if (o !== sem && o.ativo) r.push({ s: o.proj.s, lado: o.proj.lado, v: vAoLongo(o.carro, o.proj.rumo), comp: o.carro.def.comprimento, faixa: o.faixa })
-  for (const o of outros) r.push({ s: o.proj.s, lado: o.proj.lado, v: vAoLongo(o.carro, o.proj.rumo), comp: o.carro.def.comprimento, faixa: faixaDe(o.proj.lado) })
+  for (const o of outros) r.push({ s: o.proj.s, lado: o.proj.lado, v: vAoLongo(o.carro, o.proj.rumo), comp: o.carro.def.comprimento, faixa: faixaDe(o.proj.lado), jogador: true })
   return r
 }
 
@@ -216,9 +252,10 @@ function corpos(t: Transito, outros: readonly Outro[], sem?: CarroTransito): Cor
  * Dá para pôr um veículo de comprimento `comp` na faixa `f`, em `s`, andando a `v` m/s no
  * sentido dela? Não encosta em ninguém, não é batida certa (quem fica atrás precisaria frear
  * mais que `conforto`), na sua mão não fecha as duas faixas em `janela` m e na contramão não
- * fica a menos de `contraEspaco` m de outro da contramão.
+ * fica a menos de `contraEspaco` m de outro da contramão. `passagem`: ele está saindo da frente de
+ * um jogador, que então não conta como faixa ocupada (é a dele que vai abrir).
  */
-export function cabe(p: Pista, t: Transito, s: number, f: number, v: number, comp: number, outros: readonly Outro[] = [], sem?: CarroTransito): boolean {
+export function cabe(p: Pista, t: Transito, s: number, f: number, v: number, comp: number, outros: readonly Outro[] = [], sem?: CarroTransito, passagem = false): boolean {
   const T = TRANSITO, L = p.comprimento, lado = T.faixas[f], sen = sentido(t, f)
   const ocupadas = new Set<number>([f])
   for (const o of corpos(t, outros, sem)) {
@@ -228,7 +265,7 @@ export function cabe(p: Pista, t: Transito, s: number, f: number, v: number, com
       if (Math.abs(o.lado - lado) < T.mesmaFaixa && Math.abs(ds) < (comp + o.comp) / 2 + 30) return false
       continue
     }
-    if (sentido(t, o.faixa) > 0 && Math.abs(ds) < T.janela) ocupadas.add(o.faixa)
+    if (sentido(t, o.faixa) > 0 && Math.abs(ds) < T.janela && !(passagem && o.jogador)) { ocupadas.add(o.faixa); ocupadas.add(faixaDe(o.lado)) } // quem troca ocupa as duas
     // na faixa: pelo lado ou porque está entrando nela (a troca já marcou a faixa nova)
     if (Math.abs(o.lado - lado) >= T.mesmaFaixa && o.faixa !== f) continue
     const sep = (comp + o.comp) / 2 + T.folga
@@ -246,6 +283,7 @@ function colocar(p: Pista, t: Transito, k: CarroTransito, s: number, f: number, 
   c.vx = v; c.vy = 0; c.r = 0; c.delta = 0; c.ax = 0; c.ay = 0
   k.proj = projetar(p, c.x, c.y, i)
   k.faixa = f; k.lado = TRANSITO.faixas[f]; k.troca = null; k.parado = 0; k.teto = Infinity; k.dsAntes = null; k.ativo = true
+  k.freando = false; k.chamado = 0; k.calado = 0; k.farolT = 0; k.alertaT = 0; k.buzinou = false
 }
 
 /** Tira o veículo da pista (reserva): longe de tudo e parado. */
@@ -313,7 +351,7 @@ export function novoTransito(p: Pista, semente: number, jogador: Outro, intensid
   for (let k = 0; k < total; k++) {
     const ct: CarroTransito = {
       carro: novoCarro(CARRO_RUA), tipo: "carro", proj: { i: 0, s: 0, lado: 0, rumo: 0 }, ativo: false, faixa: 0, lado: 0, troca: null,
-      cruzeiro: 25, cor: 0, teto: Infinity, parado: 0, impacto: 0, dsAntes: null, repostos: 0,
+      cruzeiro: 25, cor: 0, teto: Infinity, parado: 0, impacto: 0, dsAntes: null, repostos: 0, freando: false, chamado: 0, calado: 0, farolT: 0, alertaT: 0, buzinou: false,
     }
     tr.carros.push(ct)
     guardar(ct, k)
@@ -399,23 +437,57 @@ function dirigir(p: Pista, t: Transito, k: CarroTransito): Comando {
   return { volante: 0, angulo, gas, freio, mao: false }
 }
 
+/** O jogador está na faixa `f`, do lado deste veículo ou chegando por trás? */
+function colado(L: number, k: CarroTransito, f: number, o: Outro) {
+  const ds = difS(k.proj.s - o.proj.s, L) // > 0: ele à frente do jogador
+  return faixaDe(o.proj.lado) === f && ds > -10 && ds < TRANSITO.trocaJogador
+}
+
 /** Pode trocar para a outra faixa da mão agora? (cabe e o jogador não vem colado atrás nela) */
-function podeTrocar(p: Pista, t: Transito, k: CarroTransito, f: number, outros: readonly Outro[]) {
+function podeTrocar(p: Pista, t: Transito, k: CarroTransito, f: number, outros: readonly Outro[], passagem = false) {
   const L = p.comprimento
-  for (const o of outros) {
-    const ds = difS(k.proj.s - o.proj.s, L) // > 0: ele à frente do jogador
-    if (faixaDe(o.proj.lado) === f && ds > -10 && ds < TRANSITO.trocaJogador) return false
+  if (outros.some((o) => colado(L, k, f, o))) return false
+  return cabe(p, t, k.proj.s, f, vAoLongo(k.carro, k.proj.rumo), k.carro.def.comprimento, outros, k, passagem)
+}
+
+/** Começa a troca para a faixa `f`, com `aviso` s de seta antes de sair do lugar. */
+function trocar(k: CarroTransito, f: number, aviso: number) {
+  k.troca = { de: k.faixa, resta: TRANSITO.trocaDura + aviso }
+  k.faixa = f
+}
+
+/**
+ * O que este veículo ouve do jogador e responde: dá passagem a quem pede com o farol ou a buzina
+ * (de preferência para a direita, a faixa lenta), buzina para quem o fecha e pisca para quem vem
+ * na contramão.
+ */
+function conversar(p: Pista, t: Transito, k: CarroTransito, jog: Outro, sinais: Readonly<Sinais> | null, outros: readonly Outro[], dt: number) {
+  const C = CONVERSA, T = TRANSITO
+  k.calado = Math.max(0, k.calado - dt); k.farolT = Math.max(0, k.farolT - dt); k.alertaT = Math.max(0, k.alertaT - dt)
+  const ds = difS(k.proj.s - jog.proj.s, p.comprimento), perto = Math.abs(jog.proj.lado - k.proj.lado) < T.mesmaFaixa
+  const falar = () => { if (k.calado > 0) return false; k.calado = C.calado; k.buzinou = true; return true }
+  if (sentido(t, k.faixa) < 0) {
+    if (perto && ds > 0 && ds < C.frente && vAoLongo(jog.carro, jog.proj.rumo) > 5 && falar()) k.farolT = C.farol
+    return
   }
-  return cabe(p, t, k.proj.s, f, vAoLongo(k.carro, k.proj.rumo), k.carro.def.comprimento, outros, k)
+  // o jogador entrou na frente e ele teve de frear forte
+  if (perto && ds < 0 && ds > -C.cola && vAoLongo(k.carro, k.proj.rumo) > k.teto + C.susto && velocidade(jog.carro) > 5 && falar()) k.farolT = C.farol
+  if (!sinais || !(sinais.farol || sinais.buzina) || !perto || ds <= 0 || ds > C.alcance || k.troca) { if (k.chamado > 0) k.chamado = Math.max(0, k.chamado - dt); return }
+  k.chamado += dt
+  if (k.chamado < C.reage) return
+  const pode = faixasDo(t, k)
+  for (const f of [k.faixa - 1, k.faixa + 1]) if (pode.includes(f) && podeTrocar(p, t, k, f, outros, true)) { trocar(k, f, 0.3); k.chamado = 0; return }
+  k.chamado = C.reage - C.insiste // não coube: tenta de novo daqui a pouco
 }
 
 /**
  * Um passo de física do trânsito: cada um segue a sua faixa no cruzeiro (o teto atrás de
  * alguém), às vezes troca de faixa na sua mão, bate no guard-rail como os rivais e, batido e
  * longe, some. Quem ficou para trás do jogador (o primeiro de `outros`) volta adiante; a
- * quantidade e o tipo acompanham a intensidade. Colisão entre carros é de quem chama.
+ * quantidade e o tipo acompanham a intensidade. Colisão entre carros é de quem chama. `sinais`:
+ * o farol e a buzina do jogador, que pedem passagem.
  */
-export function passoTransito(tr: Transito, p: Pista, ar: Ar | null, dt: number, outros: readonly Outro[]) {
+export function passoTransito(tr: Transito, p: Pista, ar: Ar | null, dt: number, outros: readonly Outro[], sinais: Readonly<Sinais> | null = null) {
   const T = TRANSITO, L = p.comprimento, jog = outros[0], V = VIAS[tr.via]
   const n = quantos(tr.intensidade, tr.via), trocaPorS = mistura(T.troca, tr.intensidade) / 60
   let mao = 0, contra = 0
@@ -430,7 +502,10 @@ export function passoTransito(tr: Transito, p: Pista, ar: Ar | null, dt: number,
     const c = k.carro
     // troca de faixa na sua mão: escolhe, confere e anda de uma faixa à outra
     if (k.troca) {
+      const esperando = k.troca.resta > T.trocaDura
       k.troca.resta -= dt
+      // a seta acabou e o jogador apareceu na faixa: desiste e fica onde está
+      if (esperando && k.troca.resta <= T.trocaDura && outros.some((o) => colado(L, k, k.faixa, o))) { k.faixa = k.troca.de; k.troca.resta = -T.assenta }
       const x = Math.max(0, Math.min(1, 1 - k.troca.resta / T.trocaDura)), suave = x * x * (3 - 2 * x)
       k.lado = T.faixas[k.troca.de] + (T.faixas[k.faixa] - T.faixas[k.troca.de]) * suave
       // a troca acaba com o carro já assentado na faixa nova (uns segundos depois do alvo chegar)
@@ -439,11 +514,14 @@ export function passoTransito(tr: Transito, p: Pista, ar: Ar | null, dt: number,
       // para uma faixa vizinha das que ele pode usar (na dupla, a outra da mão)
       const pode = faixasDo(tr, k), viz = pode.filter((x) => Math.abs(x - k.faixa) === 1)
       const f = viz.length ? viz[Math.floor(sortear(tr) * viz.length)] : -1
-      if (f >= 0 && podeTrocar(p, tr, k, f, outros)) { k.troca = { de: k.faixa, resta: T.trocaDura }; k.faixa = f }
+      if (f >= 0 && podeTrocar(p, tr, k, f, outros)) trocar(k, f, T.seta)
     }
     k.teto = tetoDaFrente(p, tr, k, tr.carros, outros)
     const fora = Math.abs(k.proj.lado) > p.meia + c.def.largura / 2
-    passoCarro(c, dirigir(p, tr, k), superficie(p, k.proj, fora), dt, ar, chaoDaPista(p, k.proj, c))
+    if (jog) conversar(p, tr, k, jog, sinais, outros, dt)
+    const cmd = dirigir(p, tr, k)
+    k.freando = cmd.freio > 0.12 || velocidade(c) < 0.5
+    passoCarro(c, cmd, superficie(p, k.proj, fora), dt, ar, chaoDaPista(p, k.proj, c))
     k.proj = projetar(p, c.x, c.y, k.proj.i)
     const m = segurarNoMuro(p, c, k.proj, dt)
     if (m.proj) k.proj = m.proj

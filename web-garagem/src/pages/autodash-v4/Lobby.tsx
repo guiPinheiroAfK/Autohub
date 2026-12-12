@@ -18,6 +18,9 @@ import { PINTURAS, lerVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
 import { Comandos } from "./Comandos"
 import { Controles } from "./Controles"
+import { OpcoesDoAparelho } from "./Opcoes"
+import { usePadMenu } from "./usePadMenu"
+import { useToque } from "./useToque"
 import { FichaCarro, NomeCarro } from "./FichaCarro"
 import { FilaCarros } from "./FilaCarros"
 import { Garagem } from "./Garagem"
@@ -53,6 +56,8 @@ const DICA_TRASEIRA = {
 export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorrer: () => void; aoTutorial?: () => void; aoArrancada?: () => void; aoEvento?: () => void }) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
   const [janela, setJanela] = useState<"recordes" | "comandos" | "controles" | "garagem" | null>(null)
+  const toque = useToque()
+  usePadMenu(true)
   const linhas = useRef<(HTMLElement | null)[]>([])
   const correr = useRef<HTMLButtonElement>(null)
 
@@ -142,7 +147,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Botao onClick={() => setJanela("garagem")}><Paintbrush className="size-4" /> Garagem</Botao>
           <Botao onClick={() => setJanela("comandos")}><Keyboard className="size-4" /> Como jogar</Botao>
-          <Botao onClick={() => setJanela("controles")}><Gamepad2 className="size-4" /> Controles</Botao>
+          <Botao onClick={() => setJanela("controles")}><Gamepad2 className="size-4" /> Controles e som</Botao>
           <Botao onClick={() => setJanela("recordes")}><Trophy className="size-4" /> Recordes</Botao>
           {/* fase E (decisão C5): o desafio, a sonda e a sala moram na tela de amigos */}
           <Link to="/autodash/v4/amigos" className={BOTAO_LEVE}><Users className="size-4" /> Amigos</Link>
@@ -540,14 +545,15 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento }: { aoCorre
       {janela === "garagem" && <Garagem carro={e.carro} aoFechar={() => { setJanela(null); setE(lerEscolhas()); focarCorrer() }} />}
       {janela === "recordes" && <Recordes aoFechar={() => { setJanela(null); focarCorrer() }} />}
       {janela === "controles" && (
-        <Janela titulo="Controles" aoFechar={() => { setJanela(null); focarCorrer() }} className="w-[min(46rem,94vw)]">
+        <Janela titulo="Controles e som" aoFechar={() => { setJanela(null); focarCorrer() }} className="w-[min(46rem,94vw)]">
+          <div className="mb-4 border-b border-border pb-4"><OpcoesDoAparelho toque={toque} /></div>
           <Controles />
         </Janela>
       )}
       {janela === "comandos" && (
         <Janela titulo="Como jogar" aoFechar={() => { setJanela(null); focarCorrer() }} className="w-[min(44rem,94vw)]">
           <Comandos />
-          <p className="mt-3 text-[12px] text-muted-foreground">Use teclado ou controle. No celular aparecem botões na tela: ◀ ▶ para virar, GÁS e FREIO, e pausa, câmera e resgate no alto.</p>
+          <p className="mt-3 text-[12px] text-muted-foreground">Use teclado ou controle. No celular os botões aparecem na tela; em Controles e som você escolhe virar por setas, volante ou inclinando o aparelho. O controle também anda nos menus: cruz move, A confirma, B volta.</p>
         </Janela>
       )}
     </div>

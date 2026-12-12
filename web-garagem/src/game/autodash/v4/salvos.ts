@@ -30,9 +30,27 @@ export const chaveTelemetria = (pista: string, idFisica: string) => `autodash_v4
 export function ler(chave: string): string | null {
   try { return globalThis.localStorage?.getItem(chave) ?? null } catch { return null }
 }
-/** Grava sem quebrar: sem armazenamento, vale só nesta visita. */
-export function gravar(chave: string, valor: string) {
-  try { globalThis.localStorage?.setItem(chave, valor) } catch { /* cheio ou bloqueado */ }
+/**
+ * Grava sem quebrar: sem armazenamento, vale só nesta visita. Com ele cheio, as listas pesadas
+ * (voltas guardadas e histórico) perdem a metade mais velha até caber: um recorde novo vale mais
+ * que a 40ª volta antiga. Devolve se gravou.
+ */
+export function gravar(chave: string, valor: string): boolean {
+  const l = globalThis.localStorage
+  if (!l) return false
+  const por = (v: string) => { try { l.setItem(chave, v); return true } catch { return false } }
+  if (por(valor)) return true
+  const metade = (txt: string | null): string | null => {
+    try { const a: unknown = JSON.parse(txt ?? ""); return Array.isArray(a) && a.length > 1 ? JSON.stringify(a.slice(Math.ceil(a.length / 2))) : null } catch { return null }
+  }
+  for (const pesada of [CHAVE_VOLTAS, CHAVE_HISTORICO]) {
+    for (let txt = metade(chave === pesada ? valor : ler(pesada)); txt !== null; txt = metade(txt)) {
+      if (chave === pesada) { if (por(txt)) return true; continue }
+      try { l.setItem(pesada, txt) } catch { break }
+      if (por(valor)) return true
+    }
+  }
+  return false
 }
 
 export function lerFantasmaSalvo(k: string): Fantasma | null {

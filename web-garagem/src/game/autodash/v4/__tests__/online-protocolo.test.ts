@@ -20,6 +20,13 @@ describe("pacote de estado", () => {
     expect(lerPacote(escreverPacote({ ...P, marcha: -1 }))!.marcha).toBe(-1)
   })
 
+  it("leva os sinais sem mexer nos outros avisos, e quem não manda nada chega como 0", () => {
+    const q = lerPacote(escreverPacote({ ...P, sinais: 0xff }))!
+    expect(q.sinais).toBe(0x3c)
+    expect([q.mao, q.terminou]).toEqual([true, false])
+    expect(lerPacote(escreverPacote(P))!.sinais).toBe(0)
+  })
+
   it("joga fora tamanho errado, id fora da sala, NaN e números absurdos", () => {
     expect(lerPacote(new ArrayBuffer(51))).toBeNull()
     expect(lerPacote("oi")).toBeNull()

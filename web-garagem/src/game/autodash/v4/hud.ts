@@ -15,15 +15,16 @@ export const formatar = (s: number | null) =>
 
 const sinal = (d: number) => `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(2).replace(".", ",")}`
 
-/** Quanto (px de tela) o bloco da velocidade anda para a esquerda no toque: os botões de freio e gás ocupam ~218 px do canto (Toque.tsx), menos os 24 px da margem que o bloco já tem, mais folga. */
-const TOQUE_DIREITA = 206
+/** px de tela dos botões do alto à direita no toque (Toque.tsx): o mapa e o vento descem isso. */
+const TOQUE_ALTO = 50
 
 export interface EstadoHud {
   /**
-   * Jogando no toque (celular): o canto de baixo à direita é do freio e do gás (Toque.tsx);
-   * velocidade, marcha e giro vão para o meio, entre os polegares.
+   * Jogando no toque (celular): px de tela que os botões do canto de baixo à direita ocupam
+   * (Toque.tsx). Velocidade, marcha e giro vão para a esquerda deles, o mapa desce dos botões do
+   * alto, e o painel dos pneus e das ajudas (embaixo das setas) some.
    */
-  toque?: boolean
+  toque?: number
   /** Sem o motivo do erro em letras grandes (o tutorial de drift tem o seu "DE NOVO"). */
   semErro?: boolean
   /** Sem o painel de volta (tempo, melhor, última, setores, medalhas): o tutorial e a arrancada não têm volta. */
@@ -394,7 +395,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   // ocupam ~168 px de tela no canto: Toque.tsx)
   x.save()
   // (px de tela → unidades do HUD: a tela tem clientWidth px e L unidades)
-  if (e.toque) x.translate(-TOQUE_DIREITA * L / Math.max(1, x.canvas.clientWidth || W), 0)
+  if (e.toque) x.translate(-e.toque * L / Math.max(1, x.canvas.clientWidth || W), 0)
   x.textAlign = "right"; x.fillStyle = "#fff"; x.font = "bold 54px system-ui"
   x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 6
   x.fillText(String(Math.round(velocidade(c) * 3.6)), L - 36, 510)
@@ -404,8 +405,9 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.font = "bold 26px system-ui"; x.fillText(cb.re ? "R" : `${cb.marcha}ª`, L - 36, 452)
   // sequencial: o modo embaixo da barra, e a redução recusada pisca em vermelho
   x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 || cb.semEmbreagem > 0 ? "#ef4444" : cb.embreagem ? "#facc15" : "rgba(229,231,235,.8)"
-  x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.semEmbreagem > 0 ? "APERTE A EMBREAGEM" : cb.lancando ? "LARGADA: SOLTE O FREIO" : cb.embreagem ? "EMBREAGEM" : cb.comEmbreagem ? "MANUAL · EMBREAGEM + MARCHA" : cb.manual ? "SEQUENCIAL" : "AUTOMÁTICO", L - 86, 464)
-  if (e.acerto) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
+  // (no toque só os avisos: o bloco fica colado no volante)
+  x.fillText(cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.semEmbreagem > 0 ? "APERTE A EMBREAGEM" : cb.lancando ? "LARGADA: SOLTE O FREIO" : cb.embreagem ? "EMBREAGEM" : cb.comEmbreagem ? "MANUAL · EMBREAGEM + MARCHA" : e.toque ? "" : cb.manual ? "SEQUENCIAL" : "AUTOMÁTICO", L - 86, 464)
+  if (e.acerto && !e.toque) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
   x.fillStyle = "#fff"
   x.shadowBlur = 0
   const bw = 150, bx = L - 236, by = 438
@@ -436,6 +438,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   // pneus (frente e trás): dá para ver quem saturou antes da saída
   x.shadowBlur = 0
+  if (!e.toque) {
   barraPneu(x, 24, 420, "F", c.usoF)
   barraPneu(x, 48, 420, "T", c.usoR)
   x.textAlign = "left"; x.font = "bold 13px system-ui"
@@ -455,7 +458,9 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   luz("ABS", e.ajudas.abs, c.ajudou && freando, 94)
   luz("DIREÇÃO", e.ajudas.contra, false, 164)
   if (e.controle) luz("CONTROLE", true, false, 234)
-  if (w.vento) indicadorVento(x, L - 90, 190, w)
+  }
+  const desce = e.toque ? TOQUE_ALTO * L / Math.max(1, x.canvas.clientWidth || W) : 0
+  if (w.vento) indicadorVento(x, e.toque ? L - 225 : L - 90, e.toque ? 62 + desce : 190, w) // no toque, ao lado do mapa: embaixo é do pneu e dos botões
 
   // motivo do erro, grande, por 2,5 s
   const ultimo = w.eventos[w.eventos.length - 1]
@@ -474,7 +479,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   }
 
   if (e.etiquetas?.length) etiquetas(x, L, e.etiquetas)
-  minimapa(x, w.pista, c, fantasma?.x ?? null, fantasma?.y ?? null, L - 90, 90, 140, e.rivais)
+  minimapa(x, w.pista, c, fantasma?.x ?? null, fantasma?.y ?? null, L - 90, 90 + desce, 140, e.rivais)
   if (e.vizinhos) {
     // o rival mais perto à frente e atrás, acima da marcha
     x.save(); x.shadowBlur = 0; x.textAlign = "right"; x.font = "bold 13px system-ui"
@@ -501,7 +506,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
     const r = e.rotulos
-    const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas`, "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", "T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · F fps · H esconde isto · Esc pausa", "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
+    const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas`, "R volta para a pista · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", `${r.buzina} buzina · ${r.farol} farol · ${r.setaEsq} ${r.setaDir} setas · ${r.alerta} alerta · T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · 9 fps · 0 esconde isto · Esc pausa`, "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
     // quebra nos " · " para não passar por baixo do câmbio e do velocímetro (à direita)
     const max = L - 246 - 200, quebradas: string[] = []
     for (const l of linhas) {

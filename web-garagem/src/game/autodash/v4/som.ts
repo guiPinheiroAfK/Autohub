@@ -91,6 +91,9 @@ function curvaSaturacao(forca: number): Float32Array<ArrayBuffer> {
 export class SomMotor {
   private ctx: AudioContext
   private mestre: GainNode
+  /** Os dois grupos do volume (opcoes.ts): motores (o meu e o do rival) e o resto. */
+  private motores: GainNode
+  private efeitos: GainNode
   private ruido: AudioBuffer
   // motor
   private osc: OscillatorNode[] = []
@@ -143,6 +146,8 @@ export class SomMotor {
     comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.15
     comp.connect(ctx.destination)
     this.mestre = ctx.createGain(); this.mestre.gain.value = MIXAGEM.mestre; this.mestre.connect(comp)
+    this.motores = ctx.createGain(); this.motores.connect(this.mestre)
+    this.efeitos = ctx.createGain(); this.efeitos.connect(this.mestre)
 
     const n = ctx.sampleRate * 2
     this.ruido = ctx.createBuffer(1, n, ctx.sampleRate)
@@ -160,29 +165,29 @@ export class SomMotor {
       const og = ctx.createGain(); og.gain.value = g
       o.connect(og).connect(sat); o.start(); this.osc.push(o)
     }
-    sat.connect(this.filtro).connect(this.ganhoMotor).connect(this.mestre)
+    sat.connect(this.filtro).connect(this.ganhoMotor).connect(this.motores)
     // admissão: chiado que acompanha o giro e só aparece com o pé embaixo
     this.admBanda = ctx.createBiquadFilter(); this.admBanda.type = "bandpass"; this.admBanda.Q.value = 1.4
     this.ganhoAdm = ctx.createGain(); this.ganhoAdm.gain.value = 0
-    fonteRuido().connect(this.admBanda).connect(this.ganhoAdm).connect(this.mestre)
+    fonteRuido().connect(this.admBanda).connect(this.ganhoAdm).connect(this.motores)
 
     // pneu: dois passa-bandas estreitos (o canto é quase uma nota)
     this.pneuBanda = ctx.createBiquadFilter(); this.pneuBanda.type = "bandpass"; this.pneuBanda.frequency.value = 1100; this.pneuBanda.Q.value = 9
     const pneu2 = ctx.createBiquadFilter(); pneu2.type = "bandpass"; pneu2.frequency.value = 2300; pneu2.Q.value = 7
     this.ganhoPneu = ctx.createGain(); this.ganhoPneu.gain.value = 0
     const rp = fonteRuido(); rp.connect(this.pneuBanda).connect(this.ganhoPneu); rp.connect(pneu2).connect(this.ganhoPneu)
-    this.ganhoPneu.connect(this.mestre)
+    this.ganhoPneu.connect(this.efeitos)
 
     // vento: ruído grave que clareia com a velocidade
     this.ventoFiltro = ctx.createBiquadFilter(); this.ventoFiltro.type = "lowpass"; this.ventoFiltro.Q.value = 0.7
     this.ganhoVento = ctx.createGain(); this.ganhoVento.gain.value = 0
-    fonteRuido().connect(this.ventoFiltro).connect(this.ganhoVento).connect(this.mestre)
+    fonteRuido().connect(this.ventoFiltro).connect(this.ganhoVento).connect(this.efeitos)
 
     // zebra: batidas na frequência dos blocos passando (um quadrado grave e abafado)
     this.zebraOsc = ctx.createOscillator(); this.zebraOsc.type = "square"
     const zf = ctx.createBiquadFilter(); zf.type = "lowpass"; zf.frequency.value = 260
     this.ganhoZebra = ctx.createGain(); this.ganhoZebra.gain.value = 0
-    this.zebraOsc.connect(zf).connect(this.ganhoZebra).connect(this.mestre); this.zebraOsc.start()
+    this.zebraOsc.connect(zf).connect(this.ganhoZebra).connect(this.efeitos); this.zebraOsc.start()
 
     // rival (dono, 08/12: "o som do motor deles… parece que não tem nada acontecendo, sempre
     // aquele zumbido"): a mesma receita do motor do jogador sem o gravado. Três ordens com
@@ -202,19 +207,19 @@ export class SomMotor {
     this.rivalAdm = ctx.createBiquadFilter(); this.rivalAdm.type = "bandpass"; this.rivalAdm.Q.value = 1.4
     this.rivalAdmGanho = ctx.createGain(); this.rivalAdmGanho.gain.value = 0
     fonteRuido().connect(this.rivalAdm).connect(this.rivalAdmGanho).connect(this.rivalGanho)
-    this.rivalGanho.connect(this.rivalPan).connect(this.mestre)
+    this.rivalGanho.connect(this.rivalPan).connect(this.motores)
 
     // grama: ruído grave raspando
     const gf = ctx.createBiquadFilter(); gf.type = "lowpass"; gf.frequency.value = 380
     this.ganhoGrama = ctx.createGain(); this.ganhoGrama.gain.value = 0
-    fonteRuido().connect(gf).connect(this.ganhoGrama).connect(this.mestre)
+    fonteRuido().connect(gf).connect(this.ganhoGrama).connect(this.efeitos)
 
     // raspando no muro: ruído agudo e estreito (metal no concreto), que sobe com a velocidade
     this.raspaBanda = ctx.createBiquadFilter(); this.raspaBanda.type = "bandpass"; this.raspaBanda.frequency.value = 1800; this.raspaBanda.Q.value = 2.5
     const rg = ctx.createBiquadFilter(); rg.type = "lowpass"; rg.frequency.value = 520
     this.ganhoRaspa = ctx.createGain(); this.ganhoRaspa.gain.value = 0
     const rr = fonteRuido(); rr.connect(this.raspaBanda).connect(this.ganhoRaspa); rr.connect(rg).connect(this.ganhoRaspa)
-    this.ganhoRaspa.connect(this.mestre)
+    this.ganhoRaspa.connect(this.efeitos)
   }
 
   /** Um golpe curto de ruído filtrado (batida, estalo, pipoco). */
@@ -225,13 +230,13 @@ export class SomMotor {
     const f = ctx.createBiquadFilter(); f.type = tipo; f.frequency.value = freq; f.Q.value = 1.2
     const g = ctx.createGain()
     g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.001, t + duracao)
-    s.connect(f).connect(g).connect(this.mestre)
+    s.connect(f).connect(g).connect(this.efeitos)
     s.start(t, Math.random()); s.stop(t + duracao + 0.05)
     if (grave > 0) { // o baque: um seno que cai de tom
       const o = ctx.createOscillator(); o.type = "sine"
       o.frequency.setValueAtTime(grave, t); o.frequency.exponentialRampToValueAtTime(grave * 0.4, t + duracao)
       const og = ctx.createGain(); og.gain.setValueAtTime(volume, t); og.gain.exponentialRampToValueAtTime(0.001, t + duracao)
-      o.connect(og).connect(this.mestre); o.start(t); o.stop(t + duracao + 0.05)
+      o.connect(og).connect(this.efeitos); o.start(t); o.stop(t + duracao + 0.05)
     }
   }
 
@@ -336,15 +341,40 @@ export class SomMotor {
    * Buzina curta de um rival (estudo 12): duas ondas quadradas desafinadas, 0,35 s, mais
    * baixa de longe e do lado dele (-1 esquerda .. 1 direita).
    */
-  buzina(dist: number, lado: number) {
+  buzina(dist: number, lado: number, grave = 1) {
     if (this.mudo) return
     const c = this.ctx, t = c.currentTime, g = c.createGain(), pan = c.createStereoPanner(), filtro = c.createBiquadFilter()
     filtro.type = "lowpass"; filtro.frequency.value = 2200
     pan.pan.value = Math.max(-1, Math.min(1, lado)) * 0.8
     const v = MIXAGEM.buzina / (1 + (dist / 15) ** 2)
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.02); g.gain.setValueAtTime(v, t + 0.3); g.gain.linearRampToValueAtTime(0, t + 0.36)
-    g.connect(filtro).connect(pan).connect(this.mestre)
-    for (const f of [415, 494]) { const o = c.createOscillator(); o.type = "square"; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + 0.4) }
+    g.connect(filtro).connect(pan).connect(this.efeitos)
+    for (const f of [415 * grave, 494 * grave]) { const o = c.createOscillator(); o.type = "square"; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + 0.4) }
+  }
+
+  /** A buzina do jogador: toca enquanto ele segura (osciladores criados na primeira vez). */
+  private minhaBuzina: GainNode | null = null
+  buzinar(sim: boolean) {
+    if (!sim && !this.minhaBuzina) return
+    const c = this.ctx, t = c.currentTime
+    if (!this.minhaBuzina) {
+      const g = c.createGain(), f = c.createBiquadFilter()
+      f.type = "lowpass"; f.frequency.value = 2600
+      g.gain.value = 0
+      for (const hz of [392, 466, 494]) { const o = c.createOscillator(); o.type = "square"; o.frequency.value = hz; const m = c.createGain(); m.gain.value = 0.6; o.connect(m).connect(g); o.start() }
+      g.connect(f).connect(this.efeitos)
+      this.minhaBuzina = g
+    }
+    this.minhaBuzina.gain.setTargetAtTime(sim && !this.mudo ? MIXAGEM.buzina : 0, t, sim ? 0.008 : 0.03)
+  }
+
+  /** O relé da seta: um estalinho seco, mais agudo ao acender. */
+  rele(acende: boolean) {
+    if (this.mudo) return
+    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain()
+    o.type = "square"; o.frequency.value = acende ? 1500 : 1050
+    g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.025)
+    o.connect(g).connect(this.efeitos); o.start(t); o.stop(t + 0.03)
   }
 
   /** Semáforo da largada: cada luz, o apagar e a largada perfeita (sons do AudioBus). */
@@ -367,7 +397,7 @@ export class SomMotor {
     const g = c.createGain(), v = MIXAGEM.evento
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.01); g.gain.linearRampToValueAtTime(v * 0.25, t + 0.08)
     g.gain.linearRampToValueAtTime(v * 0.8, t + 0.5); g.gain.linearRampToValueAtTime(0, t + 1.6)
-    s.connect(f).connect(g).connect(this.mestre); s.start(t, Math.random()); s.stop(t + 1.7)
+    s.connect(f).connect(g).connect(this.efeitos); s.start(t, Math.random()); s.stop(t + 1.7)
   }
 
   /** Um dos momentos da corrida (EventoSom). A bandeirada é a torcida: ruído que cresce e some. */
@@ -381,7 +411,7 @@ export class SomMotor {
       f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(1400, t + 1.2); f.frequency.linearRampToValueAtTime(1000, t + 3)
       const g = c.createGain(), v = MIXAGEM.torcida
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.5); g.gain.setValueAtTime(v, t + 1.8); g.gain.linearRampToValueAtTime(0, t + 3.2)
-      s.connect(f).connect(g).connect(this.mestre); s.start(t, Math.random()); s.stop(t + 3.3)
+      s.connect(f).connect(g).connect(this.efeitos); s.start(t, Math.random()); s.stop(t + 3.3)
       return
     }
     const sino = tipo === "ultima"
@@ -392,16 +422,30 @@ export class SomMotor {
       // o sino morre devagar; o resto é curto e seco
       if (sino) g.gain.exponentialRampToValueAtTime(0.001, t0 + n.dur)
       else { g.gain.setValueAtTime(v, t0 + n.dur * 0.7); g.gain.linearRampToValueAtTime(0, t0 + n.dur) }
-      o.connect(g).connect(this.mestre); o.start(t0); o.stop(t0 + n.dur + 0.05)
+      o.connect(g).connect(this.efeitos); o.start(t0); o.stop(t0 + n.dur + 0.05)
       if (sino) { // o harmônico do sino (2,76× a nota) dá o metal
         const h = c.createOscillator(), hg = c.createGain(); h.frequency.value = n.f * 2.76
         hg.gain.setValueAtTime(v * 0.3, t0); hg.gain.exponentialRampToValueAtTime(0.001, t0 + n.dur * 0.5)
-        h.connect(hg).connect(this.mestre); h.start(t0); h.stop(t0 + n.dur)
+        h.connect(hg).connect(this.efeitos); h.start(t0); h.stop(t0 + n.dur)
       }
     }
   }
 
-  alternar() { this.mudo = !this.mudo; this.bus?.setMuted(this.mudo) }
+  alternar() { this.mudo = !this.mudo; this.bus?.setMuted(this.mudo); this.volumes(this.nivel) }
+
+  private nivel = { geral: 1, motor: 1, efeitos: 1 }
+  /** Volumes de 0 a 1 (opcoes.ts). O motor gravado é do AudioBus, que tem a saída dele. */
+  volumes(v: { geral: number; motor: number; efeitos: number }) {
+    this.nivel = { geral: v.geral, motor: v.motor, efeitos: v.efeitos }
+    const t = this.ctx.currentTime
+    this.mestre.gain.setTargetAtTime(MIXAGEM.mestre * v.geral, t, 0.02)
+    this.motores.gain.setTargetAtTime(v.motor, t, 0.02)
+    this.efeitos.gain.setTargetAtTime(v.efeitos, t, 0.02)
+    // o AudioBus é do motor antigo e só sabe ligar e desligar: o ganho de saída dele (0,5) é
+    // ajustado por fora, e o mudo, que o reescreve, chama isto de novo
+    const saida = (this.bus as unknown as { master?: GainNode | null } | null)?.master
+    if (saida && !this.mudo) saida.gain.value = 0.5 * v.geral * v.motor
+  }
 
   /** Troca o motor (só o som; a física é a mesma). */
   trocarMotor(id: MotorV4) { this.bus?.setProfile(ENGINE_PROFILES[id]) }

@@ -11,7 +11,7 @@ vi.mock("../render3d", () => ({
   },
 }))
 vi.mock("../som", () => ({
-  SomMotor: class { mudo = false; alternar() { this.mudo = !this.mudo } fechar = vi.fn(); trocarMotor() {} },
+  SomMotor: class { mudo = false; alternar() { this.mudo = !this.mudo } volumes() {} fechar = vi.fn(); trocarMotor() {} },
   descreverMotor: () => ({ nome: "" }),
 }))
 
@@ -25,8 +25,9 @@ beforeEach(() => {
   g.requestAnimationFrame = () => 1
   g.cancelAnimationFrame = () => {}
   g.window = globalThis
+  g.document = Object.assign(new EventTarget(), { hidden: false })
 })
-afterEach(() => { for (const k of ["addEventListener", "removeEventListener", "requestAnimationFrame", "cancelAnimationFrame", "window"]) delete g[k] })
+afterEach(() => { for (const k of ["addEventListener", "removeEventListener", "requestAnimationFrame", "cancelAnimationFrame", "window", "document"]) delete g[k] })
 
 function tecla(tipo: "keydown" | "keyup", key: string) {
   const e = Object.assign(new Event(tipo, { cancelable: true }), { key, repeat: false })
@@ -59,6 +60,16 @@ describe("pausa", () => {
     expect(tecla("keydown", "p")).toBe(true)
     expect(aoPausar).toHaveBeenLastCalledWith(false)
     expect(tecla("keydown", "ArrowUp")).toBe(true) // de volta à corrida, as setas são do carro
+    jogo.destruir()
+  })
+
+  it("trocar de aba (ou de aplicativo, no celular) pausa sozinho e solta as teclas", () => {
+    const { jogo, aoPausar, priv } = novoJogo()
+    tecla("keydown", "w")
+    Object.assign(g.document as object, { hidden: true })
+    ;(g.document as EventTarget).dispatchEvent(new Event("visibilitychange"))
+    expect(aoPausar).toHaveBeenLastCalledWith(true)
+    expect(Object.values(priv.teclas).some(Boolean)).toBe(false)
     jogo.destruir()
   })
 
