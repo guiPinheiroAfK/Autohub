@@ -4,13 +4,18 @@
 // jogo (câmera, resgate…) ficam fixas; uma tecla de dirigir em cima de uma delas manda nela.
 // Sem desenho: o lobby edita, o jogo e o HUD só leem.
 
-export type AcaoControle = "gas" | "freio" | "esq" | "dir" | "mao" | "embreagem" | "sobe" | "reduz"
+/** Os sinais do carro (sinais.ts): mudam de tecla e de botão como os comandos de dirigir. */
+export type AcaoSinal = "buzina" | "farol" | "alerta" | "setaEsq" | "setaDir"
+export type AcaoControle = "gas" | "freio" | "esq" | "dir" | "mao" | "embreagem" | "sobe" | "reduz" | AcaoSinal
 
-export const ACOES: readonly AcaoControle[] = ["gas", "freio", "esq", "dir", "mao", "embreagem", "sobe", "reduz"]
+export const ACOES_SINAL: readonly AcaoSinal[] = ["buzina", "farol", "alerta", "setaEsq", "setaDir"]
+export const ACOES: readonly AcaoControle[] = ["gas", "freio", "esq", "dir", "mao", "embreagem", "sobe", "reduz", ...ACOES_SINAL]
+export const ehSinal = (a: AcaoControle): a is AcaoSinal => (ACOES_SINAL as readonly string[]).includes(a)
 
 export const NOME_ACAO: Record<AcaoControle, string> = {
   gas: "Acelerar", freio: "Frear (parado, segure para a ré)", esq: "Virar à esquerda", dir: "Virar à direita",
   mao: "Freio de mão", embreagem: "Embreagem", sobe: "Subir marcha", reduz: "Reduzir marcha",
+  buzina: "Buzina", farol: "Piscar farol", alerta: "Pisca-alerta", setaEsq: "Seta à esquerda", setaDir: "Seta à direita",
 }
 
 export interface Controles {
@@ -24,8 +29,9 @@ export const CONTROLES_PADRAO: Controles = {
   teclas: {
     gas: ["w", "arrowup"], freio: ["s", "arrowdown"], esq: ["a", "arrowleft"], dir: ["d", "arrowright"],
     mao: ["shift"], embreagem: [" "], sobe: ["e"], reduz: ["q"],
+    buzina: ["h"], farol: ["f"], setaEsq: [","], setaDir: ["."], alerta: [";"],
   },
-  botoes: { gas: 7, freio: 6, esq: 14, dir: 15, mao: 0, embreagem: 1, sobe: 5, reduz: 4 },
+  botoes: { gas: 7, freio: 6, esq: 14, dir: 15, mao: 0, embreagem: 1, sobe: 5, reduz: 4, buzina: 10, farol: 12, alerta: 13, setaEsq: null, setaDir: null },
 }
 
 /**
@@ -40,9 +46,10 @@ export const RESERVADAS: Record<string, string> = {
 /** As outras teclas do jogo: uma tecla de dirigir em cima delas tira a função (o editor avisa). */
 export const TECLAS_DO_JOGO: Record<string, string> = {
   r: "voltar para a pista", c: "câmera", g: "fantasma", t: "controle de tração", b: "ABS", k: "direção assistida",
-  h: "ajuda", f: "fps", m: "som", n: "carro", v: "pintura", i: "painel de teclas", l: "linha de corrida",
+  m: "som", n: "carro", v: "pintura", i: "painel de teclas", l: "linha de corrida",
   j: "telemetria", o: "modo", x: "pista", u: "acerto", y: "baixar voltas", z: "câmbio automático",
   "1": "retrovisor", "2": "desafio", "3": "piloto de teste (tutorial e drift)",
+  "4": "pneu da próxima parada", "5": "aceitar o box", "9": "fps", "0": "ajuda",
 }
 
 const copia = (c: Controles): Controles => ({
@@ -56,7 +63,12 @@ export function lerControles(txt: string | null): Controles {
   try {
     const s = JSON.parse(txt ?? "null") as Partial<Controles> | null
     if (!s || typeof s !== "object") return c
+    // ação que nasceu depois do salvo (os sinais, 12/12): o padrão dela só entra se a tecla e o
+    // botão ainda estão livres, para não tomar o que o jogador já tinha escolhido
+    const teclasDele = new Set(ACOES.flatMap((a) => s.teclas?.[a] ?? [])), botoesDele = new Set(ACOES.map((a) => s.botoes?.[a]))
     for (const a of ACOES) {
+      if (!s.teclas?.[a]) c.teclas[a] = c.teclas[a].filter((k) => !teclasDele.has(k))
+      if (s.botoes?.[a] === undefined && botoesDele.has(c.botoes[a])) c.botoes[a] = null
       const t = s.teclas?.[a]
       if (Array.isArray(t)) c.teclas[a] = t.filter((k): k is string => typeof k === "string" && k.length > 0 && !(k in RESERVADAS)).slice(0, 2)
       const b = s.botoes?.[a]

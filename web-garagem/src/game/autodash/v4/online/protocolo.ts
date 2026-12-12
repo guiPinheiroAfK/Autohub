@@ -4,14 +4,15 @@
 // não passa é jogado fora sem lançar exceção.
 import { ESTACOES, TEMPOS, type Estacao, type Tempo } from "../clima"
 import { NIVEIS, type Nivel } from "../ritmo"
+import type { ViaTransito } from "../salvos"
 import { type VisualCarro, normalizarVisual } from "../visual"
 
 /**
  * Sobe quando o formato muda: versões diferentes não entram na mesma sala. 2: visual do carro no
  * "ola". 3: "chegada" sem tempo (desclassificado na arrancada). 5: clima da sala. 6: pneus e
- * dano ligados pelo dono.
+ * dano ligados pelo dono. 8: trânsito com amigos (a via, o placar e o pacote de transito-sala.ts).
  */
-export const VERSAO_PROTOCOLO = 7
+export const VERSAO_PROTOCOLO = 8
 /**
  * Carros por sala, gente e bots somados (dono, 08/12: "total de 12 é mais legal"). Era 4
  * (decisão C1). 4: sala com espera (carro do dono, pronto), bots e classificação.
@@ -35,10 +36,13 @@ export interface Jogador { id: number; nome: string; idFisica: string; carro: st
  * `reviver` (7, dono 10/12): com o carro destruído, o guincho leva e ele volta na garagem com dano
  * zero e pneu novo, e segue na prova; sem, fica fora. As voltas da sala 0 são livres (não acaba).
  */
-export interface CfgSala { carro: string; bots: number; nivel: Nivel; classif: number; estacao: Estacao; tempo: Tempo; pneus: boolean; dano: boolean; reviver: boolean; iniciou: boolean }
-export const CFG_PADRAO: CfgSala = { carro: "carcara", bots: 0, nivel: "pareo", classif: 0, estacao: "pista", tempo: "seco", pneus: false, dano: false, reviver: true, iniciou: false }
+export interface CfgSala { carro: string; bots: number; nivel: Nivel; classif: number; estacao: Estacao; tempo: Tempo; pneus: boolean; dano: boolean; reviver: boolean; /** Sala de trânsito: mão dupla ou expressa (trafego.ts). */ via: ViaTransito; iniciou: boolean }
+export const CFG_PADRAO: CfgSala = { carro: "carcara", bots: 0, nivel: "pareo", classif: 0, estacao: "pista", tempo: "seco", pneus: false, dano: false, reviver: true, via: "expressa", iniciou: false }
 /** Minutos de classificação que a sala oferece (0: sem). */
 export const CLASSIF_SALA = [0, 2, 5] as const
+
+/** O placar de um jogador na sala de trânsito: os pontos da rodada, a melhor dela e o combo. */
+export interface PlacarSala { pontos: number; melhor: number; combo: number }
 
 export type Evento =
   /** convidado → host, logo ao conectar */
@@ -62,6 +66,10 @@ export type Evento =
   | { t: "chegada"; tempo: number | null }
   /** host → todos: a ordem (null = não terminou ou saiu) */
   | { t: "resultado"; ordem: { id: number; tempo: number | null }[]; final: boolean }
+  /** convidado → host: o meu placar no trânsito */
+  | ({ t: "placar" } & PlacarSala)
+  /** host → todos: o placar de cada um */
+  | { t: "placares"; lista: ({ id: number } & PlacarSala)[] }
   /** host → todos: alguém saiu */
   | { t: "saiu"; id: number }
   /** host → todos: o dono fechou a sala */
@@ -70,6 +78,9 @@ export type Evento =
 const texto = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max
 const inteiro = (v: unknown, lo: number, hi: number): v is number => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi
 const numero = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v)
+const pontos = (v: unknown): v is number => numero(v) && v >= 0 && v < 1e10
+const placar = (o: Record<string, unknown>): PlacarSala | null =>
+  pontos(o.pontos) && pontos(o.melhor) && inteiro(o.combo, 0, 99) ? { pontos: o.pontos, melhor: o.melhor, combo: o.combo } : null
 const tempo = (v: unknown): v is number => numero(v) && v >= 0 && v < 3600
 /** A receita vem de fora: tem de ser um objeto; campo estranho vira o padrão (normalizarVisual). */
 const visual = (v: unknown): VisualCarro | null => (v && typeof v === "object" && !Array.isArray(v) ? normalizarVisual(v) : null)
@@ -85,9 +96,9 @@ function jogador(j: unknown): Jogador | null {
 function cfg(c: unknown): CfgSala | null {
   const o = c as Record<string, unknown>
   if (!o || typeof o !== "object") return null
-  return texto(o.carro, 40) && inteiro(o.bots, 0, MAX_JOGADORES - 1) && NIVEIS.includes(o.nivel as Nivel) && inteiro(o.classif, 0, 30) && typeof o.iniciou === "boolean" && typeof o.pneus === "boolean" && typeof o.dano === "boolean" && typeof o.reviver === "boolean"
+  return texto(o.carro, 40) && inteiro(o.bots, 0, MAX_JOGADORES - 1) && NIVEIS.includes(o.nivel as Nivel) && inteiro(o.classif, 0, 30) && typeof o.iniciou === "boolean" && typeof o.pneus === "boolean" && typeof o.dano === "boolean" && typeof o.reviver === "boolean" && (o.via === "dupla" || o.via === "expressa")
     && ESTACOES.some((e) => e.id === o.estacao) && TEMPOS.some((t) => t.id === o.tempo)
-    ? { carro: o.carro, bots: o.bots, nivel: o.nivel as Nivel, classif: o.classif, estacao: o.estacao as Estacao, tempo: o.tempo as Tempo, pneus: o.pneus, dano: o.dano, reviver: o.reviver, iniciou: o.iniciou } : null
+    ? { carro: o.carro, bots: o.bots, nivel: o.nivel as Nivel, classif: o.classif, estacao: o.estacao as Estacao, tempo: o.tempo as Tempo, pneus: o.pneus, dano: o.dano, reviver: o.reviver, via: o.via, iniciou: o.iniciou } : null
 }
 
 /** Ids de uma grade: inteiros da sala, sem repetir. */
@@ -130,6 +141,12 @@ export function lerEvento(dado: unknown): Evento | null {
       const ordem = o.ordem.map((x: Record<string, unknown>) => (x && inteiro(x.id, 0, MAX_JOGADORES - 1) && (x.tempo === null || tempo(x.tempo)) ? { id: x.id, tempo: x.tempo as number | null } : null))
       return ordem.every((x) => x) ? { t: "resultado", ordem: ordem as { id: number; tempo: number | null }[], final: o.final } : null
     }
+    case "placar": { const pl = placar(o); return pl ? { t: "placar", ...pl } : null }
+    case "placares": {
+      if (!Array.isArray(o.lista) || o.lista.length > MAX_JOGADORES) return null
+      const lista = o.lista.map((x: Record<string, unknown>) => { const pl = x && typeof x === "object" ? placar(x) : null; return pl && inteiro(x.id, 0, MAX_JOGADORES - 1) ? { id: x.id, ...pl } : null })
+      return lista.every((x) => x) ? { t: "placares", lista: lista as ({ id: number } & PlacarSala)[] } : null
+    }
     case "saiu": return inteiro(o.id, 0, MAX_JOGADORES - 1) ? { t: "saiu", id: o.id } : null
     case "fim": return { t: "fim" }
     default: return null
@@ -151,6 +168,8 @@ export interface Pacote {
   volta: number   // linhas cruzadas (a primeira, saindo do grid, abre a volta 1)
   terminou: boolean
   mao: boolean
+  /** Buzina, farol, setas e alerta (sinais.ts, `bitsDosSinais`); versões antigas mandam 0. */
+  sinais?: number
 }
 
 export const TAMANHO_PACOTE = 52
@@ -162,7 +181,7 @@ export function escreverPacote(p: Pacote): ArrayBuffer {
   d.setUint8(2, Math.round(Math.max(0, Math.min(1, p.gas)) * 255))
   d.setUint8(3, Math.round(Math.max(0, Math.min(1, p.freio)) * 255))
   d.setInt8(4, Math.max(-1, Math.min(9, p.marcha)))
-  d.setUint8(5, (p.terminou ? 1 : 0) | (p.mao ? 2 : 0))
+  d.setUint8(5, (p.terminou ? 1 : 0) | (p.mao ? 2 : 0) | ((p.sinais ?? 0) & 0x3c))
   d.setUint16(6, Math.max(0, Math.min(65535, Math.round(p.rpm))), true)
   d.setUint32(8, p.seq >>> 0, true)
   d.setFloat64(12, p.tempo, true)
@@ -186,7 +205,7 @@ export function lerPacote(b: unknown): Pacote | null {
   return {
     id, seq: d.getUint32(8, true), tempo: tempoMs, x, y, psi, vx, vy, r, delta, s,
     volta: d.getUint8(1), gas: d.getUint8(2) / 255, freio: d.getUint8(3) / 255, marcha: d.getInt8(4), rpm: d.getUint16(6, true),
-    terminou: (flags & 1) !== 0, mao: (flags & 2) !== 0,
+    terminou: (flags & 1) !== 0, mao: (flags & 2) !== 0, sinais: flags & 0x3c,
   }
 }
 

@@ -15,6 +15,8 @@ const patio = montarPista(PISTA_PATIO)
 const aj = { ...AJUDAS_PADRAO, tc: false, drift: true }
 const SOLTO: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false }
 const curva1 = patio.curvas.find((c) => c.nome === "Curva 1")!
+/** O índice da lição pelo id (a ordem muda quando entram níveis novos). */
+const n = (id: string) => LICOES.findIndex((l) => l.id === id)
 
 function comecar(def: CarroDef = CARRO_PADRAO.def, traseira: Traseira = "media", licao = 0) {
   const w = novoMundo(patio, defDrift(def, traseira)); w.rodouEm = Infinity
@@ -56,36 +58,51 @@ describe("tutorial do drift", () => {
     expect(Math.hypot(w.carro.x - x0, w.carro.y - y0)).toBeLessThan(0.5)
   })
 
-  it("as três lições dão para fazer com o CARCARÁ, e no fim o tutorial acaba", () => {
+  it("as seis lições, da mais fácil à mais difícil, dão para fazer com o CARCARÁ, e no fim o tutorial acaba", () => {
+    expect(LICOES.map((l) => l.id)).toEqual(["meia-volta", "zerinho", "curva", "sequencia", "curva-longa", "sequencia-longa"])
     const { w, tu, ct } = comecar()
-    jogar(w, tu, ct, LICOES[0].tempo, teste(w, tu))
-    expect(tu.motivo).toBeNull(); expect(tu.fase).toBe("acertou")
-    expect(progresso(tu)).toBe(1)
-    jogar(w, tu, ct, TUTORIAL.pausa + 0.1, nada)
-    expect(licaoAtual(tu).id).toBe("curva")
-    jogar(w, tu, ct, LICOES[1].tempo, teste(w, tu))
-    expect(tu.motivo).toBeNull(); expect(tu.fase).toBe("acertou")
-    jogar(w, tu, ct, TUTORIAL.pausa + 0.1, nada)
-    expect(licaoAtual(tu).id).toBe("sequencia")
-    jogar(w, tu, ct, LICOES[2].tempo, teste(w, tu))
-    expect(tu.motivo).toBeNull(); expect(tu.fase).toBe("acertou")
-    jogar(w, tu, ct, TUTORIAL.pausa + 0.1, nada)
+    for (const l of LICOES) {
+      expect(licaoAtual(tu).id).toBe(l.id)
+      jogar(w, tu, ct, l.tempo, teste(w, tu))
+      expect([l.id, tu.motivo]).toEqual([l.id, null]); expect(tu.fase).toBe("acertou")
+      expect(progresso(tu)).toBe(1)
+      jogar(w, tu, ct, TUTORIAL.pausa + 0.1, nada)
+    }
     expect(tu.fase).toBe("fim")
   })
 
+  it("a meia-volta pede metade do zerinho: meia volta acerta, e o zerinho com meia volta ainda não", () => {
+    const a = comecar(CARRO_PADRAO.def, "media", n("meia-volta"))
+    jogar(a.w, a.tu, a.ct, LICOES[n("meia-volta")].tempo, teste(a.w, a.tu))
+    expect(a.tu.fase).toBe("acertou")
+    expect(Math.abs(a.tu.giro)).toBeLessThan(2 * Math.PI) // acabou antes de uma volta inteira
+  })
+
+  it("a curva longa erra quem endireita no fim da Curva 1 (o tempo de lado só da 1 não basta)", () => {
+    const { w, tu, ct } = comecar(CARRO_PADRAO.def, "media", n("curva-longa"))
+    const p = pilotoDeTeste(tu, w.t)
+    jogar(w, tu, ct, LICOES[n("curva-longa")].tempo + 1, (w) => {
+      // de lado na 1, como o piloto de teste; da 2 em diante, endireita e vai devagar pela linha
+      if (w.proj.i <= curva1.fim) return p(w)
+      const j = (w.proj.i + 12) % w.pista.n, mira = Math.atan2(w.pista.y[j] - w.carro.y, w.pista.x[j] - w.carro.x) - w.carro.psi
+      return { volante: Math.max(-1, Math.min(1, 1.5 * Math.atan2(Math.sin(mira), Math.cos(mira)))), gas: 0, freio: velocidade(w.carro) > 8 ? 1 : 0, mao: false }
+    })
+    expect(tu.fase).toBe("errou")
+  })
+
   it.each(CARROS.map((c) => [c.nome, c.def] as const))("%s, traseira média: faz o zerinho e entra de lado na Curva 1", (_n, def) => {
-    const a = comecar(def)
-    jogar(a.w, a.tu, a.ct, LICOES[0].tempo, teste(a.w, a.tu))
+    const a = comecar(def, "media", n("zerinho"))
+    jogar(a.w, a.tu, a.ct, LICOES[n("zerinho")].tempo, teste(a.w, a.tu))
     expect(a.tu.motivo).toBeNull(); expect(a.tu.fase).toBe("acertou")
-    const b = comecar(def, "media", 1)
-    jogar(b.w, b.tu, b.ct, LICOES[1].tempo, teste(b.w, b.tu))
+    const b = comecar(def, "media", n("curva"))
+    jogar(b.w, b.tu, b.ct, LICOES[n("curva")].tempo, teste(b.w, b.tu))
     expect(b.tu.motivo).toBeNull(); expect(b.tu.fase).toBe("acertou")
   })
 
   it.each(CARROS.map((c) => [c.nome, c.def] as const))("%s: zerinho no teclado, segurando gás + ← + freio de mão (o carro não fica parado)", (_n, def) => {
-    const { w, tu, ct } = comecar(def)
+    const { w, tu, ct } = comecar(def, "media", n("zerinho"))
     const k: Teclas = { esq: true, dir: false, gas: true, freio: false, mao: true }
-    for (let i = 0; i < LICOES[0].tempo * HZ && tu.fase === "tentando"; i++) {
+    for (let i = 0; i < LICOES[n("zerinho")].tempo * HZ && tu.fase === "tentando"; i++) {
       const muros = w.toquesMuro
       passoMundo(w, lerTeclas(ct, k, w.carro, aj, 1 / HZ))
       passoTutorial(tu, w, faltaDe(w, muros), 1 / HZ)
@@ -94,17 +111,17 @@ describe("tutorial do drift", () => {
   })
 
   it("a demonstração (tecla 3) mostra a lição e devolve ela igual: não passa de lição nem conta tentativa", () => {
-    const { w, tu, ct } = comecar(CARRO_PADRAO.def, "media", 1)
+    const { w, tu, ct } = comecar(CARRO_PADRAO.def, "media", n("curva"))
     mostrarComoFaz(w, tu)
-    jogar(w, tu, ct, LICOES[1].tempo, teste(w, tu))
+    jogar(w, tu, ct, LICOES[n("curva")].tempo, teste(w, tu))
     expect(tu.fase).toBe("acertou")
     expect(jogar(w, tu, ct, TUTORIAL.pausa + 0.1, nada)).toBe(true)
-    expect(tu.demo).toBe(false); expect(tu.licao).toBe(1); expect(tu.tentativa).toBe(1); expect(tu.fase).toBe("tentando")
+    expect(tu.demo).toBe(false); expect(tu.licao).toBe(n("curva")); expect(tu.tentativa).toBe(1); expect(tu.fase).toBe("tentando")
   })
 
   it("lição 2 sem drift (só vira na curva): erra e recomeça", () => {
-    const { w, tu, ct } = comecar(CARRO_PADRAO.def, "media", 1)
-    jogar(w, tu, ct, LICOES[1].tempo + 1, (w) => ({ volante: w.proj.i >= curva1.ini ? 0.5 : 0, gas: velocidade(w.carro) < 50 / 3.6 ? 1 : 0, freio: 0, mao: false }))
+    const { w, tu, ct } = comecar(CARRO_PADRAO.def, "media", n("curva"))
+    jogar(w, tu, ct, LICOES[n("curva")].tempo + 1, (w) => ({ volante: w.proj.i >= curva1.ini ? 0.5 : 0, gas: velocidade(w.carro) < 50 / 3.6 ? 1 : 0, freio: 0, mao: false }))
     expect(tu.fase).toBe("errou")
     expect(["Passou da curva sem ficar de lado", "Saiu do asfalto", "Acabou o tempo"]).toContain(tu.motivo)
   })

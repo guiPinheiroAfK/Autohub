@@ -3,7 +3,7 @@
 // costas: a linha da borda direita e as zebras da direita nunca apareciam.
 import { describe, expect, it } from "vitest"
 import { PISTA_TESTE, montarPista } from "../pista"
-import { faixa } from "../render3d"
+import { faixa } from "../fitas-da-pista"
 
 const p = montarPista(PISTA_TESTE)
 

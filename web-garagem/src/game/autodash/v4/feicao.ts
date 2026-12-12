@@ -212,7 +212,7 @@ export interface Feicao {
  */
 export function feicao(
   forma: FormaCarro, L: number, desloca: number, Wc: number,
-  cores: { farol: number; lanterna: number; plastico: number; escape: number }, capoLiso: boolean,
+  cores: { farol: number; lanterna: number; plastico: number; escape: number; aro: number }, capoLiso: boolean,
 ): Feicao {
   const e = forma.estilo, CH = forma.chanfro, hw = Wc / 2 - CH // meia largura útil de frente e de trás
   const f: Feicao = { tinta: [], detalhe: [], fosco: [], farois: [], lanternas: [], escapes: [] }
@@ -299,9 +299,13 @@ export function feicao(
       um(-1, f.lanternas, caixa(0.05, 0.06, 2 * hw - 0.02), 0.05, T, 0, 0.012, verm)
       par(-1, f.lanternas, caixa(0.05, 0.11, 0.3), 0.05, T, hw - 0.16, 0.014, verm)
       break
-    case "bumerangue": // KITSUNE: o bumerangue nas quinas
-      par(-1, f.lanternas, caixa(0.05, 0.24, 0.08), 0.05, T - 0.04, hw - 0.05, 0.014, verm)
-      par(-1, f.lanternas, caixa(0.05, 0.06, 0.24), 0.05, T + 0.05, hw - 0.18, 0.014, verm)
+    case "bumerangue": // KITSUNE (estilo 350Z): o bumerangue grande, a perna em pé descendo pela
+      // quina e o braço deitado entrando na tampa, numa moldura fumê; no meio, a faixa escura da placa
+      par(-1, f.fosco, caixa(0.05, 0.38, 0.17), 0.05, T - 0.07, hw - 0.09, 0.004, preto)
+      par(-1, f.fosco, caixa(0.05, 0.12, 0.4), 0.05, T + 0.06, hw - 0.24, 0.004, preto)
+      par(-1, f.lanternas, caixa(0.05, 0.32, 0.1), 0.05, T - 0.07, hw - 0.08, 0.014, verm)
+      par(-1, f.lanternas, caixa(0.05, 0.07, 0.32), 0.05, T + 0.06, hw - 0.24, 0.014, verm)
+      um(-1, f.fosco, caixa(0.05, 0.17, 0.52), 0.05, T - 0.19, 0, 0.004, preto)
       break
     case "duplas": // TAIFU: duas redondas grandes de cada lado, numa caixa escura
       par(-1, f.fosco, caixa(0.05, 0.26, 0.6), 0.05, T, hw - 0.3, 0.004, preto)
@@ -320,6 +324,36 @@ export function feicao(
     case "grelha": // TORMENTA: grade preta de lado a lado, com as lanternas retangulares nela
       um(-1, f.fosco, caixa(0.05, 0.26, 2 * hw), 0.05, T - 0.02, 0, 0.004, preto)
       for (const dz of [0.15, 0.45]) par(-1, f.lanternas, caixa(0.05, 0.1, 0.26), 0.05, T, hw - dz, 0.014, verm)
+      break
+    case "coluna": // FAÍSCA: as lanternas em pé, subindo pelas quinas da tampa do hatch
+      par(-1, f.lanternas, caixa(0.05, 0.34, 0.1), 0.05, T + 0.08, hw - 0.06, 0.014, verm)
+      par(-1, f.fosco, caixa(0.05, 0.05, 0.12), 0.05, T - 0.12, hw - 0.06, 0.004, preto)
+      break
+    case "tampa": // VAQUEIRO: em pé nas pontas da tampa da caçamba, que sai para trás do assoalho
+      for (const s of [-1, 1]) f.lanternas.push(peca(caixa(0.05, 0.22, 0.13), [desloca - L / 2 - CH + 0.015, T, s * (hw - 0.09)], { cor: verm }))
+      break
+    case "angulo": // TROPEIRO: as lanternas em L, deitadas na tampa e dobrando a quina para baixo
+      par(-1, f.lanternas, caixa(0.05, 0.08, 0.34), 0.05, T, hw - 0.2, 0.014, verm)
+      par(-1, f.lanternas, caixa(0.05, 0.2, 0.08), 0.05, T - 0.06, hw - 0.05, 0.014, verm)
+      um(-1, f.fosco, caixa(0.05, 0.08, 2 * (hw - 0.37)), 0.05, T, 0, 0.004, preto)
+      break
+    case "fendas": // SUÇUARANA: três riscos finos de cada lado, numa faixa escura
+      par(-1, f.fosco, caixa(0.05, 0.16, 0.5), 0.05, T, hw - 0.27, 0.004, preto)
+      for (const dy of [-0.05, 0, 0.05]) par(-1, f.lanternas, caixa(0.05, 0.022, 0.44), 0.05, T + dy, hw - 0.27, 0.014, verm)
+      break
+    case "degrau": // BRASA: as lanternas em degrau, a de cima mais larga, a de baixo recolhida
+      par(-1, f.lanternas, caixa(0.05, 0.07, 0.4), 0.05, T + 0.04, hw - 0.21, 0.014, verm)
+      par(-1, f.lanternas, caixa(0.05, 0.07, 0.22), 0.05, T - 0.05, hw - 0.13, 0.014, verm)
+      par(-1, f.fosco, caixa(0.05, 0.08, 0.16), 0.05, T - 0.05, hw - 0.33, 0.004, preto)
+      break
+    case "ponte": // CANGACEIRO: duas lanternas baixas e largas, ligadas por um risco no alto
+      par(-1, f.lanternas, caixa(0.05, 0.1, 0.3), 0.05, T - 0.04, hw - 0.17, 0.014, verm)
+      um(-1, f.lanternas, caixa(0.05, 0.025, 2 * (hw - 0.3)), 0.05, T + 0.06, 0, 0.012, verm)
+      break
+    case "chuva": // ESTRELA: a luz de chuva no meio e um risco curto em pé nas pontas
+      um(-1, f.lanternas, caixa(0.05, 0.12, 0.08), 0.05, T, 0, 0.014, verm)
+      par(-1, f.lanternas, caixa(0.05, 0.12, 0.05), 0.05, T + 0.02, hw - 0.03, 0.014, verm)
+      par(-1, f.lanternas, caixa(0.05, 0.03, 0.2), 0.05, T + 0.07, hw - 0.12, 0.014, verm)
       break
     case "led": // ZÊNITE: um risco de lado a lado e as pontas em pé
       um(-1, f.lanternas, caixa(0.05, 0.03, 2 * hw), 0.05, T, 0, 0.012, verm)
@@ -351,6 +385,29 @@ export function feicao(
     const y0 = alturaCorpo(forma, -0.3) - 0.04, yA = (forma.asa?.y ?? topo) - 0.04
     const pol: P2[] = [[xc, topo + forma.chanfroCabine - 0.02], [xa, yA], [xa, y0], [xc - 0.3, y0]]
     for (const s of [1, -1] as const) f.tinta.push(plano(pol, s * 0.012, s))
+  } else if (e.extra === "cacamba") {
+    // VAQUEIRO: as laterais, a testa e a tampa da caçamba (com a borda preta), o santo-antônio e o
+    // tambor de combustível; embaixo, a barra com as duas rodinhas que seguram a empinada
+    const x0 = desloca - 0.15 * L, x1 = desloca - L / 2 - CH + 0.03, meio = (x0 + x1) / 2, comp = x0 - x1
+    const piso = 0.62 + CH, alto = 0.9 + CH - piso, y = piso + alto / 2, z = Wc / 2 - 0.03
+    for (const s of [-1, 1]) {
+      f.tinta.push(peca(caixa(comp, alto, 0.06), [meio, y, s * z]))
+      f.fosco.push(peca(caixa(comp, 0.025, 0.075), [meio, piso + alto + 0.01, s * z], { cor: preto }))
+    }
+    f.tinta.push(peca(caixa(0.05, alto, Wc - 0.06), [x1 + 0.03, y, 0]))
+    f.fosco.push(peca(caixa(comp - 0.05, 0.012, Wc - 0.12), [meio, piso + 0.008, 0], { cor: preto }))
+    const tubo = 0.06, xs = x0 - 0.1
+    for (const s of [-1, 1]) {
+      f.fosco.push(peca(caixa(tubo, 0.82, tubo), [xs, piso + 0.41, s * (z - 0.14)], { cor: cores.aro }))
+      f.fosco.push(peca(caixa(tubo, 1.02, tubo), [xs - 0.3, piso + 0.38, s * (z - 0.14)], { rz: -0.72, cor: cores.aro }))
+    }
+    f.fosco.push(peca(caixa(tubo, tubo, 2 * z - 0.22), [xs, piso + 0.82, 0], { cor: cores.aro }))
+    const tambor = new CylinderGeometry(0.17, 0.17, Wc * 0.5, 14); tambor.rotateX(Math.PI / 2)
+    f.fosco.push(peca(tambor, [x1 + 0.34, piso + 0.2, 0], { cor: cores.aro }))
+    for (const s of [-1, 1]) {
+      f.fosco.push(peca(caixa(0.75, 0.045, 0.045), [x1 - 0.22, 0.27, s * 0.2], { rz: 0.16, cor: preto }))
+      f.fosco.push(peca(roda(0.09, 0.05, 12), [x1 - 0.6, 0.13, s * 0.2], { cor: preto }))
+    }
   } else if (e.extra === "respiro" && capoLiso) {
     // ONI: o respiro grande no capô
     const xn = 0.32, y = alturaCorpo(forma, xn) + 0.004

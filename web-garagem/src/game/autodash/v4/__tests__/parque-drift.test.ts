@@ -68,7 +68,7 @@ describe("Parque de Drift", () => {
 
   // dono, 08/12: "eu queria ver um bot conseguindo fazer a volta completa". O piloto de drift
   // (tecla 3) dá a volta inteira com cada carro, de lado nas curvas, sem rodar nem bater.
-  it("o piloto de drift dá a volta rápida com os oito carros, de lado, sem rodar nem bater", () => {
+  it("o piloto de drift dá a volta rápida com todos os carros, de lado, sem rodar nem bater", () => {
     const SEM = { esq: false, dir: false, gas: false, freio: false, mao: false }
     for (const cc of CARROS) {
       const w = novoMundo(parque, defDrift(cc.def, "media")); w.rodouEm = Infinity

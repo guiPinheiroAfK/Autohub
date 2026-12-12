@@ -3,9 +3,10 @@
 // saída conta de onde cada um parou, o estágio tem fundo, e sem ajuda quem não corrige escorrega.
 import { describe, expect, it } from "vitest"
 import { HZ, deriva } from "../carro"
-import { CARRO_PADRAO } from "../carros"
+import { CARRO_PADRAO, CARROS, PICAPE, VAQUEIRO } from "../carros"
 import { ARRANCADA, ESTAGIO, PISTA_ARRANCADA, RivalArrancada, comandoDaArrancada, medir, novaArrancada, passoArrancada, porNaFaixa, preparado, rabisco } from "../arrancada"
 import { AJUDAS_PADRAO, lerTeclas, novoControle, type Teclas } from "../controle"
+import { potencia } from "../ficha"
 import { novoMundo, passoMundo } from "../mundo"
 import { montarPista } from "../pista"
 
@@ -18,8 +19,8 @@ type Jeito = "fundo" | "volante" | "dosa"
  * larga na verde. `jeito`: pé no fundo sem mexer no volante, corrigindo o volante, ou corrigindo
  * e dosando o pé quando a traseira patina (um robô no teclado).
  */
-function prova(ondePara: number, jeito: Jeito, sorte = 0.47) {
-  const def = preparado(CARRO_PADRAO.def), w = novoMundo(reta, def), a = novaArrancada(sorte, 0.5, 0.5, true), r = new RivalArrancada(reta, def), ct = novoControle()
+function prova(ondePara: number, jeito: Jeito, sorte = 0.47, base = CARRO_PADRAO.def) {
+  const def = preparado(base), w = novoMundo(reta, def), a = novaArrancada(sorte, 0.5, 0.5, true), r = new RivalArrancada(reta, def), ct = novoControle()
   w.proj = porNaFaixa(reta, w.carro, ARRANCADA.faixa, -ondePara)
   let pe = 1, maxDeriva = 0
   for (let i = 0; i < 40 * HZ && a.fase !== "fim"; i++) {
@@ -72,5 +73,32 @@ describe("arrancada 3", () => {
     const { a } = prova(0, "dosa")
     expect(a.rival.falta).toBeNull()
     expect(Math.abs(a.rival.t402! - a.jog.t402!)).toBeLessThan(0.3)
+  })
+})
+
+describe("passar reto pelo estágio", () => {
+  it("queima, a árvore arma para o outro e a prova termina", () => {
+    const a = novaArrancada(0.47, 0.5, 0.5, true), parado = { s: ESTAGIO.fundo + 5, v: 20, lado: ARRANCADA.faixa, deriva: 0, largura: 1.9 }
+    for (let i = 0; i < 2 * HZ; i++) passoArrancada(a, dt, { ...parado, s: parado.s + i * 20 * dt }, { ...parado, s: 0, v: 0, lado: -ARRANCADA.faixa })
+    expect(a.jog.queimou).toBe(true)
+    expect(a.verde).toBe(true)
+  })
+})
+
+describe("a picape (só na Arrancada)", () => {
+  it("já vem preparada, é a mais forte da garagem e fica fora das pistas", () => {
+    expect(preparado(VAQUEIRO)).toBe(VAQUEIRO)
+    expect(CARROS.some((c) => c.id === PICAPE.id)).toBe(false)
+    const cv = potencia(VAQUEIRO).cv
+    expect(cv).toBeGreaterThan(950)
+    for (const c of CARROS) expect(potencia(c.def).cv, c.id).toBeLessThan(cv)
+  })
+
+  it("dá para levar até o fim na faixa, e chega antes do carro de rua", () => {
+    const p = prova(0, "dosa", 0.47, VAQUEIRO), r = prova(0, "dosa")
+    expect(p.a.jog.falta).toBeNull()
+    expect(p.a.jog.t402).not.toBeNull()
+    expect(p.a.jog.t402!).toBeLessThan(r.a.jog.t402! - 0.8)
+    expect(p.maxDeriva).toBeLessThan(0.2)
   })
 })

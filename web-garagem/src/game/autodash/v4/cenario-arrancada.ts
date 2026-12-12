@@ -17,7 +17,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { ARRANCADA } from "./arrancada"
 import type { Carro } from "./carro"
-import { arquibancada } from "./cenario"
+import { arquibancada } from "./cenario-pecas"
 import type { Pista } from "./pista"
 
 /** O que a cena da arrancada mexe a cada quadro: a árvore e os placares. */
@@ -62,7 +62,7 @@ function texto(linhas: readonly string[], w: number, h: number, fundo: string, c
   const alto = (h * 0.8) / linhas.length
   linhas.forEach((l, k) => {
     x.font = `bold ${Math.floor(alto * (k === 0 ? 0.8 : 0.62))}px system-ui, sans-serif`
-    let tam = parseInt(x.font.split("px")[0].split(" ").pop()!, 10)
+    let tam = Number.parseInt(x.font.split("px")[0].split(" ").pop()!, 10)
     while (x.measureText(l).width > w * 0.92 && tam > 8) { tam -= 2; x.font = `bold ${tam}px system-ui, sans-serif` }
     x.fillText(l, w / 2, h * 0.1 + alto * (k + 0.5))
   })

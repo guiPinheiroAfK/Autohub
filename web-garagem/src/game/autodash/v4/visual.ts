@@ -182,12 +182,12 @@ export function corpoDoCarro(forma: FormaCarro, def: { comprimento: number; a: n
 export interface Estilo {
   farol: "retangular" | "fino" | "vertical" | "redondo" | "triplo" | "angular" | "chapado" | "led"
   boca: "fenda" | "oval" | "larga" | "tres" | "bocao" | "splitter"
-  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led"
+  lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led" | "coluna" | "angulo" | "fendas" | "degrau" | "ponte" | "chuva" | "tampa"
   asa: "postes" | "labio" | "arco" | "dupla"
   escape: "dois" | "um" | "duplo" | "centro" | "tres"
   colunas: readonly number[]
   afina: { nariz: number; cauda: number; ombro: number; teto: number }
-  extra?: "tomadas" | "barbatana" | "respiro"
+  extra?: "tomadas" | "barbatana" | "respiro" | "cacamba"
   cabineVidro?: boolean
   /** A janela de lado acaba aqui (fração do comprimento); atrás, a coluna é pintada (fastback). */
   janelaAte?: number
@@ -363,7 +363,7 @@ export const LONGO: FormaCarro = {
   perfilCorpo: [
     [0.496, 0.245], [0.5, 0.35], [0.5, 0.56], [0.479, 0.62], [0.385, 0.719], [0.263, 0.802], [0.168, 0.845], // nariz e capô
     [0.082, 0.876], [-0.109, 0.932], [-0.195, 0.945], [-0.451, 0.95], // cintura subindo até a tampa
-    [-0.493, 0.815], [-0.5, 0.55], [-0.5, 0.33], [-0.477, 0.254], // traseira
+    [-0.476, 0.94], [-0.494, 0.86], [-0.5, 0.7], [-0.5, 0.42], [-0.488, 0.3], [-0.47, 0.254], // traseira: o pato, a tampa caindo e o para-choque recolhido
   ],
   perfilCabine: [[0.168, 0.845], [-0.014, 1.235], [-0.071, 1.265], [-0.166, 1.213], [-0.262, 1.104], [-0.36, 1.017], [-0.451, 0.95], [-0.195, 0.945], [-0.109, 0.932], [0.082, 0.876]],
   chanfro: 0.08, chanfroCabine: 0.06, larguraCorpo: 0.9, larguraCabine: 0.78,
@@ -376,7 +376,9 @@ export const LONGO: FormaCarro = {
   retrovisor: { x: 0.12, y: 1.0, z: 0.56 },
   estilo: {
     farol: "vertical", boca: "larga", lanterna: "bumerangue", asa: "labio", escape: "dois", colunas: [-0.12], janelaAte: -0.2,
-    afina: { nariz: 0.1, cauda: 0.04, ombro: 0.08, teto: 0.24 },
+    // a cauda afina mais (dono, 11/12: "a traseira do KITSUNE tem que ficar igual 350Z"): a tampa
+    // estreita entre os para-lamas largos, os quadris do carro
+    afina: { nariz: 0.1, cauda: 0.1, ombro: 0.1, teto: 0.24 },
   },
   medidas: { comprimento: 4.315, frente: 0.67 },
 }
@@ -434,12 +436,220 @@ export const SEDA: FormaCarro = {
   medidas: { comprimento: 4.49, frente: 1.08 },
 }
 
-export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA]
+/**
+ * FAÍSCA (11/12): hatch curto de duas portas, sem inspiração de foto (o carro é inventado).
+ * Capô curto e inclinado, para-brisa adiantado, teto reto até a tampa quase em pé
+ * com o aerofólio no alto. Medidas de hatch compacto: 4,1 m, balanço dianteiro de 0,92 m.
+ */
+export const HATCH: FormaCarro = {
+  ...DE_RUA, id: "hatch",
+  perfilCorpo: [
+    [0.5, 0.3], [0.5, 0.5], [0.482, 0.63], [0.41, 0.74], [0.31, 0.81], [0.23, 0.85], // bico alto e capô curto
+    [-0.2, 0.89], [-0.44, 0.93], [-0.49, 0.9], // cintura subindo até a tampa
+    [-0.5, 0.78], [-0.5, 0.6], [-0.5, 0.42], [-0.49, 0.3], // traseira reta
+  ],
+  perfilCabine: [[0.23, 0.85], [0.01, 1.33], [-0.31, 1.38], [-0.4, 1.33], [-0.47, 1.03], [-0.44, 0.93], [-0.2, 0.89]],
+  chanfro: 0.08, chanfroCabine: 0.06,
+  roda: { raio: 0.3, largura: 0.24, aro: 0.66, raios: 4 },
+  faixa: { comprimento: 0.16, x: 0.36, y: 0.8, largura: 0.22, inclina: -0.25 },
+  asa: { x: 0.3, y: 1.36, corda: 0.16, envergadura: 0.8, suporteZ: 0.3 },
+  farol: { y: 0.64 },
+  lanterna: { y: 0.82 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.1, y: 0.95, z: 0.54 },
+  estilo: {
+    farol: "angular", boca: "larga", lanterna: "coluna", asa: "labio", escape: "um", colunas: [-0.1],
+    afina: { nariz: 0.06, cauda: 0.03, ombro: 0.05, teto: 0.1 },
+  },
+  medidas: { comprimento: 4.1, frente: 0.92 },
+}
+
+/**
+ * TROPEIRO (11/12): sedã de três volumes dos anos 90, inventado. Capô comprido e baixo,
+ * cabine de quatro portas com o teto reto, porta-malas comprido com um lábio discreto; faróis
+ * retangulares e as lanternas em L dobrando as quinas. 4,6 m, balanço dianteiro de 0,9 m.
+ */
+export const TRES_VOLUMES: FormaCarro = {
+  ...DE_RUA, id: "tres-volumes",
+  perfilCorpo: [
+    [0.5, 0.3], [0.5, 0.48], [0.49, 0.6], [0.44, 0.69], [0.32, 0.77], [0.2, 0.82], // bico e capô comprido
+    [-0.1, 0.87], [-0.28, 0.9], [-0.33, 0.95], [-0.47, 0.96], // cintura e porta-malas
+    [-0.5, 0.86], [-0.5, 0.6], [-0.5, 0.45], [-0.49, 0.32], // traseira
+  ],
+  perfilCabine: [[0.2, 0.82], [0.03, 1.3], [-0.13, 1.35], [-0.22, 1.32], [-0.3, 1.1], [-0.33, 0.95], [-0.28, 0.9], [-0.1, 0.87]],
+  chanfro: 0.08, chanfroCabine: 0.06,
+  roda: { raio: 0.32, largura: 0.25, aro: 0.68, raios: 5 },
+  faixa: { comprimento: 0.26, x: 0.32, y: 0.79, largura: 0.22, inclina: -0.12 },
+  asa: { x: 0.12, y: 1.0, corda: 0.12, envergadura: 0.86, suporteZ: 0.3 },
+  farol: { y: 0.62 },
+  lanterna: { y: 0.8 },
+  escape: { y: 0.3 },
+  retrovisor: { x: 0.13, y: 0.94, z: 0.55 },
+  estilo: {
+    farol: "retangular", boca: "tres", lanterna: "angulo", asa: "labio", escape: "dois", colunas: [-0.06],
+    afina: { nariz: 0.03, cauda: 0.02, ombro: 0.04, teto: 0.12 },
+  },
+  medidas: { comprimento: 4.6, frente: 0.9 },
+}
+
+/**
+ * SUÇUARANA (11/12): GT de motor central, inventado. Bico baixo e curto, cabine adiantada e
+ * baixa, a tampa do motor comprida atrás dela subindo até a traseira alta com o lábio; as
+ * lanternas em fendas, três riscos de cada lado. 4,55 m, balanço dianteiro de 1,0 m.
+ */
+export const MEIO: FormaCarro = {
+  id: "meio",
+  perfilCorpo: [
+    [0.5, 0.28], [0.5, 0.44], [0.48, 0.55], [0.38, 0.66], [0.26, 0.74], [0.17, 0.78], // bico baixo e capô curto
+    [0.0, 0.82], [-0.2, 0.86], [-0.38, 0.92], [-0.49, 0.96], // cintura subindo pela tampa do motor
+    [-0.5, 0.86], [-0.5, 0.6], [-0.5, 0.45], [-0.48, 0.3], // traseira
+  ],
+  perfilCabine: [[0.17, 0.78], [0.02, 1.13], [-0.16, 1.19], [-0.25, 1.14], [-0.38, 0.92], [-0.2, 0.86], [0.0, 0.82]],
+  larguraCorpo: 0.9,
+  larguraCabine: 0.72,
+  chanfro: 0.08,
+  chanfroCabine: 0.06,
+  roda: { raio: 0.34, largura: 0.32, aro: 0.74, raios: 10 },
+  paraLama: { folga: 0.06, estica: 1.18 },
+  faixa: { comprimento: 0.3, x: 0.2, y: 0.76, largura: 0.28, inclina: -0.18 },
+  asa: { x: 0.14, y: 1.04, corda: 0.18, envergadura: 0.9, suporteZ: 0.3 },
+  saia: true,
+  difusor: true,
+  farol: { y: 0.62 },
+  lanterna: { y: 0.86 },
+  escape: { y: 0.34 },
+  retrovisor: { x: 0.1, y: 0.94, z: 0.56 },
+  estilo: {
+    farol: "fino", boca: "tres", lanterna: "fendas", asa: "labio", escape: "centro", colunas: [-0.14], janelaAte: -0.2,
+    afina: { nariz: 0.1, cauda: 0.04, ombro: 0.08, teto: 0.24 }, extra: "tomadas",
+  },
+  medidas: { comprimento: 4.55, frente: 1.0 },
+}
+
+/**
+ * BRASA (11/12): GT de motor dianteiro, inventado. Capô muito comprido com o V10 atrás do eixo,
+ * cabine recuada e fastback que cai até a traseira curta e alta; lanternas em degrau nas quinas.
+ * 4,7 m, balanço dianteiro de 0,95 m.
+ */
+export const GRAN: FormaCarro = {
+  id: "gran",
+  perfilCorpo: [
+    [0.5, 0.28], [0.5, 0.46], [0.48, 0.58], [0.4, 0.68], [0.25, 0.76], [0.08, 0.81], // bico e capô comprido
+    [-0.08, 0.84], [-0.3, 0.88], [-0.44, 0.93], [-0.49, 0.92], // cintura e traseira curta
+    [-0.5, 0.82], [-0.5, 0.58], [-0.5, 0.44], [-0.48, 0.3],
+  ],
+  perfilCabine: [[0.08, 0.81], [-0.07, 1.2], [-0.2, 1.25], [-0.3, 1.18], [-0.44, 0.93], [-0.3, 0.88], [-0.08, 0.84]],
+  larguraCorpo: 0.9, larguraCabine: 0.74, chanfro: 0.08, chanfroCabine: 0.06,
+  roda: { raio: 0.34, largura: 0.31, aro: 0.74, raios: 7 },
+  paraLama: { folga: 0.06, estica: 1.16 },
+  faixa: { comprimento: 0.4, x: 0.28, y: 0.79, largura: 0.26, inclina: -0.1 },
+  asa: { x: 0.08, y: 0.98, corda: 0.14, envergadura: 0.88, suporteZ: 0.3 },
+  saia: true, difusor: true,
+  farol: { y: 0.64 },
+  lanterna: { y: 0.84 },
+  escape: { y: 0.32 },
+  retrovisor: { x: -0.06, y: 0.95, z: 0.56 },
+  estilo: {
+    farol: "fino", boca: "larga", lanterna: "degrau", asa: "labio", escape: "duplo", colunas: [-0.22], janelaAte: -0.36,
+    afina: { nariz: 0.08, cauda: 0.04, ombro: 0.06, teto: 0.22 }, extra: "respiro",
+  },
+  medidas: { comprimento: 4.7, frente: 0.95 },
+}
+
+/**
+ * CANGACEIRO (11/12): GT de motor traseiro, inventado. Bico curto e baixo entre os para-lamas
+ * altos, cabine pequena e o teto que cai numa curva só até a tampa do motor, com a asa em cima;
+ * faróis redondos e a lanterna em ponte, um risco ligando as duas. 4,5 m, balanço de 0,95 m.
+ */
+export const GOTA: FormaCarro = {
+  id: "gota",
+  perfilCorpo: [
+    [0.5, 0.3], [0.5, 0.46], [0.47, 0.6], [0.36, 0.7], [0.22, 0.77], [0.15, 0.79], // bico curto entre os para-lamas
+    [-0.05, 0.82], [-0.25, 0.86], [-0.42, 0.88], [-0.49, 0.84], // tampa do motor caindo
+    [-0.5, 0.72], [-0.5, 0.55], [-0.49, 0.42], [-0.46, 0.3],
+  ],
+  perfilCabine: [[0.15, 0.79], [0.02, 1.18], [-0.12, 1.24], [-0.24, 1.17], [-0.4, 0.9], [-0.25, 0.86], [-0.05, 0.82]],
+  larguraCorpo: 0.9, larguraCabine: 0.72, chanfro: 0.1, chanfroCabine: 0.08,
+  roda: { raio: 0.34, largura: 0.31, aro: 0.74, raios: 5 },
+  paraLama: { folga: 0.06, estica: 1.2 },
+  faixa: { comprimento: 0.3, x: 0.3, y: 0.76, largura: 0.24, inclina: -0.2 },
+  asa: { x: 0.36, y: 1.12, corda: 0.26, envergadura: 0.9, suporteZ: 0.28 },
+  saia: true, difusor: true,
+  farol: { y: 0.66 },
+  lanterna: { y: 0.76 },
+  escape: { y: 0.32 },
+  retrovisor: { x: 0.08, y: 0.94, z: 0.56 },
+  estilo: {
+    farol: "redondo", boca: "tres", lanterna: "ponte", asa: "postes", escape: "centro", colunas: [-0.12], janelaAte: -0.3,
+    afina: { nariz: 0.1, cauda: 0.06, ombro: 0.08, teto: 0.26 },
+  },
+  medidas: { comprimento: 4.5, frente: 0.95 },
+}
+
+/**
+ * ESTRELA (11/12): protótipo de cabine fechada, inventado (o ZÊNITE é o aberto). Bico baixo e
+ * comprido, cabine de vidro adiantada no meio, a cauda comprida com a barbatana e a asa larga;
+ * atrás, a luz de chuva no meio e dois riscos nas pontas. 4,75 m, balanço de 1,05 m.
+ */
+export const LMP: FormaCarro = {
+  id: "lmp",
+  perfilCorpo: [
+    [0.5, 0.22], [0.5, 0.34], [0.43, 0.46], [0.32, 0.56], [0.18, 0.64], // bico
+    [-0.05, 0.7], [-0.3, 0.74], [-0.46, 0.76], [-0.5, 0.72], [-0.5, 0.42], [-0.47, 0.24], // cauda comprida
+  ],
+  perfilCabine: [[0.14, 0.64], [0.03, 0.96], [-0.1, 1.03], [-0.2, 1.0], [-0.33, 0.74], [-0.05, 0.7]],
+  larguraCorpo: 0.92, larguraCabine: 0.56, chanfro: 0.1, chanfroCabine: 0.08,
+  roda: { raio: 0.34, largura: 0.34, aro: 0.74, raios: 10 },
+  paraLama: { folga: 0.05, estica: 1.28 },
+  faixa: { comprimento: 0.3, x: 0.3, y: 0.58, largura: 0.24, inclina: -0.2 },
+  asa: { x: 0.44, y: 1.0, corda: 0.4, envergadura: 0.98, suporteZ: 0.2 },
+  saia: true, difusor: true,
+  farol: { y: 0.42 },
+  lanterna: { y: 0.62 },
+  escape: { y: 0.36 },
+  retrovisor: { x: 0.14, y: 0.8, z: 0.62 },
+  estilo: {
+    farol: "led", boca: "splitter", lanterna: "chuva", asa: "postes", escape: "um", colunas: [],
+    afina: { nariz: 0.18, cauda: 0.04, ombro: 0.06, teto: 0.32 }, extra: "barbatana", cabineVidro: true,
+  },
+  medidas: { comprimento: 4.75, frente: 1.05 },
+}
+
+/**
+ * VAQUEIRO (12/12): picape média de cabine simples dos anos 80, inventada. Capô comprido e reto,
+ * para-brisa em pé, cabine curta e a caçamba aberta (as laterais e a tampa são peças a mais,
+ * feicao.ts "cacamba"), com o santo-antônio e o tambor de combustível. 4,75 m.
+ */
+export const PICAPE_MEDIA: FormaCarro = {
+  ...DE_RUA, id: "picape",
+  perfilCorpo: [
+    [0.49, 0.34], [0.5, 0.46], [0.5, 0.66], [0.49, 0.78], [0.44, 0.85], [0.3, 0.89], [0.18, 0.91], // frente reta e capô
+    [0.0, 0.9], [-0.12, 0.9], [-0.15, 0.62], [-0.46, 0.62], // a cintura e o assoalho da caçamba
+    [-0.49, 0.6], [-0.5, 0.5], [-0.5, 0.42], [-0.49, 0.34],
+  ],
+  perfilCabine: [[0.18, 0.91], [0.07, 1.38], [0.02, 1.43], [-0.09, 1.43], [-0.125, 1.38], [-0.14, 0.92], [0.0, 0.9]],
+  larguraCorpo: 0.9, larguraCabine: 0.86, chanfro: 0.06, chanfroCabine: 0.05,
+  roda: { raio: 0.35, largura: 0.34, aro: 0.6, raios: 5 },
+  paraLama: { folga: 0.06, estica: 1.1 },
+  faixa: { comprimento: 0.24, x: 0.32, y: 0.9, largura: 0.34, inclina: -0.06 },
+  asa: null,
+  farol: { y: 0.7 },
+  lanterna: { y: 0.78 },
+  escape: { y: 0.34 },
+  retrovisor: { x: 0.13, y: 1.02, z: 0.56 },
+  estilo: {
+    farol: "retangular", boca: "bocao", lanterna: "tampa", asa: "labio", escape: "um", colunas: [],
+    afina: { nariz: 0.02, cauda: 0, ombro: 0.02, teto: 0.1 }, extra: "cacamba",
+  },
+  medidas: { comprimento: 4.75, frente: 0.88 },
+}
+
+export const FORMAS: readonly FormaCarro[] = [CUPE, CUNHA, PROTOTIPO, QUADRADO, ARREDONDADO, LONGO, LISO, SEDA, HATCH, TRES_VOLUMES, MEIO, GRAN, GOTA, LMP, PICAPE_MEDIA]
 
 /** A forma é do carro, não da garagem (06/12): cada carro com o seu desenho. */
 export const FORMA_DO_CARRO: Readonly<Record<string, string>> = {
   carcara: CUPE.id, tormenta: CUNHA.id, zenite: PROTOTIPO.id,
-  raijin: QUADRADO.id, hayate: ARREDONDADO.id, kitsune: LONGO.id, taifu: LISO.id, oni: SEDA.id,
+  raijin: QUADRADO.id, hayate: ARREDONDADO.id, kitsune: LONGO.id, taifu: LISO.id, oni: SEDA.id, faisca: HATCH.id, tropeiro: TRES_VOLUMES.id, sucuarana: MEIO.id, brasa: GRAN.id, cangaceiro: GOTA.id, estrela: LMP.id, vaqueiro: PICAPE_MEDIA.id,
 }
 export const formaDoCarro = (idCarro: string) => FORMA_DO_CARRO[idCarro] ?? CUPE.id
 
@@ -539,6 +749,12 @@ function lerTudo(a: Armazem): Salvo {
   return { v: 1, carros }
 }
 
+/** A cor de fábrica de cada carro (índice em PINTURAS), até o jogador pintar: a fila do lobby não fica toda vermelha. */
+const COR_DE_FABRICA: Record<string, number> = {
+  carcara: 0, tormenta: 8, sucuarana: 2, brasa: 4, cangaceiro: 7, zenite: 3, estrela: 1,
+  raijin: 7, hayate: 5, kitsune: 4, taifu: 1, faisca: 5, tropeiro: 6, oni: 2, vaqueiro: 9,
+}
+
 /** A receita salva do carro `idCarro` (ou o padrão, com a pintura antiga se houver). */
 export function lerVisual(idCarro = ID_CARRO_PADRAO, a: Armazem | null = armazemPadrao()): VisualCarro {
   const forma = formaDoCarro(idCarro)
@@ -547,7 +763,7 @@ export function lerVisual(idCarro = ID_CARRO_PADRAO, a: Armazem | null = armazem
   if (salvo) return { ...salvo, forma }
   let antiga: string | null = null
   try { antiga = a.getItem(CHAVE_PINTURA_ANTIGA) } catch { /* sem armazém */ }
-  return normalizarVisual({ ...VISUAL_PADRAO, forma, pintura: antiga === null ? undefined : Number(antiga) })
+  return normalizarVisual({ ...VISUAL_PADRAO, forma, pintura: antiga === null ? COR_DE_FABRICA[idCarro] : Number(antiga) })
 }
 
 /** Guarda a receita do carro `idCarro` sem mexer na dos outros. Falha calada (vale só nesta visita). */

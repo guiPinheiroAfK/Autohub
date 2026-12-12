@@ -1,16 +1,40 @@
-import { useEffect, useRef, useState } from "react"
-import type { EstadoPausa, JogoV4 } from "@/game/autodash/v4/jogo"
+import { useCallback, useEffect, useRef, useState } from "react"
+import type { EstadoPausa, EstadoToque, JogoV4 } from "@/game/autodash/v4/jogo"
+import { larguraDoToque, lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { lerDrift, lerNivelRivais, lerTransito } from "@/game/autodash/v4/salvos"
 import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
 import type { CorridaOnline } from "@/game/autodash/v4/online/corrida"
+import type { DesafioDoDia } from "@/game/autodash/v4/desafio-do-dia"
+import type { Prova } from "@/game/autodash/v4/prova"
+import { FILTROS, type Filtro, type SalaDeReplay } from "@/game/autodash/v4/sala-de-replay"
+import { Avisos } from "./Avisos"
+import { Dicas, type ModoDica } from "./Dicas"
 import { Pausa } from "./Pausa"
+import { Replay } from "./Replay"
 import { Toque } from "./Toque"
+import { useFeitos } from "./useFeitos"
+import { usePadMenu } from "./usePadMenu"
 import { useToque } from "./useToque"
 
 /**
  * A corrida: o jogo (e o Three.js) só é baixado aqui, quando alguém aperta CORRER; o
  * lobby não carrega nada disso. Voltar ao lobby desmonta esta tela e destrói o jogo.
  */
-export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, evento }: { aoVoltar: () => void; desafio?: Desafio | null; online?: CorridaOnline; tutorial?: boolean; arrancada?: boolean; evento?: boolean }) {
+interface Props {
+  aoVoltar: () => void
+  desafio?: Desafio | null
+  online?: CorridaOnline
+  tutorial?: boolean
+  arrancada?: boolean
+  evento?: boolean
+  /** Prova marcada (campeonato ou desafio do dia) e, no segundo caso, a meta. */
+  prova?: Prova
+  desafioDoDia?: DesafioDoDia
+  /** Enter depois da etapa do campeonato. */
+  aoSeguir?: () => void
+}
+
+export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, evento, prova, desafioDoDia, aoSeguir }: Props) {
   const caixaRef = useRef<HTMLDivElement>(null)
   const glRef = useRef<HTMLCanvasElement>(null)
   const hudRef = useRef<HTMLCanvasElement>(null)
@@ -22,10 +46,21 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
   const tutorialInicial = useRef(tutorial)
   const arrancadaInicial = useRef(arrancada)
   const eventoInicial = useRef(evento)
+  const provaInicial = useRef(prova)
+  const seguir = useRef(aoSeguir)
+  useEffect(() => { seguir.current = aoSeguir }, [aoSeguir])
+  const { avisos, tirar, aoFeito, aoEtapa } = useFeitos(desafioDoDia)
   const [pausa, setPausa] = useState<EstadoPausa | null>(null)
+  const [replay, setReplay] = useState<SalaDeReplay | null>(null)
+  const [filtro, setFiltro] = useState<Filtro>("nenhum")
   const [pronto, setPronto] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const toque = useToque()
+  const [estadoToque, setEstadoToque] = useState<EstadoToque | null>(null)
+  const [opcoes, setOpcoes] = useState(lerOpcoes)
+  const [modoDica] = useState<ModoDica>(() => online ? "sala" : prova ? prova.modo : tutorial ? "tutorial" : arrancada ? "arrancada" : desafio ? "relogio"
+    : lerTransito() ? "transito" : lerDrift() ? "drift" : lerNivelRivais() ? "corrida" : "relogio")
+  usePadMenu(!!pausa) // o replay abre por cima da pausa: B (Esc) sai dele
   const [empe, setEmpe] = useState(() => typeof matchMedia === "function" && matchMedia("(orientation: portrait)").matches)
 
   // celular em pé: a pista 16:9 vira uma faixa. Avisa para girar e, no toque, tenta tela
@@ -63,7 +98,10 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
           tutorial: tutorialInicial.current,
           arrancada: arrancadaInicial.current,
           evento: eventoInicial.current,
-          toque: typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
+          prova: provaInicial.current,
+          aoFeito, aoEtapa,
+          aoSeguir: () => seguir.current?.(),
+          aoReplay: () => setReplay(jogo.abrirReplay()),
         })
         jogoRef.current = jogo
         if (import.meta.env.DEV) (globalThis as { __v4?: JogoV4 }).__v4 = jogo
@@ -80,7 +118,41 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
       jogoRef.current = null
       if (import.meta.env.DEV) delete (globalThis as { __v4?: JogoV4 }).__v4
     }
+  }, [aoFeito, aoEtapa])
+
+  const avisoAgora = avisos[0]?.id
+  useEffect(() => { if (avisoAgora !== undefined) jogoRef.current?.somDeConquista() }, [avisoAgora])
+
+  // os botões de toque: o que aparece muda com o câmbio, o box e o fim da prova
+  useEffect(() => {
+    const j = jogoRef.current
+    if (!pronto || !j) return
+    if (!toque) { j.usarToque(0); return }
+    const ver = () => {
+      const e = j.estadoToque
+      j.usarToque(larguraDoToque(opcoes, e.manual))
+      setEstadoToque((a) => (a && JSON.stringify(a) === JSON.stringify(e) ? a : e))
+    }
+    ver()
+    const id = setInterval(ver, 200)
+    return () => clearInterval(id)
+  }, [toque, pronto, opcoes])
+
+  // a tela do celular não apaga enquanto se corre (o navegador solta a trava ao trocar de aba)
+  useEffect(() => {
+    let vivo = true, trava: WakeLockSentinel | null = null
+    const pedir = () => {
+      if (document.visibilityState !== "visible" || !navigator.wakeLock) return
+      navigator.wakeLock.request("screen").then((t) => { if (vivo) trava = t; else void t.release() }).catch(() => { /* bateria fraca ou sem permissão */ })
+    }
+    pedir()
+    document.addEventListener("visibilitychange", pedir)
+    return () => { vivo = false; document.removeEventListener("visibilitychange", pedir); void trava?.release().catch(() => {}) }
   }, [])
+
+  const volanteDoToque = useCallback((v: number | null) => jogoRef.current?.volanteDoToque(v), [])
+
+  const fecharReplay = useCallback(() => { jogoRef.current?.fecharReplay(); setReplay(null); setFiltro("nenhum") }, [])
 
   const alternar = (o: "fantasma" | "linha" | "som") => {
     const j = jogoRef.current!
@@ -98,7 +170,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
       onContextMenu={(e) => { if (!pausa) e.preventDefault() }}
     >
       <div ref={caixaRef} className="relative" style={{ aspectRatio: "16 / 9", width: "min(100vw, 177.8dvh)" }}>
-        <canvas ref={glRef} className="absolute inset-0 h-full w-full" />
+        <canvas ref={glRef} className="absolute inset-0 h-full w-full" style={replay ? { filter: FILTROS.find((f) => f.id === filtro)!.css } : undefined} />
         {/* na pausa o HUD some: os painéis dele (placar, resultado, avisos) ficavam embolados atrás do menu (dono, 08/12) */}
         <canvas ref={hudRef} className={`pointer-events-none absolute inset-0 h-full w-full ${pausa ? "invisible" : ""}`} />
         {!pronto && (
@@ -106,19 +178,34 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
             {erro ? <span>Não deu para abrir o jogo: {erro}</span> : "Montando a pista…"}
           </div>
         )}
-        {toque && pronto && !pausa && (
-          <Toque tocar={(t, a) => jogoRef.current?.tocar(t, a)} acao={(a) => jogoRef.current?.acaoToque(a)} />
+        {toque && pronto && !pausa && estadoToque && (
+          <Toque
+            estado={estadoToque}
+            opcoes={opcoes}
+            tocar={(t, a) => jogoRef.current?.tocar(t, a)}
+            sinal={(a, desce) => jogoRef.current?.sinalToque(a, desce)}
+            volante={volanteDoToque}
+            acao={(a) => jogoRef.current?.acaoToque(a)}
+          />
         )}
+        {!pausa && <Avisos avisos={avisos} aoSair={tirar} />}
+        {pronto && !pausa && <Dicas modo={modoDica} toque={toque} />}
       </div>
       {toque && empe && !pausa && (
         <div className="pointer-events-none absolute inset-x-0 top-6 text-center font-display text-white/80">Gire o celular para jogar deitado ↻</div>
       )}
-      {pausa && (
+      {replay && <Replay sala={replay} filtro={filtro} aoFiltrar={setFiltro} aoFotografar={() => jogoRef.current!.fotografar(filtro)} aoSair={fecharReplay} />}
+      {replay && <Avisos avisos={avisos} aoSair={tirar} />}
+      {pausa && !replay && (
         <Pausa
           estado={pausa}
+          toque={toque}
+          mudar={(m) => { const n = jogoRef.current!.mudarNaPausa(m); setOpcoes(n.opcoes); return n }}
           aoContinuar={() => jogoRef.current?.pausar(false)}
           aoRecomecar={() => jogoRef.current?.recomecarDoGrid()}
           aoVoltar={aoVoltar}
+          aoRebobinar={() => { jogoRef.current?.pausar(false); jogoRef.current?.rebobinar() }}
+          aoReplay={() => setReplay(jogoRef.current!.abrirReplay())}
           alternar={alternar}
         />
       )}

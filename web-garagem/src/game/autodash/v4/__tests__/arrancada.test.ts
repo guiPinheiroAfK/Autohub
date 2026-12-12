@@ -2,7 +2,7 @@
 // com o carro de verdade.
 import { describe, expect, it } from "vitest"
 import { HZ, novoCarro } from "../carro"
-import { CARROS, CARRO_PADRAO } from "../carros"
+import { CARRO_PADRAO, GARAGEM } from "../carros"
 import { ARRANCADA, type Medida, PISTA_ARRANCADA, RivalArrancada, comandoDaArrancada, lerRecordeArrancada, medir, novaArrancada, passoArrancada, porNaFaixa, recordeDe, total } from "../arrancada"
 import { AJUDAS_PADRAO, lerTeclas, novoControle, type Teclas } from "../controle"
 import { novoMundo, passoMundo } from "../mundo"
@@ -101,7 +101,7 @@ describe("arrancada", () => {
     expect(w.carro.cambio.embreagem).toBe(false)
   })
 
-  it.each(CARROS.map((c) => [c.nome, c.def] as const))("%s: o rival anda reto na faixa e chega", (_n, def) => {
+  it.each(GARAGEM.map((c) => [c.nome, c.def] as const))("%s: o rival anda reto na faixa e chega", (_n, def) => {
     const { a, r } = correr(def)
     expect(a.rival.t402).not.toBeNull()
     expect(Math.abs(r.proj.lado + ARRANCADA.faixa)).toBeLessThan(2)
@@ -117,7 +117,7 @@ describe("arrancada", () => {
 })
 
 describe("arrancada: faixas, punições e paraquedas", () => {
-  it.each(CARROS.map((c) => [c.nome, c.def] as const))("%s: com paraquedas e freio, para dentro da área de frenagem", (_n, def) => {
+  it.each(GARAGEM.map((c) => [c.nome, c.def] as const))("%s: com paraquedas e freio, para dentro da área de frenagem", (_n, def) => {
     const { a, w } = correr(def)
     expect(a.jog.falta).toBeNull()
     expect(a.jog.parou!).toBeGreaterThan(100) // o freio é o leve: não para como na pista

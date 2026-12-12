@@ -114,7 +114,7 @@ export async function empacotar(desc: string): Promise<string> {
   const b = new Uint8Array(await new Response(new Blob([desc]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer())
   let s = ""
   for (const x of b) s += String.fromCharCode(x)
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/={1,2}$/, "")
 }
 export async function desempacotar(texto: string): Promise<string> {
   const t = texto.trim()

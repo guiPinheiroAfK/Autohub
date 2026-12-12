@@ -4,16 +4,21 @@ import { lerControlesSalvos } from "@/game/autodash/v4/salvos"
 /** As teclas fixas do jogo; as de dirigir vêm dos controles personalizados (controles.ts). */
 const FIXAS: [string, string][] = [
   ["Roda do mouse", "sobe e reduz marcha (liga o sequencial) · Z volta ao automático"],
+  ["Backspace", "rebobina 5 s (a volta não vale; 3 por corrida)"],
+  ["8", "replay dos últimos segundos e modo foto"],
   ["R", "volta para a pista (a volta não vale)"],
   ["Enter", "recomeça do grid"],
   ["Esc ou P", "pausa"],
   ["C", "câmera · Tab segurado olha para trás · 1 retrovisor"],
   ["G · L", "fantasma · linha de corrida"],
   ["T · B · K", "tração · ABS · direção assistida"],
-  ["X · N · U · O · V", "pista · carro · asa · modo (rivais, trânsito) · pintura"],
-  ["M · J · I · F · H", "som · telemetria · painel de teclas · fps · ajuda"],
+  ["X · N · U · O · V", "pista · carro · asa · modo (rivais, drift) · pintura"],
+  ["4 · 5", "pneu da próxima parada · aceitar o box"],
+  ["3", "o piloto de teste mostra (tutorial e drift)"],
+  ["2", "publica a melhor volta como desafio"],
+  ["M · J · I · 9 · 0", "som · telemetria · painel de teclas · fps · ajuda"],
   ["Y", "baixa as voltas guardadas"],
-  ["Controle", "analógico volante · Y volta à pista · X câmera · Start pausa · Back recomeça (gás, freio, freio de mão, embreagem e marchas: em Controles)"],
+  ["Controle", "analógico volante · Y volta à pista · X câmera · Start pausa · Back recomeça (os outros botões mudam em Controles e som)"],
 ]
 
 function linhas(): [string, string][] {

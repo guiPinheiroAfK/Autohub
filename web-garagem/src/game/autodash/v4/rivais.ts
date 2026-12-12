@@ -399,10 +399,28 @@ export interface Toque extends Contato {
  */
 export function colisoes(cs: readonly Carro[], longe: number[], dt: number): Toque[] {
   const toques: Toque[] = []
-  for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
-    const k = a * cs.length + b, c = contato(cs[a], cs[b])
+  for (let a = 0; a < cs.length; a++) contraTodos(cs, a, longe, dt, toques)
+  return toques
+}
+
+/** Só os contatos do primeiro de `cs` com os outros (na sala de trânsito, quem bate nos outros é o dono). */
+export function colisoesDoPrimeiro(cs: readonly Carro[], longe: number[], dt: number): Toque[] {
+  const toques: Toque[] = []
+  contraTodos(cs, 0, longe, dt, toques)
+  return toques
+}
+
+/** O contato do carro `a` com cada um dos que vêm depois dele na lista. */
+function contraTodos(cs: readonly Carro[], a: number, longe: number[], dt: number, toques: Toque[]) {
+  for (let b = a + 1; b < cs.length; b++) {
+    const k = a * cs.length + b, c = longeDemais(cs[a], cs[b]) ? null : contato(cs[a], cs[b])
     if (c) { toques.push({ ...c, a, b, novo: (longe[k] ?? Infinity) >= CONTATO.solta }); longe[k] = 0 }
     else longe[k] = (longe[k] ?? Infinity) + dt
   }
-  return toques
+}
+
+/** Descarte barato, sem seno nem cosseno: longe demais até para os para-choques se tocarem (o trânsito tem centenas de pares por passo). */
+function longeDemais(a: Carro, b: Carro) {
+  const r = (a.def.comprimento + a.def.largura + b.def.comprimento + b.def.largura) / 2
+  return Math.abs(a.x - b.x) > r || Math.abs(a.y - b.y) > r
 }

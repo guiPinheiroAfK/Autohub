@@ -12,7 +12,7 @@
 // por ora o desenho só segue `largura`, `comprimento`, `a` e `b`.
 import { ACERTO_PADRAO, type Acerto } from "./acertos"
 import { type CarroDef } from "./carro"
-import { MOTOR_TESTE, type MotorDef } from "./motor"
+import { MOTOR_TESTE, type MotorDef, TURBO_RUA } from "./motor"
 import type { MotorV4 } from "./som" // só o tipo: o lobby lê carros.ts sem baixar o som
 
 /**
@@ -35,6 +35,8 @@ export interface CarroV4 {
   resumo: string
   /** Som do motor (perfil do som antigo, som.ts). */
   motor: MotorV4
+  /** Só corre num modo (a picape, na Arrancada): fora das pistas, dos rivais e das medalhas. */
+  so?: "arrancada"
   /** A física de fábrica (o acerto "Asa média"). */
   def: CarroDef
   /** Asa média (de fábrica), baixa e alta, todas empatadas na classe (balanco.test.ts). */
@@ -48,6 +50,7 @@ export interface CarroV4 {
 export const FAIXA_GRAVADA: Partial<Record<MotorV4, readonly [number, number]>> = {
   boxer6: [890, 7920], "v8-plano": [990, 8860], v12: [940, 11690], "v8-cruzado": [720, 6250], "v8-cruzado-ford": [710, 5450],
   "i6-corrida": [1000, 7900], i6: [1000, 5900], v6: [715, 7430], i4: [1000, 8400], "i4-turbo": [1000, 8400],
+  "i4-pequeno": [750, 7300], "i6-aspirado": [1050, 6900], v10: [900, 8890], "v6-biturbo": [1000, 6550],
 }
 
 const motor = (o: Partial<MotorDef>): MotorDef => ({ ...MOTOR_TESTE, ...o })
@@ -126,6 +129,69 @@ const TORMENTA: CarroDef = {
   }),
 }
 
+/** N·m de pico do SUÇUARANA (achado pelo piloto até empatar com o CARCARÁ, balanco.test). */
+const PICO_SUCUARANA = 448
+/**
+ * SUÇUARANA (11/12, plano de 06/12): GT de motor central, V8 plano de giro alto (a gravação do
+ * F136, até 8860). 58% do peso atrás: sai da curva tracionando e a traseira é a que mais pede
+ * cuidado na freada da GT. O mais leve da GT; menos torque que os muscle cars, mais giro.
+ */
+export const SUCUARANA: CarroDef = {
+  id: "sucuarana-1", nome: "SUÇUARANA",
+  massa: 1450, inercia: 2100, a: 1.52, b: 1.1, altura: 0.38,
+  mu: 1.8, equilibrio: 1.14, cda: 0.88, cla: 2.8, aeroFrente: 0.42,
+  freio: 2.2, freioFrente: 0.64, esterco: 0.55, circuloNaAssistida: true,
+  largura: 1.95, comprimento: 4.55,
+  motor: motor({
+    curva: [[1000, PICO_SUCUARANA * 0.55], [3000, PICO_SUCUARANA * 0.78], [4500, PICO_SUCUARANA * 0.92], [6000, PICO_SUCUARANA], [7800, PICO_SUCUARANA * 0.93], [8600, PICO_SUCUARANA * 0.82]].map(([r, t]) => [r, Math.round(t)] as const),
+    rpmLenta: 1000, rpmCorte: 8600, rpmSobe: 8350, rpmReduz: 6800, marchas: [80, 118, 158, 200, 244, 292], troca: 0.1, freioMotor: 100,
+  }),
+}
+
+/** N·m de pico do BRASA e do CANGACEIRO (achados pelo piloto até empatar com o CARCARÁ). */
+const PICO_BRASA = 490
+const PICO_CANGACEIRO = 505
+/** A curva de torque de um aspirado de giro alto: cheia no meio, o pico em `pico`, cai até o corte. */
+const aspirado = (pico: number, rpmPico: number, corte: number) => ([
+  [1000, 0.52], [rpmPico * 0.45, 0.76], [rpmPico * 0.72, 0.9], [rpmPico, 1], [(rpmPico + corte) / 2, 0.95], [corte, 0.84],
+] as const).map(([r, t]) => [Math.round(r), Math.round(t * pico)] as const)
+
+/**
+ * BRASA (11/12, plano de 06/12): GT de motor dianteiro, o V10 atrás do eixo da frente (a gravação
+ * do 1LR, até 8890). Peso meio a meio, comprido e estável: o mais fácil da GT de levar no limite,
+ * e o que mais anda na reta comprida.
+ */
+export const BRASA: CarroDef = {
+  id: "brasa-1", nome: "BRASA",
+  massa: 1560, inercia: 2450, a: 1.36, b: 1.34, altura: 0.42,
+  mu: 1.77, equilibrio: 1.14, cda: 0.84, cla: 2.5, aeroFrente: 0.46,
+  freio: 2.2, freioFrente: 0.68, esterco: 0.55, circuloNaAssistida: true,
+  largura: 1.95, comprimento: 4.7,
+  motor: motor({
+    curva: aspirado(PICO_BRASA, 6800, 8700),
+    rpmLenta: 1000, rpmCorte: 8700, rpmSobe: 8450, rpmReduz: 6900, marchas: [84, 124, 166, 210, 256, 304], troca: 0.1, freioMotor: 110,
+  }),
+}
+
+/**
+ * CANGACEIRO (11/12, plano de 06/12): GT de motor traseiro, boxer seis aspirado (a gravação do
+ * boxer 6 de pista, até 7920). 58% do peso atrás: tração de sobra na saída e freada curta, mas a
+ * frente leve abre na curva rápida e a traseira, se solta, vem de uma vez. Com 63% atrás e pneu
+ * de 1,82 ele não saía de lado: o piloto do Parque ficava 2 s de lado por volta (os outros, 6 a
+ * 29) e o zerinho do tutorial saía do asfalto; com 58% e 1,74 faz os dois.
+ */
+export const CANGACEIRO: CarroDef = {
+  id: "cangaceiro-1", nome: "CANGACEIRO",
+  massa: 1420, inercia: 2050, a: 1.48, b: 1.06, altura: 0.4,
+  mu: 1.74, equilibrio: 1.2, cda: 0.86, cla: 2.6, aeroFrente: 0.4,
+  freio: 2.3, freioFrente: 0.6, esterco: 0.55, circuloNaAssistida: true,
+  largura: 1.9, comprimento: 4.5,
+  motor: motor({
+    curva: aspirado(PICO_CANGACEIRO, 6300, 7800),
+    rpmLenta: 1000, rpmCorte: 7800, rpmSobe: 7600, rpmReduz: 6200, marchas: [78, 116, 156, 198, 242, 288], troca: 0.1, freioMotor: 110,
+  }),
+}
+
 /**
  * ZÊNITE: protótipo aberto de pista, V12 de giro alto, 920 kg e muita asa. O mais rápido
  * na curva rápida e na freada; o mais exigente. Se ficar rápido demais para o teclado ou a
@@ -146,22 +212,47 @@ const ZENITE: CarroDef = {
   }),
 }
 
+/** N·m de pico do ESTRELA (achado pelo piloto até empatar com o ZÊNITE). */
+const PICO_ESTRELA = 865
+/**
+ * ESTRELA (11/12, plano de 06/12): protótipo de cabine fechada, V6 biturbo (a gravação do V6
+ * 60°, até 6550). Torque cheio desde baixo e o giro curto: anda mais na saída da curva lenta
+ * que o ZÊNITE e menos na curva rápida (menos asa); mais pesado, mais manso de levar.
+ */
+export const ESTRELA: CarroDef = {
+  id: "estrela-1", nome: "ESTRELA",
+  massa: 990, inercia: 1300, a: 1.58, b: 1.32, altura: 0.31,
+  mu: 1.74, equilibrio: 1.18, cda: 1.0, cla: 3.6, aeroFrente: 0.46,
+  freio: 2.7, freioFrente: 0.64, esterco: 0.5, circuloNaAssistida: true,
+  largura: 2.0, comprimento: 4.75,
+  motor: motor({
+    curva: [[1000, PICO_ESTRELA * 0.45], [2500, PICO_ESTRELA * 0.85], [3200, PICO_ESTRELA], [5200, PICO_ESTRELA], [6000, PICO_ESTRELA * 0.9], [6500, PICO_ESTRELA * 0.78]].map(([r, t]) => [r, Math.round(t)] as const),
+    rpmLenta: 1000, rpmCorte: 6500, rpmSobe: 6300, rpmReduz: 5100, marchas: [100, 140, 180, 218, 258, 300], troca: 0.07, freioMotor: 70,
+    // turbina de corrida: enche mais rápido e o motor vazio entrega mais
+    turbo: { atraso: 0.3, minimo: 0.8, entra: 2000 },
+  }),
+}
+
 /*
  * Classe Rua (06/12): esportivos japoneses de rua dos anos 90 e 2000, pedido do dono.
  * Pneu de rua (aderência 1,42–1,55), pouca asa, 1380–1520 kg, ~13% mais lentos que os GT na
  * Serra. Cada um tem caráter próprio; a potência de cada um foi achada pelo piloto
  * automático até a média das cinco pistas empatar com o RAIJIN (balanco.test).
  */
+/** N·m de pico do FAÍSCA (achado pelo piloto até empatar com o RAIJIN, balanco.test). */
+const PICO_FAISCA = 350
+/** N·m de pico do TROPEIRO (achado pelo piloto até empatar com o RAIJIN, balanco.test). */
+const PICO_TROPEIRO = 485
 const RUA = { altura: 0.48, freioFrente: 0.66, esterco: 0.6, circuloNaAssistida: true, largura: 1.8, comprimento: 4.4, aeroFrente: 0.45 }
-/** Seis em linha turbo: torque cheio de 3500 a 5500 giros, corte a 7400. */
-const i6 = (pico: number, marchas: number[]) => motor({
+/** Seis em linha turbo: torque cheio de 3500 a 5500 giros, corte a 7400 (o KITSUNE usa a curva sem o turbo). */
+const i6 = (pico: number, marchas: number[], turbo: MotorDef["turbo"] | null = TURBO_RUA) => motor({
   curva: [[1000, pico * 0.45], [2500, pico * 0.85], [3500, pico], [5500, pico], [6800, pico * 0.85], [7400, pico * 0.7]].map(([r, t]) => [r, Math.round(t)] as const),
-  rpmCorte: 7400, rpmSobe: 7150, rpmReduz: 6000, marchas,
+  rpmCorte: 7400, rpmSobe: 7150, rpmReduz: 6000, marchas, turbo: turbo ?? undefined,
 })
 /** Quatro cilindros turbo: o torque cai mais cedo, corte a 7500. */
 const i4 = (pico: number, marchas: number[]) => motor({
   curva: [[1000, pico * 0.4], [2800, pico * 0.85], [3500, pico], [5500, pico * 0.95], [6800, pico * 0.8], [7500, pico * 0.65]].map(([r, t]) => [r, Math.round(t)] as const),
-  rpmCorte: 7500, rpmSobe: 7250, rpmReduz: 6100, marchas,
+  rpmCorte: 7500, rpmSobe: 7250, rpmReduz: 6100, marchas, turbo: { ...TURBO_RUA, atraso: 0.4, entra: 2600 },
 })
 
 /** RAIJIN (estilo R32): cupê quadrado, seis em linha biturbo, integral 40/60. A referência da Rua. */
@@ -183,7 +274,7 @@ const HAYATE: CarroDef = {
 const KITSUNE: CarroDef = {
   ...RUA, id: "kitsune-1", nome: "KITSUNE", massa: 1450, inercia: 2000, a: 1.32, b: 1.33,
   mu: 1.5, equilibrio: 1.12, cda: 0.74, cla: 1.0, freio: 1.75,
-  motor: i6(410, [62, 98, 138, 176, 214, 250]),
+  motor: i6(410, [62, 98, 138, 176, 214, 250], null),
 }
 /**
  * TAIFU (estilo Supra): cupê longo, seis em linha turbo, tração traseira. A maior máxima; sai
@@ -195,6 +286,8 @@ const TAIFU: CarroDef = {
   motor: motor({
     curva: [[1000, 251], [2500, 474], [3500, 561], [5000, 561], [5600, 503], [5900, 445]],
     rpmCorte: 5900, rpmSobe: 5700, rpmReduz: 4700, marchas: [66, 106, 150, 194, 238, 282],
+    // a turbina grande do seis em linha: a que mais demora a encher
+    turbo: { ...TURBO_RUA, atraso: 0.65, entra: 2500 },
   }),
 }
 /** ONI (estilo Evo): sedã de asa enorme, quatro turbo, integral 45/55. Gruda na curva, morre na reta. */
@@ -202,6 +295,43 @@ const ONI: CarroDef = {
   ...RUA, id: "oni-1", nome: "ONI", massa: 1400, inercia: 2000, a: 1.22, b: 1.38,
   mu: 1.55, equilibrio: 1.22, cda: 0.92, cla: 1.9, freio: 1.8, freioFrente: 0.7, tracaoFrente: 0.45,
   motor: i4(385, [56, 88, 122, 156, 192, 228]),
+}
+
+/**
+ * Quatro aspirado que gosta de giro: o comando variável entra a 5300 e o torque segue até o
+ * corte de 7300 (o fim da gravação do 1.6 aspirado, `i4-pequeno`).
+ */
+const i4Alto = (pico: number, marchas: number[]) => motor({
+  curva: [[1000, pico * 0.5], [2700, pico * 0.72], [4800, pico * 0.82], [5300, pico * 0.95], [6700, pico], [7300, pico * 0.9]].map(([r, t]) => [r, Math.round(t)] as const),
+  rpmLenta: 850, rpmCorte: 7300, rpmSobe: 7100, rpmReduz: 5700, marchas,
+})
+/**
+ * FAÍSCA (plano de 06/12, estudo 07): hatch leve de tração dianteira, quatro aspirado que gira
+ * até 7300. 57% do peso na frente (com 60% o zerinho do tutorial não saía: no acerto de drift a
+ * tração vai para trás e o carro girava 1,8 volta em 15 s); a traseira leve gira na freada, então
+ * `equilibrio` alto segura (no estudo, com 1,15 a deriva freando e virando chegava a 33°). O
+ * mais leve da Rua; a potência foi achada pelo piloto até empatar com o RAIJIN (balanco.test).
+ */
+export const FAISCA: CarroDef = {
+  ...RUA, id: "faisca-1", nome: "FAÍSCA", massa: 1090, inercia: 1500, a: 1.08, b: 1.44,
+  mu: 1.48, equilibrio: 1.35, cda: 0.66, cla: 0.9, freio: 1.7, freioFrente: 0.72, tracaoFrente: 1,
+  largura: 1.75, comprimento: 4.1, diferencial: "aberto",
+  motor: i4Alto(PICO_FAISCA, [58, 90, 124, 158, 192, 228]),
+}
+
+/**
+ * TROPEIRO (11/12, plano de 06/12): sedã de três volumes de tração traseira, seis em linha
+ * aspirado de torque largo (o som do M52, até 6900). Pesado e comprido, com o peso quase
+ * meio a meio: entra na curva manso e sai de lado no gás. Inércia de 2600 (com 2300 o piloto de
+ * drift do Parque batia no muro duas vezes por volta: o carro girava rápido demais para o peso).
+ */
+export const TROPEIRO: CarroDef = {
+  ...RUA, id: "tropeiro-1", nome: "TROPEIRO", massa: 1480, inercia: 2600, a: 1.32, b: 1.41,
+  mu: 1.45, equilibrio: 1.16, cda: 0.7, cla: 0.8, freio: 1.7, comprimento: 4.6,
+  motor: motor({
+    curva: [[1000, PICO_TROPEIRO * 0.62], [2500, PICO_TROPEIRO * 0.88], [3800, PICO_TROPEIRO], [4800, PICO_TROPEIRO], [6000, PICO_TROPEIRO * 0.9], [6900, PICO_TROPEIRO * 0.76]].map(([r, t]) => [r, Math.round(t)] as const),
+    rpmLenta: 1000, rpmCorte: 6900, rpmSobe: 6700, rpmReduz: 5400, marchas: [62, 100, 140, 180, 220, 258],
+  }),
 }
 
 export const CARROS: CarroV4[] = [
@@ -216,9 +346,29 @@ export const CARROS: CarroV4[] = [
     def: TORMENTA, acertos: acertosDe(TORMENTA, 0.68, 1.07),
   },
   {
+    id: "sucuarana", nome: "SUÇUARANA", motor: "v8-plano", classe: "gt",
+    resumo: "GT de motor central, V8 plano de giro alto: sai da curva tracionando; a traseira pede cuidado",
+    def: SUCUARANA, acertos: acertosDe(SUCUARANA, 0.72, 1.05),
+  },
+  {
+    id: "brasa", nome: "BRASA", motor: "v10", classe: "gt",
+    resumo: "GT de motor dianteiro, V10 de giro alto: meio a meio, estável no limite, o melhor na reta",
+    def: BRASA, acertos: acertosDe(BRASA, 0.7, 1.0),
+  },
+  {
+    id: "cangaceiro", nome: "CANGACEIRO", motor: "boxer6", classe: "gt",
+    resumo: "GT de motor traseiro, boxer seis: tração e freada de sobra; a frente abre e a traseira vem de uma vez",
+    def: CANGACEIRO, acertos: acertosDe(CANGACEIRO, 0.7, 1.02),
+  },
+  {
     id: "zenite", nome: "ZÊNITE", motor: "v12", classe: "prototipo",
     resumo: "protótipo leve com muita asa: curva rápida e freada; o mais exigente",
     def: ZENITE, acertos: acertosDe(ZENITE, 0.80, 1.35),
+  },
+  {
+    id: "estrela", nome: "ESTRELA", motor: "v6-biturbo", classe: "prototipo",
+    resumo: "protótipo fechado, V6 biturbo: torque desde baixo, sai forte da curva lenta; mais manso que o ZÊNITE",
+    def: ESTRELA, acertos: acertosDe(ESTRELA, 0.7, 1.3),
   },
   {
     id: "raijin", nome: "RAIJIN", motor: "i6-corrida", classe: "rua",
@@ -241,11 +391,49 @@ export const CARROS: CarroV4[] = [
     def: TAIFU, acertos: acertosDe(TAIFU, 0.52, 0.77),
   },
   {
+    id: "faisca", nome: "FAÍSCA", motor: "i4-pequeno", classe: "rua",
+    resumo: "hatch leve de tração dianteira, 4 aspirado: o mais leve da Rua, puxa pela frente na curva",
+    def: FAISCA, acertos: acertosDe(FAISCA, 0.62, 0.72),
+  },
+  {
+    id: "tropeiro", nome: "TROPEIRO", motor: "i6-aspirado", classe: "rua",
+    resumo: "sedã de tração traseira, seis em linha aspirado: manso na entrada, sai de lado no gás",
+    def: TROPEIRO, acertos: acertosDe(TROPEIRO, 0.64, 0.76),
+  },
+  {
     id: "oni", nome: "ONI", motor: "i4", classe: "rua",
     resumo: "sedã de asa enorme, integral: gruda na curva; não passa de 230",
     def: ONI, acertos: acertosDe(ONI, 0.83, 1.02),
   },
 ]
+
+/**
+ * VAQUEIRO (dono, 12/12: "picape de arrancada, ~1000 cv"): picape leve dos anos 80 com um seis em
+ * linha de turbina enorme, inventada. Só corre na Arrancada, já preparada (`preparado` não mexe):
+ * entre-eixos comprido, o peso no eixo de trás, pneu de arrancada e quatro marchas. A turbina
+ * demora a encher: largar com o giro embaixo é ficar parado vendo o outro ir.
+ */
+const PICO_VAQUEIRO = 1085
+export const VAQUEIRO: CarroDef = {
+  ...RUA, id: "vaqueiro-1", nome: "VAQUEIRO", massa: 1200, inercia: 2700, a: 1.62, b: 1.28, altura: 0.5,
+  mu: 1.95, equilibrio: 1.2, cda: 0.72, cla: 0.6, freio: 2.5, comprimento: 4.75, largura: 1.82,
+  preparada: true, sabao: { mu: 0.65, ate: 120 / 3.6 },
+  motor: motor({
+    curva: [[1000, 0.32], [2800, 0.6], [4200, 0.9], [5200, 1], [6600, 0.98], [7200, 0.94], [7800, 0.82]].map(([r, t]) => [r, Math.round(PICO_VAQUEIRO * t)] as const),
+    rpmCorte: 7800, rpmSobe: 7500, rpmReduz: 5200, marchas: [95, 150, 215, 305],
+    turbo: { atraso: 0.55, minimo: 0.5, entra: 3200 },
+  }),
+}
+
+export const PICAPE: CarroV4 = {
+  id: "vaqueiro", nome: "VAQUEIRO", motor: "i6-corrida", classe: "rua", so: "arrancada",
+  resumo: "picape de 1000 cv, seis em linha com turbina enorme: a mais forte da reta, e a mais brava na saída",
+  def: VAQUEIRO, acertos: [{ id: "media", nome: "Arrancada", resumo: "pneu de arrancada e a turbina grande", def: VAQUEIRO }],
+}
+
+/** Todos os que têm desenho, ficha e garagem: os das pistas e a picape. */
+export const GARAGEM: readonly CarroV4[] = [...CARROS, PICAPE]
+export const nomeDaClasse = (c: CarroV4) => (c.so ? "Arrancada" : CLASSES[c.classe].nome)
 
 /** O carro de quem abre o jogo. */
 export const CARRO_PADRAO = CARROS[0]

@@ -50,11 +50,11 @@ export default function AutoDashV4AmigosPage() {
     const t = entrada.trim()
     const r = await abrir(t)
     if (!r.ok) { setErroAbrir(r.erro); return }
-    nav(r.desafio.codigo ? `/autodash/v4?desafio=${r.desafio.codigo}` : `/autodash/v4#d=${t.includes("#d=") ? t.split("#d=")[1] : t}`)
+    void nav(r.desafio.codigo ? `/autodash/v4?desafio=${r.desafio.codigo}` : `/autodash/v4#d=${t.includes("#d=") ? t.split("#d=")[1] : t}`)
   }
 
   return (
-    <div className="min-h-dvh bg-background px-4 py-6 text-foreground">
+    <div className="sempre-escuro min-h-dvh bg-background px-4 py-6 text-foreground">
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="flex items-center justify-between">
           <h1 className="flex items-center gap-2 font-display text-2xl font-bold"><Users className="size-6" /> Amigos</h1>

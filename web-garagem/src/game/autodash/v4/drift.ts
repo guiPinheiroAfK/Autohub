@@ -106,8 +106,9 @@ export function escalaMotorDrift(def: CarroDef): number {
 /** O carro com o acerto de drift. O id muda: fantasma e telemetria não se misturam com os de pista. */
 export function defDrift(def: CarroDef, traseira: Traseira): CarroDef {
   const k = escalaMotorDrift(def)
+  // o acerto de drift troca a tração para trás e fecha o diferencial (o FAÍSCA vem aberto)
   const motor = { ...def.motor, curva: def.motor.curva.map(([rpm, nm]) => [rpm, nm * k] as const) }
-  return { ...def, id: `${def.id}~drift-${traseira}`, esterco: Math.max(def.esterco, ACERTO_DRIFT.esterco), maoLat: ACERTO_DRIFT.mao, maoComGas: true, tracaoFrente: 0, equilibrio: ACERTO_DRIFT.equilibrio[traseira], motor, inercia: Math.max(def.inercia, def.massa * ACERTO_DRIFT.inerciaPorKg) / k }
+  return { ...def, id: `${def.id}~drift-${traseira}`, esterco: Math.max(def.esterco, ACERTO_DRIFT.esterco), maoLat: ACERTO_DRIFT.mao, maoComGas: true, tracaoFrente: 0, diferencial: "autoblocante", equilibrio: ACERTO_DRIFT.equilibrio[traseira], motor, inercia: Math.max(def.inercia, def.massa * ACERTO_DRIFT.inerciaPorKg) / k }
 }
 
 export interface Drift {
@@ -143,12 +144,14 @@ export interface Drift {
   /** 360s feitos na prova e o instante do último (o HUD mostra "360!"). */
   giros: number
   ultimoGiro: number | null
+  /** O carro quebrou antes da hora (dano ligado): a prova acabou ali. */
+  quebrou: boolean
 }
 
 export const novoDrift = (): Drift => ({
   pontos: 0, atual: 0, mult: 1, deLado: 0, reto: 0, lado: 0, ultimoLado: 0, angulo: 0,
   sequencias: 0, perdidas: 0, maior: 0, voltas: [], fim: false, ultimo: null,
-  rot: 0, bAntes: 0, rodando: 0, desdeGiro: Infinity, giros: 0, ultimoGiro: null,
+  rot: 0, bAntes: 0, rodando: 0, desdeGiro: Infinity, giros: 0, ultimoGiro: null, quebrou: false,
 })
 
 /** O que pode acabar com a sequência neste passo. */
@@ -228,6 +231,13 @@ export function fecharVoltaDrift(d: Drift, tempo: number, t: number) {
   if (d.fim) return
   d.voltas.push(tempo)
   if (d.voltas.length >= DRIFT.voltas) { fechar(d, t); d.fim = true }
+}
+
+/** O carro quebrou (dano.ts): a sequência se perde e a prova acaba com o que já estava garantido. */
+export function quebrarDrift(d: Drift, t: number) {
+  if (d.fim) return
+  perder(d, t)
+  d.fim = true; d.quebrou = true
 }
 
 /** O que fica salvo do melhor drift. */

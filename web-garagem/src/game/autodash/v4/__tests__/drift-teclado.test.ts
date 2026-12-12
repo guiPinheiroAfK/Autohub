@@ -7,7 +7,7 @@ import { type CarroDef, HZ, novoCarro, velocidade } from "../carro"
 import { CARROS } from "../carros"
 import { AJUDAS_PADRAO, DIRECAO_DRIFT, gasDeDrift, lerTeclas, novoControle, type Teclas } from "../controle"
 import { type Traseira, defDrift, escalaMotorDrift } from "../drift"
-import { PISTA_PATIO, novoTutorial, posicionar } from "../drift-tutorial"
+import { LICOES, PISTA_PATIO, novoTutorial, posicionar } from "../drift-tutorial"
 import { novoMundo, passoMundo } from "../mundo"
 import { montarPista } from "../pista"
 
@@ -19,7 +19,7 @@ const def = (id: string) => CARROS.find((c) => c.id === id)!.def
 /** Chega a `kmh`, puxa o freio de mão virando e segura o gás, corrigindo pelo ângulo (25°–45°). */
 function entrarDeLado(d: CarroDef, traseira: Traseira = "media", kmh = 60) {
   const w = novoMundo(patio, defDrift(d, traseira)); w.rodouEm = Infinity
-  const tu = novoTutorial(); tu.licao = 1; posicionar(w, tu)
+  const tu = novoTutorial(); tu.licao = LICOES.findIndex((l) => l.id === "curva"); posicionar(w, tu) // largada da lição da curva
   const ct = novoControle()
   let fase = 0, t0 = 0, deLado = 0, rodou = false
   for (let i = 0; i < 9 * HZ && !rodou; i++) {

@@ -12,14 +12,16 @@
 import { ACERTO_PADRAO } from "../acertos"
 import { PISTA_ARRANCADA } from "../arrancada"
 import { type CarroDef } from "../carro"
-import { CARROS, CARRO_PADRAO } from "../carros"
+import { CARRO_PADRAO, GARAGEM } from "../carros"
 import { RIVAIS, VISUAIS_RIVAIS } from "../rivais"
+import { PISTA_RODOVIA } from "../trafego"
 import { temposDosRivais } from "../ritmo"
 import { VISUAL_PADRAO, type VisualCarro, formaDoCarro } from "../visual"
 import { defDe } from "../salvos"
 import { carroDaFisica } from "./fantasma-amigo"
-import { CFG_PADRAO, type CfgSala, type Evento, type Jogador, MAX_JOGADORES, type Pacote, VERSAO_PROTOCOLO, escreverPacote, juntarPacotes, lerPacote, lerPacotes } from "./protocolo"
+import { CFG_PADRAO, type CfgSala, type Evento, type Jogador, MAX_JOGADORES, type Pacote, type PlacarSala, VERSAO_PROTOCOLO, escreverPacote, juntarPacotes, lerPacote, lerPacotes } from "./protocolo"
 import { REMOTO, Remoto } from "./remoto"
+import { ehTransito } from "./transito-sala"
 import type { Agenda, Canal } from "./transporte"
 
 /** Quem eu sou na sala (vai no "ola"). */
@@ -46,10 +48,17 @@ export const SALA = {
 
 export type Ordem = { id: number; tempo: number | null }[]
 
-/** Quantos cabem na sala: a arrancada é de dois (uma faixa para cada); a corrida, até 12. */
 /** A sala é de arrancada (402 m lado a lado, arrancada.ts) e não de voltas. */
 export const ehArrancada = (pista: string) => pista === PISTA_ARRANCADA.id
-export const maxJogadores = (pista: string) => ehArrancada(pista) ? 2 : MAX_JOGADORES
+/** A sala é de trânsito: todos soltos na rodovia, no mesmo trânsito, somando pontos (sem bots nem voltas). */
+export const ehRodovia = (pista: string) => pista === PISTA_RODOVIA.id
+/** Corrida de voltas (as outras duas salas têm as regras delas). */
+export const temVoltas = (pista: string) => !ehArrancada(pista) && !ehRodovia(pista)
+/**
+ * Quantos cabem na sala: a arrancada é de dois (uma faixa para cada); a corrida, até 12; no
+ * trânsito, até 8, porque cada convidado recebe também os veículos (o upload é do dono).
+ */
+export const maxJogadores = (pista: string) => ehArrancada(pista) ? 2 : ehRodovia(pista) ? 8 : MAX_JOGADORES
 
 /** A física de um jogador pelo id (o carro do CARCARÁ leva o acerto no id). */
 export function defDoJogador(idFisica: string): CarroDef | null {
@@ -57,9 +66,15 @@ export function defDoJogador(idFisica: string): CarroDef | null {
   return q ? defDe(q.carro, q.acerto) : null
 }
 
+/** Este carro corre nesta sala? A picape só na arrancada. */
+function carroServe(idFisica: string, pista: string): boolean {
+  const q = carroDaFisica(idFisica)
+  return !!q && (!q.carro.so || ehArrancada(pista))
+}
+
 /** O bot k da sala: um rival (nome, número, equipe) no carro da sala, na asa de fábrica. */
 export function botDaSala(k: number, id: number, carro: string): Jogador {
-  const c = CARROS.find((x) => x.id === carro) ?? CARRO_PADRAO, q = RIVAIS[k % RIVAIS.length], estilo = VISUAIS_RIVAIS[k % VISUAIS_RIVAIS.length] ?? {}
+  const c = GARAGEM.find((x) => x.id === carro) ?? CARRO_PADRAO, q = RIVAIS[k % RIVAIS.length], estilo = VISUAIS_RIVAIS[k % VISUAIS_RIVAIS.length] ?? {}
   const visual: VisualCarro = { ...VISUAL_PADRAO, ...estilo, forma: formaDoCarro(c.id), pintura: q.pintura, numero: q.numero ?? 0 }
   return { id, nome: q.nome, idFisica: defDe(c, c.acertos[0]).id, carro: c.id, pintura: q.pintura, visual, pronto: true, bot: true }
 }
@@ -85,6 +100,9 @@ export abstract class Sessao {
   hostSaiu = false
   /** Mensagem para mostrar (recusa, saída). */
   aviso: string | null = null
+  /** Sala de trânsito: o placar de cada um, e quem recebe o trânsito do dono (só no convidado). */
+  readonly placares = new Map<number, PlacarSala>()
+  aoTransito: ((b: ArrayBuffer) => void) | null = null
   /** Algo mudou (lista, largada, resultado): a tela redesenha. */
   aoMudar: (() => void) | null = null
   protected desligar: (() => void)[] = []
@@ -103,6 +121,8 @@ export abstract class Sessao {
   abstract perfil(p: Perfil): void
   /** A minha melhor volta da classificação (null: nenhuma valeu). */
   abstract enviarVolta(tempo: number | null): void
+  /** O meu placar no trânsito. */
+  abstract enviarPlacar(p: PlacarSala): void
   abstract fechar(): void
   abstract get host(): boolean
   /** Ida e volta até o host (ms) de um jogador, quando se sabe. */
@@ -233,7 +253,7 @@ export class SalaHost extends Sessao {
       if (c.jogador) return
       if (e.v !== VERSAO_PROTOCOLO || e.fisica !== this.fisica) return this.recusar(c, "Vocês estão em versões diferentes do jogo: os dois precisam recarregar a página.")
       if (e.pista !== this.pista) return this.recusar(c, "A sala está em outra pista.")
-      if (!defDoJogador(e.idFisica)) return this.recusar(c, "Carro desconhecido: recarregue a página.")
+      if (!carroServe(e.idFisica, this.pista)) return this.recusar(c, "Carro desconhecido: recarregue a página.")
       if (this.largada || this.cfg.iniciou) return this.recusar(c, "A corrida já começou.")
       const max = maxJogadores(this.pista), humanos = this.humanos
       const livre = Array.from({ length: max - 1 }, (_, k) => k + 1).find((id) => !humanos.some((j) => j.id === id))
@@ -243,7 +263,7 @@ export class SalaHost extends Sessao {
       this.montarBots()
       this.anunciarSala()
     } else if (e.t === "perfil" && c.jogador) {
-      if (this.cfg.iniciou || !defDoJogador(e.idFisica)) return
+      if (this.cfg.iniciou || !carroServe(e.idFisica, this.pista)) return
       Object.assign(c.jogador, { idFisica: e.idFisica, carro: e.carro, visual: e.visual, pintura: e.visual.pintura, pronto: e.pronto })
       this.anunciarSala()
     } else if (e.t === "ping") {
@@ -254,13 +274,15 @@ export class SalaHost extends Sessao {
       this.registrar(c.jogador.id, e.tempo)
     } else if (e.t === "volta" && c.jogador && this.emClassificacao) {
       this.voltasClassif.set(c.jogador.id, e.tempo)
+    } else if (e.t === "placar" && c.jogador) {
+      this.placares.set(c.jogador.id, { pontos: e.pontos, melhor: e.melhor, combo: e.combo })
     }
   }
 
   /** Os bots: até `cfg.bots`, no que sobra das vagas (ids de cima para baixo), no carro da sala. */
   private montarBots() {
     const max = maxJogadores(this.pista), humanos = this.humanos
-    const n = ehArrancada(this.pista) ? 0 : Math.max(0, Math.min(this.cfg.bots, max - humanos.length))
+    const n = !temVoltas(this.pista) ? 0 : Math.max(0, Math.min(this.cfg.bots, max - humanos.length))
     const livres = Array.from({ length: max }, (_, k) => max - 1 - k).filter((id) => !humanos.some((j) => j.id === id))
     this.jogadores = [...humanos, ...livres.slice(0, n).map((id, k) => botDaSala(k, id, this.cfg.carro))]
   }
@@ -303,7 +325,7 @@ export class SalaHost extends Sessao {
     if (c.jogador) {
       const id = c.jogador.id
       this.jogadores = this.jogadores.filter((j) => j.id !== id)
-      this.remotos.delete(id)
+      this.remotos.delete(id); this.placares.delete(id)
       for (const o of this.convidados) if (o.jogador) o.canal.enviarEvento({ t: "saiu", id })
       if (!this.cfg.iniciou) { this.montarBots(); this.anunciarSala() } else this.publicarResultado()
     }
@@ -332,7 +354,7 @@ export class SalaHost extends Sessao {
     if (this.cfg.iniciou) return
     this.cfg = { ...this.cfg, iniciou: true }
     this.anunciarSala()
-    if (this.cfg.classif > 0 && !ehArrancada(this.pista)) {
+    if (this.cfg.classif > 0 && temVoltas(this.pista)) {
       const em = this.agoraSala() + SALA.antecedencia
       this.classif = { em, ate: em + this.cfg.classif * 60_000 }
       for (const c of this.convidados) if (c.jogador) c.canal.enviarEvento({ t: "classif", ...this.classif })
@@ -364,6 +386,16 @@ export class SalaHost extends Sessao {
     c.canal.enviarEstado(juntarPacotes([...c.fila.values()]))
     c.fila.clear()
     c.enviouEm = agora
+  }
+
+  /** O trânsito, que o dono simula, para todos os convidados (transito-sala.ts). */
+  enviarTransito(b: ArrayBuffer) { for (const c of this.convidados) if (c.jogador) c.canal.enviarEstado(b) }
+
+  /** O meu placar; de volta, o de todos para cada convidado. */
+  enviarPlacar(p: PlacarSala) {
+    this.placares.set(0, p)
+    const lista = this.humanos.flatMap((j) => { const q = this.placares.get(j.id); return q ? [{ id: j.id, ...q }] : [] })
+    for (const c of this.convidados) if (c.jogador) c.canal.enviarEvento({ t: "placares", lista })
   }
 
   chegada(tempo: number | null) { this.registrar(0, tempo) }
@@ -417,7 +449,7 @@ export class SalaConvidado extends Sessao {
     this.canal = canal
     this.vistoHost = agenda.agora()
     canal.aoEvento = (e) => this.evento(e)
-    canal.aoEstado = (b) => { this.vistoHost = this.agenda.agora(); for (const p of lerPacotes(b)) this.receberPacote(p) }
+    canal.aoEstado = (b) => { this.vistoHost = this.agenda.agora(); if (ehTransito(b)) { this.aoTransito?.(b); return } for (const p of lerPacotes(b)) this.receberPacote(p) }
     canal.aoFechar = () => this.perdeuHost()
     this.ola = { t: "ola", v: VERSAO_PROTOCOLO, fisica: cfg.fisica, pista: cfg.pista, ...eu }
     canal.enviarEvento(this.ola)
@@ -472,8 +504,10 @@ export class SalaConvidado extends Sessao {
       this.mudou()
     } else if (e.t === "saiu") {
       this.jogadores = this.jogadores.filter((j) => j.id !== e.id)
-      this.remotos.delete(e.id)
+      this.remotos.delete(e.id); this.placares.delete(e.id)
       this.mudou()
+    } else if (e.t === "placares") {
+      for (const { id, ...p } of e.lista) if (id !== this.eu) this.placares.set(id, p)
     } else if (e.t === "fim") {
       this.perdeuHost()
     }
@@ -502,6 +536,7 @@ export class SalaConvidado extends Sessao {
     this.mudou()
   }
   enviarVolta(tempo: number | null) { if (!this.hostSaiu) this.canal.enviarEvento({ t: "volta", tempo }) }
+  enviarPlacar(p: PlacarSala) { this.placares.set(this.eu, p); if (!this.hostSaiu) this.canal.enviarEvento({ t: "placar", ...p }) }
   enviarEstado(p: Pacote) { if (!this.hostSaiu) this.canal.enviarEstado(escreverPacote(p)) }
   chegada(tempo: number | null) { if (!this.hostSaiu) this.canal.enviarEvento({ t: "chegada", tempo }) }
 

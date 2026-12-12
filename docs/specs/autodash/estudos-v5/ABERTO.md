@@ -1,4 +1,4 @@
-# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 09/12)
+# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 12/12)
 
 Junta o "em aberto" de cada sessão. Os detalhes estão nas seções do `../PROTOTIPO-V4.md`.
 Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
@@ -170,19 +170,18 @@ estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.
 6. **Rivais que se ultrapassam:** traçados diferentes e ataque entre eles; a sanfona.
 7. **Carros novos:** FAÍSCA, TROPEIRO, SUÇUARANA, BRASA, CANGACEIRO e ESTRELA. Depois, a lista
    de motores para gravar.
-8. **Pistas mais longas**, neve fofinha, mais níveis no tutorial de drift, medalhas por classe.
-9. **Som e visual:**
-   - mixagem dos rivais (frequências que se somam);
-   - eventos um pouco mais altos;
-   - traseira do KITSUNE;
-   - capricho na garagem;
-   - o modo Trânsito.
+8. ~~**Pistas mais longas**, neve fofinha, mais níveis no tutorial de drift, medalhas por classe.~~
+   (11/12, ver Rodagem.)
+9. ~~**Som e visual:**~~ (11/12, ver Acabamento):
+   - ~~mixagem dos rivais (frequências que se somam)~~;
+   - ~~eventos um pouco mais altos~~;
+   - ~~traseira do KITSUNE~~;
+   - ~~capricho na garagem~~;
+   - ~~o modo Trânsito~~.
 
 ## Só o dono pode fazer
 
 ### Rodar ou publicar
-- **Branch `feat/autodash-v4-dano-e-pneus-online` (09/12):** dano e pneus na sala ao vivo.
-  Commitada, sem push nem PR.
 - **Migrações v9 e v10 da API** (fantasma de amigo e sinalização das salas). Nada foi rodado
   no Neon. Precisam de `bun run migrate` antes de qualquer deploy.
 - **Teste online com amigos de verdade**, em redes diferentes, com um no 4G (ADR 0017). Só foi
@@ -433,17 +432,42 @@ carroceria inclinando desde 11/12), sala com reviver e voltas livres, garagem 3D
 novos no lobby (PR #47).
 
 **Conteúdo novo**
-- Os seis carros do plano: FAÍSCA e TROPEIRO (Rua), SUÇUARANA, BRASA e CANGACEIRO (GT),
-  ESTRELA (Protótipo); depois, a picape de arrancada (2JZ de ~1000 whp) e a lista de motores
-  para gravar (não há som de rotativo).
-- Pistas mais longas (mais curvas, retas maiores, curvas mais bruscas).
-- Tutorial de drift com mais níveis (mais fáceis e mais difíceis).
-- Medalhas por classe nos torneios (hoje só por carro).
-- Neve "fofinha" (blocos macios).
+- Os seis carros do plano: ~~FAÍSCA~~ (11/12: hatch de tração dianteira na Rua, som do 1.6
+  aspirado, empatado com o RAIJIN nas três asas; forma inventada, não traçada de foto), TROPEIRO
+  (Rua), SUÇUARANA, BRASA e CANGACEIRO (GT), ESTRELA (Protótipo); depois, a picape de arrancada
+  (2JZ de ~1000 whp) e a lista de motores para gravar (não há som de rotativo). TROPEIRO feito
+  em 11/12: sedã de tração traseira com o seis em linha aspirado. SUÇUARANA feito em 11/12: GT
+  de motor central com o V8 plano, empatado com o CARCARÁ. BRASA (GT, V10 de motor dianteiro), CANGACEIRO (GT, boxer 6
+  de motor traseiro) e ESTRELA (Protótipo fechado, V6 biturbo) feitos em 11/12: o plano de 06/12
+  está completo, com 14 carros.
+- ~~Tutorial de drift com mais níveis~~ (11/12: seis lições, com a meia-volta antes do zerinho e
+  a curva longa e a sequência longa de 8.000 pontos no fim).
+- ~~Pistas mais longas~~ (11/12: Circuito Internacional, 6,9 km, duas retas de quase 1 km, o
+  Grampo de 16 m e a Chicane de 18 m; as pistas de antes não mudaram).
+- ~~Medalhas por classe~~ (11/12: a meta da classe é a média das metas dos carros dela; nos
+  Recordes, a tabela "Por classe" em cima).
+- ~~Neve "fofinha"~~ (11/12: montes em pilhas de almofadas de quinas redondas e capa de neve em
+  cima do muro).
 
 **Acabamento**
-- Mixagem dos motores dos rivais (frequências que se somam) e eventos um pouco mais altos.
-- Traseira do KITSUNE; capricho na garagem; o modo Trânsito.
+- ~~Mixagem dos motores dos rivais~~ (11/12: no giro do jogador, até um semitom, o rival é
+  empurrado até 70 cents para longe e baixa até 60%) ~~e eventos um pouco mais altos~~ (0,22 → 0,3).
+- ~~Traseira do KITSUNE~~ (11/12: bumerangue grande em moldura fumê, tampa afinando entre os
+  para-lamas); ~~capricho na garagem~~ (11/12: lobby com o carro em exposição e a ficha, garagem em
+  abas); ~~o modo Trânsito no jeito do No Hesi~~ (11/12: via "Expressa", quatro faixas na mão,
+  sem dano, a batida zera a rodada e grava o melhor; a "Mão dupla" de antes continua).
+
+**Direção (11/12, o que falta na física e nas ajudas)**
+- ~~Turbo com atraso~~ (11/12: pressão que sobe com atraso, o "pssh" do alívio na troca e o
+  fio azul da pressão no HUD; o KITSUNE é aspirado).
+- ~~Diferencial~~ (11/12: o FAÍSCA tem o aberto, que tira força da roda de dentro na curva; os
+  outros seguem autoblocantes; no Parque de drift todos travam).
+- ~~Controle de largada~~ (11/12: parado, freio e gás juntos seguram o giro e enchem o turbo;
+  solta o freio e sai; vale no toque).
+- ~~Ajudas no lobby~~ (11/12: controle de tração Forte, Leve ou Desligado e "Freio e direção";
+  T troca o nível, B e K ligam e desligam, tudo gravado).
+- ~~Comandos de toque~~ (11/12: botão MÃO, o freio de mão, em cima do FREIO; velocidade e marcha
+  fora de baixo dos botões).
 - ~~Faróis dos rivais~~ (11/12: à noite os rivais acendem o facho no chão, só de perto, e o
   brilho dos faróis de todos num Points só).
 - ~~Aviso de "carregando"~~ (11/12: o "Montando a pista…" já existia; agora a montagem espera
@@ -458,6 +482,46 @@ novos no lobby (PR #47).
   box; limpeza de fantasmas e vagas no banco.
 
 **Decidir**
-- V4 no menu do AutoDash (hoje só por URL).
+- ~~V4 no menu do AutoDash~~ (12/12: botão "AutoDash 3D" com a marca Beta no menu do 2D).
 - Reviver da sala ligado por padrão (hoje sim) ou desligado.
-- Dano no Drift e no Trânsito.
+- ~~Dano no Drift e no Trânsito~~ (12/12: opção do lobby, desligada de início, com recorde separado).
+
+## Feito em 12/12
+
+**Trânsito**
+- Cenário da rodovia em trechos, como no 2D (`cenario-rodovia.ts`, `marcos-rodovia.ts`): ponte, túnel,
+  viaduto, posto e placas; à noite acendem janelas, postes, refletores e as luzes dos veículos.
+- Polícia de 1 a 5 estrelas com radar, despiste e prisão (`policia.ts`); obras, carro quebrado e
+  acidente (`bloqueios.ts`); moto, van, picape, ônibus e caminhão, que abrem vácuo.
+- Com amigos: uma sala ao vivo na rodovia, até 8. O dono simula os veículos e os manda a 10 Hz
+  (`online/transito-sala.ts`, protocolo 8). Vale a melhor rodada de cada um; R leva para perto do
+  amigo. Sem polícia, obras nem recorde.
+
+**Fora da pista**
+- Campeonato de três copas (`campeonato.ts`), desafio do dia (`desafio-do-dia.ts`, sai da data, sem
+  servidor) e conquistas (`conquistas.ts`). O jogo só conta feitos (`prova.ts`); quem soma é a
+  página (`useFeitos.ts`).
+- Lobby novo em abas, com a garagem 3D atrás e o CORRER sempre à vista.
+
+**Na corrida**
+- Buzina, farol, setas e alerta (H, F, `,` `.` e `;`); a ajuda passou para 0 e o fps para 9.
+- Replay dos últimos 25 s e modo foto (tecla 8; `replay.ts`, `sala-de-replay.ts`).
+- Rebobinar 5 s (Backspace; `rebobinar.ts`) na pista livre e na corrida solo, sem valer recorde.
+- VAQUEIRO, a picape só da Arrancada.
+- Quem fica entre a câmera e o carro se dissolve em pontos (`some-perto.ts`).
+- Celular: volante, inclinação, tamanho dos botões, marchas, sinais, box e "Correr de novo".
+
+**Onde mora o desenho:** `cenario.ts` só escolhe as peças. O céu está em `cenario-ceu.ts`; cada
+lugar, em `cenario-serra.ts`, `cenario-litoral.ts`, `cenario-porto.ts` e `cenario-rodovia.ts`; as
+peças comuns, em `cenario-pecas.ts`; luz e névoa, em `ambiente.ts`. De `render3d.ts` saíram
+`fitas-da-pista.ts`, `farois3d.ts` e `placas3d.ts`.
+
+**Revisão:** SonarQube local (só a V4) sem vulnerabilidade, ponto sensível nem código repetido. A
+revisão de código achou e corrigiu metas impossíveis (combo x10 e 300 km/h nos 402 m), o erro com
+o armazenamento do navegador bloqueado e o controle preso no replay e no fim da etapa.
+
+**Falta o dono ver**
+- Trânsito com amigos entre duas redes de verdade.
+- Inclinar, vibrar, pinça no modo foto e compartilhar a foto num celular de verdade.
+- O som: sirene, buzina e relé da seta.
+- Se as metas do desafio do dia estão fáceis ou difíceis demais.

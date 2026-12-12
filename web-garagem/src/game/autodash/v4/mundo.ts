@@ -301,10 +301,13 @@ export function chaoDaPista(p: Pista, proj: Projecao, c: Carro): Chao | null {
 /** Onde fica o ponto (x, y) ao longo do carro: m à frente do centro (< 0 para trás). */
 export const aoLongo = (c: Carro, x: number, y: number) => (x - c.x) * Math.cos(c.psi) + (y - c.y) * Math.sin(c.psi)
 
+/** Pista de rua (Porto): em volta do asfalto há calçada até o muro, não grama. */
+export const temCalcada = (p: Pista) => p.def.ambiente === "porto"
+
 /** O chão sob o carro: asfalto, ou fora dele grama ou brita (do lado da caixa). */
 export function superficie(p: Pista, proj: Projecao, fora: boolean): Superficie {
   if (p.tempo) return superficieNoTempo(p.tempo, proj.i, proj.lado, fora, p.brita[proj.i])
-  if (!fora) return ASFALTO
+  if (!fora || temCalcada(p)) return ASFALTO
   const b = p.brita[proj.i]
   return b !== 0 && Math.sign(proj.lado) === b ? BRITA : GRAMA
 }
@@ -324,6 +327,8 @@ export function piso(w: Mundo): { zebra: number; grama: number; brita: number } 
   // a pit lane é asfalto (pit.ts): ali a roda de fora não está na grama
   const grama = w.box.naPit || (p.pit && naPitLane(p.pit, w.proj.s, w.proj.lado + Math.sign(w.proj.lado) * m)) ? 0
     : fora > p.meia + (naCurva ? ZEBRA.largura : 0) ? (l - m > p.meia ? 1 : 0.5) : 0
+  // a calçada é dura: o degrau do meio-fio treme como a zebra, sem som nem poeira de grama
+  if (temCalcada(p)) return { zebra: Math.max(zebra, grama), grama: 0, brita: 0 }
   const b = p.brita[w.proj.i], noLado = b !== 0 && Math.sign(w.proj.lado) === b
   return { zebra, grama: noLado ? 0 : grama, brita: noLado ? grama : 0 }
 }

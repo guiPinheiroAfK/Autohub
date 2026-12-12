@@ -9,6 +9,7 @@ import {
   LineBasicMaterial, LineSegments, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, type Scene, SphereGeometry, TorusGeometry,
   DoubleSide, type Vector3,
 } from "three"
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js"
 import type { Clima } from "./clima"
 import { type Pista, pontoLateral } from "./pista"
 
@@ -39,9 +40,9 @@ function longeDaPista(p: Pista, x: number, y: number, folga: number) {
  * As peças da estação em volta da pista. Devolve onde não plantar árvore (os bonecos e os
  * canteiros têm o lugar deles).
  */
-export function montarEstacao(s: Scene, p: Pista, c: Clima, alt: Altura, evitar: Livre): Livre {
+export function montarEstacao(s: Scene, p: Pista, c: Clima, alt: Altura, evitar: Livre, temMuro: (i: number, lado: number) => boolean = () => true): Livre {
   const ocupados: { x: number; y: number; r: number }[] = []
-  if (c.tempo === "neve") { bonecos(s, p, alt, evitar, ocupados); montesDeNeve(s, p, alt) }
+  if (c.tempo === "neve") { bonecos(s, p, alt, evitar, ocupados); montesDeNeve(s, p, alt); capaNoMuro(s, p, temMuro) }
   else if (c.estacao === "outono") folhasCaidas(s, p, alt)
   else if (c.estacao === "primavera") canteiros(s, p, alt, evitar, ocupados)
   return (x, y) => ocupados.some((o) => (o.x - x) ** 2 + (o.y - y) ** 2 < o.r * o.r)
@@ -88,19 +89,58 @@ function bonecos(s: Scene, p: Pista, alt: Altura, evitar: Livre, ocupados: { x: 
   for (const m of [base, meio, cabeca, nariz, chapeu, cachecol]) { m.count = k; s.add(m) }
 }
 
-/** Montes de neve encostados no muro, por fora, de tamanhos sorteados (a neve tirada da pista). */
+/**
+ * A neve "fofinha" (dono, 06/12: "podia ser mais fofinha, neve bem feita, estilo blocos macios"):
+ * um bloco de quinas bem redondas, a almofada de neve. Um só, instanciado nos montes e no muro.
+ */
+const NEVE_FOFA = { cor: 0xf8fafc, emissivo: 0x7c8794 }
+const almofada = () => new RoundedBoxGeometry(1, 1, 1, 3, 0.42)
+const materialNeve = () => new MeshLambertMaterial({ color: NEVE_FOFA.cor, emissive: NEVE_FOFA.emissivo })
+
+/**
+ * Montes de neve encostados no muro, por fora (a neve tirada da pista): cada monte são duas a
+ * quatro almofadas amontoadas, a de baixo larga e as de cima menores e tortas.
+ */
 function montesDeNeve(s: Scene, p: Pista, alt: Altura) {
   const rnd = sorteio(19 + p.n), lista: { x: number; y: number; z: number; r: number; e: [number, number, number] }[] = []
   for (const lado of [-1, 1]) {
     for (let i = Math.floor(rnd() * 8); i < p.n; i += 6 + Math.floor(rnd() * 14)) {
-      const q = pontoLateral(p, i, lado * (p.muro + 1.1 + rnd() * 1.2))
+      const q = pontoLateral(p, i, lado * (p.muro + 1.3 + rnd() * 1.2))
       if (!longeDaPista(p, q.x, q.y, p.muro + 0.6)) continue
-      lista.push({ x: q.x, y: q.y, z: alt(q.x, q.y), r: p.rumo[i], e: [1.6 + rnd() * 2.6, 0.45 + rnd() * 0.6, 1.1 + rnd() * 1.1] })
+      const z = alt(q.x, q.y), r = p.rumo[i], L = 2 + rnd() * 2.4, A = 0.7 + rnd() * 0.5
+      lista.push({ x: q.x, y: q.y, z: z + A * 0.3, r, e: [L, A, 1.4 + rnd() * 0.9] })
+      // as de cima, menores, um pouco para os lados
+      for (let k = 0, n = 1 + Math.floor(rnd() * 3); k < n; k++) {
+        const u = (rnd() - 0.5) * L * 0.6, v = (rnd() - 0.5) * 0.5, x = q.x + Math.cos(r) * u - Math.sin(r) * v, y = q.y + Math.sin(r) * u + Math.cos(r) * v
+        lista.push({ x, y, z: z + A * (0.75 + 0.15 * k), r: r + (rnd() - 0.5) * 0.8, e: [L * (0.35 + rnd() * 0.25), A * (0.5 + rnd() * 0.2), 0.8 + rnd() * 0.5] })
+      }
     }
   }
-  const m = new InstancedMesh(new SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new MeshLambertMaterial({ color: 0xf1f5f9, emissive: 0x6a7078 }), lista.length)
+  const m = new InstancedMesh(almofada(), materialNeve(), lista.length)
   const o = new Object3D()
-  lista.forEach((q, k) => { o.position.set(q.x, q.z - 0.05, -q.y); o.rotation.set(0, q.r, 0); o.scale.set(...q.e); o.updateMatrix(); m.setMatrixAt(k, o.matrix) })
+  lista.forEach((q, k) => { o.position.set(q.x, q.z, -q.y); o.rotation.set(0, q.r, 0); o.scale.set(...q.e); o.updateMatrix(); m.setMatrixAt(k, o.matrix) })
+  s.add(m)
+}
+
+/**
+ * A capa de neve em cima do muro, dos dois lados: almofadas de ~2,5 m enfileiradas, cada uma de
+ * uma altura, um pouco mais largas que o muro (a neve que se acumula e sobra para os lados).
+ */
+function capaNoMuro(s: Scene, p: Pista, temMuro: (i: number, lado: number) => boolean) {
+  const rnd = sorteio(71 + p.n), passo = p.comprimento / p.n, cada = Math.max(1, Math.round(2.6 / passo))
+  const o = new Object3D(), mats: number[][] = []
+  for (const lado of [-1, 1]) {
+    for (let i = 0; i < p.n; i += cada) {
+      if (!temMuro(i, lado)) continue
+      const q = pontoLateral(p, i, lado * p.muro), h = 0.22 + rnd() * 0.14
+      o.position.set(q.x, p.z[i] + 0.9 + h * 0.32, -q.y)
+      o.rotation.set(0, p.rumo[i] + (rnd() - 0.5) * 0.06, 0)
+      o.scale.set(cada * passo * (1.02 + rnd() * 0.12), h, 0.5 + rnd() * 0.16)
+      o.updateMatrix(); mats.push(o.matrix.toArray())
+    }
+  }
+  const m = new InstancedMesh(almofada(), materialNeve(), mats.length)
+  mats.forEach((a, k) => { o.matrix.fromArray(a); m.setMatrixAt(k, o.matrix) })
   s.add(m)
 }
 

@@ -146,6 +146,7 @@ export const PREPARADO: { aderencia: number; torque: number; sabao?: { mu: numbe
 
 /** O mesmo carro, preparado para a arrancada (só na arrancada; a física dos outros modos não muda). */
 export function preparado(d: CarroDef): CarroDef {
+  if (d.preparada) return d // a picape já sai de fábrica assim (carros.ts, VAQUEIRO)
   return { ...d, mu: d.mu * PREPARADO.aderencia, sabao: PREPARADO.sabao, motor: { ...d.motor, curva: d.motor.curva.map(([r, t]) => [r, t * PREPARADO.torque] as const) } }
 }
 
@@ -257,6 +258,11 @@ export function novaArrancada(sorte = Math.random(), sorteRival = Math.random(),
 function estagiar(a: Arrancada, m: Medida, frente: number, dt: number) {
   const e = a.estagio
   if (!e || Number.isFinite(a.amarelaEm)) return
+  if (a.jog.queimou) { // passou da linha com a árvore apagada: ela arma para o outro, e a prova termina
+    a.amarelaEm = a.t
+    a.verdeEm = a.amarelaEm + ARRANCADA.amarelas * ARRANCADA.intervalo
+    return
+  }
   const bico = m.s + frente, E = ESTAGIO
   e.pre = bico >= E.pre; e.stage = bico >= E.stage && bico <= E.fundo
   e.parado = e.stage && m.v < 0.3 ? e.parado + dt : 0

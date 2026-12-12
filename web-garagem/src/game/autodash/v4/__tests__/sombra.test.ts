@@ -2,12 +2,12 @@
 // com comprimento limitado, do tamanho do carro, nas duas pistas e em quatro rumos.
 import { beforeAll, describe, expect, it } from "vitest"
 import { Group, type Mesh, Vector3 } from "three"
-import { AMBIENTES } from "../cenario"
+import { AMBIENTES } from "../ambiente"
 import { CARROS } from "../carros"
 import { CARRO_TESTE } from "../carro"
 import { SOMBRA, cantosDaSombra, montarCarro, orientarSombra, rumoDaSombra } from "../modelo"
 import { PISTAS, montarPista, pontoLateral } from "../pista"
-import { alturaNaPista } from "../render3d"
+import { alturaNaPista } from "../fitas-da-pista"
 
 beforeAll(() => {
   const ctx = { createImageData: (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }), putImageData() {} }

@@ -6,6 +6,8 @@ import { CORRIDA, type Corrida, type Resultado, restaClass, tempoCorrida } from 
 export interface EstadoCorrida {
   corrida: Corrida
   t: number
+  /** Há um aviso no mesmo lugar (hud.ts): a grade espera ele sair. */
+  comAviso: boolean
   /** Antes de cruzar a linha a primeira vez (a volta de saída da classificação). */
   foraDaLinha: boolean
   volta: number
@@ -14,6 +16,8 @@ export interface EstadoCorrida {
   /** s de penalidade somados até agora. */
   penal: number
   resultado: Resultado[] | null
+  /** A última linha do resultado: o que Enter e Esc fazem. */
+  rodape: string
 }
 
 export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoCorrida) {
@@ -32,7 +36,7 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
     x.fillText(e.foraDaLinha || resta === null ? "VOLTA DE SAÍDA" : resta > 0 ? `${Math.floor(resta / 60)}:${String(Math.floor(resta % 60)).padStart(2, "0")}` : "ÚLTIMA VOLTA", L / 2, y + 16)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(c.melhorClass === null ? "a melhor volta válida decide a sua casa na grade" : `melhor ${tempoCorrida(c.melhorClass)}`, L / 2, y + 34)
-  } else if (c.fase === "grade") {
+  } else if (c.fase === "grade" && !e.comAviso) {
     const casa = c.grade.findIndex((g) => g.eu)
     x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
     x.fillText(`LARGA EM P${casa + 1} DE ${c.grade.length}`, L / 2, y + 16)
@@ -47,11 +51,11 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
     x.fillText(`DE ${e.total}`, L / 2 - 60, y + 32); x.fillText(e.volta === c.voltas ? "ÚLTIMA VOLTA" : "VOLTA", L / 2 + 50, y + 32)
     if (e.penal > 0) { x.font = "bold 13px system-ui"; x.fillStyle = "#f87171"; x.fillText(`+${e.penal} s de penalidade (corte)`, L / 2, y + 52) }
   }
-  if (e.resultado) final(x, L, c, e.resultado)
+  if (e.resultado) final(x, L, c, e.resultado, e.rodape)
   x.restore()
 }
 
-function final(x: CanvasRenderingContext2D, L: number, c: Corrida, r: Resultado[]) {
+function final(x: CanvasRenderingContext2D, L: number, c: Corrida, r: Resultado[], rodape: string) {
   const linhas = r.length, w = 380, h = 92 + linhas * 19, px = L / 2 - w / 2, py = Math.max(96, 270 - h / 2)
   const pos = r.findIndex((q) => q.eu) + 1, largou = c.grade.findIndex((g) => g.eu) + 1
   x.shadowBlur = 0
@@ -77,5 +81,5 @@ function final(x: CanvasRenderingContext2D, L: number, c: Corrida, r: Resultado[
     x.fillText(`${q.estimado ? "~" : ""}${dif}${q.penal ? ` (+${q.penal}s)` : ""}`, px + w - 20, yy)
   })
   x.textAlign = "center"; x.fillStyle = "rgba(229,231,235,.75)"; x.font = "12px system-ui"
-  x.fillText("Enter corre de novo (com classificação) · Esc lobby", L / 2, py + h - 10)
+  x.fillText(rodape, L / 2, py + h - 10)
 }

@@ -1,0 +1,37 @@
+import { CAMERAS } from "@/game/autodash/v4/salvos"
+import { OPCAO_COMPACTA, Seletor } from "../Seletor"
+import type { DoLobby } from "./modos"
+
+const LIGADO = [{ valor: true, rotulo: "Ligado" }, { valor: false, rotulo: "Desligado" }]
+
+/** Como se dirige: câmera, câmbio e as ajudas. */
+export function PainelDirecao({ e, mudar }: Pick<DoLobby, "e" | "mudar">) {
+  return (
+    <>
+      <Seletor
+        nome="Câmera" valor={e.camera} aoMudar={(v) => mudar({ camera: v })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={CAMERAS.map((c, i) => ({ valor: i, rotulo: c }))}
+      />
+      <Seletor
+        nome="Câmbio" valor={e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico"} classeOpcao={OPCAO_COMPACTA}
+        aoMudar={(v) => mudar({ sequencial: v !== "automatico", embreagem: v === "embreagem" })}
+        opcoes={[{ valor: "automatico", rotulo: "Automático" }, { valor: "sequencial", rotulo: "Sequencial" }, { valor: "embreagem", rotulo: "Embreagem" }]}
+      />
+      <Seletor
+        nome="Controle de tração" valor={e.tc} aoMudar={(v) => mudar({ tc: v })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={[{ valor: "forte" as const, rotulo: "Forte" }, { valor: "leve" as const, rotulo: "Leve" }, { valor: "desligado" as const, rotulo: "Desligado" }]}
+        dica={e.tc === "forte" ? "Segura a roda que patina e corta o motor se a traseira sair."
+          : e.tc === "leve" ? "Só segura a roda que patina: a traseira mexe no gás."
+          : "Tudo com o seu pé. No jogo, a tecla T troca o nível."}
+      />
+      <Seletor
+        nome="Freio ABS" valor={e.abs} aoMudar={(v) => mudar({ abs: v })} classeOpcao={OPCAO_COMPACTA} opcoes={LIGADO}
+        dica={e.abs ? "Freia sem travar e deixa virar freando." : "Freou demais, a roda trava e o carro vai reto."}
+      />
+      <Seletor
+        nome="Auxílio de direção" valor={e.contra} aoMudar={(v) => mudar({ contra: v })} classeOpcao={OPCAO_COMPACTA} opcoes={LIGADO}
+        dica={e.contra ? "Segura o contra-esterço quando a traseira sai." : undefined}
+      />
+    </>
+  )
+}

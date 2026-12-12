@@ -8,11 +8,11 @@
 //   nos controles personalizados (controles.ts); os de baixo ficam fixos.
 //   Start/Options: pausa · Y/△: volta para a pista · X/□: câmera · Back/Share: recomeça
 
-import { CONTROLES_PADRAO, type Controles } from "./controles"
+import { ACOES_SINAL, type AcaoSinal, CONTROLES_PADRAO, type Controles } from "./controles"
 
 export interface Analogico { volante: number; gas: number; freio: number; mao: boolean; embreagem?: boolean }
 
-export type AcaoPad = "pausa" | "resgate" | "camera" | "recomeca" | "sobe" | "reduz"
+export type AcaoPad = "pausa" | "resgate" | "camera" | "recomeca" | "sobe" | "reduz" | AcaoSinal
 
 export const PAD = {
   zonaMorta: 0.08,   // analógico parado nunca está em zero
@@ -29,6 +29,7 @@ export function acoesDosBotoes(b: Controles["botoes"]): Record<number, AcaoPad> 
   for (const i of Object.values(b)) if (i !== null) delete m[i]
   if (b.sobe !== null) m[b.sobe] = "sobe"
   if (b.reduz !== null) m[b.reduz] = "reduz"
+  for (const a of ACOES_SINAL) if (b[a] !== null) m[b[a]] = a
   return m
 }
 
@@ -71,18 +72,21 @@ export class LeitorPad {
   /** Os botões que o jogador escolheu (controles.ts). */
   usar(b: Controles["botoes"]) { this.botoes = b; this.acaoDoBotao = acoesDosBotoes(b) }
 
+  /** O botão da ação está apertado agora? (buzina e farol valem enquanto seguram) */
+  segura(a: AcaoSinal): boolean { const i = this.botoes[a]; return i !== null && !!this.antes[i] }
+
   ler(): { cmd: Analogico | null; acoes: AcaoPad[] } {
     const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : []
     const p = Array.from(pads).find((g) => g && g.connected)
     this.pad = p ?? null
-    if (!p) return { cmd: null, acoes: [] }
+    if (!p) { this.antes = []; return { cmd: null, acoes: [] } }
     const cmd = converter(p.axes, p.buttons, this.botoes)
     const acoes: AcaoPad[] = []
     p.buttons.forEach((b, i) => {
       if (b.pressed && !this.antes[i] && this.acaoDoBotao[i]) acoes.push(this.acaoDoBotao[i])
       this.antes[i] = b.pressed
     })
-    if (cmd.volante !== 0 || cmd.gas > 0 || cmd.freio > 0 || cmd.mao || cmd.embreagem) this.ativo = true
+    if (cmd.volante !== 0 || cmd.gas > 0 || cmd.freio > 0 || cmd.mao || cmd.embreagem || acoes.length) this.ativo = true
     return { cmd, acoes }
   }
 

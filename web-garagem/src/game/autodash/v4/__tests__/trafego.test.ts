@@ -6,13 +6,13 @@
 import { describe, expect, it } from "vitest"
 import { type Carro, type Comando, HZ, deriva, novoCarro, passoCarro, velocidade } from "../carro"
 import { CARROS } from "../carros"
-import { difS } from "../disputa"
+import { difS, vacuoAtras } from "../disputa"
 import { superficie } from "../mundo"
 import { PISTAS, type Pista, montarPista, pontoLateral, projetar } from "../pista"
 import { colisoes } from "../rivais"
 import {
-  CAMINHAO, PISTA_RODOVIA, PLACAR, TRANSITO, type Transito, bater, cabe, faixaDe, naContramao, novoPlacar, novoTransito, passoPlacar, passoTransito,
-  perderCombo, quantos, sentidoDa,
+  CAMINHAO, CARRO_RUA, type CarroTransito, DEFS, PISTA_RODOVIA, PLACAR, TRANSITO, type TipoVeiculo, type Transito, abreOAr, bater, cabe, faixaDe, naContramao, novoPlacar, novoTransito, passoPlacar, passoTransito,
+  perderCombo, pesado, quantos, sentidoDa,
 } from "../trafego"
 
 const rod = montarPista(PISTA_RODOVIA)
@@ -149,7 +149,7 @@ describe("rodovia", () => {
     const ativos = (t: Transito) => t.carros.filter((c) => c.ativo)
     expect(ativos(caotico.tr).length).toBe(quantos(1).mao + quantos(1).contra)
     expect(ativos(caotico.tr).length).toBeGreaterThan(ativos(calmo.tr).length + 10)
-    const pesados = (t: Transito) => t.carros.reduce((n, c) => n + c.repostos * (c.tipo === "carro" ? 0 : 1), 0) / Math.max(1, t.carros.reduce((n, c) => n + c.repostos, 0))
+    const pesados = (t: Transito) => t.carros.reduce((n, c) => n + c.repostos * (pesado(c.tipo) ? 1 : 0), 0) / Math.max(1, t.carros.reduce((n, c) => n + c.repostos, 0))
     expect(pesados(caotico.tr)).toBeGreaterThan(pesados(calmo.tr))
     expect(caotico.batidasEntreEles).toBe(0)
     expect(caotico.rodados).toBe(0)
@@ -170,10 +170,13 @@ describe("rodovia", () => {
 
 describe("placar do trânsito", () => {
   it("na contramão os pontos valem o dobro, e o QUASE de quem vem paga mais", () => {
-    const mao = rodar(4, 40, 140), contra = rodar(4, 40, 140, true)
-    expect(contra.pl.contramao).toBeGreaterThan(1)
-    // a mesma distância rende mais com o tempo na contramão
-    expect(contra.pl.pontos / contra.pl.m).toBeGreaterThan(mao.pl.pontos / mao.pl.m)
+    // (o total de uma rodada não serve de medida: em 40 s são 2 a 6 QUASE, e um a mais vira a
+    // conta; aqui vale a regra, com o mesmo segundo rodado nas duas mãos)
+    expect(rodar(5, 40, 140, true).pl.contramao).toBeGreaterThan(1)
+    expect(PLACAR.baseContra).toBeGreaterThan(PLACAR.base)
+    const naMao = novoPlacar(), direito = eu(rod, 1, 100)
+    passoPlacar(naMao, novoTransito(rod, 4, direito), direito, rod, 1, 0)
+    expect(naMao.pontos).toBeCloseTo(100 * PLACAR.porKmh, 0)
     const p = novoPlacar(), e = eu(rod, 2, 100)
     expect(naContramao(e)).toBe(true)
     const tr = novoTransito(rod, 4, e)
@@ -193,5 +196,16 @@ describe("placar do trânsito", () => {
     const pts = p.pontos
     passoPlacar(p, tr, e, rod, 1, 1)
     expect(p.pontos).toBe(pts)
+  })
+})
+
+describe("vácuo atrás dos grandes", () => {
+  const L = 1000, eu = { carro: { ...novoCarro(CARRO_RUA), vx: 40 }, proj: { i: 0, s: 100, lado: 0, rumo: 0 } }
+  const k = (tipo: TipoVeiculo, psi = 0): CarroTransito => ({ ...novoTransito(montarPista(PISTA_RODOVIA), 1, { carro: novoCarro(CARRO_RUA), proj: { i: 0, s: 0, lado: 0, rumo: 0 } }).carros[0], ativo: true, tipo, carro: { ...novoCarro(DEFS[tipo]), vx: 25, psi }, proj: { i: 0, s: 108, lado: 0, rumo: 0 } })
+  it("caminhão e ônibus abrem o ar; carro, e caminhão que vem de frente, não", () => {
+    expect(vacuoAtras(eu, [k("caminhao")], L, abreOAr)).toBe(1)
+    expect(vacuoAtras(eu, [k("onibus")], L, abreOAr)).toBe(1)
+    expect(vacuoAtras(eu, [k("carro")], L, abreOAr)).toBe(0)
+    expect(vacuoAtras(eu, [k("caminhao", Math.PI)], L, abreOAr)).toBe(0)
   })
 })

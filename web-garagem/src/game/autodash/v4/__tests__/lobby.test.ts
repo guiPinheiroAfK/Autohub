@@ -65,17 +65,28 @@ describe("chaves salvas", () => {
 
 describe("escolhas do lobby", () => {
   it("grava nas chaves que o jogo lê, e lê de volta o que as teclas gravaram", () => {
-    gravarEscolhas({ pista: "serra-longa", carro: "tormenta", acerto: "alta", rivais: "pareo", transito: false, drift: false, traseira: "media", parque: true, largada: "meio", quantos: 7, voltas: 5, camera: 1, sequencial: true, embreagem: false, pintura: 6, hora: "noite", nevoa: true, estacao: "outono", tempo: "chuva", pneu: "duro" })
+    gravarEscolhas({ pista: "serra-longa", picape: true, carro: "tormenta", acerto: "alta", rivais: "pareo", transito: false, dano: true, policia: false, via: "dupla", drift: false, traseira: "media", parque: true, largada: "meio", quantos: 7, voltas: 5, camera: 1, sequencial: true, embreagem: false, pintura: 6, hora: "noite", nevoa: true, estacao: "outono", tempo: "chuva", pneu: "duro", tc: "leve", abs: false, contra: true })
     expect(m.get(CHAVE_LARGADA)).toBe("meio")
     expect(m.get(CHAVE_QUANTOS)).toBe("7")
     expect(m.get(CHAVE_PISTA)).toBe("serra-longa"); expect(m.get(CHAVE_CARRO)).toBe("tormenta"); expect(m.get(CHAVE_ACERTO)).toBe("alta")
     expect(m.get(CHAVE_RIVAIS)).toBe("pareo"); expect(m.get(CHAVE_CAMERA)).toBe("1"); expect(m.get(CHAVE_CAMBIO)).toBe("sequencial")
     expect(lerVisual("tormenta").pintura).toBe(6)
     expect(m.get(CHAVE_HORA)).toBe("noite"); expect(m.get(CHAVE_NEVOA)).toBe("1")
-    expect(lerEscolhas()).toEqual({ modo: "corrida", pista: "serra-longa", carro: "tormenta", acerto: "alta", rivais: "pareo", transito: false, drift: false, traseira: "media", parque: true, largada: "meio", quantos: 7, voltas: 5, camera: 1, sequencial: true, embreagem: false, pintura: 6, hora: "noite", nevoa: true, estacao: "outono", tempo: "chuva", pneu: "duro" })
+    expect(m.get("autodash_v4_via")).toBe("dupla")
+    expect(JSON.parse(m.get("autodash_v4_ajudas")!)).toEqual({ tc: true, tcLeve: true, abs: false, contra: true })
+    expect(lerEscolhas()).toEqual({ modo: "corrida", pista: "serra-longa", picape: true, carro: "tormenta", acerto: "alta", rivais: "pareo", transito: false, dano: true, policia: false, via: "dupla", drift: false, traseira: "media", parque: true, largada: "meio", quantos: 7, voltas: 5, camera: 1, sequencial: true, embreagem: false, pintura: 6, hora: "noite", nevoa: true, estacao: "outono", tempo: "chuva", pneu: "duro", tc: "leve", abs: false, contra: true })
     // a tecla O do jogo grava "0" (pista livre); X grava a pista
     m.set(CHAVE_RIVAIS, "0"); m.set(CHAVE_PISTA, "proto-1")
     expect(lerEscolhas()).toMatchObject({ rivais: null, pista: "proto-1" })
+  })
+
+  it("dano desligado e polícia ligada de início; o recorde com dano não se mistura com o sem dano", () => {
+    expect(lerEscolhas()).toMatchObject({ dano: false, policia: true })
+    const chaves = (["dupla", "expressa"] as const).flatMap((v) => [false, true].map((d) => chaveRecordeTransito("rodovia", "x", v, d)))
+    expect(new Set(chaves).size).toBe(4)
+    // a mão dupla sempre rodou com dano: o recorde antigo é o dela com dano
+    expect(chaves[1]).toBe(chaveRecordeTransito("rodovia", "x"))
+    expect(chaveRecordeDrift("parque", "x", true)).not.toBe(chaveRecordeDrift("parque", "x"))
   })
 
   it("hora e névoa: só desenho, com chave própria; valor estranho volta para a hora da pista", () => {

@@ -4,18 +4,19 @@
 // e só então o jogo é criado, que lê as mesmas chaves. As teclas do jogo (X, N, U, O, V, C)
 // gravam nas mesmas chaves, então o lobby reflete o que foi trocado dentro da corrida.
 import { type Acerto } from "./acertos"
-import { CARROS, type CarroV4 } from "./carros"
+import { CARROS, type CarroV4, type Classe, GARAGEM } from "./carros"
 import { type Hora, gravarHora, gravarNevoa, lerHora, lerNevoa } from "./hora"
 import { type Estacao, type Tempo, gravarEstacao, gravarTempo, lerEstacao, lerTempo } from "./clima"
-import { MEDALHAS, type Medalha, metas } from "./medalhas"
+import { MEDALHAS, MEDALHAS_CLASSE, type Medalha, medalhaDaClasse, metas } from "./medalhas"
 import { PISTAS, type PistaDef, montarPista } from "./pista"
 import { type Nivel } from "./ritmo"
 import { type PosicaoLargada, type QuantosRivais } from "./rivais"
 import {
   CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, chaveRecordeTransito, defDe, gravar, gravarNivelRivais,
-  gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
-  lerQuantosRivais, lerSequencial, lerComEmbreagem, lerTransito, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, gravarTraseira, lerDrift, lerTraseira, gravarParque, lerParque,
+  gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, gravarVia, lerVia, type ViaTransito, lerAjudas, gravarAjudas, nivelTc, comNivelTc, type NivelTc, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
+  lerQuantosRivais, lerSequencial, lerComEmbreagem, lerTransito, lerDanoOpcional, gravarDanoOpcional, lerPolicia, gravarPolicia, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, gravarTraseira, lerDrift, lerTraseira, gravarParque, lerParque,
   type PneuLargada, gravarPneuLargada, lerPneuLargada,
+  gravarPicape, lerPicape,
 } from "./salvos"
 import { type VoltasCorrida, tempoCorrida } from "./corrida"
 import { type Traseira, lerRecordeDrift } from "./drift"
@@ -37,9 +38,15 @@ export const modoNaPista = (m: ModoLobby) => m !== "arrancada" && m !== "tutoria
 
 export interface Escolhas {
   modo: ModoLobby
+  /** Na Arrancada, a picape no lugar do carro (salvos.ts, CHAVE_PICAPE). */
+  picape: boolean
   pista: string; carro: string; acerto: string; rivais: Nivel | null
   /** Modo Trânsito (trafego.ts): manda sobre os rivais. */
   transito: boolean
+  /** Dano no Trânsito e no Drift (recorde separado) e a polícia no Trânsito. */
+  dano: boolean; policia: boolean
+  /** A via do Trânsito: expressa (mão única, no jeito do No Hesi) ou de mão dupla. */
+  via: ViaTransito
   /** Modo Drift (drift.ts): também manda sobre os rivais; nunca junto com o Trânsito. */
   drift: boolean
   /** A traseira do acerto de drift. */
@@ -59,6 +66,13 @@ export interface Escolhas {
   estacao: Estacao; tempo: Tempo
   /** Pneu de largada da corrida com voltas (pneus.ts). */
   pneu: PneuLargada
+  /** Ajudas (salvos.ts, CHAVE_AJUDAS): controle de tração em três níveis, ABS e direção assistida. */
+  tc: NivelTc; abs: boolean; contra: boolean
+}
+
+function ajudasDoLobby() {
+  const a = lerAjudas()
+  return { tc: nivelTc(a), abs: a.abs, contra: a.contra }
 }
 
 export function lerEscolhas(): Escolhas {
@@ -67,9 +81,10 @@ export function lerEscolhas(): Escolhas {
   const modo: ModoLobby = salvo === "arrancada" || salvo === "tutorial" ? salvo : transito ? "transito" : drift ? "drift" : rivais ? "corrida" : "relogio"
   return {
     modo,
-    pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
+    picape: lerPicape(), pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), dano: lerDanoOpcional(), policia: lerPolicia(), via: lerVia(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
     camera: lerCamera(), sequencial: lerSequencial(), embreagem: lerComEmbreagem(), pintura: lerVisual(carro.id).pintura,
     hora: lerHora(), nevoa: lerNevoa(), estacao: lerEstacao(), tempo: lerTempo(), pneu: lerPneuLargada(),
+    ...ajudasDoLobby(),
   }
 }
 
@@ -78,9 +93,13 @@ export function gravarEscolhas(e: Escolhas) {
   gravar(CHAVE_MODO_LOBBY, e.modo)
   gravar(CHAVE_PISTA, e.pista)
   gravar(CHAVE_CARRO, e.carro)
+  gravarPicape(e.picape)
   gravar(CHAVE_ACERTO, e.acerto)
   gravarNivelRivais(e.rivais)
   gravarTransito(e.transito)
+  gravarVia(e.via)
+  gravarDanoOpcional(e.dano)
+  gravarPolicia(e.policia)
   gravarDrift(e.drift && !e.transito)
   gravarTraseira(e.traseira)
   gravarParque(e.parque)
@@ -94,6 +113,7 @@ export function gravarEscolhas(e: Escolhas) {
   gravarEstacao(e.estacao)
   gravarTempo(e.tempo)
   gravarPneuLargada(e.pneu)
+  gravarAjudas({ ...comNivelTc(lerAjudas(), e.tc), abs: e.abs, contra: e.contra })
   const v = lerVisual(e.carro)
   if (v.pintura !== e.pintura) salvarVisual(e.carro, { ...v, pintura: e.pintura })
 }
@@ -110,9 +130,8 @@ export function escolherModo(m: ModoLobby, nivel: Nivel): Partial<Escolhas> {
 /** O melhor da arrancada do carro (a de fábrica e as asas), ou null. */
 export function recordeArrancada(carro: string): RecordeArrancada | null {
   let melhor: RecordeArrancada | null = null
-  for (const v of VARIANTES) {
-    if (v.carro.id !== carro) continue
-    const r = lerRecordeArrancada(ler(chaveRecordeArrancada(v.idFisica)))
+  for (const a of GARAGEM.find((c) => c.id === carro)?.acertos ?? []) {
+    const r = lerRecordeArrancada(ler(chaveRecordeArrancada(a.def.id)))
     if (r && (!melhor || r.et < melhor.et)) melhor = r
   }
   return melhor
@@ -125,23 +144,23 @@ export const VARIANTES: Variante[] = CARROS.flatMap((c): Variante[] =>
 )
 
 /** O melhor placar do Trânsito do carro na rodovia (entre as variantes dele), ou null. */
-export function recordeTransito(carro: string): number | null {
+export function recordeTransito(carro: string, via: ViaTransito = "dupla", dano = via === "dupla"): number | null {
   let melhor: number | null = null
   for (const v of VARIANTES) {
     if (v.carro.id !== carro) continue
-    const r = lerRecordeTransito(ler(chaveRecordeTransito(PISTA_RODOVIA.id, v.idFisica)))
-    if (r && (melhor === null || r.pontos > melhor)) melhor = r.pontos
+    const r = lerRecordeTransito(ler(chaveRecordeTransito(PISTA_RODOVIA.id, v.idFisica, via, dano)))
+    if (r && (melhor === null || r.pontos > melhor)) melhor = Math.round(r.pontos)
   }
   return melhor
 }
 
 /** O melhor placar do Drift do carro nesta pista (entre as variantes dele), ou null. */
-export function recordeDrift(pista: string, carro: string): number | null {
+export function recordeDrift(pista: string, carro: string, dano = false): number | null {
   let melhor: number | null = null
   for (const v of VARIANTES) {
     if (v.carro.id !== carro) continue
-    const r = lerRecordeDrift(ler(chaveRecordeDrift(pista, v.idFisica)))
-    if (r && (melhor === null || r.pontos > melhor)) melhor = r.pontos
+    const r = lerRecordeDrift(ler(chaveRecordeDrift(pista, v.idFisica, dano)))
+    if (r && (melhor === null || r.pontos > melhor)) melhor = Math.round(r.pontos)
   }
   return melhor
 }
@@ -180,6 +199,27 @@ export function quadroDeRecordes(): LinhaRecordes[] {
   return VARIANTES.map((v) => ({
     variante: v,
     tempos: PISTAS.map((p) => { const t = recorde(p.id, v.idFisica); return { tempo: t, medalha: metas(p.id, v.carro.id, t).tem } }),
+  }))
+}
+
+export interface LinhaClasse {
+  classe: Classe
+  /** Por pista: a melhor volta com qualquer carro da classe, quem fez, a medalha e as metas da classe. */
+  pistas: { tempo: number | null; carro: string | null; medalha: Medalha | null; metas: Record<Medalha, number> | null }[]
+}
+
+/** O quadro por classe: a melhor volta de cada classe em cada pista contra a meta da classe. */
+export function quadroPorClasse(linhas: LinhaRecordes[] = quadroDeRecordes()): LinhaClasse[] {
+  return (["rua", "gt", "prototipo"] as const).map((classe) => ({
+    classe,
+    pistas: PISTAS.map((p, i) => {
+      let tempo: number | null = null, carro: string | null = null
+      for (const l of linhas) {
+        const t = l.tempos[i].tempo
+        if (l.variante.carro.classe === classe && t !== null && (tempo === null || t < tempo)) { tempo = t; carro = l.variante.carro.nome }
+      }
+      return { tempo, carro, medalha: medalhaDaClasse(p.id, classe, tempo), metas: MEDALHAS_CLASSE[p.id]?.[classe] ?? null }
+    }),
   }))
 }
 

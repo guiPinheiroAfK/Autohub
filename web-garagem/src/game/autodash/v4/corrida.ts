@@ -101,6 +101,12 @@ export function montarGrade(c: Corrida, rivais: readonly { nome: string; tempo: 
   return lista
 }
 
+/** A grade pronta de uma prova marcada (prova.ts), sem classificação: os nomes da pole para trás. */
+export function gradeMarcada(c: Corrida, nomes: readonly string[]): Inscrito[] {
+  c.grade = nomes.map((nome) => ({ nome, eu: nome === EU, tempo: null }))
+  return c.grade
+}
+
 /** A casa do jogador na grade (0 = pole). */
 export const casaNaGrade = (c: Corrida) => Math.max(0, c.grade.findIndex((g) => g.eu))
 

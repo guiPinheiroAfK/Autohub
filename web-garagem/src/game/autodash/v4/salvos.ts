@@ -7,8 +7,8 @@ import { COMPOSTOS, type Composto } from "./pneus"
 import { type Controles, lerControles } from "./controles"
 import { type Acerto } from "./acertos"
 import type { Traseira } from "./drift"
-import { CARROS, CARRO_PADRAO, type CarroV4 } from "./carros"
-import type { Ajudas } from "./controle"
+import { CARROS, CARRO_PADRAO, type CarroV4, PICAPE } from "./carros"
+import { AJUDAS_PADRAO, type Ajudas } from "./controle"
 import type { Fantasma } from "./mundo"
 import { PISTAS, type PistaDef } from "./pista"
 import { NIVEIS, type Nivel } from "./ritmo"
@@ -30,9 +30,29 @@ export const chaveTelemetria = (pista: string, idFisica: string) => `autodash_v4
 export function ler(chave: string): string | null {
   try { return globalThis.localStorage?.getItem(chave) ?? null } catch { return null }
 }
-/** Grava sem quebrar: sem armazenamento, vale só nesta visita. */
-export function gravar(chave: string, valor: string) {
-  try { globalThis.localStorage?.setItem(chave, valor) } catch { /* cheio ou bloqueado */ }
+/**
+ * Grava sem quebrar: sem armazenamento, vale só nesta visita. Com ele cheio, as listas pesadas
+ * (voltas guardadas e histórico) perdem a metade mais velha até caber: um recorde novo vale mais
+ * que a 40ª volta antiga. Devolve se gravou.
+ */
+export function gravar(chave: string, valor: string): boolean {
+  // com os dados do site bloqueados, só de pedir o armazenamento o navegador lança erro
+  let l: Storage | undefined
+  try { l = globalThis.localStorage } catch { return false }
+  if (!l) return false
+  const por = (v: string) => { try { l!.setItem(chave, v); return true } catch { return false } }
+  if (por(valor)) return true
+  const metade = (txt: string | null): string | null => {
+    try { const a: unknown = JSON.parse(txt ?? ""); return Array.isArray(a) && a.length > 1 ? JSON.stringify(a.slice(Math.ceil(a.length / 2))) : null } catch { return null }
+  }
+  for (const pesada of [CHAVE_VOLTAS, CHAVE_HISTORICO]) {
+    for (let txt = metade(chave === pesada ? valor : ler(pesada)); txt !== null; txt = metade(txt)) {
+      if (chave === pesada) { if (por(txt)) return true; continue }
+      try { l.setItem(pesada, txt) } catch { break }
+      if (por(valor)) return true
+    }
+  }
+  return false
 }
 
 export function lerFantasmaSalvo(k: string): Fantasma | null {
@@ -49,6 +69,11 @@ export function lerCarro(): CarroV4 {
   const id = ler(CHAVE_CARRO)
   return CARROS.find((c) => c.id === id) ?? CARRO_PADRAO
 }
+/** "1": na Arrancada quem corre é a picape, e o carro das pistas fica como estava. */
+export const CHAVE_PICAPE = "autodash_v4_picape"
+export const lerPicape = (): boolean => ler(CHAVE_PICAPE) === "1"
+export const gravarPicape = (sim: boolean) => gravar(CHAVE_PICAPE, sim ? "1" : "0")
+export const lerCarroDaArrancada = (): CarroV4 => (lerPicape() ? PICAPE : lerCarro())
 /** A física do carro no acerto (U): se o acerto não for do carro, a de fábrica. */
 export const defDe = (carro: CarroV4, acerto: Acerto) => (carro.acertos.includes(acerto) ? acerto.def : carro.def)
 /** O acerto de mesmo `id` (asa média, baixa, alta) em outro carro; se não houver, o de fábrica. */
@@ -60,6 +85,10 @@ export function lerPista(): PistaDef {
   return PISTAS.find((p) => p.id === id) ?? PISTAS[0]
 }
 
+/** "1" quando o jogador desligou o som (tecla M ou a pausa): vale para as próximas corridas. */
+export const CHAVE_MUDO = "autodash_v4_mudo"
+/** "1" depois que o painel das teclas de dirigir já apareceu uma vez. */
+export const CHAVE_VIU_TECLAS = "autodash_v4_dica:teclas"
 export const CHAVE_CAMBIO = "autodash_v4_cambio"
 /** Câmbio salvo: "automatico", "sequencial" ou "embreagem" (Manual com embreagem: troca no sequencial, só com a embreagem). */
 export const lerSequencial = (): boolean => ler(CHAVE_CAMBIO) === "sequencial" || ler(CHAVE_CAMBIO) === "embreagem"
@@ -122,7 +151,46 @@ export const gravarNivelRivais = (n: Nivel | null) => gravar(CHAVE_RIVAIS, n ?? 
 export const CHAVE_TRANSITO = "autodash_v4_transito"
 export const lerTransito = (): boolean => ler(CHAVE_TRANSITO) === "1"
 export const gravarTransito = (sim: boolean) => gravar(CHAVE_TRANSITO, sim ? "1" : "0")
-export const chaveRecordeTransito = (pista: string, idFisica: string) => `autodash_v4_transito_recorde:f${FISICA}:${pista}:${idFisica}`
+/**
+ * A via do Trânsito (trafego.ts, VIAS): "expressa" (mão única nas quatro faixas, a batida zera a
+ * rodada e segue, no jeito do No Hesi; o padrão desde 11/12) ou "dupla" (a do 2D, acaba na batida).
+ */
+export type ViaTransito = "dupla" | "expressa"
+
+/**
+ * As ajudas do jogador (11/12): antes só nas teclas T, B e K e esquecidas a cada corrida; agora
+ * no lobby também (no celular não há tecla) e guardadas. O controle de tração tem três níveis.
+ */
+export type NivelTc = "forte" | "leve" | "desligado"
+export const NIVEIS_TC: readonly NivelTc[] = ["forte", "leve", "desligado"]
+export const CHAVE_AJUDAS = "autodash_v4_ajudas"
+export const nivelTc = (a: Ajudas): NivelTc => (!a.tc ? "desligado" : a.tcLeve ? "leve" : "forte")
+export const comNivelTc = (a: Ajudas, n: NivelTc): Ajudas => ({ ...a, tc: n !== "desligado", tcLeve: n === "leve" })
+export function lerAjudas(): Ajudas {
+  try {
+    const a = JSON.parse(ler(CHAVE_AJUDAS) ?? "null") as Partial<Ajudas> | null
+    if (!a) return { ...AJUDAS_PADRAO }
+    return { tc: a.tc !== false, tcLeve: a.tcLeve === true, abs: a.abs !== false, contra: a.contra !== false }
+  } catch { return { ...AJUDAS_PADRAO } }
+}
+export const gravarAjudas = (a: Ajudas) => gravar(CHAVE_AJUDAS, JSON.stringify({ tc: a.tc, tcLeve: !!a.tcLeve, abs: a.abs, contra: a.contra }))
+export const CHAVE_VIA = "autodash_v4_via"
+export const lerVia = (): ViaTransito => (ler(CHAVE_VIA) === "dupla" ? "dupla" : "expressa")
+export const gravarVia = (v: ViaTransito) => gravar(CHAVE_VIA, v)
+/**
+ * Dano no Trânsito e no Drift (dono, 12/12: "opção no lobby", desligado por padrão, com recorde
+ * separado). O da mão dupla com dano fica na chave de sempre (era assim que ela rodava antes); os
+ * outros modos ganham `:dano` quando ele está ligado.
+ */
+export const CHAVE_DANO = "autodash_v4_dano"
+export const lerDanoOpcional = (): boolean => ler(CHAVE_DANO) === "1"
+export const gravarDanoOpcional = (sim: boolean) => gravar(CHAVE_DANO, sim ? "1" : "0")
+/** A polícia no Trânsito (policia.ts), ligada de início. */
+export const CHAVE_POLICIA = "autodash_v4_policia"
+export const lerPolicia = (): boolean => ler(CHAVE_POLICIA) !== "0"
+export const gravarPolicia = (sim: boolean) => gravar(CHAVE_POLICIA, sim ? "1" : "0")
+export const chaveRecordeTransito = (pista: string, idFisica: string, via: ViaTransito = "dupla", dano = via === "dupla") =>
+  `autodash_v4_transito_recorde:f${FISICA}:${pista}:${idFisica}${via === "dupla" ? (dano ? "" : ":limpo") : `:${via}${dano ? ":dano" : ""}`}`
 /** Modo Drift (drift.ts): como o Trânsito, manda sobre os rivais; os dois não ligam juntos. */
 export const CHAVE_DRIFT = "autodash_v4_drift"
 export const lerDrift = (): boolean => ler(CHAVE_DRIFT) === "1"
@@ -135,9 +203,9 @@ export const gravarParque = (sim: boolean) => gravar(CHAVE_DRIFT_PARQUE, sim ? "
 export const CHAVE_DRIFT_TRASEIRA = "autodash_v4_drift_traseira"
 export const lerTraseira = (): Traseira => { const t = ler(CHAVE_DRIFT_TRASEIRA); return t === "presa" || t === "solta" ? t : "media" }
 export const gravarTraseira = (t: Traseira) => gravar(CHAVE_DRIFT_TRASEIRA, t)
-/** Recorde da arrancada (arrancada.ts), por carro e acerto, com a versão da física como os outros. */
-export const chaveRecordeArrancada = (idFisica: string) => `autodash_v4_arrancada_recorde:f${FISICA}:${idFisica}`
-export const chaveRecordeDrift = (pista: string, idFisica: string) => `autodash_v4_drift_recorde:f${FISICA}:${pista}:${idFisica}`
+/** Recorde da arrancada (arrancada.ts), por carro e acerto; `preparado`: à parte dos de quando ela era com o carro de rua. */
+export const chaveRecordeArrancada = (idFisica: string) => `autodash_v4_arrancada_recorde:f${FISICA}:${idFisica}:preparado`
+export const chaveRecordeDrift = (pista: string, idFisica: string, dano = false) => `autodash_v4_drift_recorde:f${FISICA}:${pista}:${idFisica}${dano ? ":dano" : ""}`
 
 /** Onde o jogador larga na grade dos rivais (rivais.ts): sorteio pela semente, pole, meio ou último. */
 export const CHAVE_LARGADA = "autodash_v4_largada"

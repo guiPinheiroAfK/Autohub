@@ -867,8 +867,11 @@ function cabeAdiante(m: Mente, i: number, d: number, lim: number, v: number): nu
 /** Onde o vácuo vale: cheio até `cheio` m atrás do outro, nada a `alcance`; de lado, cheio até `lado` m, nada a `ladoMax`. */
 export const VACUO_ZONA = { cheio: 8, alcance: 45, lado: 1, ladoMax: 2.2, vMin: 15 }
 
-/** O vácuo (0..1) de `eu`: o melhor entre os carros logo à frente, na mesma faixa (carro.ts VACUO). */
-export function vacuoAtras(eu: Corredor, todos: readonly Corredor[], L: number): number {
+/**
+ * O vácuo (0..1) de `eu`: o melhor entre os carros logo à frente, na mesma faixa (carro.ts VACUO).
+ * `vale` tira da conta quem não abre o ar (no trânsito, tudo que não é grande).
+ */
+export function vacuoAtras<T extends Pick<Corredor, "carro" | "proj">>(eu: Pick<Corredor, "carro" | "proj">, todos: readonly T[], L: number, vale?: (o: T) => boolean): number {
   const Z = VACUO_ZONA
   if (eu.carro.vx < Z.vMin) return 0
   let melhor = 0
@@ -877,7 +880,7 @@ export function vacuoAtras(eu: Corredor, todos: readonly Corredor[], L: number):
     const ds = difS(o.proj.s - eu.proj.s, L)
     if (ds <= 0 || ds >= Z.alcance) continue
     const dl = Math.abs(o.proj.lado - eu.proj.lado)
-    if (dl >= Z.ladoMax) continue
+    if (dl >= Z.ladoMax || (vale && !vale(o))) continue
     const f = (ds <= Z.cheio ? 1 : 1 - (ds - Z.cheio) / (Z.alcance - Z.cheio)) * (dl <= Z.lado ? 1 : 1 - (dl - Z.lado) / (Z.ladoMax - Z.lado))
     if (f > melhor) melhor = f
   }

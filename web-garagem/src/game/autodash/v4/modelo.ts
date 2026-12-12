@@ -143,7 +143,7 @@ function sombra(L: number, W: number): Mesh {
   const m = new Mesh(geo, new MeshBasicMaterial({ map: new CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
   m.userData.tamanho = [L * pr.comprimento, W * pr.largura]
   m.userData.planta = planta
-  m.userData.rumo = NaN
+  m.userData.rumo = Number.NaN
   return m
 }
 

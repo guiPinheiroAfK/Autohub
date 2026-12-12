@@ -1,6 +1,6 @@
 import { useMemo } from "react"
-import { CARROS } from "@/game/autodash/v4/carros"
-import { metasDoCarro, quadroDeRecordes, tempo } from "@/game/autodash/v4/lobby"
+import { CARROS, CLASSES } from "@/game/autodash/v4/carros"
+import { metasDoCarro, quadroDeRecordes, quadroPorClasse, tempo } from "@/game/autodash/v4/lobby"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import { Bolinha } from "./Bolinha"
 import { Janela } from "./Janela"
@@ -8,9 +8,40 @@ import { Janela } from "./Janela"
 /** Quadro de recordes (neste navegador): variante × pista, com a medalha e as três metas de cada carro. */
 export function Recordes({ aoFechar }: { aoFechar: () => void }) {
   const linhas = useMemo(() => quadroDeRecordes(), [])
+  const classes = useMemo(() => quadroPorClasse(linhas), [linhas])
   return (
     <Janela titulo="Recordes neste navegador" aoFechar={aoFechar} className="w-[min(56rem,94vw)]">
-      <table className="w-full text-[13px]">
+      {/* no celular a tabela rola de lado em vez de espremer as pistas */}
+      <div className="-mx-1 overflow-x-auto px-1">
+      <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Por classe</h3>
+      <table className="mb-4 w-full min-w-[40rem] text-[13px]">
+        <thead>
+          <tr className="text-left text-[11px] uppercase tracking-[0.1em] text-faint-foreground">
+            <th className="pb-2 font-semibold">Classe</th>
+            {PISTAS.map((p) => <th key={p.id} className="pb-2 text-right font-semibold">{p.nome}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {classes.map((l) => (
+            <tr key={l.classe} className="border-t border-border">
+              <td className="py-1.5 pr-3 font-display font-semibold">{CLASSES[l.classe].nome}</td>
+              {l.pistas.map((p, i) => (
+                <td key={i} className="py-1.5 text-right tabular-nums">
+                  {p.tempo === null ? <span className="text-faint-foreground">—</span> : (
+                    <span className="inline-flex flex-col items-end">
+                      <span className="inline-flex items-center gap-1.5">{tempo(p.tempo)} <Bolinha medalha={p.medalha} /><span className="sr-only">{p.medalha ?? "sem medalha"}</span></span>
+                      <span className="text-[11px] text-muted-foreground">{p.carro}</span>
+                    </span>
+                  )}
+                  {p.metas && <span className="block text-[11px] text-faint-foreground">ouro {tempo(p.metas.ouro)}</span>}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">Por carro</h3>
+      <table className="w-full min-w-[40rem] text-[13px]">
         <thead>
           <tr className="text-left text-[11px] uppercase tracking-[0.1em] text-faint-foreground">
             <th className="pb-2 font-semibold">Carro · asa</th>
@@ -53,9 +84,11 @@ export function Recordes({ aoFechar }: { aoFechar: () => void }) {
           )
         })}
       </table>
+      </div>
       <p className="mt-3 text-[12px] text-muted-foreground">
         O recorde é a melhor volta válida, a do fantasma. As medalhas são por carro e por pista, calibradas na asa
-        de fábrica; as outras asas empatam na média das pistas.
+        de fábrica; as outras asas empatam na média das pistas. Por classe, vale a melhor volta com qualquer carro
+        da classe contra a média das metas dos carros dela.
       </p>
     </Janela>
   )

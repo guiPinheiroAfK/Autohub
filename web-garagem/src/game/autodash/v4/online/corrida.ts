@@ -9,10 +9,17 @@ import { novaLargada } from "../largada"
 import type { Mundo } from "../mundo"
 import { PASSO, type Pista, type Projecao, projetar } from "../pista"
 import { casaDaGrade } from "../rivais"
-import type { Pacote } from "./protocolo"
-import { type SalaHost, type Sessao, ehArrancada } from "./sala"
+import { difS } from "../disputa"
+import { type Sinais, sinaisDosBits } from "../sinais"
+import { TRANSITO, type Transito } from "../trafego"
+import type { Pacote, PlacarSala } from "./protocolo"
+import { SalaHost, type Sessao, ehArrancada, ehRodovia } from "./sala"
+import { TRANSITO_SALA, TransitoRecebido, escreverTransito } from "./transito-sala"
 
 export const CORRIDA = { hz: 30 }
+/** Sala de trânsito: a fila da saída (m do primeiro e entre um e outro) e o ms entre dois placares. */
+const FILA = { primeiro: 130, entre: 14, placar: 500 }
+const pontos = (n: number) => Math.round(n).toLocaleString("pt-BR")
 /** ms sem estado de alguém da sala para o painel avisar "sem sinal". */
 const SEM_SINAL = 1500
 
@@ -23,7 +30,8 @@ const SEM_SINAL = 1500
  * reta): em pista cuja linha sai de uma curva, o prolongamento cairia fora do eixo.
  */
 export function posicaoNoGrid(p: Pista, casa: number) {
-  const g = casaDaGrade(casa)
+  // na rodovia não há grade pintada: a fila sai nas duas faixas da direita, com o trânsito à frente
+  const g = ehRodovia(p.def.id) ? { s: FILA.primeiro - casa * FILA.entre, lado: TRANSITO.faixas[casa % 2] } : casaDaGrade(casa)
   const i = ((Math.round(g.s / PASSO) % p.n) + p.n) % p.n
   const r = p.rumo[i]
   return { x: p.x[i] - Math.sin(r) * g.lado, y: p.y[i] + Math.cos(r) * g.lado, psi: r, i }
@@ -54,12 +62,27 @@ export class CorridaOnline {
   fora = false
   /** Sala de arrancada: a prova é a do jogo (arrancada.ts), não as voltas daqui. */
   readonly arrancada: boolean
+  /** Sala de trânsito (a rodovia): sem voltas nem chegada; o placar de cada um vale. */
+  readonly rodovia: boolean
+  /** O trânsito que o dono manda (só no convidado; nasce em `receberTransito`). */
+  recebido: TransitoRecebido | null = null
+  /** Os veículos que buzinaram desde o último pacote (só no dono). */
+  readonly buzinas = new Set<number>()
+  /** O meu placar, que o jogo atualiza. */
+  placar: PlacarSala | null = null
+  private proxPlacar = 0
+  /** Quando notei que o dono saiu (relógio local). */
+  private saiuEm: number | null = null
+  private proxTransito = 0
+  private seqTransito = 0
   private simChegada: number | null = null
   private ultimaIni: number | null = null
   private seq = 0
   private proxEnvio = 0
   private dicas = new Map<number, number>()
   private cmd: Comando | null = null
+  /** Os sinais do meu carro em bits (sinais.ts), que o jogo atualiza a cada quadro. */
+  sinais = 0
   /** Muda quando alguém entra ou sai (o jogo monta os carros de novo). */
   versao = 0
   private quantos = -1
@@ -78,6 +101,7 @@ export class CorridaOnline {
     this.sessao = sessao
     this.pista = pista
     this.arrancada = ehArrancada(pista.def.id)
+    this.rodovia = ehRodovia(pista.def.id)
   }
 
   /** Já terminei (com tempo ou fora): o carro sai das mãos do jogador. */
@@ -91,6 +115,37 @@ export class CorridaOnline {
     this.sessao.chegada(tempo)
   }
 
+  /** O dono simula o trânsito; o convidado recebe. Se o dono saiu, o convidado simula o que tinha. */
+  get recebeTransito() { return this.recebido !== null && !this.sessao.hostSaiu }
+
+  /** O convidado liga o trânsito do jogo ao que chega da sala. */
+  receberTransito(tr: Transito) {
+    const r = this.recebido = new TransitoRecebido(tr, this.pista)
+    this.sessao.aoTransito = (b) => r.receber(b)
+  }
+
+  /** A cada quadro: o dono manda os veículos (a `TRANSITO_SALA.hz`), o convidado acerta os dele, e cada um manda o placar. */
+  quadroTransito(tr: Transito, andando: boolean) {
+    const s = this.sessao, agora = s.agoraSala()
+    if (this.recebeTransito) { this.recebido!.quadro(agora); if (!andando) this.recebido!.passo(0, agora) }
+    else if (s instanceof SalaHost && agora >= this.proxTransito) {
+      this.proxTransito = agora + 1000 / TRANSITO_SALA.hz - 4
+      s.enviarTransito(escreverTransito(tr, this.seqTransito++, agora, andando, this.buzinas))
+      this.buzinas.clear()
+    }
+    if (this.placar && agora >= this.proxPlacar) { this.proxPlacar = agora + FILA.placar; s.enviarPlacar(this.placar) }
+  }
+
+  /** O amigo mais perto na pista (para o R da sala de trânsito), ou null sem ninguém. */
+  amigoMaisPerto(sEu: number): { nome: string; carro: Carro; proj: Projecao } | null {
+    let m: { nome: string; carro: Carro; proj: Projecao } | null = null, d = Infinity
+    for (const c of this.remotosComoCorredores()) {
+      const x = Math.abs(difS(c.proj.s - sEu, this.pista.comprimento))
+      if (x < d) { d = x; m = c }
+    }
+    return m
+  }
+
   /** Antes do semáforo da sala começar, o carro fica preso no grid (menos na classificação). */
   get preso() { return this.largouEm === null && !this.classificando }
 
@@ -100,7 +155,7 @@ export class CorridaOnline {
   /** A cada passo de física, depois de `passoMundo`: voltas e chegada. */
   passo(w: Mundo, cmd: Comando) {
     this.cmd = cmd
-    if (this.arrancada) return // a reta da arrancada não tem volta: quem mede é a prova
+    if (this.arrancada || this.rodovia) return // a rodovia não tem volta que valha, e a reta da arrancada não tem volta: quem mede é a prova
     // classificação: a melhor volta válida fechada nela (o `melhor` do mundo traz o fantasma salvo)
     if (this.classificando && w.voltaIni !== this.iniVolta) {
       if (this.iniVolta !== null && w.ultima !== null && w.ultimaValida && (this.melhorClassif === null || w.ultima < this.melhorClassif)) this.melhorClassif = w.ultima
@@ -157,7 +212,7 @@ export class CorridaOnline {
       x: c.x, y: c.y, psi: c.psi, vx: c.vx, vy: c.vy, r: c.r, delta: c.delta, s: w.proj.s,
       gas: cmd?.gas ?? 0, freio: cmd?.freio ?? 0, mao: cmd?.mao ?? false,
       marcha: c.cambio.re ? -1 : c.cambio.marcha, rpm: c.cambio.rpm,
-      volta: this.linhas, terminou: this.terminou,
+      volta: this.linhas, terminou: this.terminou, sinais: this.sinais,
     }
   }
 
@@ -188,14 +243,14 @@ export class CorridaOnline {
   }
 
   /** Os carros da gente que chega pela sala, como corredores (os bots do dono os enxergam). */
-  remotosComoCorredores(): { carro: Carro; proj: Projecao }[] {
-    const lista: { carro: Carro; proj: Projecao }[] = []
+  remotosComoCorredores(): { nome: string; carro: Carro; proj: Projecao; sinais: Sinais }[] {
+    const lista: { nome: string; carro: Carro; proj: Projecao; sinais: Sinais }[] = []
     for (const j of this.outros()) {
       if (j.bot) continue
       const r = this.sessao.remotos.get(j.id)
       if (!r?.ultimo) continue
       const proj = projetar(this.pista, r.carro.x, r.carro.y, this.dicas.get(j.id) ?? -1)
-      lista.push({ carro: r.carro, proj })
+      lista.push({ nome: j.nome, carro: r.carro, proj, sinais: sinaisDosBits(r.ultimo.sinais ?? 0) })
     }
     return lista
   }
@@ -241,6 +296,15 @@ export class CorridaOnline {
     return lista.sort((a, b) => b.d - a.d)
   }
 
+  /** Sala de trânsito: cada um com a melhor rodada dele e a que distância está de mim (m, > 0 à frente). */
+  private placarAoVivo(w: Mundo) {
+    const s = this.sessao
+    return s.humanos.map((j) => {
+      const p = j.id === s.eu ? this.placar : s.placares.get(j.id), u = s.remotos.get(j.id)?.ultimo
+      return { id: j.id, melhor: p?.melhor ?? 0, combo: p?.combo ?? 0, m: j.id !== s.eu && u ? difS(u.s - w.proj.s, this.pista.comprimento) : null }
+    }).sort((a, b) => b.melhor - a.melhor || a.id - b.id)
+  }
+
   /** Painel da sala por cima do HUD (escala 960×540, como o HUD). */
   desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w: Mundo) {
     const s = this.sessao, esc = H / 540, L = W / esc
@@ -248,25 +312,28 @@ export class CorridaOnline {
     x.save(); x.scale(esc, esc)
     x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
     // posições ao vivo (na arrancada, só quem está na outra faixa: o placar é o do jogo)
-    x.textAlign = "left"; x.font = "bold 13px system-ui"
     // na classificação a ordem não importa (cada um na sua volta): só o relógio e a melhor volta
-    const ordem = this.arrancada || s.emClassificacao ? [] : this.ordemAoVivo(w)
-    let y = 196
-    x.fillStyle = "#c4b5fd"
+    const ordem = this.arrancada || this.rodovia || s.emClassificacao ? [] : this.ordemAoVivo(w)
+    const linhas: { texto: string; cor: string }[] = []
+    const por = (texto: string, cor = "#c4b5fd") => { linhas.push({ texto, cor }) }
     if (this.arrancada) {
       const outro = this.outros()[0], p = s.ping(s.eu)
-      x.fillText(`AO VIVO · ARRANCADA${outro ? ` CONTRA ${outro.nome}` : ""}${!s.host && p !== null ? ` · ${Math.round(p)} ms` : ""}`, 24, y)
+      por(`AO VIVO · ARRANCADA${outro ? ` CONTRA ${outro.nome}` : ""}${!s.host && p !== null ? ` · ${Math.round(p)} ms` : ""}`)
+    } else if (this.rodovia) {
+      const p = s.ping(s.eu)
+      por(`AO VIVO · MELHOR RODADA${!s.host && p !== null ? ` · ${Math.round(p)} ms` : ""}`)
+      for (const [k, o] of this.placarAoVivo(w).entries()) {
+        const onde = o.m === null || Math.abs(o.m) < 15 ? "" : `  ${o.m > 0 ? "▲" : "▼"} ${Math.abs(o.m) < 1000 ? `${Math.round(Math.abs(o.m) / 10) * 10} m` : `${(Math.abs(o.m) / 1000).toFixed(1).replace(".", ",")} km`}`
+        por(`${k + 1}º ${nome(o.id)}  ${pontos(o.melhor)}${o.combo > 0 ? ` · x${o.combo + 1}` : ""}${onde}`, o.id === s.eu ? "#facc15" : "#e5e7eb")
+      }
     } else if (s.emClassificacao && s.classif) {
       const resta = Math.max(0, s.classif.ate - s.agoraSala()) / 1000
-      x.fillText(`CLASSIFICAÇÃO · ${Math.floor(resta / 60)}:${String(Math.floor(resta % 60)).padStart(2, "0")}`, 24, y)
-      y += 17; x.fillStyle = "#facc15"
-      x.fillText(`sua melhor: ${this.melhorClassif === null ? "—" : formatar(this.melhorClassif)}`, 24, y)
-    } else x.fillText(s.voltas ? `AO VIVO · VOLTA ${Math.min(this.voltasFeitas + 1, s.voltas)}/${s.voltas}` : `AO VIVO · VOLTA ${this.voltasFeitas + 1} · LIVRE`, 24, y)
+      por(`CLASSIFICAÇÃO · ${Math.floor(resta / 60)}:${String(Math.floor(resta % 60)).padStart(2, "0")}`)
+      por(`sua melhor: ${this.melhorClassif === null ? "—" : formatar(this.melhorClassif)}`, "#facc15")
+    } else por(s.voltas ? `AO VIVO · VOLTA ${Math.min(this.voltasFeitas + 1, s.voltas)}/${s.voltas}` : `AO VIVO · VOLTA ${this.voltasFeitas + 1} · LIVRE`)
     for (const [k, o] of ordem.entries()) {
-      y += 17
       const p = s.ping(o.id)
-      x.fillStyle = o.id === s.eu ? "#facc15" : "#e5e7eb"
-      x.fillText(`${k + 1}º ${nome(o.id)}${o.id === s.eu && !s.host && p !== null ? ` · ${Math.round(p)} ms` : ""}`, 24, y)
+      por(`${k + 1}º ${nome(o.id)}${o.id === s.eu && !s.host && p !== null ? ` · ${Math.round(p)} ms` : ""}`, o.id === s.eu ? "#facc15" : "#e5e7eb")
     }
     // quem está na sala e não manda o carro: avisa (antes só não aparecia, e parecia outra partida)
     const local = s.agenda.agora()
@@ -274,9 +341,14 @@ export class CorridaOnline {
       if (j.bot) continue
       const r = s.remotos.get(j.id)
       if (r?.ultimo && local - r.vistoEm < SEM_SINAL) continue
-      y += 17; x.fillStyle = "#fbbf24"
-      x.fillText(`${j.nome} · sem sinal${r?.ultimo ? "" : " (ainda não chegou)"}`, 24, y)
+      por(`${j.nome} · sem sinal${r?.ultimo ? "" : " (ainda não chegou)"}`, "#fbbf24")
     }
+    x.textAlign = "left"; x.font = "bold 13px system-ui"
+    const larga = Math.max(...linhas.map((l) => x.measureText(l.texto).width))
+    x.shadowBlur = 0; x.fillStyle = "rgba(8,10,16,.5)"
+    x.beginPath(); x.roundRect(16, 180, larga + 18, linhas.length * 17 + 8, 8); x.fill()
+    x.shadowBlur = 6
+    linhas.forEach((l, k) => { x.fillStyle = l.cor; x.fillText(l.texto, 24, 196 + k * 17) })
     // avisos no meio
     x.textAlign = "center"
     const agora = s.agoraSala()
@@ -289,9 +361,11 @@ export class CorridaOnline {
         : s.host ? "Largue pelo painel da sala" : "Esperando o dono da sala largar"
       x.fillText(txt, L / 2, 250)
     }
-    if (s.hostSaiu) {
+    // na rodovia o aviso some depois de um tempo: a corrida não tem fim e ele ficaria no meio da tela
+    if (s.hostSaiu) this.saiuEm ??= local
+    if (s.hostSaiu && (!this.rodovia || local - this.saiuEm! < 8000)) {
       x.font = "bold 18px system-ui"; x.fillStyle = "#fbbf24"
-      x.fillText(`${s.aviso ?? "O dono da sala saiu."} Termine a volta sozinho.`, L / 2, 228)
+      x.fillText(`${s.aviso ?? "O dono da sala saiu."} ${this.rodovia ? "O trânsito segue com você." : "Termine a volta sozinho."}`, L / 2, 228)
     }
     // resultado (na arrancada é o placar do jogo, que usa o resultado da sala)
     const res = s.resultado
