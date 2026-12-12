@@ -120,7 +120,7 @@ export function pocasDa(p: Pista, semente = 5): { i: number; lado: number; comp:
 export function novoTempo(p: Pista, tempo: Tempo): TempoNaPista | null {
   if (!molhado(tempo)) return null
   const passo = p.comprimento / p.n
-  const pocaLado = new Float32Array(p.n).fill(NaN), pocaMeia = new Float32Array(p.n)
+  const pocaLado = new Float32Array(p.n).fill(Number.NaN), pocaMeia = new Float32Array(p.n)
   for (const q of pocasDa(p)) {
     const n = Math.max(1, Math.round(q.comp / passo))
     for (let k = 0; k < n; k++) { const i = (q.i + k) % p.n; pocaLado[i] = q.lado; pocaMeia[i] = q.meia }
@@ -152,7 +152,7 @@ export function atualizarTempo(w: TempoNaPista, t: number) {
 export function superficieNoTempo(w: TempoNaPista, i: number, lado: number, fora: boolean, britaLado: number): Superficie {
   if (fora) return britaLado !== 0 && Math.sign(lado) === britaLado ? w.brita : w.grama
   const c = w.pocaLado[i]
-  return c === c && Math.abs(lado - c) < w.pocaMeia[i] ? w.poca : w.asfalto
+  return !Number.isNaN(c) && Math.abs(lado - c) < w.pocaMeia[i] ? w.poca : w.asfalto
 }
 
 const molhados = new WeakMap<CarroDef, Map<number, CarroDef>>()

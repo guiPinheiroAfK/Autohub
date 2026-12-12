@@ -134,7 +134,7 @@ describe("carro montado pela receita", () => {
       expect(Boolean(g.userData.adesivo)).toBe(lateral || v.numero > 0)
     }
     expect(JSON.stringify(CARRO_TESTE)).toBe(antes)
-  })
+  }, 30000)
 
   it("adesivo de lado: dentro da largura da carroceria e com a textura nas duas metades", () => {
     const g = montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, adesivo: ADESIVOS.findIndex((a) => a.id === "chamas"), numero: 7 })

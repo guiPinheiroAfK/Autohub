@@ -31,7 +31,7 @@ export interface Ficha extends Medida {
 /** Mede o que a tabela guarda: 60 s de gás no asfalto, com as ajudas de fábrica. */
 export function medir(def: CarroDef): Medida {
   const c = novoCarro(def), ct = novoControle(), gas = { esq: false, dir: false, gas: true, freio: false, mao: false }
-  let maxima = 0, zeroCem = NaN
+  let maxima = 0, zeroCem = Number.NaN
   for (let i = 0; i < 60 * HZ; i++) {
     passoCarro(c, lerTeclas(ct, gas, c, AJUDAS_PADRAO, 1 / HZ), ASFALTO)
     const v = velocidade(c) * 3.6

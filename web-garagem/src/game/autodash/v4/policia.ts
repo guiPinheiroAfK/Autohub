@@ -116,7 +116,7 @@ export function encostou(pol: Policia, t: number) {
 /** Acabou a caçada sem despiste (preso ou carro destruído): todo mundo embora. */
 export function encerrar(pol: Policia) {
   pol.calor = 0; pol.cacando = false; pol.visto = false; pol.cerco = 0; pol.semVer = 0
-  pol.viaturas.forEach(guardar)
+  pol.viaturas.forEach((v, k) => guardar(v, k))
 }
 
 /** O próximo radar à frente, até `POLICIA.avisa` m. */

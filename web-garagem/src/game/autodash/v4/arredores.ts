@@ -203,7 +203,7 @@ function postos(p: Pista, ocupado: (x: number, y: number) => boolean, alt: Altur
       pinta(new BoxGeometry(2.2, 0.15, 2.0).translate(0, 2.4, 0), 0xf8fafc),
       pinta(new BoxGeometry(1.82, 0.5, 1.62).translate(0, 1.6, 0), 0x1f2937), // janela em volta
       pinta(new CylinderGeometry(0.04, 0.04, 2.2, 5).translate(0.8, 3.4, 0), 0xd1d5db),
-      pinta(new PlaneGeometry(0.9, 0.6).translate(1.25, 4.15, 0), [0xfacc15, 0x1d5fd6, 0xf8fafc][(i / cada) % 3 | 0]),
+      pinta(new PlaneGeometry(0.9, 0.6).translate(1.25, 4.15, 0), [0xfacc15, 0x1d5fd6, 0xf8fafc][Math.trunc(i / cada) % 3]),
     )
     for (let k = partes.length - 5; k < partes.length; k++) partes[k].applyMatrix4(m)
   }

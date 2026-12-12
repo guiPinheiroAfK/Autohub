@@ -11,7 +11,7 @@ import { type CorSetor, N_SETORES, type Setores } from "./setores"
 import { PASSO_TELEMETRIA, type Telemetria, type Volta, perdaPorTrecho } from "./telemetria"
 
 export const formatar = (s: number | null) =>
-  s === null || !isFinite(s) ? "—:——,———" : `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, "0").replace(".", ",")}`
+  s === null || !Number.isFinite(s) ? "—:——,———" : `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, "0").replace(".", ",")}`
 
 const sinal = (d: number) => `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(2).replace(".", ",")}`
 

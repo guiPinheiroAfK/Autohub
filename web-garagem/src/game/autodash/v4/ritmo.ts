@@ -142,13 +142,13 @@ export function tempoDoPiloto(p: Pista, def: CarroDef, fator: number): number {
     const antes = w.voltaIni
     passoMundo(w, comandar(w, pil))
     parado = velocidade(w.carro) < 1.5 ? parado + 1 / HZ : 0
-    if (parado > 1.5) { resgatar(w); return NaN }
+    if (parado > 1.5) { resgatar(w); return Number.NaN }
     if (w.voltaIni !== antes && ++linhas >= 3) {
-      if (!w.ultimaValida) return NaN
+      if (!w.ultimaValida) return Number.NaN
       tempos.push(w.ultima!)
     }
   }
-  return tempos.length === 2 ? (tempos[0] + tempos[1]) / 2 : NaN
+  return tempos.length === 2 ? (tempos[0] + tempos[1]) / 2 : Number.NaN
 }
 
 /** Os tempos da tabela para a pista e o carro, ou null se não houver. */

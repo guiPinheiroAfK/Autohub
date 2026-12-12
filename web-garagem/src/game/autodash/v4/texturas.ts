@@ -56,11 +56,11 @@ export const texBrita = () => textura(256, (x, a) => {
 export const texAsfalto = () => textura(256, (x, a) => {
   x.fillStyle = "#d8d8d8"; x.fillRect(0, 0, 256, 256)
   for (let k = 0; k < 40; k++) { // manchas largas
-    const g = 190 + a() * 50 | 0
+    const g = Math.trunc(190 + a() * 50)
     x.fillStyle = `rgba(${g},${g},${g},.35)`; x.beginPath(); x.arc(a() * 256, a() * 256, 10 + a() * 40, 0, 7); x.fill()
   }
   for (let k = 0; k < 9000; k++) { // grão
-    const g = 130 + a() * 125 | 0
+    const g = Math.trunc(130 + a() * 125)
     x.fillStyle = `rgb(${g},${g},${g})`; x.fillRect(a() * 256, a() * 256, 1 + (a() > 0.8 ? 1 : 0), 1)
   }
 }, 1 / TEX_ASFALTO)
@@ -88,7 +88,7 @@ export const texGrama = (e: Clima["estacao"] = "verao") => textura(512, (x, a) =
   const [er, eg, eb] = t.fioEscuro, [cr, cg, cb] = t.fioClaro
   for (let k = 0; k < 14000; k++) {
     const v = a()
-    x.fillStyle = v > 0.5 ? `rgba(${er},${eg + v * 60 | 0},${eb},.5)` : `rgba(${cr},${cg + v * 40 | 0},${cb},.35)`
+    x.fillStyle = v > 0.5 ? `rgba(${er},${Math.trunc(eg + v * 60)},${eb},.5)` : `rgba(${cr},${Math.trunc(cg + v * 40)},${cb},.35)`
     x.fillRect(a() * 512, a() * 512, 1, 2)
   }
   for (const [k, cor] of (t.pontos ?? []).entries()) {
@@ -176,7 +176,7 @@ export const texConcreto = () => textura(512, (x, a) => {
     x.fillStyle = a() > 0.5 ? "rgba(40,40,48,.16)" : "rgba(200,200,210,.10)"
     x.beginPath(); x.arc(a() * 512, a() * 512, 10 + a() * 50, 0, 7); x.fill()
   }
-  for (let k = 0; k < 12000; k++) { const g = 100 + a() * 90 | 0; x.fillStyle = `rgba(${g},${g},${g + 6},.5)`; x.fillRect(a() * 512, a() * 512, 1, 1) }
+  for (let k = 0; k < 12000; k++) { const g = Math.trunc(100 + a() * 90); x.fillStyle = `rgba(${g},${g},${g + 6},.5)`; x.fillRect(a() * 512, a() * 512, 1, 1) }
   x.fillStyle = "rgba(30,30,36,.55)"
   for (let k = 0; k < 6; k++) { x.fillRect(k * 512 / 6, 0, 2, 512); x.fillRect(0, k * 512 / 6, 512, 2) }
 }, 6000 / 24)

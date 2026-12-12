@@ -50,7 +50,7 @@ export default function AutoDashV4AmigosPage() {
     const t = entrada.trim()
     const r = await abrir(t)
     if (!r.ok) { setErroAbrir(r.erro); return }
-    nav(r.desafio.codigo ? `/autodash/v4?desafio=${r.desafio.codigo}` : `/autodash/v4#d=${t.includes("#d=") ? t.split("#d=")[1] : t}`)
+    void nav(r.desafio.codigo ? `/autodash/v4?desafio=${r.desafio.codigo}` : `/autodash/v4#d=${t.includes("#d=") ? t.split("#d=")[1] : t}`)
   }
 
   return (

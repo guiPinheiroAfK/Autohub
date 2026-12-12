@@ -25,7 +25,7 @@ export function PreviaCarro({ def, visual, rotulo, className, margens }: { def: 
       if (!vivo || !canvas.current) return
       vitrine.current = new Vitrine(canvas.current, ultimo.current.def, ultimo.current.visual, ultimo.current.margens)
       if (import.meta.env.DEV) (globalThis as { __vitrine?: Vitrine }).__vitrine = vitrine.current
-    })
+    }).catch(() => { /* sem WebGL: o lobby segue sem o carro em 3D */ })
     return () => { vivo = false; vitrine.current?.destruir(); vitrine.current = null }
   }, [])
 
