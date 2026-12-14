@@ -200,14 +200,15 @@ function pontasDaMalha(g: BufferGeometry) {
 
 /**
  * A feição de um carro de malha (malha.ts): as peças do modelo no lugar dos faróis, boca e
- * lanternas desenhados, com as pontas do escapamento achadas nas peças de metal.
+ * lanternas desenhados, com as pontas do escapamento achadas nas peças de metal. Sem metal (o
+ * modelo não tem escapamento, como o Eclipse do HAYATE), sai um cano só, na traseira (`tras`).
  */
-function feicaoDaMalha(ml: Partial<Record<PecaMalha, BufferGeometry>>) {
+function feicaoDaMalha(ml: Partial<Record<PecaMalha, BufferGeometry>>, tras: number) {
   const cor = (n: PecaMalha, c = COR_DA_PECA[n]!) => { const g = ml[n]; if (g) pintarVertices(g, c); return g ? [g] : [] }
   const metal = ml.metal?.getAttribute("position")
   // os canos: o fim de cada lado do metal (ele fica só na traseira, embaixo)
-  let trasEscape = 0, yEscape = 0.25
-  const lados = new Map<number, number[]>()
+  let trasEscape = tras + 0.05, yEscape = 0.25
+  const lados = new Map<number, number[]>(metal ? [] : [[-1, [-0.35]]])
   if (metal) {
     trasEscape = Infinity
     for (let k = 0; k < metal.count; k++) {
@@ -370,7 +371,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
       pDetalhe.push(peca(new BoxGeometry(0.24, 0.018, 0.14), [frente - 0.18 + dx, forma.farol.y + dy, s * (Wc / 2 + 0.03)], { rz: -0.22 }))
     // faróis, boca, lanternas e escapamentos da inspiração (feicao.ts). As lanternas vão no
     // fim da luz: é o trecho de vértices que acende na freada
-    const fm = ml ? feicaoDaMalha(ml) : null
+    const fm = ml ? feicaoDaMalha(ml, tras) : null
     const fe = fm ?? feicao(forma, L, desloca, Wc, CORES, capo === "liso", { arcos, alarga: al })
     pMolde.push(...fe.tinta); pFosco.push(...fe.fosco); pDetalhe.push(...fe.detalhe)
     pLuz.push(...fe.farois)

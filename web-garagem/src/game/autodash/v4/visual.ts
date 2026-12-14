@@ -154,6 +154,11 @@ export const CREDITOS_MALHA: Record<string, { obra: string; autor: string; url: 
     url: "https://sketchfab.com/3d-models/resonanso-a40-aef0df7e7d08406088c3496f49e57e56",
     licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
   },
+  hayate: {
+    obra: "2003 mitsubishi eclipse", autor: "zairiqzairiqpixarcarsbfdi",
+    url: "https://sketchfab.com/3d-models/2003-mitsubishi-eclipse-6b06480bdc7144a8b03a572041408138",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
 }
 
 export interface FormaCarro {
@@ -364,7 +369,7 @@ export const QUADRADO: FormaCarro = {
 
 /** HAYATE (estilo Eclipse): cupê arredondado, nariz baixo, bolha de vidro descendo até a tampa traseira e asa alta. */
 export const ARREDONDADO: FormaCarro = {
-  ...DE_RUA, id: "arredondado",
+  ...DE_RUA, id: "arredondado", malha: "hayate",
   // montado pelas medidas do Eclipse 1997 (4,375 m, entre-eixos 2,51 m, 1,31 m de altura) e
   // pela foto 3/4 de IFCAR (Wikimedia Commons, "2nd-Mitsubishi-Eclipse.jpg", domínio público):
   // não há foto de lado limpa do 2G no Commons. Bico baixo e comprido, para-brisa deitado,
