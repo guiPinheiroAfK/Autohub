@@ -159,11 +159,6 @@ export const CREDITOS_MALHA: Record<string, { obra: string; autor: string; url: 
     url: "https://sketchfab.com/3d-models/2003-mitsubishi-eclipse-6b06480bdc7144a8b03a572041408138",
     licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
   },
-  zenite: {
-    obra: "Low Poly Koenigsegg Regera", autor: "mak3r",
-    url: "https://sketchfab.com/3d-models/low-poly-koenigsegg-regera-c8540e358b7b47d68bb7ec9c39cc6a75",
-    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
-  },
 }
 
 export interface FormaCarro {
@@ -312,7 +307,7 @@ export const CUNHA: FormaCarro = {
  * pequena e recuada, traseira comprida e asa alta sobre suportes.
  */
 export const PROTOTIPO: FormaCarro = {
-  id: "prototipo", malha: "zenite",
+  id: "prototipo",
   perfilCorpo: [
     [0.5, 0.22], [0.5, 0.36], [0.42, 0.48], [0.3, 0.6], [0.15, 0.66], // bico
     [-0.1, 0.7], [-0.4, 0.74], [-0.5, 0.7], [-0.5, 0.4], [-0.46, 0.24], // cauda baixando
