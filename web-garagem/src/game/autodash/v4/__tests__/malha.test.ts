@@ -29,7 +29,7 @@ describe("carroceria de malha pronta (malha.ts)", () => {
     expect(caixa("metal").max.x).toBeLessThan(-kitsune.b)
   })
 
-  it("toda malha (KITSUNE, TAIFU) cai no lugar do seu carro: no chão, faróis na frente e lanternas atrás", () => {
+  it("toda malha cai no lugar do seu carro: no chão, faróis na frente e lanternas atrás", () => {
     for (const id of Object.keys(MALHAS)) {
       const def = CARROS.find((c) => c.id === id)!.def
       const ps = pecasDaMalha(id, def.a, def.b, def.largura)
@@ -37,7 +37,8 @@ describe("carroceria de malha pronta (malha.ts)", () => {
       const t = cx("tinta")
       expect(t.min.y, id).toBeGreaterThanOrEqual(0)
       expect(t.max.y, id).toBeGreaterThan(1.0); expect(t.max.y, id).toBeLessThan(1.5)
-      expect(t.max.x, id).toBeGreaterThan(def.a + 0.6); expect(t.min.x, id).toBeLessThan(-def.b - 0.6)
+      // balanço de pelo menos meio metro (o F40 do SUÇUARANA tem a traseira curta: ~0,6 m)
+      expect(t.max.x, id).toBeGreaterThan(def.a + 0.5); expect(t.min.x, id).toBeLessThan(-def.b - 0.5)
       expect(cx("farol").min.x, id).toBeGreaterThan(def.a)
       expect(cx("lanterna").max.x, id).toBeLessThan(-def.b)
     }

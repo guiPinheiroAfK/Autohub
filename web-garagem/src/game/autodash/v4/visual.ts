@@ -149,6 +149,10 @@ export const CREDITOS_MALHA: Record<string, { obra: string; autor: string; url: 
     url: "https://sketchfab.com/3d-models/ferrari-812-low-poly-stlye-6f3a475f6d07408b849d862916a3fce2",
     licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
   },
+  sucuarana: {
+    obra: "Ferrari F40", autor: "PuKkBuMXDD", url: "https://poly.pizza/m/RTwim9bhNd",
+    licenca: "CC BY 3.0", urlLicenca: "https://creativecommons.org/licenses/by/3.0/",
+  },
 }
 
 export interface FormaCarro {
@@ -532,7 +536,7 @@ export const TRES_VOLUMES: FormaCarro = {
  * lanternas em fendas, três riscos de cada lado. 4,55 m, balanço dianteiro de 1,0 m.
  */
 export const MEIO: FormaCarro = {
-  id: "meio",
+  id: "meio", malha: "sucuarana",
   perfilCorpo: [
     [0.5, 0.28], [0.5, 0.44], [0.48, 0.55], [0.38, 0.66], [0.26, 0.74], [0.17, 0.78], // bico baixo e capô curto
     [0.0, 0.82], [-0.2, 0.86], [-0.38, 0.92], [-0.49, 0.96], // cintura subindo pela tampa do motor
@@ -554,7 +558,8 @@ export const MEIO: FormaCarro = {
   escape: { y: 0.34 },
   retrovisor: { x: 0.1, y: 0.94, z: 0.56 },
   estilo: {
-    farol: "fino", boca: "tres", lanterna: "fendas", asa: "labio", escape: "centro", colunas: [-0.14], janelaAte: -0.2,
+    // asa em arco (14/12, com a malha do F40): a asa larga que sai do fim dos para-lamas
+    farol: "fino", boca: "tres", lanterna: "fendas", asa: "arco", escape: "centro", colunas: [-0.14], janelaAte: -0.2,
     afina: { nariz: 0.1, cauda: 0.04, ombro: 0.08, teto: 0.24 }, extra: "tomadas",
   },
   medidas: { comprimento: 4.55, frente: 1.0 },
