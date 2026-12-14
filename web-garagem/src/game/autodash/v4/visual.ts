@@ -133,7 +133,17 @@ export type Perfil = readonly (readonly [number, number])[]
  * Encaixes: x em metros a partir da traseira (`tras`) ou da frente, ou em fração do
  * comprimento a partir do centro do perfil; z em fração da largura da carroceria.
  */
+/** Crédito de cada malha pronta (malha.ts): a licença CC BY pede o nome, o link e a licença. */
+export const CREDITOS_MALHA: Record<string, { obra: string; autor: string; url: string; licenca: string; urlLicenca: string }> = {
+  kitsune: {
+    obra: "Nissan 350Z Low-Poly (Unmarked)", autor: "jason_silent", url: "https://skfb.ly/6RoHP",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+}
+
 export interface FormaCarro {
+  /** Carroceria de uma malha pronta (malha.ts): troca a lataria, a cabine, os vidros e a feição. */
+  malha?: string
   id: string
   perfilCorpo: Perfil
   perfilCabine: Perfil
@@ -366,7 +376,7 @@ export const ARREDONDADO: FormaCarro = {
 
 /** KITSUNE (estilo 350Z): capô comprido, cabine recuada, teto em arco até a traseira curta e alta. */
 export const LONGO: FormaCarro = {
-  ...DE_RUA, id: "longo",
+  ...DE_RUA, id: "longo", malha: "kitsune",
   // traçado sobre a foto de lado de um 350Z 2003 (Wikimedia Commons, TeEmKah, CC BY-SA 4.0):
   // bico curto, capô que sobe até o para-brisa, teto em arco que desce direto até o pato
   perfilCorpo: [

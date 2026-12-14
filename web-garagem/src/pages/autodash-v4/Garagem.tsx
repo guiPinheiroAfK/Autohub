@@ -3,7 +3,7 @@ import { AlertTriangle, CircleDot, Paintbrush, Sticker, Wrench } from "lucide-re
 import { leituraPintura } from "@/game/autodash/cosmetic/contraste"
 import { CARRO_PADRAO, GARAGEM } from "@/game/autodash/v4/carros"
 import { hex } from "@/game/autodash/v4/lobby"
-import { ACABAMENTOS, ADESIVOS, AROS, ASAS, CAPOS, CORES_ARO, EQUIPES, KITS, NUMEROS, PINTURAS, PRONTOS, type VisualCarro, coresDe, equipeDe, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
+import { ACABAMENTOS, ADESIVOS, AROS, ASAS, CAPOS, CORES_ARO, CREDITOS_MALHA, EQUIPES, FORMAS, KITS, NUMEROS, PINTURAS, PRONTOS, type VisualCarro, coresDe, equipeDe, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
 import { NomeCarro } from "./FichaCarro"
 import { Janela } from "./Janela"
@@ -129,6 +129,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
             <NomeCarro carro={carro} className="pointer-events-none absolute left-0 top-0 p-4 sm:p-5" />
           </div>
           <p className="text-[12px] text-muted-foreground">Arraste para girar. Só o desenho muda: a física do carro é a mesma.</p>
+          <CreditoDaMalha forma={v.forma} />
         </div>
 
         <div className="flex min-h-0 flex-col gap-3">
@@ -180,5 +181,18 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
         </div>
       </div>
     </Janela>
+  )
+}
+
+/** O crédito do modelo 3D, quando a carroceria vem de uma malha pronta (licença CC BY). */
+function CreditoDaMalha({ forma }: { forma: string }) {
+  const id = FORMAS.find((f) => f.id === forma)?.malha
+  const c = id ? CREDITOS_MALHA[id] : undefined
+  if (!c) return null
+  return (
+    <p className="text-[11px] text-muted-foreground">
+      Carroceria baseada em <a className="underline" href={c.url} target="_blank" rel="noreferrer">“{c.obra}”</a>, de {c.autor},{" "}
+      <a className="underline" href={c.urlLicenca} target="_blank" rel="noreferrer">{c.licenca}</a> (sem marca, adaptada ao jogo).
+    </p>
   )
 }
