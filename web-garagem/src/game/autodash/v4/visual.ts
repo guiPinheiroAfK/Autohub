@@ -184,6 +184,21 @@ export const CREDITOS_MALHA: Record<string, { obra: string; autor: string; url: 
     url: "https://sketchfab.com/3d-models/porsche-911-s-992-low-poly-16881132aa764a18ad465e2a1d27851b",
     licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
   },
+  carcara: {
+    obra: "Low Poly Ford Mustang", autor: "ynesolefru",
+    url: "https://sketchfab.com/3d-models/low-poly-ford-mustang-b4519356d2cc4bd09bb58c8285c3d705",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+  tormenta: {
+    obra: "Low Poly Chevrolet Camaro", autor: "ynesolefru",
+    url: "https://sketchfab.com/3d-models/low-poly-chevrolet-camaro-21c1bab579724fd6bedb944536507e5c",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+  vaqueiro: {
+    obra: "1965 Chevrolet C10", autor: "Kapuriada",
+    url: "https://sketchfab.com/3d-models/1965-chevrolet-c10-3d625e357197454fb4503ca1a0e7977d",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
 }
 
 export interface FormaCarro {
@@ -261,7 +276,7 @@ export interface Estilo {
  * Mustang GT 5.0 (side) 2015 (2).jpg", Fiver, der Hellseher, CC BY-SA 4.0).
  */
 export const CUPE: FormaCarro = {
-  id: "cupe",
+  id: "cupe", malha: "carcara",
   perfilCorpo: [
     [0.49, 0.285], [0.5, 0.36], [0.5, 0.553], [0.499, 0.669], [0.371, 0.836], [0.257, 0.931], [0.171, 0.972], // bico e capô
     [0.091, 0.884], [-0.173, 0.947], [-0.354, 0.994], [-0.487, 0.931], // cintura subindo até a tampa
@@ -299,7 +314,7 @@ export const CUPE: FormaCarro = {
  * Navigator84, CC BY-SA 4.0).
  */
 export const CUNHA: FormaCarro = {
-  id: "cunha",
+  id: "cunha", malha: "tormenta",
   perfilCorpo: [
     [0.49, 0.261], [0.5, 0.361], [0.5, 0.651], [0.476, 0.78], [0.352, 0.878], [0.247, 0.939], [0.179, 0.961], // bico e capô
     [0.089, 0.914], [-0.121, 0.932], [-0.329, 0.997], [-0.495, 1.022], // cintura alta subindo até a tampa
@@ -691,7 +706,7 @@ export const LMP: FormaCarro = {
  * feicao.ts "cacamba"), com o santo-antônio e o tambor de combustível. 4,75 m.
  */
 export const PICAPE_MEDIA: FormaCarro = {
-  ...DE_RUA, id: "picape",
+  ...DE_RUA, id: "picape", malha: "vaqueiro",
   perfilCorpo: [
     [0.49, 0.34], [0.5, 0.46], [0.5, 0.66], [0.49, 0.78], [0.44, 0.85], [0.3, 0.89], [0.18, 0.91], // frente reta e capô
     [0.0, 0.9], [-0.12, 0.9], [-0.15, 0.62], [-0.46, 0.62], // a cintura e o assoalho da caçamba

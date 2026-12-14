@@ -25,6 +25,9 @@ function armazem(inicial: Record<string, string> = {}) {
 }
 
 /** Chamadas de desenho e triângulos do que está visível (como o renderer.info conta). */
+/** Uma forma desenhada pelo jogo (sem malha pronta), para o que só existe nelas. */
+const SEM_MALHA = FORMAS.find((f) => !f.malha)!.id
+
 function contar(raiz: Object3D) {
   let chamadas = 0, triangulos = 0
   const visivel = (o: Object3D | null): boolean => !o || (o.visible && visivel(o.parent))
@@ -91,8 +94,8 @@ describe("carro montado pela receita", () => {
   it("jogador: ≤ 15 chamadas e ≤ 5 mil triângulos, com a chama acesa ou não; mesmos triângulos de antes da junção", () => {
     const g = montarCarro(CARRO_TESTE, VISUAL_PADRAO, "jogador")
     const apagada = contar(g)
-    expect(apagada.chamadas).toBe(7)
-    expect(apagada.triangulos).toBe(2896) // a carroceria por seções (14/12) pôs 1.054: seções a cada 2% do comprimento, 13 pontos cada, e as pontas arredondadas; o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais; a faixa do capô (12, enterrada na lataria) virou adesivo em 06/12; a feição (vidros, faróis e lanternas redondos, boca) pôs 290 em 06/12, noite; o chanfro em 5 passos e o braço e o espelho dos retrovisores, 168 em 07/12; as caixas de roda (meio disco escuro e o vão até a saia), 88 em 07/12; o padrão (CARCARÁ) virou Mustang em 07/12: lábio na tampa em vez da asa nos postes, sem saia nem difusor, -56 triângulos e uma chamada a menos (sem peça de detalhe)
+    expect(apagada.chamadas).toBe(6)
+    expect(apagada.triangulos).toBe(3044) // a carroceria por seções (14/12) pôs 1.054: seções a cada 2% do comprimento, 13 pontos cada, e as pontas arredondadas; o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais; a faixa do capô (12, enterrada na lataria) virou adesivo em 06/12; a feição (vidros, faróis e lanternas redondos, boca) pôs 290 em 06/12, noite; o chanfro em 5 passos e o braço e o espelho dos retrovisores, 168 em 07/12; as caixas de roda (meio disco escuro e o vão até a saia), 88 em 07/12; o padrão (CARCARÁ) virou Mustang em 07/12: lábio na tampa em vez da asa nos postes, sem saia nem difusor, -56 triângulos e uma chamada a menos (sem peça de detalhe); em 14/12 o CARCARÁ ganhou a malha do Mustang low-poly (ynesolefru): 3.044 triângulos e uma chamada a menos (os retrovisores vêm na malha)
     for (const m of g.userData.chamas as Mesh[]) m.visible = true
     const acesa = contar(g)
     expect(acesa.chamadas).toBeLessThanOrEqual(15)
@@ -137,7 +140,8 @@ describe("carro montado pela receita", () => {
   }, 30000)
 
   it("adesivo de lado: dentro da largura da carroceria e com a textura nas duas metades", () => {
-    const g = montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, adesivo: ADESIVOS.findIndex((a) => a.id === "chamas"), numero: 7 })
+    // numa forma desenhada (na malha o adesivo vai colado na própria lataria, mais larga que as rodas)
+    const g = montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, forma: SEM_MALHA, adesivo: ADESIVOS.findIndex((a) => a.id === "chamas"), numero: 7 })
     const m = g.userData.adesivo as Mesh, pos = m.geometry.getAttribute("position"), uv = m.geometry.getAttribute("uv")
     let zMax = 0, vBaixo = 0, vAlto = 0
     for (let k = 0; k < pos.count; k++) { zMax = Math.max(zMax, Math.abs(pos.getZ(k))); if (uv.getY(k) < 0.5 - 1e-6) vBaixo++; if (uv.getY(k) > 0.5 + 1e-6) vAlto++ }
@@ -168,7 +172,8 @@ describe("carro montado pela receita", () => {
   })
 
   it("câmera de dentro: some a carroceria, ficam os retrovisores", () => {
-    const g = montarCarro(CARRO_TESTE)
+    // numa forma desenhada: a malha já traz os retrovisores dela
+    const g = montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, forma: SEM_MALHA })
     const chassi = g.userData.chassi as Group, carroceria = g.userData.carroceria as Object3D[]
     const retro = chassi.children.filter((o) => o.userData.retrovisor)
     expect(retro).toHaveLength(1)
