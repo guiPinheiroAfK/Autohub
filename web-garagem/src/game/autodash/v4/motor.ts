@@ -9,6 +9,8 @@
 
 export interface MotorDef {
   curva: readonly (readonly [number, number])[] // [rpm, N·m] do motor
+  /** Quanto a `curva` já foi multiplicada para a corrida (carros.ts, FORCA_RUA); o acerto de drift tira. */
+  reforco?: number
   rpmLenta: number
   rpmCorte: number      // limitador
   rpmSobe: number       // o automático sobe a marcha aqui
