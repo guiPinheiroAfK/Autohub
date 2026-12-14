@@ -187,7 +187,7 @@ export function corpoDoCarro(forma: FormaCarro, def: { comprimento: number; a: n
  */
 export interface Estilo {
   farol: "retangular" | "fino" | "vertical" | "redondo" | "triplo" | "angular" | "chapado" | "led"
-  boca: "fenda" | "oval" | "larga" | "tres" | "bocao" | "splitter"
+  boca: "fenda" | "oval" | "larga" | "tres" | "bocao" | "splitter" | "central"
   lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led" | "coluna" | "angulo" | "fendas" | "degrau" | "ponte" | "chuva" | "tampa"
   asa: "postes" | "labio" | "arco" | "dupla"
   escape: "dois" | "um" | "duplo" | "centro" | "tres"
@@ -384,15 +384,15 @@ export const LONGO: FormaCarro = {
   escape: { y: 0.3 },
   retrovisor: { x: 0.12, y: 1.0, z: 0.56 },
   estilo: {
-    farol: "vertical", boca: "larga", lanterna: "bumerangue", asa: "labio", escape: "dois", colunas: [-0.12], janelaAte: -0.2,
+    farol: "vertical", boca: "central", lanterna: "bumerangue", asa: "labio", escape: "dois", colunas: [-0.12], janelaAte: -0.2,
     // a cauda afina mais (dono, 11/12: "a traseira do KITSUNE tem que ficar igual 350Z"): a tampa
     // estreita entre os para-lamas largos, os quadris do carro
-    afina: { nariz: 0.16, cauda: 0.2, ombro: 0.03, teto: 0.24 },
+    afina: { nariz: 0.1, cauda: 0.2, ombro: 0.03, teto: 0.24 },
   },
   medidas: { comprimento: 4.315, frente: 0.67 },
   // por seções (14/12): para-lama da frente alto, o quadril de trás mais largo e comprido, capô
   // fundo entre os para-lamas, ombro redondo
-  secoes: { paraLama: [0.06, 0.085], paraLamaComprido: [1.6, 2.1], cintura: 0.5, ombro: 3, saia: 0.94, vale: 0.04, quina: [0.2, 0.22] },
+  secoes: { paraLama: [0.06, 0.085], paraLamaComprido: [1.15, 2.1], cintura: 0.5, ombro: 5, saia: 0.95, vale: 0.02, quina: [0.07, 0.16] },
 }
 
 /** TAIFU (estilo Supra): comprido e liso, nariz redondo, bolha de vidro e asa em arco bem alta. */

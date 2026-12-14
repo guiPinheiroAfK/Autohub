@@ -81,7 +81,7 @@ describe("carroceria por seções", () => {
   it("o capô do KITSUNE afunda entre os para-lamas e o do CARCARÁ sobe no meio (o domo)", () => {
     const k = FORMAS.find((f) => f.id === FORMA_DO_CARRO.kitsune)!, c = FORMAS.find((f) => f.id === FORMA_DO_CARRO.carcara)!
     const topo = (f: typeof k, xn: number) => Math.max(...f.perfilCorpo.filter((p) => Math.abs(p[0] - xn) < 0.06).map((p) => p[1])) + f.chanfro
-    expect(valeDoCapo(k, 0.3, topo(k, 0.3), 0)).toBeGreaterThan(0.02)
+    expect(valeDoCapo(k, 0.3, topo(k, 0.3), 0)).toBeGreaterThan(0.015)
     expect(valeDoCapo(k, 0.3, topo(k, 0.3), 0.9)).toBe(0) // o para-lama fica no alto
     expect(valeDoCapo(c, 0.3, topo(c, 0.3), 0)).toBeLessThan(-0.01)
     expect(valeDoCapo(k, 0, topo(k, 0), 0)).toBe(0) // atrás do para-brisa, a cabine pousa

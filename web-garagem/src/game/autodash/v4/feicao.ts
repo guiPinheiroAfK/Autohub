@@ -217,13 +217,14 @@ export interface Feicao {
  * lados e para trás (a moldura escura por baixo do farol).
  */
 function farolDeitado(forma: FormaCarro, L: number, desloca: number, Wc: number, arcos: readonly Arco[], alarga: number, cor: number, folga: number, abre: number): BufferGeometry[] {
-  const s = forma.secoes!, xa = desloca + L / 2, comp = 0.6 + abre * 2, N = 8, M = 3
+  const s = forma.secoes!, xa = desloca + L / 2, comp = 0.5 + abre * 2, N = 8, M = 3
   const out: BufferGeometry[] = []
   for (const lado of [1, -1] as const) {
     const grade: number[][][] = []
     for (let i = 0; i <= N; i++) {
       const t = i / N, x = xa - comp * t
-      const u0 = 0.56 + 0.22 * t - abre, u1 = Math.min(0.99, 0.97 - 0.08 * t + abre / 2)
+      // só no alto do para-lama: descendo pelo lado ele escorria (dono, 14/12: "parece que tá derretendo")
+      const u0 = 0.62 + 0.16 * t - abre, u1 = Math.min(0.95, 0.92 - 0.06 * t + abre / 2)
       const linha: number[][] = []
       for (let j = 0; j <= M; j++) {
         const u = u0 + ((u1 - u0) * j) / M, p = pontoNoOmbro(forma, s, L, desloca, Wc, arcos, alarga, x, u)
@@ -325,6 +326,10 @@ export function feicao(
     case "fenda": um(1, f.fosco, caixa(0.05, 0.08, 2 * hw - 0.3), 0.05, yb, 0, 0.008, preto); break
     case "oval": um(1, f.fosco, caixa(0.05, 0.14, 0.7), 0.05, yb, 0, 0.008, preto); break
     case "larga": um(1, f.fosco, caixa(0.05, 0.16, 2 * hw - 0.4), 0.05, yb + 0.02, 0, 0.008, preto); break
+    case "central": // KITSUNE (350Z): a entrada grande no meio do para-choque e a lâmina fina embaixo
+      um(1, f.fosco, caixa(0.05, 0.2, 0.78), 0.05, yb + 0.07, 0, 0.008, preto)
+      um(1, f.fosco, caixa(0.05, 0.04, 2 * hw - 0.3), 0.05, yb - 0.08, 0, 0.006, preto)
+      break
     case "tres": // a do meio maior, as duas dos lados menores
       um(1, f.fosco, caixa(0.05, 0.1, 0.4), 0.05, yb, 0, 0.008, preto)
       par(1, f.fosco, caixa(0.05, 0.1, 0.24), 0.05, yb, hw - 0.18, 0.008, preto)
