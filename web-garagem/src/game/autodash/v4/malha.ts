@@ -11,7 +11,7 @@
 //
 // Cada peça: vértices em Int16 (décimos da unidade do modelo; x frente, y cima, z lado) e
 // triângulos em Uint16, em base64.
-import { BufferAttribute, BufferGeometry, Float32BufferAttribute } from "three"
+import { BufferAttribute, BufferGeometry, DoubleSide, Float32BufferAttribute, type Material } from "three"
 
 export type PecaMalha = "tinta" | "vidro" | "preto" | "metal" | "moldura" | "farol" | "seta" | "lanterna"
 
@@ -63,6 +63,19 @@ export function pecasDaMalha(id: string, a: number, b: number, largura: number):
     out[nome] = g
   }
   return out
+}
+
+/**
+ * A malha é uma casca: pelo vão da roda ou por baixo do para-choque se via o fundo da cena
+ * através do carro (dono 14/12: "parece que o model é oco por dentro"). O material passa a
+ * desenhar os dois lados, e o lado de dentro sai quase preto: o vão vira sombra, sem um
+ * triângulo a mais.
+ */
+export function fecharPorDentro<T extends Material>(m: T): T {
+  m.side = DoubleSide
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>\n\tif (!gl_FrontFacing) gl_FragColor.rgb *= 0.05;") }
+  m.customProgramCacheKey = () => "fechado-por-dentro"
+  return m
 }
 
 /** Cor de cada peça que vai com cor por vértice. */

@@ -22,7 +22,7 @@ import type { CarroDef } from "./carro"
 import type { Dano } from "./dano"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
 import { carroceriaPorSecoes } from "./carroceria"
-import { COR_DA_PECA, type PecaMalha, pecasDaMalha } from "./malha"
+import { COR_DA_PECA, type PecaMalha, fecharPorDentro, pecasDaMalha } from "./malha"
 import { feicao, moldador, peca, pintarVertices, vidros } from "./feicao"
 import { ADESIVOS, AROS, ASAS, CAPOS, CORES, KITS, type Perfil, PINTURAS, VISUAL_PADRAO, type VisualCarro, coresDe, corpoDoCarro, formaDe, normalizarVisual } from "./visual"
 
@@ -244,6 +244,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   const tinta = fantasma ? fant() : new MeshPhongMaterial()
   const detalhe = fantasma ? tinta : new MeshPhongMaterial({ shininess: 60 })
   if (!fantasma) tingir(tinta as MeshPhongMaterial, detalhe as MeshPhongMaterial, visual)
+  if (!fantasma && forma.malha) fecharPorDentro(tinta)
   const vidro = fantasma ? tinta : new MeshPhongMaterial({ color: CORES.vidro, shininess: 120, specular: 0xaaaaaa })
 
   // centrado no centro de massa: o perfil vai de -L/2 a L/2, um pouco para trás (motor
@@ -401,7 +402,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     chassi.add(new Mesh(toCreasedNormals(juntar([...pTinta, ...pMolde, ...pArcos]), LISO.dobra), tinta))
     if (pDetalhe.length) chassi.add(new Mesh(juntar(pDetalhe), detalhe))
     chassi.add(
-      new Mesh(juntar(pFosco), new MeshLambertMaterial({ vertexColors: true })),
+      new Mesh(juntar(pFosco), ml ? fecharPorDentro(new MeshLambertMaterial({ vertexColors: true })) : new MeshLambertMaterial({ vertexColors: true })),
       new Mesh(luzes, new MeshBasicMaterial({ vertexColors: true })),
     )
     if (pRetro.length) { const m = new Mesh(juntar(pRetro), detalhe); m.userData.retrovisor = true; chassi.add(m) }
