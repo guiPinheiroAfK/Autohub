@@ -144,6 +144,11 @@ export const CREDITOS_MALHA: Record<string, { obra: string; autor: string; url: 
     url: "https://sketchfab.com/3d-models/keis-toyota-supra-wangan-midnight-ad757a6d2984423ca0f99559f1721b09",
     licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
   },
+  brasa: {
+    obra: "Ferrari 812 - Low Poly Stlye", autor: "subishi",
+    url: "https://sketchfab.com/3d-models/ferrari-812-low-poly-stlye-6f3a475f6d07408b849d862916a3fce2",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
 }
 
 export interface FormaCarro {
@@ -561,7 +566,7 @@ export const MEIO: FormaCarro = {
  * 4,7 m, balanço dianteiro de 0,95 m.
  */
 export const GRAN: FormaCarro = {
-  id: "gran",
+  id: "gran", malha: "brasa",
   perfilCorpo: [
     [0.5, 0.28], [0.5, 0.46], [0.48, 0.58], [0.4, 0.68], [0.25, 0.76], [0.08, 0.81], // bico e capô comprido
     [-0.08, 0.84], [-0.3, 0.88], [-0.44, 0.93], [-0.49, 0.92], // cintura e traseira curta
