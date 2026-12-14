@@ -21,6 +21,7 @@ import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeom
 import type { CarroDef } from "./carro"
 import type { Dano } from "./dano"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
+import { carroceriaPorSecoes } from "./carroceria"
 import { feicao, moldador, peca, pintarVertices, vidros } from "./feicao"
 import { ADESIVOS, AROS, ASAS, CAPOS, CORES, KITS, type Perfil, PINTURAS, VISUAL_PADRAO, type VisualCarro, coresDe, corpoDoCarro, formaDe, normalizarVisual } from "./visual"
 
@@ -217,13 +218,20 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   // carroceria e para-lamas (meio cilindro na cor do carro sobre cada roda)
   // a feição (feicao.ts): o afinamento vale para tudo o que é da lataria; os para-lamas ficam
   // sobre as rodas, que não mudam
-  const molda = moldador(forma, L, desloca)
-  const pTinta = [molda(peca(extrudar(forma.perfilCorpo, L, Wc, CH), [desloca, 0, 0]))], pArcos: BufferGeometry[] = []
+  const molda = moldador(forma, L, desloca, Wc)
   // widebody (KITS): o para-lama cresce em raio e em largura, para fora (as rodas não mudam)
   const kit = fantasma ? KITS[0] : (KITS[visual.kit] ?? KITS[0]), al = kit.alarga
+  // por seções (carroceria.ts), o para-lama e o arco já são da lataria; senão, o perfil
+  // extrudado com um meio cilindro sobre cada roda
+  const rArco = R + forma.paraLama.folga + al * 0.5
+  // (a por seções passa pelo moldador ainda com índice: um terço dos vértices)
+  const corpo = forma.secoes
+    ? peca(molda(carroceriaPorSecoes(forma, forma.secoes, L, desloca, Wc, [def.a, -def.b].map((x) => ({ x, y: R + 0.02, r: rArco })), al)), [0, 0, 0])
+    : molda(peca(extrudar(forma.perfilCorpo, L, Wc, CH), [desloca, 0, 0]))
+  const pTinta = [corpo], pArcos: BufferGeometry[] = []
   const arco = new CylinderGeometry(R + forma.paraLama.folga + al * 0.5, R + forma.paraLama.folga + al * 0.5, larguraPneu + 0.08 + al, 16, 1, true, Math.PI / 2, Math.PI) // metade de cima, aberto dos lados
   arco.rotateX(Math.PI / 2)
-  for (const x of [def.a, -def.b]) for (const z of [-zRoda, zRoda]) pArcos.push(peca(arco, [x, R + 0.02, z + Math.sign(z) * al * 0.5], { sx: forma.paraLama.estica }))
+  if (!forma.secoes) for (const x of [def.a, -def.b]) for (const z of [-zRoda, zRoda]) pArcos.push(peca(arco, [x, R + 0.02, z + Math.sign(z) * al * 0.5], { sx: forma.paraLama.estica }))
   const cabine = molda(peca(extrudar(forma.perfilCabine, L, Wc * forma.larguraCabine, forma.chanfroCabine), [desloca, 0, 0]), true)
   if (fantasma) {
     chassi.add(new Mesh(juntar([...pTinta, ...pArcos, cabine]), tinta))

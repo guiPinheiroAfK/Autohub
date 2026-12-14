@@ -12,6 +12,7 @@
 // junta por material (tinta, vidro, fosco, luz). A física não sabe de nada disto (decisão C2).
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Matrix4, ShapeUtils, Vector2 } from "three"
 import { cortesY } from "./adesivos"
+import { quinaDaPonta, valeDoCapo } from "./carroceria"
 import type { FormaCarro, Perfil } from "./visual"
 
 /**
@@ -46,7 +47,7 @@ const liso = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * 
  * no comprimento (bico e cauda) e pela altura (ombro da carroceria e, na cabine, o teto).
  * Devolve quem aplica isso numa geometria do chassi (x com o `desloca`).
  */
-export function moldador(forma: FormaCarro, L: number, desloca: number) {
+export function moldador(forma: FormaCarro, L: number, desloca: number, Wc = 0) {
   const af = forma.estilo.afina
   const meio = cortesY(forma.perfilCorpo, 0) ?? [0.3, 0.8]
   const cintura = meio[0] + (meio[1] - meio[0]) * 0.45, ombro = meio[1] + forma.chanfro
@@ -61,7 +62,12 @@ export function moldador(forma: FormaCarro, L: number, desloca: number) {
   /** Encolhe o z de `g` no lugar. `cabine`: o teto cai para dentro; `dx`: x da malha sem o `desloca`. */
   return (g: BufferGeometry, cabine = false, dx = 0): BufferGeometry => {
     const p = g.getAttribute("position")
-    for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * k((p.getX(i) + dx - desloca) / L, p.getY(i), cabine))
+    for (let i = 0; i < p.count; i++) {
+      const xn = (p.getX(i) + dx - desloca) / L, y = p.getY(i), z = p.getZ(i)
+      // o capô fundo entre os para-lamas (carroceria por seções); a cabine pousa atrás dele
+      if (!cabine && Wc > 0) p.setY(i, y - valeDoCapo(forma, xn, y, z / (Wc / 2)))
+      p.setZ(i, z * k(xn, y, cabine) * (Wc > 0 ? quinaDaPonta(forma, L, xn * L, Wc / 2) : 1))
+    }
     p.needsUpdate = true
     g.computeVertexNormals()
     return g

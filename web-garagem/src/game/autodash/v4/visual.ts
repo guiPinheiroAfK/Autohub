@@ -8,6 +8,7 @@
 // D2 (estudo 02, passos 2 e 3): a receita ganhou cor do detalhe, acabamento, aro, cor do
 // aro e aerofólio, escolhidos na garagem do lobby. A receita padrão continua reproduzindo
 // o carro de antes; V segue trocando a cor. Nada daqui entra na física (decisão C2).
+import type { Secoes } from "./carroceria"
 
 /** Pinturas: cor da carroceria e do detalhe (faixa, asa, retrovisores). */
 export const PINTURAS = [
@@ -162,6 +163,11 @@ export interface FormaCarro {
    * comprimento da física e os dois balanços iguais. O entre-eixos é sempre o da física.
    */
   medidas?: { comprimento: number; frente: number }
+  /**
+   * A carroceria por seções (14/12, carroceria.ts): seção curva, para-lamas que saltam sobre as
+   * rodas e o arco aberto na lataria. Sem isto, o perfil extrudado de sempre.
+   */
+  secoes?: Secoes
 }
 
 /** Comprimento do perfil (sem o chanfro) e onde fica o centro dele no chassi (x, m). */
@@ -223,9 +229,12 @@ export const CUPE: FormaCarro = {
   retrovisor: { x: 0.085, y: 0.98, z: 0.55 },
   estilo: {
     farol: "angular", boca: "larga", lanterna: "grelha", asa: "labio", escape: "dois", colunas: [-0.133], janelaAte: -0.24,
-    afina: { nariz: 0.08, cauda: 0.05, ombro: 0.08, teto: 0.24 },
+    afina: { nariz: 0.08, cauda: 0.05, ombro: 0.03, teto: 0.24 },
   },
   medidas: { comprimento: 4.784, frente: 0.93 },
+  // por seções (14/12): ombro mais quadrado, quadril de trás largo, domo no meio do capô e o bico
+  // de tubarão pouco arredondado
+  secoes: { paraLama: [0.05, 0.08], paraLamaComprido: [1.6, 2.0], cintura: 0.5, ombro: 3.5, saia: 0.95, vale: -0.025, quina: [0.14, 0.16] },
 }
 
 /**
@@ -378,9 +387,12 @@ export const LONGO: FormaCarro = {
     farol: "vertical", boca: "larga", lanterna: "bumerangue", asa: "labio", escape: "dois", colunas: [-0.12], janelaAte: -0.2,
     // a cauda afina mais (dono, 11/12: "a traseira do KITSUNE tem que ficar igual 350Z"): a tampa
     // estreita entre os para-lamas largos, os quadris do carro
-    afina: { nariz: 0.1, cauda: 0.1, ombro: 0.1, teto: 0.24 },
+    afina: { nariz: 0.16, cauda: 0.2, ombro: 0.03, teto: 0.24 },
   },
   medidas: { comprimento: 4.315, frente: 0.67 },
+  // por seções (14/12): para-lama da frente alto, o quadril de trás mais largo e comprido, capô
+  // fundo entre os para-lamas, ombro redondo
+  secoes: { paraLama: [0.06, 0.085], paraLamaComprido: [1.6, 2.1], cintura: 0.5, ombro: 3, saia: 0.94, vale: 0.04, quina: [0.2, 0.22] },
 }
 
 /** TAIFU (estilo Supra): comprido e liso, nariz redondo, bolha de vidro e asa em arco bem alta. */
@@ -404,9 +416,11 @@ export const LISO: FormaCarro = {
   retrovisor: { x: 0.08, y: 0.93, z: 0.56 },
   estilo: {
     farol: "triplo", boca: "oval", lanterna: "duplas", asa: "arco", escape: "duplo", colunas: [-0.127], janelaAte: -0.2,
-    afina: { nariz: 0.15, cauda: 0.06, ombro: 0.1, teto: 0.22 },
+    afina: { nariz: 0.15, cauda: 0.06, ombro: 0.03, teto: 0.22 },
   },
   medidas: { comprimento: 4.52, frente: 0.91 },
+  // por seções (14/12): tudo redondo, o ombro mais macio dos três e o nariz bem arredondado
+  secoes: { paraLama: [0.05, 0.08], paraLamaComprido: [1.7, 2.2], cintura: 0.48, ombro: 2.6, saia: 0.93, vale: 0.02, quina: [0.3, 0.26] },
 }
 
 /** ONI (estilo Evo): sedã de quatro portas, alto e quadrado, porta-malas reto e asa enorme. */

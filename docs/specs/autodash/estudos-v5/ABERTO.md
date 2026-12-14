@@ -525,3 +525,16 @@ o armazenamento do navegador bloqueado e o controle preso no replay e no fim da 
 - Inclinar, vibrar, pinça no modo foto e compartilhar a foto num celular de verdade.
 - O som: sirene, buzina e relé da seta.
 - Se as metas do desafio do dia estão fáceis ou difíceis demais.
+
+## Feito em 14/12
+
+**Carroceria por seções** (`carroceria.ts`; dono: "o KITSUNE igual ao carro original de formato,
+detalhes diferentes e marca fictícia, tipo GTA"). Até aqui cada carro era o perfil de lado
+extrudado na largura. Agora o mesmo perfil vira seções ao longo do comprimento, com ombro
+redondo, para-lamas que saltam sobre as rodas, arco aberto na lataria e quinas arredondadas no
+bico e na traseira. O capô afunda entre os para-lamas, ou sobe no meio, como o domo do muscle car.
+Cada forma liga isso com `secoes` (visual.ts); sem `secoes`, ela segue extrudada.
+- Com seções: KITSUNE (350Z), CARCARÁ (Mustang) e TAIFU (Supra).
+- Falta: os outros 12 carros, depois do dono aprovar estes três. Faróis e lanternas ainda são
+  as peças de antes, só acompanhando a lataria nova.
+- O ZÊNITE virou V10 e o BRASA, V12 (PRs #51 e #52).
