@@ -157,8 +157,8 @@ const aspirado = (pico: number, rpmPico: number, corte: number) => ([
 ] as const).map(([r, t]) => [Math.round(r), Math.round(t * pico)] as const)
 
 /**
- * BRASA (11/12, plano de 06/12): GT de motor dianteiro, o V10 atrás do eixo da frente (a gravação
- * do 1LR, até 8890). Peso meio a meio, comprido e estável: o mais fácil da GT de levar no limite,
+ * BRASA (11/12, plano de 06/12): GT de motor dianteiro, o V12 atrás do eixo da frente (a gravação
+ * do V12, até 11690; o V10 ficou com o ZÊNITE em 12/12). Peso meio a meio, comprido e estável: o mais fácil da GT de levar no limite,
  * e o que mais anda na reta comprida.
  */
 export const BRASA: CarroDef = {
@@ -354,8 +354,8 @@ export const CARROS: CarroV4[] = [
     def: SUCUARANA, acertos: acertosDe(SUCUARANA, 0.72, 1.05),
   },
   {
-    id: "brasa", nome: "BRASA", motor: "v10", classe: "gt",
-    resumo: "GT de motor dianteiro, V10 de giro alto: meio a meio, estável no limite, o melhor na reta",
+    id: "brasa", nome: "BRASA", motor: "v12", classe: "gt",
+    resumo: "GT de motor dianteiro, V12 de giro alto: meio a meio, estável no limite, o melhor na reta",
     def: BRASA, acertos: acertosDe(BRASA, 0.7, 1.0),
   },
   {

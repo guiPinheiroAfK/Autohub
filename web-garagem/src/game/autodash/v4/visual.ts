@@ -527,7 +527,7 @@ export const MEIO: FormaCarro = {
 }
 
 /**
- * BRASA (11/12): GT de motor dianteiro, inventado. Capô muito comprido com o V10 atrás do eixo,
+ * BRASA (11/12): GT de motor dianteiro, inventado. Capô muito comprido com o V12 atrás do eixo,
  * cabine recuada e fastback que cai até a traseira curta e alta; lanternas em degrau nas quinas.
  * 4,7 m, balanço dianteiro de 0,95 m.
  */
