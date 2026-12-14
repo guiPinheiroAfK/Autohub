@@ -154,6 +154,16 @@ export const CREDITOS_MALHA: Record<string, { obra: string; autor: string; url: 
     url: "https://sketchfab.com/3d-models/resonanso-a40-aef0df7e7d08406088c3496f49e57e56",
     licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
   },
+  hayate: {
+    obra: "2003 mitsubishi eclipse", autor: "zairiqzairiqpixarcarsbfdi",
+    url: "https://sketchfab.com/3d-models/2003-mitsubishi-eclipse-6b06480bdc7144a8b03a572041408138",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+  zenite: {
+    obra: "Low Poly Koenigsegg Regera", autor: "mak3r",
+    url: "https://sketchfab.com/3d-models/low-poly-koenigsegg-regera-c8540e358b7b47d68bb7ec9c39cc6a75",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
 }
 
 export interface FormaCarro {
@@ -302,7 +312,7 @@ export const CUNHA: FormaCarro = {
  * pequena e recuada, traseira comprida e asa alta sobre suportes.
  */
 export const PROTOTIPO: FormaCarro = {
-  id: "prototipo",
+  id: "prototipo", malha: "zenite",
   perfilCorpo: [
     [0.5, 0.22], [0.5, 0.36], [0.42, 0.48], [0.3, 0.6], [0.15, 0.66], // bico
     [-0.1, 0.7], [-0.4, 0.74], [-0.5, 0.7], [-0.5, 0.4], [-0.46, 0.24], // cauda baixando
@@ -364,7 +374,7 @@ export const QUADRADO: FormaCarro = {
 
 /** HAYATE (estilo Eclipse): cupê arredondado, nariz baixo, bolha de vidro descendo até a tampa traseira e asa alta. */
 export const ARREDONDADO: FormaCarro = {
-  ...DE_RUA, id: "arredondado",
+  ...DE_RUA, id: "arredondado", malha: "hayate",
   // montado pelas medidas do Eclipse 1997 (4,375 m, entre-eixos 2,51 m, 1,31 m de altura) e
   // pela foto 3/4 de IFCAR (Wikimedia Commons, "2nd-Mitsubishi-Eclipse.jpg", domínio público):
   // não há foto de lado limpa do 2G no Commons. Bico baixo e comprido, para-brisa deitado,
