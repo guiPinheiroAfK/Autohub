@@ -314,8 +314,9 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // deixa um lábio na tampa traseira, na cor do detalhe
     const a = forma.asa, va = ASAS[visual.asa] ?? ASAS[0], tipo = forma.estilo.asa
     if (a && va.corda > 0) {
-      const y = a.y + va.dy, alto = 0.3 * va.suporte + Math.max(0, va.dy) * 0.6
-      const corda = a.corda * va.corda, env = W * a.envergadura * va.envergadura, xa = tras + a.x
+      // na malha, a asa sai da tampa do próprio modelo (a altura da forma era da lataria por seções)
+      const y = (pm ? pm.yTampa + 0.3 : a.y) + va.dy, alto = 0.3 * va.suporte + Math.max(0, va.dy) * 0.6
+      const corda = a.corda * va.corda, env = W * a.envergadura * va.envergadura, xa = tras + a.x + (pm ? 0.08 : 0)
       if (tipo === "labio" && va.id !== "alta") {
         const yT = pm ? pm.yTampa - 0.03 : (cortesY(forma.perfilCorpo, -0.47)?.[1] ?? 0.85) + CH
         // na malha o lábio é menor e assenta na tampa (o modelo já tem o rabo levantado)

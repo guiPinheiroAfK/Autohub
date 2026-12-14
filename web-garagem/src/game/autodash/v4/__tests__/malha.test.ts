@@ -29,6 +29,20 @@ describe("carroceria de malha pronta (malha.ts)", () => {
     expect(caixa("metal").max.x).toBeLessThan(-kitsune.b)
   })
 
+  it("toda malha (KITSUNE, TAIFU) cai no lugar do seu carro: no chão, faróis na frente e lanternas atrás", () => {
+    for (const id of Object.keys(MALHAS)) {
+      const def = CARROS.find((c) => c.id === id)!.def
+      const ps = pecasDaMalha(id, def.a, def.b, def.largura)
+      const cx = (n: keyof typeof ps) => new Box3().setFromBufferAttribute(ps[n]!.getAttribute("position") as never)
+      const t = cx("tinta")
+      expect(t.min.y, id).toBeGreaterThanOrEqual(0)
+      expect(t.max.y, id).toBeGreaterThan(1.0); expect(t.max.y, id).toBeLessThan(1.5)
+      expect(t.max.x, id).toBeGreaterThan(def.a + 0.6); expect(t.min.x, id).toBeLessThan(-def.b - 0.6)
+      expect(cx("farol").min.x, id).toBeGreaterThan(def.a)
+      expect(cx("lanterna").max.x, id).toBeLessThan(-def.b)
+    }
+  })
+
   it("peças prontas para juntar: sem índice, com normal e uv", () => {
     for (const g of Object.values(pecas)) {
       expect(g!.index).toBeNull()

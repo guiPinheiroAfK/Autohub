@@ -139,6 +139,11 @@ export const CREDITOS_MALHA: Record<string, { obra: string; autor: string; url: 
     obra: "Nissan 350Z Low-Poly (Unmarked)", autor: "jason_silent", url: "https://skfb.ly/6RoHP",
     licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
   },
+  taifu: {
+    obra: "Kei's Toyota Supra | Wangan Midnight", autor: "Streetsraker",
+    url: "https://sketchfab.com/3d-models/keis-toyota-supra-wangan-midnight-ad757a6d2984423ca0f99559f1721b09",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
 }
 
 export interface FormaCarro {
@@ -407,7 +412,7 @@ export const LONGO: FormaCarro = {
 
 /** TAIFU (estilo Supra): comprido e liso, nariz redondo, bolha de vidro e asa em arco bem alta. */
 export const LISO: FormaCarro = {
-  ...DE_RUA, id: "liso",
+  ...DE_RUA, id: "liso", malha: "taifu",
   // traçado sobre a foto de lado de um JZA80 RZ (Wikimedia Commons, "Toyota E-JZA80 Supra RZ
   // (20122615530)"): bico comprido e baixo, cintura reta, vigia longa até a tampa curta
   perfilCorpo: [
