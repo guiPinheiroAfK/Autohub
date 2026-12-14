@@ -150,8 +150,9 @@ export const CREDITOS_MALHA: Record<string, { obra: string; autor: string; url: 
     licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
   },
   sucuarana: {
-    obra: "Ferrari F40", autor: "PuKkBuMXDD", url: "https://poly.pizza/m/RTwim9bhNd",
-    licenca: "CC BY 3.0", urlLicenca: "https://creativecommons.org/licenses/by/3.0/",
+    obra: "Resonanso A40", autor: "Victorkarpov",
+    url: "https://sketchfab.com/3d-models/resonanso-a40-aef0df7e7d08406088c3496f49e57e56",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
   },
 }
 
@@ -558,7 +559,7 @@ export const MEIO: FormaCarro = {
   escape: { y: 0.34 },
   retrovisor: { x: 0.1, y: 0.94, z: 0.56 },
   estilo: {
-    // asa em arco (14/12, com a malha do F40): a asa larga que sai do fim dos para-lamas
+    // asa em arco (14/12, com a malha do A40, inspirado no F40): a asa larga que sai do fim dos para-lamas
     farol: "fino", boca: "tres", lanterna: "fendas", asa: "arco", escape: "centro", colunas: [-0.14], janelaAte: -0.2,
     afina: { nariz: 0.1, cauda: 0.04, ombro: 0.08, teto: 0.24 }, extra: "tomadas",
   },

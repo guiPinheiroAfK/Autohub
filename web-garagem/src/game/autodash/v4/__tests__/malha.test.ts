@@ -37,7 +37,7 @@ describe("carroceria de malha pronta (malha.ts)", () => {
       const t = cx("tinta")
       expect(t.min.y, id).toBeGreaterThanOrEqual(0)
       expect(t.max.y, id).toBeGreaterThan(1.0); expect(t.max.y, id).toBeLessThan(1.5)
-      // balanço de pelo menos meio metro (o F40 do SUÇUARANA tem a traseira curta: ~0,6 m)
+      // balanço de pelo menos meio metro (um carro de motor central pode ter a traseira curta)
       expect(t.max.x, id).toBeGreaterThan(def.a + 0.5); expect(t.min.x, id).toBeLessThan(-def.b - 0.5)
       expect(cx("farol").min.x, id).toBeGreaterThan(def.a)
       expect(cx("lanterna").max.x, id).toBeLessThan(-def.b)
