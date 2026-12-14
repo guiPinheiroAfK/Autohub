@@ -14,7 +14,7 @@
 // pintura na corrida; estudo 12). As peças que
 // mudam de cor sozinhas (lanterna na freada) usam cor por vértice.
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, PlaneGeometry, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
+  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, PlaneGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
   InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, Shape, Sphere, TorusGeometry, Vector3,
 } from "three"
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js"
@@ -188,14 +188,31 @@ export function orientarSombra(g: Group, sol: readonly [number, number, number],
 
 const juntar = (gs: BufferGeometry[]) => mergeGeometries(gs, false)!
 
-/** Onde a malha começa e acaba, e a altura da tampa traseira no meio (para o lábio). */
-function pontasDaMalha(g: BufferGeometry) {
+/**
+ * Onde a malha começa e acaba, a altura da tampa traseira no meio (para o lábio e os suportes) e
+ * a da asa. Com barbatana (o meio bem acima dos lados, no ESTRELA), a asa vai no alto dela, como
+ * no protótipo, e a tampa é a dos lados: da tinta ou, se não houver, do `preto`.
+ */
+function pontasDaMalha(g: BufferGeometry, preto?: BufferGeometry) {
   const p = g.getAttribute("position")
   let frente = -Infinity, tras = Infinity
   for (let k = 0; k < p.count; k++) { frente = Math.max(frente, p.getX(k)); tras = Math.min(tras, p.getX(k)) }
-  let yTampa = 0
-  for (let k = 0; k < p.count; k++) if (Math.abs(p.getX(k) - tras - 0.25) < 0.1 && Math.abs(p.getZ(k)) < 0.4) yTampa = Math.max(yTampa, p.getY(k))
-  return { frente, tras, yTampa }
+  const tampa = (q: BufferGeometry, zMin: number) => {
+    const v = q.getAttribute("position")
+    let y = 0
+    for (let k = 0; k < v.count; k++) if (Math.abs(v.getX(k) - tras - 0.25) < 0.1 && Math.abs(v.getZ(k)) < 0.4 && Math.abs(v.getZ(k)) >= zMin) y = Math.max(y, v.getY(k))
+    return y
+  }
+  let yTampa = tampa(g, 0), lados = 0
+  for (let k = 0; k < p.count; k++) {
+    const z = Math.abs(p.getZ(k))
+    if (p.getX(k) - tras < 0.7 && z > 0.06 && z < 0.6) lados = Math.max(lados, p.getY(k))
+  }
+  if (yTampa - lados <= 0.3) return { frente, tras, yTampa, yAsa: yTampa + 0.3 }
+  const yAsa = yTampa
+  yTampa = tampa(g, 0.06)
+  if (yTampa < 0.4 && preto) yTampa = Math.max(yTampa, tampa(preto, 0.06))
+  return { frente, tras, yTampa, yAsa }
 }
 
 /**
@@ -255,7 +272,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   const Wc = W * forma.larguraCorpo
   // malha pronta (malha.ts): a forma de verdade, sem o afinamento; as pontas vêm dela
   const ml = forma.malha ? pecasDaMalha(forma.malha, def.a, def.b, W) : null
-  const pm = ml ? pontasDaMalha(ml.tinta!) : null
+  const pm = ml ? pontasDaMalha(ml.tinta!, ml.preto) : null
   const frente = pm ? pm.frente : desloca + L / 2 + CH, tras = pm ? pm.tras : desloca - L / 2 - CH
   const R = forma.roda.raio, larguraPneu = forma.roda.largura, zRoda = W / 2 - larguraPneu / 2
 
@@ -281,7 +298,10 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     chassi.add(new Mesh(juntar(ml ? [corpo, ml.vidro!] : [...pTinta, ...pArcos, cabine]), tinta))
   } else {
     // a cabine é pintada e leva os vidros por cima (a bolha do protótipo continua toda de vidro)
-    if (ml) chassi.add(new Mesh(ml.vidro!, vidro))
+    // na malha (dono 14/12, BRASA: "não parece ter vidros de vdd"): o vidro quase preto sumia no
+    // carbono das molduras; um tom azulado com reflexo se lê como vidro. Dos dois lados: há
+    // modelo com parte do vidro do avesso (a C10), que de fora sumia
+    if (ml) chassi.add(new Mesh(ml.vidro!, new MeshPhongMaterial({ color: 0x2c3a48, shininess: 90, specular: 0xd0dae4, side: DoubleSide })))
     else if (forma.estilo.cabineVidro) chassi.add(new Mesh(cabine, vidro))
     else { pTinta.push(cabine); chassi.add(new Mesh(juntar(vidros(forma, L, desloca, Wc).map((v) => molda(v, true))), vidro)) }
     // a lataria (pTinta) entra depois: o kit e o capô põem peças nela; o que vai em `pMolde` ainda
@@ -316,7 +336,9 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     const a = forma.asa, va = ASAS[visual.asa] ?? ASAS[0], tipo = forma.estilo.asa
     if (a && va.corda > 0) {
       // na malha, a asa sai da tampa do próprio modelo (a altura da forma era da lataria por seções)
-      const y = (pm ? pm.yTampa + 0.3 : a.y) + va.dy, alto = 0.3 * va.suporte + Math.max(0, va.dy) * 0.6
+      // (com barbatana, o ESTRELA, a asa vai no alto dela e os suportes descem até a tampa)
+      const base = pm ? pm.yAsa - pm.yTampa : 0.3
+      const y = (pm ? pm.yAsa : a.y) + va.dy, alto = base * va.suporte + Math.max(0, va.dy) * 0.6
       const corda = a.corda * va.corda, env = W * a.envergadura * va.envergadura, xa = tras + a.x + (pm ? 0.08 : 0)
       if (tipo === "labio" && va.id !== "alta") {
         const yT = pm ? pm.yTampa - 0.03 : (cortesY(forma.perfilCorpo, -0.47)?.[1] ?? 0.85) + CH

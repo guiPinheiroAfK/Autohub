@@ -199,6 +199,11 @@ export const CREDITOS_MALHA: Record<string, { obra: string; autor: string; url: 
     url: "https://sketchfab.com/3d-models/1965-chevrolet-c10-3d625e357197454fb4503ca1a0e7977d",
     licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
   },
+  estrela: {
+    obra: "Audi R18 LMP 2016", autor: "AceDPFire",
+    url: "https://sketchfab.com/3d-models/audi-r18-lmp-2016-3210b8a3f1a34ee8ac2caf817b0a2579",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
 }
 
 export interface FormaCarro {
@@ -677,7 +682,7 @@ export const GOTA: FormaCarro = {
  * atrás, a luz de chuva no meio e dois riscos nas pontas. 4,75 m, balanço de 1,05 m.
  */
 export const LMP: FormaCarro = {
-  id: "lmp",
+  id: "lmp", malha: "estrela",
   perfilCorpo: [
     [0.5, 0.22], [0.5, 0.34], [0.43, 0.46], [0.32, 0.56], [0.18, 0.64], // bico
     [-0.05, 0.7], [-0.3, 0.74], [-0.46, 0.76], [-0.5, 0.72], [-0.5, 0.42], [-0.47, 0.24], // cauda comprida
