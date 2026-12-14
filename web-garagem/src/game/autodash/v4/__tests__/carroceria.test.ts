@@ -3,8 +3,9 @@
 import { describe, expect, it } from "vitest"
 import type { BufferGeometry } from "three"
 import { CARROS } from "../carros"
-import { carroceriaPorSecoes, quinaDaPonta, valeDoCapo } from "../carroceria"
-import { FORMAS, FORMA_DO_CARRO, KITS, corpoDoCarro } from "../visual"
+import { carroceriaPorSecoes, pontoNoOmbro, quinaDaPonta, valeDoCapo } from "../carroceria"
+import { feicao } from "../feicao"
+import { CORES, FORMAS, FORMA_DO_CARRO, KITS, corpoDoCarro } from "../visual"
 
 const comSecoes = CARROS.filter((c) => FORMAS.find((f) => f.id === FORMA_DO_CARRO[c.id])?.secoes)
 
@@ -85,6 +86,26 @@ describe("carroceria por seções", () => {
     expect(valeDoCapo(c, 0.3, topo(c, 0.3), 0)).toBeLessThan(-0.01)
     expect(valeDoCapo(k, 0, topo(k, 0), 0)).toBe(0) // atrás do para-brisa, a cabine pousa
     expect(valeDoCapo(k, 0.3, 0.3, 0)).toBe(0) // embaixo, no para-choque, nada muda
+  })
+
+  it("o farol do KITSUNE fica deitado no para-lama: na frente, rente à lataria e dentro dela", () => {
+    const { forma, L, desloca, Wc, def, R } = montar("kitsune")
+    const arcos = [def.a, -def.b].map((x) => ({ x, y: R + 0.02, r: R + forma.paraLama.folga }))
+    const fe = feicao(forma, L, desloca, Wc, CORES, true, { arcos, alarga: 0 })
+    const ps = fe.farois.flatMap(pontos), frente = desloca + L / 2
+    expect(ps.length).toBeGreaterThan(0)
+    for (const [x, y, z] of ps) {
+      expect(x).toBeGreaterThan(frente - 0.65); expect(x).toBeLessThanOrEqual(frente + 1e-6)
+      // o ponto da lataria com o mesmo |z| (a meia largura muda com o para-lama)
+      let sup = { y: 0, z: Infinity }
+      for (let u = 0; u <= 1; u += 0.002) { const p = pontoNoOmbro(forma, forma.secoes!, L, desloca, Wc, arcos, 0, x, u)!; if (Math.abs(p.z - Math.abs(z)) < Math.abs(sup.z - Math.abs(z))) sup = p }
+      expect(y - sup.y).toBeGreaterThan(0)
+      // rente: o farol fica 1,4 cm acima e um pouco para fora; na borda do ombro a lataria cai rápido
+      expect(y - sup.y).toBeLessThan(0.04)
+    }
+    // dos dois lados, e sem passar da largura dos para-lamas
+    expect(Math.min(...ps.map((p) => p[2]))).toBeLessThan(-0.3)
+    expect(Math.max(...ps.map((p) => Math.abs(p[2])))).toBeLessThan(Wc / 2 + forma.secoes!.paraLama[0] + 0.02)
   })
 
   it("as quinas arredondam só nas pontas, e quem não tem seções fica como era", () => {

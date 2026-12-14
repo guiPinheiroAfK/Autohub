@@ -223,10 +223,10 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   const kit = fantasma ? KITS[0] : (KITS[visual.kit] ?? KITS[0]), al = kit.alarga
   // por seções (carroceria.ts), o para-lama e o arco já são da lataria; senão, o perfil
   // extrudado com um meio cilindro sobre cada roda
-  const rArco = R + forma.paraLama.folga + al * 0.5
+  const rArco = R + forma.paraLama.folga + al * 0.5, arcos = [def.a, -def.b].map((x) => ({ x, y: R + 0.02, r: rArco }))
   // (a por seções passa pelo moldador ainda com índice: um terço dos vértices)
   const corpo = forma.secoes
-    ? peca(molda(carroceriaPorSecoes(forma, forma.secoes, L, desloca, Wc, [def.a, -def.b].map((x) => ({ x, y: R + 0.02, r: rArco })), al)), [0, 0, 0])
+    ? peca(molda(carroceriaPorSecoes(forma, forma.secoes, L, desloca, Wc, arcos, al)), [0, 0, 0])
     : molda(peca(extrudar(forma.perfilCorpo, L, Wc, CH), [desloca, 0, 0]))
   const pTinta = [corpo], pArcos: BufferGeometry[] = []
   const arco = new CylinderGeometry(R + forma.paraLama.folga + al * 0.5, R + forma.paraLama.folga + al * 0.5, larguraPneu + 0.08 + al, 16, 1, true, Math.PI / 2, Math.PI) // metade de cima, aberto dos lados
@@ -323,7 +323,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
       pDetalhe.push(peca(new BoxGeometry(0.24, 0.018, 0.14), [frente - 0.18 + dx, forma.farol.y + dy, s * (Wc / 2 + 0.03)], { rz: -0.22 }))
     // faróis, boca, lanternas e escapamentos da inspiração (feicao.ts). As lanternas vão no
     // fim da luz: é o trecho de vértices que acende na freada
-    const fe = feicao(forma, L, desloca, Wc, CORES, capo === "liso")
+    const fe = feicao(forma, L, desloca, Wc, CORES, capo === "liso", { arcos, alarga: al })
     pMolde.push(...fe.tinta); pFosco.push(...fe.fosco); pDetalhe.push(...fe.detalhe)
     pLuz.push(...fe.farois)
     const iniLuz = pLuz.reduce((n, x) => n + x.getAttribute("position").count, 0)

@@ -57,6 +57,34 @@ function salto(s: Secoes, arcos: readonly Arco[], x: number, alarga: number): nu
   return f
 }
 
+/**
+ * A borda de baixo (`y0`, que sobe até o arco perto da roda) e a linha de cintura (`yb`) da
+ * seção em `x`, da saia `sill` ao alto `topo`.
+ */
+function cintaDaSecao(s: Secoes, arcos: readonly Arco[], x: number, sill: number, topo: number): { y0: number; yb: number } {
+  let y0 = sill
+  for (const a of arcos) { const dx = x - a.x; if (Math.abs(dx) < a.r) y0 = Math.max(y0, a.y + Math.sqrt(a.r * a.r - dx * dx)) }
+  let yb = Math.max(sill + s.cintura * (topo - sill), y0 + 0.02)
+  yb = Math.min(yb, topo - 0.03); y0 = Math.min(y0, yb - 0.01)
+  return { y0, yb }
+}
+
+/**
+ * Um ponto do ombro da lataria por seções (antes do moldador), em `x` e na fração `u` (0 no
+ * meio, 1 na cintura) da meia largura: onde assentar uma peça que segue a lataria, como o
+ * farol deitado no para-lama. Null fora do comprimento.
+ */
+export function pontoNoOmbro(forma: FormaCarro, s: Secoes, L: number, desloca: number, Wc: number, arcos: readonly Arco[], alarga: number, x: number, u: number): { y: number; z: number } | null {
+  const xn = (x - desloca) / L
+  const c = cortesY(forma.perfilCorpo, Math.min(0.4999, Math.max(-0.4999, xn)))
+  if (!c || Math.abs(xn) > 0.5) return null
+  const sill = c[0] - forma.chanfro, topo = c[1] + forma.chanfro, Wh = Wc / 2 + salto(s, arcos, x, alarga)
+  const { yb } = cintaDaSecao(s, arcos, x, sill, topo)
+  // o mesmo quarto de superelipse da seção: z = Wh·cos^e, y = yb + (topo − yb)·sen^e
+  const e = 2 / s.ombro, cos = Math.min(1, Math.max(0, u)) ** (1 / e), sen = Math.sqrt(Math.max(0, 1 - cos * cos))
+  return { y: yb + (topo - yb) * sen ** e, z: u * Wh }
+}
+
 /** As frações do comprimento onde vai uma seção: o passo e os cantos do perfil de lado. */
 function estacoes(forma: FormaCarro): number[] {
   const xs = new Set<number>()
@@ -77,11 +105,7 @@ export function carroceriaPorSecoes(forma: FormaCarro, s: Secoes, L: number, des
   const CH = forma.chanfro
   const aneis: [number, number, number][][] = []
   const meia = (x: number, sill: number, topo: number, Wh: number) => {
-    // a abertura em arco: a borda de baixo da lataria sobe até o arco perto da roda
-    let y0 = sill
-    for (const a of arcos) { const dx = x - a.x; if (Math.abs(dx) < a.r) y0 = Math.max(y0, a.y + Math.sqrt(a.r * a.r - dx * dx)) }
-    let yb = Math.max(sill + s.cintura * (topo - sill), y0 + 0.02)
-    yb = Math.min(yb, topo - 0.03); y0 = Math.min(y0, yb - 0.01)
+    const { y0, yb } = cintaDaSecao(s, arcos, x, sill, topo)
     const pts: [number, number][] = [[Wh * s.saia, y0], [Wh, yb]]
     for (let j = 1; j <= OMBRO; j++) {
       const th = (j / OMBRO) * Math.PI / 2, e = 2 / s.ombro

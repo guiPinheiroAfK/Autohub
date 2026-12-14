@@ -12,7 +12,7 @@
 // junta por material (tinta, vidro, fosco, luz). A física não sabe de nada disto (decisão C2).
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Matrix4, ShapeUtils, Vector2 } from "three"
 import { cortesY } from "./adesivos"
-import { quinaDaPonta, valeDoCapo } from "./carroceria"
+import { type Arco, pontoNoOmbro, quinaDaPonta, valeDoCapo } from "./carroceria"
 import type { FormaCarro, Perfil } from "./visual"
 
 /**
@@ -211,6 +211,43 @@ export interface Feicao {
 }
 
 /**
+ * O farol deitado no ombro do para-lama (KITSUNE, estilo 350Z; dono, 14/12: "a frente tá
+ * estranha"): uma gota que sai do bico e sobe para trás seguindo a lataria por seções, larga
+ * na frente e estreita atrás. `folga`: m acima da lataria; `abre`: quanto a peça cresce para os
+ * lados e para trás (a moldura escura por baixo do farol).
+ */
+function farolDeitado(forma: FormaCarro, L: number, desloca: number, Wc: number, arcos: readonly Arco[], alarga: number, cor: number, folga: number, abre: number): BufferGeometry[] {
+  const s = forma.secoes!, xa = desloca + L / 2, comp = 0.6 + abre * 2, N = 8, M = 3
+  const out: BufferGeometry[] = []
+  for (const lado of [1, -1] as const) {
+    const grade: number[][][] = []
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, x = xa - comp * t
+      const u0 = 0.56 + 0.22 * t - abre, u1 = Math.min(0.99, 0.97 - 0.08 * t + abre / 2)
+      const linha: number[][] = []
+      for (let j = 0; j <= M; j++) {
+        const u = u0 + ((u1 - u0) * j) / M, p = pontoNoOmbro(forma, s, L, desloca, Wc, arcos, alarga, x, u)
+        if (p) linha.push([x, p.y + folga, lado * (p.z + folga * u)])
+      }
+      if (linha.length === M + 1) grade.push(linha)
+    }
+    const pos: number[] = []
+    for (let i = 0; i + 1 < grade.length; i++) for (let j = 0; j < M; j++) {
+      const a = grade[i][j], b = grade[i][j + 1], c = grade[i + 1][j], d = grade[i + 1][j + 1]
+      // virado para cima dos dois lados (do lado esquerdo o espelho inverte a ordem)
+      pos.push(...(lado > 0 ? [...a, ...c, ...b, ...b, ...c, ...d] : [...a, ...b, ...c, ...b, ...d, ...c]))
+    }
+    const g = new BufferGeometry()
+    g.setAttribute("position", new Float32BufferAttribute(pos, 3))
+    g.setAttribute("uv", new Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2))
+    g.computeVertexNormals()
+    pintarVertices(g, cor)
+    out.push(g)
+  }
+  return out
+}
+
+/**
  * Faróis, boca, lanternas, escapamentos e o que cada inspiração tem de seu (tomadas de lado,
  * barbatana, respiro no capô). Coordenadas do chassi, antes do afinamento.
  * `cores`: farol, lanterna, plástico e escapamento (CORES, visual.ts). `capoLiso`: o respiro
@@ -219,6 +256,8 @@ export interface Feicao {
 export function feicao(
   forma: FormaCarro, L: number, desloca: number, Wc: number,
   cores: { farol: number; lanterna: number; plastico: number; escape: number; aro: number }, capoLiso: boolean,
+  /** Os arcos das rodas e o widebody, para as peças que seguem a lataria por seções. */
+  rodas: { arcos: readonly Arco[]; alarga: number } | null = null,
 ): Feicao {
   const e = forma.estilo, CH = forma.chanfro, hw = Wc / 2 - CH // meia largura útil de frente e de trás
   const f: Feicao = { tinta: [], detalhe: [], fosco: [], farois: [], lanternas: [], escapes: [] }
@@ -248,7 +287,13 @@ export function feicao(
     case "fino": // HAYATE: faróis finos e esticados, puxados para os lados
       par(1, f.farois, caixa(0.05, 0.06, 0.42), 0.05, F, hw - 0.23, 0.012, luz)
       break
-    case "vertical": // KITSUNE: faróis altos, na quina, subindo pelo capô
+    case "vertical": // KITSUNE: com a lataria por seções, o farol deitado no para-lama (350Z)
+      if (forma.secoes && rodas) {
+        f.fosco.push(...farolDeitado(forma, L, desloca, Wc, rodas.arcos, rodas.alarga, preto, 0.008, 0.025))
+        f.farois.push(...farolDeitado(forma, L, desloca, Wc, rodas.arcos, rodas.alarga, luz, 0.014, 0))
+        break
+      }
+      // sem seções: faróis altos, na quina, subindo pelo capô
       par(1, f.farois, caixa(0.05, 0.12, 0.24), 0.05, F + 0.06, hw - 0.14, 0.012, luz)
       par(1, f.farois, caixa(0.05, 0.08, 0.14), 0.05, F - 0.04, hw - 0.08, 0.012, luz)
       break
