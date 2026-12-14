@@ -8,6 +8,7 @@
 // D2 (estudo 02, passos 2 e 3): a receita ganhou cor do detalhe, acabamento, aro, cor do
 // aro e aerofólio, escolhidos na garagem do lobby. A receita padrão continua reproduzindo
 // o carro de antes; V segue trocando a cor. Nada daqui entra na física (decisão C2).
+import type { Secoes } from "./carroceria"
 
 /** Pinturas: cor da carroceria e do detalhe (faixa, asa, retrovisores). */
 export const PINTURAS = [
@@ -132,7 +133,17 @@ export type Perfil = readonly (readonly [number, number])[]
  * Encaixes: x em metros a partir da traseira (`tras`) ou da frente, ou em fração do
  * comprimento a partir do centro do perfil; z em fração da largura da carroceria.
  */
+/** Crédito de cada malha pronta (malha.ts): a licença CC BY pede o nome, o link e a licença. */
+export const CREDITOS_MALHA: Record<string, { obra: string; autor: string; url: string; licenca: string; urlLicenca: string }> = {
+  kitsune: {
+    obra: "Nissan 350Z Low-Poly (Unmarked)", autor: "jason_silent", url: "https://skfb.ly/6RoHP",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+}
+
 export interface FormaCarro {
+  /** Carroceria de uma malha pronta (malha.ts): troca a lataria, a cabine, os vidros e a feição. */
+  malha?: string
   id: string
   perfilCorpo: Perfil
   perfilCabine: Perfil
@@ -162,6 +173,11 @@ export interface FormaCarro {
    * comprimento da física e os dois balanços iguais. O entre-eixos é sempre o da física.
    */
   medidas?: { comprimento: number; frente: number }
+  /**
+   * A carroceria por seções (14/12, carroceria.ts): seção curva, para-lamas que saltam sobre as
+   * rodas e o arco aberto na lataria. Sem isto, o perfil extrudado de sempre.
+   */
+  secoes?: Secoes
 }
 
 /** Comprimento do perfil (sem o chanfro) e onde fica o centro dele no chassi (x, m). */
@@ -181,7 +197,7 @@ export function corpoDoCarro(forma: FormaCarro, def: { comprimento: number; a: n
  */
 export interface Estilo {
   farol: "retangular" | "fino" | "vertical" | "redondo" | "triplo" | "angular" | "chapado" | "led"
-  boca: "fenda" | "oval" | "larga" | "tres" | "bocao" | "splitter"
+  boca: "fenda" | "oval" | "larga" | "tres" | "bocao" | "splitter" | "central"
   lanterna: "redondas" | "barra" | "bumerangue" | "duplas" | "blocos" | "fina" | "grelha" | "led" | "coluna" | "angulo" | "fendas" | "degrau" | "ponte" | "chuva" | "tampa"
   asa: "postes" | "labio" | "arco" | "dupla"
   escape: "dois" | "um" | "duplo" | "centro" | "tres"
@@ -223,9 +239,12 @@ export const CUPE: FormaCarro = {
   retrovisor: { x: 0.085, y: 0.98, z: 0.55 },
   estilo: {
     farol: "angular", boca: "larga", lanterna: "grelha", asa: "labio", escape: "dois", colunas: [-0.133], janelaAte: -0.24,
-    afina: { nariz: 0.08, cauda: 0.05, ombro: 0.08, teto: 0.24 },
+    afina: { nariz: 0.08, cauda: 0.05, ombro: 0.03, teto: 0.24 },
   },
   medidas: { comprimento: 4.784, frente: 0.93 },
+  // por seções (14/12): ombro mais quadrado, quadril de trás largo, domo no meio do capô e o bico
+  // de tubarão pouco arredondado
+  secoes: { paraLama: [0.05, 0.08], paraLamaComprido: [1.6, 2.0], cintura: 0.5, ombro: 3.5, saia: 0.95, vale: -0.025, quina: [0.14, 0.16] },
 }
 
 /**
@@ -357,7 +376,7 @@ export const ARREDONDADO: FormaCarro = {
 
 /** KITSUNE (estilo 350Z): capô comprido, cabine recuada, teto em arco até a traseira curta e alta. */
 export const LONGO: FormaCarro = {
-  ...DE_RUA, id: "longo",
+  ...DE_RUA, id: "longo", malha: "kitsune",
   // traçado sobre a foto de lado de um 350Z 2003 (Wikimedia Commons, TeEmKah, CC BY-SA 4.0):
   // bico curto, capô que sobe até o para-brisa, teto em arco que desce direto até o pato
   perfilCorpo: [
@@ -375,12 +394,15 @@ export const LONGO: FormaCarro = {
   escape: { y: 0.3 },
   retrovisor: { x: 0.12, y: 1.0, z: 0.56 },
   estilo: {
-    farol: "vertical", boca: "larga", lanterna: "bumerangue", asa: "labio", escape: "dois", colunas: [-0.12], janelaAte: -0.2,
+    farol: "vertical", boca: "central", lanterna: "bumerangue", asa: "labio", escape: "dois", colunas: [-0.12], janelaAte: -0.2,
     // a cauda afina mais (dono, 11/12: "a traseira do KITSUNE tem que ficar igual 350Z"): a tampa
     // estreita entre os para-lamas largos, os quadris do carro
-    afina: { nariz: 0.1, cauda: 0.1, ombro: 0.1, teto: 0.24 },
+    afina: { nariz: 0.1, cauda: 0.2, ombro: 0.03, teto: 0.24 },
   },
   medidas: { comprimento: 4.315, frente: 0.67 },
+  // por seções (14/12): para-lama da frente alto, o quadril de trás mais largo e comprido, capô
+  // fundo entre os para-lamas, ombro redondo
+  secoes: { paraLama: [0.06, 0.085], paraLamaComprido: [1.15, 2.1], cintura: 0.5, ombro: 5, saia: 0.95, vale: 0.02, quina: [0.07, 0.16] },
 }
 
 /** TAIFU (estilo Supra): comprido e liso, nariz redondo, bolha de vidro e asa em arco bem alta. */
@@ -404,9 +426,11 @@ export const LISO: FormaCarro = {
   retrovisor: { x: 0.08, y: 0.93, z: 0.56 },
   estilo: {
     farol: "triplo", boca: "oval", lanterna: "duplas", asa: "arco", escape: "duplo", colunas: [-0.127], janelaAte: -0.2,
-    afina: { nariz: 0.15, cauda: 0.06, ombro: 0.1, teto: 0.22 },
+    afina: { nariz: 0.15, cauda: 0.06, ombro: 0.03, teto: 0.22 },
   },
   medidas: { comprimento: 4.52, frente: 0.91 },
+  // por seções (14/12): tudo redondo, o ombro mais macio dos três e o nariz bem arredondado
+  secoes: { paraLama: [0.05, 0.08], paraLamaComprido: [1.7, 2.2], cintura: 0.48, ombro: 2.6, saia: 0.93, vale: 0.02, quina: [0.3, 0.26] },
 }
 
 /** ONI (estilo Evo): sedã de quatro portas, alto e quadrado, porta-malas reto e asa enorme. */

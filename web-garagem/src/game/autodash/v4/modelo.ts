@@ -21,6 +21,8 @@ import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeom
 import type { CarroDef } from "./carro"
 import type { Dano } from "./dano"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
+import { carroceriaPorSecoes } from "./carroceria"
+import { COR_DA_PECA, type PecaMalha, fecharPorDentro, pecasDaMalha } from "./malha"
 import { feicao, moldador, peca, pintarVertices, vidros } from "./feicao"
 import { ADESIVOS, AROS, ASAS, CAPOS, CORES, KITS, type Perfil, PINTURAS, VISUAL_PADRAO, type VisualCarro, coresDe, corpoDoCarro, formaDe, normalizarVisual } from "./visual"
 
@@ -186,6 +188,44 @@ export function orientarSombra(g: Group, sol: readonly [number, number, number],
 
 const juntar = (gs: BufferGeometry[]) => mergeGeometries(gs, false)!
 
+/** Onde a malha começa e acaba, e a altura da tampa traseira no meio (para o lábio). */
+function pontasDaMalha(g: BufferGeometry) {
+  const p = g.getAttribute("position")
+  let frente = -Infinity, tras = Infinity
+  for (let k = 0; k < p.count; k++) { frente = Math.max(frente, p.getX(k)); tras = Math.min(tras, p.getX(k)) }
+  let yTampa = 0
+  for (let k = 0; k < p.count; k++) if (Math.abs(p.getX(k) - tras - 0.25) < 0.1 && Math.abs(p.getZ(k)) < 0.4) yTampa = Math.max(yTampa, p.getY(k))
+  return { frente, tras, yTampa }
+}
+
+/**
+ * A feição de um carro de malha (malha.ts): as peças do modelo no lugar dos faróis, boca e
+ * lanternas desenhados, com as pontas do escapamento achadas nas peças de metal.
+ */
+function feicaoDaMalha(ml: Partial<Record<PecaMalha, BufferGeometry>>) {
+  const cor = (n: PecaMalha, c = COR_DA_PECA[n]!) => { const g = ml[n]; if (g) pintarVertices(g, c); return g ? [g] : [] }
+  const metal = ml.metal?.getAttribute("position")
+  // os canos: o fim de cada lado do metal (ele fica só na traseira, embaixo)
+  let trasEscape = 0, yEscape = 0.25
+  const lados = new Map<number, number[]>()
+  if (metal) {
+    trasEscape = Infinity
+    for (let k = 0; k < metal.count; k++) {
+      trasEscape = Math.min(trasEscape, metal.getX(k)); yEscape += metal.getY(k) / metal.count
+      const s = Math.sign(metal.getZ(k)); lados.set(s, [...(lados.get(s) ?? []), metal.getZ(k)])
+    }
+    yEscape -= 0.25
+  }
+  const escapes = [...lados.values()].map((zs) => zs.reduce((a, b) => a + b, 0) / zs.length)
+  return {
+    tinta: [] as BufferGeometry[], detalhe: [] as BufferGeometry[],
+    fosco: [...cor("preto"), ...cor("metal"), ...cor("moldura")],
+    farois: [...cor("farol"), ...cor("seta")],
+    lanternas: cor("lanterna", CORES.lanterna),
+    escapes, trasEscape, yEscape,
+  }
+}
+
 /**
  * Monta o carro pela receita. A carroceria fica num grupo próprio (`chassi`), que inclina
  * sobre as rodas; cada roda tem um pivô que esterça e, dentro, a roda que gira (objetos
@@ -204,6 +244,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   const tinta = fantasma ? fant() : new MeshPhongMaterial()
   const detalhe = fantasma ? tinta : new MeshPhongMaterial({ shininess: 60 })
   if (!fantasma) tingir(tinta as MeshPhongMaterial, detalhe as MeshPhongMaterial, visual)
+  if (!fantasma && forma.malha) fecharPorDentro(tinta)
   const vidro = fantasma ? tinta : new MeshPhongMaterial({ color: CORES.vidro, shininess: 120, specular: 0xaaaaaa })
 
   // centrado no centro de massa: o perfil vai de -L/2 a L/2, um pouco para trás (motor
@@ -211,25 +252,36 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   // para-lamas saltam por cima delas, e é isso que dá forma ao carro visto de trás.
   const { L, desloca } = corpoDoCarro(forma, def), CH = forma.chanfro
   const Wc = W * forma.larguraCorpo
-  const frente = desloca + L / 2 + CH, tras = desloca - L / 2 - CH
+  // malha pronta (malha.ts): a forma de verdade, sem o afinamento; as pontas vêm dela
+  const ml = forma.malha ? pecasDaMalha(forma.malha, def.a, def.b, W) : null
+  const pm = ml ? pontasDaMalha(ml.tinta!) : null
+  const frente = pm ? pm.frente : desloca + L / 2 + CH, tras = pm ? pm.tras : desloca - L / 2 - CH
   const R = forma.roda.raio, larguraPneu = forma.roda.largura, zRoda = W / 2 - larguraPneu / 2
 
   // carroceria e para-lamas (meio cilindro na cor do carro sobre cada roda)
   // a feição (feicao.ts): o afinamento vale para tudo o que é da lataria; os para-lamas ficam
   // sobre as rodas, que não mudam
-  const molda = moldador(forma, L, desloca)
-  const pTinta = [molda(peca(extrudar(forma.perfilCorpo, L, Wc, CH), [desloca, 0, 0]))], pArcos: BufferGeometry[] = []
+  const molda = ml ? <T extends BufferGeometry>(x: T) => x : moldador(forma, L, desloca, Wc)
   // widebody (KITS): o para-lama cresce em raio e em largura, para fora (as rodas não mudam)
   const kit = fantasma ? KITS[0] : (KITS[visual.kit] ?? KITS[0]), al = kit.alarga
+  // por seções (carroceria.ts), o para-lama e o arco já são da lataria; senão, o perfil
+  // extrudado com um meio cilindro sobre cada roda
+  const rArco = R + forma.paraLama.folga + al * 0.5, arcos = [def.a, -def.b].map((x) => ({ x, y: R + 0.02, r: rArco }))
+  // (a por seções passa pelo moldador ainda com índice: um terço dos vértices)
+  const corpo = ml ? ml.tinta! : forma.secoes
+    ? peca(molda(carroceriaPorSecoes(forma, forma.secoes, L, desloca, Wc, arcos, al)), [0, 0, 0])
+    : molda(peca(extrudar(forma.perfilCorpo, L, Wc, CH), [desloca, 0, 0]))
+  const pTinta = [corpo], pArcos: BufferGeometry[] = []
   const arco = new CylinderGeometry(R + forma.paraLama.folga + al * 0.5, R + forma.paraLama.folga + al * 0.5, larguraPneu + 0.08 + al, 16, 1, true, Math.PI / 2, Math.PI) // metade de cima, aberto dos lados
   arco.rotateX(Math.PI / 2)
-  for (const x of [def.a, -def.b]) for (const z of [-zRoda, zRoda]) pArcos.push(peca(arco, [x, R + 0.02, z + Math.sign(z) * al * 0.5], { sx: forma.paraLama.estica }))
+  if (!forma.secoes && !ml) for (const x of [def.a, -def.b]) for (const z of [-zRoda, zRoda]) pArcos.push(peca(arco, [x, R + 0.02, z + Math.sign(z) * al * 0.5], { sx: forma.paraLama.estica }))
   const cabine = molda(peca(extrudar(forma.perfilCabine, L, Wc * forma.larguraCabine, forma.chanfroCabine), [desloca, 0, 0]), true)
   if (fantasma) {
-    chassi.add(new Mesh(juntar([...pTinta, ...pArcos, cabine]), tinta))
+    chassi.add(new Mesh(juntar(ml ? [corpo, ml.vidro!] : [...pTinta, ...pArcos, cabine]), tinta))
   } else {
     // a cabine é pintada e leva os vidros por cima (a bolha do protótipo continua toda de vidro)
-    if (forma.estilo.cabineVidro) chassi.add(new Mesh(cabine, vidro))
+    if (ml) chassi.add(new Mesh(ml.vidro!, vidro))
+    else if (forma.estilo.cabineVidro) chassi.add(new Mesh(cabine, vidro))
     else { pTinta.push(cabine); chassi.add(new Mesh(juntar(vidros(forma, L, desloca, Wc).map((v) => molda(v, true))), vidro)) }
     // a lataria (pTinta) entra depois: o kit e o capô põem peças nela; o que vai em `pMolde` ainda
     // passa pelo afinamento
@@ -265,8 +317,10 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
       const y = a.y + va.dy, alto = 0.3 * va.suporte + Math.max(0, va.dy) * 0.6
       const corda = a.corda * va.corda, env = W * a.envergadura * va.envergadura, xa = tras + a.x
       if (tipo === "labio" && va.id !== "alta") {
-        const yT = (cortesY(forma.perfilCorpo, -0.47)?.[1] ?? 0.85) + CH
-        pMolde.push(peca(new BoxGeometry(0.22 + 0.2 * va.corda, 0.05, Wc * 0.92), [tras + 0.2, yT + 0.03, 0], { rz: 0.3 }))
+        const yT = pm ? pm.yTampa - 0.03 : (cortesY(forma.perfilCorpo, -0.47)?.[1] ?? 0.85) + CH
+        // na malha o lábio é menor e assenta na tampa (o modelo já tem o rabo levantado)
+        if (pm) pMolde.push(peca(new BoxGeometry(0.12 + 0.12 * va.corda, 0.04, Wc * 0.8), [tras + 0.25, yT + 0.03, 0], { rz: 0.2 }))
+        else pMolde.push(peca(new BoxGeometry(0.22 + 0.2 * va.corda, 0.05, Wc * 0.92), [tras + 0.2, yT + 0.03, 0], { rz: 0.3 }))
       } else if (tipo === "arco") {
         pDetalhe.push(peca(new BoxGeometry(corda, 0.05, env * 0.8), [xa, y, 0]))
         const meia = env * 0.4, perna = new BoxGeometry(corda * 0.85, alto + 0.06, 0.05)
@@ -284,7 +338,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // caixa de roda: o fundo escuro atrás de cada pneu, na lateral (07/12: sem ela o lado era
     // uma placa só e o carro parecia um bloco). Meio disco por cima do eixo e o vão até a saia
     const rCaixa = R + forma.paraLama.folga + al * 0.5
-    for (const x of [def.a, -def.b]) {
+    if (!ml) for (const x of [def.a, -def.b]) {
       const baixo = Math.max(0.05, (cortesY(forma.perfilCorpo, (x - desloca) / L)?.[0] ?? 0.3) - CH - 0.01), alto = R + 0.02 - baixo
       const fundo = juntar([
         peca(new CircleGeometry(rCaixa, 20, 0, Math.PI), [0, 0, 0], { sx: forma.paraLama.estica }),
@@ -297,8 +351,8 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
       }
     }
     // saia e difusor em plástico escuro
-    if (forma.saia) pFosco.push(peca(new BoxGeometry(L * 0.96, 0.12, Wc + 0.12), [desloca, 0.3, 0], { cor: CORES.plastico }))
-    if (forma.difusor) pFosco.push(peca(new BoxGeometry(0.3, 0.16, Wc * 0.9), [tras + 0.1, 0.34, 0], { cor: CORES.plastico }))
+    if (forma.saia && !ml) pFosco.push(peca(new BoxGeometry(L * 0.96, 0.12, Wc + 0.12), [desloca, 0.3, 0], { cor: CORES.plastico }))
+    if (forma.difusor && !ml) pFosco.push(peca(new BoxGeometry(0.3, 0.16, Wc * 0.9), [tras + 0.1, 0.34, 0], { cor: CORES.plastico }))
     // bodykit (KITS): lábio, saias, difusor com aletas e canards, em plástico escuro
     const chao = (xn: number) => (cortesY(forma.perfilCorpo, xn)?.[0] ?? 0.3) - CH
     if (kit.labio > 0) pFosco.push(peca(new BoxGeometry(0.2 + kit.labio, 0.035, Wc + al), [frente - 0.12 + kit.labio / 2, chao(0.46) + 0.01, 0], { cor: CORES.plastico }))
@@ -315,7 +369,8 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
       pDetalhe.push(peca(new BoxGeometry(0.24, 0.018, 0.14), [frente - 0.18 + dx, forma.farol.y + dy, s * (Wc / 2 + 0.03)], { rz: -0.22 }))
     // faróis, boca, lanternas e escapamentos da inspiração (feicao.ts). As lanternas vão no
     // fim da luz: é o trecho de vértices que acende na freada
-    const fe = feicao(forma, L, desloca, Wc, CORES, capo === "liso")
+    const fm = ml ? feicaoDaMalha(ml) : null
+    const fe = fm ?? feicao(forma, L, desloca, Wc, CORES, capo === "liso", { arcos, alarga: al })
     pMolde.push(...fe.tinta); pFosco.push(...fe.fosco); pDetalhe.push(...fe.detalhe)
     pLuz.push(...fe.farois)
     const iniLuz = pLuz.reduce((n, x) => n + x.getAttribute("position").count, 0)
@@ -332,7 +387,8 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     while (xn > -0.3 && (cortesY(forma.perfilCabine, xn)?.[1] ?? 0) + forma.chanfroCabine < forma.retrovisor.y + 0.05) xn -= 0.005
     const r = forma.retrovisor, xr = desloca + Math.min(L * r.x, xn * L - 0.1), zCab = Wc * forma.larguraCabine / 2, zr = Math.min(Wc * r.z, zCab + 0.17)
     const capa = new BoxGeometry(0.12, 0.09, 0.17), braco = new BoxGeometry(0.06, 0.025, Math.max(0.04, zr - zCab + 0.04))
-    for (const s of [-1, 1]) {
+    // a malha já traz os retrovisores
+    if (!ml) for (const s of [-1, 1]) {
       const lista = papel === "jogador" ? pRetro : pDetalhe
       lista.push(peca(capa, [xr, r.y, s * zr]), peca(braco, [xr + 0.01, r.y - 0.04, s * (zCab + zr) / 2]))
       pFosco.push(peca(new BoxGeometry(0.01, 0.065, 0.14), [xr - 0.062, r.y, s * zr], { cor: CORES.vidro }))
@@ -346,15 +402,17 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     chassi.add(new Mesh(toCreasedNormals(juntar([...pTinta, ...pMolde, ...pArcos]), LISO.dobra), tinta))
     if (pDetalhe.length) chassi.add(new Mesh(juntar(pDetalhe), detalhe))
     chassi.add(
-      new Mesh(juntar(pFosco), new MeshLambertMaterial({ vertexColors: true })),
+      new Mesh(juntar(pFosco), ml ? fecharPorDentro(new MeshLambertMaterial({ vertexColors: true })) : new MeshLambertMaterial({ vertexColors: true })),
       new Mesh(luzes, new MeshBasicMaterial({ vertexColors: true })),
     )
     if (pRetro.length) { const m = new Mesh(juntar(pRetro), detalhe); m.userData.retrovisor = true; chassi.add(m) }
     // adesivo de lado e número da porta: uma textura pintada, nas duas laterais (1 chamada)
-    const lateral = adesivoLateral(forma, def, visual, cor.detalhe, papel === "jogador" ? 512 : 256)
+    // na malha, o adesivo vai colado na própria lataria (a pele, sem o `desloca`)
+    const pele = ml ? corpo.clone().translate(-desloca, 0, 0) : null
+    const lateral = adesivoLateral(forma, def, visual, cor.detalhe, papel === "jogador" ? 512 : 256, pele)
     if (lateral) { molda(lateral.geometry, false, desloca); lateral.position.x = desloca; chassi.add(lateral); g.userData.adesivo = lateral }
     const chama = new Mesh(juntar(pChama), new MeshBasicMaterial({ color: CORES.chama, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }))
-    chama.position.set(tras - 0.1, forma.escape.y, 0); chama.visible = false
+    chama.position.set(fm ? fm.trasEscape : tras - 0.1, fm ? fm.yEscape : forma.escape.y, 0); chama.visible = false
     chassi.add(chama)
     g.userData.chamas = [chama]
     g.userData.luz = { geo: luzes, ini: iniLuz, fim: luzes.getAttribute("position").count, acesa: false }

@@ -242,8 +242,9 @@ export const ESTRELA: CarroDef = {
  * Serra. Cada um tem caráter próprio; a potência de cada um foi achada pelo piloto
  * automático até a média das cinco pistas empatar com o RAIJIN (balanco.test).
  */
-/** N·m de pico do FAÍSCA (achado pelo piloto até empatar com o RAIJIN, balanco.test). */
-const PICO_FAISCA = 350
+/** N·m de pico do FAÍSCA (achado pelo piloto até empatar com o RAIJIN, balanco.test). Era 350 até
+ * a força extra da Rua (14/12): tração na frente, ele ganhou menos com ela e foi a 448 para empatar. */
+const PICO_FAISCA = 448
 /** N·m de pico do TROPEIRO (achado pelo piloto até empatar com o RAIJIN, balanco.test). */
 const PICO_TROPEIRO = 485
 const RUA = { altura: 0.48, freioFrente: 0.66, esterco: 0.6, circuloNaAssistida: true, largura: 1.8, comprimento: 4.4, aeroFrente: 0.45 }
@@ -336,6 +337,17 @@ export const TROPEIRO: CarroDef = {
     rpmLenta: 1000, rpmCorte: 6900, rpmSobe: 6700, rpmReduz: 5400, marchas: [62, 100, 140, 180, 220, 258],
   }),
 }
+
+/**
+ * Força da classe Rua (dono 14/12: "os outros fazem curva parecido com o ZÊNITE, mas a reta
+ * deles é chata"): todo o torque dos carros de pista da Rua vezes este fator. Os picos acima
+ * são os da calibração de 06/12 e 11/12; como o fator é o mesmo para todos, o empate com o
+ * RAIJIN (balanco.test) continua. A picape de arrancada fica de fora (tem o seu acerto), e o
+ * acerto de drift volta à força de antes (drift.ts): os pilotos e o tutorial são dela.
+ */
+export const FORCA_RUA = 1.15
+for (const d of [RAIJIN, HAYATE, KITSUNE, TAIFU, ONI, FAISCA, TROPEIRO])
+  d.motor = { ...d.motor, reforco: FORCA_RUA, curva: d.motor.curva.map(([r, t]) => [r, Math.round(t * FORCA_RUA)] as const) }
 
 export const CARROS: CarroV4[] = [
   {

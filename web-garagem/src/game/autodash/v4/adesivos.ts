@@ -218,11 +218,38 @@ function pintarEquipe(
 }
 
 /**
+ * O adesivo colado numa malha pronta (malha.ts): as faces da lataria viradas para o lado,
+ * 4 mm para fora pela normal, com o uv do mesmo jeito da placa plana (x da pele já sem o
+ * `desloca`). Assim ele acompanha a curva da porta em vez de ficar numa placa reta.
+ */
+function decalque(pele: BufferGeometry, L: number, yMax: number): BufferGeometry {
+  const p = pele.getAttribute("position"), nr = pele.getAttribute("normal")
+  const pos: number[] = [], uv: number[] = []
+  for (let t = 0; t < p.count; t += 3) {
+    // só o lado de verdade (abaixo das janelas, acima da saia): o resto é triângulo à toa
+    let nz = 0, cy = 0
+    for (let j = 0; j < 3; j++) { nz += nr.getZ(t + j) / 3; cy += p.getY(t + j) / 3 }
+    if (Math.abs(nz) < 0.7 || cy < 0.2 || cy > 0.95) continue
+    const s = Math.sign(nz)
+    for (let j = 0; j < 3; j++) {
+      const k = t + j, x = p.getX(k), y = p.getY(k)
+      pos.push(x + nr.getX(k) * 0.004, y + nr.getY(k) * 0.004, p.getZ(k) + nr.getZ(k) * 0.004)
+      uv.push(0.5 + (s * x) / L, (s > 0 ? 0.5 : 0) + (y / yMax) * 0.5)
+    }
+  }
+  const g = new BufferGeometry()
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3))
+  g.setAttribute("uv", new Float32BufferAttribute(uv, 2))
+  g.computeVertexNormals()
+  return g
+}
+
+/**
  * A placa do adesivo nas duas laterais, ou null se não houver adesivo de lado nem número.
  * `px`: largura do canvas (o jogador 512, os rivais 256). x da malha: centro do perfil (o
  * `montarCarro` põe o `desloca`).
  */
-export function adesivoLateral(forma: FormaCarro, def: CarroDef, v: VisualCarro, cor: number, px = 512): Mesh | null {
+export function adesivoLateral(forma: FormaCarro, def: CarroDef, v: VisualCarro, cor: number, px = 512, pele: BufferGeometry | null = null): Mesh | null {
   const eq = equipeDe(v), id = eq ? "equipe" : (ADESIVOS[v.adesivo]?.id ?? "nenhum")
   if ((id === "nenhum" || id === "faixas" || id === "capo") && !(v.numero > 0)) return null
   const L = corpoDoCarro(forma, def).L, Wc = def.largura * forma.larguraCorpo
@@ -243,7 +270,7 @@ export function adesivoLateral(forma: FormaCarro, def: CarroDef, v: VisualCarro,
   forma.perfilCorpo.forEach(([x, y], i) => (i ? contorno.lineTo(x * L, y) : contorno.moveTo(x * L, y)))
   contorno.closePath()
   const base = new ShapeGeometry(contorno).toNonIndexed()
-  const lados = [1, -1].map((s) => {
+  const lados = pele ? [decalque(pele, L, yMax)] : [1, -1].map((s) => {
     const g = base.clone(), p = g.getAttribute("position"), uv = new Float32Array(p.count * 2)
     for (let k = 0; k < p.count; k++) {
       const x = p.getX(k), y = p.getY(k)

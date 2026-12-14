@@ -7,9 +7,9 @@ import { FAISCA } from "../carros"
 import { defDrift } from "../drift"
 
 /** Aceleração para a frente (m/s²) num passo, a 60 km/h, com `ay` de curva e o pé no fundo. */
-function empurra(def: CarroDef, ay: number) {
+function empurra(def: CarroDef, ay: number, marcha = 2) {
   const c = novoCarro(def)
-  c.vx = 60 / 3.6; c.ay = ay; c.cambio.marcha = 2; c.cambio.rpm = 5000
+  c.vx = 60 / 3.6; c.ay = ay; c.cambio.marcha = marcha; c.cambio.rpm = 5000
   passoCarro(c, { volante: 0, gas: 1, freio: 0, mao: false, tc: false }, ASFALTO, 1 / HZ)
   return c.ax
 }
@@ -21,7 +21,8 @@ describe("diferencial", () => {
     expect(defDrift(FAISCA, "media").diferencial).toBe("autoblocante")
   })
   it("de reta, aberto e autoblocante empurram igual", () => {
-    expect(empurra(FAISCA, 0)).toBeCloseTo(empurra(bloqueado, 0), 6)
+    // (em 3ª: desde a força extra da Rua, a 2ª a 60 km/h já patina, e aí o diferencial conta)
+    expect(empurra(FAISCA, 0, 3)).toBeCloseTo(empurra(bloqueado, 0, 3), 6)
   })
   it("numa curva forte o aberto empurra menos", () => {
     expect(empurra(FAISCA, 12)).toBeLessThan(empurra(bloqueado, 12) * 0.8)

@@ -92,7 +92,7 @@ describe("carro montado pela receita", () => {
     const g = montarCarro(CARRO_TESTE, VISUAL_PADRAO, "jogador")
     const apagada = contar(g)
     expect(apagada.chamadas).toBe(7)
-    expect(apagada.triangulos).toBe(1842) // o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais; a faixa do capô (12, enterrada na lataria) virou adesivo em 06/12; a feição (vidros, faróis e lanternas redondos, boca) pôs 290 em 06/12, noite; o chanfro em 5 passos e o braço e o espelho dos retrovisores, 168 em 07/12; as caixas de roda (meio disco escuro e o vão até a saia), 88 em 07/12; o padrão (CARCARÁ) virou Mustang em 07/12: lábio na tampa em vez da asa nos postes, sem saia nem difusor, -56 triângulos e uma chamada a menos (sem peça de detalhe)
+    expect(apagada.triangulos).toBe(2896) // a carroceria por seções (14/12) pôs 1.054: seções a cada 2% do comprimento, 13 pontos cada, e as pontas arredondadas; o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais; a faixa do capô (12, enterrada na lataria) virou adesivo em 06/12; a feição (vidros, faróis e lanternas redondos, boca) pôs 290 em 06/12, noite; o chanfro em 5 passos e o braço e o espelho dos retrovisores, 168 em 07/12; as caixas de roda (meio disco escuro e o vão até a saia), 88 em 07/12; o padrão (CARCARÁ) virou Mustang em 07/12: lábio na tampa em vez da asa nos postes, sem saia nem difusor, -56 triângulos e uma chamada a menos (sem peça de detalhe)
     for (const m of g.userData.chamas as Mesh[]) m.visible = true
     const acesa = contar(g)
     expect(acesa.chamadas).toBeLessThanOrEqual(15)
@@ -111,7 +111,7 @@ describe("carro montado pela receita", () => {
       expect(contar(montarCarro(CARRO_TESTE, v, "rival")).chamadas).toBeLessThanOrEqual(7)
     }
     expect(JSON.stringify(CARRO_TESTE)).toBe(antes)
-  })
+  }, 20_000) // centenas de montagens do CUPE, que desde 14/12 é por seções (~9 ms cada): com a suíte toda em paralelo passava de 5 s
 
   it("bodykit, capô, adesivo e número em todas as formas: ≤ 15 chamadas, ≤ 5 mil triângulos; rival ≤ 7; física intocada", () => {
     const antes = JSON.stringify(CARRO_TESTE)
