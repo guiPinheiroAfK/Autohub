@@ -181,6 +181,8 @@ export interface Carro {
   alfaF: number; alfaR: number      // deriva dos pneus (rad)
   usoF: number; usoR: number        // fração da aderência usada (> 1 = saturado)
   travouF: boolean; patinouR: boolean
+  /** A traseira travada no freio de mão, raspando (RODA). Só leitura: o som e o replay. */
+  travouR?: boolean
   fyF: number; fyR: number          // força lateral do passo anterior (as ajudas leem)
   ajudou: boolean                   // TC ou ABS cortou neste passo (luz no HUD)
   cambio: Cambio
@@ -436,6 +438,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const desR = travaTras ? deslizando(capR, c.vx, c.vy - d.b * c.r, 0) : null
   c.travouF = eF.sat && cmd.freio > 0
   c.patinouR = eR.sat || !!desR
+  c.travouR = !!desR
 
   // deriva de cada pneu: velocidade de lado da roda contra a de frente (vale de ré também)
   let fyF = 0, fyR = 0
