@@ -1,0 +1,183 @@
+// AutoDash V4 — a torcida (dono, 15/12: "a gnt podia deixar as pessoas na arquibancada mais
+// reais né?"; "precisamos garantir desempenho máximo").
+//
+// Antes a arquibancada era uma textura de pontinhos. Agora é gente: sentada nos degraus, cada
+// uma com a sua camiseta, de frente para a pista. Quando um carro passa perto, quem está ali
+// levanta e ergue os braços (cada um no seu tempo, uns mais animados que outros), e senta de
+// novo depois que ele passa. Uns poucos torcedores não sentam nunca e ficam agitando os braços.
+// Depois da bandeirada a arquibancada inteira levanta para comemorar.
+//
+// Desempenho: a torcida inteira (todas as arquibancadas da pista e a gente em pé na grade) é
+// uma InstancedMesh, uma chamada de desenho. Ninguém é mexido pelo processador: a pose sai do
+// shader, com o `s` de cada um na pista contra o `s` dos carros (um punhado de números por
+// quadro). Cada pessoa tem 4 caixas (96 vértices).
+import {
+  BoxGeometry, BufferAttribute, Color, InstancedBufferAttribute, InstancedMesh, MeshLambertMaterial, Object3D, type Scene, Vector3,
+} from "three"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { type Pista, projetar } from "./pista"
+
+/** Um lugar na torcida, em coordenadas do Three: o assento (ou o chão, em pé) e o giro em y (o -z local olha para a pista). */
+export interface Assento { x: number; h: number; z: number; giro: number; pe?: boolean }
+
+export const TORCIDA = {
+  /** Carros que a torcida acompanha (o jogador e os mais perto). */
+  carros: 8,
+  /** m entre um lugar e o outro no degrau, e a fração de lugares ocupados. */
+  passo: 0.68, ocupa: 0.62,
+  /** m do carro em que a torcida está toda de pé, e a partir do qual ninguém liga. */
+  perto: 18, longe: 75,
+  /** Fração dos que ficam de pé agitando o tempo todo. */
+  agitados: 0.05,
+  cores: [0xd11a2a, 0xfacc15, 0x1d5fd6, 0xf8fafc, 0x16a34a, 0xf97316, 0x7c3aed, 0x111827, 0x0ea5e9, 0xe11d48, 0x6b7280],
+}
+
+/**
+ * Os lugares de um degrau de `comp` m, no espaço do degrau (x ao longo, `topo` m de altura, `z`
+ * do meio do degrau; +z para longe da pista). `sorte` sorteia quem ocupa.
+ */
+export function lugaresNoDegrau(comp: number, topo: number, z: number, sorte: () => number): Vector3[] {
+  const out: Vector3[] = []
+  for (let x = -comp / 2 + 0.5; x < comp / 2 - 0.3; x += TORCIDA.passo) {
+    if (sorte() > TORCIDA.ocupa) continue
+    // um pouco para a frente do meio do degrau: as pernas caem por cima da beira
+    out.push(new Vector3(x + (sorte() - 0.5) * 0.15, topo, z + 0.2))
+  }
+  return out
+}
+
+/** Leva os lugares do espaço de `o` (já posto na cena) para a cena: os assentos. */
+export function assentosDe(o: Object3D, locais: readonly Vector3[], pe = false): Assento[] {
+  const frente = new Vector3(0, 0, 1).transformDirection(o.matrixWorld)
+  const giro = Math.atan2(frente.x, frente.z)
+  return locais.map((v) => { const w = v.clone().applyMatrix4(o.matrixWorld); return { x: w.x, h: w.y, z: w.z, giro, pe } })
+}
+
+/**
+ * Uma pessoa em 4 caixas, o quadril na origem, de frente para -z: tronco com a cabeça, os dois
+ * braços (pendurados do ombro) e as pernas (em pé, para baixo). `parte` diz ao shader o que é
+ * cada vértice: 0 o corpo, 1 e 2 os braços, 3 as pernas.
+ */
+function pessoa() {
+  const partes = [
+    mergeGeometries([new BoxGeometry(0.4, 0.56, 0.24).translate(0, 0.3, 0), new BoxGeometry(0.22, 0.24, 0.22).translate(0, 0.72, 0)])!,
+    new BoxGeometry(0.1, 0.46, 0.1).translate(-0.25, 0.29, 0),
+    new BoxGeometry(0.1, 0.46, 0.1).translate(0.25, 0.29, 0),
+    new BoxGeometry(0.34, 0.82, 0.16).translate(0, -0.41, 0),
+  ].map((g, k) => {
+    const ng = g.toNonIndexed()
+    ng.deleteAttribute("uv")
+    ng.setAttribute("parte", new BufferAttribute(new Float32Array(ng.attributes.position.count).fill(k), 1))
+    return ng
+  })
+  return mergeGeometries(partes)!
+}
+
+const VERTICE = /* glsl */ `
+  attribute float parte;
+  attribute float aS;
+  attribute float aFase;
+  attribute float aPe;
+  uniform float uCarros[${TORCIDA.carros}];
+  uniform int uN;
+  uniform float uL;
+  uniform float uT;
+  uniform float uFesta;
+`
+const POSE = /* glsl */ `
+  // quanto esta pessoa está animada: o carro mais perto, cada um no seu tempo
+  float e = 0.0;
+  for (int k = 0; k < ${TORCIDA.carros}; k++) {
+    if (k >= uN) break;
+    float d = abs(mod(aS - uCarros[k] + 0.5 * uL, uL) - 0.5 * uL);
+    e = max(e, 1.0 - smoothstep(${TORCIDA.perto.toFixed(1)}, ${TORCIDA.longe.toFixed(1)}, d));
+  }
+  float jeito = fract(aFase * 7.13);
+  e = clamp(e * (0.55 + 0.7 * jeito), 0.0, 1.0);
+  e = max(e, uFesta * (0.75 + 0.25 * jeito));
+  float agitado = step(${(1 - TORCIDA.agitados).toFixed(3)}, fract(aFase * 13.7));
+  e = max(e, agitado);
+  float sentado = (1.0 - aPe) * (1.0 - smoothstep(0.35, 0.8, e));
+  vec3 transformed = vec3(position);
+  // pernas: sentado, as coxas vão para a frente (-z)
+  if (parte > 2.5) {
+    float a = sentado * 1.45, c = cos(a), s = sin(a);
+    transformed.yz = vec2(transformed.y * c - transformed.z * s, transformed.y * s + transformed.z * c);
+  }
+  // braços: de pendurados a erguidos, passando pela frente, balançando quando animados
+  if (parte > 0.5 && parte < 2.5) {
+    float lado = parte < 1.5 ? 0.0 : 3.14;
+    float a = smoothstep(0.45, 1.0, e) * (2.55 + 0.35 * sin(uT * 7.0 + aFase * 6.28 + lado));
+    float c = cos(a), s = sin(a);
+    vec2 yz = vec2(transformed.y - 0.52, transformed.z);
+    transformed.yz = vec2(yz.x * c - yz.y * s + 0.52, yz.x * s + yz.y * c);
+  }
+  // de pé: o quadril sobe a altura das pernas; os mais animados pulam
+  transformed.y += 0.82 * (1.0 - sentado) + 0.07 * e * e * max(0.0, sin(uT * 8.0 + aFase * 6.28));
+`
+
+/** A torcida montada: a malha e o que muda a cada quadro. */
+export class Torcida {
+  readonly malha: InstancedMesh
+  private u: { uCarros: { value: number[] }; uN: { value: number }; uL: { value: number }; uT: { value: number }; uFesta: { value: number } }
+
+  constructor(assentos: readonly Assento[], p: Pista, semente = 31) {
+    const n = assentos.length, geo = pessoa()
+    let k0 = semente
+    const sorte = () => ((k0 = (k0 * 16807) % 2147483647) / 2147483647)
+    const aS = new Float32Array(n), aFase = new Float32Array(n), aPe = new Float32Array(n)
+    const mat = new MeshLambertMaterial()
+    this.u = { uCarros: { value: new Array(TORCIDA.carros).fill(0) }, uN: { value: 0 }, uL: { value: p.comprimento }, uT: { value: 0 }, uFesta: { value: 0 } }
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.u)
+      sh.vertexShader = VERTICE + sh.vertexShader.replace("#include <begin_vertex>", POSE)
+    }
+    mat.customProgramCacheKey = () => "torcida-v4"
+    this.malha = new InstancedMesh(geo, mat, Math.max(1, n))
+    this.malha.count = n
+    const o = new Object3D(), cor = new Color()
+    let dica = -1
+    assentos.forEach((a, k) => {
+      o.position.set(a.x, a.h, a.z); o.rotation.set(0, a.giro + (sorte() - 0.5) * 0.35, 0); o.scale.setScalar(0.92 + sorte() * 0.16); o.updateMatrix()
+      this.malha.setMatrixAt(k, o.matrix)
+      this.malha.setColorAt(k, cor.setHex(TORCIDA.cores[Math.floor(sorte() * TORCIDA.cores.length)]))
+      const pr = projetar(p, a.x, -a.z, dica); dica = pr.i
+      aS[k] = pr.s; aFase[k] = sorte(); aPe[k] = a.pe ? 1 : 0
+    })
+    geo.setAttribute("aS", new InstancedBufferAttribute(aS, 1))
+    geo.setAttribute("aFase", new InstancedBufferAttribute(aFase, 1))
+    geo.setAttribute("aPe", new InstancedBufferAttribute(aPe, 1))
+    // espalhada pela pista toda: nunca sai inteira da tela
+    this.malha.frustumCulled = false
+  }
+
+  /** Quantas pessoas. */
+  get total() { return this.malha.count }
+
+  /** O quadro: `carros` são os `s` (m) dos carros na pista, o jogador primeiro; `festa` 0..1. */
+  animar(carros: readonly number[], dt: number, festa: number) {
+    const u = this.u, n = Math.min(carros.length, TORCIDA.carros)
+    for (let k = 0; k < n; k++) u.uCarros.value[k] = carros[k]
+    u.uN.value = n
+    u.uT.value += dt
+    u.uFesta.value += (festa - u.uFesta.value) * Math.min(1, dt * 1.5)
+  }
+}
+
+/**
+ * Junta os lugares que os cenários deixaram em `userData.lugares` (Vector3 no espaço do objeto;
+ * `userData.emPe` para quem fica em pé, `userData.giros` para quem não olha todo para o mesmo
+ * lado): as arquibancadas e a gente na grade.
+ */
+export function assentosDaCena(s: Scene): Assento[] {
+  const out: Assento[] = []
+  s.updateMatrixWorld(true)
+  s.traverse((o) => {
+    const l = o.userData.lugares as Vector3[] | undefined
+    if (!l) return
+    const a = assentosDe(o, l, !!o.userData.emPe), giros = o.userData.giros as number[] | undefined
+    if (giros) a.forEach((x, k) => { x.giro = giros[k] })
+    out.push(...a)
+  })
+  return out
+}

@@ -5,6 +5,7 @@ import {
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Pista } from "./pista"
+import { lugaresNoDegrau } from "./torcida3d"
 import type { Ambiente } from "./ambiente"
 
 /** Altura do chão no ponto (x, y) (terreno.ts); sem relevo, zero. */
@@ -75,33 +76,21 @@ export function livre(p: Pista, x: number, y: number, folga: number) {
   return true
 }
 
-/** Textura de torcida: pontinhos coloridos em fileiras. */
-function texTorcida(): CanvasTexture {
-  const cv = document.createElement("canvas"); cv.width = 256; cv.height = 64
-  const x = cv.getContext("2d")!, rnd = sorteio(5)
-  x.fillStyle = "#5b6470"; x.fillRect(0, 0, 256, 64)
-  const cores = ["#ef4444", "#facc15", "#3b82f6", "#f8fafc", "#22c55e", "#f97316", "#a855f7", "#111827"]
-  for (let f = 0; f < 8; f++) for (let c = 0; c < 64; c++) {
-    if (rnd() < 0.18) continue
-    x.fillStyle = cores[Math.floor(rnd() * cores.length)]
-    x.fillRect(c * 4 + 1, f * 8 + 1, 3, 5)
-  }
-  return new CanvasTexture(cv)
-}
-
 /** Arquibancada de degraus com torcida e cobertura, ao longo de `comp` metros (a reta de arrancada também usa). */
 export function arquibancada(comp: number): Group {
   const g = new Group(), degraus = 8
   const concreto = new MeshLambertMaterial({ color: 0x9aa1a9 })
-  const torcida = texTorcida(); torcida.repeat.set(comp / 40, 1); torcida.wrapS = RepeatWrapping
-  const gente = new MeshLambertMaterial({ map: torcida })
-  // as peças de cada material juntas numa geometria (poucas chamadas de desenho)
-  const deConcreto: BufferGeometry[] = [], deGente: BufferGeometry[] = []
-  for (let d = 0; d < degraus; d++) (d % 2 ? deConcreto : deGente).push(new BoxGeometry(comp, 0.9, 1.4).translate(0, 0.45 + d * 0.9, d * 1.4))
+  // os degraus de concreto; a torcida senta neles (torcida3d.ts, `userData.lugares`)
+  const deConcreto: BufferGeometry[] = [], lugares: Vector3[] = [], sorte = sorteio(5)
+  for (let d = 0; d < degraus; d++) {
+    deConcreto.push(new BoxGeometry(comp, 0.9, 1.4).translate(0, 0.45 + d * 0.9, d * 1.4))
+    lugares.push(...lugaresNoDegrau(comp, 0.9 + d * 0.9, d * 1.4, sorte))
+  }
   const alto = degraus * 0.9 + 3
   deConcreto.push(new BoxGeometry(comp, alto, 0.4).translate(0, alto / 2, degraus * 1.4))
   for (let x = -comp / 2 + 5; x < comp / 2; x += 15) deConcreto.push(new BoxGeometry(0.3, alto, 0.3).translate(x, alto / 2, -0.4))
-  g.add(new Mesh(mergeGeometries(deConcreto)!, concreto), new Mesh(mergeGeometries(deGente)!, gente))
+  g.add(new Mesh(mergeGeometries(deConcreto)!, concreto))
+  g.userData.lugares = lugares
   const teto = new Mesh(new BoxGeometry(comp, 0.3, degraus * 1.4 + 2), new MeshLambertMaterial({ color: 0xe5e7eb })); teto.position.set(0, alto, degraus * 0.7)
   teto.rotation.x = -0.08
   g.add(teto)

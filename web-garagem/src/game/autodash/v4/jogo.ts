@@ -24,6 +24,7 @@ import { BOX_RIVAL, type ParadaRival, naJanela, paradaFinal, passoDoBox, pilotoD
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { type Piloto, comandar } from "./piloto"
 import type { CarroNoBox, FaseNoBox } from "./equipe3d"
+import { CENAS_ANIMACAO, VitrineAnimacoes } from "./vitrine-animacoes"
 import { GARAGENS, PIT, entre, equipeVisivel, faixaTrabalho, vagaDe } from "./pit"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, aoLongo, novoBox, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
@@ -444,6 +445,18 @@ export class JogoV4 {
     // pausado, o jogo fica surdo: só Esc e P valem, e o resto (setas, espaço, Tab, Enter)
     // é do menu da página, sem preventDefault
     if (this.sala) return // o replay tem os comandos dele (Replay.tsx)
+    // F8: a vitrine das animações (vitrine-animacoes.ts); aberta, as teclas são dela
+    if (desce && !e.repeat && e.key === "F8" && !this.pausado) { e.preventDefault(); this.alternarVitrine(); return }
+    if (this.vitrine) {
+      e.preventDefault()
+      if (!desce || e.repeat) return
+      const v = this.vitrine
+      if (k === "arrowright") v.trocar(v.cena + 1)
+      else if (k === "arrowleft") v.trocar(v.cena - 1)
+      else if (/^\d$/.test(k) && +k >= 1 && +k <= CENAS_ANIMACAO.length) v.trocar(+k - 1)
+      else if (k === "escape") this.alternarVitrine()
+      return
+    }
     if (this.pausado) {
       if (desce && !e.repeat && (k === "escape" || k === "p")) { e.preventDefault(); this.pausar(false) }
       return
@@ -2090,8 +2103,8 @@ export class JogoV4 {
     else this.cena.desenharRivais(this.rivais.map((r) => r.carro), dt, this.rivais.map((r) => r.proj.i))
     this.cena.jogadorEmS = w.proj.s
     if (this.transito) this.cena.desenharTrafego(this.transito.carros, dt, this.transito.bloqueios, this.policia)
-    this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     this.cena.desenharBox(this.carrosNoBox(), !!this.corrida && this.corrida.chegada.size > 0, dt)
+    this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
     if (this.ajudaAuto && velocidade(w.carro) > 15) { this.ajudaAuto = false; this.mostrarAjuda = false }
     if (this.teclasAuto && velocidade(w.carro) > 15) { this.teclasAuto = false; this.mostrarTeclas = false; salvar(CHAVE_VIU_TECLAS, "1") }
@@ -2183,6 +2196,14 @@ export class JogoV4 {
     const intervalo = this.ultimoT ? t - this.ultimoT : 0
     const dt = this.ultimoT ? Math.min(0.25, intervalo / 1000) : 1 / 60
     this.ultimoT = t
+    if (this.vitrine) {
+      // a corrida fica parada onde estava; só a vitrine anda
+      const t0 = performance.now()
+      this.vitrine.quadro(dt, this.hud)
+      guardar(this.quadros, dt * 1000); guardar(this.custo, performance.now() - t0)
+      this.raf = requestAnimationFrame((tt) => this.quadro(tt))
+      return
+    }
     this.lerPad()
     // ao vivo a corrida não para: com o menu aberto o carro segue sem comando
     if (!this.pausado || this.online) {
@@ -2223,6 +2244,15 @@ export class JogoV4 {
     if (intervalo > 0) { this.janelaIntervalo.push(intervalo); this.janelaCusto.push(ms) }
     if (this.janelaIntervalo.length >= ESCALA.janela) this.ajustarEscala()
     this.raf = requestAnimationFrame((tt) => this.quadro(tt))
+  }
+
+  // ---- vitrine das animações (F8, vitrine-animacoes.ts)
+  private vitrine: VitrineAnimacoes | null = null
+  private alternarVitrine() {
+    if (this.vitrine) { this.vitrine.sair(); this.vitrine = null; this.sobra = 0; return }
+    // a vitrine para o jogo: na sala ao vivo a corrida não para, e sem boxes não há o que ver
+    if (!this.pista.pit || this.online) return
+    this.vitrine = new VitrineAnimacoes(this.pista, this.cena, this.def, this.visual, this.som)
   }
 
   // ---- replay e modo foto (replay.ts, sala-de-replay.ts)
