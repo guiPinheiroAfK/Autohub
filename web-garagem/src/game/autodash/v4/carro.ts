@@ -8,7 +8,7 @@
 
 import { type Pneu, aderenciaDoPneu, gastar } from "./pneus"
 import { DANO, type Dano, arrastoDano, destruido, gripEixo, motorDano, puxaDano } from "./dano"
-import { type Cambio, EMBREAGEM, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor } from "./motor"
+import { type Cambio, EMBREAGEM, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor, reducao } from "./motor"
 
 export const G = 9.81
 
@@ -95,8 +95,54 @@ export const PNEU = { B: 10, C: 1.6, picoRad: 1.5 / 10 }
 /** Força lateral normalizada (0..1 no pico) pelo ângulo de deriva do pneu. */
 export const formaPneu = (alfa: number) => Math.sin(PNEU.C * Math.atan(PNEU.B * alfa))
 
-/** Eixo saturado (roda travando ou patinando): a força cai e quase não sobra para virar. */
+/** Eixo saturado (o motor ou o freio pedem além do pneu, ou a roda patinando): a força cai e quase não sobra para virar. */
 const SATURADO = { longitudinal: 0.9, lateral: 0.35 }
+
+/**
+ * A roda com motor gira por conta própria (dono, 15/12: "o carro fica na inércia", "o giro não se
+ * mantém", "o launch e o clutch kick parecem não fazer nada"). Antes o giro do motor seguia a
+ * velocidade do carro: a roda nunca girava mais que o chão, então o tranco da embreagem e a
+ * largada viravam só um empurrão, e o freio de mão só tirava força de lado. Agora, como no carro
+ * de verdade:
+ * - a roda com motor tem velocidade própria (`Carro.vRoda`): o motor que passa do que o pneu
+ *   segura acelera a roda (motor e rodas juntos, pelas inércias `motor` e `rodas`, kg·m²) e o
+ *   giro segue a roda. Patinando, o eixo fica saturado (`SATURADO`) até a roda voltar para
+ *   perto do chão (`kPico` de patinada, ou `pega` m/s). No 180° ela segue girando para a frente
+ *   e o pneu empurra contra o carro que ainda anda para trás;
+ * - soltar a embreagem junta o motor e as rodas: o giro a mais se reparte pelas inércias
+ *   (clutch kick e controle de largada), e a roda sai patinando se passar do chão;
+ * - o freio de mão trava a roda de trás e o pneu raspa (`deslizando`): a força vai contra o
+ *   escorregamento da banda, então de lado sobra pouco e o carro perde velocidade;
+ * - `tc`: até onde o controle de tração corta o motor com a roda patinando (abaixo do atrito
+ *   de deslizamento, `desliza`, para ela voltar).
+ * Só nos carros de tração num eixo; os 4×4 seguem o modelo antigo.
+ */
+export const RODA = { desliza: 0.9, kPico: 0.1, motor: 0.25, rodas: 2.4, pega: 0.3, tc: 0.7 }
+
+/**
+ * Força do pneu escorregando para a frente e de lado ao mesmo tempo (a roda a `vRoda`; travada, 0):
+ * o escorregamento de cada lado medido contra o do pico (`kPico` para a frente, `PNEU.picoRad` de
+ * lado), como nos simuladores. A força vai contra esse escorregamento; cresce até o pico e, além
+ * dele, cai para o atrito de deslizamento (`desliza`). Travada andando reto, quase nada sobra de lado.
+ */
+function deslizando(cap: number, vFrente: number, vLado: number, vRoda: number) {
+  const k = (vRoda - vFrente) / Math.max(Math.abs(vFrente), Math.abs(vRoda), 0.5)
+  const sx = k / RODA.kPico, sy = vLado / Math.max(Math.abs(vFrente), 0.5) / PNEU.picoRad, s = Math.hypot(sx, sy)
+  if (s < 1e-6) return { fx: 0, fy: 0, s }
+  const f = cap * (s <= 1 ? Math.sin(s * Math.PI / 2) : 1 - (1 - RODA.desliza) * Math.min(1, (s - 1) / 2))
+  return { fx: f * sx / s, fy: -f * sy / s, s }
+}
+
+const RPM = 60 / (2 * Math.PI)
+
+/** Soltou a embreagem: o motor e as rodas se juntam, e o giro a mais vai para a roda. */
+function juntarEmbreagem(c: Carro, vRola: number) {
+  const m = c.def.motor, cb = c.cambio, k = reducao(m, cb.marcha), r = m.raioRoda
+  const vMotor = cb.rpm / RPM / k * r, im = RODA.motor * k * k
+  const v = (im * vMotor + RODA.rodas * c.vRoda!) / (im + RODA.rodas)
+  if (v > c.vRoda!) { c.vRoda = v; if (v - vRola > RODA.pega) c.girando = true }
+  cb.rpm = Math.max(m.rpmLenta, Math.abs(c.vRoda!) / r * k * RPM)
+}
 
 /** `agua`: chão molhado ou com neve (clima.ts); o pneu (pneus.ts) agarra conforme o composto. */
 export interface Superficie { mu: number; rolamento: number; agua?: "chuva" | "neve" } // rolamento em m/s²
@@ -145,6 +191,12 @@ export interface Carro {
   pneu?: Pneu
   /** Dano das batidas (dano.ts), só na corrida com voltas. Sem ele, nada muda. */
   dano?: Dano
+  /** m/s da banda do pneu da roda com motor (RODA); sem dizer, a do carro. */
+  vRoda?: number
+  /** A roda com motor está patinando (RODA): o giro segue ela, não o carro. */
+  girando?: boolean
+  /** A velocidade de rolar do passo anterior (RODA), para ver o carro teleportado. */
+  vRolou?: number
 }
 
 /**
@@ -285,14 +337,23 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // a 70° de deriva o motor caía para a lenta na 3ª, não empurrava e o tranco não tinha giro.
   // Vale também sem gás: só com gás, tirar o pé no meio do drift fazia o câmbio ler o giro baixo
   // e descer da 3ª para a 1ª; o gás voltava com o motor no corte (dono: "o carro voltou a ser manco")
-  const vMotor = c.vx > 0 && Math.abs(beta) > 0.15 ? vel : c.vx
+  // Nos de tração num eixo essa é a roda rolando, e ela tem giro próprio acima disso (RODA)
+  const vRola = c.vx > 0 && Math.abs(beta) > 0.15 ? vel : c.vx
+  const tf = d.tracaoFrente ?? 0
+  const umEixo = (tf === 0 || tf === 1) && !c.cambio.re
+  // um salto de velocidade num passo só (carro posto no grid, no resgate, batida forte) solta a roda
+  const salto = c.vRolou !== undefined && Math.abs(vRola - c.vRolou) > 4
+  if (!umEixo || c.vRoda === undefined || salto) { c.vRoda = vRola; c.girando = false }
+  c.vRolou = vRola
+  const vMotor = umEixo ? c.vRoda : vRola
   // a frente amassada tira força do motor; destruído, o motor morre (dano.ts)
   // controle de largada: o motor gira solto no giro de largada (como a embreagem apertada) e, ao
   // soltar o freio, a embreagem "solta" de uma vez (o tranco do motor.ts, EMBREAGEM)
   const lancar = !!cmd.lancar && !cmd.embreagem && !c.cambio.comEmbreagem
   c.cambio.lancando = lancar
-  const motor = passoMotor(d.motor, c.cambio, vMotor, lancar ? 1 : cmd.freio > 0 && !cmd.embreagem ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, !!cmd.embreagem || lancar) * (c.dano ? motorDano(c.dano) : 1)
-  const tf = d.tracaoFrente ?? 0
+  const embreado = !!cmd.embreagem || lancar
+  if (umEixo && c.cambio.embreagem && !embreado) juntarEmbreagem(c, vRola)
+  const motor = passoMotor(d.motor, c.cambio, vMotor, lancar ? 1 : cmd.freio > 0 && !cmd.embreagem ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, embreado, umEixo, vRola) * (c.dano ? motorDano(c.dano) : 1)
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = -freio * (1 - d.freioFrente) + motor * (1 - tf)
   // diferencial aberto: o eixo empurra no máximo o dobro do que a roda de dentro aguenta, e ela
@@ -308,11 +369,13 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // No acerto de drift, com gás o freio de mão só solta a traseira: o motor segue empurrando
   // (playtest 07/12: segurando Shift + gás no zerinho o carro ficava parado).
   const maoSoSolta = d.maoComGas && cmd.gas > 0.3
-  if (cmd.mao && (anda || maoSoSolta)) {
+  // nos de tração num eixo o freio de mão trava a traseira e ela raspa (RODA, `deslizando`)
+  const travaTras = umEixo && cmd.mao && anda && !maoSoSolta
+  if (cmd.mao && (anda || maoSoSolta) && !travaTras) {
     if (!maoSoSolta) pedeR = Math.min(pedeR, 0) - 0.3 * capR * Math.sign(c.vx)
     maoLat = d.maoLat ?? 0.6
   }
-  // clutch kick (motor.ts, EMBREAGEM): no tranco, empurrando, a roda de trás patina e solta de lado
+  // clutch kick (motor.ts, EMBREAGEM) nos 4×4: no tranco, empurrando, a roda de trás patina e solta de lado
   if (c.cambio.kick > 0 && motor > 0 && anda) maoLat = Math.min(maoLat, EMBREAGEM.soltaTraseira)
   // ajudas: o pedido para no que sobra do círculo de atrito com a curva
   c.ajudou = false
@@ -347,9 +410,30 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     if (Math.abs(pede) <= cap) return { fx: pede, lat: Math.sqrt(cap * cap - pede * pede), sat: false }
     return { fx: Math.sign(pede) * cap * SATURADO.longitudinal, lat: cap * SATURADO.lateral, sat: true }
   }
-  const eF = eixo(pedeF, capF), eR = eixo(pedeR, capR)
+  // a roda com motor (RODA): o controle de tração corta mais com ela patinando, para ela voltar
+  const trasMotor = tf === 0, capM = trasMotor ? capR : capF
+  if (umEixo && c.girando && cmd.tc !== false) {
+    const corte = RODA.tc * capM
+    if (trasMotor && pedeR > corte) { pedeR = corte; c.ajudou = true }
+    if (!trasMotor && pedeF > corte) { pedeF = corte; c.ajudou = true }
+  }
+  const pedeM = trasMotor ? pedeR : pedeF
+  if (umEixo && !c.girando && pedeM > capM && !(trasMotor && travaTras)) c.girando = true
+  // engatado e com gás, o motor não gira para trás: andando de costas (depois de rodar), a roda
+  // com motor gira para a frente e o pneu raspa contra o carro até ele parar
+  if (umEixo && pedeM > 0 && c.vx < -RODA.pega && !(trasMotor && travaTras)) { c.girando = true; c.vRoda = Math.max(c.vRoda!, 0) }
+  let eF = eixo(pedeF, capF), eR = eixo(pedeR, capR)
+  // patinando, o eixo com motor fica saturado (`SATURADO`) enquanto a roda gira mais que o chão,
+  // mesmo que o motor já não peça além do pneu: a força vai no sentido em que a roda escorrega
+  if (umEixo && c.girando && !(trasMotor && travaTras)) {
+    const cap = trasMotor ? capR : capF, sobra = c.vRoda! - vRola
+    const sat = { fx: (Math.abs(sobra) > 0.01 ? Math.sign(sobra) : Math.sign(pedeM)) * cap * SATURADO.longitudinal, lat: cap * SATURADO.lateral, sat: true }
+    if (trasMotor) eR = sat; else eF = sat
+  }
+  // freio de mão puxado: a roda de trás trava e o pneu raspa (RODA), de lado na banda de trás
+  const desR = travaTras ? deslizando(capR, c.vx, c.vy - d.b * c.r, 0) : null
   c.travouF = eF.sat && cmd.freio > 0
-  c.patinouR = eR.sat
+  c.patinouR = eR.sat || !!desR
 
   // deriva de cada pneu: velocidade de lado da roda contra a de frente (vale de ré também)
   let fyF = 0, fyR = 0
@@ -358,11 +442,26 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     c.alfaF = Math.atan2(c.vy + d.a * c.r, vxa) - c.delta * frente
     c.alfaR = Math.atan2(c.vy - d.b * c.r, vxa)
     fyF = -eF.lat * formaPneu(c.alfaF)
-    fyR = -eR.lat * maoLat * formaPneu(c.alfaR)
+    fyR = desR ? desR.fy : -eR.lat * maoLat * formaPneu(c.alfaR)
   } else { c.alfaF = 0; c.alfaR = 0 }
+  const fxF = eF.fx, fxR = desR ? desR.fx : eR.fx
   c.fyF = fyF; c.fyR = fyR
-  c.usoF = eF.sat ? 1.1 : Math.hypot(eF.fx, fyF) / Math.max(capF, 1)
-  c.usoR = eR.sat ? 1.1 : Math.hypot(eR.fx, fyR) / Math.max(capR, 1)
+  c.usoF = eF.sat ? 1.1 : Math.hypot(fxF, fyF) / Math.max(capF, 1)
+  c.usoR = eR.sat || desR ? 1.1 : Math.hypot(fxR, fyR) / Math.max(capR, 1)
+  // a roda com motor: o que o motor (e o freio) pede além do que o pneu devolve acelera motor e
+  // rodas juntos; com a embreagem apertada ou na troca, só as rodas. Rolando, ela acompanha o chão
+  if (umEixo) {
+    const vChao = vRola
+    if (trasMotor && travaTras) { c.vRoda = vChao; c.girando = false } // o motor não morre: como com a embreagem apertada
+    else if (c.girando) {
+      const k = reducao(d.motor, c.cambio.marcha), r = d.motor.raioRoda
+      const ligado = !cmd.embreagem && !lancar && c.cambio.trocando === 0
+      const massa = ((ligado ? RODA.motor * k * k : 0) + RODA.rodas) / (r * r)
+      c.vRoda! += (pedeM - (trasMotor ? fxR : fxF)) / massa * dt
+      // a roda alcançou o chão e o motor cabe no pneu: rola de novo
+      if (c.vRoda! - vChao <= Math.max(RODA.pega, RODA.kPico * Math.abs(vChao)) && pedeM <= capM) { c.girando = false; c.vRoda = vChao }
+    } else c.vRoda = vChao
+  }
   if (c.pneu) gastar(c.pneu, sup, vel * dt, c.usoF, c.usoR, c.ay)
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
@@ -373,9 +472,9 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const gx = rampa ? m * (chao.rampaX * cps + chao.rampaY * sps) : 0, gy = rampa ? m * (-chao.rampaX * sps + chao.rampaY * cps) : 0
   // vento de través: só a parte do vento (sem vento é zero)
   const lateral = 0.5 * RHO * (VENTO_LATERAL.cya - d.cda) * wy * Math.abs(wy)
-  const fx = eR.fx + eF.fx * cosD - fyF * sinD - arrasto * ux - (vel > 0.01 ? rola * c.vx / vel : 0) + gx
-  const fy = fyR + fyF * cosD + eF.fx * sinD - arrasto * uy + lateral - (vel > 0.01 ? rola * c.vy / vel : 0) + gy
-  const mz = d.a * (fyF * cosD + eF.fx * sinD) - d.b * fyR + VENTO_LATERAL.xcp * lateral
+  const fx = fxR + fxF * cosD - fyF * sinD - arrasto * ux - (vel > 0.01 ? rola * c.vx / vel : 0) + gx
+  const fy = fyR + fyF * cosD + fxF * sinD - arrasto * uy + lateral - (vel > 0.01 ? rola * c.vy / vel : 0) + gy
+  const mz = d.a * (fyF * cosD + fxF * sinD) - d.b * fyR + VENTO_LATERAL.xcp * lateral
 
   c.ax = fx / m
   c.ay = fy / m
