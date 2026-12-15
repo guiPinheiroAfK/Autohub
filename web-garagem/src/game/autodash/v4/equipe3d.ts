@@ -21,8 +21,8 @@
 // A bandeira quadriculada: um fiscal em cima do muro, logo antes da linha, do lado oposto aos
 // boxes, agita a bandeira desde que o primeiro recebe a bandeirada.
 //
-// Peso: os 42 mecânicos são 4 InstancedMesh (pernas, tronco, cabeça, braços), as ferramentas
-// 3 (pistola, chave, martelo) e as peças 3 (painel, tampa, asa): 10 chamadas no total. As
+// Peso: os 42 mecânicos são 6 InstancedMesh (pernas, tronco, capacete, braços, viseira, faixa),
+// as ferramentas 3 (pistola, chave, martelo) e as peças 3 (painel, tampa, asa): 12 chamadas. As
 // matrizes só sobem para a placa de vídeo quando alguém se mexe.
 import {
   BoxGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
@@ -30,6 +30,10 @@ import {
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { DANO, type Dano, ZONAS_DANO, novoDano } from "./dano"
+import { pintarVertices } from "./feicao"
+
+/** A geometria com uma cor por vértice (as botas e as luvas escuras; o resto branco, que a cor da instância tinge). */
+const pintada = (g: BufferGeometry, cor: number) => { const n = g.index ? g.toNonIndexed() : g; pintarVertices(n, cor); return n }
 import { type PlanoDaParada, type Tarefa, servicoEm } from "./oficina"
 import { alturaNaPista } from "./fitas-da-pista"
 import { identidade } from "./garagens3d"
@@ -324,14 +328,20 @@ export class EquipeDoBox {
 
   private montar(cena: Scene, doJogador: number) {
     const n = this.garagens.length * EQUIPE.pessoas
-    const pano = new MeshLambertMaterial(), escuro = new MeshLambertMaterial({ color: 0x2a2d33 })
-    const perna = new BoxGeometry(0.16, 0.8, 0.18).translate(0, -0.4, 0)
-    const braco = new BoxGeometry(0.12, 0.58, 0.12).translate(0, -0.29, 0)
+    // o macacão da equipe inteiro (pernas, tronco e braços na cor dela), com a faixa na cor de
+    // destaque na cintura e as botas escuras; o capacete na cor de destaque com a viseira fumê,
+    // como a equipe de box de verdade (dono, 15/12: "deixar os mecânicos mais style")
+    const pano = new MeshLambertMaterial()
+    const bota = 0x1f2125, branco = 0xffffff
+    const perna = mergeGeometries([pintada(new BoxGeometry(0.16, 0.68, 0.18).translate(0, -0.34, 0), branco), pintada(new BoxGeometry(0.17, 0.13, 0.22).translate(0.02, -0.75, 0), bota)], false)!
+    const braco = mergeGeometries([pintada(new BoxGeometry(0.12, 0.5, 0.12).translate(0, -0.25, 0), branco), pintada(new BoxGeometry(0.13, 0.1, 0.13).translate(0, -0.54, 0), bota)], false)!
     this.partes = [
-      new InstancedMesh(perna, escuro, 2 * n),
+      new InstancedMesh(perna, new MeshLambertMaterial({ vertexColors: true }), 2 * n),
       new InstancedMesh(new BoxGeometry(0.26, 0.6, 0.42), pano, n),
-      new InstancedMesh(new SphereGeometry(0.15, 8, 6), pano.clone(), n),
-      new InstancedMesh(braco, pano.clone(), 2 * n),
+      new InstancedMesh(new SphereGeometry(0.17, 10, 8), pano.clone(), n),
+      new InstancedMesh(braco, new MeshLambertMaterial({ vertexColors: true }), 2 * n),
+      new InstancedMesh(new BoxGeometry(0.08, 0.11, 0.26), new MeshLambertMaterial({ color: 0x15171b }), n),
+      new InstancedMesh(new BoxGeometry(0.28, 0.07, 0.44), pano.clone(), n),
     ]
     const cor = new Color()
     GARAGENS.equipes.forEach((equipe, k) => {
@@ -340,7 +350,8 @@ export class EquipeDoBox {
         const u = k * EQUIPE.pessoas + j
         this.partes[1].setColorAt(u, cor.setHex(id.corpo))
         this.partes[2].setColorAt(u, cor.setHex(id.detalhe))
-        for (const lado of [0, 1]) this.partes[3].setColorAt(2 * u + lado, cor.setHex(id.corpo))
+        this.partes[5].setColorAt(u, cor.setHex(id.detalhe))
+        for (const lado of [0, 1]) { this.partes[0].setColorAt(2 * u + lado, cor.setHex(id.corpo)); this.partes[3].setColorAt(2 * u + lado, cor.setHex(id.corpo)) }
       }
     })
     // as ferramentas, no "braço" (a origem no ombro, a mão em -0,58 no y): a pistola de roda
@@ -366,7 +377,7 @@ export class EquipeDoBox {
 
   /** As matrizes de cada parte de cada mecânico, das ferramentas e das peças. */
   private posar(carros: readonly CarroNoBox[]) {
-    const [pernas, troncos, cabecas, bracos] = this.partes, p = this.p, t = this.t
+    const [pernas, troncos, cabecas, bracos, viseiras, faixas] = this.partes, p = this.p, t = this.t
     this.garagens.forEach((g, k) => {
       const c = carros.find((x) => x.quem === g.quem)
       const festa = c?.fase === "fica", venceu = festa && !!c?.venceu
@@ -405,6 +416,8 @@ export class EquipeDoBox {
         }
         this.parte(troncos, u, 0, 1.1 - 0.42 * ag, 0, 0)
         this.parte(cabecas, u, 0, 1.57 - 0.42 * ag, 0, 0)
+        this.parte(viseiras, u, 0.12, 1.59 - 0.42 * ag, 0, 0)
+        this.parte(faixas, u, 0, 0.86 - 0.42 * ag, 0, 0)
         this.ferramentas.forEach((f, n) => {
           if (n === ferramenta) this.parte(f, u, 0, 1.36 - 0.42 * ag, 0.28, mao)
           else f.setMatrixAt(u, this.zero)

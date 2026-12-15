@@ -59,10 +59,10 @@ describe("a equipe do box", () => {
     expect(e.ergueDe(-1)).toBe(0)
     expect(outra.pessoas.map((x) => x.x)).toEqual(antes)
   })
-  it("com cena: 4 chamadas para as 42 pessoas, 3 para as ferramentas e 3 para as peças", () => {
+  it("com cena: 6 chamadas para as 42 pessoas, 3 para as ferramentas e 3 para as peças", () => {
     const s = new Scene()
     new EquipeDoBox(p, pit, -1, s)
-    expect(s.children).toHaveLength(10)
+    expect(s.children).toHaveLength(12)
   })
   it("só pneus: a roda velha sai do cubo e a nova entra sem o dano", () => {
     const e = new EquipeDoBox(p, pit, -1), d = novoDano()
