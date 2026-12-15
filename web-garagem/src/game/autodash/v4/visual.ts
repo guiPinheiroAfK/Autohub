@@ -159,6 +159,51 @@ export const CREDITOS_MALHA: Record<string, { obra: string; autor: string; url: 
     url: "https://sketchfab.com/3d-models/2003-mitsubishi-eclipse-6b06480bdc7144a8b03a572041408138",
     licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
   },
+  faisca: {
+    obra: "Volkswagen Gol GT 1984 (CL)", autor: "Lufims",
+    url: "https://sketchfab.com/3d-models/volkswagen-gol-gt-1984-cl-d731d1c1b9cb4b369488e2e3af3e2522",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+  raijin: {
+    obra: "Low poly Nissan Skyline GT-R VIII (R32)", autor: "dxmhl",
+    url: "https://sketchfab.com/3d-models/low-poly-nissan-skyline-gt-r-viii-r32-f7865db326074f28a9f08e2b0a8b6540",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+  tropeiro: {
+    obra: "Low poly BMW M3 E36", autor: "sebbelon",
+    url: "https://sketchfab.com/3d-models/low-poly-bmw-m3-e36-84c207be5933481fa754add04f196926",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+  oni: {
+    obra: "Mitsubishi Lancer Evolution IX", autor: "delovoy_ilyxa",
+    url: "https://sketchfab.com/3d-models/mitsubishi-lancer-evolution-ix-b31fa12b114243f6ad3511fefd14ec86",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+  cangaceiro: {
+    obra: "Porsche 911 S 992 Low Poly", autor: "Pavel6678",
+    url: "https://sketchfab.com/3d-models/porsche-911-s-992-low-poly-16881132aa764a18ad465e2a1d27851b",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+  carcara: {
+    obra: "Low Poly Ford Mustang", autor: "ynesolefru",
+    url: "https://sketchfab.com/3d-models/low-poly-ford-mustang-b4519356d2cc4bd09bb58c8285c3d705",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+  tormenta: {
+    obra: "Low Poly Chevrolet Camaro", autor: "ynesolefru",
+    url: "https://sketchfab.com/3d-models/low-poly-chevrolet-camaro-21c1bab579724fd6bedb944536507e5c",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+  vaqueiro: {
+    obra: "1965 Chevrolet C10", autor: "Kapuriada",
+    url: "https://sketchfab.com/3d-models/1965-chevrolet-c10-3d625e357197454fb4503ca1a0e7977d",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
+  estrela: {
+    obra: "Audi R18 LMP 2016", autor: "AceDPFire",
+    url: "https://sketchfab.com/3d-models/audi-r18-lmp-2016-3210b8a3f1a34ee8ac2caf817b0a2579",
+    licenca: "CC BY 4.0", urlLicenca: "http://creativecommons.org/licenses/by/4.0/",
+  },
 }
 
 export interface FormaCarro {
@@ -236,7 +281,7 @@ export interface Estilo {
  * Mustang GT 5.0 (side) 2015 (2).jpg", Fiver, der Hellseher, CC BY-SA 4.0).
  */
 export const CUPE: FormaCarro = {
-  id: "cupe",
+  id: "cupe", malha: "carcara",
   perfilCorpo: [
     [0.49, 0.285], [0.5, 0.36], [0.5, 0.553], [0.499, 0.669], [0.371, 0.836], [0.257, 0.931], [0.171, 0.972], // bico e capô
     [0.091, 0.884], [-0.173, 0.947], [-0.354, 0.994], [-0.487, 0.931], // cintura subindo até a tampa
@@ -274,7 +319,7 @@ export const CUPE: FormaCarro = {
  * Navigator84, CC BY-SA 4.0).
  */
 export const CUNHA: FormaCarro = {
-  id: "cunha",
+  id: "cunha", malha: "tormenta",
   perfilCorpo: [
     [0.49, 0.261], [0.5, 0.361], [0.5, 0.651], [0.476, 0.78], [0.352, 0.878], [0.247, 0.939], [0.179, 0.961], // bico e capô
     [0.089, 0.914], [-0.121, 0.932], [-0.329, 0.997], [-0.495, 1.022], // cintura alta subindo até a tampa
@@ -342,7 +387,7 @@ const DE_RUA = {
 
 /** RAIJIN (estilo R32): cupê quadrado de três volumes, capô reto, para-brisa em pé, porta-malas curto com asinha. */
 export const QUADRADO: FormaCarro = {
-  ...DE_RUA, id: "quadrado",
+  ...DE_RUA, id: "quadrado", malha: "raijin",
   // traçado sobre a foto de lado de um GT-R R32 (Wikimedia Commons, "Skyline r32.jpg",
   // Accord14, CC BY-SA 4.0): bico comprido e quadrado, capô que sobe até o para-brisa em pé,
   // cintura reta e porta-malas curto
@@ -455,7 +500,7 @@ export const LISO: FormaCarro = {
 
 /** ONI (estilo Evo): sedã de quatro portas, alto e quadrado, porta-malas reto e asa enorme. */
 export const SEDA: FormaCarro = {
-  ...DE_RUA, id: "seda",
+  ...DE_RUA, id: "seda", malha: "oni",
   // traçado sobre a foto de lado de um Evo IX (Wikimedia Commons, "EVO9.jpg", Accord14,
   // CC BY-SA 4.0; um pouco de 3/4, corrigido pelo chão inclinado): bico comprido, capô alto,
   // cabine alta de sedã e porta-malas curto e alto sob a asa
@@ -486,7 +531,7 @@ export const SEDA: FormaCarro = {
  * com o aerofólio no alto. Medidas de hatch compacto: 4,1 m, balanço dianteiro de 0,92 m.
  */
 export const HATCH: FormaCarro = {
-  ...DE_RUA, id: "hatch",
+  ...DE_RUA, id: "hatch", malha: "faisca",
   perfilCorpo: [
     [0.5, 0.3], [0.5, 0.5], [0.482, 0.63], [0.41, 0.74], [0.31, 0.81], [0.23, 0.85], // bico alto e capô curto
     [-0.2, 0.89], [-0.44, 0.93], [-0.49, 0.9], // cintura subindo até a tampa
@@ -514,7 +559,7 @@ export const HATCH: FormaCarro = {
  * retangulares e as lanternas em L dobrando as quinas. 4,6 m, balanço dianteiro de 0,9 m.
  */
 export const TRES_VOLUMES: FormaCarro = {
-  ...DE_RUA, id: "tres-volumes",
+  ...DE_RUA, id: "tres-volumes", malha: "tropeiro",
   perfilCorpo: [
     [0.5, 0.3], [0.5, 0.48], [0.49, 0.6], [0.44, 0.69], [0.32, 0.77], [0.2, 0.82], // bico e capô comprido
     [-0.1, 0.87], [-0.28, 0.9], [-0.33, 0.95], [-0.47, 0.96], // cintura e porta-malas
@@ -607,7 +652,7 @@ export const GRAN: FormaCarro = {
  * faróis redondos e a lanterna em ponte, um risco ligando as duas. 4,5 m, balanço de 0,95 m.
  */
 export const GOTA: FormaCarro = {
-  id: "gota",
+  id: "gota", malha: "cangaceiro",
   perfilCorpo: [
     [0.5, 0.3], [0.5, 0.46], [0.47, 0.6], [0.36, 0.7], [0.22, 0.77], [0.15, 0.79], // bico curto entre os para-lamas
     [-0.05, 0.82], [-0.25, 0.86], [-0.42, 0.88], [-0.49, 0.84], // tampa do motor caindo
@@ -637,7 +682,7 @@ export const GOTA: FormaCarro = {
  * atrás, a luz de chuva no meio e dois riscos nas pontas. 4,75 m, balanço de 1,05 m.
  */
 export const LMP: FormaCarro = {
-  id: "lmp",
+  id: "lmp", malha: "estrela",
   perfilCorpo: [
     [0.5, 0.22], [0.5, 0.34], [0.43, 0.46], [0.32, 0.56], [0.18, 0.64], // bico
     [-0.05, 0.7], [-0.3, 0.74], [-0.46, 0.76], [-0.5, 0.72], [-0.5, 0.42], [-0.47, 0.24], // cauda comprida
@@ -666,7 +711,7 @@ export const LMP: FormaCarro = {
  * feicao.ts "cacamba"), com o santo-antônio e o tambor de combustível. 4,75 m.
  */
 export const PICAPE_MEDIA: FormaCarro = {
-  ...DE_RUA, id: "picape",
+  ...DE_RUA, id: "picape", malha: "vaqueiro",
   perfilCorpo: [
     [0.49, 0.34], [0.5, 0.46], [0.5, 0.66], [0.49, 0.78], [0.44, 0.85], [0.3, 0.89], [0.18, 0.91], // frente reta e capô
     [0.0, 0.9], [-0.12, 0.9], [-0.15, 0.62], [-0.46, 0.62], // a cintura e o assoalho da caçamba

@@ -1,10 +1,10 @@
 import { Box3 } from "three"
 import { describe, expect, it } from "vitest"
-import { CARROS } from "../carros"
+import { GARAGEM } from "../carros"
 import { MALHAS, pecasDaMalha } from "../malha"
 import { CREDITOS_MALHA, FORMAS } from "../visual"
 
-const kitsune = CARROS.find((c) => c.id === "kitsune")!.def
+const kitsune = GARAGEM.find((c) => c.id === "kitsune")!.def
 
 describe("carroceria de malha pronta (malha.ts)", () => {
   const pecas = pecasDaMalha("kitsune", kitsune.a, kitsune.b, kitsune.largura)
@@ -31,12 +31,13 @@ describe("carroceria de malha pronta (malha.ts)", () => {
 
   it("toda malha cai no lugar do seu carro: no chão, faróis na frente e lanternas atrás", () => {
     for (const id of Object.keys(MALHAS)) {
-      const def = CARROS.find((c) => c.id === id)!.def
+      const def = GARAGEM.find((c) => c.id === id)!.def
       const ps = pecasDaMalha(id, def.a, def.b, def.largura)
       const cx = (n: keyof typeof ps) => new Box3().setFromBufferAttribute(ps[n]!.getAttribute("position") as never)
       const t = cx("tinta")
       expect(t.min.y, id).toBeGreaterThanOrEqual(0)
-      expect(t.max.y, id).toBeGreaterThan(1.0); expect(t.max.y, id).toBeLessThan(1.5)
+      // a picape (VAQUEIRO, uma C10) é mais alta que os carros
+      expect(t.max.y, id).toBeGreaterThan(1.0); expect(t.max.y, id).toBeLessThan(id === "vaqueiro" ? 1.8 : 1.5)
       // balanço de pelo menos meio metro (um carro de motor central pode ter a traseira curta)
       expect(t.max.x, id).toBeGreaterThan(def.a + 0.5); expect(t.min.x, id).toBeLessThan(-def.b - 0.5)
       expect(cx("farol").min.x, id).toBeGreaterThan(def.a)
