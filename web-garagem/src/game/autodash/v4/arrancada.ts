@@ -283,7 +283,8 @@ export function turboDaLargada(a: Arrancada, c: Carro, dt: number, sorte = Math.
   if (!a.turbo) {
     // só a largada de verdade (depois da verde): soltar a embreagem para encostar no estágio não gasta o turbo
     if (a.fase !== "correndo" || c.cambio.kick <= 0 || c.cambio.kick < EMBREAGEM.janela - dt * 1.5 || velocidade(c) > 3 || a.jog.queimou) return
-    const giro = c.cambio.rpm / c.def.motor.rpmCorte
+    // o giro de quando a embreagem foi solta: logo depois o motor já se juntou à roda e caiu
+    const giro = Math.max(c.cambio.rpm, c.cambio.rpmSoltou ?? 0) / c.def.motor.rpmCorte
     const forca = Math.max(0, Math.min(1, (giro - T.giro) / (0.97 - T.giro)))
     const chance = forca > 0 ? T.chance0 + (T.chance1 - T.chance0) * forca : 0
     const deLado = sorte < chance

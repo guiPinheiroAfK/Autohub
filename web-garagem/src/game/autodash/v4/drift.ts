@@ -4,7 +4,8 @@
 // sobe com o tempo de lado e com cada troca de lado (o "vai e volta" do drift). A sequência só
 // vale quando o carro endireita: aí os pontos entram no placar. Bater no muro, pôr as quatro
 // rodas fora ou ficar de costas perde a sequência inteira. Rodar e voltar (o 360) não perde:
-// sobe o multiplicador (dono, 07/12: "por que quando eu faço um 360… eu perco sequência?").
+// sobe o multiplicador (dono, 07/12: "por que quando eu faço um 360… eu perco sequência?"); o
+// 180 com gás, parando de costas e saindo de novo, também não.
 // Sem desenho e sem Three: roda igual no teste e no jogo.
 import { type Carro, type CarroDef, deriva, velocidade } from "./carro"
 import { type Mundo, piso } from "./mundo"
@@ -196,7 +197,8 @@ export function passoDrift(d: Drift, c: Carro, falta: Falta, dt: number, t: numb
   d.angulo = (ang * 180) / Math.PI
   if (falta.fora || falta.muro) { d.lado = 0; perder(d, t); return }
   // a deriva desenrolada: dar a volta inteira (de frente → de costas → de frente) é um 360
-  if (v > DRIFT.vParou) {
+  if (v <= DRIFT.vParou) d.rot = 0 // parado a deriva pula (a velocidade troca de sentido): não é giro
+  else {
     const db = Math.atan2(Math.sin(b - d.bAntes), Math.cos(b - d.bAntes))
     if (d.atual > 0 || ang >= DRIFT.anguloMin) d.rot += db
     if (Math.abs(d.rot) >= 2 * Math.PI) {
@@ -207,8 +209,12 @@ export function passoDrift(d: Drift, c: Carro, falta: Falta, dt: number, t: numb
   }
   d.bAntes = b
   if (ang > DRIFT.rodou) {
-    // rodando: não pontua; de costas por muito tempo, ou parado, perde
-    d.rodando += dt; d.lado = 0; d.reto = 0; d.desdeGiro = 0
+    // rodando: não pontua; de costas por muito tempo, ou parado, perde. No 180 com gás (a roda
+    // de trás patinando para a frente, freando o carro até ele parar e sair de novo) segura a
+    // sequência (dono, 15/12: "cansado do jogo cortar meu multiplicador quando faço o 180")
+    d.lado = 0; d.reto = 0; d.desdeGiro = 0
+    if (c.patinouR) return
+    d.rodando += dt
     if (d.rodando > DRIFT.costas || v < DRIFT.vParou) perder(d, t)
     return
   }

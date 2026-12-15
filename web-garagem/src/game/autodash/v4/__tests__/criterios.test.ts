@@ -95,11 +95,12 @@ describe("critérios do PROMPT-V4", () => {
 })
 
 describe("deriva é estado físico", () => {
-  // em curva a 90 km/h, um puxão de 0,2 s no freio de mão solta a traseira
+  // em curva a 90 km/h, um puxão de 0,13 s no freio de mão solta a traseira (ele trava a roda e
+  // raspa, RODA em carro.ts: o puxão de 0,2 s de antes já deixava o carro rodado)
   function derrapar(depois: (b: number) => { volante: number; gas: number; tc?: boolean }, vx = 25) {
     const c = novoCarro(carro); c.vx = vx
     for (let i = 0; i < 2 * HZ; i++) passoCarro(c, { volante: 0.5, gas: 0.3, freio: 0, mao: false }, ASFALTO)
-    for (let i = 0; i < 0.2 * HZ; i++) passoCarro(c, { volante: 0.8, gas: 0, freio: 0, mao: true }, ASFALTO)
+    for (let i = 0; i < 0.13 * HZ; i++) passoCarro(c, { volante: 0.8, gas: 0, freio: 0, mao: true }, ASFALTO)
     const inicio = deriva(c)
     let max = 0
     for (let i = 0; i < 4 * HZ; i++) {
@@ -149,7 +150,7 @@ describe("deriva é estado físico", () => {
   it("no teclado, soltar a direção deixa a ajuda de contraesterço segurar", () => {
     const c = novoCarro(carro); c.vx = 25
     for (let i = 0; i < 2 * HZ; i++) passoCarro(c, { volante: 0.5, gas: 0.3, freio: 0, mao: false }, ASFALTO)
-    for (let i = 0; i < 0.2 * HZ; i++) passoCarro(c, { volante: 0.8, gas: 0, freio: 0, mao: true }, ASFALTO)
+    for (let i = 0; i < 0.13 * HZ; i++) passoCarro(c, { volante: 0.8, gas: 0, freio: 0, mao: true }, ASFALTO)
     const ct = novoControle()
     ct.volante = 0.8
     let max = 0

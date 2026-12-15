@@ -228,24 +228,30 @@ export function pilotoDeTeste(tu: Tutorial, t0: number): (w: Mundo) => Analogico
   const l = licaoAtual(tu)
   if (l.tipo === "zerinho") return (w) => {
     const t = w.t - t0
-    return { volante: 1, gas: velocidade(w.carro) < 7 ? 1 : 0, freio: 0, mao: t > 0.6 && t < 1 }
+    return { volante: 1, gas: velocidade(w.carro) < 6 ? 1 : 0, freio: 0, mao: t > 0.6 && t < 1 }
   }
   const kmh = l.largada.kmh, basta = l.tipo === "sequencia" ? l.meta * 1.05 : Infinity
   // as lições de emendar: o piloto da volta inteira, tirando o pé quando a sequência já vale
   if (l.emenda) {
-    const volta = pilotoDeDrift()
+    // com o clutch kick no toque: o freio de mão sozinho trava a traseira e tira o embalo da entrada
+    const volta = pilotoDeDrift(true)
     return (w) => {
       const a = volta(w)
       return tu.drift.atual * tu.drift.mult >= basta ? { ...a, gas: 0, mao: false } : a
     }
   }
-  let puxou = -1
+  let puxou = -1, segurou = false
   return (w) => {
     const c = w.carro, p = w.pista, t = w.t - t0
     const curva1 = p.curvas.find((k) => k.nome === "Curva 1")
     if (puxou < 0 && curva1 && w.proj.i < curva1.ini - 12) return { volante: 0, gas: velocidade(c) < kmh / 3.6 ? 1 : 0, freio: 0, mao: false }
     if (puxou < 0) puxou = t
-    if (t - puxou < 0.35) return { volante: 1, gas: 0, freio: 0, mao: true }
+    // solta o freio de mão assim que o carro está de lado ou girando rápido (com ele travando a roda,
+    // carro.ts RODA, o puxão inteiro rodava o carro)
+    if (t - puxou < 0.35 && !segurou) {
+      if (Math.abs(deriva(c)) < PILOTO_DRIFT.solta && Math.abs(c.r) < PILOTO_DRIFT.giro) return { volante: 1, gas: 0, freio: 0, mao: true }
+      segurou = true
+    }
     const j = (w.proj.i + 12) % p.n, mira = Math.atan2(p.y[j] - c.y, p.x[j] - c.x)
     const erro = mira - (c.psi + deriva(c)), volante = Math.max(-1, Math.min(1, 2.5 * Math.atan2(Math.sin(erro), Math.cos(erro))))
     // já vale o bastante: segue mirando e tira o pé, e o carro endireita
@@ -276,10 +282,14 @@ export function pilotoDeTeste(tu: Tutorial, t0: number): (w: Mundo) => Analogico
  * Na reta, saindo de lado, o volante amortece o giro (`amortece`) e o gás alivia enquanto o carro
  * chicoteia (`chicote` rad/s); de lado para o lado errado na curva, idem (`amorteceErrado`). Com o
  * vento do jogo o piloto virava a favor do chicote e rodava (25 rodadas em 216 voltas; agora 3).
+ * Com a roda de giro próprio (15/12, carro.ts RODA) a traseira patinando demora uns décimos para
+ * voltar a agarrar: o piloto alivia o gás quando a roda passa `patina` acima do carro (`alivia` por
+ * fração a mais, até `patinaMin`), como quem ouve o giro disparar, e na área de escape põe só `fora`.
  */
-export const PILOTO_DRIFT = { lateral: 9, maxima: 45, antes: 12, liga: 60, puxa: 0.35, solta: 0.35, giro: 1.9, prever: 0.25, mira: 12, dentro: 8, deriva: 0.7, freia: 12, longa: 90, rapido: 1.05, fora: 0.6, soltaDeriva: 0.3, soltaGas: 0.45, soltaPuxa: 0.4, amortece: 0.4, chicote: 0.8, amorteceErrado: 0.3, ganho: 2 }
+export const PILOTO_DRIFT = { lateral: 9, maxima: 45, antes: 12, liga: 60, puxa: 0.35, solta: 0.35, giro: 1.9, prever: 0.25, mira: 12, dentro: 8, deriva: 0.7, freia: 12, longa: 90, rapido: 1.05, fora: 0.4, soltaDeriva: 0.3, soltaGas: 0.45, soltaPuxa: 0.4, amortece: 0.4, chicote: 0.8, amorteceErrado: 0.3, ganho: 2, patina: 0.1, alivia: 4, patinaMin: 0.5 }
 
-export function pilotoDeDrift(): (w: Mundo) => Analogico {
+/** `embreagem`: no toque do freio de mão aperta a embreagem com o pé no fundo e solta (o clutch kick). */
+export function pilotoDeDrift(embreagem = false): (w: Mundo) => Analogico {
   const P = PILOTO_DRIFT
   let puxou = -1, curvaPuxada = -1, bAntes = 0, tAntes = -1
   return (w) => {
@@ -287,6 +297,10 @@ export function pilotoDeDrift(): (w: Mundo) => Analogico {
     // para onde a deriva vai: o gás olha `prever` s à frente (o V8 abre o ângulo rápido)
     const abre = tAntes >= 0 && w.t > tAntes ? (Math.abs(b) - bAntes) / (w.t - tAntes) : 0
     bAntes = Math.abs(b); tAntes = w.t
+    // o giro disparando (a roda patinando bem acima do carro, carro.ts RODA) é a traseira indo
+    // embora: alivia pelo som, antes do chicote (a roda leva uns décimos para voltar a agarrar)
+    const dispara = c.girando && v > 3 ? Math.max(0, (c.vRoda ?? v) / v - 1 - P.patina) : 0
+    const alivio = Math.max(P.patinaMin, 1 - dispara * P.alivia)
     const bLogo = Math.abs(b) + Math.max(0, abre) * P.prever
     // traseira mais solta que a média (drift.ts, ACERTO_DRIFT.equilibrio): menos ângulo, menos gás
     // e um toque mais curto no freio de mão (dono, 08/12: "se perdeu algumas vezes com o ZÊNITE")
@@ -310,7 +324,7 @@ export function pilotoDeDrift(): (w: Mundo) => Analogico {
     // o toque no freio de mão, uma vez por curva, se ela não emenda na de agora
     const emenda = dentro >= 0 && frente(p.curvas[dentro].fim) * PASSO < P.antes + 5
     if (puxou < 0 && curvaPuxada !== prox && ate < P.antes && !emenda && Math.abs(b) < 0.3) { puxou = w.t; curvaPuxada = prox }
-    if (puxou >= 0 && w.t - puxou < P.puxa * (1 - P.soltaPuxa * solto) && Math.abs(b) < P.solta && Math.abs(c.r) < P.giro) return { volante: cp.lado, gas: 0, freio: 0, mao: true }
+    if (puxou >= 0 && w.t - puxou < P.puxa * (1 - P.soltaPuxa * solto) && Math.abs(b) < P.solta && Math.abs(c.r) < P.giro) return embreagem ? { volante: cp.lado, gas: 1, freio: 0, mao: true, embreagem: true } : { volante: cp.lado, gas: 0, freio: 0, mao: true }
     puxou = -1
     // depois do toque o carro já está de lado, mesmo que a curva ainda não tenha começado
     // e nas retas curtas entre duas curvas segue de lado até a próxima (o drift longo, emendado)
@@ -323,13 +337,14 @@ export function pilotoDeDrift(): (w: Mundo) => Analogico {
       // e acima da velocidade de entrada desta curva, sem gás (na emendada o carro chega embalado)
       const rapido = v > P.rapido * Math.min(P.maxima, Math.sqrt(P.lateral * p.curvas[naCurva].raio))
       const gas = rapido ? 0 : certo < -0.15 ? 0.2 : teto * Math.max(0, Math.min(1, (meta + 0.25 - bLogo) / 0.5))
+      const gasRoda = gas * alivio
       // girando além da conta: contraesterço todo para fora
       // de lado para o lado errado (o chicote no meio da curva): amortece o giro, não vira a favor dele
       const ld = p.curvas[naCurva].lado, amortecido = Math.max(-1, Math.min(1, volante - P.amorteceErrado * c.r))
       const segura = certo > meta + 0.15 && bLogo > meta + 0.35 ? -ld : certo < -0.15 ? amortecido : volante
       // abriu para a área de escape: tira o pé (o carro fecha a linha e não chega ao muro)
       const fora = Math.abs(w.proj.lado) > p.meia ? P.fora : 1
-      return { volante: segura, gas: (v < 6 && Math.abs(b) < 0.6 ? Math.max(gas, 0.5) : gas) * fora, freio: 0, mao: false }
+      return { volante: segura, gas: (v < 6 && Math.abs(b) < 0.6 ? Math.max(gasRoda, 0.5) : gasRoda) * fora, freio: 0, mao: false }
     }
     // na reta: endireita e chega na próxima na velocidade de entrada. Saindo de lado, a traseira
     // volta com força e o carro chicoteia para o outro lado: o volante amortece o giro (`amortece`
@@ -344,6 +359,6 @@ export function pilotoDeDrift(): (w: Mundo) => Analogico {
     const anterior = p.curvas[(prox - 1 + p.curvas.length) % p.curvas.length]
     const longa = ((cp.ini - anterior.fim + p.n) % p.n) * PASSO > P.longa
     const pe = longa || v < entrada || ate > 60 ? 1 : 0
-    return { volante: reta, gas: Math.abs(b) > 0.35 || chicote ? 0.3 * pe : pe, freio: 0, mao: false }
+    return { volante: reta, gas: (Math.abs(b) > 0.35 || chicote ? 0.3 * pe : pe) * (Math.abs(b) > 0.1 ? alivio : 1), freio: 0, mao: false }
   }
 }
