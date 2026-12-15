@@ -27,6 +27,7 @@ import { VISUAL_PADRAO, type VisualCarro, normalizarVisual } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { PIT, type Pit, entre, naFrenteDasGaragens, naGaragem, portaDasGaragens, recuoDo } from "./pit"
 import { amassarCarro } from "./amassado"
+import { Bandeirada, type CarroNoBox, EquipeDoBox } from "./equipe3d"
 import { GARAGEM_3D, montarGaragens } from "./garagens3d"
 import { CAMINHAO, CaminhaoIndo, GUINCHO_3D, type Quebra, RAIO_RODA_GUINCHO, montarBraco, montarGuincho, posarGuincho, poseDoGuincho } from "./guincho3d"
 import { type Dano, ativo, destruido } from "./dano"
@@ -213,6 +214,8 @@ export class Cena3D {
   private def: CarroDef
   private rivais: Group[] = []
   private podio: Group | null = null // pódio depois da bandeirada (podio.ts)
+  private equipe: EquipeDoBox | null = null
+  private bandeirada: Bandeirada | null = null
   private podioT = 0
   /** O trânsito (trafego3d.ts): duas malhas instanciadas para todos os carros de rua. */
   private transito: DesenhoTransito | null = null
@@ -271,6 +274,10 @@ export class Cena3D {
     s.add(new Mesh(parede(p, (i) => L * (p.muro + recuo(i)), 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), (i) => noRecuo(i) && !naGaragem(pit, sDe(i))), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     // linhas do limitador (de lado a lado da pit lane) e as garagens com as vagas (lote 4)
     for (const lin of [pit.limita, pit.libera]) s.add(new Mesh(faixa(p, L * pit.dentro, L * fora, 0.024, no(lin - 0.6, lin + 0.6)), branco))
+    // a equipe de cada garagem e o fiscal da bandeirada (equipe3d.ts)
+    this.equipe = new EquipeDoBox(p, pit, doJogador, s)
+    this.bandeirada = new Bandeirada(p, pit)
+    s.add(this.bandeirada.grupo)
     const garagens = montarGaragens(p, pit, doJogador)
     this.destaqueVaga = (garagens.userData.destaque as MeshBasicMaterial | undefined) ?? null
     s.add(garagens)
@@ -1156,6 +1163,21 @@ export class Cena3D {
       v.x -= Math.sin(pr.rumo) * puxa; v.z -= Math.cos(pr.rumo) * puxa
     }
     v.y = p.plana ? 0 : alturaNaPista(p, v.x, -v.z, pr.i)
+  }
+
+  /**
+   * A equipe do box e a bandeira (equipe3d.ts), depois de `desenhar` e `desenharRivais`: o
+   * carro no macaco sobe uns centímetros. `bandeira`: alguém já recebeu a bandeirada.
+   */
+  desenharBox(carros: readonly CarroNoBox[], bandeira: boolean, dt: number) {
+    const h = Math.min(dt, 1 / 30)
+    this.bandeirada?.passo(bandeira && !this.emReplay, h)
+    if (!this.equipe) return
+    this.equipe.passo(this.emReplay ? [] : carros, h)
+    for (const c of carros) {
+      const e = this.equipe.ergueDe(c.quem), g = c.quem < 0 ? this.carro : this.rivais[c.quem]
+      if (e && g) g.position.y += e
+    }
   }
 
   /** Desenha um quadro. `fantasma` é a pose do fantasma, ou null. */

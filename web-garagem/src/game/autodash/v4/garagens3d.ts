@@ -6,7 +6,7 @@
 // a boca aberta com o fundo na cor da equipe, o letreiro com o nome em cima, pneus empilhados
 // dentro, três mecânicos na porta e as duas vagas pintadas no chão da faixa de trabalho.
 // Cada garagem é uma malha com cor por vértice e um letreiro (duas chamadas de desenho).
-import { BoxGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, SphereGeometry, type BufferGeometry } from "three"
+import { BoxGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, type BufferGeometry } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { peca } from "./feicao"
 import { GARAGENS, PIT, type Pit, equipeVisivel, portaDasGaragens } from "./pit"
@@ -37,7 +37,7 @@ function anelDaVaga(cor: number, comprimento: number, largura: number): Mesh {
 }
 
 /** Nome e cores de cada garagem, pela ordem de GARAGENS.equipes (-1 é a do jogador). */
-function identidade(equipe: number, doJogador: number): { nome: string; corpo: number; detalhe: number } {
+export function identidade(equipe: number, doJogador: number): { nome: string; corpo: number; detalhe: number } {
   const e = EQUIPES[equipe >= 0 ? equipeVisivel(equipe, doJogador) : doJogador]
   if (e) return { nome: equipe < 0 ? `${e.nome} · VOCÊ` : e.nome, corpo: e.corpo, detalhe: e.detalhe }
   return { nome: "GARAGEM V4 · VOCÊ", corpo: 0xd11a2a, detalhe: 0xf4f4f4 }
@@ -103,12 +103,7 @@ export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
       ...[0, 1, 2].map((n) => peca(new CylinderGeometry(0.34, 0.34, 0.26, 10), [-W / 2 + 2, 0.15 + n * 0.27, G.fundo - 1.6], { cor: 0x1a1a1a })),
       peca(box(2.4, 0.9, 0.8), [W / 2 - 1.8, 0.45, G.fundo - 0.8], { cor: id.detalhe }),
     ]
-    // mecânicos na porta (dentro da garagem, a salvo dos carros), na cor da equipe
-    for (const [x, z] of [[-PIT.vaga - 2.2, 0.9], [-PIT.vaga + 2.2, 0.7], [PIT.vaga + 2.2, 0.9]] as const) {
-      partes.push(peca(box(0.5, 0.9, 0.32), [x, 0.95, z], { cor: id.corpo }))
-      partes.push(peca(box(0.46, 0.8, 0.28), [x, 0.4, z], { cor: 0x2a2d33 }))
-      partes.push(peca(new SphereGeometry(0.19, 8, 6), [x, 1.6, z], { cor: id.detalhe }))
-    }
+    // os mecânicos andam (equipe3d.ts): esperam na porta e vão até o carro que para
     // as duas vagas: o contorno no chão da faixa de trabalho, na cor de destaque da equipe (cada
     // equipe tem a sua, sem repetir). As do jogador ganham em volta o anel de luz que pulsa
     // (render3d.ts), para achar a sua de longe (dono, 09/12)

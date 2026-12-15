@@ -23,6 +23,7 @@ import { CONTATO, RIVAIS, type Rival, VISUAIS_RIVAIS, type Toque, casaDaGrade, c
 import { BOX_RIVAL, type ParadaRival, naJanela, paradaFinal, passoDoBox, pilotoDoBox, querBox } from "./boxRival"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { type Piloto, comandar } from "./piloto"
+import type { CarroNoBox, FaseNoBox } from "./equipe3d"
 import { GARAGENS, PIT, entre, equipeVisivel, faixaTrabalho, vagaDe } from "./pit"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
 import { type Fantasma, type Mundo, RESGATE, aoLongo, novoBox, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
@@ -2037,6 +2038,37 @@ export class JogoV4 {
     }
   }
 
+  /** m antes da vaga em que a equipe já sai da garagem para esperar o carro. */
+  private static readonly EQUIPE_SAI = 150
+  private noBoxLista: CarroNoBox[] = []
+  /**
+   * Os carros que interessam às equipes do box (equipe3d.ts): o do jogador e os dos rivais
+   * chegando, trocando, saindo ou parados no fim da prova.
+   */
+  private carrosNoBox(): CarroNoBox[] {
+    const out = this.noBoxLista, pit = this.pista.pit, w = this.mundo
+    out.length = 0
+    if (!pit || this.arrancada || this.transito) return out
+    // o vencedor: o menor tempo de chegada
+    let venceu = "", melhor = Infinity
+    for (const [nome, t] of this.corrida?.chegada ?? []) if (t < melhor) { melhor = t; venceu = nome }
+    const por = (quem: number, c: Carro, vaga: number, fase: FaseNoBox | null, nome: string) => {
+      if (fase) out.push({ quem, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase, venceu: nome === venceu })
+    }
+    const fase = (b: ParadaRival, s: number): FaseNoBox | null =>
+      b.fase === "troca" ? (b.fica ? "fica" : "troca") : b.fase === "sai" ? "sai" : b.vaga - s < JogoV4.EQUIPE_SAI && b.vaga - s > -PIT.folgaBox ? "vem" : null
+    const s = w.proj.s, c = w.carro, b = w.box
+    if (this.boxFinal) por(-1, c, this.boxFinal.vaga, fase(this.boxFinal, s), EU)
+    else if (c.pneu || c.dano) {
+      // as duas vagas da garagem do jogador: a mais perto de onde ele está
+      const vaga = Math.abs(s - (pit.box - PIT.vaga)) < Math.abs(s - (pit.box + PIT.vaga)) ? pit.box - PIT.vaga : pit.box + PIT.vaga
+      const f: FaseNoBox | null = b.troca > 0 ? "troca" : b.trocou ? (b.naPit ? "sai" : null) : b.naPit && vaga - s > -PIT.folgaBox ? "vem" : null
+      por(-1, c, vaga, f, EU)
+    }
+    if (!this.online) this.rivais.forEach((r, k) => { if (r.box && !r.guinchado) por(k, r.carro, r.box.vaga, fase(r.box, r.proj.s), r.nome) })
+    return out
+  }
+
   /** Desenha o quadro atual (3D + HUD). Devolve os ms gastos. */
   desenhar(dt: number): number {
     const t0 = performance.now()
@@ -2059,6 +2091,7 @@ export class JogoV4 {
     this.cena.jogadorEmS = w.proj.s
     if (this.transito) this.cena.desenharTrafego(this.transito.carros, dt, this.transito.bloqueios, this.policia)
     this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
+    this.cena.desenharBox(this.carrosNoBox(), !!this.corrida && this.corrida.chegada.size > 0, dt)
     const hc = this.hud.canvas
     if (this.ajudaAuto && velocidade(w.carro) > 15) { this.ajudaAuto = false; this.mostrarAjuda = false }
     if (this.teclasAuto && velocidade(w.carro) > 15) { this.teclasAuto = false; this.mostrarTeclas = false; salvar(CHAVE_VIU_TECLAS, "1") }
