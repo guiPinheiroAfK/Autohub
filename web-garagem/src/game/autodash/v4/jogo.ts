@@ -25,6 +25,7 @@ import { linhaGuardada, perfilGuardado } from "./linha"
 import { type Piloto, comandar } from "./piloto"
 import type { CarroNoBox, FaseNoBox } from "./equipe3d"
 import { NOME_SERVICO, type PlanoDaParada, outroServico, planoDaParada } from "./oficina"
+import { DE_FORA, OuvidoDaCamera } from "./som-de-fora"
 import { CENAS_ANIMACAO, VitrineAnimacoes } from "./vitrine-animacoes"
 import { GARAGENS, PIT, entre, equipeVisivel, faixaTrabalho, vagaDe } from "./pit"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
@@ -35,7 +36,7 @@ import { REBOBINAR, Rebobinador } from "./rebobinar"
 import { Gravador, SEM_MARCAS } from "./replay"
 import { type Filtro, SalaDeReplay, guardarVeiculo } from "./sala-de-replay"
 import type { EstadoArvore } from "./cenario-arrancada"
-import { SomMotor, descreverMotor } from "./som"
+import { type MotorV4, SomMotor, descreverMotor } from "./som"
 import { CARROS, nomeDaClasse } from "./carros"
 import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
 import { type Telemetria, descartarVolta, fecharVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
@@ -1921,31 +1922,27 @@ export class JogoV4 {
   }
 
   /** O ronco do rival mais perto: distância, quanto se aproxima e de que lado está. */
+  private readonly ouvidoCamera = new OuvidoDaCamera()
   private somDoRival() {
-    const c = this.mundo.carro
+    const c = this.ouvidoCamera
     // quem pode soar: os rivais da pista, o rival da arrancada e os amigos da sala ao vivo (o
     // giro, a marcha e o pé deles vêm no pacote de estado)
     // acha o mais perto primeiro e só dele monta a fonte (sem uma lista de objetos por quadro)
-    type Fonte = { carro: Carro; gas: number; rpm: number; marcha: number; trocando: boolean; cortou: boolean }
+    type Fonte = { carro: Carro; gas: number; rpm: number; marcha: number; trocando: boolean; cortou: boolean; motor?: MotorV4 }
     let melhor: Fonte | null = null, d2 = Infinity
     const perto = (k: Carro) => { const d = (k.x - c.x) ** 2 + (k.y - c.y) ** 2; if (d >= d2) return false; d2 = d; return true }
     const doCambio = (k: Carro, gas: number): Fonte => ({ carro: k, gas, rpm: k.cambio.rpm, marcha: k.cambio.marcha, trocando: k.cambio.trocando > 0, cortou: k.cambio.cortou })
-    for (const r of this.rivais) if (perto(r.carro)) melhor = doCambio(r.carro, r.gas ?? 1)
+    for (const r of this.rivais) if (perto(r.carro)) { melhor = doCambio(r.carro, r.gas ?? 1); melhor.motor = CARROS.find((x) => x.id === r.idCarro)?.motor ?? this.carro.motor }
     const ra = this.rivalArrancada
     if (ra && perto(ra.carro)) melhor = doCambio(ra.carro, ra.gas)
     if (this.online) for (const j of this.online.outros()) {
       const r = this.online.sessao.remotos.get(j.id), p = r?.ultimo
       if (r && p && perto(r.carro)) melhor = { carro: r.carro, gas: p.gas, rpm: p.rpm, marcha: Math.max(1, p.marcha), trocando: false, cortou: false }
     }
-    if (!melhor || d2 > 120 * 120) return null
-    const r = melhor.carro, d = Math.sqrt(d2) || 1
-    const ux = (r.x - c.x) / d, uy = (r.y - c.y) / d
-    const vel = (k: typeof c) => ({ x: k.vx * Math.cos(k.psi) - k.vy * Math.sin(k.psi), y: k.vx * Math.sin(k.psi) + k.vy * Math.cos(k.psi) })
-    const vr = vel(r), vc = vel(c)
-    const aproxima = -((vr.x - vc.x) * ux + (vr.y - vc.y) * uy)
-    // lado: de que lado do meu carro (direita > 0)
-    const lado = -(-Math.sin(c.psi) * ux + Math.cos(c.psi) * uy)
-    return { rpm: melhor.rpm, dist: d, aproxima, lado, gas: melhor.gas, marcha: melhor.marcha, trocando: melhor.trocando, cortou: melhor.cortou }
+    // de longe já se ouve chegando (antes calava a 120 m); distância, Doppler e lado são da câmera
+    if (!melhor || d2 > DE_FORA.alcance ** 2) return null
+    const e = this.ouvidoCamera.de(melhor.carro)
+    return { rpm: melhor.rpm, dist: e.dist, aproxima: e.aproxima, lado: e.lado, gas: melhor.gas, marcha: melhor.marcha, trocando: melhor.trocando, cortou: melhor.cortou, motor: melhor.motor ?? this.carro.motor }
   }
 
   /**
@@ -2235,6 +2232,9 @@ export class JogoV4 {
     const c = w.carro, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
     const ar = Math.hypot(c.vx * cp - c.vy * sp - w.ar.x, c.vx * sp + c.vy * cp - w.ar.y)
     if (this.transito) { this.som?.ambiente(acusticaDaRodovia(w.proj.s)); this.som?.sirene(this.policia && !this.pausado && !this.placar?.fim ? sireneDe(this.policia, c) : null) }
+    // o ouvido é a câmera (som-de-fora.ts): de fora, o carro chega, passa e vai embora
+    this.ouvidoCamera.daCamera(this.cena.camera, dt)
+    this.som?.ouvir(this.ouvidoCamera.de(c))
     this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, raspa: w.raspa, ar })
     this.som?.rival(this.somDoRival())
     for (const r of this.rivais) r.impacto = 0

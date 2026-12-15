@@ -1,5 +1,6 @@
 // O replay aberto: toca a fita (replay.ts) na cena do jogo, com as câmeras de camera-replay.ts, e
 // tira a foto. A página (Replay.tsx) manda; o jogo chama `quadro` no lugar do desenho dele.
+import { OuvidoDaCamera } from "./som-de-fora"
 import { type CameraReplay, ORBITA, type Orbita, ajustarOrbita, cameraDeTv, cameraDoAlto, cameraLivre } from "./camera-replay"
 import type { Pista } from "./pista"
 import type { Cena3D } from "./render3d"
@@ -46,6 +47,7 @@ export class SalaDeReplay {
 
   private fita: Replay
   private cena: Cena3D
+  private ouvido = new OuvidoDaCamera()
   private pista: Pista
   private elenco: Elenco
   private som: SomMotor | null
@@ -72,6 +74,8 @@ export class SalaDeReplay {
     if (passo > 0) this.irPara(f.t + passo >= f.dura ? 0 : f.t + passo)
     this.desenhar(passo)
     const eu = f.bonecos[0], a = f.ambiente
+    // o ouvido na câmera do replay (som-de-fora.ts): na de TV o carro passa por ela
+    if (this.som) { this.ouvido.daCamera(this.cena.camera, dt); this.som.ouvir(this.ouvido.de(eu)) }
     this.som?.atualizar(eu, { gas: this.tocando ? f.marcas[0].gas : 0, zebra: passo ? a.zebra : 0, grama: passo ? a.grama : 0, brita: passo ? a.brita : 0, impacto: passo ? a.impacto : 0, raspa: passo ? a.raspa : 0, ar: passo ? Math.hypot(eu.vx, eu.vy) : 0 })
     this.som?.rival(null)
     this.som?.sirene(null)
