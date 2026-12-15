@@ -139,6 +139,7 @@ const RPM = 60 / (2 * Math.PI)
 function juntarEmbreagem(c: Carro, vRola: number) {
   const m = c.def.motor, cb = c.cambio, k = reducao(m, cb.marcha), r = m.raioRoda
   const vMotor = cb.rpm / RPM / k * r, im = RODA.motor * k * k
+  cb.rpmSoltou = cb.rpm
   const v = (im * vMotor + RODA.rodas * c.vRoda!) / (im + RODA.rodas)
   if (v > c.vRoda!) { c.vRoda = v; if (v - vRola > RODA.pega) c.girando = true }
   cb.rpm = Math.max(m.rpmLenta, Math.abs(c.vRoda!) / r * k * RPM)
@@ -343,16 +344,17 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const umEixo = (tf === 0 || tf === 1) && !c.cambio.re
   // um salto de velocidade num passo só (carro posto no grid, no resgate, batida forte) solta a roda
   const salto = c.vRolou !== undefined && Math.abs(vRola - c.vRolou) > 4
-  if (!umEixo || c.vRoda === undefined || salto) { c.vRoda = vRola; c.girando = false }
+  if (!umEixo || c.vRoda === undefined || salto) c.girando = false
+  if (!c.girando) c.vRoda = vRola // rolando, a roda acompanha o chão
   c.vRolou = vRola
-  const vMotor = umEixo ? c.vRoda : vRola
+  const vMotor = umEixo ? c.vRoda! : vRola
   // a frente amassada tira força do motor; destruído, o motor morre (dano.ts)
   // controle de largada: o motor gira solto no giro de largada (como a embreagem apertada) e, ao
   // soltar o freio, a embreagem "solta" de uma vez (o tranco do motor.ts, EMBREAGEM)
   const lancar = !!cmd.lancar && !cmd.embreagem && !c.cambio.comEmbreagem
   c.cambio.lancando = lancar
   const embreado = !!cmd.embreagem || lancar
-  if (umEixo && c.cambio.embreagem && !embreado) juntarEmbreagem(c, vRola)
+  if (c.cambio.embreagem && !embreado) { if (umEixo) juntarEmbreagem(c, vRola); else c.cambio.rpmSoltou = c.cambio.rpm }
   const motor = passoMotor(d.motor, c.cambio, vMotor, lancar ? 1 : cmd.freio > 0 && !cmd.embreagem ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, embreado, umEixo, vRola) * (c.dano ? motorDano(c.dano) : 1)
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = -freio * (1 - d.freioFrente) + motor * (1 - tf)

@@ -89,6 +89,22 @@ describe("drift: o placar", () => {
     expect(e.perdidas).toBe(1)
   })
 
+  it("180 com gás: parar de costas com a roda patinando e sair de novo não perde a sequência", () => {
+    const d = novoDrift()
+    por(d, deLado(60, 30), 1)
+    const antes = d.atual, mult = d.mult
+    // de costas, freando até parar, com a roda de trás girando para a frente
+    for (let i = 0; i < 2.5 * HZ; i++) {
+      const c = deLado(Math.max(0, 40 - 20 * i / HZ), 170); c.patinouR = true
+      passoDrift(d, c, ok, dt, 1 + i * dt)
+    }
+    expect(d.perdidas).toBe(0); expect(d.atual).toBe(antes); expect(d.mult).toBe(mult)
+    // sai de frente, de lado, e a sequência segue até fechar
+    por(d, deLado(40, 30), 1, ok, 4)
+    por(d, deLado(40, 0), DRIFT.janela + 0.1, ok, 5)
+    expect(d.sequencias).toBe(1); expect(d.giros).toBe(0); expect(d.ultimo?.perdeu).toBe(false)
+  })
+
   it("a prova acaba na 3ª volta com a sequência em andamento dentro, e o recorde sai do resumo", () => {
     const d = novoDrift()
     fecharVoltaDrift(d, 60, 60); fecharVoltaDrift(d, 59, 119)

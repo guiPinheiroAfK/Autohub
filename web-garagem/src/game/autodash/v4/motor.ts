@@ -68,6 +68,8 @@ export interface Cambio {
   comEmbreagem: boolean
   /** s que faltam da janela depois de soltar a embreagem (o giro a mais vira força: clutch kick). */
   kick: number
+  /** Giro no instante em que a embreagem foi solta (antes de o motor se juntar à roda, carro.ts RODA). */
+  rpmSoltou?: number
   /** s mostrando que a troca pediu a embreagem (Manual com embreagem). */
   semEmbreagem: number
   /** Pressão do turbo, 0..1 (1 sem turbo). */
