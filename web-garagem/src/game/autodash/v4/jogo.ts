@@ -59,6 +59,7 @@ import { DesafioNoJogo } from "./online/desafio"
 import { type Desafio, lerNome, publicar } from "./online/fantasma-amigo"
 import { type CorridaOnline, irParaGrid, posicaoNoGrid } from "./online/corrida"
 import { TRANSITO_SALA } from "./online/transito-sala"
+import { lerPiloto } from "./traje"
 import type { NoPodio } from "./podio"
 import { defDoJogador } from "./online/sala"
 import { type Clima, atualizarTempo, climaDe, molhado, novoTempo } from "./clima"
@@ -1203,7 +1204,7 @@ export class JogoV4 {
   private subirAoPodio() {
     if (!this.corrida) return
     const r = this.resultadoDaCorrida()
-    const top = r.slice(0, 3).map((x): NoPodio | undefined => x.eu ? { nome: "VOCÊ", def: this.def, visual: this.visual } : this.carrosDosRivais.get(x.nome))
+    const top = r.slice(0, 3).map((x): NoPodio | undefined => x.eu ? { nome: "VOCÊ", def: this.def, visual: this.visual, piloto: lerPiloto() } : this.carrosDosRivais.get(x.nome))
     this.cena.mostrarPodio(top.filter((x): x is NoPodio => !!x))
   }
 

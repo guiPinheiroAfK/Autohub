@@ -1,8 +1,9 @@
 // AutoDash V4 — pódio e piloto (lote 4, pedido do dono).
 //
 // Depois da bandeirada da corrida com rivais, os três primeiros sobem no pódio: o 1º no
-// degrau do meio, o 2º à esquerda, o 3º à direita, cada um com o macacão na cor do carro e o
-// capacete na do detalhe (com pintura de equipe, nas cores da equipe). Os carros ficam
+// degrau do meio, o 2º à esquerda, o 3º à direita, cada um com o macacão na cor do carro (o
+// jogador escolhe a dele, traje.ts) e, sem o capacete, o boné na do detalhe (com pintura de
+// equipe, nas cores da equipe). Os carros ficam
 // estacionados na frente. Tudo em caixas e esferas: poucas chamadas, sem modelo baixado.
 //
 // Eixos do grupo: +z é a frente (para onde o pódio olha), +y para cima, x de lado.
@@ -12,6 +13,7 @@ import {
 } from "three"
 import type { CarroDef } from "./carro"
 import { montarCarro } from "./modelo"
+import { CABELO, PILOTO_PADRAO, type VisualPiloto, coresDoPiloto } from "./traje"
 import { type VisualCarro, coresDe } from "./visual"
 
 export const PODIO = {
@@ -50,8 +52,12 @@ function montarConfete(): Points {
 
 export type PosePiloto = "vitoria" | "aceno" | "parado"
 
-/** Um piloto em pé: macacão na cor `terno`, capacete `capacete`. Uns 1,8 m. Frente em +z. */
-export function montarPiloto(terno: number, capacete: number, pose: PosePiloto = "parado"): Group {
+/**
+ * Um piloto em pé: macacão na cor `terno`, capacete `capacete`. Uns 1,8 m. Frente em +z.
+ * Com `pele` ele está sem o capacete (no pódio, traje.ts): rosto e pescoço na pele, de boné
+ * na cor `capacete`.
+ */
+export function montarPiloto(terno: number, capacete: number, pose: PosePiloto = "parado", pele?: number): Group {
   const g = new Group()
   const pano = new MeshLambertMaterial({ color: terno })
   const casco = new MeshPhongMaterial({ color: capacete, shininess: 90 })
@@ -67,10 +73,21 @@ export function montarPiloto(terno: number, capacete: number, pose: PosePiloto =
   // tronco com o cinto, e o pescoço
   parte(new BoxGeometry(0.44, 0.62, 0.26), pano, 0, 1.21)
   parte(new BoxGeometry(0.45, 0.06, 0.27), preto, 0, 0.93)
-  parte(new CylinderGeometry(0.06, 0.07, 0.1, 8), preto, 0, 1.56)
-  // capacete com a viseira escura na frente
-  parte(new SphereGeometry(0.17, 14, 10), casco, 0, 1.72)
-  parte(new BoxGeometry(0.22, 0.08, 0.08), preto, 0, 1.73, 0.13)
+  if (pele === undefined) {
+    parte(new CylinderGeometry(0.06, 0.07, 0.1, 8), preto, 0, 1.56)
+    // capacete com a viseira escura na frente
+    parte(new SphereGeometry(0.17, 14, 10), casco, 0, 1.72)
+    parte(new BoxGeometry(0.22, 0.08, 0.08), preto, 0, 1.73, 0.13)
+  } else {
+    // sem o capacete: pescoço e rosto, o cabelo atrás, os olhos e o boné com a aba para a frente
+    const rosto = new MeshLambertMaterial({ color: pele }), bone = new MeshLambertMaterial({ color: capacete })
+    parte(new CylinderGeometry(0.055, 0.065, 0.12, 8), rosto, 0, 1.57)
+    parte(new SphereGeometry(0.12, 14, 10), rosto, 0, 1.7)
+    parte(new SphereGeometry(0.122, 12, 8), new MeshLambertMaterial({ color: CABELO }), 0, 1.71, -0.02)
+    for (const s of [-1, 1]) parte(new BoxGeometry(0.03, 0.018, 0.01), preto, s * 0.045, 1.71, 0.117)
+    parte(new SphereGeometry(0.128, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), bone, 0, 1.725)
+    parte(new BoxGeometry(0.2, 0.018, 0.13), bone, 0, 1.73, 0.15)
+  }
   // braços: o vencedor com os dois para cima, o aceno com um
   for (const s of [-1, 1]) {
     const braco = new Group(); braco.position.set(s * 0.28, 1.48, 0)
@@ -107,7 +124,7 @@ function placa(nomes: readonly string[]): Mesh {
   return m
 }
 
-export interface NoPodio { nome: string; def: CarroDef; visual: VisualCarro }
+export interface NoPodio { nome: string; def: CarroDef; visual: VisualCarro; piloto?: VisualPiloto }
 
 /**
  * O pódio montado com até três (na ordem de chegada). O piloto usa as cores do carro dele.
@@ -124,7 +141,9 @@ export function montarPodio(top: readonly NoPodio[]): Group {
     const faixa = new Mesh(new BoxGeometry(PODIO.largura + 0.02, 0.12, PODIO.fundo + 0.02), new MeshPhongMaterial({ color: PODIO.medalhas[k], shininess: 80 }))
     faixa.position.set(d.x, d.alto - 0.05, 0); g.add(faixa)
     const cor = coresDe(q.visual)
-    const p = montarPiloto(cor.corpo, cor.detalhe, k === 0 ? "vitoria" : "aceno")
+    // sem o capacete, de boné (traje.ts): o jogador com o traje dele, os rivais com o padrão
+    const traje = coresDoPiloto(q.piloto ?? PILOTO_PADRAO, cor)
+    const p = montarPiloto(traje.terno, traje.capacete, k === 0 ? "vitoria" : "aceno", traje.pele)
     p.position.set(d.x, d.alto, 0.1)
     g.add(p); pilotos.push(p)
     // o carro estacionado: o do 1º na frente do pódio, os outros dois dos lados
