@@ -4,6 +4,10 @@
 import type { Box } from "./mundo"
 import { type Dano, totalDano } from "./dano"
 import { PIT } from "./pit"
+import { NOME_SERVICO, type Tarefa, planoDaParada, servicoEm } from "./oficina"
+
+/** O nome de cada serviço da parada, no alto do HUD enquanto a equipe trabalha. */
+const NOME_TAREFA: Record<Tarefa, string> = { pneus: "TROCANDO PNEUS", frente: "ARRUMANDO A FRENTE", traseira: "ARRUMANDO A TRASEIRA", esquerda: "LATERAL ESQUERDA", direita: "LATERAL DIREITA" }
 import { COMPOSTOS, type Pneu, fatorDoDesgaste, PNEU_GASTO } from "./pneus"
 
 export interface EstadoPneus {
@@ -24,6 +28,12 @@ export interface EstadoPneus {
   ateEntrada?: number | null
   /** Carro destruído: s até o guincho chegar (0: já levou; null: inteiro). */
   guincho?: number | null
+}
+
+/** "6: ARRUMAR TUDO ~14 s": o serviço da próxima parada e quanto ele leva com o carro como está. */
+function servicoDoBox(e: EstadoPneus): string {
+  const b = e.box, s = planoDaParada(!!e.pneu, e.dano, b.servico).total
+  return `6: ${NOME_SERVICO[b.servico]} ~${Math.max(1, Math.round(s))} s`
 }
 
 /** Cor de uma roda pelo desgaste: verde, amarela no meio, laranja perto do penhasco, vermelha passada dele. */
@@ -96,15 +106,16 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     }
   } else if (b.troca > 0) {
     x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
-    const conserto = !!e.dano && totalDano(e.dano) >= 0.01
-    x.fillText(`${!e.pneu ? "CONSERTANDO" : conserto ? "PNEU E CONSERTO" : "TROCANDO PNEU"} · ${b.troca.toFixed(1)} s`, L / 2, my)
+    const agora = b.plano ? servicoEm(b.plano, b.plano.total - b.troca) : null
+    x.fillText(`${agora ? NOME_TAREFA[agora.passo.o] : "CONSERTANDO"} · ${b.troca.toFixed(1)} s`, L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    if (e.pneu) x.fillText(`entra o ${COMPOSTOS[b.trocar].nome.toLowerCase()}`, L / 2, my + 18)
+    const pneus = b.plano?.passos.some((p) => p.o === "pneus")
+    if (e.pneu && pneus) x.fillText(`entra o ${COMPOSTOS[b.trocar].nome.toLowerCase()}${b.plano?.servico === "pneus" ? " · a lataria fica" : ""}`, L / 2, my + 18)
   } else if (b.naPit) {
     x.font = "bold 18px system-ui"; x.fillStyle = b.limitador ? "#fb923c" : "#e5e7eb"
     x.fillText(b.limitador ? `LIMITADOR ${PIT.limite} km/h` : "PIT LANE", L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText(b.trocou ? (e.pneu ? "pneu novo: siga para a saída" : "pronto: siga para a saída") : e.voltaDeVolta || !e.pneu ? "pare na sua vaga (a do anel de luz)" : `pare na sua vaga (anel de luz) · ${e.tecla} escolhe: ${COMPOSTOS[b.trocar].nome.toUpperCase()}`, L / 2, my + 18)
+    x.fillText(b.trocou ? (e.pneu ? "pneu novo: siga para a saída" : "pronto: siga para a saída") : e.voltaDeVolta ? "pare na sua vaga (a do anel de luz)" : `pare na sua vaga (anel de luz)${e.pneu ? ` · ${e.tecla}: ${COMPOSTOS[b.trocar].nome.toUpperCase()}` : ""} · ${servicoDoBox(e)}`, L / 2, my + 18)
   } else if (e.ateEntrada != null) {
     x.font = "bold 16px system-ui"; x.fillStyle = "#fde047"
     x.fillText(`BOX · entrada da pit lane em ${Math.round(e.ateEntrada)} m (à direita)`, L / 2, my)
@@ -113,7 +124,7 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     x.font = "bold 18px system-ui"; x.fillStyle = "#fb923c"
     x.fillText(furos ? (furos > 1 ? "PNEUS FURADOS" : "PNEU FURADO") : d.rodas.some((r) => r >= 0.5) ? "RODA TORTA" : "CARRO DANIFICADO", L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText("5: ir ao box · ignore para seguir", L / 2, my + 18)
+    x.fillText(`5: ir ao box (${servicoDoBox(e)}) · ignore para seguir`, L / 2, my + 18)
   } else if (e.voltaDeVolta && e.temPit) {
     x.font = "bold 14px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText("FIM · entre na pit lane (à direita) e pare no box", L / 2, my)

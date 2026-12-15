@@ -23,7 +23,7 @@ describe("a vitrine das animações", () => {
   const p = montarPista(PISTA_TESTE, { boxes: true })
   it("a parada no box passa por chegar, trocar e sair, e repete", () => {
     const { c, visto } = cenaDeMentira(), v = new VitrineAnimacoes(p, c, CARRO_TESTE, VISUAL_PADRAO, null)
-    for (let k = 0; k < 30 * 26; k++) v.quadro(1 / 30, hud)
+    for (let k = 0; k < 30 * 60; k++) v.quadro(1 / 30, hud)
     const ordem = visto.fases.filter((f, k) => f !== visto.fases[k - 1])
     expect(ordem.slice(0, 4)).toEqual(["vem", "troca", "sai", "vem"])
     expect(visto.olhar).toBeGreaterThan(0)
@@ -35,7 +35,7 @@ describe("a vitrine das animações", () => {
     expect(visto.podio).toBe(1)
     v.trocar(v.cena + 1)
     expect(v.cena).toBe(0)
-    v.trocar(2); v.quadro(1 / 30, hud)
+    v.trocar(CENAS_ANIMACAO.findIndex((c) => c.id === "bandeira")); v.quadro(1 / 30, hud)
     expect(visto.bandeira.at(-1)).toBe(true)
   })
 })

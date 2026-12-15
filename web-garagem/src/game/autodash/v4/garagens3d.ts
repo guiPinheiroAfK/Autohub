@@ -36,6 +36,61 @@ function anelDaVaga(cor: number, comprimento: number, largura: number): Mesh {
   return m
 }
 
+/**
+ * O que tem dentro da garagem (dono, 15/12: "deixar a box deles ali cheio das coisas, com
+ * elevador, tudo, como se fosse realmente um box, com pneus, ferramentas"): o elevador de duas
+ * colunas no meio, o armário de ferramentas e o painel delas na parede, a prateleira de pneus,
+ * os quatro pneus da próxima parada nas mantas térmicas (na cor da equipe) perto da porta, o
+ * compressor e o enrolador da mangueira, os monitores de tempo, a asa e o bico de reserva na
+ * parede do fundo, o extintor e as luzes no teto. Tudo na mesma malha da garagem: nenhuma
+ * chamada de desenho a mais. Medidas na garagem: x de um lado ao outro, z da porta (0) ao fundo.
+ */
+function oficina(W: number, corpo: number, detalhe: number): BufferGeometry[] {
+  const G = GARAGEM_3D, box = (sx: number, sy: number, sz: number) => new BoxGeometry(sx, sy, sz)
+  const pneu = () => new CylinderGeometry(0.34, 0.34, 0.27, 12)
+  const ferro = 0x4b5563, carbono = 0x24262b, vermelho = 0xb91c1c, z0 = G.fundo / 2 + 0.6
+  const p: BufferGeometry[] = [
+    // o elevador: duas colunas, a viga em cima e os quatro braços baixos
+    ...[-1, 1].flatMap((s) => [
+      peca(box(0.28, 3.3, 0.28), [s * 1.65, 1.65, z0], { cor: ferro }),
+      peca(box(0.6, 0.05, 0.6), [s * 1.65, 0.03, z0], { cor: ferro }),
+      peca(box(1.15, 0.08, 0.14), [s * 1.05, 0.45, z0 - 0.55], { cor: 0xf59e0b }),
+      peca(box(1.15, 0.08, 0.14), [s * 1.05, 0.45, z0 + 0.55], { cor: 0xf59e0b }),
+    ]),
+    peca(box(3.6, 0.22, 0.3), [0, 3.3, z0], { cor: ferro }),
+    // o armário de ferramentas, com as gavetas, e o painel delas na parede de cima
+    peca(box(0.6, 1.05, 1.3), [W / 2 - 0.65, 0.55, 3.2], { cor: vermelho }),
+    ...[0, 1, 2, 3, 4].map((n) => peca(box(0.02, 0.03, 1.15), [W / 2 - 0.96, 0.2 + n * 0.19, 3.2], { cor: 0x7f1d1d })),
+    peca(box(0.05, 1.3, 2.6), [W / 2 - 0.28, 1.95, 3.6], { cor: 0x9ca3af }),
+    ...[0, 1, 2, 3, 4, 5].map((n) => peca(box(0.04, 0.34, 0.06), [W / 2 - 0.33, 1.7 + (n % 2) * 0.5, 2.6 + n * 0.38], { cor: 0x374151 })),
+    // a prateleira de pneus na parede: duas tábuas e os pneus deitados nelas
+    ...[0.9, 1.9].flatMap((y) => [
+      peca(box(0.8, 0.06, 3), [-W / 2 + 0.8, y, 3.8], { cor: ferro }),
+      ...[0, 1, 2, 3].map((n) => peca(pneu(), [-W / 2 + 0.8, y + 0.36, 2.6 + n * 0.72], { rx: Math.PI / 2, cor: 0x1a1a1a })),
+    ]),
+    ...[2.5, 5.1].map((z) => peca(box(0.06, 2.4, 0.06), [-W / 2 + 1.18, 1.2, z], { cor: ferro })),
+    // os quatro da próxima parada, nas mantas térmicas, na boca da garagem
+    ...[0, 1, 2, 3].map((n) => peca(new CylinderGeometry(0.37, 0.37, 0.3, 12), [-W / 2 + 1.2 + (n % 2) * 0.85, 0.17 + Math.floor(n / 2) * 0.31, 0.9], { cor: corpo })),
+    peca(box(1.8, 0.06, 0.9), [-W / 2 + 1.6, 0.03, 0.9], { cor: ferro }),
+    // o compressor e o enrolador da mangueira
+    peca(new CylinderGeometry(0.28, 0.28, 0.9, 10), [W / 2 - 0.7, 0.35, 0.9], { rz: Math.PI / 2, cor: 0x1f2937 }),
+    peca(new CylinderGeometry(0.3, 0.3, 0.14, 12), [W / 2 - 0.35, 1.5, 1.6], { rz: Math.PI / 2, cor: vermelho }),
+    // os monitores de tempo, num pé perto da porta
+    peca(box(0.08, 1.4, 0.08), [W / 2 - 1.6, 0.7, 1.4], { cor: ferro }),
+    peca(box(1.0, 0.6, 0.06), [W / 2 - 1.6, 1.65, 1.4], { cor: 0x0f172a }),
+    peca(box(0.9, 0.5, 0.01), [W / 2 - 1.6, 1.65, 1.36], { cor: 0x1d4ed8 }),
+    // a asa e o bico de reserva na parede do fundo, e o extintor
+    peca(box(1.9, 0.07, 0.4), [-1.2, 3.2, G.fundo - 0.3], { cor: carbono }),
+    peca(box(1.4, 0.3, 0.5), [1.4, 3.1, G.fundo - 0.35], { cor: carbono }),
+    peca(box(0.5, 0.05, 0.36), [1.4, 3.27, G.fundo - 0.35], { cor: detalhe }),
+    peca(new CylinderGeometry(0.09, 0.09, 0.55, 8), [W / 2 - 0.45, 0.3, G.fundo - 1.6], { cor: 0xdc2626 }),
+    // as luzes no teto e a faixa da equipe no chão, da porta ao elevador
+    ...[2.5, 6].map((z) => peca(box(W - 2.2, 0.06, 0.28), [0, G.alto - 0.08, z], { cor: 0xffffff })),
+    peca(box(0.18, 0.01, G.fundo - 1), [0, 0.05, G.fundo / 2], { cor: detalhe }),
+  ]
+  return p
+}
+
 /** Nome e cores de cada garagem, pela ordem de GARAGENS.equipes (-1 é a do jogador). */
 export function identidade(equipe: number, doJogador: number): { nome: string; corpo: number; detalhe: number } {
   const e = EQUIPES[equipe >= 0 ? equipeVisivel(equipe, doJogador) : doJogador]
@@ -102,6 +157,7 @@ export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
       ...[0, 1, 2, 3].map((n) => peca(new CylinderGeometry(0.34, 0.34, 0.26, 10), [-W / 2 + 1.2, 0.15 + n * 0.27, G.fundo - 1.4], { cor: 0x1a1a1a })),
       ...[0, 1, 2].map((n) => peca(new CylinderGeometry(0.34, 0.34, 0.26, 10), [-W / 2 + 2, 0.15 + n * 0.27, G.fundo - 1.6], { cor: 0x1a1a1a })),
       peca(box(2.4, 0.9, 0.8), [W / 2 - 1.8, 0.45, G.fundo - 0.8], { cor: id.detalhe }),
+      ...oficina(W, id.corpo, id.detalhe),
     ]
     // os mecânicos andam (equipe3d.ts): esperam na porta e vão até o carro que para
     // as duas vagas: o contorno no chão da faixa de trabalho, na cor de destaque da equipe (cada

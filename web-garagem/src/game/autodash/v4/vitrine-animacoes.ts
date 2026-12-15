@@ -10,6 +10,8 @@ import type { Olhar } from "./camera-replay"
 import type { CarroNoBox, FaseNoBox } from "./equipe3d"
 import { EQUIPE } from "./equipe3d"
 import { PIT, faixaTrabalho } from "./pit"
+import { type Dano, novoDano } from "./dano"
+import { type PlanoDaParada, concluirParada, planoDaParada } from "./oficina"
 import { type Pista, pontoLateral } from "./pista"
 import type { NoPodio } from "./podio"
 import type { Cena3D } from "./render3d"
@@ -17,7 +19,8 @@ import type { SomMotor } from "./som"
 import type { VisualCarro } from "./visual"
 
 export const CENAS_ANIMACAO = [
-  { id: "box", nome: "Parada no box", dica: "a equipe sai, levanta o carro, troca e volta" },
+  { id: "box", nome: "Parada: arrumar tudo", dica: "frente, lateral, traseira e por fim os pneus" },
+  { id: "pneus", nome: "Parada: só pneus", dica: "a roda torta sai e a nova entra; a lataria fica" },
   { id: "chegada", nome: "Chegada ao box no fim", dica: "a equipe do vencedor recebe o carro" },
   { id: "bandeira", nome: "Bandeirada", dica: "o fiscal agita a bandeira na linha" },
   { id: "torcida", nome: "Torcida", dica: "levanta quando o carro passa" },
@@ -25,10 +28,20 @@ export const CENAS_ANIMACAO = [
   { id: "podio", nome: "Pódio", dica: "papel picado e os braços erguidos" },
 ] as const
 
-/** s de cada volta da cena de parada no box: chega, troca, sai e espera. */
-const BOX = { chega: 4, troca: 3.2, sai: 4, espera: 1.5, de: 40, kmh: 80 }
+/**
+ * A cena da parada: o carro vem no limitador (80 km/h) por `antes` s, freia por igual até a vaga
+ * em `freia` s, a equipe faz o serviço, ele sai acelerando por `sai` s e a cena espera `espera` s.
+ */
+const BOX = { antes: 1.5, freia: 2.8, sai: 4, espera: 1.5, kmh: PIT.limite }
 
 const i0 = (p: Pista, s: number) => ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
+
+/** O carro batido de cada parada: a frente e o lado esquerdo amassados, a traseira de leve e a roda da frente esquerda torta e furada. */
+function bater(d: Dano, pneus: boolean) {
+  Object.assign(d, novoDano())
+  if (!pneus) { d.frente = 0.35; d.esquerda = 0.45; d.traseira = 0.15 }
+  d.rodas[0] = 0.6; d.furos[0] = true
+}
 
 export class VitrineAnimacoes {
   cena = 0
@@ -47,20 +60,34 @@ export class VitrineAnimacoes {
     this.trocar(0)
   }
 
+  /** A parada da cena (o carro batido de propósito) e o último ciclo em que ele foi batido. */
+  private plano: PlanoDaParada | null = null
+  private ciclo = -1
+  private consertou = false
+
   /** Vai para a cena `k` (dá a volta nas pontas) e começa do zero. */
   trocar(k: number) {
     const n = CENAS_ANIMACAO.length
     this.cena = ((k % n) + n) % n
     this.t = 0
+    this.ciclo = -1
     if (CENAS_ANIMACAO[this.cena].id === "podio") this.c3.mostrarPodio(this.top)
     else this.c3.esconderPodio()
   }
 
-  /** O carro andando pela pista em `s` (m), `lado` m do meio, a `v` m/s. */
+  /**
+   * O carro andando pela pista em `s` (m), `lado` m do meio, a `v` m/s. Entre os pontos da pista
+   * (1 m um do outro) a pose é interpolada: preso neles o carro andava aos pulos (dono, 15/12: "o
+   * carro fica travando, ele tinha que andar igual o carro corre normalmente").
+   */
   private por(s: number, lado: number, v: number) {
-    const p = this.p, i = i0(p, s), q = pontoLateral(p, i, lado), c = this.carro
-    c.x = q.x; c.y = q.y; c.psi = p.rumo[i]; c.vx = v; c.vy = 0; c.r = 0
-    return i
+    const p = this.p, passo = p.comprimento / p.n, f = s / passo - Math.floor(s / passo)
+    const i = i0(p, Math.floor(s / passo) * passo), j = (i + 1) % p.n
+    const a = pontoLateral(p, i, lado), b = pontoLateral(p, j, lado), c = this.carro
+    c.x = a.x + (b.x - a.x) * f; c.y = a.y + (b.y - a.y) * f
+    c.psi = p.rumo[i] + Math.atan2(Math.sin(p.rumo[j] - p.rumo[i]), Math.cos(p.rumo[j] - p.rumo[i])) * f
+    c.vx = v; c.vy = 0; c.r = 0
+    return f < 0.5 ? i : j
   }
 
   /** Um quadro da vitrine; devolve o índice da pista do carro. */
@@ -77,19 +104,31 @@ export class VitrineAnimacoes {
       const j = i0(p, vaga + frente), q = pontoLateral(p, j, lado - pit.lado * fora), m = pontoLateral(p, i0(p, vaga), lado)
       return { de: [q.x, q.y, p.z[j] + alto], para: [m.x, m.y, p.z[j] + mira], fov: 50 }
     }
-    if (id === "box") {
-      const B = BOX, ciclo = B.chega + B.troca + B.sai + B.espera, u = this.t % ciclo, v0 = B.kmh / 3.6
-      let s: number, v: number, fase: FaseNoBox
-      if (u < B.chega) {
+    if (id === "box" || id === "pneus") {
+      // o carro batido do jeito da cena; a parada é a que o jogo faria com ele
+      const B = BOX, v0 = B.kmh / 3.6, freia = (v0 * B.freia) / 2
+      if (this.ciclo < 0 || !this.plano) {
+        if (!c.dano) c.dano = novoDano()
+        bater(c.dano, id === "pneus")
+        this.plano = planoDaParada(true, c.dano, id === "pneus" ? "pneus" : "tudo")
+      }
+      const troca = this.plano.total, chega = B.antes + B.freia, ciclo = chega + troca + B.sai + B.espera
+      const n = Math.floor(this.t / ciclo), u = this.t - n * ciclo
+      // a cada volta da cena o carro chega batido de novo
+      if (n !== this.ciclo) { this.ciclo = n; this.consertou = false; bater(c.dano!, id === "pneus") }
+      let s: number, v: number, fase: FaseNoBox, feito = 0
+      if (u < B.antes) { s = vaga - freia - v0 * (B.antes - u); v = v0; fase = "vem" } else if (u < chega) {
         // freia por igual até parar na vaga
-        const f = u / B.chega
-        s = vaga - B.de * (1 - f) * (1 - f); v = (2 * B.de / B.chega) * (1 - f); fase = "vem"
-      } else if (u < B.chega + B.troca) { s = vaga; v = 0; fase = "troca" } else {
-        const f = Math.min(1, (u - B.chega - B.troca) / B.sai)
+        const f = (u - B.antes) / B.freia
+        s = vaga - freia * (1 - f) * (1 - f); v = v0 * (1 - f); fase = "vem"
+      } else if (u < chega + troca) { s = vaga; v = 0; fase = "troca"; feito = u - chega } else {
+        // pronto: o carro sai consertado como a equipe deixou
+        if (!this.consertou) { concluirParada(this.plano, c.dano); this.consertou = true }
+        const f = Math.min(1, (u - chega - troca) / B.sai)
         s = vaga + 0.5 * v0 * B.sai * f * f; v = v0 * f; fase = "sai"
       }
       i = this.por(s, lado, v)
-      this.lista.push({ quem: -1, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase })
+      this.lista.push({ quem: -1, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase, plano: fase === "troca" ? this.plano : null, feito })
       olhar = daVaga(-9, 5.5, 3.2)
     } else if (id === "chegada") {
       i = this.por(vaga, lado, 0)
@@ -113,6 +152,7 @@ export class VitrineAnimacoes {
     } else {
       i = this.por(-200, 0, 0) // fora da vista do pódio
     }
+    if (id !== "box" && id !== "pneus" && c.dano) c.dano = undefined
     this.c3.olharDe = olhar
     this.c3.desenharRivais([], dt)
     this.c3.desenharBox(this.lista, bandeira, dt)

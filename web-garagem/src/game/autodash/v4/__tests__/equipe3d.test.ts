@@ -5,6 +5,8 @@ import { Scene } from "three"
 import { CARRO_TESTE } from "../carro"
 import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox, type FaseNoBox } from "../equipe3d"
 import { PIT, faixaTrabalho } from "../pit"
+import { DANO, novoDano } from "../dano"
+import { planoDaParada } from "../oficina"
 import { PISTA_TESTE, montarPista, pontoLateral } from "../pista"
 
 beforeAll(() => {
@@ -32,7 +34,13 @@ describe("a equipe do box", () => {
     rodar(e, [], 1)
     expect(minha(e).pessoas[0].x).toBeCloseTo(naPorta[0].x) // sem carro, ninguém sai
     rodar(e, [noBox("vem")], 3)
-    expect(longeDoCarro(e, noBox("vem"))).toBeLessThan(2) // esperando na vaga
+    expect(longeDoCarro(e, noBox("vem"))).toBeLessThan(3) // esperando na vaga
+    // fora do caminho do carro (dono, 15/12: "atropela o mecânico"): ninguém na faixa dele
+    const v = noBox("vem"), meiaLargura = CARRO_TESTE.largura / 2 + 0.4
+    for (const x of minha(e).pessoas) {
+      const l = -(x.x - v.x) * Math.sin(v.psi) + (x.y - v.y) * Math.cos(v.psi)
+      expect(Math.abs(l)).toBeGreaterThan(meiaLargura)
+    }
     expect(e.ergueDe(-1)).toBe(0)
     rodar(e, [noBox("troca")], 1)
     expect(e.ergueDe(-1)).toBeCloseTo(EQUIPE.ergue)
@@ -51,10 +59,35 @@ describe("a equipe do box", () => {
     expect(e.ergueDe(-1)).toBe(0)
     expect(outra.pessoas.map((x) => x.x)).toEqual(antes)
   })
-  it("com cena: 4 chamadas para as 42 pessoas", () => {
+  it("com cena: 4 chamadas para as 42 pessoas, 3 para as ferramentas e 3 para as peças", () => {
     const s = new Scene()
     new EquipeDoBox(p, pit, -1, s)
-    expect(s.children).toHaveLength(4)
+    expect(s.children).toHaveLength(10)
+  })
+  it("só pneus: a roda velha sai do cubo e a nova entra sem o dano", () => {
+    const e = new EquipeDoBox(p, pit, -1), d = novoDano()
+    d.rodas[0] = 0.6
+    const plano = planoDaParada(true, d, "pneus"), em = (feito: number) => ({ ...noBox("troca"), plano, feito })
+    rodar(e, [noBox("vem")], 3)
+    e.passo([em(0)], 1 / 60)
+    expect(e.rodasDe(-1)!.fora[0]).toBe(0)
+    const pneus = plano.passos[0], meio = (f: number) => pneus.ini + f * (pneus.fim - pneus.ini)
+    e.passo([em(meio(0.4))], 1 / 60)
+    expect(e.rodasDe(-1)!.fora[0]).toBeCloseTo(EQUIPE.rodaSai)
+    expect(e.rodasDe(-1)!.novas[0]).toBe(true)
+    e.passo([em(meio(0.95))], 1 / 60)
+    expect(e.rodasDe(-1)!.fora[0]).toBe(0)
+    expect(e.danoNaTela(-1, d)).toBe(d) // só pneus: a lataria não muda
+  })
+  it("arrumar tudo: a zona em serviço desamassa aos poucos, até como o box deixa", () => {
+    const e = new EquipeDoBox(p, pit, -1), d = novoDano()
+    d.esquerda = 0.5
+    const plano = planoDaParada(true, d, "tudo"), z = plano.passos.find((x) => x.o === "esquerda")!
+    const ver = (feito: number) => { e.passo([{ ...noBox("troca"), plano, feito }], 1 / 60); return e.danoNaTela(-1, d)!.esquerda }
+    expect(ver(z.ini)).toBeCloseTo(0.5)
+    expect(ver((z.ini + z.fim) / 2)).toBeCloseTo(0.5 - 0.5 * DANO.conserta / 2)
+    expect(ver(z.fim + 0.01)).toBeCloseTo(0.5 * (1 - DANO.conserta))
+    expect(d.esquerda).toBe(0.5) // o dano de verdade é do mundo: a tela só mostra
   })
   it("a bandeira só aparece depois da bandeirada", () => {
     const b = new Bandeirada(p, pit)

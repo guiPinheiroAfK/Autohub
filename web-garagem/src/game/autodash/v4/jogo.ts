@@ -24,6 +24,7 @@ import { BOX_RIVAL, type ParadaRival, naJanela, paradaFinal, passoDoBox, pilotoD
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { type Piloto, comandar } from "./piloto"
 import type { CarroNoBox, FaseNoBox } from "./equipe3d"
+import { NOME_SERVICO, type PlanoDaParada, outroServico, planoDaParada } from "./oficina"
 import { CENAS_ANIMACAO, VitrineAnimacoes } from "./vitrine-animacoes"
 import { GARAGENS, PIT, entre, equipeVisivel, faixaTrabalho, vagaDe } from "./pit"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
@@ -474,7 +475,7 @@ export class JogoV4 {
     // Tab segurado: olha para trás (vê o carro de frente); solta, volta
     if (k === "tab") { this.cena.olharTras = desce; e.preventDefault(); return }
     if (!desce || e.repeat) return
-    const NOMES: Record<string, string> = { "3": "3", escape: "ESC", p: "P", backspace: "⌫", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", "0": "0", "9": "9", "4": "4", "5": "5", "8": "8", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y", "1": "1", "2": "2" }
+    const NOMES: Record<string, string> = { "3": "3", escape: "ESC", p: "P", backspace: "⌫", r: "R", enter: "ENTER", c: "C", g: "G", t: "T", b: "B", k: "K", "0": "0", "9": "9", "4": "4", "5": "5", "6": "6", "8": "8", m: "M", n: "N", v: "V", i: "I", l: "L", j: "J", o: "O", x: "X", q: "Q", e: "E", z: "Z", u: "U", y: "Y", "1": "1", "2": "2" }
     if (NOMES[k]) this.acao = { nome: NOMES[k], t: performance.now() }
     if (this.desafio && (k === "n" || k === "x" || k === "u")) { this.aviso = { titulo: `Desafio do ${this.desafio.d.nome}`, linha: "Pista e carro travados no desafio (Esc → lobby)", t: performance.now() }; return }
     if (this.opcoes.prova && ["o", "x", "n", "u", "2", "y"].includes(k)) { this.aviso = { titulo: this.opcoes.prova.titulo, linha: "Pista, carro e modo travados nesta prova (Esc → lobby)", t: performance.now() }; return }
@@ -528,6 +529,7 @@ export class JogoV4 {
     else if (k === "z" && this.sequencial) this.usarSequencial(false)
     else if (k === "4") this.trocarPneuDoBox()
     else if (k === "5") this.aceitarBox()
+    else if (k === "6") this.trocarServicoDoBox()
     else if (k === "i") { this.mostrarTeclas = !this.mostrarTeclas; this.teclasAuto = false }
     else if (k === "l") this.cena.linhaVisivel = !this.cena.linhaVisivel
     else if (k === "1") {
@@ -542,6 +544,14 @@ export class JogoV4 {
     const b = this.mundo.box
     b.trocar = proximoComposto(b.trocar)
     this.aviso = { titulo: `Box: ${COMPOSTOS[b.trocar].nome}`, linha: COMPOSTOS[b.trocar].dica, t: performance.now() }
+  }
+  /** 6: arrumar tudo ou só os pneus na próxima parada (oficina.ts); não muda a parada em andamento. */
+  private trocarServicoDoBox() {
+    const w = this.mundo, b = w.box, c = w.carro
+    if (!this.pista.pit || (!c.pneu && !c.dano)) return
+    b.servico = outroServico(b.servico)
+    const s = Math.round(planoDaParada(!!c.pneu, c.dano, b.servico).total)
+    this.aviso = { titulo: `Box: ${NOME_SERVICO[b.servico].toLowerCase()}`, linha: b.servico === "tudo" ? `pneus e 70% da lataria · ~${s} s como está` : `rodas e pneus novos, a lataria fica · ~${s} s`, t: performance.now() }
   }
   /** 5: aceitou o aviso, e o HUD leva até a entrada da pit lane. */
   private aceitarBox() { if (this.ofertaBox && !this.boxChamado) { this.boxChamado = true; this.ofertaBox = null } }
@@ -2065,8 +2075,8 @@ export class JogoV4 {
     // o vencedor: o menor tempo de chegada
     let venceu = "", melhor = Infinity
     for (const [nome, t] of this.corrida?.chegada ?? []) if (t < melhor) { melhor = t; venceu = nome }
-    const por = (quem: number, c: Carro, vaga: number, fase: FaseNoBox | null, nome: string) => {
-      if (fase) out.push({ quem, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase, venceu: nome === venceu })
+    const por = (quem: number, c: Carro, vaga: number, fase: FaseNoBox | null, nome: string, plano: PlanoDaParada | null = null, falta = 0) => {
+      if (fase) out.push({ quem, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase, venceu: nome === venceu, plano: fase === "troca" ? plano : null, feito: plano ? plano.total - falta : 0 })
     }
     const fase = (b: ParadaRival, s: number): FaseNoBox | null =>
       b.fase === "troca" ? (b.fica ? "fica" : "troca") : b.fase === "sai" ? "sai" : b.vaga - s < JogoV4.EQUIPE_SAI && b.vaga - s > -PIT.folgaBox ? "vem" : null
@@ -2076,9 +2086,9 @@ export class JogoV4 {
       // as duas vagas da garagem do jogador: a mais perto de onde ele está
       const vaga = Math.abs(s - (pit.box - PIT.vaga)) < Math.abs(s - (pit.box + PIT.vaga)) ? pit.box - PIT.vaga : pit.box + PIT.vaga
       const f: FaseNoBox | null = b.troca > 0 ? "troca" : b.trocou ? (b.naPit ? "sai" : null) : b.naPit && vaga - s > -PIT.folgaBox ? "vem" : null
-      por(-1, c, vaga, f, EU)
+      por(-1, c, vaga, f, EU, b.plano, b.troca)
     }
-    if (!this.online) this.rivais.forEach((r, k) => { if (r.box && !r.guinchado) por(k, r.carro, r.box.vaga, fase(r.box, r.proj.s), r.nome) })
+    if (!this.online) this.rivais.forEach((r, k) => { if (r.box && !r.guinchado) por(k, r.carro, r.box.vaga, fase(r.box, r.proj.s), r.nome, r.box.plano ?? null, r.box.troca) })
     return out
   }
 
