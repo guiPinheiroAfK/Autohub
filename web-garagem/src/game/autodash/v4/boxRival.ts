@@ -8,7 +8,8 @@
 // dele, para, espera a troca e volta para a pista na saída. A velocidade é a da linha até a
 // linha do limitador, 80 km/h dentro dele e o freio até parar na vaga.
 import { type Carro, type Comando, velocidade } from "./carro"
-import { consertar, gravidade, tempoDeConserto } from "./dano"
+import { gravidade } from "./dano"
+import { type PlanoDaParada, concluirParada, planoDaParada } from "./oficina"
 import { type Trajeto } from "./linha"
 import { type Pilotado, type Piloto, comandar } from "./piloto"
 import { PIT, type Pit, entre, faixaPassagem, faixaTrabalho } from "./pit"
@@ -50,6 +51,8 @@ export type FaseBox = "vai" | "troca" | "sai"
 /** A parada de um rival: a vaga (s), a fase e o tempo de troca que falta. */
 export interface ParadaRival {
   vaga: number; fase: FaseBox; troca: number; piloto: Piloto; motivo: "pneu" | "dano" | "fim"
+  /** O que a equipe faz nesta parada (oficina.ts): o rival sempre arruma tudo. */
+  plano?: PlanoDaParada
   /** Fim de prova: para na vaga e fica (não troca nem sai). */
   fica?: boolean
 }
@@ -165,7 +168,8 @@ export function passoDoBox(b: ParadaRival, w: Pilotado, p: Pista, pit: Pit, dt: 
     if (!naJanela(p, pit, s)) return { cmd: b.fica ? comandar(w, b.piloto) : null, acabou: false }
     if (entre(s, pit.limita, pit.libera) && Math.abs(s - b.vaga) < BOX_RIVAL.chegou + 0.6 && velocidade(c) < PIT.parado) {
       b.fase = "troca"
-      b.troca = (c.pneu ? PIT.troca : 0) + (c.dano ? tempoDeConserto(c.dano) : 0)
+      b.plano = planoDaParada(!!c.pneu, c.dano, "tudo")
+      b.troca = b.plano.total
     }
   }
   if (b.fase === "troca") {
@@ -174,7 +178,7 @@ export function passoDoBox(b: ParadaRival, w: Pilotado, p: Pista, pit: Pit, dt: 
     b.troca -= dt
     if (b.troca <= 0) {
       if (c.pneu) c.pneu = novoPneu(c.pneu.composto, c.pneu.volta)
-      if (c.dano) consertar(c.dano)
+      if (b.plano) concluirParada(b.plano, c.dano)
       b.fase = "sai"
     }
     return { cmd: PARADO, acabou: false }

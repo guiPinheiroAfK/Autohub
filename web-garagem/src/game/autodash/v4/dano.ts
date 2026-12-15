@@ -19,7 +19,8 @@
  */
 
 export type ZonaDano = "frente" | "traseira" | "esquerda" | "direita"
-const ZONAS: readonly ZonaDano[] = ["frente", "traseira", "esquerda", "direita"]
+export const ZONAS_DANO: readonly ZonaDano[] = ["frente", "traseira", "esquerda", "direita"]
+const ZONAS = ZONAS_DANO
 
 /** Rodas na ordem dianteira esquerda, dianteira direita, traseira esquerda, traseira direita. */
 export type Rodas = [number, number, number, number]
@@ -73,6 +74,8 @@ export const DANO = {
   conserta: 0.7,
   /** s de conserto com o carro na metade (as zonas ativas, ou rodas e pneus a trocar). */
   tempoConserto: 30,
+  /** s a mais com roda torta ou pneu furado (a equipe troca a roda inteira e alinha). */
+  tempoRodas: 4,
   /** s seguidos na brita, com o pneu passado do penhasco e andando, para furar. */
   britaFura: 1.5,
 }
@@ -200,8 +203,17 @@ export function pedrada(d: Dano, naBrita: boolean, gasto: boolean, andando: bool
 
 /** s que a equipe leva para consertar o carro como está (0 se não há nada a fazer). */
 export function tempoDeConserto(d: Dano): number {
-  const zonas = Math.min(1, totalAtivo(d) / 0.5) * DANO.tempoConserto
-  return zonas + (rodasRuins(d) ? 4 : 0)
+  return tempoDasZonas(d) + (rodasRuins(d) ? DANO.tempoRodas : 0)
+}
+
+/** s de lataria: as quatro zonas, pelo dano que ainda tira desempenho. */
+export const tempoDasZonas = (d: Dano) => Math.min(1, totalAtivo(d) / 0.5) * DANO.tempoConserto
+
+/** Só as rodas e os pneus saem novos (a parada "só pneus"): a lataria fica como está. */
+export function trocarRodas(d: Dano) {
+  d.rodas = [0, 0, 0, 0]
+  d.furos = [false, false, false, false]
+  d.brita = 0
 }
 
 /**
@@ -214,7 +226,5 @@ export function consertar(d: Dano) {
     d[z] = sobra
     d.resto[z] = sobra
   }
-  d.rodas = [0, 0, 0, 0]
-  d.furos = [false, false, false, false]
-  d.brita = 0
+  trocarRodas(d)
 }

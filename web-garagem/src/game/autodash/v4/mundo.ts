@@ -6,7 +6,8 @@ import { type Pista, type Projecao, projetar } from "./pista"
 import { superficieNoTempo } from "./clima"
 import { PIT, naPitLane, noBox, noLimitador } from "./pit"
 import { type Composto, PNEU_GASTO, novoPneu } from "./pneus"
-import { DANO, bater, consertar, pedrada, tempoDeConserto, zonaDa } from "./dano"
+import { DANO, bater, pedrada, zonaDa } from "./dano"
+import { type PlanoDaParada, type Servico, concluirParada, planoDaParada } from "./oficina"
 import { type VentoDef, ventoEm } from "./vento"
 
 export const FANTASMA_HZ = 20
@@ -103,9 +104,13 @@ export interface Box {
   trocou: boolean
   /** Parado no box (a volta de desaceleração acaba aqui: jogo.ts, pódio). */
   parado: boolean
+  /** O que a equipe faz na próxima parada (oficina.ts): arrumar tudo ou só os pneus (6 troca). */
+  servico: Servico
+  /** A parada em andamento ou a última (o que a equipe faz e quando), ou null. */
+  plano: PlanoDaParada | null
 }
 
-export const novoBox = (trocar: Composto = "medio"): Box => ({ naPit: false, limitador: false, troca: 0, trocar, trocas: 0, trocou: false, parado: false })
+export const novoBox = (trocar: Composto = "medio"): Box => ({ naPit: false, limitador: false, troca: 0, trocar, trocas: 0, trocou: false, parado: false, servico: "tudo", plano: null })
 
 const novoFantasma = (): Fantasma => ({ tempo: 0, x: [], y: [], psi: [], s: [] })
 
@@ -143,12 +148,21 @@ function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
     // a equipe segura o carro no macaco até acabar
     b.troca -= dt
     c.vx = 0; c.vy = 0; c.r = 0
-    if (b.troca <= 0) { b.troca = 0; if (c.pneu) c.pneu = novoPneu(b.trocar, w.pista.comprimento); if (c.dano) consertar(c.dano); b.trocas++; b.trocou = true }
+    if (b.troca <= 0) {
+      b.troca = 0
+      const pneus = b.plano!.passos.some((x) => x.o === "pneus")
+      if (c.pneu && pneus) c.pneu = novoPneu(b.trocar, w.pista.comprimento)
+      concluirParada(b.plano!, c.dano); b.trocas++; b.trocou = true
+    }
     return comandoDoBox(cmd, 0, 1)
   }
   // a equipe troca o pneu e conserta 70% do dano recebido: quanto mais batido, mais demora,
-  // até ~30 s (dano.ts; na sala sem pneus, só o conserto)
-  if ((c.pneu || c.dano) && b.parado && !b.trocou) { b.troca = (c.pneu ? PIT.troca : 0) + (c.dano ? tempoDeConserto(c.dano) : 0); if (b.troca > 0) return comandoDoBox(cmd, 0, 1); b.trocou = true }
+  // até ~30 s (dano.ts; na sala sem pneus, só o conserto). "Só pneus" deixa a lataria (oficina.ts)
+  if ((c.pneu || c.dano) && b.parado && !b.trocou) {
+    b.plano = planoDaParada(!!c.pneu, c.dano, b.servico); b.troca = b.plano.total
+    if (b.troca > 0) return comandoDoBox(cmd, 0, 1)
+    b.trocou = true
+  }
   if (!b.limitador) return cmd
   if (v > lim) return comandoDoBox(cmd, 0, Math.max(cmd.freio, Math.min(1, 0.4 + (v - lim) / 2)))
   // perto do limite o gás é cortado aos poucos (o limitador de verdade corta a injeção)

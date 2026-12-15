@@ -516,8 +516,12 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
 
 const _m = new Matrix4()
 
-/** Esterça as rodas da frente (rad), gira as quatro (rad) e passa a pose para a malha das rodas. */
-export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano) {
+/**
+ * Esterça as rodas da frente (rad), gira as quatro (rad) e passa a pose para a malha das rodas.
+ * `troca`: na parada (equipe3d.ts), quanto cada roda está fora do cubo (m) e quais já são novas
+ * (sem o dano no desenho).
+ */
+export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano, troca?: { fora: ArrayLike<number>; novas: readonly boolean[] } | null) {
   const pivos = g.userData.pivos as Object3D[], rodas = g.userData.rodas as Object3D[], malha = g.userData.malhaRodas as InstancedMesh
   const R = g.userData.raioRoda as number
   pivos[0].rotation.y = pivos[1].rotation.y = esterco
@@ -526,7 +530,10 @@ export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano)
     if (i >= 2) pv.rotation.y = 0
     // dano (lote 3): a roda torta cambeia e abre (dá para ver de trás), e o pneu furado arria
     // o canto. Esquerda é -z: o topo da roda tomba para dentro do carro
-    const torta = dano?.rodas?.[i] ?? 0, furo = dano?.furos?.[i] ? 1 : 0, lado = i % 2 ? 1 : -1
+    const nova = !!troca?.novas[i]
+    const torta = nova ? 0 : dano?.rodas?.[i] ?? 0, furo = !nova && dano?.furos?.[i] ? 1 : 0, lado = i % 2 ? 1 : -1
+    pv.userData.z ??= pv.position.z
+    pv.position.z = (pv.userData.z as number) + lado * (troca?.fora[i] ?? 0)
     pv.rotation.x = lado * torta * RODA_DANO.cambagem
     if (torta) pv.rotation.y += lado * torta * RODA_DANO.abre
     pv.position.y = R * (1 - furo * RODA_DANO.arria)

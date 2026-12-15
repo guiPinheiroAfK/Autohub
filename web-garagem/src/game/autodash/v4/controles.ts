@@ -49,7 +49,7 @@ export const TECLAS_DO_JOGO: Record<string, string> = {
   m: "som", n: "carro", v: "pintura", i: "painel de teclas", l: "linha de corrida",
   j: "telemetria", o: "modo", x: "pista", u: "acerto", y: "baixar voltas", z: "câmbio automático",
   "1": "retrovisor", "2": "desafio", "3": "piloto de teste (tutorial e drift)",
-  "4": "pneu da próxima parada", "5": "aceitar o box", "9": "fps", "0": "ajuda",
+  "4": "pneu da próxima parada", "5": "aceitar o box", "6": "só pneus ou arrumar tudo no box", "9": "fps", "0": "ajuda",
 }
 
 const copia = (c: Controles): Controles => ({

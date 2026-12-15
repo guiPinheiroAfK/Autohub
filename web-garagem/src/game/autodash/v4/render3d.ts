@@ -1052,10 +1052,10 @@ export class Cena3D {
       const g = this.rivais[k]
       if (!g) return
       this.assentar(g, c.x, c.y, c.psi, is[k] ?? 0)
-      amassarCarro(g, c.dano)
+      amassarCarro(g, this.equipe ? this.equipe.danoNaTela(k, c.dano) : c.dano)
       if (c.dano && (this.emReplay || !this.guinchar(c, g, is[k] ?? 0))) this.fumacaDoMotor(c, c.dano, h, g.position.y)
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
-      posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano)
+      posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano, this.equipe?.rodasDe(k))
       const ch = g.userData.chassi as Group
       ch.rotation.x = porG(c.ay, SUSPENSAO.rolagemPorG)
       ch.rotation.z = porG(c.ax, SUSPENSAO.arfagemPorG)
@@ -1207,11 +1207,11 @@ export class Cena3D {
     if (this.arrancada) posarParaquedas(g, c, this.tempo)
     const h = Math.min(dt, 1 / 30)
     // dano (dano.ts): a lataria amassa e o motor batido solta fumaça
-    amassarCarro(g, c.dano)
+    amassarCarro(g, this.equipe ? this.equipe.danoNaTela(-1, c.dano) : c.dano)
     if (c.dano && (this.emReplay || !this.guinchar(c, g, i))) this.fumacaDoMotor(c, c.dano, h, g.position.y)
     // rodas: as da frente esterçam, todas giram com a velocidade
     this.giroRoda -= (c.vx / (g.userData.raioRoda as number)) * h
-    posarRodas(g, rodaNaTela(c), this.giroRoda, c.dano)
+    posarRodas(g, rodaNaTela(c), this.giroRoda, c.dano, this.equipe?.rodasDe(-1))
     // carroceria: rola para fora da curva e mergulha na freada, numa mola que passa um
     // pouco do ponto (é aí que a inércia aparece). Esquerda da física é -z no Three.
     const ch = g.userData.chassi as Group

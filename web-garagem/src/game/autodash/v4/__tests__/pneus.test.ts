@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest"
 import { ASFALTO, CARRO_TESTE, type Comando, GRAMA, HZ, velocidade } from "../carro"
 import { novoTempo } from "../clima"
 import { novoMundo, passoMundo, superficie } from "../mundo"
-import { PIT, naPitLane } from "../pit"
+import { PIT, faixaTrabalho, naPitLane } from "../pit"
+import { DANO, novoDano } from "../dano"
 import { PISTAS, PISTA_TESTE, montarPista, pontoLateral, projetar } from "../pista"
 import { COMPOSTOS, type Composto, PNEU_GASTO, aderenciaDoPneu, compostoDoTempo, fatorDoDesgaste, gastar, novoPneu, pneuGasto } from "../pneus"
 import { RIVAIS, novosRivais, passoRivais } from "../rivais"
@@ -110,6 +111,24 @@ describe("pit lane", () => {
     // e não troca de novo parado ali
     for (let k = 0; k < 4 * HZ; k++) passoMundo(w, { ...GAS, gas: 0, freio: 1 })
     expect(w.box.trocas).toBe(1)
+  })
+
+  it("só pneus (6): o box troca as rodas e o pneu, a lataria fica e a parada é curta", () => {
+    const p = serra(), pit = p.pit!, passo = p.comprimento / p.n
+    const i = Math.round((pit.box - PIT.vaga) / passo), q = pontoLateral(p, i, faixaTrabalho(p, pit))
+    const w = novoMundo(p, CARRO_TESTE)
+    w.carro.x = q.x; w.carro.y = q.y; w.carro.psi = p.rumo[i]; w.proj = projetar(p, q.x, q.y, i)
+    w.carro.pneu = pneuGasto("macio", 0.7)
+    w.carro.dano = novoDano(); w.carro.dano.esquerda = 0.5; w.carro.dano.furos[0] = true
+    w.box.servico = "pneus"
+    let t = 0
+    passoMundo(w, { ...GAS, gas: 0, freio: 1 })
+    expect(w.box.troca).toBeCloseTo(PIT.troca + DANO.tempoRodas, 1)
+    while (w.box.trocas === 0 && t < 20) { passoMundo(w, { ...GAS, gas: 0, freio: 1 }); t += 1 / HZ }
+    expect(t).toBeLessThan(PIT.troca + DANO.tempoRodas + 0.1)
+    expect(w.carro.dano.furos[0]).toBe(false)
+    expect(w.carro.dano.esquerda).toBe(0.5)
+    expect(w.carro.pneu.desgaste).toBe(0)
   })
 
   it("a mureta separa a pit lane da pista entre as linhas do limitador", () => {

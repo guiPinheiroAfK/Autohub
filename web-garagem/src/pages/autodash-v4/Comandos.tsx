@@ -14,7 +14,7 @@ const FIXAS: [string, string][] = [
   ["G · L", "fantasma · linha de corrida"],
   ["T · B · K", "tração · ABS · direção assistida"],
   ["X · N · U · O · V", "pista · carro · asa · modo (rivais, drift) · pintura"],
-  ["4 · 5", "pneu da próxima parada · aceitar o box"],
+  ["4 · 5 · 6", "pneu da próxima parada · aceitar o box · só pneus ou arrumar tudo"],
   ["3", "o piloto de teste mostra (tutorial e drift)"],
   ["2", "publica a melhor volta como desafio"],
   ["M · J · I · 9 · 0", "som · telemetria · painel de teclas · fps · ajuda"],
