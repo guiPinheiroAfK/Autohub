@@ -117,8 +117,12 @@ const POSE = /* glsl */ `
 `
 
 /** A torcida montada: a malha e o que muda a cada quadro. */
+const AMOSTRA = 10
+
 export class Torcida {
   readonly malha: InstancedMesh
+  /** Um lugar a cada `AMOSTRA` (x, z do Three e o `s` na pista): onde a plateia se ouve (plateia.ts). */
+  readonly amostra: { x: number; z: number; s: number }[] = []
   private u: { uCarros: { value: number[] }; uN: { value: number }; uL: { value: number }; uT: { value: number }; uFesta: { value: number } }
 
   constructor(assentos: readonly Assento[], p: Pista, semente = 31) {
@@ -143,6 +147,7 @@ export class Torcida {
       this.malha.setColorAt(k, cor.setHex(TORCIDA.cores[Math.floor(sorte() * TORCIDA.cores.length)]))
       const pr = projetar(p, a.x, -a.z, dica); dica = pr.i
       aS[k] = pr.s; aFase[k] = sorte(); aPe[k] = a.pe ? 1 : 0
+      if (k % AMOSTRA === 0) this.amostra.push({ x: a.x, z: a.z, s: pr.s })
     })
     geo.setAttribute("aS", new InstancedBufferAttribute(aS, 1))
     geo.setAttribute("aFase", new InstancedBufferAttribute(aFase, 1))

@@ -17,6 +17,7 @@ import { AudioBus } from "../audio"
 import { CREDITO_GRAVACAO, ENGINE_PROFILES, GRAVACAO_DO_PERFIL } from "../sound/profiles"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, escorrega, velocidade } from "./carro"
+import { type OuvirPlateia, SomDaPlateia } from "./plateia"
 
 /** Motores que a V4 oferece (perfis do som antigo que cobrem o giro do carro de teste). */
 export const MOTORES_V4 = ["v8-plano", "i6-corrida", "boxer6", "v10", "v12", "i4", "i4-turbo", "i6", "v6", "v8-cruzado", "v8-cruzado-ford", "i4-pequeno", "i6-aspirado", "v6-biturbo"] as const
@@ -95,6 +96,7 @@ export class SomMotor {
   private motores: GainNode
   private efeitos: GainNode
   private ruido: AudioBuffer
+  private somPlateia: SomDaPlateia
   // motor
   private osc: OscillatorNode[] = []
   private filtro: BiquadFilterNode
@@ -154,6 +156,7 @@ export class SomMotor {
     const d = this.ruido.getChannelData(0)
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1
     const fonteRuido = () => { const s = ctx.createBufferSource(); s.buffer = this.ruido; s.loop = true; s.start(ctx.currentTime, Math.random() * 1.5); return s }
+    this.somPlateia = new SomDaPlateia(ctx, this.efeitos, this.ruido)
 
     // motor: explosões (4 cilindros: giro ÷ 30), meia ordem (o ronco grave) e a segunda
     // ordem um pouco desafinada; saturação e um passa-baixa que abre com o gás
@@ -450,6 +453,9 @@ export class SomMotor {
       }
     }
   }
+
+  /** A plateia ouvida da câmera neste quadro (plateia.ts); null: não há (estrada, sem torcida). */
+  plateia(o: OuvirPlateia | null, dt: number) { this.somPlateia.quadro(o, dt, this.mudo) }
 
   alternar() { this.mudo = !this.mudo; this.bus?.setMuted(this.mudo); this.volumes(this.nivel) }
 

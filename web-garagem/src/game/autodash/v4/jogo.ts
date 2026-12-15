@@ -2210,6 +2210,7 @@ export class JogoV4 {
       // a corrida fica parada onde estava; só a vitrine anda
       const t0 = performance.now()
       this.vitrine.quadro(dt, this.hud)
+      this.som?.plateia(this.cena.ouvirTorcida(), dt)
       guardar(this.quadros, dt * 1000); guardar(this.custo, performance.now() - t0)
       this.raf = requestAnimationFrame((tt) => this.quadro(tt))
       return
@@ -2228,6 +2229,7 @@ export class JogoV4 {
     if (this.sala) {
       if (this.online) this.quadroOnline(dt)
       this.sala.quadro(dt)
+      this.som?.plateia(this.cena.ouvirTorcida(), dt)
       this.raf = requestAnimationFrame((tt) => this.quadro(tt))
       return
     }
@@ -2237,6 +2239,8 @@ export class JogoV4 {
     if (this.transito) { this.som?.ambiente(acusticaDaRodovia(w.proj.s)); this.som?.sirene(this.policia && !this.pausado && !this.placar?.fim ? sireneDe(this.policia, c) : null) }
     this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, raspa: w.raspa, ar })
     this.som?.rival(this.somDoRival())
+    // a plateia de onde a câmera está (plateia.ts): murmúrio, o "uuuh" do carro passando, palmas na festa
+    this.som?.plateia(this.cena.ouvirTorcida(), dt)
     for (const r of this.rivais) r.impacto = 0
     for (const c of this.transito?.carros ?? []) c.impacto = 0
     // faísca e raspagem: o muro manda; sem muro, o contato com um rival (C3)
