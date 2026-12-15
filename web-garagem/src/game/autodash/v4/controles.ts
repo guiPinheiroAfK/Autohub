@@ -40,7 +40,7 @@ export const CONTROLES_PADRAO: Controles = {
  */
 export const RESERVADAS: Record<string, string> = {
   escape: "pausa", p: "pausa", enter: "recomeça", tab: "olhar para trás",
-  control: "Ctrl + W fecha a aba do navegador", meta: "atalhos do sistema", alt: "atalhos do navegador", f5: "recarrega a página",
+  control: "Ctrl + W fecha a aba do navegador", meta: "atalhos do sistema", alt: "atalhos do navegador", f5: "recarrega a página", f8: "vitrine das animações",
 }
 
 /** As outras teclas do jogo: uma tecla de dirigir em cima delas tira a função (o editor avisa). */

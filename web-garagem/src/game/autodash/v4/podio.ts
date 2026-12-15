@@ -7,7 +7,8 @@
 //
 // Eixos do grupo: +z é a frente (para onde o pódio olha), +y para cima, x de lado.
 import {
-  BoxGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, PlaneGeometry, SphereGeometry,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, PlaneGeometry,
+  Points, PointsMaterial, SphereGeometry,
 } from "three"
 import type { CarroDef } from "./carro"
 import { montarCarro } from "./modelo"
@@ -24,6 +25,27 @@ export const PODIO = {
   carros: [{ x: 0, z: 5.5, giro: -Math.PI / 2 }, { x: -6.4, z: 2.2, giro: -Math.PI / 2 + 0.6 }, { x: 6.4, z: 2.2, giro: -Math.PI / 2 - 0.6 }] as const,
   /** Câmera: distância, altura, altura da mira (no pódio), quanto ela balança para os lados (rad) e a velocidade. */
   cam: { dist: 15, alto: 5.2, mira: 2, balanco: 0.45, vel: 0.18 },
+  /** Papel picado (dono, 15/12: animações de fim da corrida): quantos, de que altura (m) e a que m/s caem. */
+  confete: { n: 260, alto: 9, cai: 1.1, largo: 11, fundo: 6 },
+}
+
+/** Papel picado caindo sobre o pódio: pontos coloridos que descem balançando e voltam lá de cima. */
+function montarConfete(): Points {
+  const C = PODIO.confete, base = new Float32Array(3 * C.n), cores = new Float32Array(3 * C.n)
+  const paleta = [[1, 0.85, 0.2], [0.95, 0.95, 0.95], [0.85, 0.1, 0.16], [0.2, 0.55, 0.95], [0.2, 0.8, 0.4]]
+  let semente = 7
+  const sorte = () => ((semente = (semente * 16807) % 2147483647) / 2147483647)
+  for (let k = 0; k < C.n; k++) {
+    base[3 * k] = (sorte() - 0.5) * C.largo; base[3 * k + 1] = sorte() * C.alto; base[3 * k + 2] = (sorte() - 0.3) * C.fundo
+    cores.set(paleta[k % paleta.length], 3 * k)
+  }
+  const geo = new BufferGeometry()
+  geo.setAttribute("position", new BufferAttribute(base.slice(), 3))
+  geo.setAttribute("color", new BufferAttribute(cores, 3))
+  const p = new Points(geo, new PointsMaterial({ size: 0.13, vertexColors: true }))
+  p.userData.base = base
+  p.frustumCulled = false
+  return p
 }
 
 export type PosePiloto = "vitoria" | "aceno" | "parado"
@@ -113,13 +135,28 @@ export function montarPodio(top: readonly NoPodio[]): Group {
     g.add(carro)
   })
   g.add(placa(top.map((q) => q.nome)))
+  const confete = montarConfete()
+  g.add(confete)
+  g.userData.confete = confete
   g.userData.pilotos = pilotos
   g.userData.centro = PODIO.cam.mira
   return g
 }
 
-/** Os braços erguidos balançam um pouco (comemoração). `t` em segundos. */
+/** Os braços erguidos balançam um pouco (comemoração) e o papel picado cai. `t` em segundos. */
 export function animarPodio(g: Group, t: number) {
+  const cf = g.userData.confete as Points | undefined
+  if (cf) {
+    const C = PODIO.confete, base = cf.userData.base as Float32Array, pos = cf.geometry.attributes.position, a = pos.array as Float32Array
+    for (let k = 0; k < C.n; k++) {
+      // cada um cai no seu ritmo e balança de lado, como papel
+      const v = C.cai * (0.7 + 0.6 * ((k * 37) % 11) / 10)
+      a[3 * k + 1] = (((base[3 * k + 1] - v * t) % C.alto) + C.alto) % C.alto
+      a[3 * k] = base[3 * k] + 0.35 * Math.sin(t * 2.3 + k)
+      a[3 * k + 2] = base[3 * k + 2] + 0.25 * Math.cos(t * 1.9 + k * 0.7)
+    }
+    pos.needsUpdate = true
+  }
   for (const [k, p] of (g.userData.pilotos as Group[]).entries()) {
     for (const b of (p.userData.bracos as Group[] | undefined) ?? []) {
       const s = Math.sign(b.rotation.z) || 1

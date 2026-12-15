@@ -27,6 +27,8 @@ import { VISUAL_PADRAO, type VisualCarro, normalizarVisual } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { PIT, type Pit, entre, naFrenteDasGaragens, naGaragem, portaDasGaragens, recuoDo } from "./pit"
 import { amassarCarro } from "./amassado"
+import { Bandeirada, type CarroNoBox, EquipeDoBox } from "./equipe3d"
+import { Torcida, assentosDaCena } from "./torcida3d"
 import { GARAGEM_3D, montarGaragens } from "./garagens3d"
 import { CAMINHAO, CaminhaoIndo, GUINCHO_3D, type Quebra, RAIO_RODA_GUINCHO, montarBraco, montarGuincho, posarGuincho, poseDoGuincho } from "./guincho3d"
 import { type Dano, ativo, destruido } from "./dano"
@@ -213,6 +215,12 @@ export class Cena3D {
   private def: CarroDef
   private rivais: Group[] = []
   private podio: Group | null = null // pódio depois da bandeirada (podio.ts)
+  private equipe: EquipeDoBox | null = null
+  private torcida: Torcida | null = null
+  /** s (m) dos carros que a torcida acompanha: o jogador e os rivais (o último quadro). */
+  private sTorcida: number[] = []
+  private festa = 0
+  private bandeirada: Bandeirada | null = null
   private podioT = 0
   /** O trânsito (trafego3d.ts): duas malhas instanciadas para todos os carros de rua. */
   private transito: DesenhoTransito | null = null
@@ -271,6 +279,10 @@ export class Cena3D {
     s.add(new Mesh(parede(p, (i) => L * (p.muro + recuo(i)), 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), (i) => noRecuo(i) && !naGaragem(pit, sDe(i))), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     // linhas do limitador (de lado a lado da pit lane) e as garagens com as vagas (lote 4)
     for (const lin of [pit.limita, pit.libera]) s.add(new Mesh(faixa(p, L * pit.dentro, L * fora, 0.024, no(lin - 0.6, lin + 0.6)), branco))
+    // a equipe de cada garagem e o fiscal da bandeirada (equipe3d.ts)
+    this.equipe = new EquipeDoBox(p, pit, doJogador, s)
+    this.bandeirada = new Bandeirada(p, pit)
+    s.add(this.bandeirada.grupo)
     const garagens = montarGaragens(p, pit, doJogador)
     this.destaqueVaga = (garagens.userData.destaque as MeshBasicMaterial | undefined) ?? null
     s.add(garagens)
@@ -407,6 +419,9 @@ export class Cena3D {
     const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y), temMuro)
     const evitar = (x: number, y: number) => evitarCen(x, y) || arredor(x, y) || daEstacao(x, y)
     this.arvores(s, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve)
+    // a torcida de todas as arquibancadas e da grade: uma malha, animada no shader (torcida3d.ts)
+    const assentos = assentosDaCena(s)
+    if (assentos.length) { this.torcida = new Torcida(assentos, pista); s.add(this.torcida.malha) }
     const queda = quedaDo(clima)
     if (queda) this.queda = new Precipitacao(s, queda, !!amb.escuro)
     this.spray = chuva ? SPRAY.chuva : neve ? SPRAY.neve : null
@@ -1030,7 +1045,9 @@ export class Cena3D {
 
   /** Posição dos rivais neste quadro (rodas esterçam e giram; luz de freio pela desaceleração). */
   desenharRivais(cs: Carro[], dt: number, is: number[] = []) {
-    const h = Math.min(dt, 1 / 30)
+    const h = Math.min(dt, 1 / 30), passo = this.pista.comprimento / this.pista.n
+    this.sTorcida.length = 1 + cs.length
+    cs.forEach((_, k) => { this.sTorcida[1 + k] = (is[k] ?? 0) * passo })
     cs.forEach((c, k) => {
       const g = this.rivais[k]
       if (!g) return
@@ -1158,11 +1175,35 @@ export class Cena3D {
     v.y = p.plana ? 0 : alturaNaPista(p, v.x, -v.z, pr.i)
   }
 
+  /**
+   * A equipe do box e a bandeira (equipe3d.ts), depois de `desenharRivais` e antes de
+   * `desenhar` (que desenha o quadro): o carro no macaco sobe uns centímetros. `bandeira`:
+   * alguém já recebeu a bandeirada.
+   */
+  desenharBox(carros: readonly CarroNoBox[], bandeira: boolean, dt: number) {
+    const h = Math.min(dt, 1 / 30)
+    this.festa = bandeira ? 1 : 0
+    this.bandeirada?.passo(bandeira && !this.emReplay, h)
+    if (!this.equipe) return
+    this.equipe.passo(this.emReplay ? [] : carros, h)
+    // o do jogador sobe em `desenhar`, que o põe no lugar depois
+    for (const c of carros) {
+      const e = c.quem < 0 ? 0 : this.equipe.ergueDe(c.quem), g = this.rivais[c.quem]
+      if (e && g) g.position.y += e
+    }
+  }
+
   /** Desenha um quadro. `fantasma` é a pose do fantasma, ou null. */
   desenhar(c: Carro, freando: boolean, fantasma: { x: number; y: number; psi: number } | null, dt: number, i = 0) {
     this.pintarLinha(c, i)
+    if (this.torcida) {
+      this.sTorcida[0] = i * (this.pista.comprimento / this.pista.n)
+      if (this.sTorcida.length < 1) this.sTorcida.length = 1
+      this.torcida.animar(this.sTorcida, Math.min(dt, 1 / 30), this.festa)
+    }
     const g = this.carro, p = this.pista
     this.assentar(g, c.x, c.y, c.psi, i)
+    if (this.equipe) g.position.y += this.equipe.ergueDe(-1) // no macaco do box (equipe3d.ts)
     if (this.arrancada) posarParaquedas(g, c, this.tempo)
     const h = Math.min(dt, 1 / 30)
     // dano (dano.ts): a lataria amassa e o motor batido solta fumaça

@@ -5,13 +5,14 @@
 // uma vez. Só desenho: a física não vê nada daqui.
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
-  MeshLambertMaterial, Object3D, PlaneGeometry, RepeatWrapping, type Scene,
+  MeshLambertMaterial, Object3D, PlaneGeometry, type Scene, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { type Altura, sorteio } from "./cenario-pecas"
 import type { Ambiente } from "./ambiente"
 import { naFrenteDasGaragens } from "./pit"
 import { type Pista, pontoLateral } from "./pista"
+import { lugaresNoDegrau } from "./torcida3d"
 
 /** Marcas das placas (inventadas ou da casa): texto, fundo, letra. */
 export const PATROCINIOS = [
@@ -89,21 +90,6 @@ function malhaDasPlacas(p: Pista): Mesh | null {
   return new Mesh(g, new MeshBasicMaterial({ map: texPatrocinios(), polygonOffset: true, polygonOffsetFactor: -1 }))
 }
 
-/** Textura de torcida: pontinhos coloridos em fileiras (a mesma ideia da arquibancada da reta). */
-function texTorcida(): CanvasTexture {
-  const cv = document.createElement("canvas"); cv.width = 256; cv.height = 64
-  const x = cv.getContext("2d")!, rnd = sorteio(77)
-  x.fillStyle = "#5b6470"; x.fillRect(0, 0, 256, 64)
-  const cores = ["#ef4444", "#facc15", "#3b82f6", "#f8fafc", "#22c55e", "#f97316", "#a855f7", "#111827"]
-  for (let f = 0; f < 8; f++) for (let c = 0; c < 64; c++) {
-    if (rnd() < 0.3) continue
-    x.fillStyle = cores[Math.floor(rnd() * cores.length)]
-    x.fillRect(c * 4 + 1, f * 8 + 1, 3, 5)
-  }
-  const t = new CanvasTexture(cv); t.wrapS = RepeatWrapping
-  return t
-}
-
 export interface Lugar { x: number; y: number; z: number; rumo: number; comp: number; fundo: number }
 
 /** Retângulo do lugar (comprimento ao longo de `rumo`, fundo para longe da pista) contém (x, y)? */
@@ -140,17 +126,22 @@ export function lugaresDeArquibancada(p: Pista, ocupado: (x: number, y: number) 
 }
 
 /** Uma arquibancada em peças (concreto, torcida, cobertura), já no lugar. */
-function pecasDaArquibancada(l: Lugar, comp: number): { concreto: BufferGeometry[]; gente: BufferGeometry[]; teto: BufferGeometry[] } {
+function pecasDaArquibancada(l: Lugar, comp: number, sorte: () => number): { concreto: BufferGeometry[]; lugares: Vector3[]; teto: BufferGeometry[] } {
   const degraus = 7, alto = degraus * 0.9 + 3
   const m = new Matrix4().makeRotationY(l.rumo).setPosition(0, 0, 0)
   // a frente (degrau de baixo) fica no meio do retângulo menos meio fundo: +z para longe da pista
   const mover = (g: BufferGeometry) => g.translate(0, 0, -l.fundo).applyMatrix4(m).translate(l.x, l.z - 0.3, -l.y)
-  const concreto: BufferGeometry[] = [], gente: BufferGeometry[] = []
-  for (let d = 0; d < degraus; d++) (d % 2 ? concreto : gente).push(mover(new BoxGeometry(comp, 0.9, 1.5).translate(0, 0.75 + d * 0.9, d * 1.5)))
+  const concreto: BufferGeometry[] = [], lugares: Vector3[] = []
+  // os degraus de concreto e a torcida sentada neles (torcida3d.ts), já no lugar
+  const moverPonto = (v: Vector3) => v.add(new Vector3(0, 0, -l.fundo)).applyMatrix4(m).add(new Vector3(l.x, l.z - 0.3, -l.y))
+  for (let d = 0; d < degraus; d++) {
+    concreto.push(mover(new BoxGeometry(comp, 0.9, 1.5).translate(0, 0.75 + d * 0.9, d * 1.5)))
+    lugares.push(...lugaresNoDegrau(comp, 1.2 + d * 0.9, d * 1.5, sorte).map(moverPonto))
+  }
   concreto.push(mover(new BoxGeometry(comp, alto, 0.4).translate(0, alto / 2, degraus * 1.5)))
   for (let x = -comp / 2 + 3; x < comp / 2; x += 10) concreto.push(mover(new BoxGeometry(0.3, alto, 0.3).translate(x, alto / 2, -0.3)))
   const teto = [mover(new BoxGeometry(comp + 1, 0.3, degraus * 1.5 + 2).rotateX(-0.08).translate(0, alto, degraus * 0.75))]
-  return { concreto, gente, teto }
+  return { concreto, lugares, teto }
 }
 
 /** Tendas de bico atrás das arquibancadas (o paddock dos patrocinadores). */
@@ -222,14 +213,11 @@ export function montarArredores(s: Scene, p: Pista, amb: Ambiente, alt: Altura, 
   if (placas) s.add(placas)
   const lugares = amb.boxes === false ? [] : lugaresDeArquibancada(p, ocupado, alt)
   if (lugares.length) {
-    const concreto: BufferGeometry[] = [], gente: BufferGeometry[] = [], teto: BufferGeometry[] = []
-    for (const l of lugares) { const a = pecasDaArquibancada(l, l.comp); concreto.push(...a.concreto); gente.push(...a.gente); teto.push(...a.teto) }
-    const tex = texTorcida(); tex.repeat.set(lugares[0].comp / 40, 1)
-    s.add(
-      new Mesh(mergeGeometries(concreto)!, new MeshLambertMaterial({ color: 0x9aa1a9 })),
-      new Mesh(mergeGeometries(gente)!, new MeshLambertMaterial({ map: tex })),
-      new Mesh(mergeGeometries(teto)!, new MeshLambertMaterial({ color: 0xe5e7eb })),
-    )
+    const concreto: BufferGeometry[] = [], gente: Vector3[] = [], teto: BufferGeometry[] = [], sorte = sorteio(77)
+    for (const l of lugares) { const a = pecasDaArquibancada(l, l.comp, sorte); concreto.push(...a.concreto); gente.push(...a.lugares); teto.push(...a.teto) }
+    const degraus = new Mesh(mergeGeometries(concreto)!, new MeshLambertMaterial({ color: 0x9aa1a9 }))
+    degraus.userData.lugares = gente // a torcida (torcida3d.ts), já nas coordenadas da cena
+    s.add(degraus, new Mesh(mergeGeometries(teto)!, new MeshLambertMaterial({ color: 0xe5e7eb })))
   }
   const usado = (x: number, y: number) => ocupado(x, y) || lugares.some((l) => dentro(l, x, y, 3))
   const t = amb.boxes === false ? null : tendas(lugares, usado, p, alt)

@@ -2,7 +2,7 @@
 // arquibancada e boxes na reta, pneus nas curvas fechadas e placas de patrocínio.
 // Só desenho, montado uma vez. Tudo de geometria simples e materiais sem textura
 // pesada: o quadro seguia em ~1 ms e precisa continuar perto disso.
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, type Scene } from "three"
+import { BoxGeometry, BufferGeometry, CylinderGeometry, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, type Scene, Vector3 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { PISTA_ARRANCADA } from "./arrancada"
 import { naFrenteDasGaragens } from "./pit"
@@ -114,28 +114,26 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
 }
 
 /**
- * Torcida em pé atrás do muro, dos dois lados da largada (60 m antes a 120 m depois da linha):
- * bonecos de duas caixas (corpo e cabeça) com a cor da camiseta. Uma `InstancedMesh`, uma chamada.
+ * Torcida em pé atrás do muro, dos dois lados da largada (60 m antes a 120 m depois da linha), de
+ * frente para a pista. Só os lugares: quem desenha e anima é torcida3d.ts (`userData.lugares`).
  */
-export function torcida(p: Pista): InstancedMesh | null {
-  const rnd = sorteio(4242), lugares: { x: number; y: number; z: number; rumo: number; esc: number }[] = []
+export function torcida(p: Pista): Object3D | null {
+  const rnd = sorteio(4242), lugares: Vector3[] = [], giros: number[] = []
   for (const lado of [1, -1]) for (let s = -60; s < 120; s += 1.3) for (const fila of [0, 1]) {
     if (rnd() < 0.25) continue
     const i = (Math.round(s) + p.n) % p.n, d = p.muro + 0.9 + fila * 0.9 + rnd() * 0.3
     if (naFrenteDasGaragens(p.pit, i * (p.comprimento / p.n), lado)) continue
     const q = pontoLateral(p, i, lado * d)
     if (!livre(p, q.x, q.y, p.muro + 0.6)) continue
-    lugares.push({ x: q.x, y: q.y, z: p.z[i], rumo: p.rumo[i] + (lado > 0 ? -Math.PI / 2 : Math.PI / 2) + (rnd() - 0.5) * 0.6, esc: 0.9 + rnd() * 0.2 })
+    // de pé no chão: o quadril na altura das pernas (torcida3d.ts)
+    lugares.push(new Vector3(q.x, p.z[i], -q.y))
+    // o -z da pessoa olha para a pista
+    giros.push(p.rumo[i] + (lado > 0 ? Math.PI : 0) + (rnd() - 0.5) * 0.6)
   }
   if (!lugares.length) return null
-  const corpo = mergeGeometries([new BoxGeometry(0.42, 1.15, 0.28).translate(0, 0.58, 0), new BoxGeometry(0.24, 0.26, 0.24).translate(0, 1.32, 0)])!
-  const m = new InstancedMesh(corpo, new MeshLambertMaterial({ color: 0xffffff }), lugares.length)
-  const cores = [0xd11a2a, 0xfacc15, 0x1d5fd6, 0xf8fafc, 0x16a34a, 0xf97316, 0x7c3aed, 0x111827], o = new Object3D(), c = new Color()
-  lugares.forEach((q, k) => {
-    o.position.set(q.x, q.z, -q.y); o.rotation.set(0, q.rumo, 0); o.scale.setScalar(q.esc); o.updateMatrix()
-    m.setMatrixAt(k, o.matrix); m.setColorAt(k, c.setHex(cores[Math.floor(rnd() * cores.length)]))
-  })
-  return m
+  const o = new Object3D()
+  o.userData = { lugares, giros, emPe: true }
+  return o
 }
 
 /**
