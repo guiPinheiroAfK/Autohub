@@ -72,7 +72,7 @@ export class SalaDeReplay {
     if (passo > 0) this.irPara(f.t + passo >= f.dura ? 0 : f.t + passo)
     this.desenhar(passo)
     const eu = f.bonecos[0], a = f.ambiente
-    this.som?.atualizar(eu, { gas: this.tocando ? f.marcas[0].gas : 0, zebra: passo ? a.zebra : 0, grama: passo ? a.grama : 0, brita: passo ? a.brita : 0, impacto: passo ? a.impacto : 0, raspa: passo ? a.raspa : 0, ar: passo ? Math.hypot(eu.vx, eu.vy) : 0 })
+    this.som?.atualizar(eu, { gas: this.tocando ? f.marcas[0].gas : 0, zebra: passo ? a.zebra : 0, grama: passo ? a.grama : 0, brita: passo ? a.brita : 0, impacto: passo ? a.impacto : 0, raspa: passo ? a.raspa : 0, ar: passo ? Math.hypot(eu.vx, eu.vy) : 0, parado: !this.tocando })
     this.som?.rival(null)
     this.som?.sirene(null)
   }
