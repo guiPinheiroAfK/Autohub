@@ -2093,6 +2093,9 @@ export class JogoV4 {
   }
 
   /** Desenha o quadro atual (3D + HUD). Devolve os ms gastos. */
+  /** Quando a coluna de cronometragem foi repintada (ms, performance.now). */
+  private placarEm = -Infinity
+
   desenhar(dt: number): number {
     const t0 = performance.now()
     const w = this.mundo, tv = tempoDaVolta(w)
@@ -2114,6 +2117,8 @@ export class JogoV4 {
     this.cena.jogadorEmS = w.proj.s
     if (this.transito) this.cena.desenharTrafego(this.transito.carros, dt, this.transito.bloqueios, this.policia)
     this.cena.desenharBox(this.carrosNoBox(), !!this.corrida && this.corrida.chegada.size > 0, dt)
+    // a coluna de cronometragem (detalhes3d.ts): as posições, duas vezes por segundo
+    if (t0 - this.placarEm > 500) { this.placarEm = t0; this.cena.placar(!on && this.rivais.length && !this.arrancada ? this.posicoes() : null) }
     this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
     if (this.ajudaAuto && velocidade(w.carro) > 15) { this.ajudaAuto = false; this.mostrarAjuda = false }
