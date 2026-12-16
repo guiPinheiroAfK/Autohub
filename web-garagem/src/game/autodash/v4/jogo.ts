@@ -2235,7 +2235,7 @@ export class JogoV4 {
     const c = w.carro, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
     const ar = Math.hypot(c.vx * cp - c.vy * sp - w.ar.x, c.vx * sp + c.vy * cp - w.ar.y)
     if (this.transito) { this.som?.ambiente(acusticaDaRodovia(w.proj.s)); this.som?.sirene(this.policia && !this.pausado && !this.placar?.fim ? sireneDe(this.policia, c) : null) }
-    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, raspa: w.raspa, ar })
+    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, raspa: w.raspa, ar, parado: this.pausado && !this.online })
     this.som?.rival(this.somDoRival())
     for (const r of this.rivais) r.impacto = 0
     for (const c of this.transito?.carros ?? []) c.impacto = 0
