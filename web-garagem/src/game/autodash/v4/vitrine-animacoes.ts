@@ -88,7 +88,8 @@ export class VitrineAnimacoes {
     this.t = 0
     this.ciclo = -1
     this.mundo = null
-    this.c3.modoCamera = CENAS_ANIMACAO[this.cena].id === "volante" ? 3 : this.modoAntes
+    // a câmera de dentro esconde a carroceria: nas outras cenas, quem estava no cockpit vê de trás
+    this.c3.modoCamera = CENAS_ANIMACAO[this.cena].id === "volante" ? 3 : this.modoAntes === 3 ? 0 : this.modoAntes
     this.c3.volanteNaMao = null
     if (CENAS_ANIMACAO[this.cena].id === "podio") this.c3.mostrarPodio(this.top)
     else this.c3.esconderPodio()

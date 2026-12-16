@@ -48,7 +48,8 @@ export function amassarCarro(g: Group, d: Dano | undefined) {
   const chave = `${passo(f)},${passo(t)},${passo(e)},${passo(di)}`
   if ((g.userData.amassado ?? "0,0,0,0") === chave) return
   g.userData.amassado = chave
-  const malhas = (g.userData.carroceria as Mesh[] | undefined) ?? []
+  // só as malhas: a asa é um grupo (a equipe do box tira e põe) e não amassa
+  const malhas = ((g.userData.carroceria as Mesh[] | undefined) ?? []).filter((m) => m.isMesh)
   // o tamanho da lataria (uma vez): de onde a onde vai cada zona
   let caixa = g.userData.caixaLataria as { x0: number; x1: number; z: number } | undefined
   if (!caixa) {

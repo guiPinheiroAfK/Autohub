@@ -38,12 +38,14 @@ function servicoDoBox(e: EstadoPneus): string {
 
 /**
  * A escolha da parada, enquanto ainda dá (dono, 15/12: "não ficou muito claro a hora de decidir
- * o que eles vão arrumar"): um quadro no meio da tela, da chamada ao box até o carro parar,
+ * o que eles vão arrumar"): um quadro embaixo, no meio, da chamada ao box até o carro parar,
  * com os dois serviços lado a lado (o escolhido aceso, com o tempo de cada um como o carro
  * está) e o pneu que vai entrar, na cor dele.
  */
-function escolhaDaParada(x: CanvasRenderingContext2D, L: number, y: number, e: EstadoPneus) {
-  const b = e.box, W = 330, H = e.pneu ? 78 : 56, x0 = L / 2 - W / 2
+function escolhaDaParada(x: CanvasRenderingContext2D, L: number, e: EstadoPneus) {
+  // embaixo, sobre o volante e o painel: no meio da tela tapava a pit lane e a vaga (dono, 16/12:
+  // "não dá pra ver onde to indo")
+  const b = e.box, W = 330, H = e.pneu ? 78 : 56, x0 = L / 2 - W / 2, y = 540 - H - 10
   x.save()
   x.shadowBlur = 0
   x.fillStyle = "rgba(10,14,22,.78)"; x.strokeStyle = "rgba(253,224,71,.55)"; x.lineWidth = 1.5
@@ -151,11 +153,11 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     x.fillText(b.limitador ? `LIMITADOR ${PIT.limite} km/h` : "PIT LANE", L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(b.trocou ? (e.pneu ? "pneu novo: siga para a saída" : "pronto: siga para a saída") : "pare na sua vaga (a do anel de luz)", L / 2, my + 18)
-    if (!b.trocou && !e.voltaDeVolta && (e.pneu || e.dano)) escolhaDaParada(x, L, my + 30, e)
+    if (!b.trocou && !e.voltaDeVolta && (e.pneu || e.dano)) escolhaDaParada(x, L, e)
   } else if (e.ateEntrada != null) {
     x.font = "bold 16px system-ui"; x.fillStyle = "#fde047"
     x.fillText(`BOX · entrada da pit lane em ${Math.round(e.ateEntrada)} m (à direita)`, L / 2, my)
-    escolhaDaParada(x, L, my + 12, e)
+    escolhaDaParada(x, L, e)
   } else if (e.ofertaBox && e.dano) {
     const d = e.dano, furos = d.furos.filter((f) => f).length
     x.font = "bold 18px system-ui"; x.fillStyle = "#fb923c"
