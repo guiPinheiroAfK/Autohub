@@ -1245,6 +1245,14 @@ export class Cena3D {
     }
     const g = this.carro, p = this.pista
     this.assentar(g, c.x, c.y, c.psi, i)
+    // capotando (capotar.ts): o carro inteiro gira no eixo do comprimento, com o centro de massa
+    // na altura que a física dá e no lugar dela (a direita do carro é +z local)
+    if (c.capota) {
+      const k = c.capota, h = c.def.altura
+      g.rotation.x += k.fi
+      g.position.y += k.y - h * Math.cos(k.fi)
+      g.position.x -= h * Math.sin(k.fi) * Math.sin(c.psi); g.position.z -= h * Math.sin(k.fi) * Math.cos(c.psi)
+    }
     if (this.equipe) g.position.y += this.equipe.ergueDe(-1) // no macaco do box (equipe3d.ts)
     if (this.arrancada) posarParaquedas(g, c, this.tempo)
     const h = Math.min(dt, 1 / 30)

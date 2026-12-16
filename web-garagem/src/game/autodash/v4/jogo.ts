@@ -1630,7 +1630,7 @@ export class JogoV4 {
     const i = ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
     const q = pontoLateral(p, i, pit ? faixaTrabalho(p, pit) : Math.sign(w.proj.lado || 1) * (p.meia - 2))
     c.x = q.x; c.y = q.y; c.psi = p.rumo[i]; c.vx = 0; c.vy = 0; c.r = 0; c.delta = 0
-    c.dano = novoDano()
+    c.dano = novoDano(); c.capota = null
     if (c.pneu) c.pneu = novoPneu(c.pneu.composto, c.pneu.volta)
     w.proj = projetar(p, c.x, c.y, i)
     w.voltaIni = null; w.invalida = false
@@ -2239,7 +2239,9 @@ export class JogoV4 {
       if (this.sobra > MAX_PASSOS) this.sobra = 0
       this.passos(n)
       const v = velocidade(this.mundo.carro)
-      this.paradoT = v * 3.6 < RESGATE.kmh && Math.abs(this.mundo.proj.lado) > this.pista.meia ? this.paradoT + dt : 0
+      // virado (capotar.ts) o resgate vale até no meio da pista
+      const virado = !!this.mundo.carro.capota?.parado
+      this.paradoT = v * 3.6 < RESGATE.kmh && (virado || Math.abs(this.mundo.proj.lado) > this.pista.meia) ? this.paradoT + dt : 0
     }
     if (this.sala) {
       if (this.online) this.quadroOnline(dt)
