@@ -2235,7 +2235,7 @@ export class JogoV4 {
     // o ouvido é a câmera (som-de-fora.ts): de fora, o carro chega, passa e vai embora
     this.ouvidoCamera.daCamera(this.cena.camera, dt)
     this.som?.ouvir(this.ouvidoCamera.de(c))
-    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, raspa: w.raspa, ar })
+    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, raspa: w.raspa, ar, parado: this.pausado && !this.online })
     this.som?.rival(this.somDoRival())
     for (const r of this.rivais) r.impacto = 0
     for (const c of this.transito?.carros ?? []) c.impacto = 0

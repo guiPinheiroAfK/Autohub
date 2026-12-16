@@ -25,7 +25,7 @@ export interface Ambiente { zebra: number; grama: number; brita: number; impacto
 const X = 0, Y = 1, PSI = 2, VX = 3, VY = 4, R = 5, AX = 6, AY = 7, DELTA = 8, USO_F = 9, USO_R = 10, RPM = 11, PANO = 12, I = 13, GAS = 14, MARCHA = 15, BITS = 16, EXTRA = 17, CAMPOS = 18
 const SUAVES = [X, Y, VX, VY, R, AX, AY, DELTA, USO_F, USO_R, RPM, PANO, GAS] as const
 const AMB = 12
-const B = { freando: 1, ativo: 2, farol: 4, alerta: 8, esq: 16, dir: 32, re: 64, patinou: 128, travou: 256 }
+const B = { freando: 1, ativo: 2, farol: 4, alerta: 8, esq: 16, dir: 32, re: 64, patinou: 128, travou: 256, travouR: 512 }
 
 /** A fita: quadros de tamanho fixo num bloco só, para gravar sem alocar a cada quadro. */
 export class Gravador {
@@ -70,7 +70,7 @@ export class Gravador {
     f[o + DELTA] = c.delta; f[o + USO_F] = c.usoF; f[o + USO_R] = c.usoR; f[o + RPM] = c.cambio.rpm; f[o + PANO] = c.paraquedas ?? 0
     f[o + I] = m.i; f[o + GAS] = m.gas; f[o + MARCHA] = c.cambio.marcha; f[o + EXTRA] = m.extra
     f[o + BITS] = (m.freando ? B.freando : 0) | (m.ativo ? B.ativo : 0) | (m.farol ? B.farol : 0) | (m.alerta ? B.alerta : 0)
-      | (m.seta > 0 ? B.esq : m.seta < 0 ? B.dir : 0) | (c.cambio.re ? B.re : 0) | (c.patinouR ? B.patinou : 0) | (c.travouF ? B.travou : 0)
+      | (m.seta > 0 ? B.esq : m.seta < 0 ? B.dir : 0) | (c.cambio.re ? B.re : 0) | (c.patinouR ? B.patinou : 0) | (c.travouF ? B.travou : 0) | (c.travouR ? B.travouR : 0)
     if (!c.dano) return
     const h = (this.danos[k] ??= []), total = totalDano(c.dano) + c.dano.rodas.reduce((s, r) => s + r, 0) + c.dano.furos.filter(Boolean).length
     if (h.length && Math.abs(h[h.length - 1].total - total) < 0.01) return
@@ -145,7 +145,7 @@ export class Replay {
       c.vx = entre(VX); c.vy = entre(VY); c.r = entre(R); c.ax = entre(AX); c.ay = entre(AY); c.delta = entre(DELTA)
       c.usoF = entre(USO_F); c.usoR = entre(USO_R); c.paraquedas = entre(PANO) || undefined
       c.cambio.rpm = entre(RPM); c.cambio.marcha = D[o + MARCHA]; c.cambio.re = !!(bits & B.re)
-      c.patinouR = !!(bits & B.patinou); c.travouF = !!(bits & B.travou)
+      c.patinouR = !!(bits & B.patinou); c.travouF = !!(bits & B.travou); c.travouR = !!(bits & B.travouR)
       m.i = D[o + I]; m.gas = entre(GAS); m.extra = D[o + EXTRA]
       m.freando = !!(bits & B.freando); m.ativo = !!(bits & B.ativo); m.farol = !!(bits & B.farol); m.alerta = !!(bits & B.alerta)
       m.seta = bits & B.esq ? 1 : bits & B.dir ? -1 : 0

@@ -76,7 +76,7 @@ export class SalaDeReplay {
     const eu = f.bonecos[0], a = f.ambiente
     // o ouvido na câmera do replay (som-de-fora.ts): na de TV o carro passa por ela
     if (this.som) { this.ouvido.daCamera(this.cena.camera, dt); this.som.ouvir(this.ouvido.de(eu)) }
-    this.som?.atualizar(eu, { gas: this.tocando ? f.marcas[0].gas : 0, zebra: passo ? a.zebra : 0, grama: passo ? a.grama : 0, brita: passo ? a.brita : 0, impacto: passo ? a.impacto : 0, raspa: passo ? a.raspa : 0, ar: passo ? Math.hypot(eu.vx, eu.vy) : 0 })
+    this.som?.atualizar(eu, { gas: this.tocando ? f.marcas[0].gas : 0, zebra: passo ? a.zebra : 0, grama: passo ? a.grama : 0, brita: passo ? a.brita : 0, impacto: passo ? a.impacto : 0, raspa: passo ? a.raspa : 0, ar: passo ? Math.hypot(eu.vx, eu.vy) : 0, parado: !this.tocando })
     this.som?.rival(null)
     this.som?.sirene(null)
   }

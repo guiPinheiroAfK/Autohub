@@ -16,8 +16,9 @@
 import { AudioBus } from "../audio"
 import { CREDITO_GRAVACAO, ENGINE_PROFILES, GRAVACAO_DO_PERFIL } from "../sound/profiles"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
-import { type Carro, escorrega, velocidade } from "./carro"
+import { type Carro, velocidade } from "./carro"
 import { type Escuta, SaidaDeFora, agudosDeFora, doppler, ganhoDeFora } from "./som-de-fora"
+import { pneuNoChao } from "./som-pneu"
 
 /** Motores que a V4 oferece (perfis do som antigo que cobrem o giro do carro de teste). */
 export const MOTORES_V4 = ["v8-plano", "i6-corrida", "boxer6", "v10", "v12", "i4", "i4-turbo", "i6", "v6", "v8-cruzado", "v8-cruzado-ford", "i4-pequeno", "i6-aspirado", "v6-biturbo"] as const
@@ -40,6 +41,8 @@ export interface Ambiente {
   raspa?: number
   /** Ar contra o carro (m/s): a velocidade mais o vento. Sem isso, a velocidade. */
   ar?: number
+  /** Jogo ou replay pausado: o carro congela no meio da derrapagem e o pneu tem de calar. */
+  parado?: boolean
 }
 
 /** Volumes de cada camada (0..1 no mestre). */
@@ -273,11 +276,11 @@ export class SomMotor {
     set(this.admBanda.frequency, 600 + cb.rpm * 0.4, 0.03)
     set(this.ganhoAdm.gain, proprio * mudo * MIXAGEM.admissao * carga * (cb.rpm / 7600), 0.03)
 
-    // pneu: canta perto do limite, grita de lado
-    const lim = Math.max(c.usoF, c.usoR), b = Math.abs(escorrega(c))
-    const canta = v < 4 ? 0 : Math.min(1, Math.max(0, (lim - 0.9) * 4) + Math.max(0, b - 0.06) * 4 + (c.travouF ? 0.6 : 0))
-    set(this.ganhoPneu.gain, mudo * MIXAGEM.pneu * canta * (a.grama > 0.9 ? 0.2 : 1), 0.04)
-    set(this.pneuBanda.frequency, 950 + Math.min(600, b * 1500), 0.05)
+    // pneu: quando soa é com som-pneu.ts; a saída é um pouco mais lenta, para a patinada que pisca não picotar
+    // o tom sobe com a borracha arrastando mais rápido (de lado, patinando ou travada)
+    const pn = pneuNoChao(c), canta = a.parado ? 0 : pn.canta
+    set(this.ganhoPneu.gain, mudo * MIXAGEM.pneu * canta * (a.grama > 0.9 ? 0.2 : 1), mudo * canta > 0 ? 0.04 : 0.1)
+    set(this.pneuBanda.frequency, 950 + Math.min(600, pn.desliza * 45), 0.05)
 
     // vento: pelo ar relativo (vento contra assobia mais)
     const kmh = (a.ar ?? v) * 3.6
