@@ -31,7 +31,7 @@ import { VISUAL_PADRAO, type VisualCarro, normalizarVisual } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { PIT, type Pit, entre, naFrenteDasGaragens, naGaragem, portaDasGaragens, recuoDo } from "./pit"
 import { amassarCarro } from "./amassado"
-import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox } from "./equipe3d"
+import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox, type SomDaEquipe } from "./equipe3d"
 import { Torcida, assentosDaCena } from "./torcida3d"
 import { GARAGEM_3D, montarGaragens } from "./garagens3d"
 import { CAMINHAO, CaminhaoIndo, GUINCHO_3D, type Quebra, RAIO_RODA_GUINCHO, montarBraco, montarGuincho, posarGuincho, poseDoGuincho } from "./guincho3d"
@@ -1232,6 +1232,8 @@ export class Cena3D {
     if (d2 === Infinity) return null
     return { perto: pertoDaPlateia(Math.sqrt(d2)), animo: animoDaPlateia(s, this.sTorcida, this.pista.comprimento), festa: this.podio ? 1 : this.festa }
   }
+  /** Os barulhos da equipe do box desde o último quadro (o som toca, som-do-box.ts). */
+  sonsDaEquipe(): SomDaEquipe[] { return this.equipe?.tirarSons() ?? [] }
 
   /** Desenha um quadro. `fantasma` é a pose do fantasma, ou null. */
   desenhar(c: Carro, freando: boolean, fantasma: { x: number; y: number; psi: number } | null, dt: number, i = 0) {

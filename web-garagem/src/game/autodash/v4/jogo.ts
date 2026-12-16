@@ -36,6 +36,7 @@ import { REBOBINAR, Rebobinador } from "./rebobinar"
 import { Gravador, SEM_MARCAS } from "./replay"
 import { type Filtro, SalaDeReplay, guardarVeiculo } from "./sala-de-replay"
 import type { EstadoArvore } from "./cenario-arrancada"
+import { ouvidoDaCamera } from "./som-do-box"
 import { type MotorV4, SomMotor, descreverMotor } from "./som"
 import { CARROS, nomeDaClasse } from "./carros"
 import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
@@ -135,6 +136,8 @@ export interface EstadoToque {
   arrancada: boolean
   /** O nome do pneu da próxima parada, quando há troca (tecla 4). */
   pneu: string | null
+  /** O serviço da próxima parada (tecla 6), quando a pista tem box e há o que arrumar. */
+  servico: string | null
   /** O aviso "ir ao box?" está na tela (tecla 5). */
   box: boolean
   /** O piloto de teste pode dirigir aqui (tecla 3): no tutorial e no Drift. */
@@ -144,7 +147,7 @@ export interface EstadoToque {
   /** No campeonato, o botão do fim leva à tabela em vez de correr de novo. */
   segue: boolean
 }
-export type AcaoToque = "pausa" | "camera" | "resgate" | "sobe" | "reduz" | "pneu" | "box" | "piloto" | "recomeca"
+export type AcaoToque = "pausa" | "camera" | "resgate" | "sobe" | "reduz" | "pneu" | "servico" | "box" | "piloto" | "recomeca"
 
 /** Volta de desaceleração (`desacelerar`): m/s enquanto os outros correm, e a dose de freio. */
 const FIM_DE_PROVA = { ritmo: 18, freio: 0.3 }
@@ -692,6 +695,7 @@ export class JogoV4 {
     else if (a === "resgate") this.resgate()
     else if (a === "sobe" || a === "reduz") this.trocarMarcha(a === "sobe" ? 1 : -1)
     else if (a === "pneu") this.trocarPneuDoBox()
+    else if (a === "servico") this.trocarServicoDoBox()
     else if (a === "box") this.aceitarBox()
     else if (a === "piloto") this.alternarPiloto()
     else this.recomecarOuSeguir()
@@ -724,6 +728,7 @@ export class JogoV4 {
     return {
       manual: this.sequencial, embreagem: this.comEmbreagem, alerta: this.sinais.alerta, seta: this.sinais.seta, arrancada: !!this.arrancada,
       pneu: this.mundo.carro.pneu && this.pista.pit ? COMPOSTOS[this.mundo.box.trocar].nome : null,
+      servico: this.pista.pit && (this.mundo.carro.pneu || this.mundo.carro.dano) ? NOME_SERVICO[this.mundo.box.servico] : null,
       box: !!this.ofertaBox && !this.boxChamado, piloto: !!this.tutorial || !!this.drift,
       fim: this.acabou && !this.online, segue: this.etapaValeu,
     }
@@ -1923,6 +1928,12 @@ export class JogoV4 {
   }
 
   /** O ronco do rival mais perto: distância, quanto se aproxima e de que lado está. */
+  /** A equipe do box (parafusadeira e martelo), ouvida de onde a câmera está (som-do-box.ts). */
+  private ouvirBox() {
+    const sons = this.cena.sonsDaEquipe()
+    if (sons.length) this.som?.box(sons, ouvidoDaCamera(this.cena.camera))
+  }
+
   private readonly ouvidoCamera = new OuvidoDaCamera()
   private somDoRival() {
     const c = this.ouvidoCamera
@@ -2073,8 +2084,8 @@ export class JogoV4 {
     // o vencedor: o menor tempo de chegada
     let venceu = "", melhor = Infinity
     for (const [nome, t] of this.corrida?.chegada ?? []) if (t < melhor) { melhor = t; venceu = nome }
-    const por = (quem: number, c: Carro, vaga: number, fase: FaseNoBox | null, nome: string, plano: PlanoDaParada | null = null, falta = 0) => {
-      if (fase) out.push({ quem, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase, venceu: nome === venceu, plano: fase === "troca" ? plano : null, feito: plano ? plano.total - falta : 0 })
+    const por = (quem: number, c: Carro, vaga: number, fase: FaseNoBox | null, nome: string, plano: PlanoDaParada | null = null, falta = 0, composto = c.pneu?.composto) => {
+      if (fase) out.push({ quem, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase, venceu: nome === venceu, plano: fase === "troca" ? plano : null, feito: plano ? plano.total - falta : 0, composto })
     }
     const fase = (b: ParadaRival, s: number): FaseNoBox | null =>
       b.fase === "troca" ? (b.fica ? "fica" : "troca") : b.fase === "sai" ? "sai" : b.vaga - s < JogoV4.EQUIPE_SAI && b.vaga - s > -PIT.folgaBox ? "vem" : null
@@ -2084,7 +2095,7 @@ export class JogoV4 {
       // as duas vagas da garagem do jogador: a mais perto de onde ele está
       const vaga = Math.abs(s - (pit.box - PIT.vaga)) < Math.abs(s - (pit.box + PIT.vaga)) ? pit.box - PIT.vaga : pit.box + PIT.vaga
       const f: FaseNoBox | null = b.troca > 0 ? "troca" : b.trocou ? (b.naPit ? "sai" : null) : b.naPit && vaga - s > -PIT.folgaBox ? "vem" : null
-      por(-1, c, vaga, f, EU, b.plano, b.troca)
+      por(-1, c, vaga, f, EU, b.plano, b.troca, b.trocar)
     }
     if (!this.online) this.rivais.forEach((r, k) => { if (r.box && !r.guinchado) por(k, r.carro, r.box.vaga, fase(r.box, r.proj.s), r.nome, r.box.plano ?? null, r.box.troca) })
     return out
@@ -2214,6 +2225,7 @@ export class JogoV4 {
       const t0 = performance.now()
       this.vitrine.quadro(dt, this.hud)
       this.som?.plateia(this.cena.ouvirTorcida())
+      this.ouvirBox()
       guardar(this.quadros, dt * 1000); guardar(this.custo, performance.now() - t0)
       this.raf = requestAnimationFrame((tt) => this.quadro(tt))
       return
@@ -2233,6 +2245,7 @@ export class JogoV4 {
       if (this.online) this.quadroOnline(dt)
       this.sala.quadro(dt)
       this.som?.plateia(this.cena.ouvirTorcida())
+      this.ouvirBox()
       this.raf = requestAnimationFrame((tt) => this.quadro(tt))
       return
     }
@@ -2247,6 +2260,7 @@ export class JogoV4 {
     this.som?.rival(this.somDoRival())
     // a plateia de onde a câmera está (plateia.ts): murmúrio, o "uuuh" do carro passando, palmas na festa
     this.som?.plateia(this.cena.ouvirTorcida())
+    this.ouvirBox()
     for (const r of this.rivais) r.impacto = 0
     for (const c of this.transito?.carros ?? []) c.impacto = 0
     // faísca e raspagem: o muro manda; sem muro, o contato com um rival (C3)

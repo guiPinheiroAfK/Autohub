@@ -550,7 +550,7 @@ const _m = new Matrix4()
  * `troca`: na parada (equipe3d.ts), quanto cada roda está fora do cubo (m) e quais já são novas
  * (sem o dano no desenho).
  */
-export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano, troca?: { fora: ArrayLike<number>; novas: readonly boolean[] } | null) {
+export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano, troca?: { fora: ArrayLike<number>; novas: readonly boolean[]; esconde?: readonly boolean[] } | null) {
   const pivos = g.userData.pivos as Object3D[], rodas = g.userData.rodas as Object3D[], malha = g.userData.malhaRodas as InstancedMesh
   const R = g.userData.raioRoda as number
   pivos[0].rotation.y = pivos[1].rotation.y = esterco
@@ -569,6 +569,8 @@ export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano,
     r.rotation.z = giro
     pv.updateMatrix(); r.updateMatrix()
     malha.setMatrixAt(i, _m.multiplyMatrices(pv.matrix, r.matrix))
+    // na mão do mecânico (equipe3d.ts desenha o pneu que ele carrega): fora do carro
+    if (troca?.esconde?.[i]) malha.setMatrixAt(i, _m.makeScale(0, 0, 0))
   }
   malha.instanceMatrix.needsUpdate = true
 }
