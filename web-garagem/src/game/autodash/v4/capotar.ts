@@ -8,8 +8,9 @@
 //   quantidade de movimento de lado vira giro, L = m·v·(h − hq), com I = m·(k² + a² + (h − hq)²);
 // - o carro capota se a energia do giro passa a de subir o centro de massa por cima da quina;
 //   senão ele levanta as rodas e cai de volta;
-// - na brita e na grama a roda cava em vez de bater numa quina dura: só parte da energia vira
-//   giro (APOIO.terra). Na salsicha (meio-fio de 10 cm) é a guia de verdade;
+// - na brita a roda cava em vez de bater numa quina dura: só parte da energia vira
+//   giro (CAPOTAR.terra). Na salsicha (meio-fio de 10 cm) é a guia de verdade. A grama cortada
+//   não faz a roda cavar (segura menos que o asfalto): o carro escorrega por cima;
 // - rolando, a seção do carro é um retângulo que gira em volta da quina que encosta; cada quina
 //   nova que bate é outro choque plástico (é aí que a energia vai embora) e o arrasto no chão é o
 //   dos laudos de capotamento, uns 0,45 g;
@@ -18,12 +19,8 @@ import { DETALHES, trechosDaSalsicha } from "./detalhes3d"
 import { type Carro, G } from "./carro"
 import type { Pista } from "./pista"
 
-/** As pistas sem salsicha (o desenho também não põe: render3d.ts, Detalhes). */
-const SEM_SALSICHA = new Set(["reta-arrancada", "rodovia"])
-export const salsichaNaPista = (p: Pista) => !SEM_SALSICHA.has(p.def.id)
-
 export const CAPOTAR = {
-  /** fração da energia do tropeço que vira giro quando a roda cava na brita ou na grama */
+  /** fração da energia do tropeço que vira giro quando a roda cava na brita */
   terra: 0.7,
   /** arrasto do carro rolando ou arrastando de lado (g): laudos de capotamento, 0,4–0,5 g */
   arrasto: 0.45,

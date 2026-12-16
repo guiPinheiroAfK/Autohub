@@ -46,11 +46,18 @@ const naPista = (p: Pista, i: number, lado: number, z: number, giro = 0) => {
 const indice = (p: Pista, s: number) => ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
 
 /**
+ * Sem salsicha: a arrancada e a rodovia (nem têm os detalhes) e o Parque de Drift, onde a guia
+ * alta lançaria quem passa de lado na tangência, que é o jeito de andar lá.
+ */
+const SEM_SALSICHA = new Set(["reta-arrancada", "rodovia", "parque-drift"])
+
+/**
  * Onde há salsicha: o terço do meio de cada curva lenta, por dentro (amostras `ini` até antes de
  * `fim`, sem dar a volta). O desenho e a física (capotar.ts, o tropeço) usam os mesmos trechos.
  */
 export function trechosDaSalsicha(p: Pista): { ini: number; fim: number; lado: number }[] {
   const D = DETALHES.salsicha
+  if (SEM_SALSICHA.has(p.def.id)) return []
   return p.curvas.filter((c) => c.raio <= D.raioMax).map((c) => {
     const len = c.fim - c.ini
     return { ini: c.ini + Math.round(len / 3), fim: c.fim - Math.round(len / 3), lado: c.lado }

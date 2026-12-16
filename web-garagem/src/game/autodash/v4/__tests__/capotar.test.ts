@@ -1,5 +1,5 @@
 // Capotar (fila do dono, 15/12): só com tropeço, como na vida real. Escorregando de lado, as rodas
-// batem na salsicha ou cavam na grama e o carro levanta; passou da quina, ele rola, perde energia
+// batem na salsicha ou cavam na brita e o carro levanta; passou da quina, ele rola, perde energia
 // a cada quina que bate e arrasta no chão a uns 0,45 g até parar.
 import { describe, expect, it } from "vitest"
 import { CAPOTAR, comecar, naSalsicha, passoCapotar, tropeco, vDeCapotar } from "../capotar"
@@ -7,6 +7,7 @@ import { CARRO_TESTE, type Comando, G, HZ, novoCarro } from "../carro"
 import { GARAGEM } from "../carros"
 import { novoDano, destruido } from "../dano"
 import { trechosDaSalsicha } from "../detalhes3d"
+import { PISTA_PARQUE } from "../drift"
 import { novoMundo, passoMundo, resgatar } from "../mundo"
 import { PISTA_SERRA, PISTA_TESTE, montarPista, pontoLateral, projetar } from "../pista"
 
@@ -22,11 +23,15 @@ function ate(c: ReturnType<typeof novoCarro>, w: number) {
   return { k, maior }
 }
 
-/** Um mundo com o carro na borda esquerda da reta do Autódromo de Teste, andando de lado. */
-function deLado(vLadoEsquerda: number, frente = 0) {
-  const p = montarPista(PISTA_TESTE), w = novoMundo(p, CARRO_TESTE)
-  const i = 40, c = w.carro, q = pontoLateral(p, i, p.meia + c.def.largura / 2 - 0.05)
-  c.x = q.x; c.y = q.y; c.psi = p.rumo[i]; c.vx = frente; c.vy = vLadoEsquerda; c.r = 0
+/**
+ * Um mundo com o carro na borda de fora do Gancho da Serra (lá fora é brita), andando de lado
+ * para fora a `vFora` m/s.
+ */
+function deLado(vFora: number, frente = 0) {
+  const p = montarPista(PISTA_SERRA), w = novoMundo(p, CARRO_TESTE)
+  const g = p.curvas.find((q) => q.nome === "Gancho")!, i = (g.ini + g.fim) >> 1
+  const lado = -g.lado, c = w.carro, q = pontoLateral(p, i, lado * (p.meia + c.def.largura / 2 - 0.05))
+  c.x = q.x; c.y = q.y; c.psi = p.rumo[i]; c.vx = frente; c.vy = lado * vFora; c.r = 0
   w.proj = projetar(p, c.x, c.y, i)
   return w
 }
@@ -84,7 +89,7 @@ describe("capotar", () => {
     expect(w.carro.capota).toBeNull()
   })
 
-  it("saindo de lado para a grama rápido, capota; devagar, não", () => {
+  it("saindo de lado para a brita rápido, capota; devagar, não; na grama ele escorrega por cima", () => {
     const rapido = deLado(18)
     for (let k = 0; k < HZ * 2 && !rapido.eventos.some((e) => e.erro === "capotou"); k++) passoMundo(rapido, solto)
     expect(rapido.eventos.some((e) => e.erro === "capotou")).toBe(true)
@@ -95,6 +100,14 @@ describe("capotar", () => {
     const reto = deLado(2, 40)
     for (let k = 0; k < HZ * 2; k++) passoMundo(reto, solto)
     expect(reto.eventos.some((e) => e.erro === "capotou")).toBe(false)
+    // a grama cortada segura menos que o asfalto: a roda não cava (na reta do Autódromo de Teste,
+    // sem salsicha nem brita)
+    const pt = montarPista(PISTA_TESTE), grama = novoMundo(pt, CARRO_TESTE), cg = grama.carro
+    const q = pontoLateral(pt, 40, pt.meia + cg.def.largura / 2 - 0.05)
+    cg.x = q.x; cg.y = q.y; cg.psi = pt.rumo[40]; cg.vx = 0; cg.vy = 18
+    grama.proj = projetar(pt, cg.x, cg.y, 40)
+    for (let k = 0; k < HZ * 2; k++) passoMundo(grama, solto)
+    expect(grama.eventos.some((e) => e.erro === "capotou")).toBe(false)
   })
 
   it("a salsicha é onde o desenho põe, e pisar nela de lado rápido capota", () => {
@@ -123,5 +136,9 @@ describe("capotar", () => {
     expect(c.dano.esquerda + c.dano.direita).toBeGreaterThan(0)
     resgatar(w)
     expect(c.capota).toBeNull()
+  })
+
+  it("o Parque de Drift não tem salsicha (lá se anda de lado na tangência)", () => {
+    expect(trechosDaSalsicha(montarPista(PISTA_PARQUE))).toEqual([])
   })
 })
