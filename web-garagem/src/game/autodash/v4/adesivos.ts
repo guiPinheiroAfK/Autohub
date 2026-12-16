@@ -10,7 +10,7 @@
 //   pintada com a frente do carro do lado certo, para o número ler direito dos dois lados.
 import { BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Mesh, MeshPhongMaterial, Shape, ShapeGeometry } from "three"
 import type { CarroDef } from "./carro"
-import { ADESIVOS, type Equipe, type FormaCarro, type Perfil, type VisualCarro, corpoDoCarro, equipeDe } from "./visual"
+import { ADESIVOS, type Equipe, type FormaCarro, PAINEIS, type Perfil, type VisualCarro, corpoDoCarro, equipeDe } from "./visual"
 
 /** Onde a vertical `xn` (fração do comprimento) corta o perfil: [mais baixo, mais alto] (m), ou null. */
 export function cortesY(perfil: Perfil, xn: number): [number, number] | null {
@@ -101,7 +101,7 @@ const css = (n: number) => `#${n.toString(16).padStart(6, "0")}`
  */
 function pintarLado(
   ctx: CanvasRenderingContext2D, id: string, numero: number, cor: number,
-  X: (x: number) => number, Y: (y: number) => number, forma: FormaCarro, L: number,
+  X: (x: number) => number, Y: (y: number) => number, forma: FormaCarro, L: number, painel = 0,
 ) {
   const meio = cortesY(forma.perfilCorpo, 0) ?? [0.3, 0.8]
   const cintura = meio[0] + (meio[1] - meio[0]) * 0.55 // altura da linha de cintura, no meio do carro
@@ -144,14 +144,49 @@ function pintarLado(
     }
     ctx.globalAlpha = 1
   }
-  if (numero > 0) {
-    // círculo branco na porta (o meio do perfil fica entre as rodas; a porta, um pouco atrás) com o número em preto
-    const cx = X(-0.06 * L), cy = Y(meio[0] + (meio[1] - meio[0]) * 0.5), r = 0.19 * px
+  if (numero > 0) pintarNumero(ctx, numero, cor, X(-0.06 * L), Y(meio[0] + (meio[1] - meio[0]) * 0.5), px, PAINEIS[painel] ?? PAINEIS[0], Math.sign(X(1) - X(0)))
+}
+
+/**
+ * O número na porta, no jeito do painel (PAINEIS, estudo 14): o círculo branco de sempre; o
+ * retângulo na cor da categoria da endurance com o número branco; a placa de porta do rali (o
+ * nome do evento e o número); ou o número grande do stock, na cor do detalhe com contorno.
+ * `cx`, `cy`: o meio da porta (px); `px`: pixels por metro; `frente`: +1 se a frente fica à direita.
+ */
+export function pintarNumero(ctx: CanvasRenderingContext2D, numero: number, cor: number, cx: number, cy: number, px: number, painel: (typeof PAINEIS)[number], frente = 1) {
+  const txt = String(numero)
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"
+  if (painel.id === "circulo") {
+    const r = 0.19 * px
     ctx.fillStyle = "#f4f4f4"; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill()
     ctx.lineWidth = 0.025 * px; ctx.strokeStyle = "#111"; ctx.stroke()
-    ctx.fillStyle = "#111"; ctx.textAlign = "center"; ctx.textBaseline = "middle"
-    ctx.font = `bold ${Math.round(r * (numero > 9 ? 1.15 : 1.35))}px system-ui, sans-serif`
-    ctx.fillText(String(numero), cx, cy + r * 0.06)
+    ctx.fillStyle = "#111"; ctx.font = `bold ${Math.round(r * (numero > 9 ? 1.15 : 1.35))}px system-ui, sans-serif`
+    ctx.fillText(txt, cx, cy + r * 0.06)
+  } else if (painel.id === "rali") {
+    // a placa de porta: branca, com a faixa do evento em cima e o número grande embaixo
+    const w = 0.62 * px, h = 0.3 * px, x0 = cx - w / 2, y0 = cy - h / 2
+    ctx.fillStyle = "#f4f4f4"; ctx.fillRect(x0, y0, w, h)
+    ctx.fillStyle = "#d11a2a"; ctx.fillRect(x0, y0, w, h * 0.3)
+    ctx.fillStyle = "#fff"; ctx.font = `bold ${Math.round(h * 0.2)}px system-ui, sans-serif`; ctx.fillText("RALI AUTOHUB", cx, y0 + h * 0.16)
+    ctx.fillStyle = "#111"; ctx.font = `bold ${Math.round(h * 0.6)}px system-ui, sans-serif`; ctx.fillText(txt, cx, y0 + h * 0.66)
+    ctx.lineWidth = 0.012 * px; ctx.strokeStyle = "#111"; ctx.strokeRect(x0, y0, w, h)
+  } else if (painel.id === "stock") {
+    // o número grande, inclinado para a frente, na cor do detalhe com contorno preto e branco
+    const alto = 0.46 * px
+    ctx.save(); ctx.translate(cx, cy); ctx.transform(1, 0, -0.18 * frente, 1, 0, 0)
+    ctx.font = `italic 900 ${Math.round(alto)}px system-ui, sans-serif`
+    ctx.lineJoin = "round"
+    ctx.lineWidth = 0.07 * px; ctx.strokeStyle = "#f4f4f4"; ctx.strokeText(txt, 0, 0)
+    ctx.lineWidth = 0.035 * px; ctx.strokeStyle = "#111"; ctx.strokeText(txt, 0, 0)
+    ctx.fillStyle = css(cor); ctx.fillText(txt, 0, 0)
+    ctx.restore()
+  } else {
+    // endurance: o retângulo na cor da categoria e o número branco
+    const w = (numero > 9 ? 0.5 : 0.4) * px, h = 0.34 * px
+    ctx.fillStyle = css(painel.fundo); ctx.fillRect(cx - w / 2, cy - h / 2, w, h)
+    ctx.lineWidth = 0.015 * px; ctx.strokeStyle = "#f4f4f4"; ctx.strokeRect(cx - w / 2 + 0.02 * px, cy - h / 2 + 0.02 * px, w - 0.04 * px, h - 0.04 * px)
+    ctx.fillStyle = css(painel.numero); ctx.font = `bold ${Math.round(h * 0.72)}px system-ui, sans-serif`
+    ctx.fillText(txt, cx, cy + h * 0.04)
   }
 }
 
@@ -263,7 +298,7 @@ export function adesivoLateral(forma: FormaCarro, def: CarroDef, v: VisualCarro,
     ctx.save(); ctx.beginPath(); ctx.rect(0, topo, w, meia); ctx.clip()
     const X = (x: number) => (0.5 + (s * x) / L) * w, Y = (y: number) => topo + (1 - y / yMax) * meia
     if (eq) pintarEquipe(ctx, eq, X, Y, forma, L)
-    pintarLado(ctx, eq ? "nenhum" : id, v.numero, cor, X, Y, forma, L)
+    pintarLado(ctx, eq ? "nenhum" : id, v.numero, cor, X, Y, forma, L, v.painel)
     ctx.restore()
   }
   const contorno = new Shape()

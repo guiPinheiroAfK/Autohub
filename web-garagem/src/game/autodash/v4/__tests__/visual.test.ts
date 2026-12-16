@@ -44,7 +44,7 @@ function contar(raiz: Object3D) {
 
 describe("receita do visual", () => {
   it("o padrão é o cupê de hoje com a primeira pintura", () => {
-    expect(VISUAL_PADRAO).toEqual({ forma: "cupe", pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1 })
+    expect(VISUAL_PADRAO).toEqual({ forma: "cupe", pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1, painel: 0, parabrisa: 0, farol: 0, extras: 0, altura: 0, letraPneu: 0, vidro: 0 })
     expect(formaDe(VISUAL_PADRAO)).toBe(CUPE)
     expect(lerVisual(ID_CARRO_PADRAO, armazem())).toEqual(VISUAL_PADRAO)
   })
@@ -150,9 +150,11 @@ describe("carro montado pela receita", () => {
   })
 
   it("os visuais prontos são receitas válidas e diferentes entre si", () => {
-    expect(PRONTOS).toHaveLength(8)
+    expect(PRONTOS).toHaveLength(12)
     for (const p of PRONTOS) expect(normalizarVisual({ forma: "cupe", ...p.visual })).toEqual({ forma: "cupe", ...p.visual })
-    expect(new Set(PRONTOS.map((p) => JSON.stringify(p.visual))).size).toBe(8)
+    expect(new Set(PRONTOS.map((p) => JSON.stringify(p.visual))).size).toBe(12)
+    // os seis estilos por disciplina (estudo 14) vêm primeiro
+    expect(PRONTOS.slice(0, 6).every((p) => p.disciplina && p.dica)).toBe(true)
   })
 
   it("acabamento e detalhe: metálico reflete a cor, fosco quase não brilha; V troca a cor e mantém o resto", () => {

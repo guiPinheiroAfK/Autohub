@@ -49,7 +49,7 @@ describe("eventos", () => {
   it("lê os eventos válidos", () => {
     expect(lerEvento(JSON.stringify({ t: "largada", em: 5000, sorte: 0.5, grade: [2, 0, 11] }))).toEqual({ t: "largada", em: 5000, sorte: 0.5, grade: [2, 0, 11] })
     expect(lerEvento(JSON.stringify({ t: "resultado", ordem: [{ id: 0, tempo: 48.9 }, { id: 1, tempo: null }], final: false }))?.t).toBe("resultado")
-    const sala = { t: "sala", voce: 1, voltas: 2, pista: "proto-1", jogadores: [{ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0, visual: { forma: "cupe", pintura: 3, detalhe: -1, acabamento: "fosco", aro: 1, corAro: 0, asa: 0, kit: 2, capo: 1, adesivo: 5, numero: 27, equipe: 2 }, pronto: true, bot: false }], cfg: { carro: "c", bots: 3, nivel: "pareo", classif: 2, estacao: "outono", tempo: "chuva", pneus: true, dano: false, reviver: true, via: "dupla", iniciou: false } }
+    const sala = { t: "sala", voce: 1, voltas: 2, pista: "proto-1", jogadores: [{ id: 0, nome: "A", idFisica: "f", carro: "c", pintura: 0, visual: { forma: "cupe", pintura: 3, detalhe: -1, acabamento: "fosco", aro: 1, corAro: 0, asa: 0, kit: 2, capo: 1, adesivo: 5, numero: 27, equipe: 2, painel: 1, parabrisa: 2, farol: 1, extras: 9, altura: 2, letraPneu: 1, vidro: 3 }, pronto: true, bot: false }], cfg: { carro: "c", bots: 3, nivel: "pareo", classif: 2, estacao: "outono", tempo: "chuva", pneus: true, dano: false, reviver: true, via: "dupla", iniciou: false } }
     expect(lerEvento(JSON.stringify(sala))).toEqual(sala)
     expect(lerEvento(JSON.stringify({ ...sala, voltas: 0 }))?.t).toBe("sala") // voltas livres
     expect(lerEvento(JSON.stringify({ ...sala, cfg: { ...sala.cfg, reviver: undefined } }))).toBeNull() // versão 6 sem reviver
@@ -79,6 +79,6 @@ describe("eventos", () => {
     expect(lerEvento(JSON.stringify(ola))).toBeNull()
     expect(lerEvento(JSON.stringify({ ...ola, visual: "vermelho" }))).toBeNull()
     const e = lerEvento(JSON.stringify({ ...ola, visual: { forma: "cupe", pintura: 3, detalhe: 9999, acabamento: "ouro", aro: 1, corAro: 0, asa: 0, extra: "x" } }))
-    expect(e?.t === "ola" && e.visual).toEqual({ forma: "cupe", pintura: 3, detalhe: -1, acabamento: "brilhante", aro: 1, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1 }) // quem joga uma versão sem kit, adesivos e equipe chega com o carro de fábrica
+    expect(e?.t === "ola" && e.visual).toEqual({ forma: "cupe", pintura: 3, detalhe: -1, acabamento: "brilhante", aro: 1, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1, painel: 0, parabrisa: 0, farol: 0, extras: 0, altura: 0, letraPneu: 0, vidro: 0 }) // quem joga uma versão sem kit, adesivos e equipe chega com o carro de fábrica
   })
 })

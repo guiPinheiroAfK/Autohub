@@ -117,6 +117,64 @@ export const EQUIPES = [
 export type Equipe = (typeof EQUIPES)[number]
 export type DesenhoEquipe = Equipe["desenho"]
 
+/**
+ * Estética por disciplina (estudo 14-estetica.md, 16/12): só desenho, como o resto.
+ * `PAINEIS`: o jeito do número. As cores da endurance são as do ACO (vermelho Hypercar, azul
+ * protótipo, laranja GT, número branco); o de rali é a placa de porta; o de stock é o número
+ * grande sem placa, repetido no teto.
+ */
+export const PAINEIS = [
+  { id: "circulo", nome: "Círculo", fundo: 0xf4f4f4, numero: 0x111111, teto: false },
+  { id: "hyper", nome: "Hypercar", fundo: 0xd0102a, numero: 0xffffff, teto: false },
+  { id: "prototipo", nome: "Protótipo", fundo: 0x1d4ed8, numero: 0xffffff, teto: false },
+  { id: "gt", nome: "GT", fundo: 0xf27a12, numero: 0xffffff, teto: false },
+  { id: "rali", nome: "Rali", fundo: 0xf4f4f4, numero: 0x111111, teto: true },
+  { id: "stock", nome: "Stock", fundo: -1, numero: -1, teto: true },
+] as const
+/** A faixa no alto do para-brisa: a cor (-1: a do detalhe), ou nenhuma. */
+export const PARABRISAS = [
+  { id: "sem", nome: "Sem", cor: null },
+  { id: "branca", nome: "Branca", cor: 0xf4f4f4 },
+  { id: "preta", nome: "Preta", cor: 0x121212 },
+  { id: "detalhe", nome: "Cor do detalhe", cor: -1 },
+] as const
+/** A luz dos faróis (o amarelo dos GT franceses e dos ralis antigos). */
+export const FAROIS = [
+  { id: "branco", nome: "Branco", cor: 0xfff6d8 },
+  { id: "amarelo", nome: "Amarelo", cor: 0xffc21a },
+  { id: "xenonio", nome: "Xenônio", cor: 0xd8ecff },
+] as const
+/** Peças a mais (podem ir várias juntas: `extras` é uma soma de bits). */
+export const EXTRAS = [
+  { id: "lameiros", nome: "Lameiros", bit: 1, dica: "atrás das rodas, como no rali" },
+  { id: "faroletes", nome: "Faroletes", bit: 2, dica: "os faróis auxiliares do rali, na frente" },
+  { id: "tomadaTeto", nome: "Tomada no teto", bit: 4, dica: "a entrada de ar do rali e do GT" },
+  { id: "barbatana", nome: "Barbatana", bit: 8, dica: "a aleta da endurance, em cima da traseira" },
+  { id: "ganchos", nome: "Ganchos", bit: 16, dica: "os ganchos de reboque coloridos do drift e do time attack" },
+] as const
+export type Extra = (typeof EXTRAS)[number]["id"]
+export const temExtra = (v: Pick<VisualCarro, "extras">, id: Extra) => (v.extras & (EXTRAS.find((e) => e.id === id)?.bit ?? 0)) !== 0
+/** A altura (m, + sobe) e a cambagem (rad) do desenho: o rali sobe; o stance desce e tomba as rodas. */
+export const ALTURAS = [
+  { id: "fabrica", nome: "De fábrica", dy: 0, cambagem: 0 },
+  { id: "baixo", nome: "Rebaixado", dy: -0.04, cambagem: 0.02 },
+  { id: "stance", nome: "Stance", dy: -0.075, cambagem: 0.09 },
+  { id: "rali", nome: "Rali (alto)", dy: 0.07, cambagem: 0 },
+] as const
+/** As letras na lateral do pneu (uma faixa fina em volta). */
+export const LETRAS_PNEU = [
+  { id: "sem", nome: "Sem", cor: null },
+  { id: "branca", nome: "Branca", cor: 0xf2f2f2 },
+  { id: "amarela", nome: "Amarela", cor: 0xf5c518 },
+] as const
+/** O tom do vidro: cor e reflexo. */
+export const VIDROS = [
+  { id: "fabrica", nome: "De fábrica", cor: 0x14181f, reflexo: 0x2c343c },
+  { id: "fume", nome: "Fumê", cor: 0x07090c, reflexo: 0x1c2026 },
+  { id: "claro", nome: "Claro", cor: 0x3a4a58, reflexo: 0x4a5866 },
+  { id: "espelhado", nome: "Espelhado", cor: 0x1b2f4a, reflexo: 0x7fa8d8 },
+] as const
+
 /** Números de porta que a garagem oferece (0 = sem número). Qualquer um de 0 a 99 é válido. */
 export const NUMEROS = [0, 1, 2, 3, 4, 5, 7, 8, 9, 11, 13, 17, 21, 23, 27, 33, 46, 55, 69, 77, 86, 99] as const
 
@@ -761,20 +819,45 @@ export interface VisualCarro {
   numero: number
   /** Pintura de equipe: índice de `EQUIPES`, ou -1 = nenhuma (vale a cor e o adesivo). */
   equipe: number
+  // estudo 14 (16/12): estética por disciplina
+  painel: number     // índice de PAINEIS
+  parabrisa: number  // índice de PARABRISAS
+  farol: number      // índice de FAROIS
+  extras: number     // soma dos bits de EXTRAS
+  altura: number     // índice de ALTURAS
+  letraPneu: number  // índice de LETRAS_PNEU
+  vidro: number      // índice de VIDROS
 }
 
-export const VISUAL_PADRAO: Readonly<VisualCarro> = { forma: CUPE.id, pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1 }
+/** Os campos novos da estética (estudo 14) no padrão: quem não os tem (receitas velhas, prontos) fica assim. */
+type CamposEstetica = "painel" | "parabrisa" | "farol" | "extras" | "altura" | "letraPneu" | "vidro"
+export const ESTETICA_PADRAO: Readonly<Pick<VisualCarro, CamposEstetica>> = { painel: 0, parabrisa: 0, farol: 0, extras: 0, altura: 0, letraPneu: 0, vidro: 0 }
+
+export const VISUAL_PADRAO: Readonly<VisualCarro> = { forma: CUPE.id, pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1, ...ESTETICA_PADRAO }
 
 /** Visuais prontos para a garagem (receitas completas, sem a forma). */
-export const PRONTOS: readonly { nome: string; visual: Omit<VisualCarro, "forma"> }[] = [
-  { nome: "Clássico", visual: { pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1 } },
-  { nome: "Furtivo", visual: { pintura: 6, detalhe: 8, acabamento: "fosco", aro: 3, corAro: 1, asa: 1, kit: 1, capo: 3, adesivo: 0, numero: 0, equipe: -1 } },
-  { nome: "Prata e ouro", visual: { pintura: 7, detalhe: 6, acabamento: "metalico", aro: 1, corAro: 2, asa: 2, kit: 0, capo: 0, adesivo: 3, numero: 0, equipe: -1 } },
-  { nome: "Rua", visual: { pintura: 1, detalhe: 5, acabamento: "metalico", aro: 2, corAro: 3, asa: 3, kit: 1, capo: 1, adesivo: 2, numero: 0, equipe: -1 } },
-  { nome: "Pista", visual: { pintura: 5, detalhe: 1, acabamento: "brilhante", aro: 3, corAro: 1, asa: 0, kit: 3, capo: 2, adesivo: 1, numero: 46, equipe: -1 } },
-  { nome: "Widebody", visual: { pintura: 2, detalhe: 6, acabamento: "brilhante", aro: 1, corAro: 1, asa: 2, kit: 2, capo: 3, adesivo: 7, numero: 0, equipe: -1 } },
-  { nome: "Anos 70", visual: { pintura: 6, detalhe: 4, acabamento: "brilhante", aro: 0, corAro: 2, asa: 3, kit: 0, capo: 1, adesivo: 5, numero: 0, equipe: -1 } },
-  { nome: "Rali", visual: { pintura: 1, detalhe: 5, acabamento: "fosco", aro: 3, corAro: 3, asa: 1, kit: 1, capo: 2, adesivo: 4, numero: 7, equipe: -1 } },
+type Receita = Omit<VisualCarro, "forma">
+const pronto = (nome: string, disciplina: string | null, v: Omit<VisualCarro, "forma" | CamposEstetica> & Partial<Pick<VisualCarro, CamposEstetica>>, dica = "") =>
+  ({ nome, disciplina, dica, visual: { ...ESTETICA_PADRAO, ...v } as Receita })
+const bits = (...ids: Extra[]) => ids.reduce((n, id) => n | (EXTRAS.find((e) => e.id === id)?.bit ?? 0), 0)
+
+/**
+ * Visuais prontos para a garagem (receitas completas, sem a forma). Os com `disciplina` são os
+ * estilos do estudo 14: cada um com o que identifica a categoria de longe.
+ */
+export const PRONTOS: readonly { nome: string; disciplina: string | null; dica: string; visual: Receita }[] = [
+  pronto("Le Mans Hypercar", "Endurance", { pintura: 5, detalhe: 0, acabamento: "brilhante", aro: 3, corAro: 1, asa: 2, kit: 3, capo: 3, adesivo: 1, numero: 7, equipe: -1, painel: 1, parabrisa: 3, farol: 0, extras: bits("barbatana"), altura: 1, vidro: 1 }, "painel vermelho, barbatana e aero de protótipo"),
+  pronto("GT Endurance", "Endurance", { pintura: 5, detalhe: 4, acabamento: "brilhante", aro: 1, corAro: 1, asa: 0, kit: 3, capo: 2, adesivo: 4, numero: 92, equipe: -1, painel: 3, parabrisa: 1, farol: 1, extras: bits("ganchos"), altura: 1 }, "painel laranja, faróis amarelos e faixa no para-brisa"),
+  pronto("Rali", "Rali", { pintura: 1, detalhe: 5, acabamento: "brilhante", aro: 0, corAro: 3, asa: 1, kit: 1, capo: 2, adesivo: 3, numero: 7, equipe: -1, painel: 4, parabrisa: 1, farol: 1, extras: bits("lameiros", "faroletes", "tomadaTeto"), altura: 3 }, "placa de porta, lameiros, faroletes e carro alto"),
+  pronto("Drift", "Drift", { pintura: 11, detalhe: 6, acabamento: "brilhante", aro: 2, corAro: 2, asa: 2, kit: 2, capo: 3, adesivo: 6, numero: 0, equipe: -1, parabrisa: 2, extras: bits("ganchos"), altura: 2, letraPneu: 1, vidro: 1 }, "stance com cambagem, widebody e letras no pneu"),
+  pronto("Stock", "Stock", { pintura: 2, detalhe: 0, acabamento: "brilhante", aro: 3, corAro: 1, asa: 3, kit: 1, capo: 0, adesivo: 4, numero: 46, equipe: -1, painel: 5, parabrisa: 2, altura: 1 }, "número grande na porta e no teto"),
+  pronto("Time attack", "Time attack", { pintura: 8, detalhe: 4, acabamento: "fosco", aro: 1, corAro: 1, asa: 2, kit: 3, capo: 3, adesivo: 6, numero: 21, equipe: -1, painel: 0, parabrisa: 2, extras: bits("ganchos", "tomadaTeto"), altura: 1, letraPneu: 2 }, "asa alta, canards, ganchos e letras amarelas"),
+  pronto("Clássico", null, { pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1 }),
+  pronto("Furtivo", null, { pintura: 6, detalhe: 8, acabamento: "fosco", aro: 3, corAro: 1, asa: 1, kit: 1, capo: 3, adesivo: 0, numero: 0, equipe: -1, vidro: 1, altura: 1 }),
+  pronto("Prata e ouro", null, { pintura: 7, detalhe: 6, acabamento: "metalico", aro: 1, corAro: 2, asa: 2, kit: 0, capo: 0, adesivo: 3, numero: 0, equipe: -1 }),
+  pronto("Rua", null, { pintura: 1, detalhe: 5, acabamento: "metalico", aro: 2, corAro: 3, asa: 3, kit: 1, capo: 1, adesivo: 2, numero: 0, equipe: -1, altura: 1 }),
+  pronto("Widebody", null, { pintura: 2, detalhe: 6, acabamento: "brilhante", aro: 1, corAro: 1, asa: 2, kit: 2, capo: 3, adesivo: 7, numero: 0, equipe: -1, altura: 2 }),
+  pronto("Anos 70", null, { pintura: 6, detalhe: 4, acabamento: "brilhante", aro: 0, corAro: 2, asa: 3, kit: 0, capo: 1, adesivo: 5, numero: 0, equipe: -1, farol: 1 }),
 ]
 
 /** Carro de hoje (o CARCARÁ de `carros.ts`); a receita é guardada pelo id do carro, não do acerto. */
@@ -810,6 +893,9 @@ export function normalizarVisual(x: unknown): VisualCarro {
     kit: indice(o.kit, KITS.length, VISUAL_PADRAO.kit), capo: indice(o.capo, CAPOS.length, VISUAL_PADRAO.capo),
     adesivo: indice(o.adesivo, ADESIVOS.length, VISUAL_PADRAO.adesivo), numero: indice(o.numero, 100, VISUAL_PADRAO.numero),
     equipe: indice(o.equipe, EQUIPES.length, VISUAL_PADRAO.equipe, -1),
+    painel: indice(o.painel, PAINEIS.length, 0), parabrisa: indice(o.parabrisa, PARABRISAS.length, 0), farol: indice(o.farol, FAROIS.length, 0),
+    extras: typeof o.extras === "number" && Number.isInteger(o.extras) && o.extras >= 0 && o.extras < 32 ? o.extras : 0,
+    altura: indice(o.altura, ALTURAS.length, 0), letraPneu: indice(o.letraPneu, LETRAS_PNEU.length, 0), vidro: indice(o.vidro, VIDROS.length, 0),
   }
 }
 
@@ -843,6 +929,11 @@ function lerTudo(a: Armazem): Salvo {
 const COR_DE_FABRICA: Record<string, number> = {
   carcara: 0, tormenta: 8, sucuarana: 2, brasa: 4, cangaceiro: 7, zenite: 3, estrela: 1,
   raijin: 7, hayate: 5, kitsune: 4, taifu: 1, faisca: 5, tropeiro: 6, oni: 2, vaqueiro: 9,
+}
+
+/** O carro como sai da fábrica: a receita padrão com a cor de fábrica dele (o botão "De fábrica" da garagem). */
+export function visualDeFabrica(idCarro: string): VisualCarro {
+  return normalizarVisual({ ...VISUAL_PADRAO, forma: formaDoCarro(idCarro), pintura: COR_DE_FABRICA[idCarro] ?? 0 })
 }
 
 /** A receita salva do carro `idCarro` (ou o padrão, com a pintura antiga se houver). */
