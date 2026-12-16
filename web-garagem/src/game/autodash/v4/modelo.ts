@@ -20,6 +20,7 @@ import {
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js"
 import type { CarroDef } from "./carro"
 import type { Dano } from "./dano"
+import { comDisco, materialDaRoda } from "./freio3d"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
 import { carroceriaPorSecoes } from "./carroceria"
 import { COR_DA_PECA, type PecaMalha, fecharPorDentro, pecasDaMalha } from "./malha"
@@ -692,9 +693,13 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     const raios = Array.from({ length: ar.raios }, (_, k) => peca(new BoxGeometry(R * 1.25, ar.largura, larguraPneu + 0.02), [0, 0, 0], { rz: (k * Math.PI) / ar.raios, cor: cor.aro }))
     const fundo = ar.disco ? cor.aro : visual.aro === 0 ? cor.aro : CORES.pneu
     const letras = LETRAS_PNEU[visual.letraPneu]?.cor ?? null
-    roda = juntar([peca(pneu, [0, 0, 0], { cor: CORES.pneu }), peca(aroCil, [0, 0, 0], { cor: fundo }), ...raios, ...(letras === null ? [] : letrasNoPneu(R, larguraPneu, letras, forma.roda.aro))])
+    // o fundo do aro, que aparece entre os raios, faz o papel do disco de freio e avermelha com
+    // o calor (freio3d.ts), na mesma malha: nem chamada nem triângulo a mais. O aro fechado
+    // ("Disco") não deixa ver
+    roda = comDisco([peca(pneu, [0, 0, 0], { cor: CORES.pneu }), ...raios, ...(letras === null ? [] : letrasNoPneu(R, larguraPneu, letras, forma.roda.aro))], ar.disco ? null : peca(aroCil, [0, 0, 0], { cor: fundo }), ar.disco ? peca(aroCil, [0, 0, 0], { cor: fundo }) : null)
   }
-  const malhaRodas = new InstancedMesh(roda, fantasma ? tinta : new MeshLambertMaterial({ vertexColors: true }), 4)
+  const malhaRodas = new InstancedMesh(roda, fantasma ? tinta : materialDaRoda(), 4)
+  if (!fantasma) g.userData.discos = malhaRodas
   g.add(malhaRodas)
   const pivos: Object3D[] = [], rodas: Object3D[] = []
   for (const [x, z] of [[def.a, -zRoda], [def.a, zRoda], [-def.b, -zRoda], [-def.b, zRoda]]) {
@@ -760,6 +765,7 @@ export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano,
     if (troca?.esconde?.[i] && !m) malha.setMatrixAt(i, _m.makeScale(0, 0, 0))
   }
   malha.instanceMatrix.needsUpdate = true
+
 }
 
 /**

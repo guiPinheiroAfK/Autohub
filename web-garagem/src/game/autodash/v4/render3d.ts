@@ -3,6 +3,7 @@
 // Eixos: a física é um plano (x, y) com y para a esquerda. No Three o "para cima"
 // é y, então o ponto (x, y) vira (x, altura, -y) e a direção psi vira rotation.y = psi.
 // A altura é a da pista (pista.ts `z`, relevo) ou a do terreno (terreno.ts) em volta.
+import { esquentarFreios } from "./freio3d"
 import {
   AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three"
@@ -1112,6 +1113,7 @@ export class Cena3D {
       if (c.dano && (this.emReplay || !this.guinchar(c, g, is[k] ?? 0))) this.fumacaDoMotor(c, c.dano, h, g.position.y)
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
       posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano, this.equipe?.rodasDe(k))
+      esquentarFreios(g, c, h)
       const ch = g.userData.chassi as Group
       ch.rotation.x = porG(c.ay, SUSPENSAO.rolagemPorG)
       ch.rotation.z = porG(c.ax, SUSPENSAO.arfagemPorG)
@@ -1299,6 +1301,7 @@ export class Cena3D {
     // rodas: as da frente esterçam, todas giram com a velocidade
     this.giroRoda -= (c.vx / (g.userData.raioRoda as number)) * h
     posarRodas(g, this.volanteNaMao !== null ? c.delta : rodaNaTela(c), this.giroRoda, c.dano, this.equipe?.rodasDe(-1))
+    esquentarFreios(g, c, h)
     // carroceria: rola para fora da curva e mergulha na freada, numa mola que passa um
     // pouco do ponto (é aí que a inércia aparece). Esquerda da física é -z no Three.
     const ch = g.userData.chassi as Group
