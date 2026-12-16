@@ -14,7 +14,7 @@ Os arquivos daqui são versões editadas (trechos recortados, mono, normalizados
 | `v8-escape.mp3` (alto, 3500–6000 rpm, filtrado) | [1953 Studebaker Idle up to 6000rpm](https://freesound.org/s/238847/), a mesma gravação de `v8-cruzado` | lonemonk | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `i6.mp3` / `.json` | [Import car revs on Chassis Dyno with Turbo.wav](https://freesound.org/s/496171/) | editboy23 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `partida.mp3` | [Car Ignition Key - Engine Starting Running Idle 2.wav](https://freesound.org/s/50898/) | RutgerMuller | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| `box-parafusadeira.mp3` (pistola das rodas no box) | [Impact wrench #1](https://bigsoundbank.com/impact-wrench-1-s0964.html), BigSoundBank | Joseph Sardin | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `box-parafusadeira.mp3` (pistola das rodas no box) | [Impact wrench #1](https://bigsoundbank.com/impact-wrench-1-s0964.html) (ID 0964) | BigSoundBank | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `box-martelo.mp3` (martelo no painel, no box) | [Anvil #2](https://bigsoundbank.com/anvil-2-s3590.html), BigSoundBank | Pablo Bergel | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 Os bancos `sim-*` foram **gravados por nós** no [Engine Simulator](https://github.com/ange-yaghi/engine-sim)
