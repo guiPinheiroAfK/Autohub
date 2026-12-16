@@ -3,10 +3,11 @@
 // Eixos: a física é um plano (x, y) com y para a esquerda. No Three o "para cima"
 // é y, então o ponto (x, y) vira (x, altura, -y) e a direção psi vira rotation.y = psi.
 // A altura é a da pista (pista.ts `z`, relevo) ou a do terreno (terreno.ts) em volta.
+import { definirReflexo, escurecer } from "./reflexo"
 import type { PainelDeBordo } from "./painel3d"
 import { esquentarFreios } from "./freio3d"
 import {
-  AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  AmbientLight, BoxGeometry, BufferAttribute, Float32BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
@@ -342,18 +343,25 @@ export class Cena3D {
     const neve = clima.tempo === "neve", chuva = clima.tempo === "chuva"
     const texChao = texDoChao(amb, clima)
     const grama = texChao(); grama.anisotropy = aniso
+    // o que os carros refletem: o céu, os morros e o chão desta pista (reflexo.ts)
+    const corChao = corMedia(grama, amb.sol.forca)
+    definirReflexo({ zenite: amb.zenite, horizonte: amb.horizonte, morro: amb.morro, chao: escurecer(corChao, 0.7) })
     // com relevo, o terreno em volta acompanha a pista e o plano fica embaixo, no horizonte
     this.terreno = montarTerreno(pista, grama, amb.vales?.(pista) ?? [])
     // a neve devolve quase toda a luz: com o sol fraco do céu fechado ficava cinza-barro; um
     // brilho próprio (a mesma textura) a deixa branca sem apagar o relevo pintado
     const brilhoDaNeve = (m: MeshLambertMaterial) => { if (neve) { m.emissive.setHex(0x8a919b); m.emissiveMap = m.map } return m }
-    const chao = new Mesh(new PlaneGeometry(6000, 6000), brilhoDaNeve(new MeshLambertMaterial({ map: grama })))
+    // o plano ganha manchas grandes de pasto, roçado e lavoura (dono, 16/12: "o fundo fundo é
+    // aquele verde plano eterno"): a cor por vértice escurece ou amarela a textura em talhões de
+    // ~100 m, mais forte longe da pista (perto ela fica como era)
+    const chao = new Mesh(new PlaneGeometry(6000, 6000, 90, 90), brilhoDaNeve(new MeshLambertMaterial({ map: grama, vertexColors: true })))
     chao.rotation.x = -Math.PI / 2; chao.position.y = this.terreno.malha ? this.terreno.base - 0.05 : -0.03
     // centrado na pista (pista longa passava de ~1,7 km da largada e a borda aparecia na
     // névoa; estudo 11-pistas-longas.md), andando em múltiplos do ladrilho de 24 m para a
     // textura seguir alinhada com a do terreno
     const centro = (a: Float64Array) => { let lo = Infinity, hi = -Infinity; for (const v of a) { lo = Math.min(lo, v); hi = Math.max(hi, v) } return Math.round((lo + hi) / 2 / 24) * 24 }
     chao.position.x = centro(pista.x); chao.position.z = -centro(pista.y)
+    talhoes(chao.geometry, pista, neve, centro(pista.x), centro(pista.y))
     s.add(chao)
     if (this.terreno.malha) {
       brilhoDaNeve(this.terreno.malha.material as MeshLambertMaterial)
@@ -429,7 +437,7 @@ export class Cena3D {
         s.add(pl)
       }
     }
-    const cen = montarCenario(s, pista, this.terreno.altura, amb)
+    const cen = montarCenario(s, pista, this.terreno.altura, amb, corChao)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
     // placas no muro, arquibancadas nas curvas lentas, tendas e postos de fiscal (arredores.ts)
     // as garagens recuadas (pit.ts) ocupam o que era mato atrás do muro: ali não nasce nada
@@ -1560,4 +1568,40 @@ export class Cena3D {
     this.destruir()
     this.renderer.forceContextLoss()
   }
+}
+
+/**
+ * A cor do chão como ela sai na tela (a média da textura, com a luz de dia), para o pé dos
+ * morros emendar com o plano. Sem canvas (testes), um verde de grama.
+ */
+function corMedia(t: { image?: unknown }, sol: number): number {
+  const cv = t.image as HTMLCanvasElement | undefined, ctx = cv?.getContext?.("2d")
+  const d = ctx?.getImageData?.(0, 0, cv!.width, cv!.height)?.data
+  if (!d || !d.length) return 0x4f7a38
+  let r = 0, g = 0, b = 0, n = 0
+  for (let k = 0; k < d.length; k += 4 * 16) { r += d[k]; g += d[k + 1]; b += d[k + 2]; n++ }
+  const luz = Math.min(1.25, 0.55 + 0.3 * sol)
+  return new Color().setRGB(r / n / 255, g / n / 255, b / n / 255, SRGBColorSpace).multiplyScalar(luz).getHex()
+}
+
+/**
+ * Talhões no plano: cada vértice ganha um tom (células de ~110 m sorteadas entre lavoura
+ * amarelada, mato mais escuro, roçado claro e pasto), que vai de nada na beira da pista a cheio
+ * a 150 m dela. (`ox`, `oy`): onde o meio do plano caiu, nas coordenadas da física; o plano está
+ * em pé antes do `rotation.x`, e o y dele é o y da física.
+ */
+function talhoes(g: BufferGeometry, p: Pista, neve: boolean, ox: number, oy: number) {
+  const P = g.getAttribute("position"), cor = new Float32Array(P.count * 3).fill(1)
+  const h = (i: number, j: number) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v) }
+  for (let k = 0; k < P.count && !neve; k++) {
+    const x = P.getX(k) + ox, y = P.getY(k) + oy, ci = Math.floor(x / 110), cj = Math.floor(y / 110)
+    let d2 = Infinity
+    for (let i = 0; i < p.n; i += 8) d2 = Math.min(d2, (p.x[i] - x) ** 2 + (p.y[i] - y) ** 2)
+    const forca = Math.min(1, Math.max(0, (Math.sqrt(d2) - p.muro - 20) / 150))
+    if (!forca) continue
+    const v = h(ci, cj), w = h(ci + 17, cj - 9)
+    const tom = v < 0.2 ? [1.2, 1.08, 0.58] : v < 0.42 ? [0.66, 0.78, 0.64] : v < 0.58 ? [1.1, 1.1, 0.86] : [0.88 + 0.18 * w, 0.93 + 0.14 * w, 0.88]
+    for (let c = 0; c < 3; c++) cor[3 * k + c] = 1 + (tom[c] - 1) * forca
+  }
+  g.setAttribute("color", new Float32BufferAttribute(cor, 3))
 }

@@ -15,13 +15,14 @@
 // mudam de cor sozinhas (lanterna na freada) usam cor por vértice.
 import {
   AdditiveBlending, Box3, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, PlaneGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
-  InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, Shape, Sphere, TorusGeometry, Vector3,
+  InstancedMesh, type Material, Matrix4, Mesh, AddOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, Shape, Sphere, TorusGeometry, Vector3,
 } from "three"
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js"
 import type { CarroDef } from "./carro"
 import type { Dano } from "./dano"
 import { comDisco, materialDaRoda } from "./freio3d"
 import { PainelDeBordo } from "./painel3d"
+import { REFLEXO, reflexoAtual } from "./reflexo"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
 import { carroceriaPorSecoes } from "./carroceria"
 import { COR_DA_PECA, type PecaMalha, fecharPorDentro, pecasDaMalha } from "./malha"
@@ -425,7 +426,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   if (!fantasma && forma.malha) fecharPorDentro(tinta)
   // o tom do vidro (VIDROS): o de fábrica é o de sempre
   const tomVidro = VIDROS[visual.vidro] ?? VIDROS[0]
-  const vidro = fantasma ? tinta : new MeshPhongMaterial({ color: tomVidro.cor, shininess: 120, specular: visual.vidro ? tomVidro.reflexo : 0xaaaaaa })
+  const vidro = fantasma ? tinta : vidroComReflexo(new MeshPhongMaterial({ color: tomVidro.cor, shininess: 120, specular: visual.vidro ? tomVidro.reflexo : 0xaaaaaa }))
 
   // centrado no centro de massa: o perfil vai de -L/2 a L/2, um pouco para trás (motor
   // na frente, cabine recuada). A carroceria é mais estreita que as rodas: os
@@ -469,7 +470,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // claro demais, cada triângulo grande ficava de um tom, como se desse para ver por dentro.
     // Escuro com reflexo azulado e as normais suavizadas; dos dois lados, como a lataria
     let geoVidro: BufferGeometry
-    if (ml) chassi.add(new Mesh(geoVidro = toCreasedNormals(ml.vidro!, 0.7), new MeshPhongMaterial({ color: visual.vidro ? tomVidro.cor : 0x141c24, shininess: 50, specular: tomVidro.reflexo, side: DoubleSide })))
+    if (ml) chassi.add(new Mesh(geoVidro = toCreasedNormals(ml.vidro!, 0.7), vidroComReflexo(new MeshPhongMaterial({ color: visual.vidro ? tomVidro.cor : 0x141c24, shininess: 50, specular: tomVidro.reflexo, side: DoubleSide }))))
     else if (forma.estilo.cabineVidro) chassi.add(new Mesh(geoVidro = cabine, vidro))
     else { pTinta.push(cabine); chassi.add(new Mesh(geoVidro = juntar(vidros(forma, L, desloca, Wc).map((v) => molda(v, true))), vidro)) }
     // a lataria (pTinta) entra depois: o kit e o capô põem peças nela; o que vai em `pMolde` ainda
@@ -861,6 +862,13 @@ export function acenderFreio(g: Group, acesa: boolean) {
   pintarVertices(l.geo, acesa ? CORES.lanternaAcesa : CORES.lanterna, l.ini, l.fim)
 }
 
+/** O vidro reflete o céu (reflexo.ts). */
+function vidroComReflexo(m: MeshPhongMaterial): MeshPhongMaterial {
+  const env = reflexoAtual()
+  if (env) { m.envMap = env; m.combine = AddOperation; m.reflectivity = REFLEXO.vidro }
+  return m
+}
+
 /** Cor e acabamento da receita nos materiais da tinta e do detalhe. */
 function tingir(tinta: MeshPhongMaterial, detalhe: MeshPhongMaterial, v: VisualCarro) {
   const c = coresDe(v), ac = c.acabamento
@@ -870,6 +878,13 @@ function tingir(tinta: MeshPhongMaterial, detalhe: MeshPhongMaterial, v: VisualC
   if (ac.reflexo < 0) { tinta.specular.setHex(c.corpo).lerp(new Color(0xffffff), 0.35); tinta.color.multiplyScalar(0.8) }
   else tinta.specular.setHex(ac.reflexo)
   detalhe.color.setHex(c.detalhe)
+  // o céu e o horizonte refletidos (reflexo.ts)
+  const env = reflexoAtual()
+  if (env) {
+    tinta.envMap = env; tinta.combine = AddOperation; tinta.reflectivity = REFLEXO[ac.id]
+    detalhe.envMap = env; detalhe.combine = AddOperation; detalhe.reflectivity = REFLEXO.detalhe
+    tinta.needsUpdate = detalhe.needsUpdate = true
+  }
 }
 
 /**

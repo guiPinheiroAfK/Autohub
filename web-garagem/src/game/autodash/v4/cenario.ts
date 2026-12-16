@@ -2,14 +2,14 @@
 // arquibancada e boxes na reta, pneus nas curvas fechadas e placas de patrocínio.
 // Só desenho, montado uma vez. Tudo de geometria simples e materiais sem textura
 // pesada: o quadro seguia em ~1 ms e precisa continuar perto disso.
-import { BoxGeometry, BufferGeometry, CylinderGeometry, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, type Scene, Vector3 } from "three"
+import { BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, type Scene, Vector3 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { PISTA_ARRANCADA } from "./arrancada"
 import { naFrenteDasGaragens } from "./pit"
 import { type Pista, pontoLateral } from "./pista"
 import { type Altura, type Lampada, type Mancha, type PocaDeLuz, acenderLampadas, arquibancada, boxes, caixa, direcaoDaSombra, livre, matOutdoor, sorteio } from "./cenario-pecas"
 import { type Ambiente, ambienteDe } from "./ambiente"
-import { baloes, ceu, estrelas, lua, morros, nuvens } from "./cenario-ceu"
+import { type PeDoMorro, baloes, ceu, estrelas, lua, morros, nuvens } from "./cenario-ceu"
 import { areaAoLado, naArea } from "./entorno3d"
 
 const MARCAS = [["AUTOHUB", "#111827", "#facc15"], ["AUTODASH", "#d11a2a", "#ffffff"], ["V4", "#1d4ed8", "#ffffff"], ["GARAGEM", "#f8fafc", "#111827"]] as const
@@ -18,20 +18,33 @@ const MARCAS = [["AUTOHUB", "#111827", "#facc15"], ["AUTODASH", "#d11a2a", "#fff
  * Monta tudo em volta da pista. Devolve o que precisa acompanhar a câmera (céu).
  * `alt` assenta cada coisa no chão (com relevo a pista sobe e desce).
  */
-export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Ambiente = ambienteDe(p)): { ceu: Mesh; bandeiras: Mesh[]; evitar: (x: number, y: number) => boolean; manchas: Mancha[] } {
+export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Ambiente = ambienteDe(p), corChao?: number): { ceu: Mesh; bandeiras: Mesh[]; evitar: (x: number, y: number) => boolean; manchas: Mancha[] } {
   const { cx, cy, raio } = caixa(p)
   const ceuM = ceu(2200, amb); ceuM.renderOrder = -1
   if (amb.estrelas) ceuM.add(estrelas(2000), lua(1900, amb.sol.pos))
   s.add(ceuM)
   const [dPerto, dLonge] = amb.distanciaMorro, [hPerto, hLonge] = amb.alturaMorro
   const predios = amb.silhueta === "predios"
+  // o pé de cada morro na cor do chão com a névoa daquela distância (da beira da pista)
+  const rLonge = Math.max(1500, raio + dLonge), rPerto = Math.max(amb.aspero ? 800 : 1100, raio + dPerto)
+  const pe = (r: number, h: number): PeDoMorro | undefined => {
+    if (corChao === undefined || predios) return undefined
+    const largura = Math.min(r * 0.45, Math.max(160, h * 2.6)), d = Math.max(0, r - largura - raio * 0.5)
+    const f = Math.min(1, Math.max(0, (d - amb.neblina[0]) / (amb.neblina[1] - amb.neblina[0])))
+    return { cor: new Color(corChao).lerp(new Color(amb.horizonte), f).getHex(), largura }
+  }
   s.add(
-    morros(cx, cy, Math.max(1500, raio + dLonge), amb.morroLonge, hLonge, 3, amb.aspero, predios),
-    morros(cx, cy, Math.max(amb.aspero ? 800 : 1100, raio + dPerto), amb.morro, hPerto, 11, amb.aspero * 0.6, predios),
+    morros(cx, cy, rLonge, amb.morroLonge, hLonge, 3, amb.aspero, predios, pe(rLonge, hLonge)),
+    morros(cx, cy, rPerto, amb.morro, hPerto, 11, amb.aspero * 0.6, predios, pe(rPerto, hPerto)),
   )
   if (amb.nuvens) s.add(nuvens(cx, cy, raio + 600, amb))
   const evitar: ((x: number, y: number) => boolean)[] = [], manchas: Mancha[] = []
   if (amb.extras) evitar.push(...amb.extras(s, p, alt, manchas, amb.sol.pos, !!amb.escuro))
+  // a mata ao longe, entre as árvores da beira e o pé dos morros (o plano deixa de ser vazio)
+  const peP = pe(rPerto, hPerto)
+  if (peP && amb.arvores && (amb.arvore ?? "pinheiro") === "pinheiro" && !amb.rodovia) {
+    s.add(mataAoLonge(p, alt, amb, (x, y) => evitar.some((e) => e(x, y)), raio + 40, rPerto - peP.largura * 0.6, cx, cy))
+  }
   // a cidade, a rodovia e a reta de arrancada têm as luzes delas
   if (amb.escuro && !amb.horaFixa && !amb.rodovia && p.def.id !== PISTA_ARRANCADA.id) iluminarPista(s, p, alt)
   const luz = direcaoDaSombra(amb.sol.pos)
@@ -164,4 +177,38 @@ function iluminarPista(s: Scene, p: Pista, alt: Altura) {
   lugares.forEach((o, k) => { hastes.setMatrixAt(k, o.matrix); cabecas.setMatrixAt(k, o.matrix) })
   s.add(hastes, cabecas)
   acenderLampadas(s, lampadas, pocas)
+}
+
+
+/**
+ * A mata ao longe (dono, 16/12: "o fundo fundo é aquele verde plano eterno"): capões de mato
+ * espalhados no plano entre a pista e o pé dos morros, de `de` a `ate` metros do centro, longe
+ * da pista e do que o ambiente reservou. Copas simples (um cone, sem tronco: de longe não se
+ * vê), em tons da mata, com a névoa da cena: uma chamada de desenho só.
+ */
+export const MATA = { capoes: 150, porCapao: [12, 45] as const, espalha: [18, 70] as const, altura: [7, 14] as const }
+
+export function mataAoLonge(p: Pista, alt: Altura, amb: Ambiente, evitar: (x: number, y: number) => boolean, de: number, ate: number, cx: number, cy: number): InstancedMesh {
+  const rnd = sorteio(29), M = MATA
+  const pontos: { x: number; y: number; e: number }[] = []
+  if (ate > de + 40) for (let c = 0; c < M.capoes; c++) {
+    const a = rnd() * Math.PI * 2, r = de + (ate - de) * Math.sqrt(rnd())
+    const qx = cx + Math.cos(a) * r, qy = cy + Math.sin(a) * r
+    const n = Math.round(M.porCapao[0] + rnd() * (M.porCapao[1] - M.porCapao[0])), esp = M.espalha[0] + rnd() * (M.espalha[1] - M.espalha[0])
+    for (let k = 0; k < n; k++) {
+      const u = rnd() * Math.PI * 2, v = esp * Math.sqrt(rnd())
+      const x = qx + Math.cos(u) * v, y = qy + Math.sin(u) * v
+      if (evitar(x, y) || !livre(p, x, y, p.muro + 60)) continue
+      pontos.push({ x, y, e: M.altura[0] + rnd() * (M.altura[1] - M.altura[0]) })
+    }
+  }
+  const malha = new InstancedMesh(new ConeGeometry(0.42, 1, 6, 1, true).translate(0, 0.5, 0), new MeshLambertMaterial({ color: 0xffffff }), Math.max(1, pontos.length))
+  const o = new Object3D(), cor = new Color(), copas = amb.copas?.length ? amb.copas : [amb.copa]
+  pontos.forEach((q, k) => {
+    o.position.set(q.x, alt(q.x, q.y) - 0.5, -q.y); o.scale.set(q.e * (0.8 + rnd() * 0.5), q.e, q.e * (0.8 + rnd() * 0.5)); o.rotation.y = rnd() * 6.3
+    o.updateMatrix(); malha.setMatrixAt(k, o.matrix)
+    malha.setColorAt(k, cor.setHex(copas[Math.floor(rnd() * copas.length)]).multiplyScalar(0.75 + rnd() * 0.3))
+  })
+  malha.count = pontos.length
+  return malha
 }

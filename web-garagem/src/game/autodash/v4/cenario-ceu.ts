@@ -21,8 +21,17 @@ export function ceu(raio: number, amb: Ambiente): Mesh {
 }
 
 /** Anel de morros baixos no horizonte, em duas camadas (a de trás mais clara). */
-export function morros(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero = 0, predios = false): Mesh {
+/**
+ * O pé do morro (dono, 16/12: "o fundo fundo é aquele verde plano eterno"): sem ele o morro era
+ * uma parede em pé no fim do plano. Com `pe`, o morro desce até o chão numa rampa de `pe.largura`
+ * metros, da cor `pe.cor` embaixo (a do chão já com a névoa daquela distância) à do morro em
+ * cima, e tem costas (cai um pouco depois do cume): visto de longe, o plano sobe e vira morro.
+ */
+export interface PeDoMorro { cor: number; largura: number }
+
+export function morros(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero = 0, predios = false, pe?: PeDoMorro): Mesh {
   if (predios) return skyline(cx, cy, raio, cor, alt, semente)
+  if (pe) return morrosComPe(cx, cy, raio, cor, alt, semente, aspero, pe)
   const rnd = sorteio(semente), N = aspero > 0 ? 180 : 96
   const alturas = Array.from({ length: N }, () => rnd())
   // suaviza: morro; com `aspero`, mistura picos (serra)
@@ -42,6 +51,41 @@ export function morros(cx: number, cy: number, raio: number, cor: number, alt: n
   g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
   g.setIndex(idx)
   return new Mesh(g, new MeshBasicMaterial({ color: cor, side: DoubleSide, fog: false }))
+}
+
+function morrosComPe(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero: number, pe: PeDoMorro): Mesh {
+  const rnd = sorteio(semente), N = aspero > 0 ? 180 : 96
+  const alturas = Array.from({ length: N }, () => rnd())
+  const h = alturas.map((_, i) => {
+    const suave = (alturas[(i + N - 1) % N] + 2 * alturas[i] + alturas[(i + 1) % N]) / 4
+    const onda = 0.5 + 0.5 * Math.sin((i / N) * Math.PI * 2 * 5 + semente)
+    return suave * (1 - aspero) + aspero * (0.55 * onda + 0.45 * Math.pow(alturas[i], 1.6))
+  })
+  // quatro anéis: o pé no chão, o meio da encosta, o cume e as costas
+  const base = new Color(pe.cor), topo = new Color(cor), c = new Color()
+  const aneis: { r: number; y: (k: number) => number; t: number }[] = [
+    { r: raio - pe.largura, y: () => -2, t: 0 },
+    { r: raio - pe.largura * 0.45, y: (k) => alt * (0.35 + h[k] * 1.1) * 0.42, t: 0.55 },
+    { r: raio, y: (k) => alt * (0.35 + h[k] * 1.1), t: 1 },
+    { r: raio + pe.largura * 0.6, y: (k) => alt * (0.35 + h[k] * 1.1) * 0.75, t: 1 },
+  ]
+  const pos: number[] = [], cores: number[] = [], idx: number[] = [], A = aneis.length
+  for (let i = 0; i <= N; i++) {
+    const t = (i / N) * Math.PI * 2, k = i % N
+    // o pé ondula um pouco (os morros não começam todos na mesma linha)
+    const recua = 1 + 0.06 * Math.sin(t * 7 + semente) * (pe.largura / raio)
+    for (const a of aneis) {
+      const r = a === aneis[0] ? a.r * recua : a.r
+      pos.push(cx + Math.cos(t) * r, a.y(k), -(cy + Math.sin(t) * r))
+      c.copy(base).lerp(topo, a.t); cores.push(c.r, c.g, c.b)
+    }
+    if (i < N) for (let a = 0; a < A - 1; a++) { const v = i * A + a, w = v + A; idx.push(v, w, v + 1, v + 1, w, w + 1) }
+  }
+  const g = new BufferGeometry()
+  g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
+  g.setAttribute("color", new BufferAttribute(new Float32Array(cores), 3))
+  g.setIndex(idx)
+  return new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, fog: false }))
 }
 
 /** Horizonte de cidade: blocos de alturas sorteadas em degraus, com algumas torres. */
