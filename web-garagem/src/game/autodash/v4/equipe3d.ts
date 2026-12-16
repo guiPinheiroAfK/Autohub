@@ -25,7 +25,7 @@
 // as ferramentas 3 (pistola, chave, martelo) e as peças 3 (painel, tampa, asa): 12 chamadas. As
 // matrizes só sobem para a placa de vídeo quando alguém se mexe.
 import {
-  BoxGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
+  BoxGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial,
   PlaneGeometry, type Scene, SphereGeometry, type BufferGeometry,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
@@ -335,12 +335,20 @@ export class EquipeDoBox {
     const bota = 0x1f2125, branco = 0xffffff
     const perna = mergeGeometries([pintada(new BoxGeometry(0.16, 0.68, 0.18).translate(0, -0.34, 0), branco), pintada(new BoxGeometry(0.17, 0.13, 0.22).translate(0.02, -0.75, 0), bota)], false)!
     const braco = mergeGeometries([pintada(new BoxGeometry(0.12, 0.5, 0.12).translate(0, -0.25, 0), branco), pintada(new BoxGeometry(0.13, 0.1, 0.13).translate(0, -0.54, 0), bota)], false)!
+    // capacete fechado (dono, 15/12: o de antes era uma bola com óculos): o casco um pouco mais
+    // comprido que largo, a queixeira na frente e embaixo, e a viseira fumê curva, colada no
+    // casco e cobrindo a frente de um lado ao outro (+x é a frente do mecânico)
+    const casco = mergeGeometries([
+      pintada(new SphereGeometry(0.185, 14, 10).scale(1.06, 1, 0.94), branco),
+      pintada(new BoxGeometry(0.1, 0.09, 0.22).translate(0.13, -0.1, 0), branco),
+    ], false)!
+    const viseira = new SphereGeometry(0.19, 16, 6, Math.PI - 0.85, 1.7, Math.PI / 2 - 0.3, 0.38).scale(1.06, 1, 0.94)
     this.partes = [
       new InstancedMesh(perna, new MeshLambertMaterial({ vertexColors: true }), 2 * n),
       new InstancedMesh(new BoxGeometry(0.26, 0.6, 0.42), pano, n),
-      new InstancedMesh(new SphereGeometry(0.17, 10, 8), pano.clone(), n),
+      new InstancedMesh(casco, new MeshLambertMaterial({ vertexColors: true }), n),
       new InstancedMesh(braco, new MeshLambertMaterial({ vertexColors: true }), 2 * n),
-      new InstancedMesh(new BoxGeometry(0.08, 0.11, 0.26), new MeshLambertMaterial({ color: 0x15171b }), n),
+      new InstancedMesh(viseira, new MeshPhongMaterial({ color: 0x15171b, shininess: 110, specular: 0x667080 }), n),
       new InstancedMesh(new BoxGeometry(0.28, 0.07, 0.44), pano.clone(), n),
     ]
     const cor = new Color()
@@ -416,7 +424,7 @@ export class EquipeDoBox {
         }
         this.parte(troncos, u, 0, 1.1 - 0.42 * ag, 0, 0)
         this.parte(cabecas, u, 0, 1.57 - 0.42 * ag, 0, 0)
-        this.parte(viseiras, u, 0.12, 1.59 - 0.42 * ag, 0, 0)
+        this.parte(viseiras, u, 0, 1.57 - 0.42 * ag, 0, 0)
         this.parte(faixas, u, 0, 0.86 - 0.42 * ag, 0, 0)
         this.ferramentas.forEach((f, n) => {
           if (n === ferramenta) this.parte(f, u, 0, 1.36 - 0.42 * ag, 0.28, mao)
