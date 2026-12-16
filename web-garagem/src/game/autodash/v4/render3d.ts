@@ -16,6 +16,7 @@ import { montarArredores } from "./arredores"
 import { type Mancha, direcaoDaSombra, malhaDeManchas, opacidadeDaSombra } from "./cenario-pecas"
 import { ambienteDe } from "./ambiente"
 import { montarCenario } from "./cenario"
+import { Entorno } from "./entorno3d"
 import { lerHora, lerNevoa, misturar } from "./hora"
 import { type Clima, climaDe, pocasDa } from "./clima"
 import { Precipitacao, montarEstacao, quedaDo } from "./estacao3d"
@@ -228,6 +229,7 @@ export class Cena3D {
   private bloqueios: DesenhoBloqueios | null = null
   private giroTransito: number[] = []
   private bandeiras: Mesh[]
+  private entorno: Entorno | null = null
   private ar = { x: 0, y: 0 }
   private luzes: MeshBasicMaterial[] = []
   private terreno: Terreno
@@ -411,7 +413,10 @@ export class Cena3D {
     const pit = pista.pit, fundoGaragens = portaDasGaragens(pista) + GARAGEM_3D.fundo + 4
     const naGaragem = (x: number, y: number) => { if (!pit) return false; const pr = projetar(pista, x, y); return naFrenteDasGaragens(pit, pr.s, pr.lado) && Math.abs(pr.lado) < fundoGaragens }
     const evitarCen = (x: number, y: number) => cen.evitar(x, y) || naGaragem(x, y)
-    const arredor = montarArredores(s, pista, amb, this.terreno.altura, evitarCen)
+    const arredor0 = montarArredores(s, pista, amb, this.terreno.altura, evitarCen)
+    // paddock, estacionamentos, torres de TV, telões, roda-gigante e helicóptero (entorno3d.ts)
+    this.entorno = naArrancada || naRodovia ? null : new Entorno(s, pista, amb, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor0(x, y), normalizarVisual(visual).equipe)
+    const arredor = (x: number, y: number) => arredor0(x, y) || (this.entorno?.ocupa(x, y) ?? false)
     // a estação: bonecos e montes de neve, folhas caídas, canteiros (estacao3d.ts)
     // a capa de neve do muro só onde há muro (na frente das garagens não)
     const passoMuro = pista.comprimento / pista.n
@@ -1342,6 +1347,7 @@ export class Cena3D {
       b.scale.set(0.35 + 0.65 * Math.min(1, fa / 8), 1, 1)
       b.rotation.z = -(1 - Math.min(1, fa / 6)) * 1.1 // vento fraco: o pano cai
     })
+    this.entorno?.quadro(this.tempo, c.x, c.y)
     this.ceu.position.copy(this.camera.position) // o céu acompanha: nunca se chega perto dele
     // no túnel (rodovia) não bate sol nem chove
     const coberto = this.naRodovia ? noTunel(this.pista.comprimento * i / this.pista.n) : 0

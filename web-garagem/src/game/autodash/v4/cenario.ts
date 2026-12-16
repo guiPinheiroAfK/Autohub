@@ -10,6 +10,7 @@ import { type Pista, pontoLateral } from "./pista"
 import { type Altura, type Lampada, type Mancha, type PocaDeLuz, acenderLampadas, arquibancada, boxes, caixa, direcaoDaSombra, livre, matOutdoor, sorteio } from "./cenario-pecas"
 import { type Ambiente, ambienteDe } from "./ambiente"
 import { baloes, ceu, estrelas, lua, morros, nuvens } from "./cenario-ceu"
+import { areaAoLado, naArea } from "./entorno3d"
 
 const MARCAS = [["AUTOHUB", "#111827", "#facc15"], ["AUTODASH", "#d11a2a", "#ffffff"], ["V4", "#1d4ed8", "#ffffff"], ["GARAGEM", "#f8fafc", "#111827"]] as const
 
@@ -46,6 +47,9 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
     // com pit lane, as garagens das equipes ficam no lugar do muro (garagens3d.ts)
     if (lado === -1 && p.pit) continue
     const obj = lado === 1 ? arquibancada(110) : boxes(140)
+    // o chão deles fica ocupado (o estacionamento e a roda-gigante de entorno3d.ts não entram)
+    const ocupa = areaAoLado(p, i0, lado, d - 1, (lado === 1 ? 110 : 140) / 2 + 2, 9.5)
+    evitar.push((x, y) => naArea(ocupa, x, y))
     obj.position.set(q.x, p.z[i0], -q.y)
     // o eixo +z do objeto aponta para longe da pista
     obj.rotation.y = (i0 ? p.rumo[i0] : rumo) + (lado === 1 ? Math.PI : 0)
