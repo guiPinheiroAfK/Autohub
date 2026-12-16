@@ -32,12 +32,16 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { DANO, type Dano, ZONAS_DANO, novoDano } from "./dano"
 import { pintarVertices } from "./feicao"
 
+/** O casco do capacete dos mecânicos: preto fosco. */
+const CAPACETE = 0x16171a
+
 /** A geometria com uma cor por vértice (as botas e as luvas escuras; o resto branco, que a cor da instância tinge). */
 const pintada = (g: BufferGeometry, cor: number) => { const n = g.index ? g.toNonIndexed() : g; pintarVertices(n, cor); return n }
 import { type PlanoDaParada, type Tarefa, servicoEm } from "./oficina"
 import { COMPOSTOS, type Composto } from "./pneus"
 import { alturaNaPista } from "./fitas-da-pista"
-import { identidade } from "./garagens3d"
+import { type CoresMinhas, identidade } from "./garagens3d"
+import { asaNaTroca } from "./modelo"
 import { GARAGENS, type Pit, faixaTrabalho, portaDasGaragens } from "./pit"
 import { type Pista, pontoLateral } from "./pista"
 import { montarPiloto } from "./podio"
@@ -185,6 +189,8 @@ interface Garagem {
   novas: boolean[]
   /** As rodas que estão nas mãos dos mecânicos (o carro não as desenha). */
   esconde: boolean[]
+  /** A troca da asa (modelo.ts, asaNaTroca): de 0 a 1 enquanto a equipe troca; -1 fora dela. */
+  asaU: number
   /** A pistola das rodas girando no quadro anterior, e a última batida do martelo (som). */
   gira?: boolean
   batida?: number
@@ -228,17 +234,17 @@ export class EquipeDoBox {
   private p: Pista
   private pit: Pit
 
-  constructor(p: Pista, pit: Pit, doJogador: number, cena?: Scene) {
+  constructor(p: Pista, pit: Pit, doJogador: number, cena?: Scene, minhas: CoresMinhas | null = null) {
     this.p = p; this.pit = pit
     this.garagens = pit.garagens.map((s) => {
-      const g: Garagem = { s, pessoas: [], parou: null, ergue: 0, quem: NaN, plano: null, feito: 0, agora: null, fora: new Float32Array(4), novas: [false, false, false, false], esconde: [false, false, false, false], pneuU: -1, velhos: null }
+      const g: Garagem = { s, pessoas: [], parou: null, ergue: 0, quem: NaN, plano: null, feito: 0, agora: null, fora: new Float32Array(4), novas: [false, false, false, false], esconde: [false, false, false, false], asaU: -1, pneuU: -1, velhos: null }
       for (let j = 0; j < EQUIPE.pessoas; j++) {
         const [x, y, face] = this.naPorta(s, j)
         g.pessoas.push({ x, y, face, passo: 0, agacha: 0, anda: 0, acao: null })
       }
       return g
     })
-    if (cena) this.montar(cena, doJogador)
+    if (cena) this.montar(cena, doJogador, minhas)
   }
 
   /** O lugar de espera do mecânico `j` na garagem de `s`: em fila logo dentro da porta, olhando para a pit lane. */
@@ -265,7 +271,7 @@ export class EquipeDoBox {
   ergueDe(quem: number): number { return this.daGaragem(quem)?.ergue ?? 0 }
 
   /** As rodas do carro `quem` na troca (modelo.ts, posarRodas): quanto cada uma está fora e quais já são novas; null fora dela. */
-  rodasDe(quem: number): { fora: Float32Array; novas: boolean[]; esconde: boolean[] } | null {
+  rodasDe(quem: number): { fora: Float32Array; novas: boolean[]; esconde: boolean[]; asaU: number } | null {
     const g = this.daGaragem(quem)
     return g?.plano ? g : null
   }
@@ -331,6 +337,7 @@ export class EquipeDoBox {
       g.feito = vaiTrocar ? c!.feito ?? 0 : 0
       const agora = g.plano ? servicoEm(g.plano, g.feito) : null
       g.agora = agora ? { o: agora.passo.o, u: agora.u } : vaiTrocar && !g.plano ? { o: "pneus", u: 0.9 } : null
+      g.asaU = g.agora?.o === "traseira" ? g.agora.u : -1
       this.ouvir(g)
       this.rodas(g)
       // o carro saiu da vaga: a equipe volta para dentro
@@ -412,11 +419,12 @@ export class EquipeDoBox {
 
   private festa(carros: readonly CarroNoBox[]) { return carros.some((c) => c.fase === "fica") }
 
-  private montar(cena: Scene, doJogador: number) {
+  private montar(cena: Scene, doJogador: number, minhas: CoresMinhas | null) {
     const n = this.garagens.length * EQUIPE.pessoas
     // o macacão da equipe inteiro (pernas, tronco e braços na cor dela), com a faixa na cor de
-    // destaque na cintura e as botas escuras; o capacete na cor de destaque com a viseira fumê,
-    // como a equipe de box de verdade (dono, 15/12: "deixar os mecânicos mais style")
+    // destaque na cintura e as botas escuras; o capacete preto com a viseira fumê, como a equipe
+    // de box de verdade (dono, 15/12: "deixar os mecânicos mais style"; 16/12: "capacete branco é
+    // estranho, podiam ser pretos")
     const pano = new MeshLambertMaterial()
     const bota = 0x1f2125, branco = 0xffffff
     const perna = mergeGeometries([pintada(new BoxGeometry(0.16, 0.68, 0.18).translate(0, -0.34, 0), branco), pintada(new BoxGeometry(0.17, 0.13, 0.22).translate(0.02, -0.75, 0), bota)], false)!
@@ -439,11 +447,11 @@ export class EquipeDoBox {
     ]
     const cor = new Color()
     GARAGENS.equipes.forEach((equipe, k) => {
-      const id = identidade(equipe, doJogador)
+      const id = identidade(equipe, doJogador, minhas)
       for (let j = 0; j < EQUIPE.pessoas; j++) {
         const u = k * EQUIPE.pessoas + j
         this.partes[1].setColorAt(u, cor.setHex(id.corpo))
-        this.partes[2].setColorAt(u, cor.setHex(id.detalhe))
+        this.partes[2].setColorAt(u, cor.setHex(CAPACETE))
         this.partes[5].setColorAt(u, cor.setHex(id.detalhe))
         for (const lado of [0, 1]) { this.partes[0].setColorAt(2 * u + lado, cor.setHex(id.corpo)); this.partes[3].setColorAt(2 * u + lado, cor.setHex(id.corpo)) }
       }
@@ -516,7 +524,7 @@ export class EquipeDoBox {
           else if (a === "chave") { ombro = lado ? 1.35 + 0.3 * Math.sin(t * 7 + j) : 1.1; if (lado) ferramenta = 1 }
           else if (a === "painel") ombro = 1.45 // segurando o painel novo no lugar
           else if (a === "martelo") { ombro = lado ? 1.1 + 0.8 * Math.max(0, Math.sin(t * 9 + j)) : 1.0; if (lado) ferramenta = 2 }
-          else if (a === "asa") ombro = 2.0 - 0.5 * Math.min(1, u0 * 1.5) // a asa nova chega no alto e desce até o lugar
+          else if (a === "asa") ombro = 1.5 + 0.9 * asaNaTroca(u0).dy // as mãos na asa: sobem com a velha e descem com a nova
           else { ombro = -s * balanco; if (lado && a === "espera") ferramenta = 0 }
           this.parte(bracos, 2 * u + lado, 0, 1.36 - 0.42 * ag, s * 0.28, ombro)
           if (lado) mao = ombro
@@ -538,7 +546,8 @@ export class EquipeDoBox {
 
   /** As peças novas no carro durante o serviço da zona delas; escondidas fora dele. */
   private posarPecas(g: Garagem, k: number, c: CarroNoBox | undefined) {
-    const [painel, tampa, asa] = this.pecas, o = g.agora?.o, u = g.agora?.u ?? 0
+    // a asa (a terceira peça) fica escondida: quem sai e volta é a do próprio carro (modelo.ts, asaNaTroca)
+    const [painel, tampa] = this.pecas, o = g.agora?.o
     for (const m of this.pecas) m.setMatrixAt(k, this.zero)
     if (!c || c.fase !== "troca" || !o || o === "pneus") return
     const h = alturaNaPista(this.p, c.x, c.y) + g.ergue
@@ -551,10 +560,6 @@ export class EquipeDoBox {
       // a tampa do motor aberta: articulada perto do para-brisa, a ponta da frente para cima
       this.q.makeRotationZ(0.95).setPosition(c.a - 0.35, 1.0, 0)
       tampa.setMatrixAt(k, this.m.multiplyMatrices(this.b, this.q))
-    } else {
-      // a asa nova chega no alto, nas mãos dos dois, e desce até o lugar
-      this.q.makeTranslation(-c.b - 0.55, 1.75 - 0.45 * Math.min(1, u * 1.5), 0)
-      asa.setMatrixAt(k, this.m.multiplyMatrices(this.b, this.q))
     }
   }
 

@@ -91,7 +91,9 @@ function tracadoDoBox(p: Pista, pit: Pit, base: Trajeto, vaga: number): Trajeto 
     if (!entre(s, pit.entra, pit.sai)) continue
     let lado: number
     if (s < pit.limita) lado = base.n[i] + (F - base.n[i]) * suave((s - pit.entra) / (pit.limita - pit.entra))
-    else if (s > pit.libera) lado = F + (base.n[i] - F) * suave((s - pit.libera) / (pit.sai - pit.libera))
+    // na faixa de aceleração segue na de passagem, e só volta para a pista depois do muro
+    else if (s > pit.funde) lado = F + (base.n[i] - F) * suave((s - pit.funde) / (pit.sai - pit.funde))
+    else if (s > pit.libera) lado = F
     else {
       // na faixa de passagem, e na de trabalho só perto da vaga (entra e sai em diagonal)
       const perto = s < vaga ? 1 - Math.min(1, Math.max(0, (vaga - s - 3.5) / B.muda)) : 1 - Math.min(1, Math.max(0, (s - vaga - 0.5) / B.sai))

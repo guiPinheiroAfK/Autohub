@@ -27,13 +27,13 @@ import { LuzesSinais } from "./sinais3d"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
 import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
 import { type OuvirPlateia, animoDaPlateia, pertoDaPlateia } from "./plateia"
-import { VISUAL_PADRAO, type VisualCarro, normalizarVisual } from "./visual"
+import { VISUAL_PADRAO, type VisualCarro, coresDe, normalizarVisual } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { PIT, type Pit, entre, naFrenteDasGaragens, naGaragem, portaDasGaragens, recuoDo } from "./pit"
 import { amassarCarro } from "./amassado"
 import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox, type SomDaEquipe } from "./equipe3d"
 import { Torcida, assentosDaCena } from "./torcida3d"
-import { GARAGEM_3D, montarGaragens } from "./garagens3d"
+import { type CoresMinhas, GARAGEM_3D, montarGaragens } from "./garagens3d"
 import { CAMINHAO, CaminhaoIndo, GUINCHO_3D, type Quebra, RAIO_RODA_GUINCHO, montarBraco, montarGuincho, posarGuincho, poseDoGuincho } from "./guincho3d"
 import { type Dano, ativo, destruido } from "./dano"
 import { texAsfalto, texBeiraDeNeve, texBrita, texDoChao, texLamaDeNeve, texPoca } from "./texturas"
@@ -100,6 +100,12 @@ const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
  *   na curva mais fechada que o pneu aguenta), não pelo ângulo real: com a direção
  *   assistida o ângulo certo é pequeno (4° a 6° em alta) e some na tela.
  */
+/** O muro entre a pista e o box (m): o concreto e a tela de proteção por cima, até `tela`. */
+export const MURO_BOX = { alto: 1.15, tela: 3.2 }
+
+/** O volante do cockpit (render3d, girarVolante): até 900°/s, com 50 ms de atraso. */
+export const VOLANTE_MAO = { rapidez: 900 * Math.PI / 180, atraso: 0.05 }
+
 /** Ângulo das rodas da frente no desenho (rad). */
 const rodaNaTela = (c: Carro) => Math.max(-0.6, Math.min(0.6, fracaoDoLimite(c) * EMOCAO.rodaNoLimite))
 
@@ -250,7 +256,7 @@ export class Cena3D {
    * A pit lane (pit.ts): o asfalto na faixa de grama da reta dos boxes, a mureta entre as
    * linhas do limitador, as duas linhas brancas e o box amarelo onde o carro para.
    */
-  private pitLane(s: Scene, p: Pista, pit: Pit, asfalto: MeshLambertMaterial | MeshPhongMaterial, vc: <M extends MeshLambertMaterial | MeshBasicMaterial | MeshPhongMaterial>(m: M) => M, doJogador: number, [muroA, muroB]: readonly [number, number]) {
+  private pitLane(s: Scene, p: Pista, pit: Pit, asfalto: MeshLambertMaterial | MeshPhongMaterial, vc: <M extends MeshLambertMaterial | MeshBasicMaterial | MeshPhongMaterial>(m: M) => M, doJogador: number, [muroA, muroB]: readonly [number, number], minhas: CoresMinhas) {
     const passo = p.comprimento / p.n, sDe = (i: number) => i * passo
     const no = (a: number, b: number) => (i: number) => entre(sDe(i), a, b)
     const L = pit.lado, fora = p.muro - 0.4
@@ -261,7 +267,7 @@ export class Cena3D {
     const branco = new MeshBasicMaterial({ color: COR.linha })
     s.add(new Mesh(faixa(p, L * (fora - 0.25), L * (fora - 0.05), 0.02, no(pit.entra, pit.sai)), branco))
     const tracejado = (a: number, b: number) => (i: number) => no(a, b)(i) && Math.floor(i / 3) % 2 === 0
-    for (const [a, b] of [[pit.entra, pit.limita], [pit.libera, pit.sai]]) {
+    for (const [a, b] of [[pit.entra, pit.limita], [pit.funde, pit.sai]]) {
       const dentroDe = (i: number) => {
         // a borda da pit lane vem da beira da pista até a mureta (entrada) e volta (saída)
         const k = Math.max(0, Math.min(1, (sDe(i) - a) / (b - a)))
@@ -286,16 +292,27 @@ export class Cena3D {
     // linhas do limitador (de lado a lado da pit lane) e as garagens com as vagas (lote 4)
     for (const lin of [pit.limita, pit.libera]) s.add(new Mesh(faixa(p, L * pit.dentro, L * fora, 0.024, no(lin - 0.6, lin + 0.6)), branco))
     // a equipe de cada garagem e o fiscal da bandeirada (equipe3d.ts)
-    this.equipe = new EquipeDoBox(p, pit, doJogador, s)
+    this.equipe = new EquipeDoBox(p, pit, doJogador, s, minhas)
     this.bandeirada = new Bandeirada(p, pit)
     s.add(this.bandeirada.grupo)
-    const garagens = montarGaragens(p, pit, doJogador)
+    const garagens = montarGaragens(p, pit, doJogador, minhas)
     this.destaqueVaga = (garagens.userData.destaque as MeshBasicMaterial | undefined) ?? null
     s.add(garagens)
-    // mureta: concreto com faixas vermelhas e brancas, baixa (o carro vê por cima)
-    const concreto = vc(new MeshLambertMaterial({ side: DoubleSide })), trecho = no(pit.limita, pit.libera - 2)
-    s.add(new Mesh(parede(p, L * (pit.mureta - PIT.meiaMureta), 0.85, (i) => (Math.floor(i / 4) % 2 ? 0xd92b2b : 0xeef0f2), trecho), concreto))
-    s.add(new Mesh(parede(p, L * (pit.mureta + PIT.meiaMureta), 0.85, () => 0xc9cdd3, trecho), concreto))
+    // o muro do box: concreto com faixas vermelhas e brancas, do limitador até o fim da faixa de
+    // aceleração, com a tela de proteção por cima, como nos autódromos (dono, 16/12: "separação
+    // entre a pista e os boxes maior, para garantir que ninguém se bata")
+    const concreto = vc(new MeshLambertMaterial({ side: DoubleSide })), trecho = no(pit.limita, pit.funde - 2)
+    s.add(new Mesh(parede(p, L * (pit.mureta - PIT.meiaMureta), MURO_BOX.alto, (i) => (Math.floor(i / 4) % 2 ? 0xd92b2b : 0xeef0f2), trecho), concreto))
+    s.add(new Mesh(parede(p, L * (pit.mureta + PIT.meiaMureta), MURO_BOX.alto, () => 0xc9cdd3, trecho), concreto))
+    s.add(new Mesh(parede(p, L * pit.mureta, MURO_BOX.tela, () => 0x9aa1ab, trecho), new MeshBasicMaterial({ color: 0x9aa1ab, transparent: true, opacity: 0.22, side: DoubleSide, depthWrite: false })))
+    // os postes da tela, a cada 6 m
+    const postes: BufferGeometry[] = []
+    for (let i = 0; i < p.n; i += Math.max(1, Math.round(6 / passo))) {
+      if (!trecho(i)) continue
+      const q = pontoLateral(p, i, L * pit.mureta)
+      postes.push(new BoxGeometry(0.08, MURO_BOX.tela, 0.08).translate(q.x, p.z[i] + MURO_BOX.tela / 2, -q.y))
+    }
+    if (postes.length) s.add(new Mesh(mergeGeometries(postes, false)!, new MeshLambertMaterial({ color: 0x5b6169 })))
   }
 
   /** Chuva ou neve: as rodas levantam água ou neve (spray) andando rápido. */
@@ -378,7 +395,7 @@ export class Cena3D {
       const semMuro = pista.pit?.lado === lado ? (i: number) => !naFrenteDasGaragens(pista.pit, i * passo, lado, 0) : undefined
       s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), semMuro), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     }
-    if (pista.pit) this.pitLane(s, pista, pista.pit, matAsfalto, vc, normalizarVisual(visual).equipe, amb.muro ?? [COR.muro, COR.muroFaixa])
+    if (pista.pit) this.pitLane(s, pista, pista.pit, matAsfalto, vc, normalizarVisual(visual).equipe, amb.muro ?? [COR.muro, COR.muroFaixa], coresDe(normalizarVisual(visual)))
     // a reta de arrancada tem o desenho dela (cenario-arrancada.ts): sem o quadriculado, o pórtico e as placas de freada
     const naArrancada = pista.def.id === PISTA_ARRANCADA.id, naRodovia = pista.def.id === PISTA_RODOVIA.id
     if (naArrancada) this.arrancada = montarArrancada(s, pista)
@@ -702,6 +719,20 @@ export class Cena3D {
    * exagerado do teclado (rodaNaTela). null: teclado, controle ou toque.
    */
   volanteNaMao: number | null = null
+  /** O ângulo em que o volante do cockpit está agora (rad, > 0 à esquerda). */
+  private volanteAgora = 0
+
+  /**
+   * O volante do cockpit gira até o ângulo pedido como uma mão gira (dono, 16/12: "um volante
+   * real, virando até chegar ali, mesmo que rápido"): no máximo `VOLANTE_MAO.rapidez` rad/s e
+   * com um atraso curto, em vez de pular de uma posição para outra.
+   */
+  private girarVolante(alvo: number, dt: number) {
+    const V = VOLANTE_MAO, k = 1 - Math.exp(-dt / V.atraso)
+    const passo = Math.max(-V.rapidez * dt, Math.min(V.rapidez * dt, (alvo - this.volanteAgora) * k))
+    this.volanteAgora += passo
+    return this.volanteAgora
+  }
   /** Os bloqueios (obras, acidentes) do último quadro do jogo: o replay os desenha parados onde ficaram. */
   bloqueiosNaTela: Bloqueios | null = null
   private emReplay = false
@@ -1373,7 +1404,7 @@ export class Cena3D {
       ch.getWorldQuaternion(this.q)
       this.camera.quaternion.copy(this.q).multiply(this.qv.setFromEuler(this.eu.set(0, -Math.PI / 2 + this.olhar, 0)))
       this.camera.rotateX(-VISTA.dentro.olhaBaixo)
-      ;(this.cockpit.userData.volante as Group).rotation.x = this.volanteNaMao !== null ? -this.volanteNaMao : -rodaNaTela(c) * 4.5
+      ;(this.cockpit.userData.volante as Group).rotation.x = -this.girarVolante(this.volanteNaMao ?? rodaNaTela(c) * 4.5, dt)
       fov = VISTA.dentro.fov + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) * 0.6
     }
     // guinchado: a câmera sai do carro e mostra o resgate de fora (a da física ficava olhando a

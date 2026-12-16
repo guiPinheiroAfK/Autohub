@@ -92,10 +92,14 @@ function oficina(W: number, corpo: number, detalhe: number): BufferGeometry[] {
 }
 
 /** Nome e cores de cada garagem, pela ordem de GARAGENS.equipes (-1 é a do jogador). */
-export function identidade(equipe: number, doJogador: number): { nome: string; corpo: number; detalhe: number } {
+/** As cores da pintura do jogador (visual.ts, coresDe): a garagem e a equipe dele, sem escuderia. */
+export interface CoresMinhas { corpo: number; detalhe: number }
+
+export function identidade(equipe: number, doJogador: number, minhas: CoresMinhas | null = null): { nome: string; corpo: number; detalhe: number } {
   const e = EQUIPES[equipe >= 0 ? equipeVisivel(equipe, doJogador) : doJogador]
   if (e) return { nome: equipe < 0 ? `${e.nome} · VOCÊ` : e.nome, corpo: e.corpo, detalhe: e.detalhe }
-  return { nome: "GARAGEM V4 · VOCÊ", corpo: 0xd11a2a, detalhe: 0xf4f4f4 }
+  // sem escuderia, a equipe veste a pintura do carro (dono, 16/12: "macacões da cor da equipe")
+  return { nome: "GARAGEM V4 · VOCÊ", corpo: minhas?.corpo ?? 0xd11a2a, detalhe: minhas?.detalhe ?? 0xf4f4f4 }
 }
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`
@@ -133,12 +137,12 @@ export function porNaPorta(g: Group, p: Pista, pit: Pit, s: number) {
  * Monta as garagens da pit lane. `doJogador`: a equipe da pintura do jogador (EQUIPES), ou -1
  * (a garagem dele leva o nome da casa).
  */
-export function montarGaragens(p: Pista, pit: Pit, doJogador = -1): Group {
+export function montarGaragens(p: Pista, pit: Pit, doJogador = -1, minhas: CoresMinhas | null = null): Group {
   const raiz = new Group(), W = pit.largura, G = GARAGEM_3D
   const material = new MeshLambertMaterial({ vertexColors: true })
   const box = (sx: number, sy: number, sz: number) => new BoxGeometry(sx, sy, sz)
   GARAGENS.equipes.forEach((equipe, k) => {
-    const id = identidade(equipe, doJogador), s = pit.garagens[k]
+    const id = identidade(equipe, doJogador, minhas), s = pit.garagens[k]
     const g = new Group()
     porNaPorta(g, p, pit, s)
     const partes: BufferGeometry[] = [

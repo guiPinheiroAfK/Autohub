@@ -17,7 +17,7 @@ export const PLATEIA = {
   /** m da arquibancada até onde o volume é cheio; daí cai pela metade a cada dobro, e some em `some`. */
   perto: 15, some: 260,
   /** Volumes (antes do volume de efeitos das opções): as palmas com um carro passando e na festa, e o aplauso da bandeirada. */
-  passa: 0.16, festa: 0.42, aplauso: 0.5,
+  passa: 0.2, festa: 0.42, aplauso: 0.5,
   /** s que uma volta do laço cruza com a seguinte (a emenda não se ouve). */
   cruza: 1.2,
 }

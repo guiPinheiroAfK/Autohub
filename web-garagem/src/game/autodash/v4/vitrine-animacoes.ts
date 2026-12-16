@@ -106,6 +106,11 @@ export class VitrineAnimacoes {
     c.x = a.x + (b.x - a.x) * f; c.y = a.y + (b.y - a.y) * f
     c.psi = p.rumo[i] + Math.atan2(Math.sin(p.rumo[j] - p.rumo[i]), Math.cos(p.rumo[j] - p.rumo[i])) * f
     c.vx = v; c.vy = 0; c.r = 0
+    // o giro da marcha em que um piloto estaria nessa velocidade: sem isso, o motor passava a
+    // 180 km/h em marcha lenta (dono, 16/12: "não consegui ouvir o som do carro")
+    const m = c.def.motor, kmh = v * 3.6, g = m.marchas.findIndex((x) => x * 0.95 > kmh)
+    const marcha = g < 0 ? m.marchas.length : g + 1
+    c.cambio.marcha = marcha; c.cambio.rpm = Math.max(m.rpmLenta, (m.rpmCorte * kmh) / m.marchas[marcha - 1])
     return f < 0.5 ? i : j
   }
 
@@ -216,7 +221,9 @@ export class VitrineAnimacoes {
       const v = 18, s = (fechada * (p.comprimento / p.n) - 80 + this.t * v) % p.comprimento
       i = this.por(s, 0, v)
       const d = c.def, L = d.a + d.b
-      c.delta = Math.max(-d.esterco, Math.min(d.esterco, Math.atan(L * p.k[i])))
+      // as rodas viram na rapidez da caixa de direção (2,6 rad/s, carro.ts), não de estalo
+      const alvo = Math.max(-d.esterco, Math.min(d.esterco, Math.atan(L * p.k[i])))
+      c.delta += Math.max(-2.6 * dt, Math.min(2.6 * dt, alvo - c.delta))
       this.c3.volanteNaMao = (c.delta / d.esterco) * giroDoCarro(d) / 2
     } else {
       i = this.por(-200, 0, 0) // fora da vista do pódio
@@ -228,7 +235,7 @@ export class VitrineAnimacoes {
     this.c3.desenhar(c, false, null, dt, i)
     // o ouvido na câmera da cena: na torcida e na bandeirada o carro chega, passa e vai embora
     if (this.som) { this.ouvido.daCamera(this.c3.camera, dt); this.som.ouvir(this.ouvido.de(c)) }
-    this.som?.atualizar(c, { gas: c.vx > 1 ? 0.6 : 0, zebra: 0, grama: 0, brita: 0, impacto: 0, raspa: 0, ar: c.vx })
+    this.som?.atualizar(c, { gas: c.vx > 1 ? 0.9 : 0, zebra: 0, grama: 0, brita: 0, impacto: 0, raspa: 0, ar: c.vx })
     this.letreiro(hud, id === "volante" ? `volante ${Math.round((this.c3.volanteNaMao ?? 0) * 180 / Math.PI)}° · rodas ${Math.round(c.delta * 180 / Math.PI)}°` : id === "capotar" ? "esta pista não tem salsicha" : "")
     return i
   }

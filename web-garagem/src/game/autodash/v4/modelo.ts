@@ -230,6 +230,25 @@ function cortesEm(gs: BufferGeometry[], x: number, z: number): [number, number] 
 }
 
 /**
+ * O raio deitado: onde a superfície corta a reta que passa em (u, v), com u e v dois dos eixos
+ * (0 = x, 1 = y, 2 = z) e o terceiro, `w`, ao longo dela. Devolve o menor e o maior w.
+ */
+function cortesDeitado(gs: BufferGeometry[], iu: number, iv: number, iw: number, u: number, w0: number): [number, number] | null {
+  let lo = Infinity, hi = -Infinity
+  for (const g of gs) {
+    const v = g.getAttribute("position").array
+    for (let t = 0; t < v.length; t += 9) {
+      const au = v[t + iu], av = v[t + iv], bu = v[t + 3 + iu], bv = v[t + 3 + iv], cu = v[t + 6 + iu], cv = v[t + 6 + iv]
+      const d = (bv - cv) * (au - cu) + (cu - bu) * (av - cv)
+      if (Math.abs(d) < 1e-12) continue
+      const l1 = ((bv - cv) * (u - cu) + (cu - bu) * (w0 - cv)) / d, l2 = ((cv - av) * (u - cu) + (au - cu) * (w0 - cv)) / d, l3 = 1 - l1 - l2
+      if (l1 >= 0 && l2 >= 0 && l3 >= 0) { const w = l1 * v[t + iw] + l2 * v[t + 3 + iw] + l3 * v[t + 6 + iw]; lo = Math.min(lo, w); hi = Math.max(hi, w) }
+    }
+  }
+  return hi === -Infinity ? null : [lo, hi]
+}
+
+/**
  * Onde as peças de enfeite assentam num carro de malha (dono 16/12: nos carros novos o capô, o
  * lábio e as faixas saíam no lugar da carroceria desenhada, que a malha não tem, e ficavam
  * soltos no ar ou enterrados). Tudo pela lataria do próprio modelo, em metros do chassi.
@@ -299,7 +318,34 @@ export function superficieDaMalha(ml: Partial<Record<PecaMalha, BufferGeometry>>
     }
     return x === -Infinity ? frente : x
   }
-  return { topo, assento, fundo, meia, capo, fita, bico }
+  /** a frente da lataria na altura y e no lado z (o raio ao longo de x), ou null */
+  const frenteEm = (y: number, z: number) => cortesDeitado(lata, 1, 2, 0, y, z)?.[1] ?? null
+  /** o lado da lataria em x, na altura y (o raio ao longo de z), ou null */
+  const ladoEm = (x: number, y: number) => { const c = cortesDeitado(lata, 0, 1, 2, x, y); return c ? Math.max(Math.abs(c[0]), Math.abs(c[1])) : null }
+  return { topo, assento, fundo, meia, capo, fita, bico, frenteEm, ladoEm }
+}
+
+/**
+ * O lábio (splitter) de um carro de malha: uma lâmina de 3 cm colada no pé do para-choque, com a
+ * frente acompanhando o desenho dele `sai` m à frente (dono, 16/12: a lâmina reta, da largura do
+ * carro, passava das quinas arredondadas e ficava solta). De trás vai até 35 cm para dentro.
+ */
+function laminaNaMalha(sup: ReturnType<typeof superficieDaMalha>, yFundo: number, frente: number, sai: number): BufferGeometry | null {
+  const y = yFundo + 0.06, pts: [number, number][] = []
+  for (let z = -1.2; z <= 1.2001; z += 0.1) { // de 10 em 10 cm: o contorno basta, e o teto de 5 mil triângulos aperta
+    const x = sup.frenteEm(y, z)
+    if (x !== null && x > frente - 0.3) pts.push([x + sai, z])
+  }
+  if (pts.length < 4) return null
+  const tras = frente - 0.35, sh = new Shape()
+  sh.moveTo(tras, pts[0][1])
+  for (const [x, z] of pts) sh.lineTo(x, z)
+  sh.lineTo(tras, pts[pts.length - 1][1])
+  sh.closePath()
+  const g = new ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: false })
+  g.rotateX(Math.PI / 2) // a forma deita: o z dela vira o lado, e a espessura desce
+  g.translate(0, yFundo + 0.005, 0)
+  return g
 }
 
 /**
@@ -428,6 +474,8 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // passa pelo afinamento
     const pMolde: BufferGeometry[] = []
     const pDetalhe: BufferGeometry[] = [], pFosco: BufferGeometry[] = [], pLuz: BufferGeometry[] = [], pRetro: BufferGeometry[] = []
+    // a asa de trás numa peça só dela: no box a equipe tira a velha e põe a nova (equipe3d.ts)
+    const pAsa: BufferGeometry[] = [], pAsaFosco: BufferGeometry[] = []
     // adesivos de cima: as faixas de corrida de ponta a ponta, ou a faixa no capô. Até 06/12 a
     // faixa do capô ficava sempre lá, mas enterrada na lataria (a altura não contava o
     // chanfro) e ninguém a via; agora ela segue o capô e é um adesivo à escolha
@@ -472,16 +520,16 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
         if (pm) pMolde.push(peca(new BoxGeometry(0.12 + 0.12 * va.corda, 0.04, Wc * 0.8), [tras + 0.25, yT + 0.03, 0], { rz: 0.2 }))
         else pMolde.push(peca(new BoxGeometry(0.22 + 0.2 * va.corda, 0.05, Wc * 0.92), [tras + 0.2, yT + 0.03, 0], { rz: 0.3 }))
       } else if (tipo === "arco") {
-        pDetalhe.push(peca(new BoxGeometry(corda, 0.05, env * 0.8), [xa, y, 0]))
+        pAsa.push(peca(new BoxGeometry(corda, 0.05, env * 0.8), [xa, y, 0]))
         const meia = env * 0.4, perna = new BoxGeometry(corda * 0.85, alto + 0.06, 0.05)
-        for (const s of [-1, 1]) pDetalhe.push(peca(perna, [xa, y - alto / 2, s * (meia + 0.02)], { rx: -s * 0.18 }))
+        for (const s of [-1, 1]) pAsa.push(peca(perna, [xa, y - alto / 2, s * (meia + 0.02)], { rx: -s * 0.18 }))
       } else {
-        pDetalhe.push(peca(new BoxGeometry(corda, 0.05, env), [xa, y, 0]))
+        pAsa.push(peca(new BoxGeometry(corda, 0.05, env), [xa, y, 0]))
         const suporte = new BoxGeometry(0.12, alto, 0.04)
-        for (const z of [-W * a.suporteZ, W * a.suporteZ]) pFosco.push(peca(suporte, [xa + 0.03, y - alto / 2 - 0.01, z], { cor: CORES.plastico }))
+        for (const z of [-W * a.suporteZ, W * a.suporteZ]) pAsaFosco.push(peca(suporte, [xa + 0.03, y - alto / 2 - 0.01, z], { cor: CORES.plastico }))
         if (tipo === "dupla") {
-          pDetalhe.push(peca(new BoxGeometry(corda * 0.55, 0.04, env), [xa - corda * 0.22, y + 0.1, 0], { rz: 0.2 }))
-          for (const s of [-1, 1]) pDetalhe.push(peca(new BoxGeometry(corda * 1.25, 0.24, 0.025), [xa - 0.02, y + 0.04, s * env / 2]))
+          pAsa.push(peca(new BoxGeometry(corda * 0.55, 0.04, env), [xa - corda * 0.22, y + 0.1, 0], { rz: 0.2 }))
+          for (const s of [-1, 1]) pAsa.push(peca(new BoxGeometry(corda * 1.25, 0.24, 0.025), [xa - 0.02, y + 0.04, s * env / 2]))
         }
       }
     } else if (a) pDetalhe.push(peca(new BoxGeometry(0.16, 0.05, Wc * 0.9), [tras + 0.12, 0.88, 0], { rz: 0.25 }))
@@ -515,10 +563,12 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     const meiaFrente = sup ? sup.meia(frente - 0.35, frente - 0.02) : Wc / 2, meiaTras = sup ? sup.meia(tras + 0.02, tras + 0.35) : Wc / 2
     if (kit.labio > 0) {
       // o lábio por baixo do para-choque, saindo um pouco à frente dele
-      // na malha, o lábio sai do pé do para-choque (onde ele está de verdade) só metade do kit para a frente
-      const yF = sup ? fundoMalha(frente - 0.12, 0, 0.25) : 0, xb = sup ? Math.min(frente, sup.bico(yF + 0.1)) : frente
-      const comp = sup ? 0.3 + kit.labio * 0.5 : 0.2 + kit.labio, xl = sup ? xb + kit.labio * 0.5 - comp / 2 : frente - 0.12 + kit.labio / 2
-      pFosco.push(peca(new BoxGeometry(comp, 0.035, (sup ? 2 * meiaFrente * 0.92 : Wc) + al), [xl, sup ? yF - 0.012 : chao(0.46) + 0.01, 0], { cor: CORES.plastico }))
+      const lamina = sup ? laminaNaMalha(sup, fundoMalha(frente - 0.12, 0, 0.25), frente, kit.labio * 0.35) : null
+      if (lamina) pFosco.push(peca(lamina, [0, 0, 0], { cor: CORES.plastico }))
+      else {
+        const comp = 0.2 + kit.labio, xl = frente - 0.12 + kit.labio / 2
+        pFosco.push(peca(new BoxGeometry(comp, 0.035, (sup ? 2 * meiaFrente * 0.92 : Wc) + al), [xl, chao(0.46) + 0.01, 0], { cor: CORES.plastico }))
+      }
     }
     if (kit.saia) {
       const x0 = -def.b + R + 0.12, x1 = def.a - R - 0.12, xm = (x0 + x1) / 2
@@ -542,9 +592,16 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     let yFarol = forma.farol.y
     if (ml && fe.farois.length) { const b = juntar(fe.farois.map((x) => x.clone())); b.computeBoundingBox(); yFarol = (b.boundingBox!.min.y + b.boundingBox!.max.y) / 2 }
     if (kit.canard) for (const s of [-1, 1]) for (const [dy, dx] of [[-0.08, 0], [0.02, -0.06]]) {
-      // na malha, rente à lataria na altura dos faróis
-      const x = frente - 0.18 + dx, zc = sup ? sup.meia(x - 0.08, x + 0.08, yFarol + 0.1) + 0.02 : Wc / 2 + 0.03
-      pDetalhe.push(peca(new BoxGeometry(0.24, 0.018, 0.14), [x, (sup ? yFarol - 0.06 : forma.farol.y) + dy, s * zc], { rz: -0.22 }))
+      if (sup) {
+        // na malha: na quina do para-choque, com a raiz enterrada 4 cm na lataria (dono, 16/12:
+        // "parecem não estar conectadas ao carro"). A quina é achada na altura da aleta: o bico
+        // arredondado fica para trás nos lados, e a parte de baixo, mais larga, não conta
+        const y = yFarol - 0.06 + dy
+        let x = frente - 0.16 + dx, z = sup.ladoEm(x, y)
+        for (let k = 0; k < 15 && (z === null || z < 0.35); k++) { x -= 0.03; z = sup.ladoEm(x, y) }
+        if (z === null) continue
+        pDetalhe.push(peca(new BoxGeometry(0.2, 0.018, 0.12), [x - 0.02, y, s * (z + 0.06 - 0.04)], { rz: -0.22 }))
+      } else pDetalhe.push(peca(new BoxGeometry(0.24, 0.018, 0.14), [frente - 0.18 + dx, forma.farol.y + dy, s * (Wc / 2 + 0.03)], { rz: -0.22 }))
     }
     // a estética por disciplina (estetica3d.ts, estudo 14): achada na geometria do próprio carro
     const casca = ml ? [corpo, geoVidro] : [corpo, cabine], teto = tetoDe(casca)
@@ -581,8 +638,16 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
 
     // rival (estudo 12): a pintura não muda na corrida, então o detalhe vai junto com as peças
     // foscas, com a cor no vértice (1 chamada a menos por carro: 7 rivais passavam o pico)
-    if (papel === "rival") { for (const d of pDetalhe) { pintarVertices(d, cor.detalhe); pFosco.push(d) } pDetalhe.length = 0 }
-    for (const lista of [pMolde, pDetalhe, pFosco, pLuz, pRetro]) for (const x of lista) molda(x)
+    // a asa do rival vai junto também (o teto de 7 chamadas pesa mais que a troca de asa dele no box)
+    if (papel === "rival") { for (const d of [...pDetalhe, ...pAsa]) { pintarVertices(d, cor.detalhe); pFosco.push(d) } pFosco.push(...pAsaFosco); pDetalhe.length = pAsa.length = pAsaFosco.length = 0 }
+    for (const lista of [pMolde, pDetalhe, pFosco, pLuz, pRetro, pAsa, pAsaFosco]) for (const x of lista) molda(x)
+    // a asa: um grupo no chassi que a equipe do box tira e põe (posarRodas, `asaU`)
+    if (pAsa.length) {
+      const asa = new Group()
+      asa.add(new Mesh(juntar(pAsa), detalhe))
+      if (pAsaFosco.length) asa.add(new Mesh(juntar(pAsaFosco), new MeshLambertMaterial({ vertexColors: true })))
+      chassi.add(asa); g.userData.asa = asa
+    }
     const luzes = juntar(pLuz)
     chassi.add(new Mesh(toCreasedNormals(juntar([...pTinta, ...pMolde, ...pArcos]), LISO.dobra), tinta))
     if (pDetalhe.length) chassi.add(new Mesh(juntar(pDetalhe), detalhe))
@@ -656,8 +721,11 @@ const _m = new Matrix4()
  * `troca`: na parada (equipe3d.ts), quanto cada roda está fora do cubo (m) e quais já são novas
  * (sem o dano no desenho).
  */
-export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano, troca?: { fora: ArrayLike<number>; novas: readonly boolean[]; esconde?: readonly boolean[] } | null) {
+export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano, troca?: { fora: ArrayLike<number>; novas: readonly boolean[]; esconde?: readonly boolean[]; asaU?: number } | null) {
   const pivos = g.userData.pivos as Object3D[], rodas = g.userData.rodas as Object3D[], malha = g.userData.malhaRodas as InstancedMesh
+  // a asa na troca (equipe3d.ts, asaNaTroca): sobe e vai para trás nas mãos da equipe, e a nova desce
+  const asa = g.userData.asa as Group | undefined
+  if (asa) { const a = asaNaTroca(troca?.asaU ?? -1); asa.position.set(a.dx, a.dy, 0) }
   const R = g.userData.raioRoda as number
   pivos[0].rotation.y = pivos[1].rotation.y = esterco
   for (let i = 0; i < 4; i++) {
@@ -679,6 +747,17 @@ export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano,
     if (troca?.esconde?.[i]) malha.setMatrixAt(i, _m.makeScale(0, 0, 0))
   }
   malha.instanceMatrix.needsUpdate = true
+}
+
+/**
+ * A asa de trás na troca do box, com `u` de 0 a 1 (fora dela, -1): os dois de trás tiram a velha
+ * (sobe e vai para trás), trocam lá em cima e descem a nova no lugar (dono, 16/12: "eles colocam
+ * um em cima do outro"; a nova vinha por cima da que estava no carro).
+ */
+export function asaNaTroca(u: number): { dx: number; dy: number } {
+  if (u < 0 || u > 1) return { dx: 0, dy: 0 }
+  const f = u < 0.4 ? u / 0.4 : u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4, e = f * f * (3 - 2 * f)
+  return { dx: -0.6 * e, dy: 0.55 * e }
 }
 
 /** Quanto a roda torta e o pneu furado aparecem no desenho. */
