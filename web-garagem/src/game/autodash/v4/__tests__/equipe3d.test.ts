@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { Scene } from "three"
 import { CARRO_TESTE } from "../carro"
-import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox, type FaseNoBox } from "../equipe3d"
+import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox, type FaseNoBox, RODA, pneuNaMao } from "../equipe3d"
 import { PIT, faixaTrabalho } from "../pit"
 import { DANO, novoDano } from "../dano"
 import { planoDaParada } from "../oficina"
@@ -59,10 +59,10 @@ describe("a equipe do box", () => {
     expect(e.ergueDe(-1)).toBe(0)
     expect(outra.pessoas.map((x) => x.x)).toEqual(antes)
   })
-  it("com cena: 6 chamadas para as 42 pessoas, 3 para as ferramentas e 3 para as peças", () => {
+  it("com cena: 6 chamadas para as 42 pessoas, 3 para as ferramentas, 3 para as peças e 2 para os pneus fora do carro", () => {
     const s = new Scene()
     new EquipeDoBox(p, pit, -1, s)
-    expect(s.children).toHaveLength(12)
+    expect(s.children).toHaveLength(14)
   })
   it("só pneus: a roda velha sai do cubo e a nova entra sem o dano", () => {
     const e = new EquipeDoBox(p, pit, -1), d = novoDano()
@@ -93,8 +93,12 @@ describe("a equipe do box", () => {
     const e = new EquipeDoBox(p, pit, -1), d = novoDano()
     d.esquerda = 0.5
     const plano = planoDaParada(true, d, "tudo"), total = plano.total
+    // a equipe sai e espera o carro ao lado da vaga; ele para e ela entra
+    rodar(e, [noBox("vem")], 3)
     e.tirarSons()
-    for (let f = 0; f <= total; f += 1 / 60) e.passo([{ ...noBox("troca"), plano, feito: f }], 1 / 60)
+    e.passo([{ ...noBox("troca"), plano, feito: 0 }], 1 / 60)
+    expect(e.tirarSons()).toHaveLength(0) // a equipe ainda não está no carro: nada de pistola
+    for (let f = 1 / 60; f <= total; f += 1 / 60) e.passo([{ ...noBox("troca"), plano, feito: f }], 1 / 60)
     const sons = e.tirarSons()
     expect(sons.filter((x) => x.tipo === "parafusa")).toHaveLength(2) // soltou e apertou
     const lateral = plano.passos.find((x) => x.o === "esquerda")!
@@ -106,6 +110,20 @@ describe("a equipe do box", () => {
     // sem carro, silêncio
     rodar(e, [], 2)
     expect(e.tirarSons()).toHaveLength(0)
+  })
+  it("troca de pneu: a velha vai deitada para o chão de trás, a nova vem do chão da frente, e a do carro some enquanto isso", () => {
+    expect(pneuNaMao(RODA.saiu - 0.01)).toBeNull()
+    const larga = pneuNaMao(RODA.larga - 1e-6)!, pega = pneuNaMao(RODA.larga + 1e-6)!
+    expect(larga.novo).toBe(false); expect(larga.f).toBeLessThan(-0.5); expect(larga.pe).toBeLessThan(0.01)
+    expect(pega.novo).toBe(true); expect(pega.f).toBeGreaterThan(0.5)
+    expect(pneuNaMao(RODA.pega - 1e-6)!.pe).toBeGreaterThan(0.99) // de pé, pronta para entrar no cubo
+    expect(pneuNaMao(RODA.pega)).toBeNull()
+    const e = new EquipeDoBox(p, pit, -1), plano = planoDaParada(true, novoDano(), "pneus"), pneus = plano.passos[0]
+    rodar(e, [noBox("vem")], 3)
+    e.passo([{ ...noBox("troca"), plano, feito: pneus.ini + (RODA.saiu + RODA.larga) / 2 * (pneus.fim - pneus.ini) }], 1 / 60)
+    expect(e.rodasDe(-1)!.esconde[0]).toBe(true)
+    e.passo([{ ...noBox("troca"), plano, feito: pneus.ini + RODA.aperta * (pneus.fim - pneus.ini) }], 1 / 60)
+    expect(e.rodasDe(-1)!.esconde[0]).toBe(false)
   })
   it("a bandeira só aparece depois da bandeirada", () => {
     const b = new Bandeirada(p, pit)
