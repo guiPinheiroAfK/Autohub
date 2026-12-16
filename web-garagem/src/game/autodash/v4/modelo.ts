@@ -210,7 +210,12 @@ function bordaDoParaLama(ml: Partial<Record<PecaMalha, BufferGeometry>>, a: numb
 
 /** A maior altura da superfície (dos triângulos, sem índice) acima do ponto (x, z). */
 function alturaEm(gs: BufferGeometry[], x: number, z: number) {
-  let y = 0
+  return cortesEm(gs, x, z)?.[1] ?? 0
+}
+
+/** A menor e a maior altura da superfície na vertical do ponto (x, z); null: nada passa ali. */
+function cortesEm(gs: BufferGeometry[], x: number, z: number): [number, number] | null {
+  let lo = Infinity, hi = -Infinity
   for (const g of gs) {
     const v = g.getAttribute("position").array
     for (let t = 0; t < v.length; t += 9) {
@@ -218,10 +223,83 @@ function alturaEm(gs: BufferGeometry[], x: number, z: number) {
       const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
       if (Math.abs(d) < 1e-12) continue
       const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2
-      if (l1 >= 0 && l2 >= 0 && l3 >= 0) y = Math.max(y, l1 * v[t + 1] + l2 * v[t + 4] + l3 * v[t + 7])
+      if (l1 >= 0 && l2 >= 0 && l3 >= 0) { const y = l1 * v[t + 1] + l2 * v[t + 4] + l3 * v[t + 7]; lo = Math.min(lo, y); hi = Math.max(hi, y) }
     }
   }
-  return y
+  return hi === -Infinity ? null : [lo, hi]
+}
+
+/**
+ * Onde as peças de enfeite assentam num carro de malha (dono 16/12: nos carros novos o capô, o
+ * lábio e as faixas saíam no lugar da carroceria desenhada, que a malha não tem, e ficavam
+ * soltos no ar ou enterrados). Tudo pela lataria do próprio modelo, em metros do chassi.
+ */
+export function superficieDaMalha(ml: Partial<Record<PecaMalha, BufferGeometry>>, frente: number, tras: number) {
+  const lata = [ml.tinta, ml.preto, ml.moldura].filter((g): g is BufferGeometry => !!g), vidro = ml.vidro ? [ml.vidro] : []
+  const topo = (x: number, z: number) => cortesEm(lata, x, z)?.[1] ?? null
+  /** a lataria sem vidro por cima (as faixas e o capô não passam pelo vidro) */
+  const naLata = (x: number, z: number) => {
+    const t = topo(x, z)
+    if (t === null) return null
+    const v = vidro.length ? cortesEm(vidro, x, z)?.[1] ?? -Infinity : -Infinity
+    return v > t - 0.005 ? null : t
+  }
+  /** a altura e a inclinação (rad, + sobe para a frente) da lataria em (x, z) */
+  const assento = (x: number, z = 0) => {
+    const y = topo(x, z) ?? 0.8, a = topo(x + 0.05, z) ?? y, b = topo(x - 0.05, z) ?? y
+    return { y, inclina: Math.atan2(a - b, 0.1) }
+  }
+  /** o fundo da lataria em (x, z): onde vão o lábio, as saias e o difusor */
+  const fundo = (x: number, z: number) => cortesEm(lata, x, z)?.[0] ?? null
+  /** meia largura da lataria entre x0 e x1, só abaixo de `yMax` (sem os retrovisores) */
+  const meia = (x0: number, x1: number, yMax = 0.75) => {
+    let m = 0
+    for (const g of lata) {
+      const p = g.getAttribute("position")
+      for (let k = 0; k < p.count; k++) {
+        const x = p.getX(k)
+        if (x >= Math.min(x0, x1) && x <= Math.max(x0, x1) && p.getY(k) < yMax) m = Math.max(m, Math.abs(p.getZ(k)))
+      }
+    }
+    return m
+  }
+  // o capô: do nariz até a base do para-brisa (o vidro mais à frente, perto do meio)
+  let base = tras
+  const pv = ml.vidro?.getAttribute("position")
+  if (pv) for (let k = 0; k < pv.count; k++) if (Math.abs(pv.getZ(k)) < 0.3 && pv.getX(k) > base) base = pv.getX(k)
+  if (base <= tras) base = frente - (frente - tras) * 0.35
+  const capo: [number, number] = [frente - 0.1, base - 0.06]
+  /** uma fita colada na lataria, de x0 a x1 e de z0 a z1 (as faixas e o adesivo do capô) */
+  const fita = (x0: number, x1: number, z0: number, z1: number, acima = 0.012) => {
+    const n = Math.max(8, Math.ceil(Math.abs(x1 - x0) / 0.06)), pos: number[] = []
+    let antes: [number, number, number] | null = null
+    for (let k = 0; k <= n; k++) {
+      const x = x0 + (k / n) * (x1 - x0), ya = naLata(x, z0), yb = naLata(x, z1)
+      const agora: [number, number, number] | null = ya === null || yb === null ? null : [x, ya + acima, yb + acima]
+      if (antes && agora && Math.abs(agora[1] - antes[1]) < 0.8 * Math.abs(agora[0] - antes[0]) + 0.02) {
+        const [xa, ya0, ya1] = antes, [xb, yb0, yb1] = agora
+        const q = [[xa, ya0, z0], [xb, yb0, z0], [xb, yb1, z1], [xa, ya0, z0], [xb, yb1, z1], [xa, ya1, z1]]
+        if ((xb - xa) * (z1 - z0) > 0) { [q[1], q[2]] = [q[2], q[1]]; [q[4], q[5]] = [q[5], q[4]] }
+        for (const p of q) pos.push(...p)
+      }
+      antes = agora
+    }
+    const g = new BufferGeometry()
+    g.setAttribute("position", new Float32BufferAttribute(pos, 3))
+    g.setAttribute("uv", new Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2))
+    g.computeVertexNormals()
+    return g
+  }
+  /** a ponta da frente na altura do para-choque de baixo (até `yMax`): no bico arredondado ela fica para trás */
+  const bico = (yMax: number) => {
+    let x = -Infinity
+    for (const g of lata) {
+      const p = g.getAttribute("position")
+      for (let k = 0; k < p.count; k++) if (p.getY(k) < yMax && Math.abs(p.getZ(k)) < 0.5) x = Math.max(x, p.getX(k))
+    }
+    return x === -Infinity ? frente : x
+  }
+  return { topo, assento, fundo, meia, capo, fita, bico }
 }
 
 /**
@@ -310,6 +388,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   const ml = forma.malha ? pecasDaMalha(forma.malha, def.a, def.b, W) : null
   const pm = ml ? pontasDaMalha(ml) : null
   const frente = pm ? pm.frente : desloca + L / 2 + CH, tras = pm ? pm.tras : desloca - L / 2 - CH
+  const sup = ml ? superficieDaMalha(ml, frente, tras) : null
   const R = forma.roda.raio, larguraPneu = forma.roda.largura
   // na malha, a roda vai rente ao para-lama do modelo (dono 14/12: a borda passava por cima do
   // pneu enfiado lá dentro): a face de fora 3 cm para dentro da borda, sem passar de onde o
@@ -353,22 +432,28 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // faixa do capô ficava sempre lá, mas enterrada na lataria (a altura não contava o
     // chanfro) e ninguém a via; agora ela segue o capô e é um adesivo à escolha
     const f = forma.faixa, adesivo = visual.equipe >= 0 ? "nenhum" : (ADESIVOS[visual.adesivo]?.id ?? "nenhum"), [capo0, capo1] = capoDe(forma)
-    if (adesivo === "faixas") pDetalhe.push(...faixasDeCorrida(forma, L, desloca))
-    else if (adesivo === "capo") pDetalhe.push(fita(forma, L, desloca, capo0, capo1, -(f?.largura ?? 0.3) / 2, (f?.largura ?? 0.3) / 2))
+    // na malha, as fitas e as peças do capô vão pela lataria do modelo (superficieDaMalha), em metros
+    const larguraCapo = sup ? 2 * sup.meia(sup.capo[1] - 0.1, sup.capo[1] + 0.05, 1.2) : Wc
+    const faixa = (x0: number, x1: number, z0: number, z1: number, acima?: number) =>
+      sup ? sup.fita(desloca + x0 * L, desloca + x1 * L, z0, z1, acima) : fita(forma, L, desloca, x0, x1, z0, z1, acima)
+    const [c0, c1] = sup ? sup.capo.map((x) => (x - desloca) / L) : [capo0, capo1]
+    if (adesivo === "faixas") pDetalhe.push(...(sup ? [-1, 1].map((s) => sup.fita(frente - 0.03, tras + 0.03, s * 0.04, s * 0.19)) : faixasDeCorrida(forma, L, desloca)))
+    else if (adesivo === "capo") pDetalhe.push(faixa(c0, c1, -(f?.largura ?? 0.3) / 2, (f?.largura ?? 0.3) / 2))
     // capô (CAPOS): peças assentadas no meio do capô
-    const capo = CAPOS[visual.capo]?.id ?? "liso", xc = (capo0 + capo1) / 2
-    const noCapo = (xn: number, h: number): [number, number, number] => { const s = assento(forma, L, xn); return [desloca + xn * L - h * Math.sin(s.inclina), s.y + h * Math.cos(s.inclina), 0] }
-    const rz = assento(forma, L, xc).inclina
+    const capo = CAPOS[visual.capo]?.id ?? "liso", xc = (c0 + c1) / 2
+    const assentar = (xn: number, z = 0) => sup ? sup.assento(desloca + xn * L, z) : assento(forma, L, xn)
+    const noCapo = (xn: number, h: number, z = 0): [number, number, number] => { const s = assentar(xn, z); return [desloca + xn * L - h * Math.sin(s.inclina), s.y + h * Math.cos(s.inclina), z] }
+    const rz = assentar(xc).inclina
     if (capo === "tomada") {
       pMolde.push(peca(new BoxGeometry(0.46, 0.1, 0.46), noCapo(xc - 0.02, 0.02), { rz }))
       pFosco.push(peca(new BoxGeometry(0.03, 0.06, 0.38), noCapo(xc - 0.02 + 0.235 / L, 0.05), { rz, cor: CORES.plastico }))
     } else if (capo === "respiros") {
       for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
-        const xn = xc + (k - 1) * 0.035, [x, y] = noCapo(xn, 0.006)
-        pFosco.push(peca(new BoxGeometry(0.08, 0.014, 0.24), [x, y, s * Wc * 0.24], { rz: assento(forma, L, xn).inclina, cor: CORES.plastico }))
+        const xn = xc + (k - 1) * 0.035, z = s * larguraCapo * 0.24
+        pFosco.push(peca(new BoxGeometry(0.08, 0.014, 0.24), noCapo(xn, 0.006, z), { rz: assentar(xn, z).inclina, cor: CORES.plastico }))
       }
     } else if (capo === "carbono") {
-      const g = fita(forma, L, desloca, capo0, capo1, -Wc * 0.37, Wc * 0.37, 0.006); pintarVertices(g, CORES.carbono); pFosco.push(g)
+      const g = faixa(c0, c1, -larguraCapo * 0.37, larguraCapo * 0.37, 0.006); pintarVertices(g, CORES.carbono); pFosco.push(g)
     }
     // asa na altura e no tamanho do aerofólio escolhido (ASAS), do tipo da inspiração
     // (`estilo.asa`): sobre dois suportes, o pato colado na tampa (com a asa alta vira
@@ -419,19 +504,33 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     if (forma.saia && !ml) pFosco.push(peca(new BoxGeometry(L * 0.96, 0.12, Wc + 0.12), [desloca, 0.3, 0], { cor: CORES.plastico }))
     if (forma.difusor && !ml) pFosco.push(peca(new BoxGeometry(0.3, 0.16, Wc * 0.9), [tras + 0.1, 0.34, 0], { cor: CORES.plastico }))
     // bodykit (KITS): lábio, saias, difusor com aletas e canards, em plástico escuro
+    // na malha: o fundo e a largura da lataria do modelo em cada ponta (o perfil da forma não vale)
     const chao = (xn: number) => (cortesY(forma.perfilCorpo, xn)?.[0] ?? 0.3) - CH
-    if (kit.labio > 0) pFosco.push(peca(new BoxGeometry(0.2 + kit.labio, 0.035, Wc + al), [frente - 0.12 + kit.labio / 2, chao(0.46) + 0.01, 0], { cor: CORES.plastico }))
+    const fundoMalha = (x: number, z: number, fora: number) => {
+      // o mais baixo entre alguns pontos perto de x (a malha pode ter furos no fundo)
+      let y = Infinity
+      for (const dx of [-0.06, 0, 0.06]) for (const dz of [-0.1, 0, 0.1]) { const v = sup!.fundo(x + dx, z + dz); if (v !== null) y = Math.min(y, v) }
+      return y === Infinity ? fora : y
+    }
+    const meiaFrente = sup ? sup.meia(frente - 0.35, frente - 0.02) : Wc / 2, meiaTras = sup ? sup.meia(tras + 0.02, tras + 0.35) : Wc / 2
+    if (kit.labio > 0) {
+      // o lábio por baixo do para-choque, saindo um pouco à frente dele
+      // na malha, o lábio sai do pé do para-choque (onde ele está de verdade) só metade do kit para a frente
+      const yF = sup ? fundoMalha(frente - 0.12, 0, 0.25) : 0, xb = sup ? Math.min(frente, sup.bico(yF + 0.1)) : frente
+      const comp = sup ? 0.3 + kit.labio * 0.5 : 0.2 + kit.labio, xl = sup ? xb + kit.labio * 0.5 - comp / 2 : frente - 0.12 + kit.labio / 2
+      pFosco.push(peca(new BoxGeometry(comp, 0.035, (sup ? 2 * meiaFrente * 0.92 : Wc) + al), [xl, sup ? yF - 0.012 : chao(0.46) + 0.01, 0], { cor: CORES.plastico }))
+    }
     if (kit.saia) {
-      const x0 = -def.b + R + 0.12, x1 = def.a - R - 0.12
-      for (const s of [-1, 1]) pFosco.push(peca(new BoxGeometry(x1 - x0, 0.12, 0.08), [(x0 + x1) / 2, chao(0) + 0.05, s * (Wc / 2 + 0.02 + al * 0.5)], { cor: CORES.plastico }))
+      const x0 = -def.b + R + 0.12, x1 = def.a - R - 0.12, xm = (x0 + x1) / 2
+      const meiaLado = sup ? sup.meia(x0, x1, 0.6) : Wc / 2
+      const y = sup ? fundoMalha(xm, meiaLado - 0.08, 0.3) + 0.04 : chao(0) + 0.05
+      for (const s of [-1, 1]) pFosco.push(peca(new BoxGeometry(x1 - x0, 0.12, 0.08), [xm, y, s * (meiaLado + (sup ? -0.01 : 0.02) + al * 0.5)], { cor: CORES.plastico }))
     }
     if (kit.difusor) {
-      const y = chao(-0.46) + 0.06
-      pFosco.push(peca(new BoxGeometry(0.34, 0.05, Wc * 0.82), [tras + 0.12, y, 0], { cor: CORES.plastico }))
-      for (const z of [-0.3, -0.1, 0.1, 0.3]) pFosco.push(peca(new BoxGeometry(0.36, 0.16, 0.025), [tras + 0.1, y + 0.07, z * Wc], { rz: 0.12, cor: CORES.plastico }))
+      const y = sup ? fundoMalha(tras + 0.15, 0, 0.3) + 0.02 : chao(-0.46) + 0.06, w = sup ? 2 * meiaTras * 0.8 : Wc * 0.82
+      pFosco.push(peca(new BoxGeometry(0.34, 0.05, w), [tras + 0.12 + (sup ? 0.04 : 0), y, 0], { cor: CORES.plastico }))
+      for (const z of [-0.37, -0.12, 0.12, 0.37]) pFosco.push(peca(new BoxGeometry(0.36, 0.16, 0.025), [tras + 0.1 + (sup ? 0.04 : 0), y + 0.07, z * w], { rz: 0.12, cor: CORES.plastico }))
     }
-    if (kit.canard) for (const s of [-1, 1]) for (const [dy, dx] of [[-0.08, 0], [0.02, -0.06]])
-      pDetalhe.push(peca(new BoxGeometry(0.24, 0.018, 0.14), [frente - 0.18 + dx, forma.farol.y + dy, s * (Wc / 2 + 0.03)], { rz: -0.22 }))
     // faróis, boca, lanternas e escapamentos da inspiração (feicao.ts). As lanternas vão no
     // fim da luz: é o trecho de vértices que acende na freada
     const corFarol = (FAROIS[visual.farol] ?? FAROIS[0]).cor
@@ -439,14 +538,21 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     const fe = fm ?? feicao(forma, L, desloca, Wc, { ...CORES, farol: corFarol }, capo === "liso", { arcos, alarga: al })
     pMolde.push(...fe.tinta); pFosco.push(...fe.fosco); pDetalhe.push(...fe.detalhe)
     pLuz.push(...fe.farois)
+    // a altura dos faróis: os da malha são do modelo
+    let yFarol = forma.farol.y
+    if (ml && fe.farois.length) { const b = juntar(fe.farois.map((x) => x.clone())); b.computeBoundingBox(); yFarol = (b.boundingBox!.min.y + b.boundingBox!.max.y) / 2 }
+    if (kit.canard) for (const s of [-1, 1]) for (const [dy, dx] of [[-0.08, 0], [0.02, -0.06]]) {
+      // na malha, rente à lataria na altura dos faróis
+      const x = frente - 0.18 + dx, zc = sup ? sup.meia(x - 0.08, x + 0.08, yFarol + 0.1) + 0.02 : Wc / 2 + 0.03
+      pDetalhe.push(peca(new BoxGeometry(0.24, 0.018, 0.14), [x, (sup ? yFarol - 0.06 : forma.farol.y) + dy, s * zc], { rz: -0.22 }))
+    }
     // a estética por disciplina (estetica3d.ts, estudo 14): achada na geometria do próprio carro
     const casca = ml ? [corpo, geoVidro] : [corpo, cabine], teto = tetoDe(casca)
     const faixaVidro = PARABRISAS[visual.parabrisa]?.cor ?? null
     if (faixaVidro !== null && !fantasma) { const f = faixaNoVidro(geoVidro, faixaVidro < 0 ? cor.detalhe : faixaVidro); if (f) pFosco.push(f) }
     if (temExtra(visual, "lameiros")) pFosco.push(...lameiros([def.a, -def.b], R, zRoda, larguraPneu, cor.detalhe))
     if (temExtra(visual, "faroletes")) {
-      let y = forma.farol.y
-      if (ml) { const b = juntar(fe.farois.map((x) => x.clone())); b.computeBoundingBox(); y = (b.boundingBox!.min.y + b.boundingBox!.max.y) / 2 - 0.08 }
+      const y = ml ? yFarol - 0.08 : forma.farol.y
       const fr = faroletes(frente, Math.max(0.3, y), Wc, corFarol); pFosco.push(...fr.fosco); pLuz.push(...fr.luz)
     }
     if (teto && temExtra(visual, "tomadaTeto")) { const t = tomadaNoTeto(teto); pTinta.push(...t.tinta); pFosco.push(...t.fosco) }

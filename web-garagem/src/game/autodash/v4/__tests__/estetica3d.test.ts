@@ -4,8 +4,9 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { BoxGeometry, type Group, type InstancedMesh, type Mesh, type Object3D } from "three"
 import { GARAGEM } from "../carros"
 import { faixaNoVidro, tetoDe } from "../estetica3d"
-import { montarCarro, posarRodas } from "../modelo"
-import { ALTURAS, EXTRAS, PRONTOS, VISUAL_PADRAO, formaDoCarro, normalizarVisual, temExtra, visualDeFabrica } from "../visual"
+import { montarCarro, posarRodas, superficieDaMalha } from "../modelo"
+import { pecasDaMalha } from "../malha"
+import { ALTURAS, CAPOS, EXTRAS, KITS, PRONTOS, VISUAL_PADRAO, formaDoCarro, normalizarVisual, temExtra, visualDeFabrica } from "../visual"
 
 beforeAll(() => {
   const base = { createImageData: (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }), putImageData() {}, createLinearGradient: () => ({ addColorStop() {} }), measureText: () => ({ width: 10 }) }
@@ -82,5 +83,34 @@ describe("estética por disciplina", () => {
   it("De fábrica é a cor do carro com tudo padrão", () => {
     const v = visualDeFabrica("tormenta")
     expect(v).toMatchObject({ forma: formaDoCarro("tormenta"), painel: 0, extras: 0, altura: 0, equipe: -1 })
+  })
+
+  it("nos carros de malha, o lábio, o capô e as faixas assentam na lataria do modelo (dono 16/12)", () => {
+    const tempo = KITS.findIndex((k) => k.id === "ataque"), tomada = CAPOS.findIndex((c) => c.id === "tomada")
+    for (const c of GARAGEM) {
+      const f = formaDoCarro(c.id)
+      if (!f.malha) continue
+      const ml = pecasDaMalha(f.malha, c.def.a, c.def.b, c.def.largura)
+      let frente = -Infinity, tras = Infinity
+      const p = ml.tinta!.getAttribute("position")
+      for (let k = 0; k < p.count; k++) { frente = Math.max(frente, p.getX(k)); tras = Math.min(tras, p.getX(k)) }
+      const sup = superficieDaMalha(ml, frente, tras)
+      // o capô fica na frente, antes do para-brisa, e a fita colada nele
+      expect(sup.capo[0], c.id).toBeGreaterThan(sup.capo[1])
+      const fita = sup.fita(sup.capo[0], sup.capo[1], -0.1, 0.1)
+      const fp = fita.getAttribute("position")
+      expect(fp.count, c.id).toBeGreaterThan(0)
+      for (let k = 0; k < fp.count; k += 7) expect(Math.abs(fp.getY(k) - 0.012 - sup.topo(fp.getX(k), fp.getZ(k))!), c.id).toBeLessThan(0.03)
+      // o carro com o kit e a tomada não cresce para a frente mais que o lábio do kit
+      const g = montarCarro(c.def, normalizarVisual({ ...visualDeFabrica(c.id), kit: tempo, capo: tomada }))
+      let x = -Infinity
+      g.userData.chassi.traverse((o: Object3D) => {
+        const m = o as Mesh
+        if (!m.isMesh || (m as unknown as InstancedMesh).isInstancedMesh) return
+        const q = m.geometry.getAttribute("position")
+        for (let k = 0; k < q.count; k++) x = Math.max(x, q.getX(k))
+      })
+      expect(x - frente, c.id).toBeLessThan(KITS[tempo].labio * 0.5 + 0.13)
+    }
   })
 })
