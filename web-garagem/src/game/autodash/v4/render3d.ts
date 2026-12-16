@@ -16,6 +16,7 @@ import { montarArredores } from "./arredores"
 import { type Mancha, direcaoDaSombra, malhaDeManchas, opacidadeDaSombra } from "./cenario-pecas"
 import { ambienteDe } from "./ambiente"
 import { montarCenario } from "./cenario"
+import { montarTela } from "./tela3d"
 import { lerHora, lerNevoa, misturar } from "./hora"
 import { type Clima, climaDe, pocasDa } from "./clima"
 import { Precipitacao, montarEstacao, quedaDo } from "./estacao3d"
@@ -27,7 +28,7 @@ import { VISUAL_PADRAO, type VisualCarro, normalizarVisual } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { PIT, type Pit, entre, naFrenteDasGaragens, naGaragem, portaDasGaragens, recuoDo } from "./pit"
 import { amassarCarro } from "./amassado"
-import { Bandeirada, type CarroNoBox, EquipeDoBox } from "./equipe3d"
+import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox } from "./equipe3d"
 import { Torcida, assentosDaCena } from "./torcida3d"
 import { GARAGEM_3D, montarGaragens } from "./garagens3d"
 import { CAMINHAO, CaminhaoIndo, GUINCHO_3D, type Quebra, RAIO_RODA_GUINCHO, montarBraco, montarGuincho, posarGuincho, poseDoGuincho } from "./guincho3d"
@@ -433,6 +434,13 @@ export class Cena3D {
     pe.renderOrder = -1
     s.add(pe)
     if (!naArrancada && !naRodovia) this.portico(s)
+    // a tela de proteção em cima do muro (tela3d.ts), menos na frente das garagens
+    if (!naArrancada && !naRodovia) {
+      const passoTela = pista.comprimento / pista.n, L = pista.comprimento
+      // a abertura do fiscal da bandeirada (equipe3d.ts): ele sobe no muro do lado oposto aos boxes
+      const doFiscal = (i: number, lado: number) => !!pista.pit && lado === -pista.pit.lado && Math.abs(((i * passoTela + EQUIPE.antesDaLinha + L / 2) % L) - L / 2) < 2.5
+      s.add(montarTela(pista, (i, lado) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passoTela, lado, 0)) && !doFiscal(i, lado), Math.min(8, this.renderer.capabilities.getMaxAnisotropy())))
+    }
 
     // marcas de pneu (anel de quadriláteros, preenchido conforme o carro escorrega)
     this.marcas = new BufferGeometry()
