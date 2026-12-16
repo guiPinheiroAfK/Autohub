@@ -13,6 +13,7 @@ import { PIT, faixaTrabalho } from "./pit"
 import { type Dano, novoDano } from "./dano"
 import { type PlanoDaParada, concluirParada, planoDaParada } from "./oficina"
 import { type Pista, pontoLateral } from "./pista"
+import { lerPiloto } from "./traje"
 import type { NoPodio } from "./podio"
 import type { Cena3D } from "./render3d"
 import type { SomMotor } from "./som"
@@ -57,7 +58,7 @@ export class VitrineAnimacoes {
   constructor(p: Pista, c3: Cena3D, def: CarroDef, visual: VisualCarro, som: SomMotor | null) {
     this.p = p; this.c3 = c3; this.som = som
     this.carro = novoCarro(def)
-    this.top = [{ nome: "VOCÊ", def, visual }, { nome: "ROCHA", def, visual }, { nome: "KATO", def, visual }]
+    this.top = [{ nome: "VOCÊ", def, visual, piloto: lerPiloto() }, { nome: "ROCHA", def, visual }, { nome: "KATO", def, visual }]
     this.trocar(0)
   }
 

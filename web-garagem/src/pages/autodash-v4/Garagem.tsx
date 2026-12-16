@@ -1,8 +1,9 @@
 import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react"
-import { AlertTriangle, Car, CircleDot, Flag, Paintbrush, RotateCcw, Sparkles, Sticker, Undo2, Wrench } from "lucide-react"
+import { AlertTriangle, Car, CircleDot, Flag, HardHat, Paintbrush, RotateCcw, Sparkles, Sticker, Undo2, Wrench } from "lucide-react"
 import { leituraPintura } from "@/game/autodash/cosmetic/contraste"
 import { CARRO_PADRAO, GARAGEM } from "@/game/autodash/v4/carros"
 import { hex } from "@/game/autodash/v4/lobby"
+import { PELES, type VisualPiloto, lerPiloto, salvarPiloto } from "@/game/autodash/v4/traje"
 import {
   ACABAMENTOS, ADESIVOS, ALTURAS, AROS, ASAS, CAPOS, CORES_ARO, CREDITOS_MALHA, EQUIPES, EXTRAS, FAROIS, FORMAS, KITS, LETRAS_PNEU, NUMEROS, PAINEIS, PARABRISAS, PINTURAS,
   PRONTOS, VIDROS, type VisualCarro, coresDe, equipeDe, lerVisual, salvarVisual, visualDeFabrica,
@@ -29,6 +30,7 @@ const ABAS = [
   { id: "rodas", nome: "Rodas", Icone: CircleDot },
   { id: "pecas", nome: "Peças", Icone: Wrench },
   { id: "decoracao", nome: "Decoração", Icone: Sticker },
+  { id: "piloto", nome: "Piloto", Icone: HardHat },
 ] as const
 type Aba = (typeof ABAS)[number]["id"]
 
@@ -40,7 +42,7 @@ const prontoDe = (v: VisualCarro) => PRONTOS.findIndex((p) => (Object.keys(p.vis
 
 /**
  * Garagem (estudo 02, passo 3; 11/12, lobby novo; 16/12, estudo 14): o carro grande no palco e a
- * receita em cinco abas. Cada troca grava na hora (visual.ts) e o carro da prévia é remontado;
+ * receita em seis abas (a do piloto é do jogador). Cada troca grava na hora (visual.ts) e o carro da prévia é remontado;
  * Desfazer volta uma troca e De fábrica volta o carro inteiro. Nada daqui muda a física (C2).
  * Teclado: a fila das abas é a primeira linha (← → troca a aba), ↑ ↓ anda nas linhas da aba,
  * Enter fecha.
@@ -49,6 +51,13 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
   const carro = GARAGEM.find((c) => c.id === idCarro) ?? CARRO_PADRAO
   const [v, setV] = useState<VisualCarro>(() => lerVisual(carro.id))
   const [aba, setAba] = useState<Aba>("estilo")
+  // o traje é do jogador, não do carro (traje.ts): vale em qualquer carro
+  const [piloto, setPiloto] = useState<VisualPiloto>(() => lerPiloto())
+  const vestir = (p: Partial<VisualPiloto>) => setPiloto((a) => {
+    const n = { ...a, ...p }
+    salvarPiloto(n)
+    return n
+  })
   const historico = useRef<VisualCarro[]>([])
   const [, setVersao] = useState(0)
   const linhas = useRef<(HTMLElement | null)[]>([])
@@ -154,6 +163,19 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
       (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Faróis" valor={v.farol} aoMudar={(i) => mudar({ farol: i })}
         opcoes={FAROIS.map((x, i) => ({ valor: i, rotulo: x.nome }))} dica={v.farol === 1 ? "O amarelo dos GT franceses e dos ralis antigos" : undefined} />,
     ],
+    piloto: [
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Macacão" valor={piloto.macacao} aoMudar={(i) => vestir({ macacao: i })}
+        classeOpcao="rounded-full p-1"
+        opcoes={[
+          { valor: -1, titulo: "A cor do carro", rotulo: <span className="block px-1.5 text-[11px] leading-5">carro</span> },
+          ...PINTURAS.map((p, i) => ({ valor: i, titulo: p.nome, rotulo: <Bola cor={p.corpo} nome={p.nome} /> })),
+        ]}
+        dica={piloto.macacao >= 0 ? `${PINTURAS[piloto.macacao].nome} · o boné vai na cor do detalhe` : "De fábrica: na cor do carro, com o boné na do detalhe"} />,
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Pele" valor={piloto.pele} aoMudar={(i) => vestir({ pele: i })}
+        classeOpcao="rounded-full p-1"
+        opcoes={PELES.map((p, i) => ({ valor: i, titulo: p.nome, rotulo: <Bola cor={p.cor} nome={p.nome} /> }))}
+        dica={`${PELES[piloto.pele].nome} · o piloto está ao lado do carro, e sobe assim no pódio`} />,
+    ],
   }
   const atuais = conteudo[aba]
   // a linha 0 é a fila das abas; as da aba vêm depois; PRONTO fecha a fila
@@ -177,7 +199,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.35fr_1fr]">
         <div className="flex flex-col gap-2">
           <div className="relative overflow-hidden rounded-2xl ring-1 ring-border">
-            <PreviaCarro def={carro.def} visual={v} rotulo={`Prévia do ${carro.nome} girando`} className="aspect-[16/10] rounded-none" />
+            <PreviaCarro def={carro.def} visual={v} piloto={piloto} rotulo={`Prévia do ${carro.nome} girando`} className="aspect-[16/10] rounded-none" />
             <NomeCarro carro={carro} className="pointer-events-none absolute left-0 top-0 p-4 sm:p-5" />
             <span className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-[12px] font-semibold text-white backdrop-blur">
               <Car className="size-3.5" /> {nomeEstilo}
@@ -196,7 +218,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
             onKeyDown={(ev) => {
               if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); trocarAba(ev.key === "ArrowRight" ? 1 : -1) } else navegar(0)(ev)
             }}
-            className="grid grid-cols-5 gap-1 rounded-xl bg-surface-2 p-1 outline-none ring-1 ring-inset ring-border ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
+            className="grid grid-cols-6 gap-1 rounded-xl bg-surface-2 p-1 outline-none ring-1 ring-inset ring-border ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
           >
             {ABAS.map((a) => {
               const ativa = a.id === aba
@@ -209,7 +231,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
                   tabIndex={-1}
                   onClick={() => setAba(a.id)}
                   className={cn(
-                    "flex flex-col items-center gap-1 rounded-lg px-1 py-2 text-[12px] font-semibold transition",
+                    "flex min-w-0 flex-col items-center gap-1 rounded-lg px-0.5 py-2 text-[10px] font-semibold tracking-tight transition sm:px-1 sm:text-[12px] sm:tracking-normal",
                     ativa ? "bg-gradient-to-b from-red-500 to-red-700 text-white shadow-md shadow-red-950/40" : "text-muted-foreground hover:bg-surface hover:text-foreground",
                   )}
                 >
