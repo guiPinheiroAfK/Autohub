@@ -32,7 +32,74 @@ export interface MapaVolante {
   embreagem: Pedal | null
   /** Giro do volante de verdade, de batente a batente (o do G HUB ou do Pit House). */
   graus: number
+  /** O ajuste fino do jogador (menu do volante); sem ele, o padrão. */
+  ajuste?: AjusteVolante
 }
+
+/**
+ * Ajuste fino do volante e dos pedais (dono, 16/12: "criar um menu pro cara poder settar
+ * sensibilidade, resposta, enfim, configurar por conta"). Os padrões deixam o volante 1:1 e
+ * linear, como os simuladores recomendam para volante (zona morta zero: o volante não tem folga
+ * no centro como o analógico).
+ */
+export interface AjusteVolante {
+  /** Quanto o carro vira por grau de mão (1 = 1:1; 1,5 = vira 50% mais, para volante de pouco giro). */
+  sensibilidade: number
+  /** Resposta do volante: 1 linear; maior fica mais manso no centro e mais forte no fim. */
+  linearidade: number
+  /** Fração do curso parada no centro (0 no volante; um volante gasto pode pedir 1–3%). */
+  zonaMorta: number
+  /** Leitura crua do eixo com o volante reto (o "centrar agora"): o volante que puxa para um lado. */
+  centro: number
+  /** Quanto o giro das rodas cai em alta (0 a 0,6): sem force feedback, ajuda a não errar a mão a 250 km/h. */
+  reduzEmAlta: number
+  /** Folga dos pedais: no começo (pedal solto que não volta a zero) e no fim (o fundo que não chega a 100%). */
+  pedalInicio: number
+  pedalFim: number
+  /** Curva dos pedais: 1 linear; maior dá mais curso para dosar o começo (o freio costuma pedir 1,3–2). */
+  curvaGas: number
+  curvaFreio: number
+  /** Suavização da direção (0 a 1): filtra tremida do sensor, ao custo de um atraso (até ~80 ms). */
+  suavizacao: number
+}
+
+export const AJUSTE_PADRAO: AjusteVolante = {
+  sensibilidade: 1, linearidade: 1, zonaMorta: 0, centro: 0, reduzEmAlta: 0,
+  pedalInicio: 0.03, pedalFim: 0.02, curvaGas: 1, curvaFreio: 1, suavizacao: 0,
+}
+
+/** Os limites de cada ajuste (o menu e a leitura do salvo usam os mesmos). */
+export const LIMITES_AJUSTE: Record<keyof AjusteVolante, { min: number; max: number; passo: number }> = {
+  sensibilidade: { min: 0.5, max: 2.5, passo: 0.05 },
+  linearidade: { min: 0.5, max: 3, passo: 0.05 },
+  zonaMorta: { min: 0, max: 0.15, passo: 0.005 },
+  centro: { min: -0.3, max: 0.3, passo: 0.001 },
+  reduzEmAlta: { min: 0, max: 0.6, passo: 0.05 },
+  pedalInicio: { min: 0, max: 0.25, passo: 0.01 },
+  pedalFim: { min: 0, max: 0.25, passo: 0.01 },
+  curvaGas: { min: 0.5, max: 3, passo: 0.05 },
+  curvaFreio: { min: 0.5, max: 3, passo: 0.05 },
+  suavizacao: { min: 0, max: 1, passo: 0.05 },
+}
+
+/** Filtro da suavização: o giro anda para o lido com constante de tempo `suavizacao` × 80 ms. */
+export function suavizar(antes: number, lido: number, suavizacao: number, dt: number): number {
+  if (suavizacao <= 0 || dt <= 0) return lido
+  return antes + (lido - antes) * (1 - Math.exp(-dt / (0.08 * suavizacao)))
+}
+
+/** O ajuste salvo, conferido campo a campo (o que falta ou não vale fica no padrão, preso aos limites). */
+export function normalizarAjuste(a: unknown): AjusteVolante {
+  const o = (a && typeof a === "object" ? a : {}) as Record<string, unknown>, r = { ...AJUSTE_PADRAO }
+  for (const k of Object.keys(AJUSTE_PADRAO) as (keyof AjusteVolante)[]) {
+    const v = o[k], L = LIMITES_AJUSTE[k]
+    if (typeof v === "number" && Number.isFinite(v)) r[k] = Math.max(L.min, Math.min(L.max, v))
+  }
+  return r
+}
+
+/** Giro das rodas que sobra a `v` m/s com o `reduzEmAlta` (cai de 0 a 200 km/h, linear). */
+export const fatorEmAlta = (reduz: number, v: number) => 1 - reduz * Math.min(1, Math.max(0, v) / (200 / 3.6))
 
 /** O G29 sai de fábrica com 900°; o R3 vem com o que o Pit House mandar (900° é o comum). */
 export const GRAUS_PADRAO = 900
@@ -60,24 +127,38 @@ export const relacaoDeDirecao = (def: CarroDef) => giroDoCarro(def) / 2 / def.es
 const NOME_DE_VOLANTE = /wheel|volante|driving force|g2[79]\b|g9[23]\d?\b|g920|g923|moza|gudsen|fanatec|thrustmaster|t150|t248|t300|tmx|simagic|simucube|vendor: 046d product: c2[4-6]|346e/i
 export const ehVolante = (id: string) => NOME_DE_VOLANTE.test(id)
 
-/** Pedal de 0 a 1, com folga de 3% no começo e de 2% no fim (o pedal solto às vezes não volta a zero). */
-export function lerPedal(v: number | undefined, p: Pedal | null): number {
+/** Pedal de 0 a 1: folga no começo e no fim (o pedal solto às vezes não volta a zero) e a curva. */
+export function lerPedal(v: number | undefined, p: Pedal | null, inicio = AJUSTE_PADRAO.pedalInicio, fim = AJUSTE_PADRAO.pedalFim, curva = 1): number {
   if (!p || v === undefined || p.fundo === p.solto) return 0
   const f = (v - p.solto) / (p.fundo - p.solto)
-  return Math.max(0, Math.min(1, (f - 0.03) / 0.95))
+  const u = Math.max(0, Math.min(1, (f - inicio) / Math.max(0.05, 1 - inicio - fim)))
+  return curva === 1 ? u : Math.pow(u, curva)
+}
+
+/** O volante de -1 a 1 depois do centro, da zona morta e da linearidade. */
+export function curvaDoVolante(x: number, a: AjusteVolante): number {
+  // o centro desloca o zero, e cada lado é reesticado para ainda chegar a ±1 no batente
+  const c = x >= a.centro ? (x - a.centro) / Math.max(0.01, 1 - a.centro) : (x - a.centro) / Math.max(0.01, 1 + a.centro), m = Math.abs(c)
+  if (m <= a.zonaMorta) return 0
+  const u = Math.min(1, (m - a.zonaMorta) / (1 - a.zonaMorta))
+  return Math.sign(c) * (a.linearidade === 1 ? u : Math.pow(u, a.linearidade))
 }
 
 /** O volante de verdade: ângulo (rad, > 0 à esquerda) e os pedais de 0 a 1. */
 export interface Leitura { giro: number; gas: number; freio: number; embreagem: number }
 
-/** Lê os eixos com o mapa (sem zona morta nem curva: a mão é a medida). */
+/**
+ * Lê os eixos com o mapa e o ajuste do jogador. Com o padrão, o giro é o da mão (1:1, linear,
+ * sem zona morta); a sensibilidade multiplica o giro que vai para o carro.
+ */
 export function lerVolante(eixos: readonly number[], m: MapaVolante): Leitura {
-  const x = Math.max(-1, Math.min(1, eixos[m.eixo] ?? 0))
+  const a = m.ajuste ?? AJUSTE_PADRAO
+  const x = curvaDoVolante(Math.max(-1, Math.min(1, eixos[m.eixo] ?? 0)), a)
   return {
-    giro: (m.inverte ? x : -x) * (m.graus / 2) * RAD,
-    gas: lerPedal(eixos[m.gas?.eixo ?? -1], m.gas),
-    freio: lerPedal(eixos[m.freio?.eixo ?? -1], m.freio),
-    embreagem: lerPedal(eixos[m.embreagem?.eixo ?? -1], m.embreagem),
+    giro: (m.inverte ? x : -x) * (m.graus / 2) * RAD * a.sensibilidade,
+    gas: lerPedal(eixos[m.gas?.eixo ?? -1], m.gas, a.pedalInicio, a.pedalFim, a.curvaGas),
+    freio: lerPedal(eixos[m.freio?.eixo ?? -1], m.freio, a.pedalInicio, a.pedalFim, a.curvaFreio),
+    embreagem: lerPedal(eixos[m.embreagem?.eixo ?? -1], m.embreagem, a.pedalInicio, a.pedalFim),
   }
 }
 
@@ -106,7 +187,7 @@ export function lerMapaVolante(txt: string | null): MapaVolante | null {
       return q && Number.isInteger(q.eixo) && Number.isFinite(q.solto) && Number.isFinite(q.fundo) && q.solto !== q.fundo ? { eixo: q.eixo, solto: q.solto, fundo: q.fundo } : null
     }
     const graus = Number.isFinite(s.graus) ? Math.max(GRAUS_MIN, Math.min(GRAUS_MAX, Math.round(s.graus!))) : GRAUS_PADRAO
-    return { id: s.id, eixo: s.eixo!, inverte: !!s.inverte, gas: pedal(s.gas), freio: pedal(s.freio), embreagem: pedal(s.embreagem), graus }
+    return { id: s.id, eixo: s.eixo!, inverte: !!s.inverte, gas: pedal(s.gas), freio: pedal(s.freio), embreagem: pedal(s.embreagem), graus, ajuste: normalizarAjuste(s.ajuste) }
   } catch { return null }
 }
 
@@ -146,7 +227,7 @@ export class Calibracao {
   private mapa: MapaVolante
   private pedal: { eixo: number; fundo: number } | null = null
 
-  constructor(id: string, graus = GRAUS_PADRAO) { this.mapa = { ...mapaSemCalibrar(id), graus } }
+  constructor(id: string, graus = GRAUS_PADRAO, ajuste?: AjusteVolante) { this.mapa = { ...mapaSemCalibrar(id), graus, ...(ajuste ? { ajuste: { ...ajuste, centro: 0 } } : {}) } }
 
   get resultado(): MapaVolante { return this.mapa }
 
@@ -163,7 +244,12 @@ export class Calibracao {
   ver(eixos: readonly number[]) {
     if (this.passo === "volante") {
       const e = eixoQueAndou(this.repouso, eixos, [], 0.1)
-      if (e !== null) { this.mapa.eixo = e; this.mapa.inverte = eixos[e] > this.repouso[e]; this.passo = "gas" }
+      if (e !== null) {
+        this.mapa.eixo = e; this.mapa.inverte = eixos[e] > this.repouso[e]; this.passo = "gas"
+        // o volante reto que não lê zero (mal centrado no driver): o centro é o repouso
+        const r = this.repouso[e] ?? 0
+        this.mapa.ajuste = { ...(this.mapa.ajuste ?? AJUSTE_PADRAO), centro: Math.abs(r) <= LIMITES_AJUSTE.centro.max ? r : 0 }
+      }
       return
     }
     if (this.passo !== "gas" && this.passo !== "freio" && this.passo !== "embreagem") return

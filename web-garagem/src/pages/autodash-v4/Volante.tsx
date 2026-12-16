@@ -1,9 +1,30 @@
 import { useEffect, useRef, useState } from "react"
 import {
-  Calibracao, GRAUS_MAX, GRAUS_MIN, GRAUS_PADRAO, type Leitura, type MapaVolante, PEDE_CALIBRA, type PassoCalibra,
+  AJUSTE_PADRAO, type AjusteVolante, Calibracao, GRAUS_MAX, GRAUS_MIN, GRAUS_PADRAO, LIMITES_AJUSTE, type Leitura, type MapaVolante, PEDE_CALIBRA, type PassoCalibra,
   ehVolante, lerVolante, mapaSemCalibrar,
 } from "@/game/autodash/v4/volante"
 import { gravarVolante, lerVolanteSalvo } from "@/game/autodash/v4/salvos"
+import { registroControle } from "@/game/autodash/v4/registro-controle"
+
+/** Os ajustes do menu, na ordem, com o nome, como mostrar o valor e o que cada um faz. */
+const AJUSTES: { k: keyof AjusteVolante; nome: string; valor: (v: number) => string; ajuda: string }[] = [
+  { k: "sensibilidade", nome: "Sensibilidade", valor: (v) => `${v.toFixed(2)}×`, ajuda: "1× é 1:1 (o carro vira o mesmo que a sua mão). Mais que 1 para volante de pouco giro ou para virar menos o braço." },
+  { k: "linearidade", nome: "Resposta (linearidade)", valor: (v) => v.toFixed(2), ajuda: "1 é linear. Acima de 1 fica mais manso perto do centro e mais forte no fim; abaixo, o contrário." },
+  { k: "zonaMorta", nome: "Zona morta do centro", valor: (v) => `${(v * 100).toFixed(1)}%`, ajuda: "0 no volante. Suba só se o volante reto ficar puxando o carro." },
+  { k: "suavizacao", nome: "Suavização", valor: (v) => (v ? `${Math.round(v * 80)} ms` : "desligada"), ajuda: "Filtra a tremida do sensor, com um pequeno atraso. Desligada é o mais direto." },
+  { k: "reduzEmAlta", nome: "Menos giro em alta", valor: (v) => (v ? `-${Math.round(v * 100)}% a 200 km/h` : "desligado"), ajuda: "Sem force feedback o volante não fica pesado em alta: isto vira menos as rodas com velocidade (o volante da tela segue a mão)." },
+  { k: "pedalInicio", nome: "Folga no começo dos pedais", valor: (v) => `${Math.round(v * 100)}%`, ajuda: "O pedal solto que não volta a zero. Suba se o carro acelera ou freia sozinho." },
+  { k: "pedalFim", nome: "Folga no fim (saturação)", valor: (v) => `${Math.round(v * 100)}%`, ajuda: "Chega a 100% antes do fundo. Suba se o pedal no fundo não marca 100%." },
+  { k: "curvaGas", nome: "Curva do acelerador", valor: (v) => v.toFixed(2), ajuda: "1 é linear. Acima de 1 dá mais curso para dosar o começo (bom em carro forte)." },
+  { k: "curvaFreio", nome: "Curva do freio", valor: (v) => v.toFixed(2), ajuda: "1 é linear. 1,3 a 2 ajuda a não travar as rodas no começo da freada." },
+]
+
+/** Baixa um texto como arquivo (no próprio navegador, sem servidor). */
+function baixar(nome: string, texto: string) {
+  const url = URL.createObjectURL(new Blob([texto], { type: "application/json" }))
+  const a = document.createElement("a"); a.href = url; a.download = nome; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 /** O volante ligado agora (o calibrado primeiro, depois o que tem nome de volante). */
 function acharVolante(mapa: MapaVolante | null): Gamepad | null {
@@ -29,11 +50,14 @@ export function Volante() {
   const [leitura, setLeitura] = useState<Leitura | null>(null)
   const [passo, setPasso] = useState<PassoCalibra | null>(null)
   const cal = useRef<Calibracao | null>(null)
+  const [eixos, setEixos] = useState<readonly number[]>([])
+  const [resumo, setResumo] = useState(() => registroControle.resumo())
+  const [copiou, setCopiou] = useState(false)
   const mapaRef = useRef(mapa)
   mapaRef.current = mapa
 
   useEffect(() => {
-    let raf = 0
+    let raf = 0, quadros = 0
     const ler = () => {
       const p = acharVolante(mapaRef.current)
       setId(p?.id ?? null)
@@ -42,11 +66,14 @@ export function Volante() {
         if (c) {
           c.ver(p.axes)
           setPasso(c.passo)
-          if (c.passo === "pronto") { gravarVolante(c.resultado); setMapa(c.resultado); cal.current = null }
+          if (c.passo === "pronto") { gravarVolante(c.resultado); setMapa(c.resultado); cal.current = null; registroControle.evento("calibração: pronta", c.resultado) }
         }
         const m = mapaRef.current?.id === p.id ? mapaRef.current : mapaSemCalibrar(p.id)
-        setLeitura(lerVolante(p.axes, m))
-      } else setLeitura(null)
+        const l = lerVolante(p.axes, m)
+        setLeitura(l); setEixos(p.axes)
+        registroControle.ver(p, m.gas ? "volante" : "volante-sem-calibrar", l)
+      } else { setLeitura(null); registroControle.ver(Array.from(navigator.getGamepads?.() ?? []).find((g) => g?.connected) ?? null, "controle") }
+      if (++quadros % 15 === 0) setResumo(registroControle.resumo())
       raf = requestAnimationFrame(ler)
     }
     raf = requestAnimationFrame(ler)
@@ -60,7 +87,21 @@ export function Volante() {
     const n = { ...(mapa?.id === id ? mapa : mapaSemCalibrar(id)), graus: Math.max(GRAUS_MIN, Math.min(GRAUS_MAX, Math.round(g))) }
     gravarVolante(n); setMapa(n)
   }
-  const comecar = () => { if (id) { cal.current = new Calibracao(id, graus); setPasso("centro") } }
+  const ajuste = mapa?.id === id ? mapa?.ajuste ?? AJUSTE_PADRAO : AJUSTE_PADRAO
+  const mudarAjuste = (k: keyof AjusteVolante, v: number) => {
+    if (!id || !Number.isFinite(v)) return
+    const L = LIMITES_AJUSTE[k], base = mapa?.id === id ? mapa : mapaSemCalibrar(id)
+    const n = { ...base, ajuste: { ...(base.ajuste ?? AJUSTE_PADRAO), [k]: Math.max(L.min, Math.min(L.max, v)) } }
+    gravarVolante(n); setMapa(n); registroControle.evento("ajuste", { [k]: n.ajuste[k] })
+  }
+  const centrar = () => { const m = mapa?.id === id ? mapa : null; if (m && eixos[m.eixo] !== undefined) mudarAjuste("centro", eixos[m.eixo]) }
+  const padrao = () => {
+    if (!id) return
+    const base = mapa?.id === id ? mapa : mapaSemCalibrar(id), n = { ...base, ajuste: { ...AJUSTE_PADRAO, centro: base.ajuste?.centro ?? 0 } }
+    gravarVolante(n); setMapa(n); registroControle.evento("ajuste: padrão")
+  }
+  const logs = () => JSON.stringify(registroControle.exportar(mapa), null, 1)
+  const comecar = () => { if (id) { cal.current = new Calibracao(id, graus, mapa?.id === id ? mapa.ajuste : undefined); setPasso("centro"); registroControle.evento("calibração: começou") } }
   const seguir = () => { const p = acharVolante(mapaRef.current); if (p && cal.current) { cal.current.seguir(p.axes); setPasso(cal.current.passo); if (cal.current.passo === "pronto") { gravarVolante(cal.current.resultado); setMapa(cal.current.resultado); cal.current = null } } }
 
   return (
@@ -107,9 +148,62 @@ export function Volante() {
               {passo === "pronto" ? "Calibrado! Calibrar de novo" : "Calibrar volante e pedais"}
             </button>
           )}
-          <p className="text-[11px] text-muted-foreground">Sem force feedback: o volante não puxa nem trava no batente do carro. As borboletas e os botões do volante se escolhem na tabela acima (coluna Controle).</p>
+          <p className="text-[11px] text-muted-foreground">Sem force feedback: o volante não puxa nem trava no batente do carro. As borboletas e os botões do volante se escolhem na tabela acima (coluna Controle). Para o volante voltar ao centro sozinho, ligue a mola de centro no G HUB ou no Pit House.</p>
+
+          <details className="rounded-lg border border-border p-2" open={!!calibrado}>
+            <summary className="cursor-pointer text-[13px] font-semibold">Ajuste fino</summary>
+            <div className="mt-2 space-y-2.5">
+              {AJUSTES.map((a) => {
+                const L = LIMITES_AJUSTE[a.k], v = ajuste[a.k]
+                return (
+                  <label key={a.k} className="block text-[12px]">
+                    <span className="flex justify-between"><span>{a.nome}</span><span className="font-mono">{a.valor(v)}</span></span>
+                    <input type="range" min={L.min} max={L.max} step={L.passo} value={v} onChange={(e) => mudarAjuste(a.k, +e.target.value)} className="w-full accent-red-500" />
+                    <span className="block text-[11px] text-muted-foreground">{a.ajuda}</span>
+                  </label>
+                )
+              })}
+              <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                <button type="button" onClick={centrar} disabled={!calibrado} className="rounded border border-border px-2 py-1 disabled:opacity-50">Centrar agora (volante reto)</button>
+                <span className="font-mono text-muted-foreground">centro {ajuste.centro.toFixed(3)}</span>
+                <button type="button" onClick={padrao} className="ml-auto rounded border border-border px-2 py-1 text-muted-foreground">Ajustes padrão</button>
+              </div>
+            </div>
+          </details>
         </>
       )}
+
+      <details className="rounded-lg border border-border p-2">
+        <summary className="cursor-pointer text-[13px] font-semibold">Logs do controle</summary>
+        <div className="mt-2 space-y-2 text-[12px]">
+          <p className="text-muted-foreground">
+            Fica tudo neste navegador. Com um volante ligado, o jogo anota as leituras cruas dos eixos e o que fez com elas (20 por segundo, os últimos 3 minutos, no menu e na corrida), os botões, a calibração e os ajustes. Baixe e mande para quem for ajudar.
+          </p>
+          <p>
+            <span className="text-muted-foreground">Ligado: </span>
+            {resumo.dispositivo ? <span className="font-mono">{resumo.dispositivo.id}</span> : "nada"}
+            {resumo.tipo && <span className="text-muted-foreground"> · {resumo.tipo === "controle" ? "controle (gamepad)" : resumo.tipo === "volante" ? "volante calibrado" : "volante sem calibrar"}</span>}
+          </p>
+          {resumo.dispositivo && (
+            <p className="text-muted-foreground">
+              mapeamento {resumo.dispositivo.mapping} · {resumo.dispositivo.eixos} eixos · {resumo.dispositivo.botoes} botões{resumo.hz ? ` · o navegador atualiza ${resumo.hz} vezes/s` : ""} · {resumo.amostras} amostras, {resumo.eventos} eventos
+            </p>
+          )}
+          {resumo.eixos.length > 0 && (
+            <div className="grid grid-cols-[auto_1fr_1fr_1fr] gap-x-3 font-mono text-[11px]">
+              <span className="text-muted-foreground">eixo</span><span className="text-muted-foreground">mín</span><span className="text-muted-foreground">máx</span><span className="text-muted-foreground">agora</span>
+              {resumo.eixos.map((e) => (
+                <div key={e.i} className="contents"><span>{e.i}</span><span>{e.min}</span><span>{e.max}</span><span>{e.agora}</span></div>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => baixar(`autodash-controle-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`, logs())} className="rounded border border-border px-2 py-1">Baixar logs (.json)</button>
+            <button type="button" onClick={() => { void navigator.clipboard?.writeText(logs()).then(() => { setCopiou(true); setTimeout(() => setCopiou(false), 1500) }) }} className="rounded border border-border px-2 py-1">{copiou ? "Copiado!" : "Copiar"}</button>
+            <button type="button" onClick={() => { registroControle.limpar(); setResumo(registroControle.resumo()) }} className="rounded border border-border px-2 py-1 text-muted-foreground">Limpar</button>
+          </div>
+        </div>
+      </details>
     </div>
   )
 }

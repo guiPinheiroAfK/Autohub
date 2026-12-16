@@ -1,4 +1,5 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
+import { registroControle } from "./registro-controle"
 import { type AcaoControle, ACOES, type AcaoSinal, ehSinal, mapaTeclas, rotuloAcao } from "./controles"
 import { FICHAS } from "./ficha"
 import { ALERTA, type FonteSinal, SEM_SINAIS, type Sinais, SinaisJogador, bitsDosSinais, pisca, sinaisDosBits } from "./sinais"
@@ -370,6 +371,8 @@ export class JogoV4 {
     this.prepararTempo()
     this.chave = this.chaveDoFantasma()
     this.chaveTel = chaveTelemetria(this.pista.def.id, this.def.id)
+    // nos logs do controle (registro-controle.ts): em que carro e pista as leituras vieram
+    registroControle.evento("corrida", { pista: this.pista.def.id, carro: this.def.id, volante: lerVolanteSalvo() })
     this.telemetria = this.lerTelemetria()
     this.setores = novosSetores(this.pista.comprimento)
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))

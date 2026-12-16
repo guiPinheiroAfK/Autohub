@@ -17,7 +17,7 @@
 import { type Carro, type Comando, PNEU, aderencia, velocidade } from "./carro"
 import { RE } from "./motor"
 import type { Analogico } from "./gamepad"
-import { noCarro } from "./volante"
+import { fatorEmAlta, noCarro } from "./volante"
 
 export const RAMPA = {
   volanteSobe: 3.5,   // 1/s com a tecla apertada
@@ -121,7 +121,10 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
   const voltando = Math.abs(dir) < Math.abs(ct.volante) || Math.sign(dir) !== Math.sign(ct.volante)
   const vel = voltando ? RAMPA.volanteVolta : RAMPA.volanteSobe
   // volante de verdade (volante.ts): 1:1, a mão manda nas rodas (a tecla ainda vale, se apertada)
-  const real = dir === 0 && pad?.real ? noCarro(pad.real.giro, pad.real.graus, carro.def) : null
+  const noVolante = dir === 0 && pad?.real ? noCarro(pad.real.giro, pad.real.graus, carro.def) : null
+  // sem force feedback, o jogador pode pedir que as rodas virem menos em alta (o volante da tela
+  // segue a mão; só as rodas caem)
+  const real = noVolante && pad?.real?.reduzEmAlta ? { ...noVolante, roda: noVolante.roda * fatorEmAlta(pad.real.reduzEmAlta, velocidade(carro)) } : noVolante
   ct.volante = real ? real.roda / carro.def.esterco : dir === 0 && pad && pad.volante !== 0 ? pad.volante : rampa(ct.volante, dir, vel, vel, dt)
   ct.gas = rampa(ct.gas, t.gas ? 1 : 0, RAMPA.gasSobe, RAMPA.gasDesce, dt)
   ct.freio = rampa(ct.freio, t.freio ? 1 : 0, RAMPA.freioSobe, RAMPA.freioDesce, dt)
