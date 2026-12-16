@@ -16,6 +16,7 @@ import { type Pista, pontoLateral } from "./pista"
 import type { NoPodio } from "./podio"
 import type { Cena3D } from "./render3d"
 import type { SomMotor } from "./som"
+import { OuvidoDaCamera } from "./som-de-fora"
 import type { VisualCarro } from "./visual"
 
 export const CENAS_ANIMACAO = [
@@ -63,6 +64,7 @@ export class VitrineAnimacoes {
   /** A parada da cena (o carro batido de propósito) e o último ciclo em que ele foi batido. */
   private plano: PlanoDaParada | null = null
   private ciclo = -1
+  private ouvido = new OuvidoDaCamera()
   private consertou = false
 
   /** Vai para a cena `k` (dá a volta nas pontas) e começa do zero. */
@@ -157,6 +159,8 @@ export class VitrineAnimacoes {
     this.c3.desenharRivais([], dt)
     this.c3.desenharBox(this.lista, bandeira, dt)
     this.c3.desenhar(c, false, null, dt, i)
+    // o ouvido na câmera da cena: na torcida e na bandeirada o carro chega, passa e vai embora
+    if (this.som) { this.ouvido.daCamera(this.c3.camera, dt); this.som.ouvir(this.ouvido.de(c)) }
     this.som?.atualizar(c, { gas: c.vx > 1 ? 0.6 : 0, zebra: 0, grama: 0, brita: 0, impacto: 0, raspa: 0, ar: c.vx })
     this.letreiro(hud)
     return i
@@ -175,6 +179,7 @@ export class VitrineAnimacoes {
   }
 
   sair() {
+    this.som?.ouvir(null)
     this.c3.olharDe = null
     this.c3.esconderPodio()
   }
