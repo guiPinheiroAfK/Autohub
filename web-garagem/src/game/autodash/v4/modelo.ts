@@ -14,7 +14,7 @@
 // pintura na corrida; estudo 12). As peças que
 // mudam de cor sozinhas (lanterna na freada) usam cor por vértice.
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, PlaneGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
+  AdditiveBlending, Box3, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, PlaneGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
   InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, Shape, Sphere, TorusGeometry, Vector3,
 } from "three"
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js"
@@ -647,6 +647,9 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
       asa.add(new Mesh(juntar(pAsa), detalhe))
       if (pAsaFosco.length) asa.add(new Mesh(juntar(pAsaFosco), new MeshLambertMaterial({ vertexColors: true })))
       chassi.add(asa); g.userData.asa = asa
+      // onde ela fica (a frente e o pé, no chassi): a troca põe a velha e a nova em cavaletes no chão
+      const caixa = new Box3().setFromObject(asa)
+      g.userData.asaCaixa = { x: (caixa.min.x + caixa.max.x) / 2, y0: caixa.min.y, largura: caixa.max.z - caixa.min.z }
     }
     const luzes = juntar(pLuz)
     chassi.add(new Mesh(toCreasedNormals(juntar([...pTinta, ...pMolde, ...pArcos]), LISO.dobra), tinta))
@@ -721,11 +724,12 @@ const _m = new Matrix4()
  * `troca`: na parada (equipe3d.ts), quanto cada roda está fora do cubo (m) e quais já são novas
  * (sem o dano no desenho).
  */
-export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano, troca?: { fora: ArrayLike<number>; novas: readonly boolean[]; esconde?: readonly boolean[]; asaU?: number } | null) {
+/** O pneu que o mecânico carrega (equipe3d.ts, pneuNaMao): m da roda para a frente, para fora, de altura e quanto está de pé. */
+export interface PneuNaMao { f: number; l: number; h: number; pe: number }
+
+export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano, troca?: { fora: ArrayLike<number>; novas: readonly boolean[]; esconde?: readonly boolean[]; asaU?: number; asaLado?: number; mao?: PneuNaMao | null } | null) {
   const pivos = g.userData.pivos as Object3D[], rodas = g.userData.rodas as Object3D[], malha = g.userData.malhaRodas as InstancedMesh
-  // a asa na troca (equipe3d.ts, asaNaTroca): sobe e vai para trás nas mãos da equipe, e a nova desce
-  const asa = g.userData.asa as Group | undefined
-  if (asa) { const a = asaNaTroca(troca?.asaU ?? -1); asa.position.set(a.dx, a.dy, 0) }
+  posarAsa(g, troca?.asaU ?? -1, troca?.asaLado ?? 1)
   const R = g.userData.raioRoda as number
   pivos[0].rotation.y = pivos[1].rotation.y = esterco
   for (let i = 0; i < 4; i++) {
@@ -736,28 +740,100 @@ export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano,
     const nova = !!troca?.novas[i]
     const torta = nova ? 0 : dano?.rodas?.[i] ?? 0, furo = !nova && dano?.furos?.[i] ? 1 : 0, lado = i % 2 ? 1 : -1
     pv.userData.z ??= pv.position.z
+    pv.userData.x ??= pv.position.x
+    pv.position.x = pv.userData.x as number
     pv.position.z = (pv.userData.z as number) + lado * (troca?.fora[i] ?? 0)
     pv.rotation.x = lado * (torta * RODA_DANO.cambagem + ((g.userData.cambagem as number | undefined) ?? 0))
     if (torta) pv.rotation.y += lado * torta * RODA_DANO.abre
     pv.position.y = R * (1 - furo * RODA_DANO.arria)
     r.rotation.z = giro
+    // na mão do mecânico: a própria roda do carro vai com ele (dono, 16/12: "as rodas mostram um
+    // modelo diferente"; antes era um pneu liso desenhado pela equipe), deitando quando vai ao chão
+    const m = troca?.esconde?.[i] ? troca.mao : null
+    if (m) {
+      pv.position.set((pv.userData.x as number) + m.f, m.h, lado * m.l)
+      pv.rotation.set(lado * (Math.PI / 2) * (1 - m.pe), 0, 0)
+      r.rotation.z = 0
+    }
     pv.updateMatrix(); r.updateMatrix()
     malha.setMatrixAt(i, _m.multiplyMatrices(pv.matrix, r.matrix))
-    // na mão do mecânico (equipe3d.ts desenha o pneu que ele carrega): fora do carro
-    if (troca?.esconde?.[i]) malha.setMatrixAt(i, _m.makeScale(0, 0, 0))
+    if (troca?.esconde?.[i] && !m) malha.setMatrixAt(i, _m.makeScale(0, 0, 0))
   }
   malha.instanceMatrix.needsUpdate = true
 }
 
 /**
- * A asa de trás na troca do box, com `u` de 0 a 1 (fora dela, -1): os dois de trás tiram a velha
- * (sobe e vai para trás), trocam lá em cima e descem a nova no lugar (dono, 16/12: "eles colocam
- * um em cima do outro"; a nova vinha por cima da que estava no carro).
+ * A troca da asa de trás (dono, 16/12: "eles podiam trocar o aero de verdade, pegar um outro e
+ * colocar"): os dois de trás tiram a velha e levam para um cavalete atrás do carro, do lado da
+ * garagem; vão ao outro cavalete, onde a nova esperava, e põem a nova no lugar. Poses em m a
+ * partir da asa montada: f para a frente, l para a esquerda da física (`lado` +1 se a garagem
+ * fica à esquerda do carro), h para cima; `chao` é o h de quem está deitado no cavalete.
  */
-export function asaNaTroca(u: number): { dx: number; dy: number } {
-  if (u < 0 || u > 1) return { dx: 0, dy: 0 }
-  const f = u < 0.4 ? u / 0.4 : u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4, e = f * f * (3 - 2 * f)
-  return { dx: -0.6 * e, dy: 0.55 * e }
+export const TROCA_ASA = {
+  /** Fração da troca: a velha sai, chega ao cavalete; a nova sai do dela, chega em cima, encaixa. */
+  sobe: 0.08, larga: 0.4, pega: 0.55, chega: 0.86,
+  /** m: f dos cavaletes (a velha mais atrás), l para o lado da garagem, altura do cavalete e quanto sobe ao tirar. */
+  fVelha: -2.5, fNova: -1.3, l: 1.7, cavalete: 0.62, ergue: 0.3,
+}
+
+export interface PoseAsa { f: number; l: number; h: number }
+
+const suaveAsa = (u: number) => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v) }
+const entreAsa = (a: PoseAsa, b: PoseAsa, k: number, arco = 0): PoseAsa => ({ f: a.f + (b.f - a.f) * k, l: a.l + (b.l - a.l) * k, h: a.h + (b.h - a.h) * k + arco * Math.sin(Math.PI * k) })
+
+/**
+ * As duas asas e as mãos na fração `u` da troca (fora dela: a nova no lugar, sem a velha).
+ * `mao`: onde a equipe segura (a asa que carrega, ou o caminho de um cavalete ao outro);
+ * `carrega` diz se tem asa na mão.
+ */
+export function asaNaTroca(u: number, lado = 1, chao = -0.4): { velha: PoseAsa | null; nova: PoseAsa; mao: PoseAsa; carrega: boolean } {
+  const T = TROCA_ASA, lugar: PoseAsa = { f: 0, l: 0, h: 0 }, alto: PoseAsa = { f: 0, l: 0, h: T.ergue }
+  if (u < 0 || u > 1) return { velha: null, nova: lugar, mao: lugar, carrega: false }
+  const cv: PoseAsa = { f: T.fVelha, l: lado * T.l, h: chao }, cn: PoseAsa = { f: T.fNova, l: lado * T.l, h: chao }
+  const velha = u < T.sobe ? entreAsa(lugar, alto, suaveAsa(u / T.sobe)) : entreAsa(alto, cv, suaveAsa((u - T.sobe) / (T.larga - T.sobe)), 0.12)
+  const nova = u < T.pega ? cn : u < T.chega ? entreAsa(cn, alto, suaveAsa((u - T.pega) / (T.chega - T.pega)), 0.12) : entreAsa(alto, lugar, suaveAsa((u - T.chega) / (1 - T.chega)))
+  if (u < T.larga) return { velha, nova, mao: velha, carrega: true }
+  if (u < T.pega) return { velha, nova, mao: entreAsa(cv, cn, suaveAsa((u - T.larga) / (T.pega - T.larga))), carrega: false }
+  return { velha, nova, mao: nova, carrega: true }
+}
+
+/** Um cavalete da troca: dois pés e a travessa onde a asa deita (no chassi, do chão para cima). */
+function cavalete(largura: number): Mesh {
+  const g: BufferGeometry[] = []
+  for (const s of [-1, 1]) {
+    g.push(new BoxGeometry(0.06, TROCA_ASA.cavalete, 0.06).translate(0, TROCA_ASA.cavalete / 2, s * largura * 0.32))
+    g.push(new BoxGeometry(0.4, 0.04, 0.08).translate(0, 0.02, s * largura * 0.32))
+  }
+  g.push(new BoxGeometry(0.1, 0.05, largura * 0.72).translate(0, TROCA_ASA.cavalete - 0.025, 0))
+  return new Mesh(juntar(g), new MeshLambertMaterial({ color: 0x3f444c }))
+}
+
+/**
+ * Põe as asas da troca: a do carro é a nova (vem do cavalete dela), e a velha é uma cópia que só
+ * aparece durante a troca, levada para o outro cavalete. Os cavaletes aparecem junto.
+ */
+function posarAsa(g: Group, u: number, lado: number) {
+  const asa = g.userData.asa as Group | undefined, caixa = g.userData.asaCaixa as { x: number; y0: number; largura: number } | undefined
+  if (!asa || !caixa) return
+  const chassi = g.userData.chassi as Group, troca = u >= 0 && u <= 1
+  let extra = g.userData.trocaAsa as { velha: Group; cavaletes: Mesh[] } | undefined
+  if (troca && !extra) {
+    // só quem troca a asa ganha as peças da troca (fora dela, nenhuma chamada de desenho a mais)
+    extra = { velha: asa.clone(), cavaletes: [cavalete(caixa.largura), cavalete(caixa.largura)] }
+    chassi.add(extra.velha, ...extra.cavaletes)
+    g.userData.trocaAsa = extra
+  }
+  // no chassi o chão fica em -chassi.y; o pé da asa deita na travessa do cavalete
+  const chao = TROCA_ASA.cavalete - chassi.position.y - caixa.y0
+  const a = asaNaTroca(troca ? u : -1, lado, chao)
+  asa.position.set(a.nova.f, a.nova.h, -a.nova.l)
+  if (!extra) return
+  extra.velha.visible = troca && !!a.velha
+  if (a.velha) extra.velha.position.set(a.velha.f, a.velha.h, -a.velha.l)
+  extra.cavaletes.forEach((m, k) => {
+    m.visible = troca
+    m.position.set(caixa.x + (k ? TROCA_ASA.fNova : TROCA_ASA.fVelha), -chassi.position.y, -lado * TROCA_ASA.l)
+  })
 }
 
 /** Quanto a roda torta e o pneu furado aparecem no desenho. */

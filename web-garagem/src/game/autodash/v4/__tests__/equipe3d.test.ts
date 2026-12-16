@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { Scene } from "three"
 import { CARRO_TESTE } from "../carro"
-import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox, type FaseNoBox, RODA, pneuNaMao } from "../equipe3d"
+import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox, type FaseNoBox, RODA, pernaNaPose, pneuNaMao } from "../equipe3d"
 import { PIT, faixaTrabalho } from "../pit"
 import { DANO, novoDano } from "../dano"
 import { planoDaParada } from "../oficina"
@@ -59,10 +59,23 @@ describe("a equipe do box", () => {
     expect(e.ergueDe(-1)).toBe(0)
     expect(outra.pessoas.map((x) => x.x)).toEqual(antes)
   })
-  it("com cena: 6 chamadas para as 42 pessoas, 3 para as ferramentas, 3 para as peças e 2 para os pneus fora do carro", () => {
+  it("com cena: 8 chamadas para as 42 pessoas, 3 para as ferramentas, 3 para as peças e 2 para os pneus no chão", () => {
     const s = new Scene()
     new EquipeDoBox(p, pit, -1, s)
-    expect(s.children).toHaveLength(14)
+    expect(s.children).toHaveLength(16)
+  })
+  // dono, 16/12: "por que eles enfiam os pés dentro do pneu quando fazem a troca"
+  it("ajoelhado na roda, os pés não passam do joelho para dentro do carro e ficam no chão", () => {
+    for (const ag of [0.25, 0.6, 1]) for (const lado of [0, 1]) {
+      const quadril = 0.8 - 0.42 * ag, perna = pernaNaPose(quadril, ag, 0, lado)
+      // o mecânico fica a EQUIPE.ladoRoda do meio do carro; a roda fora do cubo chega a ~1,55 m
+      expect(perna.pe).toBeLessThan(0.38)
+      expect(perna.chao).toBeGreaterThan(-0.03)
+    }
+    // em pé, a perna reta até o chão
+    const empe = pernaNaPose(0.8, 0, 0, 0)
+    expect(empe.pe).toBeCloseTo(0, 5)
+    expect(empe.chao).toBeGreaterThan(-0.01)
   })
   it("só pneus: a roda velha sai do cubo e a nova entra sem o dano", () => {
     const e = new EquipeDoBox(p, pit, -1), d = novoDano()

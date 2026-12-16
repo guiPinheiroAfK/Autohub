@@ -87,7 +87,61 @@ function oficina(W: number, corpo: number, detalhe: number): BufferGeometry[] {
     // as luzes no teto e a faixa da equipe no chão, da porta ao elevador
     ...[2.5, 6].map((z) => peca(box(W - 2.2, 0.06, 0.28), [0, G.alto - 0.08, z], { cor: 0xffffff })),
     peca(box(0.18, 0.01, G.fundo - 1), [0, 0.05, G.fundo / 2], { cor: detalhe }),
+    // o carro reserva no elevador, coberto pela capa da equipe (dono, 16/12: "box parece muito
+    // vazio"), e o carrinho de ferramentas ao lado
+    peca(box(1.85, 0.5, 4.1), [0, 0.78, z0], { cor: corpo }),
+    peca(box(1.45, 0.42, 1.9), [0, 1.22, z0 + 0.2], { cor: corpo }),
+    peca(box(1.9, 0.08, 1.2), [0, 1.04, z0 + 1.6], { cor: corpo }),
+    ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => peca(new CylinderGeometry(0.34, 0.34, 0.3, 12), [sx * 0.82, 0.66, z0 + sz * 1.35], { rz: Math.PI / 2, cor: corpo }))),
+    peca(box(1.2, 0.03, 0.7), [0, 1.44, z0 + 0.2], { cor: detalhe }),
+    peca(box(0.65, 0.85, 0.95), [-2.7, 0.5, 2.2], { cor: vermelho }),
+    peca(box(0.7, 0.04, 1.0), [-2.7, 0.95, 2.2], { cor: ferro }),
+    ...[0, 1, 2].map((n) => peca(box(0.6, 0.02, 0.85), [-2.7 - 0.33, 0.25 + n * 0.22, 2.2], { cor: 0x7f1d1d })),
   ]
+  return p
+}
+
+/**
+ * O que fica no alto da faixa de trabalho, sem atrapalhar quem anda nela (dono, 16/12: "box
+ * parece muito vazio para uma coisa desse nível"): o pórtico sob a cobertura, com as
+ * mangueiras de ar das pistolas penduradas em cima de cada roda das vagas, o semáforo de saída,
+ * os monitores virados para a vaga e as luzes. Medidas na garagem: x ao longo da pit lane, z da
+ * porta (0) para a pista (negativo).
+ */
+function faixaDeTrabalho(W: number, detalhe: number): BufferGeometry[] {
+  const G = GARAGEM_3D, box = (sx: number, sy: number, sz: number) => new BoxGeometry(sx, sy, sz)
+  const ferro = 0x4b5563, escuro = 0x1f2937, alto = G.alto - 0.75, zf = -G.faixa
+  const p: BufferGeometry[] = [
+    // o pórtico: duas vigas ao longo da faixa, presas na cobertura
+    ...[zf - 0.95, zf + 0.95].map((z) => peca(box(W - 0.4, 0.14, 0.14), [0, alto, z], { cor: ferro })),
+    ...[-1, 1].map((s) => peca(box(0.1, 0.6, 2.1), [s * (W / 2 - 0.4), alto + 0.35, zf], { cor: ferro })),
+    // as luzes sob a cobertura
+    ...[-0.6, -G.cobre + 0.7].map((z) => peca(box(W - 1.4, 0.05, 0.22), [0, G.alto - 0.35, z], { cor: 0xffffff })),
+  ]
+  // as mangueiras: uma sobre cada roda das duas vagas (o carro para ao longo de x), com a
+  // pistola amarela pendurada na ponta; só as que cabem na largura desta garagem
+  for (const v of [-PIT.vaga, PIT.vaga]) for (const dx of [-1.35, 1.35]) for (const dz of [-0.95, 0.95]) {
+    const x = v + dx
+    if (Math.abs(x) > W / 2 - 0.3) continue
+    p.push(peca(new CylinderGeometry(0.025, 0.025, 1.7, 6), [x, alto - 0.85, zf + dz], { cor: escuro }))
+    p.push(peca(new CylinderGeometry(0.11, 0.11, 0.06, 10), [x, alto - 0.3, zf + dz], { cor: escuro }))
+    p.push(peca(box(0.1, 0.16, 0.12), [x, alto - 1.76, zf + dz], { cor: 0xf2c12e }))
+  }
+  // o semáforo de saída, nas duas pontas, e os monitores no meio, virados para as vagas
+  for (const s of [-1, 1]) {
+    const x = s * Math.min(PIT.vaga + 2.9, W / 2 - 0.6)
+    p.push(peca(box(0.06, 0.6, 0.06), [x, alto - 0.3, zf], { cor: ferro }))
+    p.push(peca(box(0.3, 0.75, 0.3), [x, alto - 0.95, zf], { cor: 0x111111 }))
+    p.push(peca(box(0.32, 0.16, 0.16), [x, alto - 0.78, zf], { cor: 0xdc2626 }))
+    p.push(peca(box(0.32, 0.16, 0.16), [x, alto - 1.12, zf], { cor: 0x16a34a }))
+  }
+  for (const s of [-1, 1]) {
+    p.push(peca(box(0.05, 0.5, 0.05), [s * 0.9, alto - 0.25, zf + 0.95], { cor: ferro }))
+    p.push(peca(box(1.0, 0.6, 0.08), [s * 0.9, alto - 0.8, zf + 0.95], { cor: 0x0f172a }))
+    p.push(peca(box(0.9, 0.5, 0.02), [s * 0.9, alto - 0.8, zf + 0.9], { cor: s < 0 ? 0x1d4ed8 : 0x15803d }))
+  }
+  // as faixas da equipe na frente das paredes, dos dois lados da porta
+  for (const s of [-1, 1]) p.push(peca(box(0.5, 3.4, 0.04), [s * (W / 2 - 0.25), 2.3, -0.03], { cor: detalhe }))
   return p
 }
 
@@ -162,6 +216,7 @@ export function montarGaragens(p: Pista, pit: Pit, doJogador = -1, minhas: Cores
       ...[0, 1, 2].map((n) => peca(new CylinderGeometry(0.34, 0.34, 0.26, 10), [-W / 2 + 2, 0.15 + n * 0.27, G.fundo - 1.6], { cor: 0x1a1a1a })),
       peca(box(2.4, 0.9, 0.8), [W / 2 - 1.8, 0.45, G.fundo - 0.8], { cor: id.detalhe }),
       ...oficina(W, id.corpo, id.detalhe),
+      ...faixaDeTrabalho(W, id.detalhe),
     ]
     // os mecânicos andam (equipe3d.ts): esperam na porta e vão até o carro que para
     // as duas vagas: o contorno no chão da faixa de trabalho, na cor de destaque da equipe (cada
