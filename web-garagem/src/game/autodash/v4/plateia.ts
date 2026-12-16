@@ -1,13 +1,13 @@
 // AutoDash V4 — o som da plateia (dono, 15/12: "palmas e o som da torcida").
 //
 // A arquibancada já se mexe (torcida3d.ts): levanta quando um carro passa perto e comemora
-// depois da bandeirada. Agora ela também se ouve, de onde a câmera está:
-// - **murmúrio:** o burburinho de muita gente, um ruído na faixa da voz que oscila devagar.
-//   Baixo, só perto da arquibancada;
-// - **vibração:** o "uuuh" que cresce quando um carro passa na frente dela (o mesmo `animo`
-//   que levanta a torcida no desenho);
-// - **palmas:** depois da bandeirada e no pódio, muitas palmas soltas, cada uma um estalo
-//   curto em hora sorteada (como gente batendo palma, sem ritmo junto).
+// depois da bandeirada. Agora ela também se ouve, de onde a câmera está, com gravações de
+// verdade (CC0, BigSoundBank, public/autodash/som/CREDITOS.md). O primeiro som era sintetizado
+// e o dono ouviu "vento" no murmúrio e "um monte de peido" nas palmas:
+// - **palmas:** o aplauso de 150 pessoas em laço. Baixo quando um carro passa na frente da
+//   arquibancada (o mesmo `animo` que a levanta no desenho), cheio na festa (bandeirada, pódio);
+// - **aplauso:** na hora da bandeirada, um aplauso forte por cima, que cresce e acaba sozinho.
+// Parada e sem carro passando, a arquibancada fica quieta (não há gravação boa de murmúrio).
 //
 // Volume pela distância da câmera até o lugar ocupado mais perto: perto da arquibancada é
 // cheio, e longe vai sumindo (6 dB a cada dobro, como os motores de fora).
@@ -16,10 +16,10 @@ import { TORCIDA } from "./torcida3d"
 export const PLATEIA = {
   /** m da arquibancada até onde o volume é cheio; daí cai pela metade a cada dobro, e some em `some`. */
   perto: 15, some: 260,
-  /** Palmas por segundo com a festa toda (a arquibancada inteira, ouvida de perto). */
-  palmas: 38,
-  /** Volumes (antes do volume de efeitos das opções). */
-  murmurio: 0.05, vibracao: 0.2, palma: 0.16,
+  /** Volumes (antes do volume de efeitos das opções): as palmas com um carro passando e na festa, e o aplauso da bandeirada. */
+  passa: 0.16, festa: 0.42, aplauso: 0.5,
+  /** s que uma volta do laço cruza com a seguinte (a emenda não se ouve). */
+  cruza: 1.2,
 }
 
 /** Volume (0..1) pela distância da câmera à arquibancada. */
@@ -52,72 +52,63 @@ export interface OuvirPlateia {
   festa: number
 }
 
+/** Quanto das palmas tocar (0..1, antes do volume pela distância): baixo com carro passando, cheio na festa. */
+export function nivelDasPalmas(o: OuvirPlateia): number {
+  const passa = PLATEIA.passa * o.animo * o.animo, festa = PLATEIA.festa * o.festa
+  return Math.max(passa, festa)
+}
+
 /**
- * A plateia no Web Audio: o murmúrio e a vibração são laços de ruído filtrado (nascem uma vez);
- * as palmas são estalos curtos pré-gravados, tocados em horas sorteadas.
+ * A plateia no Web Audio: as palmas em laço (duas cópias que se revezam, cruzando na emenda) e
+ * o aplauso da bandeirada. As gravações baixam quando o som abre; sem elas, a plateia fica muda.
  */
 export class SomDaPlateia {
   private ctx: AudioContext
   private saida: AudioNode
-  private murmurio: GainNode
-  private vibracao: GainNode
-  private vibraBanda: BiquadFilterNode
-  private estalos: AudioBuffer[]
-  private devendo = 0
+  private nivel: GainNode
+  private palmas: AudioBuffer | null = null
+  private aplauso: AudioBuffer | null = null
+  /** Quando (ctx.currentTime) a volta seguinte do laço começa. */
+  private proxima = 0
+  private festaAntes = 0
 
-  constructor(ctx: AudioContext, saida: AudioNode, ruido: AudioBuffer) {
+  constructor(ctx: AudioContext, saida: AudioNode, base: string) {
     this.ctx = ctx; this.saida = saida
-    const laco = () => { const s = ctx.createBufferSource(); s.buffer = ruido; s.loop = true; s.start(0, Math.random() * ruido.duration); return s }
-    // murmúrio: banda da voz (500 Hz–2 kHz) com um tremor lento no volume (gente conversando)
-    const mb = ctx.createBiquadFilter(); mb.type = "bandpass"; mb.frequency.value = 900; mb.Q.value = 0.6
-    const tremor = ctx.createGain(); tremor.gain.value = 0.75
-    const lfo = ctx.createOscillator(), lfoG = ctx.createGain(); lfo.frequency.value = 0.7; lfoG.gain.value = 0.25
-    lfo.connect(lfoG).connect(tremor.gain); lfo.start()
-    this.murmurio = ctx.createGain(); this.murmurio.gain.value = 0
-    laco().connect(mb).connect(tremor).connect(this.murmurio).connect(saida)
-    // vibração: o "uuuh", mais grave e cheio, que abre (a banda sobe) com o ânimo
-    this.vibraBanda = ctx.createBiquadFilter(); this.vibraBanda.type = "bandpass"; this.vibraBanda.frequency.value = 550; this.vibraBanda.Q.value = 1.1
-    this.vibracao = ctx.createGain(); this.vibracao.gain.value = 0
-    laco().connect(this.vibraBanda).connect(this.vibracao).connect(saida)
-    // palmas: 6 estalos de ~40 ms (ruído com ataque seco e queda rápida, banda de 1 a 2,5 kHz)
-    const sr = ctx.sampleRate
-    this.estalos = [0, 1, 2, 3, 4, 5].map((k) => {
-      const len = Math.floor(sr * 0.045), b = ctx.createBuffer(1, len, sr), d = b.getChannelData(0)
-      const f = 1000 + k * 280, r = Math.exp(-2 * Math.PI * 220 / sr)
-      // ressonador de 2 polos na frequência da mão (o "ploc" de cada palma)
-      let y1 = 0, y2 = 0, pico = 0
-      const c = 2 * r * Math.cos(2 * Math.PI * f / sr)
-      for (let i = 0; i < len; i++) {
-        const t = i / sr, x = (Math.random() * 2 - 1) * Math.exp(-t / (0.006 + 0.002 * (k % 3)))
-        const y = x + c * y1 - r * r * y2
-        y2 = y1; y1 = y; d[i] = y; pico = Math.max(pico, Math.abs(y))
-      }
-      for (let i = 0; i < len; i++) d[i] /= pico || 1
-      return b
-    })
+    this.nivel = ctx.createGain(); this.nivel.gain.value = 0
+    this.nivel.connect(saida)
+    const carregar = (arq: string) => fetch(base + arq).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).catch(() => null)
+    void carregar("plateia-palmas.mp3").then((b) => { this.palmas = b })
+    void carregar("plateia-aplauso.mp3").then((b) => { this.aplauso = b })
   }
 
   /** Um quadro. `null` (ou `mudo`): tudo cala. */
-  quadro(o: OuvirPlateia | null, dt: number, mudo: boolean) {
-    const t = this.ctx.currentTime, P = PLATEIA
-    const perto = o && !mudo ? o.perto : 0, animo = o ? Math.max(o.animo, o.festa * 0.8) : 0
-    this.murmurio.gain.setTargetAtTime(P.murmurio * perto * (1 - 0.5 * animo), t, 0.3)
-    this.vibracao.gain.setTargetAtTime(P.vibracao * perto * animo * animo, t, animo > 0.1 ? 0.25 : 0.6)
-    this.vibraBanda.frequency.setTargetAtTime(450 + 350 * animo, t, 0.4)
-    // palmas: o número delas neste quadro é sorteado pela taxa (com a sobra para o próximo)
-    if (!o || mudo || o.festa < 0.05 || perto < 0.01) { this.devendo = 0; return }
-    this.devendo += P.palmas * o.festa * Math.min(1, 0.4 + perto) * Math.min(dt, 0.1)
-    let n = Math.floor(this.devendo)
-    this.devendo -= n
-    n = Math.min(n, 8)
-    for (let k = 0; k < n; k++) {
+  quadro(o: OuvirPlateia | null, mudo: boolean) {
+    const t = this.ctx.currentTime
+    const alvo = o && !mudo ? o.perto * nivelDasPalmas(o) : 0
+    this.nivel.gain.setTargetAtTime(alvo, t, alvo > this.nivel.gain.value ? 0.35 : 0.8)
+    // o laço: só roda enquanto alguém pode ouvir; cada volta entra antes da outra acabar
+    if (this.palmas && alvo > 0.002 && t >= this.proxima - PLATEIA.cruza - 0.1) this.volta(t)
+    // a bandeirada: o aplauso forte uma vez, quando a festa começa
+    const festa = o?.festa ?? 0
+    if (festa > 0.5 && this.festaAntes <= 0.5 && this.aplauso && o && !mudo && o.perto > 0.01) {
       const s = this.ctx.createBufferSource(), g = this.ctx.createGain()
-      s.buffer = this.estalos[Math.floor(Math.random() * this.estalos.length)]
-      s.playbackRate.value = 0.85 + Math.random() * 0.35
-      // umas palmas mais perto (fortes), a maioria longe (fracas)
-      g.gain.value = P.palma * perto * (0.25 + 0.75 * Math.random() ** 2)
-      s.connect(g).connect(this.saida)
-      s.start(t + Math.random() * Math.min(dt, 0.1))
+      s.buffer = this.aplauso; g.gain.value = PLATEIA.aplauso * o.perto
+      s.connect(g).connect(this.saida); s.start(t)
     }
+    this.festaAntes = festa
+  }
+
+  /** Uma volta do laço de palmas, de um ponto sorteado, com entrada e saída suaves. */
+  private volta(t: number) {
+    const b = this.palmas!, C = PLATEIA.cruza, dur = Math.min(b.duration - 0.2, 12)
+    const ini = Math.random() * Math.max(0, b.duration - dur - 0.1)
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain()
+    s.buffer = b
+    const t0 = Math.max(t, this.proxima - C)
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1, t0 + C)
+    g.gain.setValueAtTime(1, t0 + dur - C); g.gain.linearRampToValueAtTime(0, t0 + dur)
+    s.connect(g).connect(this.nivel)
+    s.start(t0, ini, dur)
+    this.proxima = t0 + dur
   }
 }

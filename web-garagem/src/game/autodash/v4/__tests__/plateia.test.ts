@@ -1,6 +1,6 @@
 // Dono, 15/12: "palmas e o som da torcida". A plateia se ouve de onde a câmera está.
 import { describe, expect, it } from "vitest"
-import { PLATEIA, animoDaPlateia, pertoDaPlateia } from "../plateia"
+import { PLATEIA, animoDaPlateia, nivelDasPalmas, pertoDaPlateia } from "../plateia"
 import { TORCIDA } from "../torcida3d"
 
 describe("o som da plateia", () => {
@@ -24,5 +24,11 @@ describe("o som da plateia", () => {
     // o mais perto manda
     expect(animoDaPlateia(500, [1500, 510], L)).toBe(1)
     expect(animoDaPlateia(500, [], L)).toBe(0)
+  })
+  it("palmas: caladas sem carro nem festa, baixas com carro passando, cheias na festa", () => {
+    expect(nivelDasPalmas({ perto: 1, animo: 0, festa: 0 })).toBe(0)
+    expect(nivelDasPalmas({ perto: 1, animo: 1, festa: 0 })).toBe(PLATEIA.passa)
+    expect(nivelDasPalmas({ perto: 1, animo: 1, festa: 1 })).toBe(PLATEIA.festa)
+    expect(PLATEIA.festa).toBeGreaterThan(PLATEIA.passa * 2)
   })
 })
