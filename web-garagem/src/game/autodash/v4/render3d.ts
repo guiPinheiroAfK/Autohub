@@ -16,6 +16,7 @@ import { montarArredores } from "./arredores"
 import { type Mancha, direcaoDaSombra, malhaDeManchas, opacidadeDaSombra } from "./cenario-pecas"
 import { ambienteDe } from "./ambiente"
 import { montarCenario } from "./cenario"
+import { Detalhes, type LinhaDaColuna } from "./detalhes3d"
 import { Entorno } from "./entorno3d"
 import { montarTela } from "./tela3d"
 import { lerHora, lerNevoa, misturar } from "./hora"
@@ -231,6 +232,7 @@ export class Cena3D {
   private giroTransito: number[] = []
   private bandeiras: Mesh[]
   private entorno: Entorno | null = null
+  private detalhes: Detalhes | null = null
   private ar = { x: 0, y: 0 }
   private luzes: MeshBasicMaterial[] = []
   private terreno: Terreno
@@ -417,11 +419,14 @@ export class Cena3D {
     const arredor0 = montarArredores(s, pista, amb, this.terreno.altura, evitarCen)
     // paddock, estacionamentos, torres de TV, telões, roda-gigante e helicóptero (entorno3d.ts)
     this.entorno = naArrancada || naRodovia ? null : new Entorno(s, pista, amb, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor0(x, y), normalizarVisual(visual).equipe)
-    const arredor = (x: number, y: number) => arredor0(x, y) || (this.entorno?.ocupa(x, y) ?? false)
-    // a estação: bonecos e montes de neve, folhas caídas, canteiros (estacao3d.ts)
-    // a capa de neve do muro só onde há muro (na frente das garagens não)
+    // a capa de neve do muro e a TecPro só onde há muro (na frente das garagens não)
     const passoMuro = pista.comprimento / pista.n
     const temMuro = (i: number, lado: number) => pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passoMuro, lado, 0)
+    // salsichas, TecPro, coluna de posições, direção de prova, centro médico e passarela (detalhes3d.ts)
+    this.detalhes = naArrancada || naRodovia ? null
+      : new Detalhes(s, pista, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor0(x, y) || (this.entorno?.ocupa(x, y) ?? false), temMuro, pista.def.id === "serra-longa")
+    const arredor = (x: number, y: number) => arredor0(x, y) || (this.entorno?.ocupa(x, y) ?? false) || (this.detalhes?.ocupa(x, y) ?? false)
+    // a estação: bonecos e montes de neve, folhas caídas, canteiros (estacao3d.ts)
     const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y), temMuro)
     const evitar = (x: number, y: number) => evitarCen(x, y) || arredor(x, y) || daEstacao(x, y)
     this.arvores(s, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve)
@@ -1193,6 +1198,11 @@ export class Cena3D {
    * `desenhar` (que desenha o quadro): o carro no macaco sobe uns centímetros. `bandeira`:
    * alguém já recebeu a bandeirada.
    */
+  /** As posições da corrida na coluna de cronometragem (null: só o nome da pista). */
+  placar(linhas: readonly LinhaDaColuna[] | null) {
+    this.detalhes?.placar(linhas)
+  }
+
   desenharBox(carros: readonly CarroNoBox[], bandeira: boolean, dt: number) {
     const h = Math.min(dt, 1 / 30)
     this.festa = bandeira ? 1 : 0
