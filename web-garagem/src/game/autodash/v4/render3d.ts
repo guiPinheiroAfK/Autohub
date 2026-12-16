@@ -26,6 +26,7 @@ import { ALERTA, SEM_SINAIS, type Sinais } from "./sinais"
 import { LuzesSinais } from "./sinais3d"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
 import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
+import { type OuvirPlateia, animoDaPlateia, pertoDaPlateia } from "./plateia"
 import { VISUAL_PADRAO, type VisualCarro, normalizarVisual } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { PIT, type Pit, entre, naFrenteDasGaragens, naGaragem, portaDasGaragens, recuoDo } from "./pit"
@@ -1214,6 +1215,22 @@ export class Cena3D {
       const e = c.quem < 0 ? 0 : this.equipe.ergueDe(c.quem), g = this.rivais[c.quem]
       if (e && g) g.position.y += e
     }
+  }
+
+  /**
+   * A plateia ouvida da câmera (plateia.ts): a distância até o lugar ocupado mais perto, o
+   * ânimo dele com os carros que passam, e a festa (bandeirada ou pódio). null sem torcida.
+   */
+  ouvirTorcida(): OuvirPlateia | null {
+    if (!this.torcida) return null
+    const c = this.camera.position
+    let d2 = Infinity, s = 0
+    for (const a of this.torcida.amostra) {
+      const q = (a.x - c.x) ** 2 + (a.z - c.z) ** 2
+      if (q < d2) { d2 = q; s = a.s }
+    }
+    if (d2 === Infinity) return null
+    return { perto: pertoDaPlateia(Math.sqrt(d2)), animo: animoDaPlateia(s, this.sTorcida, this.pista.comprimento), festa: this.podio ? 1 : this.festa }
   }
 
   /** Desenha um quadro. `fantasma` é a pose do fantasma, ou null. */

@@ -14,6 +14,8 @@ Os arquivos daqui são versões editadas (trechos recortados, mono, normalizados
 | `v8-escape.mp3` (alto, 3500–6000 rpm, filtrado) | [1953 Studebaker Idle up to 6000rpm](https://freesound.org/s/238847/), a mesma gravação de `v8-cruzado` | lonemonk | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `i6.mp3` / `.json` | [Import car revs on Chassis Dyno with Turbo.wav](https://freesound.org/s/496171/) | editboy23 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `partida.mp3` | [Car Ignition Key - Engine Starting Running Idle 2.wav](https://freesound.org/s/50898/) | RutgerMuller | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `plateia-palmas.mp3` (palmas da arquibancada, em laço) | [Applause: 150 People](https://bigsoundbank.com/applause-150-people-s0019.html) (ID 0019) | BigSoundBank | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `plateia-aplauso.mp3` (aplauso da bandeirada) | Applause #1 (ID 2363), [BigSoundBank](https://bigsoundbank.com/search?q=applause) | BigSoundBank | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 Os bancos `sim-*` foram **gravados por nós** no [Engine Simulator](https://github.com/ange-yaghi/engine-sim)
 (AngeTheGreat, licença MIT), v0.1.11a, em 15/11/2026 (F136, 454, Audi, EJ25 e VQ35HR

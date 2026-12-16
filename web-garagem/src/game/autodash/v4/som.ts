@@ -17,6 +17,7 @@ import { AudioBus } from "../audio"
 import { CREDITO_GRAVACAO, ENGINE_PROFILES, GRAVACAO_DO_PERFIL } from "../sound/profiles"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, velocidade } from "./carro"
+import { type OuvirPlateia, SomDaPlateia } from "./plateia"
 import { type Escuta, SaidaDeFora, agudosDeFora, doppler, ganhoDeFora } from "./som-de-fora"
 import { pneuNoChao } from "./som-pneu"
 
@@ -99,6 +100,7 @@ export class SomMotor {
   private motores: GainNode
   private efeitos: GainNode
   private ruido: AudioBuffer
+  private somPlateia: SomDaPlateia
   // motor
   private osc: OscillatorNode[] = []
   private filtro: BiquadFilterNode
@@ -170,6 +172,7 @@ export class SomMotor {
     const d = this.ruido.getChannelData(0)
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1
     const fonteRuido = () => { const s = ctx.createBufferSource(); s.buffer = this.ruido; s.loop = true; s.start(ctx.currentTime, Math.random() * 1.5); return s }
+    this.somPlateia = new SomDaPlateia(ctx, this.efeitos, `${import.meta.env.BASE_URL ?? "/"}autodash/som/`)
 
     // motor: explosões (4 cilindros: giro ÷ 30), meia ordem (o ronco grave) e a segunda
     // ordem um pouco desafinada; saturação e um passa-baixa que abre com o gás
@@ -508,6 +511,9 @@ export class SomMotor {
       }
     }
   }
+
+  /** A plateia ouvida da câmera neste quadro (plateia.ts); null: não há (estrada, sem torcida). */
+  plateia(o: OuvirPlateia | null) { this.somPlateia.quadro(o, this.mudo) }
 
   alternar() { this.mudo = !this.mudo; this.bus?.setMuted(this.mudo); this.busRival?.setMuted(this.mudo); this.volumes(this.nivel) }
 
