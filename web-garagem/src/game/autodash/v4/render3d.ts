@@ -696,6 +696,12 @@ export class Cena3D {
 
   /** A câmera do replay neste quadro (camera-replay.ts); null: a do jogo. */
   olharDe: Olhar | null = null
+  /**
+   * Volante de verdade (volante.ts): o ângulo do volante do carro (rad, > 0 à esquerda), igual ao
+   * da mão. Com ele, o volante do cockpit e as rodas da frente mostram o ângulo real, não o
+   * exagerado do teclado (rodaNaTela). null: teclado, controle ou toque.
+   */
+  volanteNaMao: number | null = null
   /** Os bloqueios (obras, acidentes) do último quadro do jogo: o replay os desenha parados onde ficaram. */
   bloqueiosNaTela: Bloqueios | null = null
   private emReplay = false
@@ -1261,7 +1267,7 @@ export class Cena3D {
     if (c.dano && (this.emReplay || !this.guinchar(c, g, i))) this.fumacaDoMotor(c, c.dano, h, g.position.y)
     // rodas: as da frente esterçam, todas giram com a velocidade
     this.giroRoda -= (c.vx / (g.userData.raioRoda as number)) * h
-    posarRodas(g, rodaNaTela(c), this.giroRoda, c.dano, this.equipe?.rodasDe(-1))
+    posarRodas(g, this.volanteNaMao !== null ? c.delta : rodaNaTela(c), this.giroRoda, c.dano, this.equipe?.rodasDe(-1))
     // carroceria: rola para fora da curva e mergulha na freada, numa mola que passa um
     // pouco do ponto (é aí que a inércia aparece). Esquerda da física é -z no Three.
     const ch = g.userData.chassi as Group
@@ -1367,7 +1373,7 @@ export class Cena3D {
       ch.getWorldQuaternion(this.q)
       this.camera.quaternion.copy(this.q).multiply(this.qv.setFromEuler(this.eu.set(0, -Math.PI / 2 + this.olhar, 0)))
       this.camera.rotateX(-VISTA.dentro.olhaBaixo)
-      ;(this.cockpit.userData.volante as Group).rotation.x = -rodaNaTela(c) * 4.5
+      ;(this.cockpit.userData.volante as Group).rotation.x = this.volanteNaMao !== null ? -this.volanteNaMao : -rodaNaTela(c) * 4.5
       fov = VISTA.dentro.fov + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) * 0.6
     }
     // guinchado: a câmera sai do carro e mostra o resgate de fora (a da física ficava olhando a

@@ -5,6 +5,7 @@ import {
   atribuirBotao, atribuirTecla, limparTecla, nomeBotao, nomeTecla, sombras, sombrasBotoes,
 } from "@/game/autodash/v4/controles"
 import { gravarControles, lerControlesSalvos } from "@/game/autodash/v4/salvos"
+import { Volante } from "./Volante"
 
 /** O que está esperando: a vaga de tecla (0 ou 1) de uma ação, ou o botão do controle. */
 type Esperando = { acao: AcaoControle; onde: 0 | 1 | "pad" } | null
@@ -118,6 +119,7 @@ export function Controles() {
       >
         Voltar ao padrão
       </button>
+      <Volante />
     </div>
   )
 }

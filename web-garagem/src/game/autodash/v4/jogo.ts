@@ -11,6 +11,7 @@ import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type Comando, HZ, deriva, fracaoDoLimite, novoCarro, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerRoda, lerTeclas, novaRodaMarcha, novoControle } from "./controle"
 import { type Analogico, LeitorPad } from "./gamepad"
+import { noCarro } from "./volante"
 import { dica, trechosDe } from "./engenheiro"
 import { ESCALA, decidirEscala, novaEscala } from "./escala"
 import { desenharHud } from "./hud"
@@ -73,7 +74,7 @@ import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_MUDO, CHAVE_VIU_TECLAS, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
   gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente, lerVoltasCorrida,
-  lerCarroDaArrancada, lerSequencial, lerComEmbreagem, lerControlesSalvos, lerVia, lerDanoOpcional, lerPolicia, lerAjudas, gravarAjudas, comNivelTc, nivelTc, NIVEIS_TC, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, lerParque, lerDrift, lerTraseira,
+  lerCarroDaArrancada, lerVolanteSalvo, lerSequencial, lerComEmbreagem, lerControlesSalvos, lerVia, lerDanoOpcional, lerPolicia, lerAjudas, gravarAjudas, comNivelTc, nivelTc, NIVEIS_TC, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, lerParque, lerDrift, lerTraseira,
   lerPneuLargada, type NivelTc,
 } from "./salvos"
 
@@ -119,6 +120,8 @@ export interface EstadoPausa {
   /** Dá para voltar uns segundos: quantos usos restam (null: à vontade), ou false. */
   rebobinar: { resta: number | null } | false
   camera: number; tc: NivelTc; abs: boolean; contra: boolean; retrovisor: boolean
+  /** Um volante de verdade ligado (volante.ts): a assistida não mexe na direção. */
+  volante?: boolean
   opcoes: Opcoes
 }
 
@@ -313,6 +316,7 @@ export class JogoV4 {
   // campos explícitos: `erasableSyntaxOnly` proíbe propriedades no construtor
   constructor(gl: HTMLCanvasElement, hud: HTMLCanvasElement, caixa: HTMLElement, opcoes: OpcoesJogo = {}) {
     this.leitorPad.usar(this.controles.botoes)
+    this.leitorPad.usarVolante(lerVolanteSalvo())
     this.gl = gl
     this.caixa = caixa
     this.opcoes = opcoes
@@ -780,7 +784,7 @@ export class JogoV4 {
       pista: this.pista.def.nome, carro: this.carro.nome, acerto: this.acerto.nome,
       rivais: this.opcoes.prova ? this.opcoes.prova.titulo : this.online ? "corrida ao vivo (não pausa)" : this.transito ? (this.via === "expressa" ? "trânsito na expressa (sem fim)" : "trânsito na rodovia (até bater)") : this.tutorial ? "tutorial de drift (Pátio)" : this.arrancada ? "arrancada (402 m contra um rival)" : this.drift ? "drift (3 voltas, sem controle de tração)" : this.nivelRivais ? `rivais ${NOME_NIVEL[this.nivelRivais]}` : "contra o relógio",
       melhor: this.mundo.melhor, fantasma: this.fantasmaLigado, linha: this.cena.linhaVisivel, som: this.som ? !this.som.mudo : ler(CHAVE_MUDO) !== "1",
-      online: !!this.online, replay: this.temReplay, rebobinar: this.podeRebobinar && this.fotos.pode(this.mundo.t) ? { resta: this.usosRestantes } : false, camera: this.cena.modoCamera, tc: nivelTc(this.ajudas), abs: this.ajudas.abs, contra: this.ajudas.contra,
+      online: !!this.online, replay: this.temReplay, rebobinar: this.podeRebobinar && this.fotos.pode(this.mundo.t) ? { resta: this.usosRestantes } : false, camera: this.cena.modoCamera, tc: nivelTc(this.ajudas), abs: this.ajudas.abs, contra: this.ajudas.contra, volante: this.leitorPad.tipo === "volante" || this.leitorPad.tipo === "volante-sem-calibrar",
       retrovisor: this.cena.retrovisorLigado, opcoes: this.opcoesAparelho,
     }
   }
@@ -2128,6 +2132,9 @@ export class JogoV4 {
     this.cena.desenharBox(this.carrosNoBox(), !!this.corrida && this.corrida.chegada.size > 0, dt)
     // a coluna de cronometragem (detalhes3d.ts): as posições, duas vezes por segundo
     if (t0 - this.placarEm > 500) { this.placarEm = t0; this.cena.placar(!on && this.rivais.length && !this.arrancada ? this.posicoes() : null) }
+    // volante de verdade (volante.ts): o do carro gira o mesmo que o da mão
+    const real = this.pad?.real && !this.demo && !this.autopiloto ? this.pad.real : null
+    this.cena.volanteNaMao = real ? noCarro(real.giro, real.graus, w.carro.def).volante : null
     this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
     if (this.ajudaAuto && velocidade(w.carro) > 15) { this.ajudaAuto = false; this.mostrarAjuda = false }

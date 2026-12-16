@@ -70,6 +70,7 @@ export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVolt
             <Seletor nome="Tração" valor={estado.tc} aoMudar={(tc) => troca({ tc })} opcoes={NIVEIS_TC.map((n) => ({ valor: n, rotulo: NOME_TC[n] }))} classeOpcao={OPCAO_COMPACTA} />
             <Seletor nome="ABS" valor={estado.abs} aoMudar={(abs) => troca({ abs })} opcoes={LIGA} classeOpcao={OPCAO_COMPACTA} />
             <Seletor nome="Assistida" valor={estado.contra} aoMudar={(contra) => troca({ contra })} opcoes={LIGA} classeOpcao={OPCAO_COMPACTA} />
+            {estado.volante && <p className="text-[12px] text-muted-foreground">Volante ligado: a direção é 1:1 e a assistida não mexe nas rodas (tração e ABS valem).</p>}
             <CamposOpcoes o={estado.opcoes} toque={toque} aoMudar={(opcoes) => troca({ opcoes })} />
           </div>
         )}
