@@ -146,7 +146,13 @@ interface Garagem {
   /** m que cada roda está fora do cubo, e as que já são novas (sem o dano no desenho). */
   fora: Float32Array
   novas: boolean[]
+  /** A pistola das rodas girando no quadro anterior, e a última batida do martelo (som). */
+  gira?: boolean
+  batida?: number
 }
+
+/** Um barulho da equipe para o som tocar (som-do-box.ts): onde (física: x, y) e o quê. */
+export interface SomDaEquipe { tipo: "parafusa" | "martela"; x: number; y: number }
 
 const giro = (de: number, para: number) => Math.atan2(Math.sin(para - de), Math.cos(para - de))
 const idx = (p: Pista, s: number) => ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
@@ -158,6 +164,9 @@ const FERRAMENTAS = ["pistola", "chave", "martelo"] as const
  * A equipe do box de todas as garagens. Sem cena (testes), só a conta de onde cada um está.
  */
 export class EquipeDoBox {
+  /** Os barulhos desde a última leitura (tirarSons): a pistola começando a girar e cada martelada. */
+  private sons: SomDaEquipe[] = []
+
   readonly garagens: Garagem[]
   private partes: InstancedMesh[] = []
   private ferramentas: InstancedMesh[] = []
@@ -235,6 +244,29 @@ export class EquipeDoBox {
   }
 
   /** Avança `dt` s: cada garagem atende o carro mais importante dela (troca, fim, saindo, chegando). */
+  /** Os barulhos da equipe desde a última vez (e esvazia a fila). */
+  tirarSons(): SomDaEquipe[] {
+    const s = this.sons
+    this.sons = []
+    return s
+  }
+
+  /**
+   * O que a equipe desta garagem faz soar agora: a pistola quando começa a soltar ou a apertar
+   * as porcas (as quatro de uma vez), e o martelo a cada batida no painel do lado (no mesmo
+   * ritmo do braço, 9 rad/s).
+   */
+  private ouvir(g: Garagem) {
+    const o = g.agora?.o, u = g.agora?.u ?? 0, onde = g.parou
+    const gira = !!onde && o === "pneus" && (u < RODA.solta || (u >= RODA.entrou && u < RODA.aperta))
+    if (gira && !g.gira && onde) this.sons.push({ tipo: "parafusa", x: onde.x, y: onde.y })
+    g.gira = gira
+    const batida = Math.floor((this.t * 9) / (2 * Math.PI))
+    if (onde && (o === "esquerda" || o === "direita") && batida !== g.batida) this.sons.push({ tipo: "martela", x: onde.x, y: onde.y })
+    g.batida = batida
+    if (this.sons.length > 16) this.sons.splice(0, this.sons.length - 16) // ninguém lendo (sem som)
+  }
+
   passo(carros: readonly CarroNoBox[], dt: number) {
     this.t += dt
     const ordem: Record<FaseNoBox, number> = { troca: 0, fica: 1, sai: 2, vem: 3 }
@@ -250,6 +282,7 @@ export class EquipeDoBox {
       g.feito = vaiTrocar ? c!.feito ?? 0 : 0
       const agora = g.plano ? servicoEm(g.plano, g.feito) : null
       g.agora = agora ? { o: agora.passo.o, u: agora.u } : vaiTrocar && !g.plano ? { o: "pneus", u: 0.9 } : null
+      this.ouvir(g)
       this.rodas(g)
       // o carro saiu da vaga: a equipe volta para dentro
       const foi = !c || (c.fase === "sai" && (!g.parou || Math.hypot(c.x - g.parou.x, c.y - g.parou.y) > EQUIPE.livre))

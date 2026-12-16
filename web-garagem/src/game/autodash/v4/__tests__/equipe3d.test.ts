@@ -89,6 +89,24 @@ describe("a equipe do box", () => {
     expect(ver(z.fim + 0.01)).toBeCloseTo(0.5 * (1 - DANO.conserta))
     expect(d.esquerda).toBe(0.5) // o dano de verdade é do mundo: a tela só mostra
   })
+  it("faz barulho (dono, 15/12): a pistola ao soltar e ao apertar as rodas, e o martelo no painel do lado", () => {
+    const e = new EquipeDoBox(p, pit, -1), d = novoDano()
+    d.esquerda = 0.5
+    const plano = planoDaParada(true, d, "tudo"), total = plano.total
+    e.tirarSons()
+    for (let f = 0; f <= total; f += 1 / 60) e.passo([{ ...noBox("troca"), plano, feito: f }], 1 / 60)
+    const sons = e.tirarSons()
+    expect(sons.filter((x) => x.tipo === "parafusa")).toHaveLength(2) // soltou e apertou
+    const lateral = plano.passos.find((x) => x.o === "esquerda")!
+    const marteladas = sons.filter((x) => x.tipo === "martela").length
+    // no ritmo do braço: uma a cada 2π/9 s, enquanto dura o serviço do lado
+    expect(marteladas).toBeGreaterThanOrEqual(Math.floor(((lateral.fim - lateral.ini) * 9) / (2 * Math.PI)))
+    expect(marteladas).toBeLessThanOrEqual(Math.ceil(((lateral.fim - lateral.ini) * 9) / (2 * Math.PI)) + 1)
+    expect(e.tirarSons()).toHaveLength(0) // a fila esvazia na leitura
+    // sem carro, silêncio
+    rodar(e, [], 2)
+    expect(e.tirarSons()).toHaveLength(0)
+  })
   it("a bandeira só aparece depois da bandeirada", () => {
     const b = new Bandeirada(p, pit)
     b.passo(false, 1 / 60)

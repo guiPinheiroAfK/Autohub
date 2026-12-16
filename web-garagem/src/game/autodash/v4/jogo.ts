@@ -35,6 +35,7 @@ import { REBOBINAR, Rebobinador } from "./rebobinar"
 import { Gravador, SEM_MARCAS } from "./replay"
 import { type Filtro, SalaDeReplay, guardarVeiculo } from "./sala-de-replay"
 import type { EstadoArvore } from "./cenario-arrancada"
+import { ouvidoDaCamera } from "./som-do-box"
 import { SomMotor, descreverMotor } from "./som"
 import { CARROS, nomeDaClasse } from "./carros"
 import { type Setores, cruzarLinha, novosSetores, passoSetores, zerarVolta } from "./setores"
@@ -1921,6 +1922,12 @@ export class JogoV4 {
   }
 
   /** O ronco do rival mais perto: distância, quanto se aproxima e de que lado está. */
+  /** A equipe do box (parafusadeira e martelo), ouvida de onde a câmera está (som-do-box.ts). */
+  private ouvirBox() {
+    const sons = this.cena.sonsDaEquipe()
+    if (sons.length) this.som?.box(sons, ouvidoDaCamera(this.cena.camera))
+  }
+
   private somDoRival() {
     const c = this.mundo.carro
     // quem pode soar: os rivais da pista, o rival da arrancada e os amigos da sala ao vivo (o
@@ -2210,6 +2217,7 @@ export class JogoV4 {
       // a corrida fica parada onde estava; só a vitrine anda
       const t0 = performance.now()
       this.vitrine.quadro(dt, this.hud)
+      this.ouvirBox()
       guardar(this.quadros, dt * 1000); guardar(this.custo, performance.now() - t0)
       this.raf = requestAnimationFrame((tt) => this.quadro(tt))
       return
@@ -2228,6 +2236,7 @@ export class JogoV4 {
     if (this.sala) {
       if (this.online) this.quadroOnline(dt)
       this.sala.quadro(dt)
+      this.ouvirBox()
       this.raf = requestAnimationFrame((tt) => this.quadro(tt))
       return
     }
@@ -2237,6 +2246,7 @@ export class JogoV4 {
     if (this.transito) { this.som?.ambiente(acusticaDaRodovia(w.proj.s)); this.som?.sirene(this.policia && !this.pausado && !this.placar?.fim ? sireneDe(this.policia, c) : null) }
     this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, raspa: w.raspa, ar, parado: this.pausado && !this.online })
     this.som?.rival(this.somDoRival())
+    this.ouvirBox()
     for (const r of this.rivais) r.impacto = 0
     for (const c of this.transito?.carros ?? []) c.impacto = 0
     // faísca e raspagem: o muro manda; sem muro, o contato com um rival (C3)

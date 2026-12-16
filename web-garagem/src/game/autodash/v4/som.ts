@@ -18,6 +18,8 @@ import { CREDITO_GRAVACAO, ENGINE_PROFILES, GRAVACAO_DO_PERFIL } from "../sound/
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, velocidade } from "./carro"
 import { pneuNoChao } from "./som-pneu"
+import type { SomDaEquipe } from "./equipe3d"
+import { type Ouvido, SomDoBox } from "./som-do-box"
 
 /** Motores que a V4 oferece (perfis do som antigo que cobrem o giro do carro de teste). */
 export const MOTORES_V4 = ["v8-plano", "i6-corrida", "boxer6", "v10", "v12", "i4", "i4-turbo", "i6", "v6", "v8-cruzado", "v8-cruzado-ford", "i4-pequeno", "i6-aspirado", "v6-biturbo"] as const
@@ -97,6 +99,7 @@ export class SomMotor {
   /** Os dois grupos do volume (opcoes.ts): motores (o meu e o do rival) e o resto. */
   private motores: GainNode
   private efeitos: GainNode
+  private somBox: SomDoBox
   private ruido: AudioBuffer
   // motor
   private osc: OscillatorNode[] = []
@@ -156,6 +159,7 @@ export class SomMotor {
     this.ruido = ctx.createBuffer(1, n, ctx.sampleRate)
     const d = this.ruido.getChannelData(0)
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1
+    this.somBox = new SomDoBox(ctx, this.efeitos, `${import.meta.env.BASE_URL ?? "/"}autodash/som/`)
     const fonteRuido = () => { const s = ctx.createBufferSource(); s.buffer = this.ruido; s.loop = true; s.start(ctx.currentTime, Math.random() * 1.5); return s }
 
     // motor: explosões (4 cilindros: giro ÷ 30), meia ordem (o ronco grave) e a segunda
@@ -453,6 +457,9 @@ export class SomMotor {
       }
     }
   }
+
+  /** Os barulhos da equipe do box neste quadro (equipe3d.ts), ouvidos da câmera. */
+  box(sons: readonly SomDaEquipe[], ouvido: Ouvido) { if (sons.length) this.somBox.tocar(sons, ouvido, this.mudo) }
 
   alternar() { this.mudo = !this.mudo; this.bus?.setMuted(this.mudo); this.volumes(this.nivel) }
 
