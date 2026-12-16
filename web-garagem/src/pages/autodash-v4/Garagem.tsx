@@ -123,7 +123,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
       (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Pele" valor={piloto.pele} aoMudar={(i) => vestir({ pele: i })}
         classeOpcao="rounded-full p-1"
         opcoes={PELES.map((p, i) => ({ valor: i, titulo: p.nome, rotulo: <Bola cor={p.cor} nome={p.nome} /> }))}
-        dica={`${PELES[piloto.pele].nome} · o piloto aparece no pódio, sem o capacete (F8 mostra a cena)`} />,
+        dica={`${PELES[piloto.pele].nome} · o piloto está ao lado do carro, e sobe assim no pódio`} />,
     ],
   }
   const atuais = conteudo[aba]
@@ -147,7 +147,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.35fr_1fr]">
         <div className="flex flex-col gap-2">
           <div className="relative overflow-hidden rounded-2xl ring-1 ring-border">
-            <PreviaCarro def={carro.def} visual={v} rotulo={`Prévia do ${carro.nome} girando`} className="aspect-[16/10] rounded-none" />
+            <PreviaCarro def={carro.def} visual={v} piloto={piloto} rotulo={`Prévia do ${carro.nome} girando`} className="aspect-[16/10] rounded-none" />
             <NomeCarro carro={carro} className="pointer-events-none absolute left-0 top-0 p-4 sm:p-5" />
           </div>
           <p className="text-[12px] text-muted-foreground">Arraste para girar. Só o desenho muda: a física do carro é a mesma.</p>

@@ -1,5 +1,5 @@
 // Dono, 15/12: escolher a cor do macacão e a cor da pele do piloto; a pele clara é o padrão.
-import { Mesh, MeshLambertMaterial } from "three"
+import { Color, Mesh, MeshLambertMaterial } from "three"
 import { beforeAll, describe, expect, it } from "vitest"
 import { montarPiloto, montarPodio } from "../podio"
 import { CHAVE_PILOTO, PELES, PILOTO_PADRAO, coresDoPiloto, lerPiloto, normalizarPiloto, salvarPiloto } from "../traje"
@@ -7,9 +7,15 @@ import { CARROS } from "../carros"
 import { PINTURAS, VISUAL_PADRAO } from "../visual"
 
 const memoria = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m } }
+/** As cores foscas do piloto: as dos materiais e as pintadas nos vértices (as peças fundidas). */
 const cores = (g: ReturnType<typeof montarPiloto>) => {
-  const s = new Set<number>()
-  g.traverse((o) => { if (o instanceof Mesh && o.material instanceof MeshLambertMaterial) s.add(o.material.color.getHex()) })
+  const s = new Set<number>(), c = new Color()
+  g.traverse((o) => {
+    if (!(o instanceof Mesh) || !(o.material instanceof MeshLambertMaterial)) return
+    const cor = o.geometry.getAttribute("color")
+    if (!cor) { s.add(o.material.color.getHex()); return }
+    for (let i = 0; i < cor.count; i++) s.add(c.setRGB(cor.getX(i), cor.getY(i), cor.getZ(i)).getHex())
+  })
   return s
 }
 
@@ -37,8 +43,14 @@ describe("o traje do piloto", () => {
     a.m.set(CHAVE_PILOTO, "{quebrado")
     expect(lerPiloto(a)).toEqual(PILOTO_PADRAO)
   })
+  it("na Garagem ele segura o capacete na mão", () => {
+    const g = montarPiloto(0x111111, 0x00ff00, "parado", { pele: PELES[0].cor, capaceteNaMao: true })
+    let phong = 0
+    g.traverse((x) => { if (x instanceof Mesh && !(x.material instanceof MeshLambertMaterial)) phong++ })
+    expect(phong).toBeGreaterThan(0) // o capacete (Phong) está na mão
+  })
   it("com pele, o piloto está sem capacete: rosto na pele e boné na cor do detalhe", () => {
-    const g = montarPiloto(0x111111, 0x00ff00, "parado", PELES[3].cor)
+    const g = montarPiloto(0x111111, 0x00ff00, "parado", { pele: PELES[3].cor })
     expect(cores(g).has(PELES[3].cor)).toBe(true)
     expect(cores(g).has(0x00ff00)).toBe(true)
     // sem pele, o de sempre: capacete (Phong) e nada da pele
