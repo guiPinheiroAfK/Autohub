@@ -45,20 +45,37 @@ const naPista = (p: Pista, i: number, lado: number, z: number, giro = 0) => {
 }
 const indice = (p: Pista, s: number) => ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
 
+/**
+ * Sem salsicha: a arrancada e a rodovia (nem têm os detalhes) e o Parque de Drift, onde a guia
+ * alta lançaria quem passa de lado na tangência, que é o jeito de andar lá.
+ */
+const SEM_SALSICHA = new Set(["reta-arrancada", "rodovia", "parque-drift"])
+
+/**
+ * Onde há salsicha: o terço do meio de cada curva lenta, por dentro (amostras `ini` até antes de
+ * `fim`, sem dar a volta). O desenho e a física (capotar.ts, o tropeço) usam os mesmos trechos.
+ */
+export function trechosDaSalsicha(p: Pista): { ini: number; fim: number; lado: number }[] {
+  const D = DETALHES.salsicha
+  if (SEM_SALSICHA.has(p.def.id)) return []
+  return p.curvas.filter((c) => c.raio <= D.raioMax).map((c) => {
+    const len = c.fim - c.ini
+    return { ini: c.ini + Math.round(len / 3), fim: c.fim - Math.round(len / 3), lado: c.lado }
+  })
+}
+
 /** As salsichas: gomos amarelos e pretos meio enterrados, no miolo das curvas lentas, por dentro. */
 export function salsichas(p: Pista): BufferGeometry[] {
   const D = DETALHES.salsicha, gs: BufferGeometry[] = [], passo = p.comprimento / p.n
   const gomo = new CylinderGeometry(D.larg / 2, D.larg / 2, D.gomo - 0.15, 10)
   gomo.rotateZ(Math.PI / 2) // deitado ao longo da pista
-  for (const c of p.curvas) {
-    if (c.raio > D.raioMax) continue
-    const len = c.fim - c.ini, ini = c.ini + Math.round(len / 3), fim = c.fim - Math.round(len / 3)
+  for (const t of trechosDaSalsicha(p)) {
     let k = 0
-    for (let i = ini; i < fim; i += Math.max(1, Math.round(D.gomo / passo)), k++) {
+    for (let i = t.ini; i < t.fim; i += Math.max(1, Math.round(D.gomo / passo)), k++) {
       const j = ((i % p.n) + p.n) % p.n
       // meio enterrado: só a metade de cima (D.alto) aparece
       const g = peca(gomo, [0, D.alto - D.larg / 2, 0], { cor: k % 2 ? 0x111111 : 0xf5c518 })
-      gs.push(...mover([g], naPista(p, j, c.lado * (p.meia + 1.1 + D.afasta + D.larg / 2), p.z[j])))
+      gs.push(...mover([g], naPista(p, j, t.lado * (p.meia + 1.1 + D.afasta + D.larg / 2), p.z[j])))
     }
   }
   return gs

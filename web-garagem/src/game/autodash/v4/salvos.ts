@@ -5,6 +5,7 @@
 // que ele importa entram no pacote do lobby (estudo 03-lobby.md e 04-otimizacao.md).
 import { COMPOSTOS, type Composto } from "./pneus"
 import { type Controles, lerControles } from "./controles"
+import { type MapaVolante, lerMapaVolante } from "./volante"
 import { type Acerto } from "./acertos"
 import type { Traseira } from "./drift"
 import { CARROS, CARRO_PADRAO, type CarroV4, PICAPE } from "./carros"
@@ -251,3 +252,8 @@ export function lerSemente(): number | null {
 export const CHAVE_CONTROLES = "autodash_v4_controles"
 export const lerControlesSalvos = (): Controles => lerControles(ler(CHAVE_CONTROLES))
 export const gravarControles = (c: Controles) => gravar(CHAVE_CONTROLES, JSON.stringify(c))
+
+/** O volante de verdade calibrado (volante.ts): eixos, pedais e graus. */
+export const CHAVE_VOLANTE = "autodash_v4_volante"
+export const lerVolanteSalvo = (): MapaVolante | null => lerMapaVolante(ler(CHAVE_VOLANTE))
+export const gravarVolante = (m: MapaVolante) => gravar(CHAVE_VOLANTE, JSON.stringify(m))

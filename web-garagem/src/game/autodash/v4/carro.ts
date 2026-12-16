@@ -6,6 +6,7 @@
 // acelerar e força para virar disputam a mesma aderência. A carga muda de eixo
 // com a aceleração. Linha, ponto de freada e deriva saem daqui, sem regra especial.
 
+import type { Capotagem } from "./capotar"
 import { type Pneu, aderenciaDoPneu, gastar } from "./pneus"
 import { DANO, type Dano, arrastoDano, destruido, gripEixo, motorDano, puxaDano } from "./dano"
 import { type Cambio, EMBREAGEM, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor, reducao } from "./motor"
@@ -200,6 +201,8 @@ export interface Carro {
   girando?: boolean
   /** A velocidade de rolar do passo anterior (RODA), para ver o carro teleportado. */
   vRolou?: number
+  /** Capotando ou capotado (capotar.ts); null andando nas rodas. Sempre presente (o rebobinar volta). */
+  capota?: Capotagem | null
 }
 
 /**
@@ -211,7 +214,7 @@ export interface Carro {
 export const VACUO = { arrasto: 0.3, carga: 0.25 }
 
 export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
-  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta) }
+  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta), capota: null }
 }
 
 export const velocidade = (c: Carro) => Math.hypot(c.vx, c.vy)

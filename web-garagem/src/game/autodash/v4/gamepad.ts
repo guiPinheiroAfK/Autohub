@@ -9,8 +9,17 @@
 //   Start/Options: pausa · Y/△: volta para a pista · X/□: câmera · Back/Share: recomeça
 
 import { ACOES_SINAL, type AcaoSinal, CONTROLES_PADRAO, type Controles } from "./controles"
+import { registroControle } from "./registro-controle"
+import { type MapaVolante, ehVolante, lerVolante, mapaSemCalibrar, suavizar } from "./volante"
 
-export interface Analogico { volante: number; gas: number; freio: number; mao: boolean; embreagem?: boolean }
+export interface Analogico {
+  volante: number; gas: number; freio: number; mao: boolean; embreagem?: boolean
+  /**
+   * Volante de verdade (volante.ts): o ângulo dele (rad, > 0 à esquerda) e os graus de batente a
+   * batente. Com ele, a direção é 1:1 (controle.ts) e o volante da tela gira junto.
+   */
+  real?: { giro: number; graus: number; reduzEmAlta?: number }
+}
 
 export type AcaoPad = "pausa" | "resgate" | "camera" | "recomeca" | "sobe" | "reduz" | AcaoSinal
 
@@ -50,6 +59,17 @@ export function converter(eixos: readonly number[], botoes: readonly { value: nu
   return { volante, gas: g(b.gas), freio: g(b.freio), mao: aperta(b.mao), embreagem: aperta(b.embreagem) }
 }
 
+/** O comando de um volante de verdade: pedais nos eixos; os botões como no controle (as borboletas trocam marcha). */
+export function doVolante(eixos: readonly number[], botoes: readonly { value: number; pressed: boolean }[], b: Controles["botoes"], m: MapaVolante): Analogico {
+  const v = lerVolante(eixos, m), meio = (m.graus / 2) * Math.PI / 180
+  const aperta = (i: number | null) => i !== null && !!botoes[i]?.pressed
+  return {
+    volante: Math.max(-1, Math.min(1, v.giro / meio)), gas: v.gas, freio: v.freio,
+    mao: aperta(b.mao), embreagem: v.embreagem > 0.5 || aperta(b.embreagem),
+    real: { giro: v.giro, graus: m.graus, reduzEmAlta: m.ajuste?.reduzEmAlta ?? 0 },
+  }
+}
+
 /**
  * Vibração do controle para a batida e a raspagem (null = nada). Batida: um tranco forte
  * e curto, maior quanto mais forte; raspando: um zumbido fraco contínuo.
@@ -72,22 +92,52 @@ export class LeitorPad {
   /** Os botões que o jogador escolheu (controles.ts). */
   usar(b: Controles["botoes"]) { this.botoes = b; this.acaoDoBotao = acoesDosBotoes(b) }
 
+  /** O volante calibrado (null: nenhum; um volante sem calibrar só vira, sem pedais). */
+  private mapa: MapaVolante | null = null
+  usarVolante(m: MapaVolante | null) { this.mapa = m }
+  /** O que está ligado agora: "volante" (calibrado ou não), "controle" ou null. */
+  tipo: "volante" | "volante-sem-calibrar" | "controle" | null = null
+
   /** O botão da ação está apertado agora? (buzina e farol valem enquanto seguram) */
   segura(a: AcaoSinal): boolean { const i = this.botoes[a]; return i !== null && !!this.antes[i] }
 
   ler(): { cmd: Analogico | null; acoes: AcaoPad[] } {
     const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : []
-    const p = Array.from(pads).find((g) => g && g.connected)
+    // o volante calibrado primeiro (com um controle e um volante ligados, vale o volante)
+    const ligados = Array.from(pads).filter((g): g is Gamepad => !!g && g.connected)
+    const p = ligados.find((g) => g.id === this.mapa?.id) ?? ligados.find((g) => ehVolante(g.id)) ?? ligados[0]
     this.pad = p ?? null
-    if (!p) { this.antes = []; return { cmd: null, acoes: [] } }
-    const cmd = converter(p.axes, p.buttons, this.botoes)
+    if (!p) { this.antes = []; this.tipo = null; registroControle.ver(null, null); return { cmd: null, acoes: [] } }
+    const m = p.id === this.mapa?.id ? this.mapa : ehVolante(p.id) ? mapaSemCalibrar(p.id) : null
+    this.tipo = !m ? "controle" : m.gas ? "volante" : "volante-sem-calibrar"
+    const cmd = m ? doVolante(p.axes, p.buttons, this.botoes, m) : converter(p.axes, p.buttons, this.botoes)
+    // a suavização da direção do volante (o ajuste do jogador): filtra o giro entre os quadros
+    const agora = typeof performance !== "undefined" ? performance.now() : 0, dt = this.lidoEm ? (agora - this.lidoEm) / 1000 : 0
+    this.lidoEm = agora
+    if (cmd.real && m?.ajuste?.suavizacao) {
+      const meio = (m.graus / 2) * Math.PI / 180
+      cmd.real.giro = this.giroSuave = suavizar(this.giroSuave ?? cmd.real.giro, cmd.real.giro, m.ajuste.suavizacao, Math.min(dt, 0.1))
+      cmd.volante = Math.max(-1, Math.min(1, cmd.real.giro / meio))
+    } else this.giroSuave = cmd.real?.giro ?? null
+    registroControle.ver(p, this.tipo, cmd.real ? { giro: cmd.real.giro, gas: cmd.gas, freio: cmd.freio, embreagem: cmd.embreagem ? 1 : 0 } : undefined)
     const acoes: AcaoPad[] = []
     p.buttons.forEach((b, i) => {
       if (b.pressed && !this.antes[i] && this.acaoDoBotao[i]) acoes.push(this.acaoDoBotao[i])
       this.antes[i] = b.pressed
     })
-    if (cmd.volante !== 0 || cmd.gas > 0 || cmd.freio > 0 || cmd.mao || cmd.embreagem || acoes.length) this.ativo = true
+    if ((m && this.mexeu(cmd)) || (!m && cmd.volante !== 0) || cmd.gas > 0 || cmd.freio > 0 || cmd.mao || cmd.embreagem || acoes.length) this.ativo = true
     return { cmd, acoes }
+  }
+
+  private lidoEm = 0
+  private giroSuave: number | null = null
+
+  /** O volante parado num ângulo (mal centrado) não conta como mexer: só se andou 3° desde o último. */
+  private giroAntes: number | null = null
+  private mexeu(cmd: Analogico) {
+    const g = cmd.real?.giro ?? 0, a = this.giroAntes
+    this.giroAntes = g
+    return a !== null && Math.abs(g - a) > 0.05
   }
 
   /**

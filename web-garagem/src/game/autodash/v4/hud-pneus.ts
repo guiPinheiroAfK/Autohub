@@ -36,6 +36,43 @@ function servicoDoBox(e: EstadoPneus): string {
   return `6: ${NOME_SERVICO[b.servico]} ~${Math.max(1, Math.round(s))} s`
 }
 
+/**
+ * A escolha da parada, enquanto ainda dá (dono, 15/12: "não ficou muito claro a hora de decidir
+ * o que eles vão arrumar"): um quadro embaixo, no meio, da chamada ao box até o carro parar,
+ * com os dois serviços lado a lado (o escolhido aceso, com o tempo de cada um como o carro
+ * está) e o pneu que vai entrar, na cor dele.
+ */
+function escolhaDaParada(x: CanvasRenderingContext2D, L: number, e: EstadoPneus) {
+  // embaixo, sobre o volante e o painel: no meio da tela tapava a pit lane e a vaga (dono, 16/12:
+  // "não dá pra ver onde to indo")
+  const b = e.box, W = 330, H = e.pneu ? 78 : 56, x0 = L / 2 - W / 2, y = 540 - H - 10
+  x.save()
+  x.shadowBlur = 0
+  x.fillStyle = "rgba(10,14,22,.78)"; x.strokeStyle = "rgba(253,224,71,.55)"; x.lineWidth = 1.5
+  x.beginPath(); x.roundRect(x0, y, W, H, 8); x.fill(); x.stroke()
+  x.textAlign = "center"; x.textBaseline = "middle"
+  x.font = "bold 11px system-ui"; x.fillStyle = "#fde047"
+  x.fillText("A PARADA · ESCOLHA ANTES DE PARAR NA VAGA", L / 2, y + 13)
+  // os dois serviços: o aceso é o que a equipe vai fazer
+  const opcoes = (["tudo", "pneus"] as const).filter((s) => s === "tudo" || e.pneu)
+  const pw = 138, gap = 10, tw = opcoes.length * pw + (opcoes.length - 1) * gap
+  opcoes.forEach((s, k) => {
+    const px = L / 2 - tw / 2 + k * (pw + gap), aceso = b.servico === s, t = Math.max(1, Math.round(planoDaParada(!!e.pneu, e.dano, s).total))
+    x.beginPath(); x.roundRect(px, y + 23, pw, 24, 12)
+    if (aceso) { x.fillStyle = "#fde047"; x.fill() } else { x.strokeStyle = "#6b7280"; x.lineWidth = 1; x.stroke() }
+    x.font = "bold 11px system-ui"; x.fillStyle = aceso ? "#111827" : "#9ca3af"
+    x.fillText(`${NOME_SERVICO[s]} ~${t} s`, px + pw / 2, y + 35.5)
+  })
+  x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"; x.textAlign = "left"
+  if (opcoes.length > 1) x.fillText("6", L / 2 - tw / 2 - 14, y + 35.5)
+  if (e.pneu) {
+    const c = COMPOSTOS[b.trocar]
+    x.textAlign = "right"; x.fillStyle = "#e5e7eb"; x.fillText(`${e.tecla} · PNEU NOVO:`, L / 2 - 2, y + 64)
+    x.textAlign = "left"; x.fillStyle = c.cor; x.font = "bold 12px system-ui"; x.fillText(`● ${c.nome.toUpperCase()}`, L / 2 + 6, y + 64)
+  }
+  x.restore()
+}
+
 /** Cor de uma roda pelo desgaste: verde, amarela no meio, laranja perto do penhasco, vermelha passada dele. */
 const corDaRoda = (d: number) => (d < 0.35 ? "#4ade80" : d < 0.6 ? "#facc15" : d < PNEU_GASTO.penhasco ? "#fb923c" : "#f87171")
 
@@ -115,10 +152,12 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     x.font = "bold 18px system-ui"; x.fillStyle = b.limitador ? "#fb923c" : "#e5e7eb"
     x.fillText(b.limitador ? `LIMITADOR ${PIT.limite} km/h` : "PIT LANE", L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText(b.trocou ? (e.pneu ? "pneu novo: siga para a saída" : "pronto: siga para a saída") : e.voltaDeVolta ? "pare na sua vaga (a do anel de luz)" : `pare na sua vaga (anel de luz)${e.pneu ? ` · ${e.tecla}: ${COMPOSTOS[b.trocar].nome.toUpperCase()}` : ""} · ${servicoDoBox(e)}`, L / 2, my + 18)
+    x.fillText(b.trocou ? (e.pneu ? "pneu novo: siga para a saída" : "pronto: siga para a saída") : "pare na sua vaga (a do anel de luz)", L / 2, my + 18)
+    if (!b.trocou && !e.voltaDeVolta && (e.pneu || e.dano)) escolhaDaParada(x, L, e)
   } else if (e.ateEntrada != null) {
     x.font = "bold 16px system-ui"; x.fillStyle = "#fde047"
     x.fillText(`BOX · entrada da pit lane em ${Math.round(e.ateEntrada)} m (à direita)`, L / 2, my)
+    escolhaDaParada(x, L, e)
   } else if (e.ofertaBox && e.dano) {
     const d = e.dano, furos = d.furos.filter((f) => f).length
     x.font = "bold 18px system-ui"; x.fillStyle = "#fb923c"

@@ -17,6 +17,7 @@
 import { type Carro, type Comando, PNEU, aderencia, velocidade } from "./carro"
 import { RE } from "./motor"
 import type { Analogico } from "./gamepad"
+import { fatorEmAlta, noCarro } from "./volante"
 
 export const RAMPA = {
   volanteSobe: 3.5,   // 1/s com a tecla apertada
@@ -119,7 +120,12 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
   const dir = (t.esq ? 1 : 0) - (t.dir ? 1 : 0) // > 0 à esquerda
   const voltando = Math.abs(dir) < Math.abs(ct.volante) || Math.sign(dir) !== Math.sign(ct.volante)
   const vel = voltando ? RAMPA.volanteVolta : RAMPA.volanteSobe
-  ct.volante = dir === 0 && pad && pad.volante !== 0 ? pad.volante : rampa(ct.volante, dir, vel, vel, dt)
+  // volante de verdade (volante.ts): 1:1, a mão manda nas rodas (a tecla ainda vale, se apertada)
+  const noVolante = dir === 0 && pad?.real ? noCarro(pad.real.giro, pad.real.graus, carro.def) : null
+  // sem force feedback, o jogador pode pedir que as rodas virem menos em alta (o volante da tela
+  // segue a mão; só as rodas caem)
+  const real = noVolante && pad?.real?.reduzEmAlta ? { ...noVolante, roda: noVolante.roda * fatorEmAlta(pad.real.reduzEmAlta, velocidade(carro)) } : noVolante
+  ct.volante = real ? real.roda / carro.def.esterco : dir === 0 && pad && pad.volante !== 0 ? pad.volante : rampa(ct.volante, dir, vel, vel, dt)
   ct.gas = rampa(ct.gas, t.gas ? 1 : 0, RAMPA.gasSobe, RAMPA.gasDesce, dt)
   ct.freio = rampa(ct.freio, t.freio ? 1 : 0, RAMPA.freioSobe, RAMPA.freioDesce, dt)
   let gas = Math.max(ct.gas, pad?.gas ?? 0), freio = Math.max(ct.freio, pad?.freio ?? 0)
@@ -135,7 +141,9 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
   else if (aj.drift && aj.contra && ct.gas >= (pad?.gas ?? 0)) gas *= gasDeDrift(carro)
   return {
     volante: ct.volante,
-    angulo: aj.contra && aj.drift ? anguloDrift(carro, ct.volante) : aj.contra && !mao ? anguloAssistido(carro, ct.volante) : undefined,
+    // com o volante a assistida não mexe nas rodas: ela endireitaria o carro e o volante da tela
+    // deixaria de ser o da mão
+    angulo: real ? real.roda : aj.contra && aj.drift ? anguloDrift(carro, ct.volante) : aj.contra && !mao ? anguloAssistido(carro, ct.volante) : undefined,
     gas: freio > 0.05 ? 0 : gas, freio, mao, embreagem: !!t.embreagem || !!pad?.embreagem, tc: aj.tc, abs: aj.abs,
     estabilidade: !aj.tcLeve,
     // controle de largada (11/12): parado, freio e gás juntos seguram o giro de largada; soltar o freio larga

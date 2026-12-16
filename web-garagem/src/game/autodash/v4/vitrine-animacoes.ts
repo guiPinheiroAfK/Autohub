@@ -5,17 +5,23 @@
 // a câmera parada no lugar certo, para olhar com calma. ← e → (ou 1 a 6) trocam de cena; F8 ou
 // Esc voltam para a corrida do ponto em que ela parou. O carro da vitrine é uma cópia: a física
 // da corrida não é tocada.
-import { type Carro, type CarroDef, novoCarro } from "./carro"
-import type { Olhar } from "./camera-replay"
+import { type Carro, type CarroDef, type Comando, HZ, novoCarro } from "./carro"
+import { vDeCapotar } from "./capotar"
+import { DETALHES, trechosDaSalsicha } from "./detalhes3d"
+import { type Mundo, novoMundo, passoMundo } from "./mundo"
+import { giroDoCarro } from "./volante"
+import { type Olhar, lente } from "./camera-replay"
 import type { CarroNoBox, FaseNoBox } from "./equipe3d"
 import { EQUIPE } from "./equipe3d"
 import { PIT, faixaTrabalho } from "./pit"
 import { type Dano, novoDano } from "./dano"
 import { type PlanoDaParada, concluirParada, planoDaParada } from "./oficina"
-import { type Pista, pontoLateral } from "./pista"
+import { type Pista, pontoLateral, projetar } from "./pista"
+import { lerPiloto } from "./traje"
 import type { NoPodio } from "./podio"
 import type { Cena3D } from "./render3d"
 import type { SomMotor } from "./som"
+import { OuvidoDaCamera } from "./som-de-fora"
 import type { VisualCarro } from "./visual"
 
 export const CENAS_ANIMACAO = [
@@ -26,7 +32,14 @@ export const CENAS_ANIMACAO = [
   { id: "torcida", nome: "Torcida", dica: "levanta quando o carro passa" },
   { id: "festa", nome: "Torcida na festa", dica: "a arquibancada comemora o fim da prova" },
   { id: "podio", nome: "Pódio", dica: "papel picado e os braços erguidos" },
+  { id: "capotar", nome: "Capotagem", dica: "escorrega de lado, tropeça na salsicha e rola (física de verdade)" },
+  { id: "volante", nome: "Volante no cockpit", dica: "gira como um volante de verdade: rua 900°, GT 540°, protótipo 360°" },
 ] as const
+
+/** O carro solto: a capotagem é só a física (capotar.ts). */
+const SOLTO: Comando = { volante: 0, angulo: 0, gas: 0, freio: 0, mao: false }
+/** A capotagem repete a cada `ciclo` s; o carro chega de lado a `folga` vezes a velocidade que capota. */
+const CAPOTA = { ciclo: 7, folga: 1.3, frente: 12 }
 
 /**
  * A cena da parada: o carro vem no limitador (80 km/h) por `antes` s, freia por igual até a vaga
@@ -56,13 +69,16 @@ export class VitrineAnimacoes {
   constructor(p: Pista, c3: Cena3D, def: CarroDef, visual: VisualCarro, som: SomMotor | null) {
     this.p = p; this.c3 = c3; this.som = som
     this.carro = novoCarro(def)
-    this.top = [{ nome: "VOCÊ", def, visual }, { nome: "ROCHA", def, visual }, { nome: "KATO", def, visual }]
+    this.def = def
+    this.modoAntes = c3.modoCamera
+    this.top = [{ nome: "VOCÊ", def, visual, piloto: lerPiloto() }, { nome: "ROCHA", def, visual }, { nome: "KATO", def, visual }]
     this.trocar(0)
   }
 
   /** A parada da cena (o carro batido de propósito) e o último ciclo em que ele foi batido. */
   private plano: PlanoDaParada | null = null
   private ciclo = -1
+  private ouvido = new OuvidoDaCamera()
   private consertou = false
 
   /** Vai para a cena `k` (dá a volta nas pontas) e começa do zero. */
@@ -71,6 +87,10 @@ export class VitrineAnimacoes {
     this.cena = ((k % n) + n) % n
     this.t = 0
     this.ciclo = -1
+    this.mundo = null
+    // a câmera de dentro esconde a carroceria: nas outras cenas, quem estava no cockpit vê de trás
+    this.c3.modoCamera = CENAS_ANIMACAO[this.cena].id === "volante" ? 3 : this.modoAntes === 3 ? 0 : this.modoAntes
+    this.c3.volanteNaMao = null
     if (CENAS_ANIMACAO[this.cena].id === "podio") this.c3.mostrarPodio(this.top)
     else this.c3.esconderPodio()
   }
@@ -87,7 +107,32 @@ export class VitrineAnimacoes {
     c.x = a.x + (b.x - a.x) * f; c.y = a.y + (b.y - a.y) * f
     c.psi = p.rumo[i] + Math.atan2(Math.sin(p.rumo[j] - p.rumo[i]), Math.cos(p.rumo[j] - p.rumo[i])) * f
     c.vx = v; c.vy = 0; c.r = 0
+    // o giro da marcha em que um piloto estaria nessa velocidade: sem isso, o motor passava a
+    // 180 km/h em marcha lenta (dono, 16/12: "não consegui ouvir o som do carro")
+    const m = c.def.motor, kmh = v * 3.6, g = m.marchas.findIndex((x) => x * 0.95 > kmh)
+    const marcha = g < 0 ? m.marchas.length : g + 1
+    c.cambio.marcha = marcha; c.cambio.rpm = Math.max(m.rpmLenta, (m.rpmCorte * kmh) / m.marchas[marcha - 1])
     return f < 0.5 ? i : j
+  }
+
+  private def: CarroDef
+  private modoAntes: number
+  /** A capotagem: um mundo só dela, com o carro escorregando para a salsicha. */
+  private mundo: Mundo | null = null
+  private sobra = 0
+  private onde = 0
+
+  /** Põe o carro por dentro da curva, de lado para a salsicha, rápido o bastante para capotar. */
+  private montarCapotagem(): boolean {
+    const p = this.p, t = trechosDaSalsicha(p)[0]
+    if (!t) return false
+    const i = (t.ini + (t.fim - t.ini) / 2) | 0, w = novoMundo(p, this.def), c = w.carro
+    const q = pontoLateral(p, i, t.lado * (p.meia - 0.2))
+    c.x = q.x; c.y = q.y; c.psi = p.rumo[i]; c.vx = CAPOTA.frente
+    c.vy = t.lado * Math.max(18, vDeCapotar(c, DETALHES.salsicha.alto, false) * CAPOTA.folga)
+    w.proj = projetar(p, c.x, c.y, i)
+    this.mundo = w; this.sobra = 0; this.onde = i
+    return true
   }
 
   /** Um quadro da vitrine; devolve o índice da pista do carro. */
@@ -149,6 +194,38 @@ export class VitrineAnimacoes {
         const j = i0(p, 10), q = pontoLateral(p, j, -(p.meia + 1)), f = pontoLateral(p, j, p.muro + 12)
         olhar = { de: [q.x, q.y, p.z[j] + 3], para: [f.x, f.y, p.z[j] + 4], fov: 60 }
       }
+    } else if (id === "capotar") {
+      if ((!this.mundo || this.t > CAPOTA.ciclo) && this.montarCapotagem()) this.t = 0
+      const w = this.mundo
+      if (w) {
+        this.sobra += dt
+        for (; this.sobra >= 1 / HZ; this.sobra -= 1 / HZ) passoMundo(w, SOLTO)
+        // a câmera no alto, por fora da curva e uns 10 m antes, virando para seguir o carro (baixa,
+        // ela olhava através da tela do muro de dentro)
+        const k = this.onde, a = i0(p, k * (p.comprimento / p.n) - 10), t = trechosDaSalsicha(p)[0], cc = w.carro
+        const q = pontoLateral(p, a, -t.lado * (p.meia + 2)), z = p.z[w.proj.i] + 0.6
+        olhar = { de: [q.x, q.y, p.z[a] + 7], para: [cc.x, cc.y, z], fov: lente(Math.hypot(cc.x - q.x, cc.y - q.y, 7), 10) }
+        this.c3.olharDe = olhar
+        this.c3.desenharRivais([], dt)
+        this.c3.desenharBox([], false, dt)
+        this.c3.desenhar(w.carro, false, null, dt, w.proj.i)
+        const k3 = w.carro.capota
+        this.letreiro(hud, k3 ? (k3.parado ? "parou" : `rolando · ${k3.batidas} quinas bateram`) : "chegando de lado")
+        return w.proj.i
+      }
+      i = this.por(0, 0, 0)
+    } else if (id === "volante") {
+      // no banco, numa volta pela pista: o volante gira o ângulo de verdade (roda × relação)
+      // começa 80 m antes da curva mais fechada da pista
+      let fechada = 0
+      for (let k = 0; k < p.n; k++) if (Math.abs(p.k[k]) > Math.abs(p.k[fechada])) fechada = k
+      const v = 18, s = (fechada * (p.comprimento / p.n) - 80 + this.t * v) % p.comprimento
+      i = this.por(s, 0, v)
+      const d = c.def, L = d.a + d.b
+      // as rodas viram na rapidez da caixa de direção (2,6 rad/s, carro.ts), não de estalo
+      const alvo = Math.max(-d.esterco, Math.min(d.esterco, Math.atan(L * p.k[i])))
+      c.delta += Math.max(-2.6 * dt, Math.min(2.6 * dt, alvo - c.delta))
+      this.c3.volanteNaMao = (c.delta / d.esterco) * giroDoCarro(d) / 2
     } else {
       i = this.por(-200, 0, 0) // fora da vista do pódio
     }
@@ -157,24 +234,30 @@ export class VitrineAnimacoes {
     this.c3.desenharRivais([], dt)
     this.c3.desenharBox(this.lista, bandeira, dt)
     this.c3.desenhar(c, false, null, dt, i)
-    this.som?.atualizar(c, { gas: c.vx > 1 ? 0.6 : 0, zebra: 0, grama: 0, brita: 0, impacto: 0, raspa: 0, ar: c.vx })
-    this.letreiro(hud)
+    // o ouvido na câmera da cena: na torcida e na bandeirada o carro chega, passa e vai embora
+    if (this.som) { this.ouvido.daCamera(this.c3.camera, dt); this.som.ouvir(this.ouvido.de(c)) }
+    this.som?.atualizar(c, { gas: c.vx > 1 ? 0.9 : 0, zebra: 0, grama: 0, brita: 0, impacto: 0, raspa: 0, ar: c.vx })
+    this.letreiro(hud, id === "volante" ? `volante ${Math.round((this.c3.volanteNaMao ?? 0) * 180 / Math.PI)}° · rodas ${Math.round(c.delta * 180 / Math.PI)}°` : id === "capotar" ? "esta pista não tem salsicha" : "")
     return i
   }
 
   /** O nome da cena e as teclas, no alto da tela. */
-  private letreiro(x: CanvasRenderingContext2D) {
+  private letreiro(x: CanvasRenderingContext2D, extra = "") {
     const W = x.canvas.width, H = x.canvas.height, k = this.cena, c = CENAS_ANIMACAO[k], e = Math.max(1, H / 720)
     x.clearRect(0, 0, W, H)
-    x.fillStyle = "rgba(10,12,16,0.72)"; x.fillRect(16 * e, 16 * e, 470 * e, 92 * e)
+    x.fillStyle = "rgba(10,12,16,0.72)"; x.fillRect(16 * e, 16 * e, 520 * e, (extra ? 116 : 92) * e)
     x.fillStyle = "#f4f4f4"; x.font = `800 ${22 * e}px system-ui, sans-serif`; x.textBaseline = "top"
     x.fillText(`${k + 1}/${CENAS_ANIMACAO.length} · ${c.nome}`, 30 * e, 26 * e)
     x.fillStyle = "#c7ccd4"; x.font = `500 ${15 * e}px system-ui, sans-serif`
     x.fillText(c.dica, 30 * e, 56 * e)
-    x.fillText("← → troca de cena · F8 ou Esc volta para a corrida", 30 * e, 80 * e)
+    x.fillText(`← → (ou 1 a ${CENAS_ANIMACAO.length}) troca de cena · F8 ou Esc volta para a corrida`, 30 * e, 80 * e)
+    if (extra) { x.fillStyle = "#fbbf24"; x.fillText(extra, 30 * e, 104 * e) }
   }
 
   sair() {
+    this.c3.modoCamera = this.modoAntes
+    this.c3.volanteNaMao = null
+    this.som?.ouvir(null)
     this.c3.olharDe = null
     this.c3.esconderPodio()
   }

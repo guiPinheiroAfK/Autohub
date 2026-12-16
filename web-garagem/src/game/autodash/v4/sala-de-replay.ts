@@ -1,6 +1,7 @@
 // O replay aberto: toca a fita (replay.ts) na cena do jogo, com as câmeras de camera-replay.ts, e
 // tira a foto. A página (Replay.tsx) manda; o jogo chama `quadro` no lugar do desenho dele.
-import { type CameraReplay, ORBITA, type Orbita, ajustarOrbita, cameraDeTv, cameraDoAlto, cameraLivre } from "./camera-replay"
+import { OuvidoDaCamera } from "./som-de-fora"
+import { type CameraReplay, type Heli, ORBITA, type Orbita, ajustarOrbita, cameraDeTv, cameraDoAlto, cameraLivre } from "./camera-replay"
 import type { Pista } from "./pista"
 import type { Cena3D } from "./render3d"
 import type { Replay } from "./replay"
@@ -46,6 +47,7 @@ export class SalaDeReplay {
 
   private fita: Replay
   private cena: Cena3D
+  private ouvido = new OuvidoDaCamera()
   private pista: Pista
   private elenco: Elenco
   private som: SomMotor | null
@@ -62,8 +64,10 @@ export class SalaDeReplay {
 
   get estado(): EstadoReplay { return { t: this.fita.t, dura: this.fita.dura, tocando: this.tocando, vel: this.vel, camera: this.camera, orbita: this.orbita } }
 
-  irPara(t: number) { if (this.fita.ir(t)) this.cena.corte(this.fita.bonecos[0].psi) }
-  mudarCamera(c: CameraReplay) { this.camera = c; this.cena.corte(this.fita.bonecos[0].psi) }
+  irPara(t: number) { if (this.fita.ir(t)) { this.cena.corte(this.fita.bonecos[0].psi); this.heli.r = NaN } }
+  mudarCamera(c: CameraReplay) { this.camera = c; this.cena.corte(this.fita.bonecos[0].psi); this.heli.r = NaN }
+  /** O helicóptero (camera-replay.ts): o rumo e a altura dele seguem suaves entre os quadros. */
+  private heli: Heli = { r: NaN, z: 0 }
   girar(m: Partial<Orbita>) { this.orbita = ajustarOrbita(this.orbita, m) }
 
   /** Um quadro: anda a fita e desenha. No fim ela volta ao começo, como replay de TV. */
@@ -72,6 +76,8 @@ export class SalaDeReplay {
     if (passo > 0) this.irPara(f.t + passo >= f.dura ? 0 : f.t + passo)
     this.desenhar(passo)
     const eu = f.bonecos[0], a = f.ambiente
+    // o ouvido na câmera do replay (som-de-fora.ts): na de TV o carro passa por ela
+    if (this.som) { this.ouvido.daCamera(this.cena.camera, dt); this.som.ouvir(this.ouvido.de(eu)) }
     this.som?.atualizar(eu, { gas: this.tocando ? f.marcas[0].gas : 0, zebra: passo ? a.zebra : 0, grama: passo ? a.grama : 0, brita: passo ? a.brita : 0, impacto: passo ? a.impacto : 0, raspa: passo ? a.raspa : 0, ar: passo ? Math.hypot(eu.vx, eu.vy) : 0, parado: !this.tocando })
     this.som?.rival(null)
     this.som?.sirene(null)
@@ -96,7 +102,7 @@ export class SalaDeReplay {
     const alvo = { x: eu.x, y: eu.y, z: c.alturaEm(eu.x, eu.y, m[0].i), psi: eu.psi, i: m[0].i }
     c.modoCamera = this.camera === "capo" ? 1 : 0
     c.olharDe = this.camera === "tv" ? cameraDeTv(this.pista, alvo)
-      : this.camera === "alto" ? cameraDoAlto(this.pista, alvo)
+      : this.camera === "alto" ? cameraDoAlto(this.pista, alvo, this.heli, h)
       : this.camera === "livre" ? cameraLivre(alvo, this.orbita, (x, y) => c.alturaEm(x, y, m[0].i)) : null
     c.desenhar(eu, m[0].freando, null, h, m[0].i)
   }

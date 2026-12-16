@@ -1,17 +1,21 @@
 // AutoDash V4 — pódio e piloto (lote 4, pedido do dono).
 //
 // Depois da bandeirada da corrida com rivais, os três primeiros sobem no pódio: o 1º no
-// degrau do meio, o 2º à esquerda, o 3º à direita, cada um com o macacão na cor do carro e o
-// capacete na do detalhe (com pintura de equipe, nas cores da equipe). Os carros ficam
+// degrau do meio, o 2º à esquerda, o 3º à direita, cada um com o macacão na cor do carro (o
+// jogador escolhe a dele, traje.ts) e, sem o capacete, o boné na do detalhe (com pintura de
+// equipe, nas cores da equipe). Os carros ficam
 // estacionados na frente. Tudo em caixas e esferas: poucas chamadas, sem modelo baixado.
 //
 // Eixos do grupo: +z é a frente (para onde o pódio olha), +y para cima, x de lado.
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, PlaneGeometry,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, PlaneGeometry,
   Points, PointsMaterial, SphereGeometry,
 } from "three"
 import type { CarroDef } from "./carro"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { pintarVertices } from "./feicao"
 import { montarCarro } from "./modelo"
+import { CABELO, PILOTO_PADRAO, type VisualPiloto, coresDoPiloto } from "./traje"
 import { type VisualCarro, coresDe } from "./visual"
 
 export const PODIO = {
@@ -50,37 +54,116 @@ function montarConfete(): Points {
 
 export type PosePiloto = "vitoria" | "aceno" | "parado"
 
-/** Um piloto em pé: macacão na cor `terno`, capacete `capacete`. Uns 1,8 m. Frente em +z. */
-export function montarPiloto(terno: number, capacete: number, pose: PosePiloto = "parado"): Group {
+/** O que muda no piloto além das cores: sem `pele` ele está de capacete; `capaceteNaMao` (sem capacete na cabeça) o segura na mão direita. */
+export interface OpcoesPiloto { pele?: number; capaceteNaMao?: boolean }
+
+/**
+ * Junta as malhas foscas (Lambert) que são filhas diretas de `g` numa só, com a cor de cada uma
+ * pintada nos vértices: o piloto inteiro sai em poucas chamadas de desenho (três no pódio).
+ */
+function fundir(g: Group) {
+  const foscas = g.children.filter((o): o is Mesh => o instanceof Mesh && o.material instanceof MeshLambertMaterial)
+  if (foscas.length < 2) return
+  const geos = foscas.map((m) => {
+    m.updateMatrix()
+    const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()
+    geo.applyMatrix4(m.matrix)
+    for (const nome of Object.keys(geo.attributes)) if (nome !== "position" && nome !== "normal") geo.deleteAttribute(nome)
+    pintarVertices(geo, (m.material as MeshLambertMaterial).color.getHex())
+    return geo
+  })
+  const junta = mergeGeometries(geos, false)
+  if (!junta) return
+  for (const m of foscas) { g.remove(m); m.geometry.dispose(); (m.material as MeshLambertMaterial).dispose() }
+  for (const geo of geos) geo.dispose()
+  g.add(new Mesh(junta, new MeshLambertMaterial({ vertexColors: true })))
+}
+
+/** O capacete fechado: casco um pouco comprido, viseira fumê curva na frente (+z) e uma faixa no alto. */
+function capacete(cor: number, faixa: number): Group {
   const g = new Group()
-  const pano = new MeshLambertMaterial({ color: terno })
-  const casco = new MeshPhongMaterial({ color: capacete, shininess: 90 })
-  const preto = new MeshPhongMaterial({ color: 0x111317, shininess: 120 })
-  const parte = (geo: BoxGeometry | SphereGeometry | CylinderGeometry, mat: MeshLambertMaterial | MeshPhongMaterial, x: number, y: number, z = 0) => {
-    const m = new Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m
+  const casco = new Mesh(new SphereGeometry(0.15, 18, 14), new MeshPhongMaterial({ color: cor, shininess: 90 }))
+  casco.scale.set(0.94, 1, 1.06)
+  const viseira = new Mesh(new SphereGeometry(0.153, 18, 6, Math.PI / 2 - 0.85, 1.7, Math.PI / 2 - 0.32, 0.4), new MeshPhongMaterial({ color: 0x15171b, shininess: 140, specular: 0x8090a0 }))
+  viseira.scale.copy(casco.scale)
+  const risca = new Mesh(new SphereGeometry(0.152, 4, 10, -0.12, 0.24, 0.05, Math.PI / 2), new MeshPhongMaterial({ color: faixa, shininess: 90 }))
+  risca.rotation.y = Math.PI / 2 // a faixa vai da testa à nuca
+  risca.scale.copy(casco.scale)
+  const queixo = new Mesh(new BoxGeometry(0.17, 0.05, 0.08), casco.material)
+  queixo.position.set(0, -0.11, 0.09)
+  g.add(casco, viseira, risca, queixo)
+  return g
+}
+
+/**
+ * Um piloto em pé, uns 1,8 m, frente em +z: macacão na cor `terno` com gola, punhos, faixas dos
+ * lados e patrocínios na cor `detalhe` (dono, 15/12: o de caixas "ficou muito ruim"), luvas e
+ * botas pretas. De capacete (na cor `detalhe`), ou, com `pele`, de rosto à mostra e boné.
+ */
+export function montarPiloto(terno: number, detalhe: number, pose: PosePiloto = "parado", o: OpcoesPiloto = {}): Group {
+  const g = new Group()
+  const pano = new MeshLambertMaterial({ color: terno }), enfeite = new MeshLambertMaterial({ color: detalhe })
+  const preto = new MeshLambertMaterial({ color: 0x141518 }), branco = new MeshLambertMaterial({ color: 0xf2f2f2 })
+  const por = (geo: BufferGeometry, mat: MeshLambertMaterial | MeshPhongMaterial, x: number, y: number, z = 0, pai: Group = g) => {
+    const m = new Mesh(geo, mat); m.position.set(x, y, z); pai.add(m); return m
   }
-  // pernas e botas
+  // pernas: uma cápsula cada, com a faixa do lado de fora e a bota
   for (const s of [-1, 1]) {
-    parte(new BoxGeometry(0.17, 0.8, 0.2), pano, s * 0.11, 0.5)
-    parte(new BoxGeometry(0.18, 0.1, 0.28), preto, s * 0.11, 0.05, 0.04)
+    por(new CapsuleGeometry(0.083, 0.7, 4, 12), pano, s * 0.1, 0.5)
+    por(new BoxGeometry(0.014, 0.62, 0.05), enfeite, s * 0.183, 0.52)
+    const bota = por(new CapsuleGeometry(0.06, 0.12, 4, 10), preto, s * 0.1, 0.06, 0.04)
+    bota.rotation.x = Math.PI / 2; bota.scale.set(1.1, 1, 0.8)
   }
-  // tronco com o cinto, e o pescoço
-  parte(new BoxGeometry(0.44, 0.62, 0.26), pano, 0, 1.21)
-  parte(new BoxGeometry(0.45, 0.06, 0.27), preto, 0, 0.93)
-  parte(new CylinderGeometry(0.06, 0.07, 0.1, 8), preto, 0, 1.56)
-  // capacete com a viseira escura na frente
-  parte(new SphereGeometry(0.17, 14, 10), casco, 0, 1.72)
-  parte(new BoxGeometry(0.22, 0.08, 0.08), preto, 0, 1.73, 0.13)
-  // braços: o vencedor com os dois para cima, o aceno com um
+  // quadril e tronco (mais largo nos ombros), cinto, zíper, faixas e os patrocínios do peito
+  por(new CapsuleGeometry(0.1, 0.16, 4, 12), pano, 0, 0.94).rotation.z = Math.PI / 2
+  const tronco = por(new CapsuleGeometry(0.17, 0.36, 6, 16), pano, 0, 1.19)
+  tronco.scale.set(1.25, 1, 0.78)
+  por(new CylinderGeometry(0.172, 0.172, 0.06, 20), preto, 0, 1.0).scale.set(1.25, 1, 0.8)
+  por(new BoxGeometry(0.008, 0.42, 0.01), enfeite, 0, 1.24, 0.134)
+  for (const s of [-1, 1]) por(new BoxGeometry(0.014, 0.4, 0.1), enfeite, s * 0.212, 1.22)
+  por(new BoxGeometry(0.1, 0.05, 0.01), branco, 0.085, 1.36, 0.128)
+  por(new BoxGeometry(0.09, 0.04, 0.01), enfeite, -0.085, 1.37, 0.128)
+  por(new BoxGeometry(0.16, 0.035, 0.01), branco, 0, 1.13, 0.133)
+  // gola na cor do detalhe e o pescoço (de balaclava preta debaixo do capacete)
+  por(new CylinderGeometry(0.068, 0.082, 0.06, 16), enfeite, 0, 1.555)
+  const pescoco = o.pele === undefined ? preto : new MeshLambertMaterial({ color: o.pele })
+  por(new CylinderGeometry(0.048, 0.054, 0.09, 12), pescoco, 0, 1.6)
+  if (o.pele === undefined) {
+    const c = capacete(detalhe, terno); c.position.y = 1.71; g.add(c)
+  } else {
+    // rosto: cabeça, orelhas, nariz, olhos e sobrancelhas; o cabelo atrás e o boné com a aba
+    const pele = new MeshLambertMaterial({ color: o.pele })
+    por(new SphereGeometry(0.105, 18, 14), pele, 0, 1.71).scale.set(0.92, 1.12, 1)
+    for (const s of [-1, 1]) {
+      por(new SphereGeometry(0.025, 8, 6), pele, s * 0.097, 1.7).scale.set(0.5, 1, 0.8)
+      por(new SphereGeometry(0.012, 8, 6), preto, s * 0.035, 1.725, 0.093)
+      por(new BoxGeometry(0.032, 0.008, 0.01), new MeshLambertMaterial({ color: CABELO }), s * 0.035, 1.748, 0.093)
+    }
+    por(new CapsuleGeometry(0.014, 0.025, 3, 6), pele, 0, 1.7, 0.1)
+    por(new BoxGeometry(0.035, 0.008, 0.008), new MeshLambertMaterial({ color: 0x8a4a3a }), 0, 1.66, 0.097)
+    por(new SphereGeometry(0.108, 16, 10, 0, Math.PI * 2, 0, 1.75), new MeshLambertMaterial({ color: CABELO }), 0, 1.715, -0.012).scale.set(0.94, 1.1, 1)
+    const bone = new MeshLambertMaterial({ color: detalhe })
+    por(new SphereGeometry(0.112, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), bone, 0, 1.76).scale.set(0.95, 0.85, 1.02)
+    por(new BoxGeometry(0.15, 0.012, 0.09), bone, 0, 1.765, 0.12)
+  }
+  // braços: cápsula do ombro à mão, punho na cor do detalhe e luva; o vencedor ergue os dois,
+  // o aceno um; com o capacete na mão, o direito desce um pouco aberto segurando-o
   for (const s of [-1, 1]) {
-    const braco = new Group(); braco.position.set(s * 0.28, 1.48, 0)
-    const m = new Mesh(new BoxGeometry(0.12, 0.6, 0.13), pano); m.position.y = -0.28; braco.add(m)
-    const mao = new Mesh(new SphereGeometry(0.065, 8, 6), preto); mao.position.y = -0.6; braco.add(mao)
+    const braco = new Group(); braco.position.set(s * 0.245, 1.45, 0)
+    por(new CapsuleGeometry(0.058, 0.44, 4, 10), pano, 0, -0.27, 0, braco)
+    por(new CylinderGeometry(0.062, 0.062, 0.04, 12), enfeite, 0, -0.5, 0, braco)
+    por(new SphereGeometry(0.062, 10, 8), preto, 0, -0.57, 0, braco).scale.set(0.9, 1.15, 0.8)
     const ergue = pose === "vitoria" || (pose === "aceno" && s > 0)
-    braco.rotation.z = ergue ? s * (Math.PI - 0.45) : s * 0.12
+    braco.rotation.z = ergue ? s * (Math.PI - 0.45) : s * 0.1
+    if (!ergue && s > 0 && o.capaceteNaMao && o.pele !== undefined) {
+      braco.rotation.z = 0.22
+      const c = capacete(detalhe, terno); c.position.set(0.05, -0.7, 0.02); c.rotation.set(0, Math.PI / 2, -0.22); braco.add(c)
+    }
+    fundir(braco)
     g.add(braco)
     if (ergue) g.userData.bracos = [...((g.userData.bracos as Group[] | undefined) ?? []), braco]
   }
+  fundir(g)
   return g
 }
 
@@ -107,7 +190,7 @@ function placa(nomes: readonly string[]): Mesh {
   return m
 }
 
-export interface NoPodio { nome: string; def: CarroDef; visual: VisualCarro }
+export interface NoPodio { nome: string; def: CarroDef; visual: VisualCarro; piloto?: VisualPiloto }
 
 /**
  * O pódio montado com até três (na ordem de chegada). O piloto usa as cores do carro dele.
@@ -124,7 +207,9 @@ export function montarPodio(top: readonly NoPodio[]): Group {
     const faixa = new Mesh(new BoxGeometry(PODIO.largura + 0.02, 0.12, PODIO.fundo + 0.02), new MeshPhongMaterial({ color: PODIO.medalhas[k], shininess: 80 }))
     faixa.position.set(d.x, d.alto - 0.05, 0); g.add(faixa)
     const cor = coresDe(q.visual)
-    const p = montarPiloto(cor.corpo, cor.detalhe, k === 0 ? "vitoria" : "aceno")
+    // sem o capacete, de boné (traje.ts): o jogador com o traje dele, os rivais com o padrão
+    const traje = coresDoPiloto(q.piloto ?? PILOTO_PADRAO, cor)
+    const p = montarPiloto(traje.terno, traje.capacete, k === 0 ? "vitoria" : "aceno", { pele: traje.pele })
     p.position.set(d.x, d.alto, 0.1)
     g.add(p); pilotos.push(p)
     // o carro estacionado: o do 1º na frente do pódio, os outros dois dos lados

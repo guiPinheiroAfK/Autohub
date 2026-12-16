@@ -7,6 +7,8 @@ import { superficieNoTempo } from "./clima"
 import { PIT, naPitLane, noBox, noLimitador } from "./pit"
 import { type Composto, PNEU_GASTO, novoPneu } from "./pneus"
 import { DANO, bater, pedrada, zonaDa } from "./dano"
+import { CAPOTAR, type Capotagem, comecar, naSalsicha, passoCapotar, tropeco } from "./capotar"
+import { DETALHES } from "./detalhes3d"
 import { type PlanoDaParada, type Servico, concluirParada, planoDaParada } from "./oficina"
 import { type VentoDef, ventoEm } from "./vento"
 
@@ -22,6 +24,7 @@ export type Erro =
   | "muro"   // bateu: o canto chegou ao muro a mais de MURO.bateu m/s
   | "raspou" // encostou devagar
   | "cortou" // ganhou caminho por fora do asfalto (por dentro da curva)
+  | "capotou" // escorregou de lado e tropeçou na salsicha ou na brita (capotar.ts)
 
 export const TEXTO_ERRO: Record<Erro, string> = {
   frente: "ENTROU RÁPIDO DEMAIS: A FRENTE NÃO VIROU",
@@ -31,6 +34,7 @@ export const TEXTO_ERRO: Record<Erro, string> = {
   muro: "BATEU NO MURO",
   raspou: "RASPOU NO MURO",
   cortou: "CORTOU CAMINHO: A VOLTA NÃO VALE",
+  capotou: "CAPOTOU: ESCORREGOU DE LADO E TROPEÇOU",
 }
 
 /**
@@ -81,6 +85,10 @@ export interface Mundo {
   rodouEm: number
   /** s desde o último passo encostado no muro. */
   semMuro: number
+  /** As rodas estavam na salsicha no passo anterior (capotar.ts: o tropeço é ao pisar nela). */
+  salsicha?: boolean
+  /** Já estava na brita no passo anterior (o tropeço na terra é ao entrar nela). */
+  naBrita?: boolean
   /** Vento (null = ar parado, como nos testes de critério). */
   vento: VentoDef | null
   /** Vento neste passo (m/s no plano da pista). */
@@ -197,10 +205,13 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   b.naPit = !!p.pit && naPitLane(p.pit, w.proj.s, w.proj.lado)
   const grama = lado > p.meia + c.def.largura / 2 && !b.naPit
   if (w.vento) w.ar = ventoEm(w.vento, w.t)
-  passoCarro(c, p.pit ? noBoxDosPneus(w, cmd, dt) : cmd, superficie(p, w.proj, grama), dt, w.vento ? w.ar : null, chaoDaPista(p, w.proj, c))
+  if (c.capota) capotando(w, c.capota, dt)
+  else passoCarro(c, p.pit ? noBoxDosPneus(w, cmd, dt) : cmd, superficie(p, w.proj, grama), dt, w.vento ? w.ar : null, chaoDaPista(p, w.proj, c))
   w.t += dt
   if (w.alarme > 0) w.alarme -= dt
   w.proj = projetar(p, c.x, c.y, w.proj.i)
+  if (!c.capota) tropecar(w, grama && superficie(p, w.proj, grama) === BRITA && !w.naBrita)
+  w.naBrita = grama && superficie(p, w.proj, grama) === BRITA
 
   // limite da pista: fora do asfalto o motivo aparece na tela; só o atalho invalida a volta
   if (grama && !w.naGrama) { anunciar(w, motivo(c, w.rodouEm)); w.fora ??= { ganho: 0, cortou: false, dentro: 0 } }
@@ -292,9 +303,40 @@ export function ganhoForaDaPista(p: Pista, i: number, lado: number, ds: number, 
 
 export const RESGATE = { parado: 1.5, kmh: 5 } // s quase parado longe da linha antes do jogo oferecer [R]
 
+/**
+ * O tropeço (capotar.ts): escorregando de lado, as rodas do lado que vai à frente batem na
+ * salsicha ou cavam na brita (`entrou`: acabou de entrar nela). A grama cortada não: ela segura
+ * menos que o asfalto e o carro escorrega por cima (o Parque de Drift vive disso). Forte o bastante,
+ * o carro levanta as rodas e, se passar da quina, capota.
+ */
+function tropecar(w: Mundo, entrou: boolean) {
+  const c = w.carro, vLado = -c.vy // > 0: o carro anda para a direita dele
+  const salsicha = naSalsicha(w.pista, w.proj.i, w.proj.lado, c.def.largura / 2)
+  const pisou = salsicha && !w.salsicha
+  w.salsicha = salsicha
+  if (Math.abs(vLado) < CAPOTAR.minimo || !(pisou || entrou)) return
+  const t = tropeco(c, vLado, pisou ? DETALHES.salsicha.alto : 0, !pisou)
+  // abaixo de um terço da energia de passar da quina o carro só balança na mola: nem levanta
+  if (!t.passa && t.levanta < 1 / 3) return
+  c.capota = comecar(c, t.w)
+  if (t.passa) anunciar(w, "capotou", true)
+}
+
+/** O passo do carro capotando; parado de pé ele volta a andar, de lado ou de teto espera. */
+function capotando(w: Mundo, k: Capotagem, dt: number) {
+  const c = w.carro, antes = k.batidas
+  passoCapotar(c, k, dt)
+  // cada quina que bate amassa um lado (dano ligado): a lataria e o teto apanham
+  if (c.dano && k.batidas > antes) bater(c.dano, k.batidas % 2 ? "direita" : "esquerda", 9 + 2 * Math.min(4, k.batidas))
+  if (!k.parado) return
+  if (k.rodas) c.capota = null
+  else if (c.dano) c.dano.capotado = true
+}
+
 /** [R]: devolve o carro parado ao meio da pista, de frente. A volta não vale. */
 export function resgatar(w: Mundo) {
   const p = w.pista, i = (w.proj.i + 8) % p.n, c = w.carro
+  c.capota = null
   c.x = p.x[i]; c.y = p.y[i]; c.psi = p.rumo[i]
   c.vx = 0; c.vy = 0; c.r = 0; c.delta = 0; c.ax = 0
   c.cambio.re = false

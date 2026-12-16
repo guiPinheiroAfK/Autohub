@@ -44,7 +44,7 @@ function contar(raiz: Object3D) {
 
 describe("receita do visual", () => {
   it("o padrão é o cupê de hoje com a primeira pintura", () => {
-    expect(VISUAL_PADRAO).toEqual({ forma: "cupe", pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1 })
+    expect(VISUAL_PADRAO).toEqual({ forma: "cupe", pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1, painel: 0, parabrisa: 0, farol: 0, extras: 0, altura: 0, letraPneu: 0, vidro: 0 })
     expect(formaDe(VISUAL_PADRAO)).toBe(CUPE)
     expect(lerVisual(ID_CARRO_PADRAO, armazem())).toEqual(VISUAL_PADRAO)
   })
@@ -95,7 +95,7 @@ describe("carro montado pela receita", () => {
     const g = montarCarro(CARRO_TESTE, VISUAL_PADRAO, "jogador")
     const apagada = contar(g)
     expect(apagada.chamadas).toBe(6)
-    expect(apagada.triangulos).toBe(3044) // a carroceria por seções (14/12) pôs 1.054: seções a cada 2% do comprimento, 13 pontos cada, e as pontas arredondadas; o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais; a faixa do capô (12, enterrada na lataria) virou adesivo em 06/12; a feição (vidros, faróis e lanternas redondos, boca) pôs 290 em 06/12, noite; o chanfro em 5 passos e o braço e o espelho dos retrovisores, 168 em 07/12; as caixas de roda (meio disco escuro e o vão até a saia), 88 em 07/12; o padrão (CARCARÁ) virou Mustang em 07/12: lábio na tampa em vez da asa nos postes, sem saia nem difusor, -56 triângulos e uma chamada a menos (sem peça de detalhe); em 14/12 o CARCARÁ ganhou a malha do Mustang low-poly (ynesolefru): 3.044 triângulos e uma chamada a menos (os retrovisores vêm na malha)
+    expect(apagada.triangulos).toBe(3070) // o assoalho por baixo (dono, 16/12: "os carros continuam ocos") pôs 26, e o piso de dentro saiu; a carroceria por seções (14/12) pôs 1.054: seções a cada 2% do comprimento, 13 pontos cada, e as pontas arredondadas; o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais; a faixa do capô (12, enterrada na lataria) virou adesivo em 06/12; a feição (vidros, faróis e lanternas redondos, boca) pôs 290 em 06/12, noite; o chanfro em 5 passos e o braço e o espelho dos retrovisores, 168 em 07/12; as caixas de roda (meio disco escuro e o vão até a saia), 88 em 07/12; o padrão (CARCARÁ) virou Mustang em 07/12: lábio na tampa em vez da asa nos postes, sem saia nem difusor, -56 triângulos e uma chamada a menos (sem peça de detalhe); em 14/12 o CARCARÁ ganhou a malha do Mustang low-poly (ynesolefru): 3.044 triângulos e uma chamada a menos (os retrovisores vêm na malha)
     for (const m of g.userData.chamas as Mesh[]) m.visible = true
     const acesa = contar(g)
     expect(acesa.chamadas).toBeLessThanOrEqual(15)
@@ -150,9 +150,11 @@ describe("carro montado pela receita", () => {
   })
 
   it("os visuais prontos são receitas válidas e diferentes entre si", () => {
-    expect(PRONTOS).toHaveLength(8)
+    expect(PRONTOS).toHaveLength(12)
     for (const p of PRONTOS) expect(normalizarVisual({ forma: "cupe", ...p.visual })).toEqual({ forma: "cupe", ...p.visual })
-    expect(new Set(PRONTOS.map((p) => JSON.stringify(p.visual))).size).toBe(8)
+    expect(new Set(PRONTOS.map((p) => JSON.stringify(p.visual))).size).toBe(12)
+    // os seis estilos por disciplina (estudo 14) vêm primeiro
+    expect(PRONTOS.slice(0, 6).every((p) => p.disciplina && p.dica)).toBe(true)
   })
 
   it("acabamento e detalhe: metálico reflete a cor, fosco quase não brilha; V troca a cor e mantém o resto", () => {

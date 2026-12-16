@@ -39,6 +39,8 @@ export interface Dano {
   furos: Furos
   /** s seguidos na brita com o pneu já passado do penhasco (fura em `DANO.britaFura`). */
   brita: number
+  /** Parou de lado ou de teto (capotar.ts): só sai de guincho. */
+  capotado?: boolean
 }
 
 export const DANO = {
@@ -140,7 +142,7 @@ export function gravidade(d: Dano): number {
 }
 
 /** O carro está destruído: o motor morreu e ele sai de guincho. */
-export const destruido = (d: Dano) => totalDano(d) >= DANO.fora
+export const destruido = (d: Dano) => totalDano(d) >= DANO.fora || !!d.capotado
 
 /** Algo nas rodas: pneu furado ou roda torta que já se sente. */
 export const rodasRuins = (d: Dano) => !!d.furos && (d.furos.some((f) => f) || d.rodas.some((r) => r >= 0.25))
@@ -226,5 +228,6 @@ export function consertar(d: Dano) {
     d[z] = sobra
     d.resto[z] = sobra
   }
+  d.capotado = false
   trocarRodas(d)
 }

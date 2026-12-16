@@ -1,9 +1,13 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react"
-import { AlertTriangle, CircleDot, Paintbrush, Sticker, Wrench } from "lucide-react"
+import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react"
+import { AlertTriangle, Car, CircleDot, Flag, HardHat, Paintbrush, RotateCcw, Sparkles, Sticker, Undo2, Wrench } from "lucide-react"
 import { leituraPintura } from "@/game/autodash/cosmetic/contraste"
 import { CARRO_PADRAO, GARAGEM } from "@/game/autodash/v4/carros"
 import { hex } from "@/game/autodash/v4/lobby"
-import { ACABAMENTOS, ADESIVOS, AROS, ASAS, CAPOS, CORES_ARO, CREDITOS_MALHA, EQUIPES, FORMAS, KITS, NUMEROS, PINTURAS, PRONTOS, type VisualCarro, coresDe, equipeDe, lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
+import { PELES, type VisualPiloto, lerPiloto, salvarPiloto } from "@/game/autodash/v4/traje"
+import {
+  ACABAMENTOS, ADESIVOS, ALTURAS, AROS, ASAS, CAPOS, CORES_ARO, CREDITOS_MALHA, EQUIPES, EXTRAS, FAROIS, FORMAS, KITS, LETRAS_PNEU, NUMEROS, PAINEIS, PARABRISAS, PINTURAS,
+  PRONTOS, VIDROS, type VisualCarro, coresDe, equipeDe, lerVisual, salvarVisual, visualDeFabrica,
+} from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
 import { NomeCarro } from "./FichaCarro"
 import { Janela } from "./Janela"
@@ -15,70 +19,112 @@ const Bola = ({ cor, nome }: { cor: number; nome: string }) => (
   <span className="block size-5 rounded-full border border-black/30" style={{ background: hex(cor) }}><span className="sr-only">{nome}</span></span>
 )
 
+/**
+ * As abas (estudo 14-estetica.md, 16/12: a garagem "fica um pouco confusa"). Antes, os prontos e
+ * a equipe ficavam dentro da Pintura e mudavam coisas de outras abas sem avisar. Agora o Estilo
+ * (receitas inteiras e equipe) vem primeiro, e as outras abas são só peças.
+ */
 const ABAS = [
+  { id: "estilo", nome: "Estilo", Icone: Sparkles },
   { id: "pintura", nome: "Pintura", Icone: Paintbrush },
   { id: "rodas", nome: "Rodas", Icone: CircleDot },
-  { id: "carroceria", nome: "Carroceria", Icone: Wrench },
-  { id: "adesivos", nome: "Adesivos", Icone: Sticker },
+  { id: "pecas", nome: "Peças", Icone: Wrench },
+  { id: "decoracao", nome: "Decoração", Icone: Sticker },
+  { id: "piloto", nome: "Piloto", Icone: HardHat },
 ] as const
 type Aba = (typeof ABAS)[number]["id"]
 
 /** Uma linha da aba: o seletor já com o ref e a navegação dela. */
 type Linha = (ref: (el: HTMLElement | null) => void, aoNavegar: (ev: KeyboardEvent<HTMLElement>) => void) => ReactNode
 
+/** O pronto que bate com a receita inteira, ou -1 (personalizado). */
+const prontoDe = (v: VisualCarro) => PRONTOS.findIndex((p) => (Object.keys(p.visual) as (keyof typeof p.visual)[]).every((k) => p.visual[k] === v[k]))
+
 /**
- * Garagem (estudo 02, passo 3; 11/12, lobby novo): o carro grande no palco e a receita em
- * quatro abas, como numa oficina de jogo de corrida. Cada troca grava na hora (visual.ts) e o
- * carro da prévia é remontado. Nada daqui muda a física (decisão C2).
+ * Garagem (estudo 02, passo 3; 11/12, lobby novo; 16/12, estudo 14): o carro grande no palco e a
+ * receita em seis abas (a do piloto é do jogador). Cada troca grava na hora (visual.ts) e o carro da prévia é remontado;
+ * Desfazer volta uma troca e De fábrica volta o carro inteiro. Nada daqui muda a física (C2).
  * Teclado: a fila das abas é a primeira linha (← → troca a aba), ↑ ↓ anda nas linhas da aba,
  * Enter fecha.
  */
 export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar: () => void }) {
   const carro = GARAGEM.find((c) => c.id === idCarro) ?? CARRO_PADRAO
   const [v, setV] = useState<VisualCarro>(() => lerVisual(carro.id))
-  const [aba, setAba] = useState<Aba>("pintura")
+  const [aba, setAba] = useState<Aba>("estilo")
+  // o traje é do jogador, não do carro (traje.ts): vale em qualquer carro
+  const [piloto, setPiloto] = useState<VisualPiloto>(() => lerPiloto())
+  const vestir = (p: Partial<VisualPiloto>) => setPiloto((a) => {
+    const n = { ...a, ...p }
+    salvarPiloto(n)
+    return n
+  })
+  const historico = useRef<VisualCarro[]>([])
+  const [, setVersao] = useState(0)
   const linhas = useRef<(HTMLElement | null)[]>([])
   const pronto = useRef<HTMLButtonElement>(null)
 
   useEffect(() => { linhas.current[0]?.focus() }, [])
 
-  const mudar = (p: Partial<VisualCarro>) => setV((a) => {
-    const n = { ...a, ...p }
-    salvarVisual(carro.id, n)
-    return n
-  })
+  const gravar = (n: VisualCarro) => { salvarVisual(carro.id, n); setV(n) }
+  const mudar = (p: Partial<VisualCarro>) => {
+    const n = { ...v, ...p }
+    if ((Object.keys(p) as (keyof VisualCarro)[]).every((k) => v[k] === n[k])) return
+    historico.current = [...historico.current.slice(-29), v]
+    gravar(n)
+  }
+  const desfazer = () => {
+    const a = historico.current.pop()
+    if (a) { gravar(a); setVersao((x) => x + 1) }
+  }
+  const deFabrica = () => mudar(visualDeFabrica(carro.id))
 
   const equipe = equipeDe(v)
   const corpo = coresDe(v).corpo
   const contraste = leituraPintura(hex(corpo), 1)
-  const prontoAtual = PRONTOS.findIndex((p) => (Object.keys(p.visual) as (keyof typeof p.visual)[]).every((k) => p.visual[k] === v[k]))
+  const prontoAtual = prontoDe(v)
+  const disciplinas = PRONTOS.map((p, i) => ({ p, i })).filter(({ p }) => p.disciplina)
+  const outros = PRONTOS.map((p, i) => ({ p, i })).filter(({ p }) => !p.disciplina)
+
+  const avisoEquipe = equipe && (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-[12px] text-amber ring-1 ring-inset ring-amber-500/30">
+      <Flag className="size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1">Pintura da <b>{equipe.nome}</b>: a cor, o detalhe e o desenho da lateral vêm da equipe. Trocar a cor ou o adesivo tira a equipe.</span>
+      <button type="button" onClick={() => mudar({ equipe: -1 })} className="rounded-lg bg-surface-2 px-2 py-1 font-semibold text-foreground ring-1 ring-inset ring-border hover:bg-surface">Tirar a equipe</button>
+    </div>
+  )
 
   const conteudo: Record<Aba, Linha[]> = {
-    pintura: [
-      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Prontos" valor={prontoAtual}
-        aoMudar={(i) => { if (i >= 0) mudar(PRONTOS[i].visual) }}
-        opcoes={PRONTOS.map((p, i) => ({ valor: i, rotulo: p.nome }))} />,
+    estilo: [
+      (ref, nav) => <Cartoes ref={ref} aoNavegar={nav} nome="Disciplinas" valor={prontoAtual} aoMudar={(i) => mudar(PRONTOS[i].visual)}
+        opcoes={disciplinas.map(({ p, i }) => ({ valor: i, nome: p.nome, tag: p.disciplina!, dica: p.dica, cores: [PINTURAS[p.visual.pintura].corpo, p.visual.detalhe >= 0 ? PINTURAS[p.visual.detalhe].corpo : PINTURAS[p.visual.pintura].detalhe] }))} />,
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Prontos" valor={prontoAtual} aoMudar={(i) => mudar(PRONTOS[i].visual)}
+        opcoes={outros.map(({ p, i }) => ({ valor: i, rotulo: p.nome }))}
+        dica="Um estilo troca o carro inteiro (pintura, rodas, peças e decoração). Desfazer volta." />,
       (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Equipe" valor={v.equipe} aoMudar={(i) => mudar({ equipe: i })}
         opcoes={[
           { valor: -1, rotulo: "Nenhuma" },
           ...EQUIPES.map((q, i) => ({ valor: i, titulo: q.nome, rotulo: <span className="inline-flex items-center gap-1.5"><Bola cor={q.corpo} nome="" /><Bola cor={q.detalhe} nome="" />{q.nome}</span> })),
         ]}
-        dica={equipe ? `${equipe.nome} · patrocínio: ${equipe.patrocinios.join(" e ")}. A equipe manda nas cores e na lateral.` : "Pinturas de equipe, como na F1 (todas inventadas)"} />,
-      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Cor" valor={v.pintura} aoMudar={(i) => mudar({ pintura: i, equipe: -1 })}
+        dica={equipe ? `${equipe.nome} · patrocínio: ${equipe.patrocinios.join(" e ")}` : "Pinturas de equipe, como na F1 (todas inventadas). A equipe manda nas cores e na lateral."} />,
+    ],
+    pintura: [
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Cor" valor={equipe ? -2 : v.pintura} aoMudar={(i) => mudar({ pintura: i, equipe: -1 })}
         classeOpcao="rounded-full p-1"
         opcoes={PINTURAS.map((p, i) => ({ valor: i, titulo: p.nome, rotulo: <Bola cor={p.corpo} nome={p.nome} /> }))}
         dica={contraste.nota === "some" || contraste.nota === "fraca"
           ? <span className="inline-flex items-center gap-1 text-amber"><AlertTriangle className="size-3.5" /> {equipe?.nome ?? PINTURAS[v.pintura].nome}: {contraste.nota === "some" ? "quase some" : "pouco contraste"} contra o asfalto ({contraste.razao.toFixed(1).replace(".", ",")}:1); as lanternas e a sombra ajudam</span>
           : `${equipe ? `Cor da ${equipe.nome}` : PINTURAS[v.pintura].nome} · V troca a cor na pista`} />,
-      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Detalhe" valor={v.detalhe} aoMudar={(i) => mudar({ detalhe: i, equipe: -1 })}
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Detalhe" valor={equipe ? -2 : v.detalhe} aoMudar={(i) => mudar({ detalhe: i, equipe: -1 })}
         classeOpcao="rounded-full p-1"
         opcoes={[
           { valor: -1, titulo: "O par da cor", rotulo: <span className="block px-1.5 text-[11px] leading-5">par</span> },
           ...PINTURAS.map((p, i) => ({ valor: i, titulo: p.nome, rotulo: <Bola cor={p.corpo} nome={p.nome} /> })),
         ]}
-        dica="Faixa, asa e retrovisores" />,
+        dica="Faixas, asa, retrovisores e a faixa do para-brisa" />,
       (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Acabamento" valor={v.acabamento} aoMudar={(a) => mudar({ acabamento: a })}
         opcoes={ACABAMENTOS.map((a) => ({ valor: a.id, rotulo: a.nome }))} />,
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Vidros" valor={v.vidro} aoMudar={(i) => mudar({ vidro: i })}
+        opcoes={VIDROS.map((x, i) => ({ valor: i, rotulo: x.nome }))} />,
     ],
     rodas: [
       (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Rodas" valor={v.aro} aoMudar={(i) => mudar({ aro: i })}
@@ -87,21 +133,48 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
         classeOpcao="rounded-full p-1"
         opcoes={CORES_ARO.map((c, i) => ({ valor: i, titulo: c.nome, rotulo: <Bola cor={c.cor} nome={c.nome} /> }))}
         dica={CORES_ARO[v.corAro].nome} />,
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Letras no pneu" valor={v.letraPneu} aoMudar={(i) => mudar({ letraPneu: i })}
+        opcoes={LETRAS_PNEU.map((x, i) => ({ valor: i, rotulo: x.nome }))} />,
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Altura" valor={v.altura} aoMudar={(i) => mudar({ altura: i })}
+        opcoes={ALTURAS.map((x, i) => ({ valor: i, rotulo: x.nome }))}
+        dica={["A suspensão de fábrica", "Mais baixo, quase sem cambagem", "Bem baixo e com as rodas tombadas, como no drift", "Mais alto, com folga no para-lama, como no rali"][v.altura]} />,
     ],
-    carroceria: [
+    pecas: [
       (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Aerofólio" valor={v.asa} aoMudar={(i) => mudar({ asa: i })}
         opcoes={ASAS.map((a, i) => ({ valor: i, rotulo: a.nome }))} />,
       (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Bodykit" valor={v.kit} aoMudar={(i) => mudar({ kit: i })}
         opcoes={KITS.map((k, i) => ({ valor: i, rotulo: k.nome }))} />,
       (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Capô" valor={v.capo} aoMudar={(i) => mudar({ capo: i })}
         opcoes={CAPOS.map((c, i) => ({ valor: i, rotulo: c.nome }))} />,
+      (ref, nav) => <Alternar ref={ref} aoNavegar={nav} nome="Extras" bits={v.extras} aoMudar={(b) => mudar({ extras: b })}
+        opcoes={EXTRAS.map((e) => ({ bit: e.bit, nome: e.nome, dica: e.dica }))} />,
     ],
-    adesivos: [
-      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Adesivo" valor={v.adesivo} aoMudar={(i) => mudar({ adesivo: i, equipe: -1 })}
-        opcoes={ADESIVOS.map((a, i) => ({ valor: i, rotulo: a.nome }))} dica="Na cor do detalhe (as chamas têm as delas)" />,
+    decoracao: [
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Adesivo" valor={equipe ? -2 : v.adesivo} aoMudar={(i) => mudar({ adesivo: i, equipe: -1 })}
+        opcoes={ADESIVOS.map((a, i) => ({ valor: i, rotulo: a.nome }))} dica={equipe ? "Com equipe, a lateral é a dela" : "Na cor do detalhe (as chamas têm as delas)"} />,
       (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Número" valor={(NUMEROS as readonly number[]).includes(v.numero) ? v.numero : 0} aoMudar={(n) => mudar({ numero: n })}
         classeOpcao="min-w-8 justify-center"
         opcoes={NUMEROS.map((n) => ({ valor: n as number, rotulo: n ? String(n) : "Sem" }))} />,
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Painel do número" valor={v.painel} aoMudar={(i) => mudar({ painel: i })}
+        opcoes={PAINEIS.map((x, i) => ({ valor: i, rotulo: <span className="inline-flex items-center gap-1.5">{x.fundo >= 0 && <span className="block size-3 rounded-sm border border-black/30" style={{ background: hex(x.fundo) }} />}{x.nome}</span> }))}
+        dica={v.numero ? ["Círculo branco na porta", "Vermelho da Hypercar (Le Mans)", "Azul dos protótipos (LMP2)", "Laranja dos GT", "Placa de porta do rali, e o número no teto", "O número grande da stock car, e no teto"][v.painel] : "Escolha um número para ver o painel"} />,
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Para-brisa" valor={v.parabrisa} aoMudar={(i) => mudar({ parabrisa: i })}
+        opcoes={PARABRISAS.map((x, i) => ({ valor: i, rotulo: x.nome }))} dica="A faixa no alto do para-brisa, de GT e de rali" />,
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Faróis" valor={v.farol} aoMudar={(i) => mudar({ farol: i })}
+        opcoes={FAROIS.map((x, i) => ({ valor: i, rotulo: x.nome }))} dica={v.farol === 1 ? "O amarelo dos GT franceses e dos ralis antigos" : undefined} />,
+    ],
+    piloto: [
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Macacão" valor={piloto.macacao} aoMudar={(i) => vestir({ macacao: i })}
+        classeOpcao="rounded-full p-1"
+        opcoes={[
+          { valor: -1, titulo: "A cor do carro", rotulo: <span className="block px-1.5 text-[11px] leading-5">carro</span> },
+          ...PINTURAS.map((p, i) => ({ valor: i, titulo: p.nome, rotulo: <Bola cor={p.corpo} nome={p.nome} /> })),
+        ]}
+        dica={piloto.macacao >= 0 ? `${PINTURAS[piloto.macacao].nome} · o boné vai na cor do detalhe` : "De fábrica: na cor do carro, com o boné na do detalhe"} />,
+      (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome="Pele" valor={piloto.pele} aoMudar={(i) => vestir({ pele: i })}
+        classeOpcao="rounded-full p-1"
+        opcoes={PELES.map((p, i) => ({ valor: i, titulo: p.nome, rotulo: <Bola cor={p.cor} nome={p.nome} /> }))}
+        dica={`${PELES[piloto.pele].nome} · o piloto está ao lado do carro, e sobe assim no pódio`} />,
     ],
   }
   const atuais = conteudo[aba]
@@ -119,14 +192,18 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
     const i = ABAS.findIndex((a) => a.id === aba)
     setAba(ABAS[(i + d + ABAS.length) % ABAS.length].id)
   }
+  const nomeEstilo = prontoAtual >= 0 ? PRONTOS[prontoAtual].nome : equipe ? equipe.nome : "Personalizado"
 
   return (
     <Janela titulo={<>Garagem <span className="font-medium text-muted-foreground">· {carro.nome}</span></>} aoFechar={aoFechar} className="w-[min(84rem,97vw)]">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.35fr_1fr]">
         <div className="flex flex-col gap-2">
           <div className="relative overflow-hidden rounded-2xl ring-1 ring-border">
-            <PreviaCarro def={carro.def} visual={v} rotulo={`Prévia do ${carro.nome} girando`} className="aspect-[16/10] rounded-none" />
+            <PreviaCarro def={carro.def} visual={v} piloto={piloto} rotulo={`Prévia do ${carro.nome} girando`} className="aspect-[16/10] rounded-none" />
             <NomeCarro carro={carro} className="pointer-events-none absolute left-0 top-0 p-4 sm:p-5" />
+            <span className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-[12px] font-semibold text-white backdrop-blur">
+              <Car className="size-3.5" /> {nomeEstilo}
+            </span>
           </div>
           <p className="text-[12px] text-muted-foreground">Arraste para girar. Só o desenho muda: a física do carro é a mesma.</p>
           <CreditoDaMalha forma={v.forma} />
@@ -141,7 +218,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
             onKeyDown={(ev) => {
               if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); trocarAba(ev.key === "ArrowRight" ? 1 : -1) } else navegar(0)(ev)
             }}
-            className="grid grid-cols-4 gap-1 rounded-xl bg-surface-2 p-1 outline-none ring-1 ring-inset ring-border ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
+            className="grid grid-cols-6 gap-1 rounded-xl bg-surface-2 p-1 outline-none ring-1 ring-inset ring-border ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
           >
             {ABAS.map((a) => {
               const ativa = a.id === aba
@@ -154,7 +231,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
                   tabIndex={-1}
                   onClick={() => setAba(a.id)}
                   className={cn(
-                    "flex flex-col items-center gap-1 rounded-lg px-2 py-2 text-[12px] font-semibold transition",
+                    "flex min-w-0 flex-col items-center gap-1 rounded-lg px-0.5 py-2 text-[10px] font-semibold tracking-tight transition sm:px-1 sm:text-[12px] sm:tracking-normal",
                     ativa ? "bg-gradient-to-b from-red-500 to-red-700 text-white shadow-md shadow-red-950/40" : "text-muted-foreground hover:bg-surface hover:text-foreground",
                   )}
                 >
@@ -165,22 +242,121 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
             })}
           </div>
 
-          <div role="tabpanel" aria-label={ABAS.find((a) => a.id === aba)!.nome} className="flex flex-col gap-2 pr-1 lg:max-h-[min(34rem,62vh)] lg:overflow-y-auto">
+          <div role="tabpanel" aria-label={ABAS.find((a) => a.id === aba)!.nome} className="flex flex-col gap-2 pr-1 lg:max-h-[min(34rem,58vh)] lg:overflow-y-auto">
+            {(aba === "pintura" || aba === "decoracao" || aba === "estilo") && avisoEquipe}
             {atuais.map((f, i) => <div key={`${aba}-${i}`}>{f(linha(i + 1), navegar(i + 1))}</div>)}
           </div>
 
-          <button
-            ref={pronto}
-            type="button"
-            onClick={aoFechar}
-            onKeyDown={(ev) => { if (ev.key === "ArrowUp") { ev.preventDefault(); linhas.current[atuais.length]?.focus() } }}
-            className={cn(BOTAO_FORTE, "mt-auto justify-center py-2.5 ring-offset-2 ring-offset-background focus:ring-4 focus:ring-red-400")}
-          >
-            PRONTO <span className="ml-2 text-[12px] font-normal text-white/80">Enter · fica salvo</span>
-          </button>
+          <div className="mt-auto flex flex-col gap-2">
+            <div className="flex gap-2">
+              <button type="button" onClick={desfazer} disabled={!historico.current.length}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-surface-2 px-3 py-2 text-[13px] font-semibold ring-1 ring-inset ring-border transition hover:bg-surface disabled:opacity-40">
+                <Undo2 className="size-4" /> Desfazer
+              </button>
+              <button type="button" onClick={deFabrica}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-surface-2 px-3 py-2 text-[13px] font-semibold ring-1 ring-inset ring-border transition hover:bg-surface">
+                <RotateCcw className="size-4" /> De fábrica
+              </button>
+            </div>
+            <button
+              ref={pronto}
+              type="button"
+              onClick={aoFechar}
+              onKeyDown={(ev) => { if (ev.key === "ArrowUp") { ev.preventDefault(); linhas.current[atuais.length]?.focus() } }}
+              className={cn(BOTAO_FORTE, "justify-center py-2.5 ring-offset-2 ring-offset-background focus:ring-4 focus:ring-red-400")}
+            >
+              PRONTO <span className="ml-2 text-[12px] font-normal text-white/80">Enter · fica salvo</span>
+            </button>
+          </div>
         </div>
       </div>
     </Janela>
+  )
+}
+
+/**
+ * Os estilos por disciplina em cartões (nome, categoria, o que o identifica e as duas cores): uma
+ * linha só para o teclado, como o Seletor (←→ troca, ↑↓ e Enter vão para a página).
+ */
+function Cartoes({ nome, opcoes, valor, aoMudar, aoNavegar, ref }: {
+  nome: string; valor: number; aoMudar: (v: number) => void; aoNavegar: (e: KeyboardEvent<HTMLElement>) => void; ref?: Ref<HTMLDivElement>
+  opcoes: { valor: number; nome: string; tag: string; dica: string; cores: number[] }[]
+}) {
+  const tecla = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault()
+      const i = opcoes.findIndex((o) => o.valor === valor), d = e.key === "ArrowRight" ? 1 : -1
+      aoMudar(opcoes[(Math.max(i, d > 0 ? -1 : 0) + d + opcoes.length) % opcoes.length].valor)
+      return
+    }
+    aoNavegar(e)
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">{nome}</span>
+      <div ref={ref} role="radiogroup" aria-label={nome} tabIndex={0} onKeyDown={tecla}
+        className="grid grid-cols-2 gap-1.5 rounded-xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500 sm:grid-cols-3">
+        {opcoes.map((o) => {
+          const ativa = o.valor === valor
+          return (
+            <button key={o.valor} type="button" role="radio" aria-checked={ativa} tabIndex={-1} onClick={() => aoMudar(o.valor)}
+              className={cn(
+                "flex flex-col items-start gap-1 rounded-xl px-3 py-2 text-left ring-1 ring-inset transition",
+                ativa ? "bg-gradient-to-b from-red-500 to-red-700 text-white shadow-md shadow-red-950/40 ring-white/15" : "bg-surface-2 ring-border hover:bg-surface",
+              )}>
+              <span className="flex w-full items-center gap-1.5">
+                {o.cores.map((c, k) => <span key={k} className="block size-3 rounded-full border border-black/30" style={{ background: hex(c) }} />)}
+                <span className={cn("ml-auto text-[10px] font-semibold uppercase tracking-wider", ativa ? "text-white/80" : "text-faint-foreground")}>{o.tag}</span>
+              </span>
+              <span className="text-[13px] font-bold leading-tight">{o.nome}</span>
+              <span className={cn("text-[11px] leading-snug", ativa ? "text-white/85" : "text-muted-foreground")}>{o.dica}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Peças que podem ir juntas (EXTRAS): botões que ligam e desligam. Uma linha só para o teclado:
+ * ←→ anda entre as peças, Espaço liga ou desliga a marcada.
+ */
+function Alternar({ nome, opcoes, bits, aoMudar, aoNavegar, ref }: {
+  nome: string; bits: number; aoMudar: (b: number) => void; aoNavegar: (e: KeyboardEvent<HTMLElement>) => void; ref?: Ref<HTMLDivElement>
+  opcoes: { bit: number; nome: string; dica: string }[]
+}) {
+  const [cursor, setCursor] = useState(0)
+  const tecla = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setCursor((c) => (c + (e.key === "ArrowRight" ? 1 : -1) + opcoes.length) % opcoes.length); return }
+    if (e.key === " ") { e.preventDefault(); aoMudar(bits ^ opcoes[cursor].bit); return }
+    aoNavegar(e)
+  }
+  const marcada = opcoes[cursor]
+  return (
+    <div className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[6.5rem_1fr] sm:gap-3">
+      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">{nome}</span>
+      <div ref={ref} role="group" aria-label={nome} tabIndex={0} onKeyDown={tecla}
+        className="group min-w-0 rounded-xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500">
+        <div className="inline-flex max-w-full flex-wrap gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-border">
+          {opcoes.map((o, i) => {
+            const ligada = (bits & o.bit) !== 0
+            return (
+              <button key={o.bit} type="button" aria-pressed={ligada} tabIndex={-1} title={o.dica}
+                onClick={() => { setCursor(i); aoMudar(bits ^ o.bit) }}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 text-[13px] font-medium transition",
+                  ligada ? "bg-gradient-to-b from-red-500 to-red-700 text-white shadow-md shadow-red-950/40 ring-1 ring-inset ring-white/15" : "text-muted-foreground hover:bg-surface hover:text-foreground",
+                  i === cursor && "group-focus:outline group-focus:outline-2 group-focus:outline-offset-1 group-focus:outline-red-400",
+                )}>
+                {ligada ? "✓ " : ""}{o.nome}
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-1 px-1 text-[11px] text-muted-foreground">{marcada.nome}: {marcada.dica}. Vários juntos; Espaço liga e desliga.</p>
+      </div>
+    </div>
   )
 }
 

@@ -3,8 +3,11 @@
 // Eixos: a física é um plano (x, y) com y para a esquerda. No Three o "para cima"
 // é y, então o ponto (x, y) vira (x, altura, -y) e a direção psi vira rotation.y = psi.
 // A altura é a da pista (pista.ts `z`, relevo) ou a do terreno (terreno.ts) em volta.
+import { definirReflexo, escurecer } from "./reflexo"
+import type { PainelDeBordo } from "./painel3d"
+import { esquentarFreios } from "./freio3d"
 import {
-  AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  AmbientLight, BoxGeometry, BufferAttribute, Float32BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
@@ -26,13 +29,14 @@ import { ALERTA, SEM_SINAIS, type Sinais } from "./sinais"
 import { LuzesSinais } from "./sinais3d"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
 import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
-import { VISUAL_PADRAO, type VisualCarro, normalizarVisual } from "./visual"
+import { type OuvirPlateia, animoDaPlateia, pertoDaPlateia } from "./plateia"
+import { VISUAL_PADRAO, type VisualCarro, coresDe, normalizarVisual } from "./visual"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { PIT, type Pit, entre, naFrenteDasGaragens, naGaragem, portaDasGaragens, recuoDo } from "./pit"
 import { amassarCarro } from "./amassado"
-import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox } from "./equipe3d"
+import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox, type SomDaEquipe } from "./equipe3d"
 import { Torcida, assentosDaCena } from "./torcida3d"
-import { GARAGEM_3D, montarGaragens } from "./garagens3d"
+import { type CoresMinhas, GARAGEM_3D, montarGaragens } from "./garagens3d"
 import { CAMINHAO, CaminhaoIndo, GUINCHO_3D, type Quebra, RAIO_RODA_GUINCHO, montarBraco, montarGuincho, posarGuincho, poseDoGuincho } from "./guincho3d"
 import { type Dano, ativo, destruido } from "./dano"
 import { texAsfalto, texBeiraDeNeve, texBrita, texDoChao, texLamaDeNeve, texPoca } from "./texturas"
@@ -99,6 +103,12 @@ const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
  *   na curva mais fechada que o pneu aguenta), não pelo ângulo real: com a direção
  *   assistida o ângulo certo é pequeno (4° a 6° em alta) e some na tela.
  */
+/** O muro entre a pista e o box (m): o concreto e a tela de proteção por cima, até `tela`. */
+export const MURO_BOX = { alto: 1.15, tela: 3.2 }
+
+/** O volante do cockpit (render3d, girarVolante): até 900°/s, com 50 ms de atraso. */
+export const VOLANTE_MAO = { rapidez: 900 * Math.PI / 180, atraso: 0.05 }
+
 /** Ângulo das rodas da frente no desenho (rad). */
 const rodaNaTela = (c: Carro) => Math.max(-0.6, Math.min(0.6, fracaoDoLimite(c) * EMOCAO.rodaNoLimite))
 
@@ -249,7 +259,7 @@ export class Cena3D {
    * A pit lane (pit.ts): o asfalto na faixa de grama da reta dos boxes, a mureta entre as
    * linhas do limitador, as duas linhas brancas e o box amarelo onde o carro para.
    */
-  private pitLane(s: Scene, p: Pista, pit: Pit, asfalto: MeshLambertMaterial | MeshPhongMaterial, vc: <M extends MeshLambertMaterial | MeshBasicMaterial | MeshPhongMaterial>(m: M) => M, doJogador: number, [muroA, muroB]: readonly [number, number]) {
+  private pitLane(s: Scene, p: Pista, pit: Pit, asfalto: MeshLambertMaterial | MeshPhongMaterial, vc: <M extends MeshLambertMaterial | MeshBasicMaterial | MeshPhongMaterial>(m: M) => M, doJogador: number, [muroA, muroB]: readonly [number, number], minhas: CoresMinhas) {
     const passo = p.comprimento / p.n, sDe = (i: number) => i * passo
     const no = (a: number, b: number) => (i: number) => entre(sDe(i), a, b)
     const L = pit.lado, fora = p.muro - 0.4
@@ -260,7 +270,7 @@ export class Cena3D {
     const branco = new MeshBasicMaterial({ color: COR.linha })
     s.add(new Mesh(faixa(p, L * (fora - 0.25), L * (fora - 0.05), 0.02, no(pit.entra, pit.sai)), branco))
     const tracejado = (a: number, b: number) => (i: number) => no(a, b)(i) && Math.floor(i / 3) % 2 === 0
-    for (const [a, b] of [[pit.entra, pit.limita], [pit.libera, pit.sai]]) {
+    for (const [a, b] of [[pit.entra, pit.limita], [pit.funde, pit.sai]]) {
       const dentroDe = (i: number) => {
         // a borda da pit lane vem da beira da pista até a mureta (entrada) e volta (saída)
         const k = Math.max(0, Math.min(1, (sDe(i) - a) / (b - a)))
@@ -285,16 +295,27 @@ export class Cena3D {
     // linhas do limitador (de lado a lado da pit lane) e as garagens com as vagas (lote 4)
     for (const lin of [pit.limita, pit.libera]) s.add(new Mesh(faixa(p, L * pit.dentro, L * fora, 0.024, no(lin - 0.6, lin + 0.6)), branco))
     // a equipe de cada garagem e o fiscal da bandeirada (equipe3d.ts)
-    this.equipe = new EquipeDoBox(p, pit, doJogador, s)
+    this.equipe = new EquipeDoBox(p, pit, doJogador, s, minhas)
     this.bandeirada = new Bandeirada(p, pit)
     s.add(this.bandeirada.grupo)
-    const garagens = montarGaragens(p, pit, doJogador)
+    const garagens = montarGaragens(p, pit, doJogador, minhas)
     this.destaqueVaga = (garagens.userData.destaque as MeshBasicMaterial | undefined) ?? null
     s.add(garagens)
-    // mureta: concreto com faixas vermelhas e brancas, baixa (o carro vê por cima)
-    const concreto = vc(new MeshLambertMaterial({ side: DoubleSide })), trecho = no(pit.limita, pit.libera - 2)
-    s.add(new Mesh(parede(p, L * (pit.mureta - PIT.meiaMureta), 0.85, (i) => (Math.floor(i / 4) % 2 ? 0xd92b2b : 0xeef0f2), trecho), concreto))
-    s.add(new Mesh(parede(p, L * (pit.mureta + PIT.meiaMureta), 0.85, () => 0xc9cdd3, trecho), concreto))
+    // o muro do box: concreto com faixas vermelhas e brancas, do limitador até o fim da faixa de
+    // aceleração, com a tela de proteção por cima, como nos autódromos (dono, 16/12: "separação
+    // entre a pista e os boxes maior, para garantir que ninguém se bata")
+    const concreto = vc(new MeshLambertMaterial({ side: DoubleSide })), trecho = no(pit.limita, pit.funde - 2)
+    s.add(new Mesh(parede(p, L * (pit.mureta - PIT.meiaMureta), MURO_BOX.alto, (i) => (Math.floor(i / 4) % 2 ? 0xd92b2b : 0xeef0f2), trecho), concreto))
+    s.add(new Mesh(parede(p, L * (pit.mureta + PIT.meiaMureta), MURO_BOX.alto, () => 0xc9cdd3, trecho), concreto))
+    s.add(new Mesh(parede(p, L * pit.mureta, MURO_BOX.tela, () => 0x9aa1ab, trecho), new MeshBasicMaterial({ color: 0x9aa1ab, transparent: true, opacity: 0.22, side: DoubleSide, depthWrite: false })))
+    // os postes da tela, a cada 6 m
+    const postes: BufferGeometry[] = []
+    for (let i = 0; i < p.n; i += Math.max(1, Math.round(6 / passo))) {
+      if (!trecho(i)) continue
+      const q = pontoLateral(p, i, L * pit.mureta)
+      postes.push(new BoxGeometry(0.08, MURO_BOX.tela, 0.08).translate(q.x, p.z[i] + MURO_BOX.tela / 2, -q.y))
+    }
+    if (postes.length) s.add(new Mesh(mergeGeometries(postes, false)!, new MeshLambertMaterial({ color: 0x5b6169 })))
   }
 
   /** Chuva ou neve: as rodas levantam água ou neve (spray) andando rápido. */
@@ -322,18 +343,25 @@ export class Cena3D {
     const neve = clima.tempo === "neve", chuva = clima.tempo === "chuva"
     const texChao = texDoChao(amb, clima)
     const grama = texChao(); grama.anisotropy = aniso
+    // o que os carros refletem: o céu, os morros e o chão desta pista (reflexo.ts)
+    const corChao = corMedia(grama, amb.sol.forca)
+    definirReflexo({ zenite: amb.zenite, horizonte: amb.horizonte, morro: amb.morro, chao: escurecer(corChao, 0.7) })
     // com relevo, o terreno em volta acompanha a pista e o plano fica embaixo, no horizonte
     this.terreno = montarTerreno(pista, grama, amb.vales?.(pista) ?? [])
     // a neve devolve quase toda a luz: com o sol fraco do céu fechado ficava cinza-barro; um
     // brilho próprio (a mesma textura) a deixa branca sem apagar o relevo pintado
     const brilhoDaNeve = (m: MeshLambertMaterial) => { if (neve) { m.emissive.setHex(0x8a919b); m.emissiveMap = m.map } return m }
-    const chao = new Mesh(new PlaneGeometry(6000, 6000), brilhoDaNeve(new MeshLambertMaterial({ map: grama })))
+    // o plano ganha manchas grandes de pasto, roçado e lavoura (dono, 16/12: "o fundo fundo é
+    // aquele verde plano eterno"): a cor por vértice escurece ou amarela a textura em talhões de
+    // ~100 m, mais forte longe da pista (perto ela fica como era)
+    const chao = new Mesh(new PlaneGeometry(6000, 6000, 90, 90), brilhoDaNeve(new MeshLambertMaterial({ map: grama, vertexColors: true })))
     chao.rotation.x = -Math.PI / 2; chao.position.y = this.terreno.malha ? this.terreno.base - 0.05 : -0.03
     // centrado na pista (pista longa passava de ~1,7 km da largada e a borda aparecia na
     // névoa; estudo 11-pistas-longas.md), andando em múltiplos do ladrilho de 24 m para a
     // textura seguir alinhada com a do terreno
     const centro = (a: Float64Array) => { let lo = Infinity, hi = -Infinity; for (const v of a) { lo = Math.min(lo, v); hi = Math.max(hi, v) } return Math.round((lo + hi) / 2 / 24) * 24 }
     chao.position.x = centro(pista.x); chao.position.z = -centro(pista.y)
+    talhoes(chao.geometry, pista, neve, centro(pista.x), centro(pista.y))
     s.add(chao)
     if (this.terreno.malha) {
       brilhoDaNeve(this.terreno.malha.material as MeshLambertMaterial)
@@ -377,7 +405,7 @@ export class Cena3D {
       const semMuro = pista.pit?.lado === lado ? (i: number) => !naFrenteDasGaragens(pista.pit, i * passo, lado, 0) : undefined
       s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), semMuro), vc(new MeshLambertMaterial({ side: DoubleSide }))))
     }
-    if (pista.pit) this.pitLane(s, pista, pista.pit, matAsfalto, vc, normalizarVisual(visual).equipe, amb.muro ?? [COR.muro, COR.muroFaixa])
+    if (pista.pit) this.pitLane(s, pista, pista.pit, matAsfalto, vc, normalizarVisual(visual).equipe, amb.muro ?? [COR.muro, COR.muroFaixa], coresDe(normalizarVisual(visual)))
     // a reta de arrancada tem o desenho dela (cenario-arrancada.ts): sem o quadriculado, o pórtico e as placas de freada
     const naArrancada = pista.def.id === PISTA_ARRANCADA.id, naRodovia = pista.def.id === PISTA_RODOVIA.id
     if (naArrancada) this.arrancada = montarArrancada(s, pista)
@@ -409,7 +437,7 @@ export class Cena3D {
         s.add(pl)
       }
     }
-    const cen = montarCenario(s, pista, this.terreno.altura, amb)
+    const cen = montarCenario(s, pista, this.terreno.altura, amb, corChao)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
     // placas no muro, arquibancadas nas curvas lentas, tendas e postos de fiscal (arredores.ts)
     // as garagens recuadas (pit.ts) ocupam o que era mato atrás do muro: ali não nasce nada
@@ -695,6 +723,26 @@ export class Cena3D {
 
   /** A câmera do replay neste quadro (camera-replay.ts); null: a do jogo. */
   olharDe: Olhar | null = null
+  /**
+   * Volante de verdade (volante.ts): o ângulo do volante do carro (rad, > 0 à esquerda), igual ao
+   * da mão. Com ele, o volante do cockpit e as rodas da frente mostram o ângulo real, não o
+   * exagerado do teclado (rodaNaTela). null: teclado, controle ou toque.
+   */
+  volanteNaMao: number | null = null
+  /** O ângulo em que o volante do cockpit está agora (rad, > 0 à esquerda). */
+  private volanteAgora = 0
+
+  /**
+   * O volante do cockpit gira até o ângulo pedido como uma mão gira (dono, 16/12: "um volante
+   * real, virando até chegar ali, mesmo que rápido"): no máximo `VOLANTE_MAO.rapidez` rad/s e
+   * com um atraso curto, em vez de pular de uma posição para outra.
+   */
+  private girarVolante(alvo: number, dt: number) {
+    const V = VOLANTE_MAO, k = 1 - Math.exp(-dt / V.atraso)
+    const passo = Math.max(-V.rapidez * dt, Math.min(V.rapidez * dt, (alvo - this.volanteAgora) * k))
+    this.volanteAgora += passo
+    return this.volanteAgora
+  }
   /** Os bloqueios (obras, acidentes) do último quadro do jogo: o replay os desenha parados onde ficaram. */
   bloqueiosNaTela: Bloqueios | null = null
   private emReplay = false
@@ -1074,6 +1122,7 @@ export class Cena3D {
       if (c.dano && (this.emReplay || !this.guinchar(c, g, is[k] ?? 0))) this.fumacaDoMotor(c, c.dano, h, g.position.y)
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
       posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano, this.equipe?.rodasDe(k))
+      esquentarFreios(g, c, h)
       const ch = g.userData.chassi as Group
       ch.rotation.x = porG(c.ay, SUSPENSAO.rolagemPorG)
       ch.rotation.z = porG(c.ax, SUSPENSAO.arfagemPorG)
@@ -1216,6 +1265,24 @@ export class Cena3D {
     }
   }
 
+  /**
+   * A plateia ouvida da câmera (plateia.ts): a distância até o lugar ocupado mais perto, o
+   * ânimo dele com os carros que passam, e a festa (bandeirada ou pódio). null sem torcida.
+   */
+  ouvirTorcida(): OuvirPlateia | null {
+    if (!this.torcida) return null
+    const c = this.camera.position
+    let d2 = Infinity, s = 0
+    for (const a of this.torcida.amostra) {
+      const q = (a.x - c.x) ** 2 + (a.z - c.z) ** 2
+      if (q < d2) { d2 = q; s = a.s }
+    }
+    if (d2 === Infinity) return null
+    return { perto: pertoDaPlateia(Math.sqrt(d2)), animo: animoDaPlateia(s, this.sTorcida, this.pista.comprimento), festa: this.podio ? 1 : this.festa }
+  }
+  /** Os barulhos da equipe do box desde o último quadro (o som toca, som-do-box.ts). */
+  sonsDaEquipe(): SomDaEquipe[] { return this.equipe?.tirarSons() ?? [] }
+
   /** Desenha um quadro. `fantasma` é a pose do fantasma, ou null. */
   desenhar(c: Carro, freando: boolean, fantasma: { x: number; y: number; psi: number } | null, dt: number, i = 0) {
     this.pintarLinha(c, i)
@@ -1226,6 +1293,14 @@ export class Cena3D {
     }
     const g = this.carro, p = this.pista
     this.assentar(g, c.x, c.y, c.psi, i)
+    // capotando (capotar.ts): o carro inteiro gira no eixo do comprimento, com o centro de massa
+    // na altura que a física dá e no lugar dela (a direita do carro é +z local)
+    if (c.capota) {
+      const k = c.capota, h = c.def.altura
+      g.rotation.x += k.fi
+      g.position.y += k.y - h * Math.cos(k.fi)
+      g.position.x -= h * Math.sin(k.fi) * Math.sin(c.psi); g.position.z -= h * Math.sin(k.fi) * Math.cos(c.psi)
+    }
     if (this.equipe) g.position.y += this.equipe.ergueDe(-1) // no macaco do box (equipe3d.ts)
     if (this.arrancada) posarParaquedas(g, c, this.tempo)
     const h = Math.min(dt, 1 / 30)
@@ -1234,7 +1309,8 @@ export class Cena3D {
     if (c.dano && (this.emReplay || !this.guinchar(c, g, i))) this.fumacaDoMotor(c, c.dano, h, g.position.y)
     // rodas: as da frente esterçam, todas giram com a velocidade
     this.giroRoda -= (c.vx / (g.userData.raioRoda as number)) * h
-    posarRodas(g, rodaNaTela(c), this.giroRoda, c.dano, this.equipe?.rodasDe(-1))
+    posarRodas(g, this.volanteNaMao !== null ? c.delta : rodaNaTela(c), this.giroRoda, c.dano, this.equipe?.rodasDe(-1))
+    esquentarFreios(g, c, h)
     // carroceria: rola para fora da curva e mergulha na freada, numa mola que passa um
     // pouco do ponto (é aí que a inércia aparece). Esquerda da física é -z no Three.
     const ch = g.userData.chassi as Group
@@ -1323,6 +1399,7 @@ export class Cena3D {
     this.camera.rotateZ(capo ? -this.rol : Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
     let fov = EMOCAO.fovBase + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) + (capo ? CAPO.fovExtra : 0)
     this.cockpit.visible = dentro && !vista
+    if (this.cockpit.visible) (this.cockpit.userData.painel as PainelDeBordo | undefined)?.atualizar(c, this.tempo, h)
     for (const m of g.userData.carroceria as Mesh[]) m.visible = !this.cockpit.visible
     if (vista) {
       // olhar para trás (Tab) e ré: na frente do carro, mirando nele ou atrás dele
@@ -1340,7 +1417,7 @@ export class Cena3D {
       ch.getWorldQuaternion(this.q)
       this.camera.quaternion.copy(this.q).multiply(this.qv.setFromEuler(this.eu.set(0, -Math.PI / 2 + this.olhar, 0)))
       this.camera.rotateX(-VISTA.dentro.olhaBaixo)
-      ;(this.cockpit.userData.volante as Group).rotation.x = -rodaNaTela(c) * 4.5
+      ;(this.cockpit.userData.volante as Group).rotation.x = -this.girarVolante(this.volanteNaMao ?? rodaNaTela(c) * 4.5, dt)
       fov = VISTA.dentro.fov + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) * 0.6
     }
     // guinchado: a câmera sai do carro e mostra o resgate de fora (a da física ficava olhando a
@@ -1491,4 +1568,40 @@ export class Cena3D {
     this.destruir()
     this.renderer.forceContextLoss()
   }
+}
+
+/**
+ * A cor do chão como ela sai na tela (a média da textura, com a luz de dia), para o pé dos
+ * morros emendar com o plano. Sem canvas (testes), um verde de grama.
+ */
+function corMedia(t: { image?: unknown }, sol: number): number {
+  const cv = t.image as HTMLCanvasElement | undefined, ctx = cv?.getContext?.("2d")
+  const d = ctx?.getImageData?.(0, 0, cv!.width, cv!.height)?.data
+  if (!d || !d.length) return 0x4f7a38
+  let r = 0, g = 0, b = 0, n = 0
+  for (let k = 0; k < d.length; k += 4 * 16) { r += d[k]; g += d[k + 1]; b += d[k + 2]; n++ }
+  const luz = Math.min(1.25, 0.55 + 0.3 * sol)
+  return new Color().setRGB(r / n / 255, g / n / 255, b / n / 255, SRGBColorSpace).multiplyScalar(luz).getHex()
+}
+
+/**
+ * Talhões no plano: cada vértice ganha um tom (células de ~110 m sorteadas entre lavoura
+ * amarelada, mato mais escuro, roçado claro e pasto), que vai de nada na beira da pista a cheio
+ * a 150 m dela. (`ox`, `oy`): onde o meio do plano caiu, nas coordenadas da física; o plano está
+ * em pé antes do `rotation.x`, e o y dele é o y da física.
+ */
+function talhoes(g: BufferGeometry, p: Pista, neve: boolean, ox: number, oy: number) {
+  const P = g.getAttribute("position"), cor = new Float32Array(P.count * 3).fill(1)
+  const h = (i: number, j: number) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v) }
+  for (let k = 0; k < P.count && !neve; k++) {
+    const x = P.getX(k) + ox, y = P.getY(k) + oy, ci = Math.floor(x / 110), cj = Math.floor(y / 110)
+    let d2 = Infinity
+    for (let i = 0; i < p.n; i += 8) d2 = Math.min(d2, (p.x[i] - x) ** 2 + (p.y[i] - y) ** 2)
+    const forca = Math.min(1, Math.max(0, (Math.sqrt(d2) - p.muro - 20) / 150))
+    if (!forca) continue
+    const v = h(ci, cj), w = h(ci + 17, cj - 9)
+    const tom = v < 0.2 ? [1.2, 1.08, 0.58] : v < 0.42 ? [0.66, 0.78, 0.64] : v < 0.58 ? [1.1, 1.1, 0.86] : [0.88 + 0.18 * w, 0.93 + 0.14 * w, 0.88]
+    for (let c = 0; c < 3; c++) cor[3 * k + c] = 1 + (tom[c] - 1) * forca
+  }
+  g.setAttribute("color", new Float32BufferAttribute(cor, 3))
 }

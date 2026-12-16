@@ -8,6 +8,7 @@ import { novoDano } from "../dano"
 import { CAMINHAO, CaminhaoIndo, GUINCHO_3D, poseDoGuincho } from "../guincho3d"
 import { deriva, velocidade } from "../carro"
 import { montarCarro } from "../modelo"
+import { FORMAS, VISUAL_PADRAO } from "../visual"
 import { PISTAS, PISTA_TESTE, montarPista } from "../pista"
 
 // o carro pinta adesivos e a sombra num canvas: no Node basta um de mentira (como visual.test)
@@ -36,6 +37,17 @@ describe("carro amassado", () => {
     expect(pontas(g).zMin).toBeGreaterThan(antes.zMin + 0.02) // a esquerda (-z) entrou (a mossa ondula: a ponta mais de fora entra menos)
     amassarCarro(g, novoDano())
     expect(pontas(g)).toEqual(antes)
+  })
+
+  // dono, 16/12: "quando eu aperto o f8 o jogo crasha" (a asa virou um grupo e o amassado lia a geometria dele)
+  it("o carro do jogador com asa amassa sem quebrar", () => {
+    let comAsa = 0
+    for (const forma of FORMAS) for (const asa of [0, 2]) {
+      const g = montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, forma: forma.id, asa, kit: 3 }, "jogador")
+      if (g.userData.asa) comAsa++
+      expect(() => amassarCarro(g, { ...novoDano(), traseira: 1, frente: 1 })).not.toThrow()
+    }
+    expect(comAsa).toBeGreaterThan(0)
   })
 })
 

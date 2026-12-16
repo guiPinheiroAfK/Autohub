@@ -10,9 +10,10 @@ import { type VisualCarro, normalizarVisual } from "../visual"
 /**
  * Sobe quando o formato muda: versões diferentes não entram na mesma sala. 2: visual do carro no
  * "ola". 3: "chegada" sem tempo (desclassificado na arrancada). 5: clima da sala. 6: pneus e
- * dano ligados pelo dono. 8: trânsito com amigos (a via, o placar e o pacote de transito-sala.ts).
+ * dano ligados pelo dono. 8: trânsito com amigos (a via, o placar e o pacote de transito-sala.ts). 9: a estética por
+ * disciplina no visual (estudo 14), e a mensagem cabe em 8000 caracteres (12 receitas maiores).
  */
-export const VERSAO_PROTOCOLO = 8
+export const VERSAO_PROTOCOLO = 9
 /**
  * Carros por sala, gente e bots somados (dono, 08/12: "total de 12 é mais legal"). Era 4
  * (decisão C1). 4: sala com espera (carro do dono, pronto), bots e classificação.
@@ -107,7 +108,7 @@ const grade = (g: unknown): number[] | null =>
 
 /** Texto de um canal → evento válido, ou null. */
 export function lerEvento(dado: unknown): Evento | null {
-  if (typeof dado !== "string" || dado.length > 4000) return null
+  if (typeof dado !== "string" || dado.length > 8000) return null
   let o: Record<string, unknown>
   try { o = JSON.parse(dado) } catch { return null }
   if (!o || typeof o !== "object") return null

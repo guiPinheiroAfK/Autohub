@@ -7,8 +7,10 @@ import {
 } from "three"
 import type { CarroDef } from "./carro"
 import { montarCarro, posarRodas } from "./modelo"
+import { montarPiloto } from "./podio"
 import { soltar } from "./soltar"
-import type { VisualCarro } from "./visual"
+import { type VisualPiloto, coresDoPiloto } from "./traje"
+import { type VisualCarro, coresDe } from "./visual"
 
 /** Px em volta do carro cobertos por outra coisa (os painéis do lobby): ele fica no meio do que sobra. */
 export interface Margens { esquerda: number; direita: number; topo: number; base: number }
@@ -54,6 +56,10 @@ export class Vitrine {
   private chao = new Group()
   private fundo = new Color(FUNDO)
   private carro: Group | null = null
+  /** O piloto em pé ao lado da porta (só na Garagem, que passa o traje): null sem ele. */
+  private piloto: Group | null = null
+  private traje: VisualPiloto | null = null
+  private visual: VisualCarro
   private raf = 0
   private t0 = performance.now()
   private entrou = 0
@@ -72,6 +78,7 @@ export class Vitrine {
     this.canvas = canvas
     this.margens = margens
     this.def = def
+    this.visual = visual
     this.renderer = new WebGLRenderer({ canvas, antialias: true })
     this.renderer.autoClear = false
     // no celular 1,5 já fica nítido, e são duas passadas por quadro
@@ -144,8 +151,29 @@ export class Vitrine {
     g.rotation.y = Math.PI / 2 // o carro aponta em +x; a vitrine começa de três-quartos
     posarRodas(g, 0.25, 0)
     this.carro = g
+    this.visual = visual
     this.palco.add(g)
+    this.vestir(this.traje) // as cores do macacão de fábrica e do capacete vêm do carro
     this.enquadrar()
+  }
+
+  /**
+   * O piloto em pé na frente do palco, sem o capacete (que ele segura):
+   * dá para ver o macacão e a pele que se escolhe (dono, 15/12: "a garagem só mostra o carro").
+   * null tira o piloto.
+   */
+  vestir(traje: VisualPiloto | null) {
+    if (this.piloto) { this.mundo.remove(this.piloto); soltar(this.piloto); this.piloto = null }
+    this.traje = traje
+    if (!traje) return
+    const c = coresDoPiloto(traje, coresDe(this.visual))
+    const p = montarPiloto(c.terno, c.capacete, "parado", { pele: c.pele, capaceteNaMao: true })
+    // parado na frente do palco, à direita, olhando para a câmera: o carro gira atrás dele sem
+    // encostar (as pontas do carro passam a ~2,5 m do meio)
+    p.position.set(2.0, 0, 2.2)
+    p.rotation.y = -0.45
+    this.piloto = p
+    this.mundo.add(p)
   }
 
   /** Muda o que está coberto em volta do carro. */

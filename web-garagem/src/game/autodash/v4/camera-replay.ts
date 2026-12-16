@@ -38,11 +38,29 @@ export function cameraDeTv(p: Pista, c: Alvo): Olhar {
 /** O ângulo da lente para caber `m` metros na altura da imagem a `d` metros. */
 export const lente = (d: number, m: number) => Math.max(TV.fov[0], Math.min(TV.fov[1], (2 * Math.atan(m / 2 / Math.max(1, d)) * 180) / Math.PI))
 
-/** Do alto, atrás do carro, virada pela pista (e não pelo carro: não balança quando ele escorrega). */
-export function cameraDoAlto(p: Pista, c: Alvo): Olhar {
+/**
+ * O helicóptero não vira nem sobe de estalo: o rumo e a altura vão atrás dos da pista com esses
+ * tempos (s). Antes iam juntos com o ponto da pista, que a fita guarda 30 vezes por segundo, e a
+ * câmera dava saltos (dono, 16/12: "não parece que segue, parece que teleporta").
+ */
+export const HELI = { rumo: 0.6, alto: 0.4 }
+export interface Heli { r: number; z: number }
+
+/**
+ * Do alto, atrás do carro, virada pela pista (e não pelo carro: não balança quando ele escorrega).
+ * Com `h`, o rumo e a altura seguem suaves por `dt` s (h vazio ou dt 0 num corte: começa no alvo).
+ */
+export function cameraDoAlto(p: Pista, c: Alvo, h: Heli | null = null, dt = 0): Olhar {
   const n = p.n, i = (c.i - Math.round(6 / PASSO) + n) % n, j = (c.i + Math.round(10 / PASSO)) % n
-  const r = Math.atan2(p.y[j] - p.y[i], p.x[j] - p.x[i])
-  return { de: [c.x - Math.cos(r) * 17, c.y - Math.sin(r) * 17, c.z + 13], para: [c.x + Math.cos(r) * 5, c.y + Math.sin(r) * 5, c.z], fov: 46 }
+  let r = Math.atan2(p.y[j] - p.y[i], p.x[j] - p.x[i]), z = c.z
+  if (h) {
+    if (!Number.isFinite(h.r)) { h.r = r; h.z = z }
+    const kr = 1 - Math.exp(-dt / HELI.rumo), kz = 1 - Math.exp(-dt / HELI.alto)
+    h.r += Math.atan2(Math.sin(r - h.r), Math.cos(r - h.r)) * kr
+    h.z += (z - h.z) * kz
+    r = h.r; z = h.z
+  }
+  return { de: [c.x - Math.cos(r) * 17, c.y - Math.sin(r) * 17, z + 13], para: [c.x + Math.cos(r) * 5, c.y + Math.sin(r) * 5, z], fov: 46 }
 }
 
 /** A câmera que o dedo ou o mouse leva em volta do carro. Ângulos em graus. */

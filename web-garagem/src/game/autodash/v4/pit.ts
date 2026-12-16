@@ -17,8 +17,11 @@ import type { Pista, Projecao } from "./pista"
 export interface Pit {
   /** Lado da pit lane (-1 = direita, o dos boxes). */
   lado: -1 | 1
-  /** s (m) de cada marco: entrada abre, linha do limitador, box, fim do limitador, saída fecha. */
-  entra: number; limita: number; box: number; libera: number; sai: number
+  /**
+   * s (m) de cada marco: entrada abre, linha do limitador, box, fim do limitador, fim do muro da
+   * faixa de aceleração (`funde`: daí até `sai` o carro volta para a pista) e saída fecha.
+   */
+  entra: number; limita: number; box: number; libera: number; funde: number; sai: number
   /** Afastamento lateral (m, sem sinal): borda de dentro da pit lane e o eixo da mureta. */
   dentro: number; mureta: number
   /** Centro da pit lane (m, com sinal), onde o carro anda e para. */
@@ -86,6 +89,23 @@ export const PIT = {
   recuo: 4, recuoFolga: 8, rampa: 10,
   /** Grama mínima (m) para caber a pit lane. */
   gramaMin: 8,
+  /**
+   * A faixa de aceleração depois do limitador (dono, 16/12: "imagina na vida real alguém saindo a
+   * 80 km/h na mesma pista que tem gente a 270, papo de ser desintegrado"). Como nos autódromos de
+   * verdade: passada a linha do limitador o carro acelera livre por `acelera` m, com o muro entre
+   * ele e a pista (de 80 a ~170 km/h a 0,6 g), e volta para ela em `funde` m, terminando pelo menos
+   * `antesDaCurva` m antes do fim da reta (lá o pelotão já está freando). Onde a reta não dá, fica
+   * como era.
+   */
+  acelera: 200, funde: 60, antesDaCurva: 200,
+}
+
+/** m de reta (curvatura abaixo de 1/600 m) a partir da linha de largada. */
+function retaDaLargada(p: Pista): number {
+  const passo = p.comprimento / p.n
+  let i = 0
+  while (i < p.n / 2 && Math.abs(p.k[i]) < 1 / 600) i++
+  return i * passo
 }
 
 /** Monta a pit lane da pista, ou null (sem boxes ou sem espaço). */
@@ -94,9 +114,12 @@ export function pitDa(p: Pista, comBoxes: boolean): Pit | null {
   if (!comBoxes || grama < PIT.gramaMin) return null
   // a reta precisa ir até a saída: as pistas com boxes têm ~500 m ou mais depois da linha
   const reta = Math.min(500, p.comprimento * 0.2)
-  const sai = reta - 40
+  const sai0 = reta - 40
   const dentro = p.meia + 1.6, mureta = p.meia + 0.8
-  const limita = PIT.limitador, libera = sai - PIT.limitador, n = GARAGENS.equipes.length
+  const limita = PIT.limitador, libera = sai0 - PIT.limitador, n = GARAGENS.equipes.length
+  // a faixa de aceleração, se a reta deixar; senão a saída de sempre, logo depois do limitador
+  const longe = Math.min(libera + PIT.acelera + PIT.funde, retaDaLargada(p) - PIT.antesDaCurva)
+  const sai = Math.max(sai0, longe), funde = Math.max(libera, sai - PIT.funde)
   // as garagens ocupam o trecho do limitador, com folga para entrar e sair da faixa de trabalho
   // (e um vão entre elas, se sobrar espaço)
   const espaco = libera - limita - 30
@@ -104,7 +127,7 @@ export function pitDa(p: Pista, comBoxes: boolean): Pit | null {
   const vao = Math.max(0, Math.min(GARAGENS.vao, (espaco - n * largura) / (n - 1)))
   const meio = (limita + libera) / 2, garagens = Array.from({ length: n }, (_, k) => Math.round(meio + (k - (n - 1) / 2) * (largura + vao)))
   return {
-    lado: -1, entra: 12, limita, box: garagens[JOGADOR_GARAGEM], libera, sai,
+    lado: -1, entra: 12, limita, box: garagens[JOGADOR_GARAGEM], libera, funde, sai,
     dentro, mureta, eixo: -(dentro + (p.muro - 0.4 - dentro) / 2), garagens, largura,
   }
 }
@@ -178,5 +201,5 @@ export function noBox(pit: Pit, proj: Projecao): boolean {
   return ate < PIT.folgaBox && proj.lado * pit.lado > pit.mureta
 }
 
-/** Onde há mureta (s), para a física e o desenho. */
-export const temMureta = (pit: Pit, s: number) => entre(s, pit.limita, pit.libera)
+/** Onde há mureta (s), para a física e o desenho: do limitador até o fim da faixa de aceleração. */
+export const temMureta = (pit: Pit, s: number) => entre(s, pit.limita, pit.funde)

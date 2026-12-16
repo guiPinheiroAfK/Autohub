@@ -62,6 +62,7 @@ export function Toque({ estado: e, opcoes, tocar, sinal, volante, acao }: Props)
       </div>
       <div className="absolute right-2 top-2 flex gap-2">
         {e.piloto && <Acao onClick={() => acao("piloto")} rotulo="Piloto de teste mostra" largo>VER</Acao>}
+        {e.servico && <Acao onClick={() => acao("servico")} rotulo="O que a equipe faz na próxima parada" largo>{e.servico}</Acao>}
         {e.pneu && <Acao onClick={() => acao("pneu")} rotulo="Pneu da próxima parada" largo>{e.pneu.toUpperCase()}</Acao>}
         <Acao onClick={() => acao("resgate")} rotulo="Voltar para a pista"><LifeBuoy className="size-4" /></Acao>
         <Acao onClick={() => acao("camera")} rotulo="Trocar câmera"><Camera className="size-4" /></Acao>

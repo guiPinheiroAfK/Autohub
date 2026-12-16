@@ -1,6 +1,6 @@
 # Créditos dos sons gravados
 
-Gravações do Freesound, baixadas como prévia HQ (MP3). As CC0 não exigem
+Gravações do Freesound, baixadas como prévia HQ (MP3), e do BigSoundBank (WAV, convertidas). As CC0 não exigem
 crédito (fica registrado por cortesia e para rastrear a origem); as **CC BY 4.0
 exigem** — o crédito abaixo vale para o jogo e para qualquer redistribuição.
 Os arquivos daqui são versões editadas (trechos recortados, mono, normalizados).
@@ -14,6 +14,10 @@ Os arquivos daqui são versões editadas (trechos recortados, mono, normalizados
 | `v8-escape.mp3` (alto, 3500–6000 rpm, filtrado) | [1953 Studebaker Idle up to 6000rpm](https://freesound.org/s/238847/), a mesma gravação de `v8-cruzado` | lonemonk | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `i6.mp3` / `.json` | [Import car revs on Chassis Dyno with Turbo.wav](https://freesound.org/s/496171/) | editboy23 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `partida.mp3` | [Car Ignition Key - Engine Starting Running Idle 2.wav](https://freesound.org/s/50898/) | RutgerMuller | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `plateia-palmas.mp3` (palmas da arquibancada, em laço) | [Applause: 150 People](https://bigsoundbank.com/applause-150-people-s0019.html) (ID 0019) | BigSoundBank | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `plateia-aplauso.mp3` (aplauso da bandeirada) | Applause #1 (ID 2363), [BigSoundBank](https://bigsoundbank.com/search?q=applause) | BigSoundBank | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `box-parafusadeira.mp3` (pistola das rodas no box) | [Impact wrench #1](https://bigsoundbank.com/impact-wrench-1-s0964.html) (ID 0964) | BigSoundBank | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `box-martelo.mp3` (martelo no painel, no box) | [Anvil #2](https://bigsoundbank.com/anvil-2-s3590.html), BigSoundBank | Pablo Bergel | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 Os bancos `sim-*` foram **gravados por nós** no [Engine Simulator](https://github.com/ange-yaghi/engine-sim)
 (AngeTheGreat, licença MIT), v0.1.11a, em 15/11/2026 (F136, 454, Audi, EJ25 e VQ35HR
