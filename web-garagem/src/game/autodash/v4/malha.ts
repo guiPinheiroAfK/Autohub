@@ -303,7 +303,7 @@ export function pecasDaMalha(id: string, a: number, b: number, largura: number):
   const chave = [id, a, b, largura].join(":"), r = m.raioRoda * s
   let miolo = cacheMiolo.get(chave)
   if (!miolo) {
-    miolo = mioloDaMalha(Object.values(out).map((g) => g.getAttribute("position").array as Float32Array), [{ x: a, r }, { x: -b, r }])
+    miolo = mioloDaMalha(Object.values(out).map((g) => g.getAttribute("position").array as Float32Array), [{ x: a, r }, { x: -b, r }], largura / 2 - 0.2)
     cacheMiolo.set(chave, miolo)
   }
   if (miolo.length) {
@@ -327,7 +327,7 @@ export function pecasDaMalha(id: string, a: number, b: number, largura: number):
  * aparecer por fora): o septo do meio da largura fecha a vista de lado, o piso a de cima e
  * o septo no meio do entre-eixos a de frente; só os pedaços por onde se via através.
  */
-function mioloDaMalha(partes: Float32Array[], rodas: { x: number; r: number }[]): number[] {
+function mioloDaMalha(partes: Float32Array[], rodas: { x: number; r: number }[], rodaDentro = 9): number[] {
   const folga = 0.04
   // os pontos em que a reta paralela ao eixo `k`, na altura (a, b) dos outros dois, cruza a
   // malha. Cada eixo tem uma grade de 5 cm com os triângulos de cada célula (milhares de raios)
@@ -385,6 +385,10 @@ function mioloDaMalha(partes: Float32Array[], rodas: { x: number; r: number }[])
     if (!Number.isFinite(y0)) return null
     // a soleira, de lado: o primeiro raio de lado que pega a lataria, de baixo para cima
     for (let h = 0.05; h < y0; h += 0.03) if (cruza(2, x, h).length) { y0 = h; break }
+    // o assoalho (por baixo): na altura da soleira, até a lataria de cada lado; entre as rodas,
+    // até a roda por dentro
+    const naRoda = rodas.some((r) => Math.abs(x - r.x) < r.r + 0.12)
+    const zSol = meio(cruza(2, x, y0 + 0.02)), chao = { y: y0 + 0.015, z: naRoda ? Math.min(zSol, rodaDentro) : zSol }
     if (rodas.some((r) => Math.abs(x - r.x) < r.r + 0.1)) y0 = Math.min(y0, rodas[0].r)
     y1 -= folga // o fundo fica na altura do ponto mais baixo da lataria (por baixo ninguém vê)
     // nas pontas o para-choque é redondo: o septo fica só nas alturas em que a lataria, no meio
@@ -406,7 +410,7 @@ function mioloDaMalha(partes: Float32Array[], rodas: { x: number; r: number }[])
       if (zs.length) largo = Math.max(largo, Math.min(...zs.map(Math.abs).filter((v) => v > 0.05), 9) - folga)
       if (zh > z) { z = zh; yp = h }
     }
-    return { x, y0: sy0, y1: Math.max(sy1, sy0), yp, z: z > folga ? z : 0, largo }
+    return { x, y0: sy0, y1: Math.max(sy1, sy0), yp, z: z > folga ? z : 0, largo, chao }
   })
   // uma fatia sem os dois lados (uma tomada de ar aberta) leva o piso das vizinhas
   for (let n = 1; n < N; n++) {
@@ -429,12 +433,24 @@ function mioloDaMalha(partes: Float32Array[], rodas: { x: number; r: number }[])
     const a = fatias[n], b = fatias[n + 1]
     if (!a || !b) continue
     if (a.y1 > a.y0 + folga && b.y1 > b.y0 + folga) fechar(2, [a.x, a.y0, 0], [b.x, b.y0, 0], [b.x, b.y1, 0], [a.x, a.y1, 0])
-    if (a.z > 0 && b.z > 0) {
-      // entre as fatias a lataria pode entrar (uma tomada de ar): o piso não passa do meio
-      const zs = cruza(2, (a.x + b.x) / 2, (a.yp + b.yp) / 2).map(Math.abs).filter((v) => v > 0.05)
-      const zm = zs.length ? Math.min(...zs) - folga : 9, za = Math.min(a.z, zm), zb = Math.min(b.z, zm)
-      if (za > folga || zb > folga) fechar(1, [a.x, a.yp, -za], [a.x, a.yp, za], [b.x, b.yp, zb], [b.x, b.yp, -zb])
-    }
+    // (o piso de dentro, 40 cm acima da soleira, saiu em 16/12: o assoalho de baixo fecha a
+    // vista de cima pelo lado de dentro, escuro, e o de baixo pelo de fora)
+  }
+  // o assoalho, virado para baixo (dono, 16/12, com o carro capotado: "os carros continuam
+  // ocos"): de baixo se via o piso de dentro, 40 cm acima, e o escuro da casca. Fatias
+  // vizinhas quase iguais viram um pedaço só (poucos triângulos)
+  // (de 3 em 3 fatias, ~30 cm: o orçamento de 5 mil triângulos do carro mais cheio sobra pouco)
+  const todos = fatias.filter((f): f is NonNullable<typeof f> => !!f && f.chao.z > folga)
+  const chaos = todos.filter((_, n) => n % 3 === 0 || n === todos.length - 1)
+  let ini = 0
+  for (let n = 1; n < chaos.length; n++) {
+    const a = chaos[ini], b = chaos[n], prox = chaos[n + 1]
+    const reta = prox && Math.abs(prox.chao.y - a.chao.y) < 0.03 && Math.abs(prox.chao.z - a.chao.z) < 0.06
+    if (reta) continue
+    // de uma fatia à outra vale a menor largura (o assoalho não sai para fora da lataria)
+    const za = Math.min(a.chao.z, b.chao.z), zb = za
+    quad([a.x, a.chao.y, -za], [b.x, b.chao.y, -zb], [b.x, b.chao.y, zb], [a.x, a.chao.y, za])
+    ini = n
   }
   // o septo de frente, no meio do carro: linhas da soleira até o teto
   const m = fatias[N >> 1]

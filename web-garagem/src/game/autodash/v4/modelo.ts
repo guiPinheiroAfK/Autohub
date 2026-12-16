@@ -21,6 +21,7 @@ import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeom
 import type { CarroDef } from "./carro"
 import type { Dano } from "./dano"
 import { comDisco, materialDaRoda } from "./freio3d"
+import { PainelDeBordo } from "./painel3d"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
 import { carroceriaPorSecoes } from "./carroceria"
 import { COR_DA_PECA, type PecaMalha, fecharPorDentro, pecasDaMalha } from "./malha"
@@ -904,7 +905,8 @@ export function montarCockpit(def: CarroDef): Group {
   // painel: do para-brisa até perto do volante, com uma aba sobre os mostradores
   // (vai até o assoalho: de dentro, a carroceria por baixo não aparece)
   caixa(0.55, 0.42, Wc * 0.96, escuro, xPara - 0.3, 0.61, 0)
-  caixa(0.16, 0.05, 0.4, escuro, olho.x + 0.64, 0.845, olho.z)
+  caixa(0.18, 0.04, 0.34, escuro, olho.x + 0.66, 0.93, olho.z) // a aba sobre o painel de instrumentos
+  caixa(0.06, 0.15, 0.34, escuro, olho.x + 0.7, 0.85, olho.z) // o fundo do painel
   caixa(xPara - xTras, 0.04, Wc * 0.92, escuro, (xPara + xTras) / 2, 0.42, 0)
   // teto e colunas do para-brisa
   // (o forro a ~12 cm da cabeça: mais perto, o corte da câmera o atravessava)
@@ -927,6 +929,11 @@ export function montarCockpit(def: CarroDef): Group {
   // os antebraços ficam na coluna, que não gira, descendo para o colo: presos ao volante eles
   // subiam na tela a cada curva (dono, 09/12)
   for (const lado of [-1, 1]) { const braco = new Mesh(new BoxGeometry(0.26, 0.065, 0.07), manga); braco.position.set(-0.16, -0.06, lado * 0.16); braco.rotation.z = -0.35; coluna.add(braco) }
+  // o painel de instrumentos (painel3d.ts) atrás do volante, sob a aba, virado para o motorista
+  const painel = new PainelDeBordo()
+  // (~20° abaixo do olhar: entre o aro e o miolo do volante, como num carro)
+  painel.malha.position.set(olho.x + 0.665, 0.848, olho.z); painel.malha.rotation.set(0, -Math.PI / 2, 0); painel.malha.rotateX(-0.2)
+  g.add(painel.malha); g.userData.painel = painel
   coluna.add(volante); g.add(coluna) // até 06/12 estas duas chamadas estavam no fim do comentário acima: o volante não aparecia
   g.userData.volante = volante
   g.userData.olho = olho

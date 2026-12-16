@@ -3,6 +3,7 @@
 // Eixos: a física é um plano (x, y) com y para a esquerda. No Three o "para cima"
 // é y, então o ponto (x, y) vira (x, altura, -y) e a direção psi vira rotation.y = psi.
 // A altura é a da pista (pista.ts `z`, relevo) ou a do terreno (terreno.ts) em volta.
+import type { PainelDeBordo } from "./painel3d"
 import { esquentarFreios } from "./freio3d"
 import {
   AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
@@ -1390,6 +1391,7 @@ export class Cena3D {
     this.camera.rotateZ(capo ? -this.rol : Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
     let fov = EMOCAO.fovBase + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) + (capo ? CAPO.fovExtra : 0)
     this.cockpit.visible = dentro && !vista
+    if (this.cockpit.visible) (this.cockpit.userData.painel as PainelDeBordo | undefined)?.atualizar(c, this.tempo, h)
     for (const m of g.userData.carroceria as Mesh[]) m.visible = !this.cockpit.visible
     if (vista) {
       // olhar para trás (Tab) e ré: na frente do carro, mirando nele ou atrás dele
