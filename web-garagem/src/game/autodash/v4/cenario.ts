@@ -29,7 +29,9 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   const rLonge = Math.max(1500, raio + dLonge), rPerto = Math.max(amb.aspero ? 800 : 1100, raio + dPerto)
   const pe = (r: number, h: number): PeDoMorro | undefined => {
     if (corChao === undefined || predios) return undefined
-    const largura = Math.min(r * 0.45, Math.max(160, h * 2.6)), d = Math.max(0, r - largura - raio * 0.5)
+    // o pé nunca entra na área da pista: na serra (morros altos, pista grande) a rampa larga
+    // começava colada no muro e virava uma parede verde no meio do caminho (dono, 17/12)
+    const largura = Math.max(40, Math.min(r * 0.45, Math.max(160, h * 2.6), r - raio - 120)), d = Math.max(0, r - largura - raio * 0.5)
     const f = Math.min(1, Math.max(0, (d - amb.neblina[0]) / (amb.neblina[1] - amb.neblina[0])))
     return { cor: new Color(corChao).lerp(new Color(amb.horizonte), f).getHex(), largura }
   }

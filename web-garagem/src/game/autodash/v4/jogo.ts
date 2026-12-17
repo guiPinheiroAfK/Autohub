@@ -1,4 +1,5 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
+import { PoseDeDesenho } from "./pose-de-desenho"
 import { registroControle } from "./registro-controle"
 import { type AcaoControle, ACOES, type AcaoSinal, ehSinal, mapaTeclas, rotuloAcao } from "./controles"
 import { FICHAS } from "./ficha"
@@ -1485,12 +1486,28 @@ export class JogoV4 {
   private readonly raizes = () => [this.mundo, this.rivais, this.corrida, this.setores, this.longe, this.guinchoEm, this.ouvido]
 
   /** Avança a física `n` passos (usado pelo laço e pelas medidas). */
+  /** Os carros que o desenho mistura entre passos (os da sala têm a interpolação deles). */
+  private carrosDesenhados(): Carro[] {
+    const l = this.desenhaveis
+    l.length = 0
+    l.push(this.mundo.carro)
+    if (!this.online) {
+      if (this.rivalArrancada) l.push(this.rivalArrancada.carro)
+      for (const r of this.rivais) l.push(r.carro)
+    }
+    return l
+  }
+  private desenhaveis: Carro[] = []
+  private poseDeDesenho = new PoseDeDesenho()
+
   passos(n: number) {
     const dt = 1 / HZ
     // os carros da sala só mudam de quadro em quadro (pacote e interpolação): a lista que os
     // bots enxergam é montada uma vez aqui, não em cada passo de 240 Hz
     this.corredoresSala = null; this.amigosNaPista = null
     for (let i = 0; i < n; i++) {
+      // a pose de antes do último passo, para desenhar entre os dois (pose-de-desenho.ts)
+      if (i === n - 1) this.poseDeDesenho.guardar(this.carrosDesenhados())
       if (this.irParaGradeEm !== null && this.mundo.t >= this.irParaGradeEm) { this.irParaGradeEm = null; this.irParaGrade() }
       const driftando = this.temDrift
       if (driftando) { this.ajudasDrift.abs = this.ajudas.abs; this.ajudasDrift.contra = this.ajudas.contra }
@@ -2113,6 +2130,13 @@ export class JogoV4 {
   private placarEm = -Infinity
 
   desenhar(dt: number): number {
+    // os carros na fração do passo em que o relógio está (pose-de-desenho.ts); a física volta no fim
+    const sobra = this.pausado && !this.online ? 1 : Math.min(1, Math.max(0, this.sobra))
+    this.poseDeDesenho.misturar(sobra)
+    try { return this.desenharQuadro(dt) } finally { this.poseDeDesenho.voltar() }
+  }
+
+  private desenharQuadro(dt: number): number {
     const t0 = performance.now()
     const w = this.mundo, tv = tempoDaVolta(w)
     // no desafio, o fantasma na pista é o do amigo

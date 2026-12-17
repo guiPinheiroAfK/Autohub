@@ -31,7 +31,7 @@ export interface PeDoMorro { cor: number; largura: number }
 
 export function morros(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero = 0, predios = false, pe?: PeDoMorro): Mesh {
   if (predios) return skyline(cx, cy, raio, cor, alt, semente)
-  if (pe) return morrosComPe(cx, cy, raio, cor, alt, semente, aspero, pe)
+  if (pe) { const m = morrosComPe(cx, cy, raio, cor, alt, semente, aspero, pe); m.name = "morros"; return m }
   const rnd = sorteio(semente), N = aspero > 0 ? 180 : 96
   const alturas = Array.from({ length: N }, () => rnd())
   // suaviza: morro; com `aspero`, mistura picos (serra)
