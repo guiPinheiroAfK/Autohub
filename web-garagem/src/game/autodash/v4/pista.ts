@@ -10,6 +10,12 @@ import { type Pit, pitDa } from "./pit"
 export const PASSO = 1 // m entre amostras
 const BRITA_ANTES = 25, BRITA_DEPOIS = 45 // m de caixa de brita antes e depois da curva
 /**
+ * Área de escape asfaltada por fora das curvas sem brita (dono, 17/12: "comparando com F1, o que
+ * faz falta"): da freada até depois da saída, nas curvas de raio até `raio`. É asfalto (segura
+ * como a pista), pintado em faixas; o limite da pista continua valendo (só o atalho invalida).
+ */
+export const ESCAPE = { antes: 15, depois: 35, raio: 220 }
+/**
  * Relevo: as alturas marcadas nas peças viram uma rampa reta entre as marcas, alisada
  * por três médias móveis de RELEVO_LISO m (uma curva de sino de ~40 m de cada lado). Uma
  * troca de 10% de inclinação vira uma crista ou um vale de ~1000 m de raio vertical:
@@ -32,6 +38,8 @@ export interface PistaDef {
   pecas: Peca[]
   /** Curvas com caixa de brita por fora (onde quem erra a freada vai parar). */
   britas?: string[]
+  /** Área de escape asfaltada nas outras curvas (ESCAPE). */
+  escapes?: boolean
   /** Clima e cenário (`cenario.ts`); sem ele, o dia claro do Autódromo de Teste. */
   ambiente?: NomeAmbiente
 }
@@ -52,6 +60,7 @@ export interface Pista {
   curvas: Curva[]      // em ordem, com o índice da amostra de entrada e de saída
   retas: Trecho[]      // as retas com nome (o cenário usa)
   brita: Int8Array     // lado da caixa de brita em cada amostra (+1 esquerda, -1 direita, 0 sem)
+  escape: Int8Array    // lado da área de escape asfaltada (+1, -1 ou 0), nunca onde há brita
   meia: number         // meia-largura do asfalto
   muro: number         // distância lateral do muro
   /** Relevo da linha central: altura (m), inclinação (dh/ds, > 0 subindo) e curva vertical (d²h/ds², > 0 no vale). */
@@ -67,6 +76,7 @@ export interface Pista {
 /** O traçado do protótipo: seis curvas de tipos diferentes, cerca de 2 km. */
 export const PISTA_TESTE: PistaDef = {
   id: "proto-1",
+  escapes: true,
   nome: "Autódromo de Teste",
   largura: 12,
   grama: 9,
@@ -106,6 +116,7 @@ export const PISTA_SERRA: PistaDef = {
   // id novo com o traçado de 3,5 km (05/12): fantasma, telemetria e recordes da Serra de
   // 2 km ficam nas chaves antigas e não se misturam com os do traçado novo
   id: "serra-longa",
+  escapes: true,
   nome: "Circuito da Serra",
   largura: 12,
   grama: 9,
@@ -191,6 +202,7 @@ export const PISTA_PORTO: PistaDef = {
  */
 export const PISTA_PLANALTO: PistaDef = {
   id: "planalto",
+  escapes: true,
   nome: "Circuito do Planalto",
   largura: 12,
   grama: 9,
@@ -230,6 +242,7 @@ export const PISTA_PLANALTO: PistaDef = {
  */
 export const PISTA_LITORAL: PistaDef = {
   id: "litoral",
+  escapes: true,
   nome: "Circuito do Litoral",
   largura: 12,
   grama: 8,
@@ -262,6 +275,7 @@ export const PISTA_LITORAL: PistaDef = {
  */
 export const PISTA_INTERNACIONAL: PistaDef = {
   id: "internacional",
+  escapes: true,
   nome: "Circuito Internacional",
   largura: 13,
   grama: 10,
@@ -366,12 +380,17 @@ export function montarPista(def: PistaDef): Pista {
     if (!c) throw new Error(`pista ${def.id}: brita numa curva que não existe (${nome})`)
     for (let i = c.ini - BRITA_ANTES; i <= c.fim + BRITA_DEPOIS; i++) brita[(i + n) % n] = -c.lado
   }
+  const escape = new Int8Array(n)
+  if (def.escapes) for (const c of curvas) {
+    if (c.raio > ESCAPE.raio) continue
+    for (let i = c.ini - ESCAPE.antes; i <= c.fim + ESCAPE.depois; i++) { const k = (i + n) % n; if (!brita[k]) escape[k] = -c.lado }
+  }
   const { z, inclina, kv } = relevo(def, r.marcas, n)
   const p: Pista = {
     z, inclina, kv, plana: !z.some((h) => h !== 0),
     def, n, comprimento: n * PASSO === 0 ? 0 : r.xs.reduce((s, _, k) => s + Math.hypot(r.xs[(k + 1) % n] - r.xs[k], r.ys[(k + 1) % n] - r.ys[k]), 0),
     x: Float64Array.from(r.xs), y: Float64Array.from(r.ys), rumo: Float64Array.from(r.rumos), k: Float64Array.from(r.ks),
-    curvas, retas, brita, meia: def.largura / 2, muro: def.largura / 2 + def.grama, pit: null,
+    curvas, retas, brita, escape, meia: def.largura / 2, muro: def.largura / 2 + def.grama, pit: null,
   }
   p.pit = pitDa(p, def.pit === true)
   return p

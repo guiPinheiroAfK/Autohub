@@ -3,6 +3,7 @@
 // Eixos: a física é um plano (x, y) com y para a esquerda. No Three o "para cima"
 // é y, então o ponto (x, y) vira (x, altura, -y) e a direção psi vira rotation.y = psi.
 // A altura é a da pista (pista.ts `z`, relevo) ou a do terreno (terreno.ts) em volta.
+import { zonaDeDRS } from "./drs3d"
 import { definirReflexo, escurecer } from "./reflexo"
 import type { PainelDeBordo } from "./painel3d"
 import { esquentarFreios } from "./freio3d"
@@ -54,6 +55,9 @@ import { type CenaArrancada, type EstadoArvore, montarArrancada, posarParaquedas
 import { BrilhoRivais, fachoAlto, farois, haloDeFarol } from "./farois3d"
 import { TOM_ASFALTO, alturaNaPista, faixa, gradePintada, parede, peDoMuro, quadriculado } from "./fitas-da-pista"
 import { placa, rotulo } from "./placas3d"
+
+/** A pintura da área de escape: a faixa azul colada na zebra e a vermelha depois (m e cor). */
+const ESCAPE_PINTURA = { azul: 2.2, vermelho: 1.6, corAzul: 0x2f5fb3, corVermelho: 0xc23a32 }
 
 export const COR = {
   grama: 0x4f8a3c, asfalto: 0x5a5d63, linha: 0xf1f1f1, zebraA: 0xd92b2b, zebraB: 0xf4f4f4,
@@ -399,6 +403,17 @@ export class Cena3D {
         const brita = texBrita(); brita.anisotropy = aniso
         s.add(new Mesh(faixa(pista, lado * (m + 1.1), lado * (pista.muro - 0.2), 0.012, (i) => pista.brita[i] === lado), new MeshLambertMaterial({ map: brita })))
       }
+      // área de escape asfaltada (pista.ts ESCAPE): asfalto do fim da zebra até o muro, com a faixa
+      // azul colada na zebra e a vermelha logo depois, como nos circuitos de F1 de hoje
+      if (pista.escape.some((e) => e === lado)) {
+        const noEscape = (i: number) => pista.escape[i] === lado
+        const z0 = m + 1.1, z1 = pista.muro - 0.2
+        s.add(new Mesh(faixa(pista, lado * z0, lado * z1, 0.011, noEscape, TOM_ASFALTO), matAsfalto))
+        const pinta = vc(new MeshLambertMaterial())
+        const azul = Math.min(z1, z0 + ESCAPE_PINTURA.azul), vermelho = Math.min(z1, azul + ESCAPE_PINTURA.vermelho)
+        s.add(new Mesh(faixa(pista, lado * z0, lado * azul, 0.013, noEscape, () => (neve ? 0x8fa6c4 : ESCAPE_PINTURA.corAzul)), pinta))
+        if (vermelho > azul) s.add(new Mesh(faixa(pista, lado * azul, lado * vermelho, 0.013, noEscape, () => (neve ? 0xc49a9a : ESCAPE_PINTURA.corVermelho)), pinta))
+      }
       const [muroA, muroB] = amb.muro ?? [COR.muro, COR.muroFaixa]
       // na frente das garagens (pit.ts) o muro dá lugar a elas (a física segue com ele: é a porta)
       const passo = pista.comprimento / pista.n
@@ -424,6 +439,8 @@ export class Cena3D {
     // casa da corrida (rivais.ts, casaDaGrade), aberta para trás, com a linha na frente do bico.
     // Na reta de arrancada e no Pátio não tem grade.
     if (!naArrancada && !naRodovia && pista.def.id !== "patio-drift" && pista.def.id !== "parque-drift") s.add(gradePintada(pista))
+    // a zona de DRS na reta mais comprida (drs3d.ts): só nos circuitos
+    if (!naArrancada && !naRodovia && pista.def.escapes) { const drs = zonaDeDRS(pista); if (drs) s.add(drs) }
     // placas de freada por fora de cada curva fechada
     for (const c of naArrancada || naRodovia ? [] : pista.curvas) {
       if (c.raio > 120 || c.nome.endsWith("(saída)")) continue
