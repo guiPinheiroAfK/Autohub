@@ -1541,6 +1541,7 @@ export class JogoV4 {
       // e na rodovia, atrás de caminhão e ônibus
       if (this.transito) w.carro.vacuo = Math.max(w.carro.vacuo, vacuoAtras(w, this.transito.carros, this.pista.comprimento, abreOAr))
       if (this.pista.tempo) atualizarTempo(this.pista.tempo, w.t)
+      w.soPenalidade = this.corrida?.fase === "corrida"
       passoMundo(w, cmd)
       if (w.cortes > cortesAntes) this.som?.evento("corte")
       if (this.podeRebobinar) this.fotos.passo(w.t, this.raizes)
@@ -2171,6 +2172,7 @@ export class JogoV4 {
       toque: this.toquePx,
       rebobinou: this.voltaRebobinada !== null && this.voltaRebobinada === w.voltaIni,
       semErro: this.tutorial !== null,
+      penalidade: w.soPenalidade ? CORRIDA.penalidade : null,
       semVolta: this.tutorial !== null || this.arrancada !== null || this.transito !== null,
       ajudas: this.ajudas, fantasmaLigado: this.fantasmaLigado && !this.desafio && !this.transito && !this.temDrift, pausado: this.pausado,
       ajuda: this.mostrarAjuda || this.paradoT > RESGATE.parado,

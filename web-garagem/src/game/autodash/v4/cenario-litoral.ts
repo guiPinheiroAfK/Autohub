@@ -1,10 +1,11 @@
 // AutoDash V4 — o cenário do Litoral: praia, mar, passarela e mirante.
 import {
-  BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, type Scene,
+  BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, type Scene,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Pista } from "./pista"
 import { type Altura, type Mancha, direcaoDaSombra, fora, outdoor, sorteio, texRuido } from "./cenario-pecas"
+import { texAreia } from "./texturas"
 
 /** Passarela de pedestres atravessando a pista, com faixa de patrocínio dos dois lados. */
 export function passarela(p: Pista, i: number): Group {
@@ -41,8 +42,10 @@ export function mirante(): Group {
 
 /**
  * O que só o Litoral tem: o mar por fora da Orla até o horizonte (a textura do rio num
- * plano), a espuma na beira, o píer de madeira entrando no mar perto do Pier e guarda-sóis
- * na areia entre o muro e a água. 4 chamadas (mar, espuma, píer, guarda-sóis em 2).
+ * plano), a espuma na beira, a faixa de areia da praia entre o muro e a água, o píer de
+ * madeira entrando no mar perto do Pier, guarda-sóis na areia e, para dentro, moitas de mata
+ * na restinga (dono, 18/12: "por que só tem deserto?"). 7 chamadas (mar, espuma, praia, píer,
+ * guarda-sóis em 2, moitas).
  */
 export function litoral(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number]): ((x: number, y: number) => boolean)[] {
   const orla = p.retas.find((r) => r.nome === "Orla")
@@ -62,6 +65,12 @@ export function litoral(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol:
   const espuma = new Mesh(new PlaneGeometry(2.2, LONGO).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xfff6e8, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
   espuma.position.set(cx + nx * (PRAIA + 0.6), alt(cx, cy) - 0.01, -(cy + ny * (PRAIA + 0.6))); espuma.rotation.y = mar.rotation.y
   s.add(mar, espuma)
+  // a praia: só a faixa entre o muro da Orla e a água é areia (o resto do chão é restinga)
+  const areia = texAreia(); areia.repeat.set((PRAIA - p.muro) / 24, LONGO / 24)
+  const praia = new Mesh(new PlaneGeometry(PRAIA - p.muro + 2, LONGO).rotateX(-Math.PI / 2), new MeshLambertMaterial({ map: areia, polygonOffset: true, polygonOffsetFactor: -1 }))
+  const mp = (p.muro + PRAIA) / 2
+  praia.position.set(cx + nx * mp, alt(cx, cy) + 0.005, -(cy + ny * mp)); praia.rotation.y = mar.rotation.y
+  s.add(praia)
 
   // píer de madeira: sai da areia em frente ao fim da Orla e entra 90 m no mar
   const pier = p.curvas.find((q) => q.nome === "Pier"), rnd = sorteio(808)
@@ -93,6 +102,27 @@ export function litoral(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol:
       manchas.push({ x: q.x + luz.dx * d, y: q.y - luz.dz * d, z: alt(q.x, q.y) + 0.03, larg: 3 + 2 * d, comp: 3, angulo: luz.angulo })
     })
     s.add(hastes, lonas)
+  }
+
+  // moitas de mata na restinga, para dentro: longe do muro, fora da praia e da frente dos boxes
+  const LONGE = 220, N = 700, moitas: { x: number; y: number; r: number }[] = []
+  for (let t = 0; t < N * 4 && moitas.length < N; t++) {
+    const i = Math.floor(rnd() * p.n), d = (rnd() < 0.5 ? -1 : 1) * (p.muro + 10 + rnd() * LONGE)
+    const x = p.x[i] - Math.sin(p.rumo[i]) * d, y = p.y[i] + Math.cos(p.rumo[i]) * d
+    const n = (x - ox) * nx + (y - oy) * ny
+    if (n > -p.muro - 70) continue // nem na praia nem colado na Orla (boxes, arquibancadas)
+    let livre = true
+    for (let j = 0; j < p.n && livre; j += 5) if ((p.x[j] - x) ** 2 + (p.y[j] - y) ** 2 < (p.muro + 8) ** 2) livre = false
+    if (livre) moitas.push({ x, y, r: 1.2 + rnd() * 2.6 })
+  }
+  if (moitas.length) {
+    const m = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshLambertMaterial({ color: 0xffffff, flatShading: true }), moitas.length)
+    const verdes = [0x3d6b2f, 0x4f7d36, 0x2f5a2a, 0x5f8a3c], o = new Object3D(), c = new Color()
+    moitas.forEach((q, k) => {
+      o.position.set(q.x, alt(q.x, q.y) + q.r * 0.35, -q.y); o.scale.set(q.r * (1 + rnd() * 0.4), q.r * 0.75, q.r * (1 + rnd() * 0.4)); o.rotation.set(0, rnd() * 6.3, 0); o.updateMatrix()
+      m.setMatrixAt(k, o.matrix); m.setColorAt(k, c.setHex(verdes[k % verdes.length]).multiplyScalar(0.85 + rnd() * 0.3))
+    })
+    s.add(m)
   }
   return [noMar]
 }

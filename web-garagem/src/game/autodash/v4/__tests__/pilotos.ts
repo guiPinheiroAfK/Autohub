@@ -15,8 +15,9 @@ export interface Resultado {
 }
 
 /** Corre até fechar `n` voltas lançadas com o piloto. */
-export function correr(p: Pista, def: CarroDef, pil: Piloto, n = 2, limite = 400): Resultado {
+export function correr(p: Pista, def: CarroDef, pil: Piloto, n = 2, limite = 400, soPenalidade = false): Resultado {
   const w = novoMundo(p, def)
+  w.soPenalidade = soPenalidade // como na corrida com voltas
   const tempos: number[] = []
   let invalidas = 0, linhas = 0, parado = 0
   for (let q = 0; q < limite * HZ && tempos.length < n; q++) {

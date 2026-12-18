@@ -38,6 +38,17 @@ describe("limite da pista", () => {
     expect(r.invalidas).toBe(r.tempos.length)
   })
 
+  it("na corrida com voltas, cortar e passar do limite só somam penalidade: a volta vale (dono, 18/12)", () => {
+    const fora = correr(pista, CARRO_TESTE, piloto(deslocada(-(pista.meia + 2.5))), 2, 400, true)
+    expect(fora.erros).toContain("limite")
+    expect(fora.invalidas).toBe(0)
+    expect(fora.mundo.cortes).toBeGreaterThan(0)
+    const dentro = correr(pista, CARRO_TESTE, piloto(deslocada(pista.meia + 5)), 2, 400, true)
+    expect(dentro.erros).toContain("cortou")
+    expect(dentro.invalidas).toBe(0)
+    expect(dentro.mundo.cortes).toBeGreaterThan(0)
+  })
+
   it("na área de escape, pôr só as rodas de fora na zebra não invalida", () => {
     const r = correr(pista, CARRO_TESTE, piloto(deslocada(-(pista.meia - 0.4))))
     expect(r.erros).not.toContain("limite")

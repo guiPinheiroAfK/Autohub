@@ -27,6 +27,12 @@ export type Erro =
   | "limite" // passou inteiro da zebra para a área de escape asfaltada
   | "capotou" // escorregou de lado e tropeçou na salsicha ou na brita (capotar.ts)
 
+/** Na corrida com voltas o corte e o limite viram segundos: o texto diz quantos (`soPenalidade`). */
+export const TEXTO_PENALIDADE: Partial<Record<Erro, (s: number) => string>> = {
+  cortou: (s) => `CORTOU CAMINHO: +${s} s DE PENALIDADE`,
+  limite: (s) => `PASSOU DO LIMITE DA PISTA: +${s} s DE PENALIDADE`,
+}
+
 export const TEXTO_ERRO: Record<Erro, string> = {
   frente: "ENTROU RÁPIDO DEMAIS: A FRENTE NÃO VIROU",
   travou: "FREOU FORTE NA CURVA: A RODA DA FRENTE TRAVOU",
@@ -71,6 +77,11 @@ export interface Mundo {
   fora: { ganho: number; cortou: boolean; dentro: number } | null
   /** Cortes de caminho desde o começo (a corrida transforma cada um em segundos). */
   cortes: number
+  /**
+   * Na corrida com voltas (fase "corrida"), cortar ou passar do limite só soma penalidade e não
+   * apaga a volta (dono, 18/12: "no modo de corrida só deve ter penalidade"). Quem liga é o jogo.
+   */
+  soPenalidade?: boolean
   eventos: Evento[]
   alarme: number           // s até poder anunciar outro erro
   /** Volta mais rápida mudou neste passo (para salvar o fantasma). */
@@ -222,7 +233,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
     w.fora.ganho += ganhoForaDaPista(p, w.proj.i, w.proj.lado, avanco(p, sAntes, w.proj.s), velocidade(c) * dt, c.def.largura)
     if (!w.fora.cortou && w.fora.ganho > LIMITE_PISTA.ganho) {
       w.fora.cortou = true; w.cortes++
-      if (w.voltaIni !== null) w.invalida = true
+      if (w.voltaIni !== null && !w.soPenalidade) w.invalida = true
       anunciar(w, "cortou", true)
     }
   }
@@ -231,7 +242,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   // brita continua o meio-termo de cima (dono, 07/12): a terra já cobra o tempo de quem abre.
   if (grama && w.fora && !w.fora.cortou && naAreaDeEscape(p, w.proj) && lado > p.meia + ZEBRA.largura + c.def.largura / 2) {
     w.fora.cortou = true; w.cortes++
-    if (w.voltaIni !== null) w.invalida = true
+    if (w.voltaIni !== null && !w.soPenalidade) w.invalida = true
     anunciar(w, "limite", true)
   }
   // a saída só acaba com 1 s de asfalto: entrar e sair da borda em zigue-zague não zera o ganho
