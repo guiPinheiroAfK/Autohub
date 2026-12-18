@@ -25,8 +25,16 @@ function armazem(inicial: Record<string, string> = {}) {
 }
 
 /** Chamadas de desenho e triângulos do que está visível (como o renderer.info conta). */
-/** Uma forma desenhada pelo jogo (sem malha pronta), para o que só existe nelas. */
-const SEM_MALHA = FORMAS.find((f) => !f.malha)!.id
+/**
+ * Uma forma desenhada pelo jogo (sem malha pronta), para o que só existe nelas. Desde o ZÊNITE
+ * (17/12) todas as formas têm malha: o protótipo perde a dele só enquanto o teste roda.
+ */
+const PROTO = FORMAS.find((f) => f.id === "prototipo")!, SEM_MALHA = PROTO.id
+function semMalha<T>(f: () => T): T {
+  const m = PROTO.malha
+  delete (PROTO as { malha?: string }).malha
+  try { return f() } finally { (PROTO as { malha?: string }).malha = m }
+}
 
 function contar(raiz: Object3D) {
   let chamadas = 0, triangulos = 0
@@ -141,7 +149,7 @@ describe("carro montado pela receita", () => {
 
   it("adesivo de lado: dentro da largura da carroceria e com a textura nas duas metades", () => {
     // numa forma desenhada (na malha o adesivo vai colado na própria lataria, mais larga que as rodas)
-    const g = montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, forma: SEM_MALHA, adesivo: ADESIVOS.findIndex((a) => a.id === "chamas"), numero: 7 })
+    const g = semMalha(() => montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, forma: SEM_MALHA, adesivo: ADESIVOS.findIndex((a) => a.id === "chamas"), numero: 7 }))
     const m = g.userData.adesivo as Mesh, pos = m.geometry.getAttribute("position"), uv = m.geometry.getAttribute("uv")
     let zMax = 0, vBaixo = 0, vAlto = 0
     for (let k = 0; k < pos.count; k++) { zMax = Math.max(zMax, Math.abs(pos.getZ(k))); if (uv.getY(k) < 0.5 - 1e-6) vBaixo++; if (uv.getY(k) > 0.5 + 1e-6) vAlto++ }
@@ -175,7 +183,7 @@ describe("carro montado pela receita", () => {
 
   it("câmera de dentro: some a carroceria, ficam os retrovisores", () => {
     // numa forma desenhada: a malha já traz os retrovisores dela
-    const g = montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, forma: SEM_MALHA })
+    const g = semMalha(() => montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, forma: SEM_MALHA }))
     const chassi = g.userData.chassi as Group, carroceria = g.userData.carroceria as Object3D[]
     const retro = chassi.children.filter((o) => o.userData.retrovisor)
     expect(retro).toHaveLength(1)

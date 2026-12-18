@@ -24,7 +24,14 @@ export type Erro =
   | "muro"   // bateu: o canto chegou ao muro a mais de MURO.bateu m/s
   | "raspou" // encostou devagar
   | "cortou" // ganhou caminho por fora do asfalto (por dentro da curva)
+  | "limite" // passou inteiro da zebra para a área de escape asfaltada
   | "capotou" // escorregou de lado e tropeçou na salsicha ou na brita (capotar.ts)
+
+/** Na corrida com voltas o corte e o limite viram segundos: o texto diz quantos (`soPenalidade`). */
+export const TEXTO_PENALIDADE: Partial<Record<Erro, (s: number) => string>> = {
+  cortou: (s) => `CORTOU CAMINHO: +${s} s DE PENALIDADE`,
+  limite: (s) => `PASSOU DO LIMITE DA PISTA: +${s} s DE PENALIDADE`,
+}
 
 export const TEXTO_ERRO: Record<Erro, string> = {
   frente: "ENTROU RÁPIDO DEMAIS: A FRENTE NÃO VIROU",
@@ -34,6 +41,7 @@ export const TEXTO_ERRO: Record<Erro, string> = {
   muro: "BATEU NO MURO",
   raspou: "RASPOU NO MURO",
   cortou: "CORTOU CAMINHO: A VOLTA NÃO VALE",
+  limite: "PASSOU DO LIMITE DA PISTA: A VOLTA NÃO VALE",
   capotou: "CAPOTOU: ESCORREGOU DE LADO E TROPEÇOU",
 }
 
@@ -69,6 +77,11 @@ export interface Mundo {
   fora: { ganho: number; cortou: boolean; dentro: number } | null
   /** Cortes de caminho desde o começo (a corrida transforma cada um em segundos). */
   cortes: number
+  /**
+   * Na corrida com voltas (fase "corrida"), cortar ou passar do limite só soma penalidade e não
+   * apaga a volta (dono, 18/12: "no modo de corrida só deve ter penalidade"). Quem liga é o jogo.
+   */
+  soPenalidade?: boolean
   eventos: Evento[]
   alarme: number           // s até poder anunciar outro erro
   /** Volta mais rápida mudou neste passo (para salvar o fantasma). */
@@ -220,9 +233,17 @@ export function passoMundo(w: Mundo, cmd: Comando) {
     w.fora.ganho += ganhoForaDaPista(p, w.proj.i, w.proj.lado, avanco(p, sAntes, w.proj.s), velocidade(c) * dt, c.def.largura)
     if (!w.fora.cortou && w.fora.ganho > LIMITE_PISTA.ganho) {
       w.fora.cortou = true; w.cortes++
-      if (w.voltaIni !== null) w.invalida = true
+      if (w.voltaIni !== null && !w.soPenalidade) w.invalida = true
       anunciar(w, "cortou", true)
     }
+  }
+  // área de escape asfaltada (pista.ts ESCAPE): ali abrir não custa nada, então vale a regra da F1 de
+  // hoje: o carro inteiro além da zebra (as quatro rodas fora) invalida a volta. Na grama e na
+  // brita continua o meio-termo de cima (dono, 07/12): a terra já cobra o tempo de quem abre.
+  if (grama && w.fora && !w.fora.cortou && naAreaDeEscape(p, w.proj) && lado > p.meia + ZEBRA.largura + c.def.largura / 2) {
+    w.fora.cortou = true; w.cortes++
+    if (w.voltaIni !== null && !w.soPenalidade) w.invalida = true
+    anunciar(w, "limite", true)
   }
   // a saída só acaba com 1 s de asfalto: entrar e sair da borda em zigue-zague não zera o ganho
   if (!grama && w.fora && (w.fora.dentro += dt) > 1) w.fora = null
@@ -360,11 +381,15 @@ export const aoLongo = (c: Carro, x: number, y: number) => (x - c.x) * Math.cos(
 /** Pista de rua (Porto): em volta do asfalto há calçada até o muro, não grama. */
 export const temCalcada = (p: Pista) => p.def.ambiente === "porto"
 
-/** O chão sob o carro: asfalto, ou fora dele grama ou brita (do lado da caixa). */
+/** O carro está na área de escape asfaltada (pista.ts ESCAPE), por fora da curva? */
+export const naAreaDeEscape = (p: Pista, proj: Projecao) => p.escape[proj.i] !== 0 && Math.sign(proj.lado) === p.escape[proj.i]
+
+/** O chão sob o carro: asfalto, ou fora dele grama, brita (do lado da caixa) ou a área de escape. */
 export function superficie(p: Pista, proj: Projecao, fora: boolean): Superficie {
-  if (p.tempo) return superficieNoTempo(p.tempo, proj.i, proj.lado, fora, p.brita[proj.i])
+  if (p.tempo) return superficieNoTempo(p.tempo, proj.i, proj.lado, fora && !naAreaDeEscape(p, proj), p.brita[proj.i])
   if (!fora || temCalcada(p)) return ASFALTO
   const b = p.brita[proj.i]
+  if (naAreaDeEscape(p, proj)) return ASFALTO
   return b !== 0 && Math.sign(proj.lado) === b ? BRITA : GRAMA
 }
 
@@ -385,6 +410,8 @@ export function piso(w: Mundo): { zebra: number; grama: number; brita: number } 
     : fora > p.meia + (naCurva ? ZEBRA.largura : 0) ? (l - m > p.meia ? 1 : 0.5) : 0
   // a calçada é dura: o degrau do meio-fio treme como a zebra, sem som nem poeira de grama
   if (temCalcada(p)) return { zebra: Math.max(zebra, grama), grama: 0, brita: 0 }
+  // na área de escape o chão é asfalto: nem grama nem brita (sem poeira e sem o ronco da terra)
+  if (naAreaDeEscape(p, w.proj)) return { zebra, grama: 0, brita: 0 }
   const b = p.brita[w.proj.i], noLado = b !== 0 && Math.sign(w.proj.lado) === b
   return { zebra, grama: noLado ? 0 : grama, brita: noLado ? grama : 0 }
 }

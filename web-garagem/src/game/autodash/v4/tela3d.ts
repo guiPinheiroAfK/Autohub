@@ -1,15 +1,26 @@
 // AutoDash V4 — a tela de proteção em cima do muro (dono, 15/12: "ainda parece que falta a
 // própria tela em cima dos muros dividindo tudo"). Como nos autódromos de verdade: o alambrado
-// de 2,8 m sobre o muro, com o alto inclinado para dentro da pista, preso em postes a cada 5 m,
-// com um cabo grosso embaixo e outro em cima. Só desenho: a física segue com o muro.
+// de 2,6 m sobre o muro e, no alto, o braço de 1,2 m dobrado a 45° para dentro da pista (a
+// tela de segurar carro e pedaço), preso em postes a cada 5 m, com cabos no pé, na dobra e na ponta. Só desenho: a física segue com o muro.
 //
 // Três chamadas de desenho: a tela dos dois lados (uma faixa com textura de losangos, meio
 // transparente, que de longe vira um véu cinza), os cabos de cima e de baixo e os postes.
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, RepeatWrapping, Vector3 } from "three"
 import { type Pista, pontoLateral } from "./pista"
 
-/** Medidas (m): o muro, a altura da tela acima dele, quanto o alto entra na pista, o vão dos postes e o tamanho do losango. */
-export const TELA_MURO = { muro: 0.9, alto: 2.8, inclina: 0.45, poste: 5, malha: 0.45 }
+/**
+ * Medidas (m): o muro, a parte reta da tela acima dele, o braço dobrado no alto (dono, 18/12, com
+ * a foto do Bahrein: "a grade não tem aquela envergada por cima... entortadinha em cima pro carro
+ * não sair"), o ângulo do braço (graus a partir do de pé, para dentro da pista), o vão dos postes
+ * e o tamanho do losango.
+ */
+export const TELA_MURO = { muro: 0.9, alto: 2.6, dobra: 1.2, angulo: 45, poste: 5, malha: 0.45 }
+
+/** O perfil da tela visto de lado: [quanto entra na pista, altura acima do muro], do pé à ponta. */
+export function perfilDaTela(): [number, number][] {
+  const T = TELA_MURO, a = (T.angulo * Math.PI) / 180
+  return [[0, 0], [0, T.alto], [T.dobra * Math.sin(a), T.alto + T.dobra * Math.cos(a)]]
+}
 
 /** O losango do alambrado, com os cabos de baixo e de cima (a textura se repete pela tela). */
 function texAlambrado(): CanvasTexture {
@@ -26,39 +37,51 @@ function texAlambrado(): CanvasTexture {
   return t
 }
 
+/** Um poste: o pé no muro, o joelho onde a tela dobra e a ponta do braço (na cena). */
+export interface PosteDaTela { pe: Vector3; joelho: Vector3; topo: Vector3; rumo: number }
+
 /**
  * Onde vai a tela: os trechos de muro de cada lado (`temMuro(i, lado)`: na frente das garagens o
- * muro dá lugar a elas). Devolve a malha da tela e as posições dos postes (pé e topo, na cena).
+ * muro dá lugar a elas). Devolve a malha da tela (a parte reta e o braço dobrado), os cabos (no pé,
+ * na dobra e na ponta) e os postes.
  */
-export function geometriaDaTela(p: Pista, temMuro: (i: number, lado: number) => boolean): { tela: BufferGeometry; cabos: BufferGeometry; postes: { pe: Vector3; topo: Vector3; rumo: number }[] } {
-  const T = TELA_MURO, pos: number[] = [], uv: number[] = [], idx: number[] = [], postes: { pe: Vector3; topo: Vector3; rumo: number }[] = []
-  // os cabos: uma fita de 7 cm no alto e outra no pé da tela (de longe, é o que desenha a linha dela)
+export function geometriaDaTela(p: Pista, temMuro: (i: number, lado: number) => boolean): { tela: BufferGeometry; cabos: BufferGeometry; postes: PosteDaTela[] } {
+  const T = TELA_MURO, perfil = perfilDaTela(), pos: number[] = [], uv: number[] = [], idx: number[] = [], postes: PosteDaTela[] = []
+  // o comprimento da tela no perfil, até cada ponto (a textura não estica na dobra)
+  const vAte = perfil.map((_, k) => perfil.slice(1, k + 1).reduce((s, q, m) => s + Math.hypot(q[0] - perfil[m][0], q[1] - perfil[m][1]), 0))
   const cpos: number[] = [], cidx: number[] = []
   let cv = 0
   const passo = p.comprimento / p.n, cada = Math.max(1, Math.round(T.poste / passo))
   let v = 0
+  const ponto = (i: number, lado: number, q: [number, number]) => {
+    const r = pontoLateral(p, i, lado * (p.muro - q[0]))
+    return [r.x, p.z[i % p.n] + T.muro + q[1], -r.y] as const
+  }
   for (const lado of [1, -1]) {
-    let s = 0 // m andados ao longo do muro (a textura não estica nas curvas)
+    let s = 0 // m andados ao longo do muro
     for (let i = 0; i < p.n; i += 2) {
       const j = (i + 2) % p.n
       if (!temMuro(i, lado) || !temMuro(j, lado)) { s += 2 * passo; continue }
-      const a0 = pontoLateral(p, i, lado * p.muro), a1 = pontoLateral(p, i, lado * (p.muro - T.inclina))
-      const b0 = pontoLateral(p, j, lado * p.muro), b1 = pontoLateral(p, j, lado * (p.muro - T.inclina))
+      const a0 = pontoLateral(p, i, lado * p.muro), b0 = pontoLateral(p, j, lado * p.muro)
       const comp = Math.hypot(b0.x - a0.x, b0.y - a0.y)
-      const za = p.z[i] + T.muro, zb = p.z[j] + T.muro
-      pos.push(a0.x, za, -a0.y, a1.x, za + T.alto, -a1.y, b0.x, zb, -b0.y, b1.x, zb + T.alto, -b1.y)
-      uv.push(s / T.malha, 0, s / T.malha, T.alto / T.malha, (s + comp) / T.malha, 0, (s + comp) / T.malha, T.alto / T.malha)
-      idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
-      v += 4
-      for (const f of [0, 0.97]) {
-        const h0 = T.alto * f, h1 = h0 + 0.07, ax = a0.x + (a1.x - a0.x) * f, ay = a0.y + (a1.y - a0.y) * f, bx = b0.x + (b1.x - b0.x) * f, by = b0.y + (b1.y - b0.y) * f
-        cpos.push(ax, za + h0, -ay, ax, za + h1, -ay, bx, zb + h0, -by, bx, zb + h1, -by)
+      // uma faixa por trecho do perfil (a parte reta e o braço)
+      for (let k = 0; k + 1 < perfil.length; k++) {
+        pos.push(...ponto(i, lado, perfil[k]), ...ponto(i, lado, perfil[k + 1]), ...ponto(j, lado, perfil[k]), ...ponto(j, lado, perfil[k + 1]))
+        uv.push(s / T.malha, vAte[k] / T.malha, s / T.malha, vAte[k + 1] / T.malha, (s + comp) / T.malha, vAte[k] / T.malha, (s + comp) / T.malha, vAte[k + 1] / T.malha)
+        idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
+        v += 4
+      }
+      // cabos de 7 cm: no pé, na dobra e na ponta
+      for (const q of perfil) {
+        const a = ponto(i, lado, q), b = ponto(j, lado, q)
+        cpos.push(a[0], a[1], a[2], a[0], a[1] + 0.07, a[2], b[0], b[1], b[2], b[0], b[1] + 0.07, b[2])
         cidx.push(cv, cv + 2, cv + 1, cv + 1, cv + 2, cv + 3)
         cv += 4
       }
       for (const k of [i, i + 1]) if (k % cada === 0) {
-        const q0 = pontoLateral(p, k, lado * p.muro), q1 = pontoLateral(p, k, lado * (p.muro - T.inclina))
-        postes.push({ pe: new Vector3(q0.x, p.z[k % p.n] + T.muro - 0.05, -q0.y), topo: new Vector3(q1.x, p.z[k % p.n] + T.muro + T.alto + 0.08, -q1.y), rumo: p.rumo[k % p.n] })
+        const [pe, joelho, ponta] = perfil.map((q) => new Vector3(...ponto(k, lado, q)))
+        pe.y -= 0.05; ponta.y += 0.08
+        postes.push({ pe, joelho, topo: ponta, rumo: p.rumo[k % p.n] })
       }
       s += comp
     }
@@ -84,14 +107,17 @@ export function montarTela(p: Pista, temMuro: (i: number, lado: number) => boole
   g.add(malha, new Mesh(cabos, new MeshLambertMaterial({ color: 0x6b7280, side: DoubleSide })))
   if (postes.length) {
     // o poste: um cano fino de 1 m de pé, esticado do pé ao topo (inclinado com a tela)
-    const m = new InstancedMesh(new BoxGeometry(0.08, 1, 0.08).translate(0, 0.5, 0), new MeshLambertMaterial({ color: 0x8b9299 }), postes.length)
+    // dois canos por poste: o de pé até a dobra e o braço até a ponta (uma chamada só)
+    const m = new InstancedMesh(new BoxGeometry(0.08, 1, 0.08).translate(0, 0.5, 0), new MeshLambertMaterial({ color: 0x8b9299 }), postes.length * 2)
     const x = new Vector3(), y = new Vector3(), z = new Vector3(), M = new Matrix4()
     postes.forEach((q, k) => {
       x.set(Math.cos(q.rumo), 0, -Math.sin(q.rumo))
-      y.subVectors(q.topo, q.pe)
-      z.crossVectors(x, y).normalize().multiplyScalar(1)
-      M.makeBasis(x, y, z).setPosition(q.pe)
-      m.setMatrixAt(k, M)
+      for (const [n, de, ate] of [[0, q.pe, q.joelho], [1, q.joelho, q.topo]] as const) {
+        y.subVectors(ate, de)
+        z.crossVectors(x, y).normalize()
+        M.makeBasis(x, y, z).setPosition(de)
+        m.setMatrixAt(k * 2 + n, M)
+      }
     })
     g.add(m)
   }

@@ -124,10 +124,32 @@ export function gradePintada(p: Pista): Mesh {
       partes.push(new PlaneGeometry(dx, dz).rotateX(-Math.PI / 2).translate(ox, 0, oz).rotateZ(Math.atan(p.inclina[i])).rotateY(r).translate(q.x, p.z[i] + 0.022, -q.y))
     }
   }
-  return new Mesh(mergeGeometries(partes), new MeshBasicMaterial({ color: COR.linha }))
+  const g = new Mesh(mergeGeometries(partes), new MeshBasicMaterial({ color: COR.linha }))
+  // o número de cada casa pintado à frente da linha dela, de pé para quem larga (dono, 17/12)
+  const nums: BufferGeometry[] = []
+  for (let k = 0; k < G.casas; k++) {
+    const c = casaDaGrade(k), s = c.s + G.bico + G.numero.frente
+    const i = ((Math.round(s / PASSO) % p.n) + p.n) % p.n, r = p.rumo[i], q = pontoLateral(p, i, c.lado)
+    const geo = new PlaneGeometry(G.numero.tamanho, G.numero.tamanho)
+    const uv = geo.getAttribute("uv"), col = k % 4, lin = Math.floor(k / 4)
+    for (let v = 0; v < uv.count; v++) uv.setXY(v, (col + uv.getX(v)) / 4, 1 - (lin + 1 - uv.getY(v)) / 3)
+    nums.push(geo.rotateZ(-Math.PI / 2).rotateX(-Math.PI / 2).rotateZ(Math.atan(p.inclina[i])).rotateY(r).translate(q.x, p.z[i] + 0.022, -q.y))
+  }
+  g.add(new Mesh(mergeGeometries(nums), new MeshBasicMaterial({ map: numerosDaGrade(G.casas), transparent: true, depthWrite: false })))
+  return g
 }
 
-const GRADE_PINTADA = { casas: 12, bico: 2.7, largura: 2.4, traco: 0.18, lateral: 1.6 }
+/** Os números 1 a 12 numa textura só, em 4 colunas e 3 linhas. */
+function numerosDaGrade(casas: number): CanvasTexture {
+  const cv = document.createElement("canvas")
+  cv.width = 512; cv.height = 384
+  const x = cv.getContext("2d")!
+  x.fillStyle = "#f1f1f1"; x.font = "bold 92px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"
+  for (let k = 0; k < casas; k++) x.fillText(String(k + 1), (k % 4) * 128 + 64, Math.floor(k / 4) * 128 + 68)
+  return new CanvasTexture(cv)
+}
+
+const GRADE_PINTADA = { casas: 12, bico: 2.7, largura: 2.4, traco: 0.18, lateral: 1.6, numero: { frente: 1.1, tamanho: 1.5 } }
 
 export function quadriculado(): CanvasTexture {
   const cv = document.createElement("canvas")

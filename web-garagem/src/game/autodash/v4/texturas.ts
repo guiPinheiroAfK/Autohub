@@ -181,7 +181,7 @@ export const texConcreto = () => textura(512, (x, a) => {
   for (let k = 0; k < 6; k++) { x.fillRect(k * 512 / 6, 0, 2, 512); x.fillRect(0, k * 512 / 6, 512, 2) }
 }, 6000 / 24)
 
-/** Restinga do Litoral: areia clara com tufos de capim e manchas de areia molhada. */
+/** A areia da praia (a faixa entre o muro da Orla e o mar): areia clara com uns tufos de capim. */
 export const texAreia = () => textura(512, (x, a) => {
   x.fillStyle = "#d9c193"; x.fillRect(0, 0, 512, 512)
   for (let k = 0; k < 60; k++) {
@@ -194,6 +194,23 @@ export const texAreia = () => textura(512, (x, a) => {
     x.fillStyle = a() > 0.5 ? "rgba(96,122,56,.7)" : "rgba(130,146,70,.6)"
     for (let f = 0; f < 7; f++) x.fillRect(cx + (a() - 0.5) * 10, cy + (a() - 0.5) * 6, 1, 3 + a() * 4)
   }
+}, 6000 / 24)
+
+/**
+ * O chão do Litoral fora da praia (dono, 18/12: "por que só tem deserto? não acho que é assim
+ * que o litoral funciona"): restinga verde, capim baixo e moitas escuras, com clareiras de areia.
+ */
+export const texRestinga = () => textura(512, (x, a) => {
+  x.fillStyle = "#7d9447"; x.fillRect(0, 0, 512, 512)
+  for (let k = 0; k < 26; k++) { // clareiras de areia
+    x.fillStyle = a() > 0.5 ? "rgba(214,190,140,.55)" : "rgba(196,176,128,.4)"
+    x.beginPath(); x.arc(a() * 512, a() * 512, 10 + a() * 38, 0, 7); x.fill()
+  }
+  for (let k = 0; k < 70; k++) { // moitas e manchas de mato
+    x.fillStyle = a() > 0.5 ? "rgba(52,92,40,.45)" : "rgba(120,150,70,.35)"
+    x.beginPath(); x.arc(a() * 512, a() * 512, 6 + a() * 30, 0, 7); x.fill()
+  }
+  for (let k = 0; k < 9000; k++) { const g = a(); x.fillStyle = g > 0.55 ? "rgba(170,190,100,.5)" : g > 0.2 ? "rgba(60,95,40,.45)" : "rgba(220,200,150,.4)"; x.fillRect(a() * 512, a() * 512, 1, 2) }
 }, 6000 / 24)
 
 /** A poça: uma mancha de borda macia e irregular (o canal alfa faz a forma). */
@@ -217,7 +234,7 @@ export const texBeiraDeNeve = () => textura(64, (x, r) => {
 }, 1)
 
 /** Textura do chão de cada ambiente (cenario.ts `Ambiente.chao`). */
-const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGrama, concreto: texConcreto, areia: texAreia }
+const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGrama, concreto: texConcreto, areia: texAreia, restinga: texRestinga }
 
 /** O chão do ambiente no clima: a neve cobre tudo; a grama segue a estação. */
 export function texDoChao(amb: Ambiente, c: Clima): () => CanvasTexture {

@@ -8,6 +8,8 @@ import { montarPista, PISTA_TESTE } from "../pista"
 import { correr, perfil, type Piloto } from "./pilotos"
 
 const pista = montarPista(PISTA_TESTE)
+/** A mesma pista com grama por fora das curvas (sem a área de escape asfaltada de 17/12). */
+const naGrama = montarPista({ ...PISTA_TESTE, escapes: false })
 
 /** A linha central deslocada `desl` m para dentro das curvas (< 0: para fora), com rampa suave. */
 function deslocada(desl: number): Trajeto {
@@ -24,9 +26,32 @@ const piloto = (t: Trajeto): Piloto => { const v = perfil(t, CARRO_TESTE, { fato
 
 describe("limite da pista", () => {
   it("abrir por fora das curvas, na grama, custa tempo mas a volta vale", () => {
-    const r = correr(pista, CARRO_TESTE, piloto(deslocada(-(pista.meia + 2.5))))
+    const r = correr(naGrama, CARRO_TESTE, piloto(deslocada(-(pista.meia + 2.5))))
     expect(r.mundo.toquesMuro).toBe(0)
     expect(r.erros).not.toContain("cortou")
+    expect(r.invalidas).toBe(0)
+  })
+
+  it("na área de escape asfaltada, o carro inteiro além da zebra invalida (regra da F1)", () => {
+    const r = correr(pista, CARRO_TESTE, piloto(deslocada(-(pista.meia + 2.5))))
+    expect(r.erros).toContain("limite")
+    expect(r.invalidas).toBe(r.tempos.length)
+  })
+
+  it("na corrida com voltas, cortar e passar do limite só somam penalidade: a volta vale (dono, 18/12)", () => {
+    const fora = correr(pista, CARRO_TESTE, piloto(deslocada(-(pista.meia + 2.5))), 2, 400, true)
+    expect(fora.erros).toContain("limite")
+    expect(fora.invalidas).toBe(0)
+    expect(fora.mundo.cortes).toBeGreaterThan(0)
+    const dentro = correr(pista, CARRO_TESTE, piloto(deslocada(pista.meia + 5)), 2, 400, true)
+    expect(dentro.erros).toContain("cortou")
+    expect(dentro.invalidas).toBe(0)
+    expect(dentro.mundo.cortes).toBeGreaterThan(0)
+  })
+
+  it("na área de escape, pôr só as rodas de fora na zebra não invalida", () => {
+    const r = correr(pista, CARRO_TESTE, piloto(deslocada(-(pista.meia - 0.4))))
+    expect(r.erros).not.toContain("limite")
     expect(r.invalidas).toBe(0)
   })
 

@@ -74,8 +74,12 @@ describe("critérios do PROMPT-V4", () => {
     // é o de 100%, que fecha limpo (sem freio, 14,7% contra o de 92% e 16,7% contra este)
     const teto = correr(pista, carro, comPerfil(linha, { fator: 1 }))
     expect(teto.invalidas).toBe(0)
-    expect(r.melhor / teto.melhor).toBeGreaterThan(1.15)
+    // com a área de escape asfaltada (17/12) quem não freia abre no asfalto em vez de ir para a
+    // grama: perde ~4% (era 15%), como na F1 de hoje; quem segura é a regra do limite da pista,
+    // que invalida todas as voltas dele
+    expect(r.melhor / teto.melhor).toBeGreaterThan(1.03)
     expect(r.invalidas).toBe(r.tempos.length)
+    expect(r.erros).toContain("limite")
   })
 
   it("o autopiloto simples (meio da pista, freia a 90 antes das fechadas) fica claramente atrás", () => {

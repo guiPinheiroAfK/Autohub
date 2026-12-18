@@ -3,7 +3,7 @@ import { type AcaoControle } from "./controles"
 import { type Carro, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
-import { type Mundo, TEXTO_ERRO, deltaFantasma, tempoDaVolta } from "./mundo"
+import { type Mundo, TEXTO_ERRO, TEXTO_PENALIDADE, deltaFantasma, tempoDaVolta } from "./mundo"
 import { type Pista } from "./pista"
 import { type Medalha, metas } from "./medalhas"
 import { LARGADA, type Largada } from "./largada"
@@ -27,6 +27,8 @@ export interface EstadoHud {
   toque?: number
   /** Sem o motivo do erro em letras grandes (o tutorial de drift tem o seu "DE NOVO"). */
   semErro?: boolean
+  /** s que cada corte soma na corrida com voltas (o aviso diz a penalidade em vez de "a volta não vale"). */
+  penalidade?: number | null
   /** Sem o painel de volta (tempo, melhor, última, setores, medalhas): o tutorial e a arrancada não têm volta. */
   /** A volta de agora caiu porque o jogador rebobinou. */
   rebobinou?: boolean
@@ -133,7 +135,7 @@ function painelVolta(x: CanvasRenderingContext2D, L: number, w: Mundo, e: Estado
   x.fillText(`MELHOR ${formatar(w.melhor)}`, 24, 70)
   x.fillStyle = w.ultima !== null && !w.ultimaValida ? "#f87171" : "#e5e7eb"
   x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
-  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText(`VOLTA INVÁLIDA (${e.rebobinou ? "rebobinou" : "cortou caminho ou bateu no muro"})`, 24, 110) }
+  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText(`VOLTA INVÁLIDA (${e.rebobinou ? "rebobinou" : "cortou caminho, passou do limite ou bateu no muro"})`, 24, 110) }
   caixasSetores(x, 24, 118, e.setores)
   linhaMedalhas(x, 24, 154, w.pista.def.id, e.carro, w.melhor)
   letreiroSetor(x, L, e.setores, w.t)
@@ -478,7 +480,8 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   if (ultimo && w.t - ultimo.t < 2.5 && !e.semErro) {
     x.textAlign = "center"; x.font = "bold 24px system-ui"
     x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 330, 196, 660, 40)
-    x.fillStyle = "#fbbf24"; x.fillText(TEXTO_ERRO[ultimo.erro], L / 2, 224)
+    const pen = e.penalidade ? TEXTO_PENALIDADE[ultimo.erro] : undefined
+    x.fillStyle = "#fbbf24"; x.fillText(pen ? pen(e.penalidade!) : TEXTO_ERRO[ultimo.erro], L / 2, 224)
   }
 
   // abaixo do retrovisor e do painel da corrida (hud-corrida.ts vai até ~132)

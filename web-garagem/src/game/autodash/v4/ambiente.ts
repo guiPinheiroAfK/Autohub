@@ -29,7 +29,7 @@ export interface Ambiente extends Luz {
   aspero: number                   // 0 morro redondo, 1 serra recortada
   arvores: number; copa: number; nuvens: number
   /** Textura do chão em volta da pista (o plano, a faixa até o muro e o terreno). */
-  chao: "grama" | "concreto" | "areia"
+  chao: "grama" | "concreto" | "areia" | "restinga"
   /** Forma das árvores: pinheiro (o padrão) ou palmeira (Litoral). */
   arvore?: "pinheiro" | "palmeira"
   /** Horizonte de morros (redondos ou serra, por `aspero`) ou de prédios (cidade). */
@@ -92,14 +92,14 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     extras: (s, p, alt, manchas, _sol, escuro) => cenarioRodovia(s, p, alt, manchas, escuro),
   },
   // Litoral ao pôr do sol (estudo 01-cenarios.md, passo 4): o sol baixo sobre o mar, à
-  // direita de quem anda na Orla; ilhas baixas no horizonte (os "morros"), restinga de
-  // areia e palmeiras.
+  // direita de quem anda na Orla; ilhas baixas no horizonte (os "morros"), praia só entre a
+  // Orla e o mar, e para dentro restinga verde, palmeiras e moitas de mata (dono, 18/12).
   litoral: {
-    zenite: 0x3a5d9a, horizonte: 0xf7b689, morro: 0x6f6b8a, morroLonge: 0xa392ad,
+    zenite: 0x3a5d9a, horizonte: 0xf7b689, morro: 0x4f6a52, morroLonge: 0x8f95a6,
     alturaMorro: [30, 75], distanciaMorro: [700, 1150], aspero: 0.25,
     sol: { cor: 0xffc690, forca: 2.0, pos: [-160, 150, 460] }, ceuLuz: 0xffdcbc, chaoLuz: 0x6a553a, hemisferio: 1.3, ambiente: 0.3,
-    neblina: [300, 1500], arvores: 240, copa: 0x3f7a35, nuvem: 0xffd3bd, nuvens: 10,
-    chao: "areia", arvore: "palmeira", alcanceArvores: 70, extras: litoral, hora: "por",
+    neblina: [300, 1500], arvores: 650, copa: 0x3f7a35, nuvem: 0xffd3bd, nuvens: 10,
+    chao: "restinga", arvore: "palmeira", alcanceArvores: 150, extras: litoral, hora: "por",
   },
 }
 

@@ -1,5 +1,5 @@
 // Balanceamento por classe (carros.ts, `CLASSES`): na mesma classe, o piloto automático a
-// 100% faz em média o mesmo tempo que o carro de referência nas cinco pistas (±0,5%), e
+// 100% faz em média o mesmo tempo que o carro de referência nas cinco pistas (±0,6%), e
 // nenhuma pista passa de ±3% (o caráter aparece: o carro da reta ganha no Planalto e perde
 // no Porto). Vale para as três asas de cada carro. A asa baixa tem a maior máxima e a alta,
 // a menor. BALANCO=1 imprime a tabela.
@@ -40,7 +40,9 @@ describe("balanceamento por classe", () => {
     const rel = t.map((x, i) => (x / r[i] - 1) * 100), media = rel.reduce((a, b) => a + b) / rel.length
     if (process.env.BALANCO) console.log(`${nome}: ${rel.map((x) => x.toFixed(1)).join(" ")} · média ${media.toFixed(2)}%`)
     for (const x of t) expect(Number.isFinite(x)).toBe(true)
-    expect(Math.abs(media)).toBeLessThan(0.5)
+    // ±0,6% desde o Litoral de 3,3 km (dono, 18/12: "aceita os 0,6%"): a Orla de quase 1 km deixa a
+    // asa alta do HAYATE 0,59% atrás e a baixa do FAÍSCA 0,58% à frente (~0,4 s numa volta de 1:05)
+    expect(Math.abs(media)).toBeLessThan(0.6)
     for (const x of rel) expect(Math.abs(x)).toBeLessThan(3)
   })
 
