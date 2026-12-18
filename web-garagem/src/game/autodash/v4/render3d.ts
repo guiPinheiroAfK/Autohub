@@ -3,7 +3,8 @@
 // Eixos: a física é um plano (x, y) com y para a esquerda. No Three o "para cima"
 // é y, então o ponto (x, y) vira (x, altura, -y) e a direção psi vira rotation.y = psi.
 // A altura é a da pista (pista.ts `z`, relevo) ou a do terreno (terreno.ts) em volta.
-import { zonaDeDRS } from "./drs3d"
+import { linhaDoDRS, retaDoDRS, zonaDeDRS } from "./drs3d"
+import { EFEITOS, aquecerEscape, estouroNaReducao, marcasDoPneu, vaporDoEscape } from "./efeitos-carro"
 import { definirReflexo, escurecer } from "./reflexo"
 import type { PainelDeBordo } from "./painel3d"
 import { esquentarFreios } from "./freio3d"
@@ -153,7 +154,9 @@ const EMOCAO = {
   rodaNoLimite: 0.45, // rad desenhados com a roda no limite (~26°)
   fumaca: 220, fumacaVida: 1.6, fumacaTam: 2.4,
   // muro: tremor contínuo raspando e faíscas no canto que encosta
-  tremorRaspa: 0.05, faiscas: 96, faiscaVida: 0.35, faiscaTam: 0.3, faiscaPorS: 260,
+  tremorRaspa: 0.05, faiscas: 160, faiscaVida: 0.35, faiscaTam: 0.3, faiscaPorS: 260,
+  // pedrinhas da brita (no mesmo lote das faíscas: nenhuma chamada a mais): vivem mais e quicam
+  pedraVida: 0.9,
 }
 
 /**
@@ -196,10 +199,20 @@ export class Cena3D {
   private faiscaVel = new Float32Array(EMOCAO.faiscas * 3)
   private faiscaIdx = 0
   private faiscaSobra = 0
+  /** 0 faísca do muro, 1 pedrinha da brita, 2 faísca do assoalho: a cor, o tamanho e o quique mudam. */
+  private faiscaTipo = new Uint8Array(EMOCAO.faiscas)
+  private assoalho = 0; private assoalhoSobra = 0 // a prancha raspando no chão (efeitos-carro.ts)
+  private pedras = 0; private pedraSobra = 0
+  /** Fração da fumaça de cada partícula (o vapor do escape é quase transparente). */
+  private fumacaAlfa = new Float32Array(EMOCAO.fumaca).fill(1)
+  private calor = 0; private vaporSobra = 0; private gas = 0 // o escape quente (efeitos-carro.ts)
+  private escapeMundo = new Vector3()
+  /** A zona de DRS desta pista (amostras da linha e do fim da reta), ou null: o jogo toca o clack. */
+  zonaDRS: { linha: number; fim: number } | null = null
   private raspa = 0 // 0..1 raspando no muro neste quadro
   private batidaNova = 0 // 0..1 da batida ainda não transformada em faísca
   private contatoMuro: { x: number; y: number } | null = null
-  private ultimaRoda: ({ x: number; y: number; z: number } | null)[] = [null, null]
+  private ultimaRoda: ({ x: number; y: number; z: number } | null)[] = [null, null, null, null]
   private camRumo = 0
   private olhar = 0 // câmera do capô: quanto a "cabeça" já virou para dentro da curva (rad)
   private camPos = new Vector3()
@@ -440,7 +453,10 @@ export class Cena3D {
     // Na reta de arrancada e no Pátio não tem grade.
     if (!naArrancada && !naRodovia && pista.def.id !== "patio-drift" && pista.def.id !== "parque-drift") s.add(gradePintada(pista))
     // a zona de DRS na reta mais comprida (drs3d.ts): só nos circuitos
-    if (!naArrancada && !naRodovia && pista.def.escapes) { const drs = zonaDeDRS(pista); if (drs) s.add(drs) }
+    if (!naArrancada && !naRodovia && pista.def.escapes) {
+      const drs = zonaDeDRS(pista)
+      if (drs) { s.add(drs); this.zonaDRS = { linha: linhaDoDRS(pista)!, fim: retaDoDRS(pista)!.fim % pista.n } }
+    }
     // placas de freada por fora de cada curva fechada
     for (const c of naArrancada || naRodovia ? [] : pista.curvas) {
       if (c.raio > 120 || c.nome.endsWith("(saída)")) continue
@@ -786,7 +802,7 @@ export class Cena3D {
   corte(psi: number) {
     this.camPos.set(0, 0, 0)
     this.camRumo = psi
-    this.ultimaRoda = [null, null]
+    this.ultimaRoda = [null, null, null, null]
   }
 
   alturaEm(x: number, y: number, dica: number) { return this.pista.plana ? 0 : alturaNaPista(this.pista, x, y, dica) }
@@ -810,17 +826,21 @@ export class Cena3D {
     this.camera.updateProjectionMatrix()
   }
 
+  /**
+   * Marcas de pneu (efeitos-carro.ts marcasDoPneu): a frente risca quando trava no freio, a
+   * traseira quando patina ou escorrega. Ficam no asfalto até o anel de MARCAS dar a volta.
+   */
   private marcar(c: Carro, i: number) {
     const z = this.pista.z[i] + 0.02
-    const forte = c.usoR > 0.97 || c.patinouR || c.travouF || Math.abs(escorrega(c)) > 0.1
+    const risca = marcasDoPneu(c)
     const pos = this.marcas.getAttribute("position") as BufferAttribute
     const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
     const W = c.def.largura / 2 - 0.15
-    for (let k = 0; k < 2; k++) {
-      const lado = k ? W : -W
-      const x = c.x - cp * c.def.b - sp * lado, y = c.y - sp * c.def.b + cp * lado
+    for (let k = 0; k < 4; k++) {
+      const lado = k % 2 ? W : -W, frente = k >= 2, eixo = frente ? c.def.a : -c.def.b
+      const x = c.x + cp * eixo - sp * lado, y = c.y + sp * eixo + cp * lado
       const ant = this.ultimaRoda[k]
-      if (!forte || velocidade(c) < 3) { this.ultimaRoda[k] = null; continue }
+      if (!(frente ? risca.frente : risca.tras)) { this.ultimaRoda[k] = null; continue }
       if (ant && (x - ant.x) ** 2 + (y - ant.y) ** 2 < 0.5) continue
       if (ant) {
         const dx = x - ant.x, dy = y - ant.y, l = Math.hypot(dx, dy) || 1
@@ -851,7 +871,13 @@ export class Cena3D {
     const g = new BufferGeometry(), n = EMOCAO.faiscas
     g.setAttribute("position", new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage))
     g.setAttribute("color", new BufferAttribute(new Float32Array(n * 4), 4).setUsage(DynamicDrawUsage))
+    // `tam`: fração do tamanho em cada ponto (a pedrinha é menor que a faísca), no mesmo lote
+    g.setAttribute("tam", new BufferAttribute(new Float32Array(n).fill(1), 1).setUsage(DynamicDrawUsage))
     const mat = new PointsMaterial({ size: EMOCAO.faiscaTam, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }) // aditivo sumia contra a grama clara
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace("void main() {", "attribute float tam;\nvoid main() {").replace("gl_PointSize = size;", "gl_PointSize = size * tam;")
+    }
+    mat.customProgramCacheKey = () => "faisca-com-tamanho"
     this.faiscas = new Points(g, mat)
     this.faiscas.frustumCulled = false
     s.add(this.faiscas)
@@ -863,6 +889,7 @@ export class Cena3D {
     const cor = this.faiscas.geometry.getAttribute("color") as BufferAttribute
     const P = pos.array as Float32Array, C = cor.array as Float32Array, V = this.faiscaVel, n = EMOCAO.faiscas
     const k = this.contatoMuro
+    this.soltarDoChao(c, h, z, P, V)
     if (k) {
       this.faiscaSobra += this.raspa * EMOCAO.faiscaPorS * h + (this.batidaNova > 0 ? 8 + 60 * Math.sqrt(this.batidaNova) : 0)
       const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
@@ -876,6 +903,7 @@ export class Cena3D {
         const u = 0.75 + Math.random() * 0.2
         V[q * 3] = gx * u + (Math.random() - 0.5) * 5; V[q * 3 + 1] = 1 + Math.random() * 3.5; V[q * 3 + 2] = -gy * u + (Math.random() - 0.5) * 5
         this.faiscaVida[q] = EMOCAO.faiscaVida * (0.5 + Math.random() * 0.5)
+        this.marcarFaisca(q, 0)
       }
     } else this.faiscaSobra = 0
     this.batidaNova = 0
@@ -884,11 +912,93 @@ export class Cena3D {
       if (vida <= 0) { C[q * 4 + 3] = 0; continue }
       this.faiscaVida[q] = vida - h
       V[q * 3 + 1] -= G * h
-      P[q * 3] += V[q * 3] * h; P[q * 3 + 1] = Math.max(z + 0.02, P[q * 3 + 1] + V[q * 3 + 1] * h); P[q * 3 + 2] += V[q * 3 + 2] * h
-      const u = Math.max(0, vida / EMOCAO.faiscaVida)
+      P[q * 3] += V[q * 3] * h; P[q * 3 + 2] += V[q * 3 + 2] * h
+      const y = P[q * 3 + 1] + V[q * 3 + 1] * h
+      if (this.faiscaTipo[q] === 1) {
+        // a pedrinha quica no chão perdendo quase tudo e para rolando
+        if (y < z + 0.03 && V[q * 3 + 1] < 0) { V[q * 3 + 1] *= -0.3; V[q * 3] *= 0.5; V[q * 3 + 2] *= 0.5 }
+        P[q * 3 + 1] = Math.max(z + 0.03, y)
+        const u = Math.min(1, vida / 0.25) // some no fim
+        C[q * 4] = 0.42; C[q * 4 + 1] = 0.37; C[q * 4 + 2] = 0.3; C[q * 4 + 3] = u
+        continue
+      }
+      P[q * 3 + 1] = Math.max(z + 0.02, y)
+      const u = Math.min(1, Math.max(0, vida / EMOCAO.faiscaVida))
+      if (this.faiscaTipo[q] === 2) { // titânio: amarela viva nascendo, laranja apagando, opaca até o fim
+        C[q * 4] = 1; C[q * 4 + 1] = 0.45 + 0.45 * u; C[q * 4 + 2] = 0.05 + 0.35 * u * u; C[q * 4 + 3] = Math.sqrt(u)
+        continue
+      }
       C[q * 4] = 1; C[q * 4 + 1] = 0.55 + 0.4 * u; C[q * 4 + 2] = 0.15 + 0.5 * u * u; C[q * 4 + 3] = u
     }
     pos.needsUpdate = true; cor.needsUpdate = true
+  }
+
+  /**
+   * O que sai do chão sob o carro, no lote das faíscas: a faísca da prancha do assoalho
+   * (efeitos-carro.ts faiscaDoAssoalho), que nasce embaixo do meio do carro e fica para trás, e
+   * as pedrinhas que as rodas de trás jogam na brita (pedrasDaBrita), que sobem, caem e quicam.
+   */
+  private soltarDoChao(c: Carro, h: number, z: number, P: Float32Array, V: Float32Array) {
+    const n = EMOCAO.faiscas, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+    const gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
+    this.assoalhoSobra = this.assoalho > 0 ? this.assoalhoSobra + this.assoalho * EFEITOS.assoalho.porS * h : 0
+    while (this.assoalhoSobra >= 1) {
+      this.assoalhoSobra--
+      // na ponta de trás da prancha, entre o meio e o eixo traseiro: de trás já se vê
+      const q = this.faiscaIdx++ % n, f = -(0.4 + Math.random() * 0.7) * c.def.b, l = (Math.random() - 0.5) * c.def.largura * 0.6
+      P[q * 3] = c.x + cp * f - sp * l; P[q * 3 + 1] = z + 0.06; P[q * 3 + 2] = -(c.y + sp * f + cp * l)
+      // mais devagar que o carro: o rastro fica para trás e espirra baixo
+      const u = 0.6 + Math.random() * 0.25
+      V[q * 3] = gx * u + (Math.random() - 0.5) * 3; V[q * 3 + 1] = 0.4 + Math.random() * 1.6; V[q * 3 + 2] = -gy * u + (Math.random() - 0.5) * 3
+      this.faiscaVida[q] = EMOCAO.faiscaVida * (0.7 + Math.random() * 0.5)
+      this.marcarFaisca(q, 2)
+    }
+    this.pedraSobra = this.pedras > 0 ? this.pedraSobra + this.pedras * EFEITOS.brita.porS * h : 0
+    const W = c.def.largura / 2 - 0.15
+    while (this.pedraSobra >= 1) {
+      this.pedraSobra--
+      const q = this.faiscaIdx++ % n, lado = q % 2 ? W : -W
+      P[q * 3] = c.x - cp * (c.def.b + 0.35) - sp * lado; P[q * 3 + 1] = z + 0.1; P[q * 3 + 2] = -(c.y - sp * (c.def.b + 0.35) + cp * lado)
+      // o pneu as atira para trás e para o alto (no mundo, bem mais devagar que o carro)
+      const u = 0.2 + Math.random() * 0.3
+      V[q * 3] = gx * u + (Math.random() - 0.5) * 4; V[q * 3 + 1] = 1.5 + Math.random() * 3; V[q * 3 + 2] = -gy * u + (Math.random() - 0.5) * 4
+      this.faiscaVida[q] = EMOCAO.pedraVida * (0.6 + Math.random() * 0.4)
+      this.marcarFaisca(q, 1)
+    }
+  }
+
+  /** O tipo e o tamanho do ponto `q` do lote das faíscas (a pedrinha é bem menor). */
+  private marcarFaisca(q: number, tipo: 0 | 1 | 2) {
+    this.faiscaTipo[q] = tipo
+    const tam = this.faiscas.geometry.getAttribute("tam") as BufferAttribute
+    ;(tam.array as Float32Array)[q] = tipo === 1 ? 0.3 + Math.random() * 0.15 : tipo === 2 ? 0.4 + Math.random() * 0.25 : 1
+    tam.needsUpdate = true
+  }
+
+  /**
+   * O escape quente (efeitos-carro.ts aquecerEscape): depois de giro alto, parado ou devagar, sai
+   * um vapor fino e quase transparente da ponteira, que sobe e some (no grid, no box, na
+   * largada). Usa as partículas da fumaça, com pouca opacidade (`fumacaAlfa`).
+   */
+  private vaporDoEscape(c: Carro, g: Group, h: number) {
+    this.calor = aquecerEscape(this.calor, c.cambio.rpm, c.def.motor.rpmCorte, this.gas, velocidade(c), h)
+    const taxa = vaporDoEscape(this.calor, velocidade(c))
+    this.vaporSobra = taxa > 0 ? this.vaporSobra + taxa * h : 0
+    if (this.vaporSobra < 1) return
+    const chama = (g.userData.chamas as Mesh[] | undefined)?.[0]
+    if (!chama) { this.vaporSobra = 0; return }
+    chama.getWorldPosition(this.escapeMundo)
+    const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
+    const P = pos.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
+    while (this.vaporSobra >= 1) {
+      this.vaporSobra--
+      const q = this.fumacaIdx++ % n
+      P[q * 3] = this.escapeMundo.x + (Math.random() - 0.5) * 0.2; P[q * 3 + 1] = this.escapeMundo.y + 0.1; P[q * 3 + 2] = this.escapeMundo.z + (Math.random() - 0.5) * 0.2
+      V[q * 3] = (Math.random() - 0.5) * 0.4 + this.ar.x * 0.3; V[q * 3 + 1] = 0.5 + Math.random() * 0.5; V[q * 3 + 2] = (Math.random() - 0.5) * 0.4 - this.ar.y * 0.3
+      this.fumacaVida[q] = EMOCAO.fumacaVida * 0.8
+      this.fumacaTom.set([0.92, 0.93, 0.95], q * 3)
+      this.fumacaAlfa[q] = 0.5 * (0.5 + 0.5 * this.calor)
+    }
   }
 
   /** Fumaça das rodas de trás: nasce quando o pneu escorrega, sobe, espalha e some. */
@@ -912,6 +1022,7 @@ export class Cena3D {
       V[q * 3] = (Math.random() - 0.5) * 0.6; V[q * 3 + 1] = 1.2 + Math.random(); V[q * 3 + 2] = (Math.random() - 0.5) * 0.6
       this.fumacaVida[q] = EMOCAO.fumacaVida * 1.4
       this.fumacaTom.set(quebrado ? [0.22, 0.22, 0.24] : [0.42, 0.42, 0.44], q * 3)
+      this.fumacaAlfa[q] = 1
     }
     this.fumegando.set(c, sobra)
   }
@@ -941,6 +1052,7 @@ export class Cena3D {
       this.fumacaVida[q] = EMOCAO.fumacaVida
       const tom = this.brita > 0.4 ? [0.8, 0.7, 0.54] : this.spray && spray > forca ? this.spray : [0.85, 0.85, 0.85]
       this.fumacaTom.set(tom, q * 3)
+      this.fumacaAlfa[q] = 1
     }
     for (let q = 0; q < n; q++) {
       const vida = this.fumacaVida[q]
@@ -949,7 +1061,7 @@ export class Cena3D {
       P[q * 3] += V[q * 3] * h; P[q * 3 + 1] += V[q * 3 + 1] * h; P[q * 3 + 2] += V[q * 3 + 2] * h
       V[q * 3] *= 1 - 1.5 * h; V[q * 3 + 2] *= 1 - 1.5 * h
       const u = vida / EMOCAO.fumacaVida
-      C[q * 4] = this.fumacaTom[q * 3]; C[q * 4 + 1] = this.fumacaTom[q * 3 + 1]; C[q * 4 + 2] = this.fumacaTom[q * 3 + 2]; C[q * 4 + 3] = 0.55 * u * u
+      C[q * 4] = this.fumacaTom[q * 3]; C[q * 4 + 1] = this.fumacaTom[q * 3 + 1]; C[q * 4 + 2] = this.fumacaTom[q * 3 + 2]; C[q * 4 + 3] = 0.55 * u * u * this.fumacaAlfa[q]
     }
     pos.needsUpdate = true; cor.needsUpdate = true
   }
@@ -958,8 +1070,10 @@ export class Cena3D {
    * O que o jogo conta do chão e da batida neste quadro (só para o desenho). `raspa` é a
    * velocidade ao longo do muro (m/s) e `muro` o ponto onde o carro encosta (faíscas).
    */
-  sentir(zebra: number, grama: number, impacto: number, ar?: { x: number; y: number }, brita = 0, raspa = 0, muro: { x: number; y: number } | null = null) {
+  sentir(zebra: number, grama: number, impacto: number, ar?: { x: number; y: number }, brita = 0, raspa = 0, muro: { x: number; y: number } | null = null,
+    extra?: { assoalho: number; pedras: number; gas: number }) {
     this.zebra = zebra; this.grama = grama; this.brita = brita
+    this.assoalho = extra?.assoalho ?? 0; this.pedras = extra?.pedras ?? 0; this.gas = extra?.gas ?? 0
     if (ar) this.ar = ar
     // tranco pelo quadrado da força (até 25 m/s): toque mal mexe, pancada sacode
     const b = forcaDaBatida(impacto)
@@ -1228,7 +1342,7 @@ export class Cena3D {
   limparMarcas() {
     ;(this.marcas.getAttribute("position").array as Float32Array).fill(0)
     this.marcas.getAttribute("position").needsUpdate = true
-    this.ultimaRoda = [null, null]
+    this.ultimaRoda = [null, null, null, null]
   }
 
   /**
@@ -1340,15 +1454,18 @@ export class Cena3D {
     this.facho.visible = this.sinais.jogador.farol
     this.sinalizar(g, c.def, this.sinais.jogador, c.cambio.re)
     this.luzesSinais.pronto(); this.luzesSinais.comecar()
-    // escapamento estoura quando reduz com giro (como no vídeo de referência): uns 0,15 s, tremendo
+    // escapamento estoura quando reduz com giro (como no vídeo de referência; som.ts toca os
+    // pipocos pela mesma conta): a chama pisca a cada pipoco, mais tempo quanto mais pipocos
     const marcha = c.cambio.marcha
-    if (marcha < this.marchaAntes && velocidade(c) > 8) this.chama = 0.15
+    const pipocos = estouroNaReducao(this.marchaAntes, marcha, c.cambio.rpm, c.def.motor.rpmCorte, velocidade(c))
+    if (pipocos) this.chama = 0.06 + 0.07 * pipocos
     this.marchaAntes = marcha
     this.chama = Math.max(0, this.chama - h)
     for (const m of (g.userData.chamas as Mesh[] | undefined) ?? []) {
-      m.visible = this.chama > 0
-      if (m.visible) m.scale.set(0.6 + Math.random() * 0.8, 1, 1)
+      m.visible = this.chama > 0 && Math.random() < 0.75
+      if (m.visible) m.scale.set(0.5 + Math.random() * 1.1, 0.8 + Math.random() * 0.4, 0.8 + Math.random() * 0.4)
     }
+    if (!this.emReplay) this.vaporDoEscape(c, g, h)
     this.fantasma.visible = !!fantasma
     if (fantasma) {
       this.dicaFantasma = projetar(p, fantasma.x, fantasma.y, this.dicaFantasma).i
