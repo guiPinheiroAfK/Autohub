@@ -238,10 +238,12 @@ export const PISTA_PLANALTO: PistaDef = {
  * (~590 m) corre ao lado do mar e acaba no Pier, um gancho para a esquerda; a Reta do Farol
  * sobe até o Farolete, o segundo gancho; a Avenida das Palmeiras volta pelo alto, os esses
  * do Coqueiral e da Duna pedem ritmo, e o Retorno e a Ressaca (r150, de pé se a linha for
- * boa) devolvem o carro à Orla. ~2,1 km, plana. O mar fica por fora da Orla (cenario.ts).
+ * boa) devolvem o carro à Orla. O mar fica por fora da Orla (cenario.ts).
+ * Mais longa (dono, 18/12): de 2,1 para 3,3 km. A Avenida ganhou os esses rápidos da Bossa e
+ * mais 220 m, e a reta do Retorno também: a Orla passa de 530 m para quase 1 km à beira-mar.
  */
 export const PISTA_LITORAL: PistaDef = {
-  id: "litoral",
+  id: "litoral-longo", // id novo (18/12): os recordes da volta de 2,1 km ficam em "litoral"
   escapes: true,
   nome: "Circuito do Litoral",
   largura: 12,
@@ -255,12 +257,18 @@ export const PISTA_LITORAL: PistaDef = {
     { tipo: "reta", m: 0, livre: true, nome: "Reta do Farol" },
     { tipo: "arco", raio: 30, graus: 90, nome: "Farolete" },
     { tipo: "reta", m: 350, nome: "Avenida das Palmeiras" },
+    { tipo: "arco", raio: 80, graus: 30, nome: "Bossa" },
+    { tipo: "reta", m: 40 },
+    { tipo: "arco", raio: 80, graus: -60 },
+    { tipo: "reta", m: 40 },
+    { tipo: "arco", raio: 80, graus: 30 },
+    { tipo: "reta", m: 220 },
     { tipo: "arco", raio: 120, graus: 45, nome: "Coqueiral" },
     { tipo: "reta", m: 60 },
     { tipo: "arco", raio: 90, graus: -45, nome: "Duna" },
     { tipo: "reta", m: 150 },
     { tipo: "arco", raio: 55, graus: 90, nome: "Retorno" },
-    { tipo: "reta", m: 80 },
+    { tipo: "reta", m: 220 },
     { tipo: "arco", raio: 150, graus: 90, nome: "Ressaca" },
     { tipo: "reta", m: 60 }, // o grid nasce 40 m antes da linha: na reta, não na Ressaca
   ],

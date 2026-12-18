@@ -18,9 +18,9 @@ export interface Copa { id: string; nome: string; resumo: string; etapas: readon
 const etapa = (pista: string, tempo: Tempo = "seco", voltas: 3 | 5 = 3): Etapa => ({ pista, voltas, tempo })
 
 export const COPAS: readonly Copa[] = [
-  { id: "estreia", nome: "Copa Estreia", resumo: "três pistas, tempo firme", etapas: [etapa("proto-1"), etapa("litoral"), etapa("planalto")] },
-  { id: "chuvas", nome: "Copa das Águas", resumo: "quatro pistas, duas na chuva", etapas: [etapa("litoral", "nublado"), etapa("porto", "chuva"), etapa("serra-longa", "chuva"), etapa("internacional")] },
-  { id: "brasil", nome: "Grande Prêmio", resumo: "as seis pistas, a última com 5 voltas", etapas: [etapa("proto-1"), etapa("porto"), etapa("litoral"), etapa("serra-longa", "nublado"), etapa("planalto", "chuva"), etapa("internacional", "seco", 5)] },
+  { id: "estreia", nome: "Copa Estreia", resumo: "três pistas, tempo firme", etapas: [etapa("proto-1"), etapa("litoral-longo"), etapa("planalto")] },
+  { id: "chuvas", nome: "Copa das Águas", resumo: "quatro pistas, duas na chuva", etapas: [etapa("litoral-longo", "nublado"), etapa("porto", "chuva"), etapa("serra-longa", "chuva"), etapa("internacional")] },
+  { id: "brasil", nome: "Grande Prêmio", resumo: "as seis pistas, a última com 5 voltas", etapas: [etapa("proto-1"), etapa("porto"), etapa("litoral-longo"), etapa("serra-longa", "nublado"), etapa("planalto", "chuva"), etapa("internacional", "seco", 5)] },
 ]
 
 /** Pontos por posição; daí para trás, zero. Quem abandona não pontua. */

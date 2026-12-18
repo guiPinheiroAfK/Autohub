@@ -82,7 +82,8 @@ export const acertoDe = (carro: CarroV4, id: string | null): Acerto => carro.ace
 
 export const CHAVE_PISTA = "autodash_v4_pista"
 export function lerPista(): PistaDef {
-  const salvo = ler(CHAVE_PISTA), id = salvo === "serra" ? "serra-longa" : salvo
+  // pistas que ganharam traçado novo (e id novo): quem tinha escolhido a antiga cai na nova
+  const salvo = ler(CHAVE_PISTA), id = salvo === "serra" ? "serra-longa" : salvo === "litoral" ? "litoral-longo" : salvo
   return PISTAS.find((p) => p.id === id) ?? PISTAS[0]
 }
 
