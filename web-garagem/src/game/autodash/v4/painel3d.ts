@@ -17,6 +17,13 @@ export const PAINEL = {
   luzes: 10, luzDe: 0.72,
 }
 
+/**
+ * O jeito dos instrumentos de cada carro (cabine3d.ts): o conta-giros de ponteiro em arco ou a
+ * barra digital de corrida, e a cor da luz (ponteiro, barra e a marcha).
+ */
+export interface TemaPainel { estilo: "arco" | "barra"; luz: string }
+export const TEMA_PADRAO: TemaPainel = { estilo: "arco", luz: "#f97316" }
+
 /** O que o painel mostra (o que mudou desde o último desenho decide se redesenha). */
 export interface LeituraPainel { rpm: number; corte: number; kmh: number; marcha: string; abs: boolean; tc: boolean; pisca: boolean }
 
@@ -44,7 +51,10 @@ export class PainelDeBordo {
   private espera = 0
   private antes = ""
 
-  constructor() {
+  private readonly tema: TemaPainel
+
+  constructor(tema: TemaPainel = TEMA_PADRAO) {
+    this.tema = tema
     const g = new PlaneGeometry(PAINEL.largura, (PAINEL.largura * PAINEL.h) / PAINEL.w)
     const mat = new MeshBasicMaterial({ color: 0x111317 })
     if (typeof document !== "undefined") {
@@ -67,15 +77,16 @@ export class PainelDeBordo {
     const l = lerPainel(c, t), chave = [Math.round(l.rpm / 25), l.kmh, l.marcha, l.abs, l.tc, l.pisca].join()
     if (chave === this.antes) return
     this.antes = chave
-    desenharPainel(this.ctx, l)
+    desenharPainel(this.ctx, l, this.tema)
     this.tex.needsUpdate = true
   }
 }
 
 /** Desenha o painel no canvas (PAINEL.w × PAINEL.h). */
-export function desenharPainel(x: CanvasRenderingContext2D, l: LeituraPainel) {
+export function desenharPainel(x: CanvasRenderingContext2D, l: LeituraPainel, tema: TemaPainel = TEMA_PADRAO) {
   const W = PAINEL.w, H = PAINEL.h
   x.fillStyle = "#07080a"; x.fillRect(0, 0, W, H)
+  if (tema.estilo === "barra") { desenharBarra(x, l, tema.luz); return }
   // as luzes de troca, em cima
   const n = luzesAcesas(l.rpm, l.corte), lw = 34, x0 = (W - PAINEL.luzes * (lw + 6)) / 2
   for (let k = 0; k < PAINEL.luzes; k++) {
@@ -98,7 +109,7 @@ export function desenharPainel(x: CanvasRenderingContext2D, l: LeituraPainel) {
     x.fillText(String(k), cx + c * (r - 27), cy + s * (r - 27))
   }
   const a = ang(l.rpm)
-  x.strokeStyle = "#f97316"; x.lineWidth = 4
+  x.strokeStyle = tema.luz; x.lineWidth = 4
   x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * (r - 8), cy + Math.sin(a) * (r - 8)); x.stroke()
   x.fillStyle = "#1f2228"; x.beginPath(); x.arc(cx, cy, 10, 0, Math.PI * 2); x.fill()
   x.fillStyle = "#94a3b8"; x.font = "12px sans-serif"; x.fillText("x1000 rpm", cx, cy + 40)
@@ -112,4 +123,36 @@ export function desenharPainel(x: CanvasRenderingContext2D, l: LeituraPainel) {
   x.font = "bold 16px sans-serif"; x.textAlign = "center"
   const luz = (txt: string, on: boolean, px: number) => { x.fillStyle = on ? "#fbbf24" : "#2a2d33"; x.fillText(txt, px, 200) }
   luz("ABS", l.abs, 360); luz("TC", l.tc, 430)
+}
+
+/**
+ * A tela digital de corrida: as luzes de troca em cima, o giro numa barra de segmentos que
+ * enche da esquerda (na cor do carro, vermelha no fim), a marcha grande no meio e a velocidade.
+ */
+function desenharBarra(x: CanvasRenderingContext2D, l: LeituraPainel, luz: string) {
+  const W = PAINEL.w
+  const n = luzesAcesas(l.rpm, l.corte), lw = 34, x0 = (W - PAINEL.luzes * (lw + 6)) / 2
+  for (let k = 0; k < PAINEL.luzes; k++) {
+    const cor = k < 4 ? "#22c55e" : k < 7 ? "#f59e0b" : k < 9 ? "#ef4444" : "#3b82f6"
+    x.fillStyle = l.pisca ? "#3b82f6" : k < n ? cor : "#1a1c20"
+    x.fillRect(x0 + k * (lw + 6), 8, lw, 12)
+  }
+  const seg = 40, sx = 24, sw = (W - 2 * sx) / seg, topo = Math.ceil(l.corte / 1000) * 1000
+  const cheio = Math.min(seg, Math.round((l.rpm / topo) * seg)), vermelho = Math.round((l.corte * 0.88 / topo) * seg)
+  for (let k = 0; k < seg; k++) {
+    x.fillStyle = k < cheio ? (k >= vermelho ? "#ef4444" : luz) : k >= vermelho ? "#3a1416" : "#1c1f24"
+    x.fillRect(sx + k * sw + 1, 34, sw - 3, 30)
+  }
+  x.fillStyle = "#64748b"; x.font = "12px sans-serif"; x.textAlign = "left"; x.textBaseline = "middle"
+  x.fillText("rpm", sx, 76)
+  x.textAlign = "right"; x.fillText(`${Math.round(l.rpm / 100) * 100}`, W - sx, 76)
+  x.textAlign = "center"
+  x.fillStyle = l.marcha === "R" ? "#f87171" : luz; x.font = "bold 104px sans-serif"
+  x.fillText(l.marcha, W / 2, 150)
+  x.fillStyle = "#f8fafc"; x.font = "bold 48px monospace"; x.textAlign = "left"
+  x.fillText(String(l.kmh), 30, 140)
+  x.fillStyle = "#94a3b8"; x.font = "14px sans-serif"; x.fillText("km/h", 30, 176)
+  x.font = "bold 16px sans-serif"; x.textAlign = "center"
+  const luzDe = (txt: string, on: boolean, px: number) => { x.fillStyle = on ? "#fbbf24" : "#2a2d33"; x.fillText(txt, px, 200) }
+  luzDe("ABS", l.abs, 400); luzDe("TC", l.tc, 460)
 }

@@ -15,13 +15,13 @@
 // mudam de cor sozinhas (lanterna na freada) usam cor por vértice.
 import {
   AdditiveBlending, Box3, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, PlaneGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
-  InstancedMesh, type Material, Matrix4, Mesh, AddOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, Shape, Sphere, TorusGeometry, Vector3,
+  InstancedMesh, Matrix4, Mesh, AddOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, Shape, Sphere, Vector3,
 } from "three"
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js"
 import type { CarroDef } from "./carro"
 import type { Dano } from "./dano"
 import { comDisco, materialDaRoda } from "./freio3d"
-import { PainelDeBordo } from "./painel3d"
+import { montarCabine } from "./cabine3d"
 import { REFLEXO, reflexoAtual } from "./reflexo"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
 import { carroceriaPorSecoes } from "./carroceria"
@@ -910,47 +910,5 @@ export function pintar(g: Group, pintura: number) {
  * `userData`: volante (grupo que gira em x), olho (posição do olho no chassi).
  */
 export function montarCockpit(def: CarroDef): Group {
-  const g = new Group()
-  const L = def.comprimento, Wc = def.largura * 0.84
-  const desloca = (def.a - def.b) / 2
-  const xPara = desloca + 0.12 * L, xTopo = desloca - 0.02 * L, xTras = desloca - 0.3 * L // base e topo do para-brisa, fim do teto
-  const olho = new Vector3(desloca - 0.12 * L, 1.13, -0.32) // esquerda da física é -z
-  const escuro = new MeshLambertMaterial({ color: 0x2a2c31 }), forro = new MeshLambertMaterial({ color: 0x3a3c41 }), preto = new MeshLambertMaterial({ color: 0x0c0c0e })
-  const caixa = (w: number, h: number, d: number, m: Material, x: number, y: number, z: number) => { const b = new Mesh(new BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b }
-  // painel: do para-brisa até perto do volante, com uma aba sobre os mostradores
-  // (vai até o assoalho: de dentro, a carroceria por baixo não aparece)
-  caixa(0.55, 0.42, Wc * 0.96, escuro, xPara - 0.3, 0.61, 0)
-  caixa(0.18, 0.04, 0.34, escuro, olho.x + 0.66, 0.93, olho.z) // a aba sobre o painel de instrumentos
-  caixa(0.06, 0.15, 0.34, escuro, olho.x + 0.7, 0.85, olho.z) // o fundo do painel
-  caixa(xPara - xTras, 0.04, Wc * 0.92, escuro, (xPara + xTras) / 2, 0.42, 0)
-  // teto e colunas do para-brisa
-  // (o forro a ~12 cm da cabeça: mais perto, o corte da câmera o atravessava)
-  caixa(xTopo - xTras, 0.04, Wc * 0.86, forro, (xTopo + xTras) / 2, 1.27, 0)
-  const dx = xTopo - xPara, dy = 1.27 - 0.8, comp = Math.hypot(dx, dy)
-  for (const z of [-Wc * 0.43, Wc * 0.43]) { const c = caixa(comp, 0.07, 0.09, escuro, (xPara + xTopo) / 2, 1.035, z); c.rotation.z = Math.atan2(dy, dx) }
-  // portas: o friso da janela, à altura do cotovelo
-  for (const z of [-Wc * 0.46, Wc * 0.46]) caixa(xPara - xTras, 0.46, 0.06, forro, (xPara + xTras) / 2, 0.63, z)
-  // volante: aro e três raios, inclinado para o motorista
-  const volante = new Group(), aro = new Mesh(new TorusGeometry(0.17, 0.024, 8, 28), preto)
-  aro.rotation.y = Math.PI / 2
-  volante.add(aro)
-  for (const ang of [0, Math.PI / 2, -Math.PI / 2]) { const r = new Mesh(new BoxGeometry(0.02, 0.17, 0.04), preto); r.rotation.x = ang; r.position.set(0, -Math.cos(ang) * 0.085, -Math.sin(ang) * 0.085); volante.add(r) }
-  const marca = new Mesh(new BoxGeometry(0.03, 0.05, 0.03), new MeshLambertMaterial({ color: 0xf2c014 })); marca.position.set(0, 0.17, 0); volante.add(marca) // faixa do meio-dia: mostra o giro
-  // as mãos do piloto (dono, 09/12: "não tem mão de motorista"): luvas no aro, às 10 e às 2,
-  // presas ao volante (giram com ele)
-  const luva = new MeshLambertMaterial({ color: 0x1c1c1e }), manga = new MeshLambertMaterial({ color: 0x2b4a7a })
-  for (const lado of [-1, 1]) { const mao = new Mesh(new BoxGeometry(0.08, 0.1, 0.075), luva); mao.position.set(0, 0.09, lado * 0.145); volante.add(mao) }
-  const coluna = new Group(); coluna.position.set(olho.x + 0.46, 0.83, olho.z); coluna.rotation.z = -0.45 // o rosto do volante olha para o motorista, um pouco para cima
-  // os antebraços ficam na coluna, que não gira, descendo para o colo: presos ao volante eles
-  // subiam na tela a cada curva (dono, 09/12)
-  for (const lado of [-1, 1]) { const braco = new Mesh(new BoxGeometry(0.26, 0.065, 0.07), manga); braco.position.set(-0.16, -0.06, lado * 0.16); braco.rotation.z = -0.35; coluna.add(braco) }
-  // o painel de instrumentos (painel3d.ts) atrás do volante, sob a aba, virado para o motorista
-  const painel = new PainelDeBordo()
-  // (~20° abaixo do olhar: entre o aro e o miolo do volante, como num carro)
-  painel.malha.position.set(olho.x + 0.665, 0.848, olho.z); painel.malha.rotation.set(0, -Math.PI / 2, 0); painel.malha.rotateX(-0.2)
-  g.add(painel.malha); g.userData.painel = painel
-  coluna.add(volante); g.add(coluna) // até 06/12 estas duas chamadas estavam no fim do comentário acima: o volante não aparecia
-  g.userData.volante = volante
-  g.userData.olho = olho
-  return g
+  return montarCabine(def) // cada carro com a sua (cabine3d.ts, dono 18/12)
 }
