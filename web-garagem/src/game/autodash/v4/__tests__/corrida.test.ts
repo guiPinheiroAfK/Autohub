@@ -40,12 +40,12 @@ describe("corrida com classificação", () => {
     passoCorrida(c, 20, L, [{ nome: EU, m: 500 }, { nome: "A", m: 400 }])
     expect(c.fase).toBe("corrida")
     expect(voltaAtual(c, 1500, L)).toBe(2)
-    passoCorrida(c, 130, L, [{ nome: EU, m: 2000 }, { nome: "A", m: 1990 }])
+    passoCorrida(c, 130, L, [{ nome: EU, m: 2000 }, { nome: "A", m: 1990 }], 6) // 2 cortes na corrida: 1 advertência e 1 penalidade
     expect(c.fase).toBe("fim")
     expect(c.chegada.get(EU)).toBe(120)
-    passoCorrida(c, 131, L, [{ nome: EU, m: 2050 }, { nome: "A", m: 2001 }])
+    passoCorrida(c, 131, L, [{ nome: EU, m: 2050 }, { nome: "A", m: 2001 }], 6)
     expect(c.chegada.get("A")).toBe(121)
-    expect(penalidade(c, 4)).toBe(0)
+    expect(penalidade(c, 9)).toBe(CORRIDA.penalidade) // congelada na bandeirada
     const r = resultado(c, 131, L, [{ nome: EU, m: 2050, v: 50 }, { nome: "A", m: 2001, v: 50 }], 5) // 1 corte na corrida
     expect(r.map((q) => q.nome)).toEqual(["A", EU])
     expect(r[1].tempo).toBe(120 + CORRIDA.penalidade)
@@ -56,6 +56,24 @@ describe("corrida com classificação", () => {
     passoCorrida(c, 100, L, [{ nome: EU, m: 2000 }])
     const r = resultado(c, 100, L, [{ nome: EU, m: 2000, v: 50 }, { nome: "B", m: 1900, v: 50 }], 0)
     expect(r[1]).toMatchObject({ nome: "B", estimado: true, tempo: 102 })
+  })
+
+  it("a penalidade congela na bandeirada: cortar na volta de desaceleração não muda o resultado", () => {
+    const L = 1000, c = novaCorrida(2); c.fase = "grade"; largar(c, 0, 0)
+    passoCorrida(c, 120, L, [{ nome: EU, m: 2000 }], 2) // chegou com dois cortes (o primeiro é advertência)
+    const r = (cortes: number) => resultado(c, 130, L, [{ nome: EU, m: 2300, v: 50 }], cortes)[0]
+    expect(r(1).tempo).toBe(120 + CORRIDA.penalidade)
+    expect(r(4).tempo).toBe(120 + CORRIDA.penalidade) // três cortes depois da chegada não contam
+    expect(r(4).penal).toBe(CORRIDA.penalidade)
+  })
+
+  it("a primeira infração é a preta e branca (só aviso); cada ultrapassagem sob amarela soma", () => {
+    const c = novaCorrida(2); c.fase = "grade"; largar(c, 0, 0)
+    expect(penalidade(c, 1)).toBe(0)
+    expect(penalidade(c, 3)).toBe(2 * CORRIDA.penalidade)
+    c.amarelas = 1
+    expect(penalidade(c, 0)).toBe(CORRIDA.penalidade)
+    expect(penalidade(c, 1)).toBe(CORRIDA.penalidade)
   })
 
   it("o tempo escreve como o HUD", () => {

@@ -8,6 +8,7 @@ import { EFEITOS, aquecerEscape, estouroNaReducao, marcasDoPneu, vaporDoEscape }
 import { definirReflexo, escurecer } from "./reflexo"
 import type { PainelDeBordo } from "./painel3d"
 import { esquentarFreios } from "./freio3d"
+import { type CorDoPainel, PaineisDeBandeira } from "./bandeiras3d"
 import {
   AmbientLight, BoxGeometry, BufferAttribute, Float32BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three"
@@ -262,6 +263,8 @@ export class Cena3D {
   private detalhes: Detalhes | null = null
   private ar = { x: 0, y: 0 }
   private luzes: MeshBasicMaterial[] = []
+  /** Os painéis de luz dos fiscais (bandeiras3d.ts), na corrida e fora dela (apagados). */
+  private paineis: PaineisDeBandeira | null = null
   private terreno: Terreno
   private dicaFantasma = -1
   private sol: readonly [number, number, number] // posição do sol: a sombra dos carros cai para longe dele
@@ -504,7 +507,7 @@ export class Cena3D {
     const pe = new Mesh(peDoMuro(pista, Math.min(0.5, opac * 0.9)), new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }))
     pe.renderOrder = -1
     s.add(pe)
-    if (!naArrancada && !naRodovia) this.portico(s)
+    if (!naArrancada && !naRodovia) { this.portico(s); this.paineis = new PaineisDeBandeira(this.pista); s.add(this.paineis.grupo) }
     // a tela de proteção em cima do muro (tela3d.ts), menos na frente das garagens
     if (!naArrancada && !naRodovia) {
       const passoTela = pista.comprimento / pista.n, L = pista.comprimento
@@ -750,6 +753,11 @@ export class Cena3D {
   placarArrancada(faixa: 0 | 1, et: number | null, kmh: number | null) { this.arrancada?.placar(faixa, et, kmh) }
 
   /** Acende as luzes do pórtico (0..5) junto com o semáforo do HUD. */
+  /** Os painéis dos fiscais: a cor do trecho em cada metro da volta (bandeiras.ts `corDoTrecho`). */
+  paineisDeBandeira(corEm: (s: number) => CorDoPainel) {
+    this.paineis?.acender(corEm, performance.now() % 800 < 520)
+  }
+
   luzesLargada(acesas: number) {
     this.luzes.forEach((m, k) => m.color.setHex(k < acesas ? 0xff2a1a : 0x2a0a0a))
   }

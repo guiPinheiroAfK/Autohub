@@ -15,6 +15,8 @@ export interface EstadoCorrida {
   total: number
   /** s de penalidade somados até agora. */
   penal: number
+  /** A bandeira que o fiscal mostra agora (bandeiras.ts), ou nenhuma. */
+  bandeira?: BandeiraNaTela | null
   resultado: Resultado[] | null
   /** A última linha do resultado: o que Enter e Esc fazem. */
   rodape: string
@@ -49,9 +51,43 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
     x.fillText(`${e.volta + c.base}/${c.voltas + c.base}`, L / 2 + 50, y + 18)
     x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(`DE ${e.total}`, L / 2 - 60, y + 32); x.fillText(e.volta === c.voltas ? "ÚLTIMA VOLTA" : "VOLTA", L / 2 + 50, y + 32)
-    if (e.penal > 0) { x.font = "bold 13px system-ui"; x.fillStyle = "#f87171"; x.fillText(`+${e.penal} s de penalidade (cortes e limite)`, L / 2, y + 52) }
+    if (e.penal > 0) { x.font = "bold 13px system-ui"; x.fillStyle = "#f87171"; x.fillText(`+${e.penal} s de penalidade`, L / 2, y + 52) }
+    if (e.bandeira) bandeira(x, L / 2 - 165, y - 6, e.bandeira, e.t)
   }
   if (e.resultado) final(x, L, c, e.resultado, e.rodape)
+  x.restore()
+}
+
+export type BandeiraNaTela = "amarela" | "verde" | "azul" | "pretaBranca"
+
+const BANDEIRA: Record<BandeiraNaTela, { rotulo: string; dica: string }> = {
+  amarela: { rotulo: "AMARELA", dica: "não ultrapasse" },
+  verde: { rotulo: "VERDE", dica: "pista livre" },
+  azul: { rotulo: "AZUL", dica: "deixe passar" },
+  pretaBranca: { rotulo: "ADVERTÊNCIA", dica: `a próxima soma ${CORRIDA.penalidade} s` },
+}
+
+/** A bandeira tremulando à esquerda do P e da volta (a ponta de cima em (px, py)), com o que ela pede embaixo. */
+function bandeira(x: CanvasRenderingContext2D, px: number, py: number, b: BandeiraNaTela, t: number) {
+  const w = 40, h = 26, n = 8
+  x.save(); x.shadowBlur = 0
+  x.fillStyle = "#d4d4d8"; x.fillRect(px - 3, py - 2, 3, h + 14) // o mastro
+  // tremula: cada faixa vertical sobe e desce um pouco, em onda
+  for (let i = 0; i < n; i++) {
+    const dx = i * w / n, dy = Math.sin(t * 9 - i * 0.8) * 2 * (i / n)
+    const cor = (yy: number) => {
+      if (b === "amarela") return "#facc15"
+      if (b === "verde") return "#22c55e"
+      if (b === "azul") return "#2563eb"
+      // preta e branca na diagonal: o triângulo de cima à esquerda é branco
+      return dx / w + yy / h < 1 ? "#f8fafc" : "#0a0a0a"
+    }
+    if (b === "pretaBranca") for (let k = 0; k < 4; k++) { x.fillStyle = cor((k + 0.5) * h / 4); x.fillRect(px + dx, py + dy + k * h / 4, w / n + 0.5, h / 4 + 0.5) }
+    else { x.fillStyle = cor(0); x.fillRect(px + dx, py + dy, w / n + 0.5, h) }
+  }
+  x.textAlign = "center"; x.shadowColor = "rgba(0,0,0,.8)"; x.shadowBlur = 4
+  x.font = "bold 10px system-ui"; x.fillStyle = "#fff"; x.fillText(BANDEIRA[b].rotulo, px + w / 2, py + h + 14)
+  x.font = "9px system-ui"; x.fillStyle = "#e5e7eb"; x.fillText(BANDEIRA[b].dica, px + w / 2, py + h + 25)
   x.restore()
 }
 

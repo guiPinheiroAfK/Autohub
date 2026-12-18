@@ -69,7 +69,8 @@ export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desl
                   disabled={o.desligada}
                   onClick={() => aoMudar(o.valor)}
                   className={cn(
-                    "rounded-lg px-3 py-1.5 text-[13px] font-medium transition disabled:opacity-40",
+                    // no dedo, ao menos 44 px (levantamento de 18/12: as compactas tinham 27 px no celular)
+                    "rounded-lg px-3 py-1.5 text-[13px] font-medium transition disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                     ativa
                       ? "bg-gradient-to-b from-red-500 to-red-700 text-white shadow-md shadow-red-950/40 ring-1 ring-inset ring-white/15"
                       : "text-muted-foreground hover:bg-surface hover:text-foreground",

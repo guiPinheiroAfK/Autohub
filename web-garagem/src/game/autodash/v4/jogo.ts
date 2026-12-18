@@ -55,8 +55,9 @@ import { desenharArrancada } from "./hud-arrancada"
 import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, fecharVoltaDrift, lerRecordeDrift, novoDrift, passoDrift, quebrarDrift, resumoDrift } from "./drift"
 import { temposDaEtapa } from "./campeonato"
 import type { Feito, Prova } from "./prova"
-import { CORRIDA, type Corrida, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
+import { CORRIDA, type Corrida, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, infracoes, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
 import { desenharCorrida } from "./hud-corrida"
+import { type Bandeira, type NaPista, bandeiraDoJogador, corDoTrecho, novasBandeiras, passoBandeiras } from "./bandeiras"
 import { abreOAr,
   CONVERSA, PISTA_RODOVIA, PLACAR, type Placar, type RecordeTransito, TRANSITO, type Transito, VIAS, bater, lerRecordeTransito, cabe, naContramao, novoPlacar, vAoLongo, novoTransito, passoPlacar, passoTransito,
   perderCombo, resumo, sortear, zerarRodada,
@@ -684,6 +685,14 @@ export class JogoV4 {
     this.opcoes.aoPausar?.(sim)
   }
 
+  /**
+   * Celular em pé (levantamento de 18/12): a pista vira uma faixa e os botões a cobrem. Pausa,
+   * como ao trocar de aba (menos na sala ao vivo); quem volta a deitar continua pela pausa.
+   */
+  pausarEmPe() {
+    if (!this.online && !this.acabou) this.pausar(true)
+  }
+
   /** Menu de pausa: recomeça do grid e continua. */
   recomecarDoGrid() { this.recomecar(); this.pausar(false) }
 
@@ -958,6 +967,7 @@ export class JogoV4 {
     // corrida (corrida.ts): primeiro a classificação, sozinho e sem semáforo; a grade vem depois
     if (!daGrade) this.irParaGradeEm = null
     this.ouvido = { pos: 0, volta: 0, t: 0, ultimoSom: -Infinity }
+    this.bandeirasCorrida = novasBandeiras(); this.bandeiraT = 0; this.pretaBrancaAte = -Infinity
     if (!daGrade) this.corrida = nivel && (this.voltasCorrida || this.opcoes.evento) && !this.desafio ? novaCorrida(this.opcoes.evento ? EVENTO.voltas : this.voltasCorrida) : null
     // o evento (EVENTO): sem classificação, direto para a grade, como se fosse a 4ª volta
     // a prova marcada com a grade pronta também vai direto (prova.ts)
@@ -1197,6 +1207,45 @@ export class JogoV4 {
 
   /** Posição e volta da última vez que o som olhou (ganhou/perdeu posição, sino da última volta). */
   private ouvido = { pos: 0, volta: 0, t: 0, ultimoSom: -Infinity }
+  /** As bandeiras de durante a corrida (bandeiras.ts), o último quadro delas e até quando a preta e branca fica na tela. */
+  private bandeirasCorrida = novasBandeiras()
+  private bandeiraT = 0
+  private pretaBrancaAte = -Infinity
+
+  /** Quem está na corrida, onde e a que velocidade (fora: guinchado ou no box). */
+  private naPistaDasBandeiras(): { eu: NaPista; outros: NaPista[] } {
+    const L = this.pista.comprimento, w = this.mundo
+    return {
+      eu: { nome: EU, s: w.proj.s, m: distanciaCorrida(w, L), v: velocidade(w.carro), foraDaPista: w.box.naPit },
+      outros: this.rivais.map((r) => ({ nome: r.nome, s: r.proj.s, m: distanciaCorrida(r, L), v: velocidade(r.carro), foraDaPista: !!r.guinchado || !!r.box })),
+    }
+  }
+
+  /**
+   * Dez vezes por segundo: abre e fecha as amarelas e conta a ultrapassagem sob amarela, que soma
+   * a mesma penalidade do corte (dono, 18/12: "faz as bandeiras").
+   */
+  private passoBandeirasCorrida(t: number) {
+    if (t - this.bandeiraT < 0.1) return
+    const dt = this.bandeiraT ? t - this.bandeiraT : 0.1, b = this.bandeirasCorrida, c = this.corrida!
+    this.bandeiraT = t
+    const { eu, outros } = this.naPistaDasBandeiras(), antes = b.ultrapassagens
+    passoBandeiras(b, t, dt, this.pista.comprimento, eu, outros)
+    if (b.ultrapassagens > antes) {
+      c.amarelas = b.ultrapassagens
+      this.som?.evento("corte")
+      this.aviso = { titulo: "Bandeira amarela", linha: `Ultrapassou sob amarela: +${CORRIDA.penalidade} s de penalidade`, t: performance.now() }
+    }
+  }
+
+  /** A bandeira que o jogador vê agora no HUD (a preta e branca por 4 s depois da advertência). */
+  private bandeiraNaTela(): Bandeira | "pretaBranca" | null {
+    const c = this.corrida
+    if (!c || c.fase !== "corrida") return null
+    if (this.mundo.t < this.pretaBrancaAte) return "pretaBranca"
+    const { eu, outros } = this.naPistaDasBandeiras()
+    return bandeiraDoJogador(this.bandeirasCorrida, this.pista.comprimento, eu, outros)
+  }
 
   /**
    * Na corrida, a cada 0,25 s: o som de ganhar ou perder posição (só se a nova durar esse
@@ -1546,7 +1595,11 @@ export class JogoV4 {
       if (this.pista.tempo) atualizarTempo(this.pista.tempo, w.t)
       w.soPenalidade = this.corrida?.fase === "corrida"
       passoMundo(w, cmd)
-      if (w.cortes > cortesAntes) this.som?.evento("corte")
+      if (w.cortes > cortesAntes) {
+        this.som?.evento("corte")
+        // a primeira infração da corrida é a bandeira preta e branca (corrida.ts `advertencias`)
+        if (w.soPenalidade && this.corrida && infracoes(this.corrida, w.cortes) <= CORRIDA.advertencias) this.pretaBrancaAte = w.t + 4
+      }
       if (this.podeRebobinar) this.fotos.passo(w.t, this.raizes)
       this.online?.passo(w, cmd)
       // os bots da sala ficam na grade durante a classificação (só a gente anda)
@@ -1561,9 +1614,9 @@ export class JogoV4 {
       // só monta a lista de quem corre (240 Hz) quando alguém ainda pode cruzar a chegada
       if (this.corrida && this.corrida.inicio !== null && (this.corrida.fase === "corrida" || (this.corrida.fase === "fim" && this.corrida.chegada.size <= this.rivais.length))) {
         const c = this.corrida, fase = c.fase
-        passoCorrida(c, w.t, this.pista.comprimento, this.naCorrida())
+        passoCorrida(c, w.t, this.pista.comprimento, this.naCorrida(), w.cortes)
         if (fase === "corrida" && c.fase === "fim") this.bandeirada()
-        else if (c.fase === "corrida") this.sonsDaCorrida(w.t)
+        else if (c.fase === "corrida") { this.sonsDaCorrida(w.t); this.passoBandeirasCorrida(w.t) }
       }
       if (this.voltaDeVoltaAte !== null && (w.box.parado || w.t >= this.voltaDeVoltaAte)) { this.voltaDeVoltaAte = null; this.podioEm = w.t + 0.8 }
       if (this.podioEm !== null && w.t >= this.podioEm) { this.podioEm = null; this.subirAoPodio() }
@@ -2147,6 +2200,8 @@ export class JogoV4 {
     // no trânsito o fantasma não aparece: a prova é de pontos, não de volta
     const pose = !this.fantasmaLigado || this.transito || this.temDrift ? null : this.desafio ? this.desafio.pose(w) : w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
     this.cena.luzesLargada(this.largada && !this.largada.apagou ? this.largada.acesas : 0)
+    const b = this.bandeirasCorrida, L = this.pista.comprimento
+    this.cena.paineisDeBandeira(this.corrida?.fase === "corrida" && (b.amarelas.size || b.verdes.length) ? (s) => corDoTrecho(b, L, s) : () => null)
     const a = this.arrancada, arvore = this.estadoDaArvore()
     if (a && arvore) {
       const [esq, dir] = this.porFaixa(a)
@@ -2176,6 +2231,7 @@ export class JogoV4 {
       rebobinou: this.voltaRebobinada !== null && this.voltaRebobinada === w.voltaIni,
       semErro: this.tutorial !== null,
       penalidade: w.soPenalidade ? CORRIDA.penalidade : null,
+      advertencia: w.soPenalidade && !!this.corrida && infracoes(this.corrida, w.cortes) <= CORRIDA.advertencias,
       semVolta: this.tutorial !== null || this.arrancada !== null || this.transito !== null,
       ajudas: this.ajudas, fantasmaLigado: this.fantasmaLigado && !this.desafio && !this.transito && !this.temDrift, pausado: this.pausado,
       ajuda: this.mostrarAjuda || this.paradoT > RESGATE.parado,
@@ -2210,7 +2266,7 @@ export class JogoV4 {
       desenharCorrida(this.hud, hc.width, hc.height, {
         corrida: c, t: w.t, comAviso: !!this.avisoNaTela, foraDaLinha: w.voltaIni === null,
         volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
-        penal: penalidade(c, w.cortes), resultado: c.fase === "fim" ? this.resultadoDaCorrida() : null,
+        penal: penalidade(c, w.cortes), bandeira: this.bandeiraNaTela(), resultado: c.fase === "fim" ? this.resultadoDaCorrida() : null,
         rodape: this.rodape(this.etapaValeu ? "Enter segue para a tabela" : this.opcoes.prova ? "Enter tenta de novo · Esc lobby" : "Enter corre de novo (com classificação) · Esc lobby"),
       })
       if (w.carro.pneu || w.carro.dano) {

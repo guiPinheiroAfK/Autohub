@@ -166,7 +166,8 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     x.fillText(`5: ir ao box (${servicoDoBox(e)}) · ignore para seguir`, L / 2, my + 18)
   } else if (e.voltaDeVolta && e.temPit) {
     x.font = "bold 14px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText("FIM · entre na pit lane (à direita) e pare no box", L / 2, my)
+    // abaixo do painel de resultados (hud-corrida.ts: até 12 linhas, centrado em 270, acaba em ~430)
+    x.fillText("FIM · entre na pit lane (à direita) e pare no box", L / 2, 452)
   }
   x.restore()
 }

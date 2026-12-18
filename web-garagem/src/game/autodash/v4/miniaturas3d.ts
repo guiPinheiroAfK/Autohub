@@ -19,7 +19,10 @@ export function fotografar(pedidos: Pedido[], aoFicar: (p: Pedido, url: string) 
   const sol = new DirectionalLight(0xffffff, 2); sol.position.set(4, 6, 5); cena.add(sol)
   const fila = [...pedidos]
   let id: ReturnType<typeof setTimeout> | 0 = 0
-  const fim = () => { clearTimeout(id); fila.length = 0; renderer.dispose(); renderer.forceContextLoss() }
+  // uma vez só: a fila acaba sozinha e depois a página ainda chama a limpeza (perder o contexto
+  // duas vezes dava "loseContext: context already lost" no console)
+  let acabou = false
+  const fim = () => { clearTimeout(id); fila.length = 0; if (acabou) return; acabou = true; renderer.dispose(); renderer.forceContextLoss() }
   const proximo = () => {
     const p = fila.shift()
     if (!p) { fim(); return }

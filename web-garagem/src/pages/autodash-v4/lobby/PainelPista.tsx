@@ -66,9 +66,10 @@ export function PainelPista({ e, mudar, carro, lista, pista, aoPista, nivel, aoE
             opcoes={TRASEIRAS.map((t) => ({ valor: t, rotulo: NOME_TRASEIRA[t] }))}
             classeOpcao={OPCAO_COMPACTA} dica={DICA_TRASEIRA[e.traseira]}
           />
+          {/* o dano só é escolha no drift: na corrida com voltas vale sempre, e contra o relógio nunca */}
+          <SeletorDano valor={e.dano} aoMudar={(v) => mudar({ dano: v })} dica={e.dano ? "O muro amassa o carro; se ele quebrar, a prova acaba. Recorde separado." : undefined} />
         </>
       )}
-      <SeletorDano valor={e.dano} aoMudar={(v) => mudar({ dano: v })} dica={e.dano ? "O muro amassa o carro; se ele quebrar, a prova acaba. Recorde separado." : undefined} />
     </>
   )
 }
