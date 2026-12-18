@@ -71,6 +71,8 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
     m.addEventListener("change", mudou)
     return () => m.removeEventListener("change", mudou)
   }, [])
+  // em pé, o jogo pausa (o semáforo não corre com a pista numa faixa embaixo dos botões)
+  useEffect(() => { if (toque && empe && pronto) jogoRef.current?.pausarEmPe() }, [toque, empe, pronto])
   useEffect(() => {
     if (!toque) return
     const tela = document.documentElement
@@ -191,8 +193,8 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
         {!pausa && <Avisos avisos={avisos} aoSair={tirar} />}
         {pronto && !pausa && <Dicas modo={modoDica} toque={toque} />}
       </div>
-      {toque && empe && !pausa && (
-        <div className="pointer-events-none absolute inset-x-0 top-6 text-center font-display text-white/80">Gire o celular para jogar deitado ↻</div>
+      {toque && empe && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-50 bg-black/70 py-3 text-center font-display text-white">Gire o celular para jogar deitado ↻</div>
       )}
       {replay && <Replay sala={replay} filtro={filtro} aoFiltrar={setFiltro} aoFotografar={() => jogoRef.current!.fotografar(filtro)} aoSair={fecharReplay} />}
       {replay && <Avisos avisos={avisos} aoSair={tirar} />}

@@ -684,6 +684,14 @@ export class JogoV4 {
     this.opcoes.aoPausar?.(sim)
   }
 
+  /**
+   * Celular em pé (levantamento de 18/12): a pista vira uma faixa e os botões a cobrem. Pausa,
+   * como ao trocar de aba (menos na sala ao vivo); quem volta a deitar continua pela pausa.
+   */
+  pausarEmPe() {
+    if (!this.online && !this.acabou) this.pausar(true)
+  }
+
   /** Menu de pausa: recomeça do grid e continua. */
   recomecarDoGrid() { this.recomecar(); this.pausar(false) }
 
@@ -1561,7 +1569,7 @@ export class JogoV4 {
       // só monta a lista de quem corre (240 Hz) quando alguém ainda pode cruzar a chegada
       if (this.corrida && this.corrida.inicio !== null && (this.corrida.fase === "corrida" || (this.corrida.fase === "fim" && this.corrida.chegada.size <= this.rivais.length))) {
         const c = this.corrida, fase = c.fase
-        passoCorrida(c, w.t, this.pista.comprimento, this.naCorrida())
+        passoCorrida(c, w.t, this.pista.comprimento, this.naCorrida(), w.cortes)
         if (fase === "corrida" && c.fase === "fim") this.bandeirada()
         else if (c.fase === "corrida") this.sonsDaCorrida(w.t)
       }

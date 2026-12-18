@@ -44,6 +44,11 @@ export interface Corrida {
   inicio: number | null
   /** Cortes de caminho do jogador desde o verde. */
   cortes: number
+  /**
+   * Os cortes do mundo quando o jogador recebeu a bandeirada: a penalidade congela ali, um corte
+   * na volta de desaceleração não muda o resultado (levantamento de 18/12). null antes.
+   */
+  cortesNaChegada: number | null
   /** Tempo de corrida (s, sem a penalidade) de quem já recebeu a bandeirada. */
   chegada: Map<string, number>
   /** Quem saiu de guincho (carro destruído, dano.ts): fica atrás de todos, sem tempo. */
@@ -65,7 +70,7 @@ export const EVENTO = {
 
 export const EU = "VOCÊ"
 
-export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, classAte: null, grade: [], inicio: null, cortes: 0, chegada: new Map(), abandono: new Set(), base: 0 })
+export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, classAte: null, grade: [], inicio: null, cortes: 0, cortesNaChegada: null, chegada: new Map(), abandono: new Set(), base: 0 })
 
 /** Cruzou a linha a primeira vez: acabou a volta de saída e o relógio da classificação corre. */
 export function abrirClassificacao(c: Corrida, agora: number) {
@@ -119,11 +124,11 @@ export function largar(c: Corrida, t: number, cortesAgora: number) {
  * Um passo da corrida: `quem` são os metros que cada um já andou desde a largada (a linha é
  * 0, a chegada é voltas·L). Marca a bandeirada de quem passou; a do jogador encerra a prova.
  */
-export function passoCorrida(c: Corrida, t: number, L: number, quem: readonly { nome: string; m: number }[]) {
+export function passoCorrida(c: Corrida, t: number, L: number, quem: readonly { nome: string; m: number }[], cortesAgora = 0) {
   if (c.inicio === null || (c.fase !== "corrida" && c.fase !== "fim")) return
   for (const q of quem) if (!c.chegada.has(q.nome) && !c.abandono.has(q.nome) && q.m >= c.voltas * L) {
     c.chegada.set(q.nome, t - c.inicio)
-    if (q.nome === EU) c.fase = "fim"
+    if (q.nome === EU) { c.fase = "fim"; c.cortesNaChegada = cortesAgora }
   }
 }
 
@@ -139,7 +144,7 @@ export function posicaoDoJogador(quem: readonly { nome: string; m: number }[]) {
 /** A volta em que o jogador está (1..voltas), pelos metros desde a largada. */
 export const voltaAtual = (c: Corrida, m: number, L: number) => Math.min(c.voltas, Math.max(1, Math.floor(m / L) + 1))
 
-export const penalidade = (c: Corrida, cortesAgora: number) => Math.max(0, c.cortes + cortesAgora) * CORRIDA.penalidade
+export const penalidade = (c: Corrida, cortesAgora: number) => Math.max(0, c.cortes + (c.cortesNaChegada ?? cortesAgora)) * CORRIDA.penalidade
 
 export interface Resultado { nome: string; eu: boolean; tempo: number; penal: number; estimado: boolean; abandonou: boolean }
 
