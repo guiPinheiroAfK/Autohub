@@ -33,6 +33,12 @@ export const TEXTO_PENALIDADE: Partial<Record<Erro, (s: number) => string>> = {
   limite: (s) => `PASSOU DO LIMITE DA PISTA: +${s} s DE PENALIDADE`,
 }
 
+/** A primeira infração da corrida: só advertência, a bandeira preta e branca (corrida.ts `advertencias`). */
+export const TEXTO_ADVERTENCIA: Partial<Record<Erro, (s: number) => string>> = {
+  cortou: (s) => `ADVERTÊNCIA: CORTOU CAMINHO · A PRÓXIMA SOMA +${s} s`,
+  limite: (s) => `ADVERTÊNCIA: PASSOU DO LIMITE · A PRÓXIMA SOMA +${s} s`,
+}
+
 export const TEXTO_ERRO: Record<Erro, string> = {
   frente: "ENTROU RÁPIDO DEMAIS: A FRENTE NÃO VIROU",
   travou: "FREOU FORTE NA CURVA: A RODA DA FRENTE TRAVOU",

@@ -3,7 +3,7 @@ import { type AcaoControle } from "./controles"
 import { type Carro, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
-import { type Mundo, TEXTO_ERRO, TEXTO_PENALIDADE, deltaFantasma, tempoDaVolta } from "./mundo"
+import { type Mundo, TEXTO_ADVERTENCIA, TEXTO_ERRO, TEXTO_PENALIDADE, deltaFantasma, tempoDaVolta } from "./mundo"
 import { type Pista } from "./pista"
 import { type Medalha, metas } from "./medalhas"
 import { LARGADA, type Largada } from "./largada"
@@ -29,6 +29,8 @@ export interface EstadoHud {
   semErro?: boolean
   /** s que cada corte soma na corrida com voltas (o aviso diz a penalidade em vez de "a volta não vale"). */
   penalidade?: number | null
+  /** A infração de agora é a primeira da corrida: o aviso é de advertência (bandeira preta e branca). */
+  advertencia?: boolean
   /** Sem o painel de volta (tempo, melhor, última, setores, medalhas): o tutorial e a arrancada não têm volta. */
   /** A volta de agora caiu porque o jogador rebobinou. */
   rebobinou?: boolean
@@ -487,7 +489,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   if (ultimo && w.t - ultimo.t < 2.5 && !e.semErro) {
     x.textAlign = "center"; x.font = "bold 24px system-ui"
     x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 330, 196, 660, 40)
-    const pen = e.penalidade ? TEXTO_PENALIDADE[ultimo.erro] : undefined
+    const pen = e.penalidade ? (e.advertencia ? TEXTO_ADVERTENCIA : TEXTO_PENALIDADE)[ultimo.erro] : undefined
     x.fillStyle = "#fbbf24"; x.fillText(pen ? pen(e.penalidade!) : TEXTO_ERRO[ultimo.erro], L / 2, 224)
   }
 
