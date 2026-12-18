@@ -17,6 +17,7 @@ import { AudioBus } from "../audio"
 import { CREDITO_GRAVACAO, ENGINE_PROFILES, GRAVACAO_DO_PERFIL } from "../sound/profiles"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, velocidade } from "./carro"
+import { estouroNaReducao, somDaZebra } from "./efeitos-carro"
 import { type OuvirPlateia, SomDaPlateia } from "./plateia"
 import { type Escuta, SaidaDeFora, agudosDeFora, doppler, ganhoDeFora } from "./som-de-fora"
 import { pneuNoChao } from "./som-pneu"
@@ -46,10 +47,14 @@ export interface Ambiente {
   ar?: number
   /** Jogo ou replay pausado: o carro congela no meio da derrapagem e o pneu tem de calar. */
   parado?: boolean
+  /** A prancha do assoalho raspando no chão (0..1, efeitos-carro.ts): chiado de metal e estalos. */
+  assoalho?: number
+  /** Pedrinhas da brita batendo por baixo do carro (0..1, efeitos-carro.ts). */
+  pedras?: number
 }
 
 /** Volumes de cada camada (0..1 no mestre). */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, estouro: 0.42, assoalho: 0.22, pedra: 0.1 }
 
 /**
  * O rival perto do giro do jogador (dono, 11/12, ABERTO.md: "mixagem dos rivais, frequências
@@ -117,6 +122,8 @@ export class SomMotor {
   private ganhoVento: GainNode
   private zebraOsc: OscillatorNode
   private ganhoZebra: GainNode
+  /** O chocalho da zebra: ruído recortado pela mesma batida dos blocos (fica mais marcada). */
+  private ganhoChocalho: GainNode
   private ganhoGrama: GainNode
   private ganhoRaspa: GainNode
   private raspaBanda: BiquadFilterNode
@@ -211,6 +218,15 @@ export class SomMotor {
     const zf = ctx.createBiquadFilter(); zf.type = "lowpass"; zf.frequency.value = 260
     this.ganhoZebra = ctx.createGain(); this.ganhoZebra.gain.value = 0
     this.zebraOsc.connect(zf).connect(this.ganhoZebra).connect(this.doCarro); this.zebraOsc.start()
+    // o chocalho (dono, 18/12: "som de zebra mais marcado"): ruído médio que a mesma onda
+    // quadrada liga e desliga (0..1 no ganho do portão), o "trrrr" dos pneus nos blocos
+    const zb = ctx.createBiquadFilter(); zb.type = "bandpass"; zb.frequency.value = 750; zb.Q.value = 1.3
+    const portao = ctx.createGain(); portao.gain.value = 0.5
+    const fundo = ctx.createGain(); fundo.gain.value = 0.5
+    this.zebraOsc.connect(fundo).connect(portao.gain)
+    this.ganhoChocalho = ctx.createGain(); this.ganhoChocalho.gain.value = 0
+    fonteRuido().connect(zb).connect(portao).connect(this.ganhoChocalho).connect(this.doCarro)
+    zf.frequency.value = 320
 
     // rival (dono, 08/12: "o som do motor deles… parece que não tem nada acontecendo, sempre
     // aquele zumbido"): a mesma receita do motor do jogador sem o gravado. Três ordens com
@@ -245,10 +261,10 @@ export class SomMotor {
     this.ganhoRaspa.connect(this.doCarro)
   }
 
-  /** Um golpe curto de ruído filtrado (batida, estalo, pipoco). */
-  private golpe(tipo: BiquadFilterType, freq: number, volume: number, duracao: number, grave = 0) {
+  /** Um golpe curto de ruído filtrado (batida, estalo, pipoco), `em` s depois de agora. */
+  private golpe(tipo: BiquadFilterType, freq: number, volume: number, duracao: number, grave = 0, em = 0) {
     if (this.mudo || volume <= 0) return
-    const ctx = this.ctx, t = ctx.currentTime
+    const ctx = this.ctx, t = ctx.currentTime + em
     const s = ctx.createBufferSource(); s.buffer = this.ruido
     const f = ctx.createBiquadFilter(); f.type = tipo; f.frequency.value = freq; f.Q.value = 1.2
     const g = ctx.createGain()
@@ -294,15 +310,23 @@ export class SomMotor {
     set(this.ventoFiltro.frequency, 250 + kmh * 9, 0.1)
     set(this.ganhoVento.gain, mudo * MIXAGEM.vento * Math.min(1, (kmh / 220) ** 2), 0.1)
 
-    // zebra (blocos de 3 m: duas batidas por bloco) e grama
-    set(this.zebraOsc.frequency, Math.max(6, Math.min(70, v / 1.5)), 0.03)
-    set(this.ganhoZebra.gain, mudo * MIXAGEM.zebra * a.zebra * Math.min(1, v / 12), 0.03)
+    // zebra (blocos de 3 m: duas batidas por bloco): o baque grave e o chocalho por cima; e a grama
+    const zb = somDaZebra(v, a.parado ? 0 : a.zebra)
+    set(this.zebraOsc.frequency, zb.hz, 0.03)
+    set(this.ganhoZebra.gain, mudo * MIXAGEM.zebra * zb.ganho, 0.02)
+    set(this.ganhoChocalho.gain, mudo * MIXAGEM.zebraChocalho * zb.ganho, 0.02)
     set(this.ganhoGrama.gain, mudo * MIXAGEM.grama * Math.min(1.8, a.grama + 1.8 * (a.brita ?? 0)) * Math.min(1, v / 10), 0.05)
 
-    // raspagem no muro: contínua, pela velocidade ao longo dele
-    const raspa = forcaDaRaspa(a.raspa ?? 0)
-    set(this.ganhoRaspa.gain, mudo * MIXAGEM.raspa * Math.sqrt(raspa), 0.03)
-    set(this.raspaBanda.frequency, 1300 + 1700 * raspa, 0.05)
+    // raspagem no muro: contínua, pela velocidade ao longo dele; a prancha do assoalho no chão
+    // usa o mesmo chiado, mais agudo e mais baixo (titânio no asfalto, não lataria no concreto)
+    const raspa = forcaDaRaspa(a.raspa ?? 0), prancha = a.parado ? 0 : a.assoalho ?? 0
+    const chiado = Math.max(MIXAGEM.raspa * Math.sqrt(raspa), MIXAGEM.assoalho * Math.sqrt(prancha))
+    set(this.ganhoRaspa.gain, mudo * chiado, 0.03)
+    set(this.raspaBanda.frequency, raspa > prancha ? 1300 + 1700 * raspa : 2600 + 900 * prancha, 0.05)
+    // estalos: a prancha batendo e as pedrinhas da brita no assoalho (cliques curtos e agudos)
+    if (!a.parado && prancha > 0 && Math.random() < 0.25 * prancha) this.golpe("highpass", 3200 + Math.random() * 1500, MIXAGEM.assoalho * 0.8, 0.025)
+    const pedras = a.parado ? 0 : a.pedras ?? 0
+    if (pedras > 0 && Math.random() < 0.4 * pedras) this.golpe("bandpass", 1800 + Math.random() * 2400, MIXAGEM.pedra * (0.5 + Math.random() * 0.5), 0.02)
 
     // golpes: volume pela força da batida até 25 m/s (antes saturava em 12), com um mínimo
     // para o toque leve ainda soar
@@ -313,6 +337,14 @@ export class SomMotor {
     if (cb.marcha !== this.marchaAntes) {
       if (this.bus) { if (!this.mudo) this.bus.shift() } // o gravado corta a ignição e estala sozinho
       else if (cb.marcha > this.marchaAntes && a.gas > 0.5) this.golpe("bandpass", 350, MIXAGEM.troca, 0.09, 110)
+      // a redução com o giro lá em cima estoura no escape (render3d acende a chama junto):
+      // uma rajada de pipocos graves, cada um mais fraco, espaçados como o motor engasgando
+      const n = estouroNaReducao(this.marchaAntes, cb.marcha, cb.rpm, c.def.motor.rpmCorte, v)
+      let em = 0.02
+      for (let k = 0; k < n; k++) {
+        this.golpe("bandpass", 140 + Math.random() * 160, MIXAGEM.estouro * (1 - k * 0.13), 0.06 + Math.random() * 0.03, 75 + Math.random() * 30, em)
+        em += 0.045 + Math.random() * 0.05
+      }
     }
     this.marchaAntes = cb.marcha
     // tirou o pé em giro alto: uns pipocos no escape (o gravado já tem os dele)
@@ -321,6 +353,16 @@ export class SomMotor {
     this.gasAntes = a.gas
     // o turbo aliviou (motor.ts): o "pssh" da válvula, chiado agudo que some rápido
     if (cb.alivios !== this.alivios) { this.golpe("highpass", 2400, MIXAGEM.alivio, 0.32); this.alivios = cb.alivios }
+  }
+
+  /**
+   * A asa móvel (efeitos-carro.ts passoDRS): abrindo, o atuador e a aba batendo no batente (dois
+   * cliques, o segundo com um baque); fechando, um clack só, mais seco. A física não muda.
+   */
+  drs(tipo: "abre" | "fecha") {
+    const v = MIXAGEM.drs
+    if (tipo === "abre") { this.golpe("bandpass", 1700, v * 0.7, 0.035); this.golpe("bandpass", 950, v, 0.06, 170, 0.07) }
+    else this.golpe("bandpass", 1300, v, 0.045, 210)
   }
 
   /** Sinal curto de cronometragem: setor recorde, melhor volta, volta fechada. */

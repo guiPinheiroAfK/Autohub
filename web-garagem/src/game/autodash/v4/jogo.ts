@@ -32,6 +32,7 @@ import { DE_FORA, OuvidoDaCamera } from "./som-de-fora"
 import { CENAS_ANIMACAO, VitrineAnimacoes } from "./vitrine-animacoes"
 import { GARAGENS, PIT, entre, equipeVisivel, faixaTrabalho, vagaDe } from "./pit"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
+import { faiscaDoAssoalho, novoDRS, passoDRS, pedrasDaBrita } from "./efeitos-carro"
 import { type Fantasma, type Mundo, RESGATE, aoLongo, novoBox, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, type Projecao, montarPista, pontoLateral, projetar } from "./pista"
 import { Cena3D } from "./render3d"
@@ -198,6 +199,8 @@ export class JogoV4 {
   private escala = novaEscala()
   private retroAuto = true // o automático ainda pode desligar o retrovisor (uma vez só)
   private freando = false
+  /** A asa móvel de mentira (efeitos-carro.ts): só o clack e o "DRS" no HUD. */
+  private drs = novoDRS()
   private gas = 0
   private cmd: Comando | null = null           // último comando mandado ao carro (painel de teclas)
   private acao: { nome: string; t: number } | null = null // última tecla de ação, pisca no painel
@@ -2190,6 +2193,7 @@ export class JogoV4 {
         : this.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
       vizinhos: this.rivais.length ? this.vizinhos() : null,
       spotter: this.rivais.length ? spotter(w.carro, this.rivais.map((r) => r.carro)) : null,
+      drs: this.drs.aberta,
       posicoes: on || !this.rivais.length ? null : this.posicoes(),
       etiquetas: this.etiquetas(),
       fimVolta: this.fimVolta && w.t - this.fimVolta.t < 3.5 && !this.placar?.fim && !this.drift?.fim ? this.fimVolta : null,
@@ -2294,7 +2298,11 @@ export class JogoV4 {
     // o ouvido é a câmera (som-de-fora.ts): de fora, o carro chega, passa e vai embora
     this.ouvidoCamera.daCamera(this.cena.camera, dt)
     this.som?.ouvir(this.ouvidoCamera.de(c))
-    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, raspa: w.raspa, ar, parado: this.pausado && !this.online })
+    // efeitos do chão (efeitos-carro.ts): a prancha raspando no vale ou na zebra e a pedra da brita
+    const vc = velocidade(c), assoalho = this.pausado ? 0 : faiscaDoAssoalho(vc, this.pista.kv[w.proj.i] ?? 0, chao.zebra, !!w.salsicha)
+    const pedras = this.pausado ? 0 : pedrasDaBrita(chao.brita, vc)
+    if (!this.pausado) { const clack = passoDRS(this.drs, w.proj.i, this.pista.n, this.cena.zonaDRS, this.freando ? 1 : 0); if (clack) this.som?.drs(clack) }
+    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, raspa: w.raspa, ar, parado: this.pausado && !this.online, assoalho, pedras })
     this.som?.rival(this.somDoRival())
     // a plateia de onde a câmera está (plateia.ts): murmúrio, o "uuuh" do carro passando, palmas na festa
     this.som?.plateia(this.cena.ouvirTorcida())
@@ -2303,7 +2311,7 @@ export class JogoV4 {
     for (const c of this.transito?.carros ?? []) c.impacto = 0
     // faísca e raspagem: o muro manda; sem muro, o contato com um rival (C3)
     const toque = w.contatoMuro ?? this.toqueCarro, raspa = w.contatoMuro ? w.raspa : this.toqueCarro?.raspa ?? 0
-    this.cena.sentir(chao.zebra, chao.grama + chao.brita, w.impacto, w.ar, chao.brita, raspa, toque)
+    this.cena.sentir(chao.zebra, chao.grama + chao.brita, w.impacto, w.ar, chao.brita, raspa, toque, { assoalho, pedras, gas: this.pausado ? 0 : this.gas })
     this.impactoDaFita = Math.max(this.impactoDaFita, w.impacto)
     if (!this.pausado) this.gravarNaFita(chao, raspa, toque)
     this.leitorPad.vibrar(this.pausado ? 0 : forcaDaBatida(w.impacto), this.pausado ? 0 : toque ? forcaDaRaspa(raspa) : 0)

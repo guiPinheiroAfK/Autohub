@@ -68,6 +68,8 @@ export interface EstadoHud {
   etiquetas?: { u: number; v: number; d: number; texto: string }[]
   /** Spotter: um rival emparelhado de um lado (disputa.ts). */
   spotter?: "esquerda" | "direita" | null
+  /** A asa móvel aberta na zona de DRS (efeitos-carro.ts: só som e tela, a física não muda). */
+  drs?: boolean
 }
 
 /**
@@ -419,6 +421,11 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillStyle = "#67e8f9"; x.font = "bold 12px system-ui"; x.globalAlpha = Math.min(1, 0.4 + vac)
     x.fillText(`${"›".repeat(1 + Math.min(2, Math.floor(vac * 3)))} VÁCUO`, L - 86, e.acerto && !e.toque ? 414 : 430)
     x.globalAlpha = 1
+  }
+  // DRS: a etiqueta verde acesa com a asa aberta, em cima da barra de giro (à esquerda do vácuo)
+  if (e.drs) {
+    x.shadowBlur = 0; x.fillStyle = "#16a34a"; x.fillRect(L - 236, 404, 40, 16)
+    x.fillStyle = "#fff"; x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText("DRS", L - 216, 416); x.textAlign = "right"
   }
   x.fillStyle = "#fff"
   x.shadowBlur = 0
