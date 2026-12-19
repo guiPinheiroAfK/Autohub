@@ -8,6 +8,7 @@ import type { Altura, Mancha } from "./cenario-pecas"
 import { leitoDoRio, serra } from "./cenario-serra"
 import { litoral } from "./cenario-litoral"
 import { porto } from "./cenario-porto"
+import { sertao } from "./cenario-sertao"
 
 export const CEU = { zenite: 0x4f8fd6, horizonte: 0xcfe4f4, morro: 0x7f9fae, morroLonge: 0xa9c2cf }
 
@@ -29,9 +30,11 @@ export interface Ambiente extends Luz {
   aspero: number                   // 0 morro redondo, 1 serra recortada
   arvores: number; copa: number; nuvens: number
   /** Textura do chão em volta da pista (o plano, a faixa até o muro e o terreno). */
-  chao: "grama" | "concreto" | "areia" | "restinga"
-  /** Forma das árvores: pinheiro (o padrão) ou palmeira (Litoral). */
-  arvore?: "pinheiro" | "palmeira"
+  chao: "grama" | "concreto" | "areia" | "restinga" | "terra"
+  /** Forma das árvores: pinheiro (o padrão), palmeira (Litoral) ou a árvore baixa da caatinga (Sertão). */
+  arvore?: "pinheiro" | "palmeira" | "caatinga"
+  /** Morros de topo plano (as chapadas do Sertão). */
+  chapada?: boolean
   /** Horizonte de morros (redondos ou serra, por `aspero`) ou de prédios (cidade). */
   silhueta?: "morro" | "predios"
   /** Arquibancada e boxes na reta da largada (autódromo); a rua não tem. */
@@ -49,8 +52,9 @@ export interface Ambiente extends Luz {
    * pintadas das peças vão para `manchas` (uma malha só, montada no fim). `escuro`: de noite,
    * com as luzes do cenário acesas.
    */
-  extras?: (s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number], escuro: boolean) => ((x: number, y: number) => boolean)[]
-  /** Estação e tempo (clima.ts) com que este ambiente foi montado. */
+  extras?: (s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number], escuro: boolean, clima: Clima) => ((x: number, y: number) => boolean)[]
+  /** Estação e tempo (clima.ts) com que este ambiente foi montado; sem: o verão seco da pista. */
+  clima?: Clima
   /** Cores das copas (cada árvore sorteia uma): a estação pinta a mata. Sem: só `copa`. */
   copas?: number[]
 }
@@ -101,6 +105,16 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     neblina: [300, 1500], arvores: 650, copa: 0x3f7a35, nuvem: 0xffd3bd, nuvens: 10,
     chao: "restinga", arvore: "palmeira", alcanceArvores: 150, extras: litoral, hora: "por",
   },
+  // Sertão de sol a pino (estudo 15-sertao.md): sol alto e forte, céu que clareia num horizonte
+  // de poeira quente, chapadas cor de barro ao longe, terra vermelha e caatinga em volta
+  sertao: {
+    zenite: 0x3f86d6, horizonte: 0xeadbbd, morro: 0x9a6e4c, morroLonge: 0xb79c86,
+    alturaMorro: [60, 110], distanciaMorro: [650, 1050], aspero: 0.1, chapada: true,
+    sol: { cor: 0xfff0d2, forca: 1.85, pos: [180, 620, -140] }, ceuLuz: 0xf3e9d6, chaoLuz: 0x8a5e3a, hemisferio: 1.5, ambiente: 0.36,
+    neblina: [380, 1750], arvores: 1100, copa: 0x8a8a74, nuvem: 0xffffff, nuvens: 5,
+    chao: "terra", arvore: "caatinga", alcanceArvores: 170, extras: sertao, hora: "tarde",
+    copas: [0x8a8a74, 0x7d7866, 0x9a927e, 0x6e7458, 0x857a62], // a seca (COPAS_CAATINGA.verao)
+  },
 }
 
 /**
@@ -134,6 +148,31 @@ export const COPAS: Record<Clima["estacao"] | "neve", number[]> = {
 }
 
 /**
+ * A palmeira não fica laranja no outono nem rosa na primavera: segue verde o ano todo, com
+ * folhas secas (palha) no outono e no inverno e um verde mais claro e novo na primavera.
+ */
+export const COPAS_PALMEIRA: Record<Clima["estacao"] | "neve", number[]> = {
+  verao: [],
+  primavera: [0x4c8a3a, 0x5a9a42, 0x3f7a35, 0x6aa448],
+  outono: [0x3f7a35, 0x4a7a32, 0x36692f, 0x447f38, 0x52803a, 0x9a8a48],
+  inverno: [0x3a6a33, 0x44703a, 0x325c2e, 0x3e6634, 0x8a8250],
+  neve: [0x2f5a2c, 0x36632f, 0x3f6a34],
+}
+
+/**
+ * A caatinga (Sertão): cinza e marrom na seca, sem folha no inverno e no outono, uns ipês e
+ * craibeiras de amarelo na primavera e **verde quando chove** (a caatinga brota com a chuva).
+ */
+export const COPAS_CAATINGA: Record<Clima["estacao"] | "neve" | "chuva", number[]> = {
+  verao: [0x8a8a74, 0x7d7866, 0x9a927e, 0x6e7458, 0x857a62],
+  primavera: [0x7e8a62, 0x6e7c50, 0x9a927e, 0xe8c22a, 0xf0d040, 0x768a5a],
+  outono: [0x9a8a70, 0x8a7a62, 0xa89a82, 0x7d7262, 0x6e6a58],
+  inverno: [0x8e8a80, 0x7a766c, 0x9e9a8e, 0x6c685e],
+  chuva: [0x4f8a36, 0x5e9a3e, 0x447a30, 0x6aa246, 0x3d6e2c],
+  neve: [0x5a5e50, 0x6a6c5e, 0x50544a],
+}
+
+/**
  * O ambiente na estação e no tempo: o tempo fecha o céu (nublado, chuva, neve), baixa o sol e
  * traz a névoa para perto; a estação pinta a mata, os morros e a luz. À noite o céu fechado
  * escurece menos (já é escuro).
@@ -141,7 +180,7 @@ export const COPAS: Record<Clima["estacao"] | "neve", number[]> = {
 export function comClima(a: Ambiente, c: Clima): Ambiente {
   // verão no seco é a pista como foi desenhada: o mesmo ambiente, sem cópia
   if (c.estacao === "verao" && c.tempo === "seco") return a
-  let r: Ambiente = { ...a }
+  let r: Ambiente = { ...a, clima: c }
   const k = a.escuro ? 0.3 : 0.85 // quanto do céu fechado entra (de noite, pouco)
   const fechar = (zen: number, hor: number, nuvem: number, sol: number, neb: [number, number], nuvens: number, morro: number) => {
     r = {
@@ -161,7 +200,9 @@ export function comClima(a: Ambiente, c: Clima): Ambiente {
     r = { ...r, chaoLuz: misturar(r.chaoLuz, 0xb8c2cc, 0.8), morro: misturar(r.morro, 0xe6ecf1, 0.65), morroLonge: misturar(r.morroLonge, 0xeef2f5, 0.7) }
   }
   // a estação: a mata, os morros de longe e um tom na luz
-  const copas = COPAS[c.tempo === "neve" ? "neve" : c.estacao]
+  const copas = a.arvore === "caatinga"
+    ? COPAS_CAATINGA[c.tempo === "neve" ? "neve" : c.tempo === "chuva" ? "chuva" : c.estacao]
+    : (a.arvore === "palmeira" ? COPAS_PALMEIRA : COPAS)[c.tempo === "neve" ? "neve" : c.estacao]
   if (copas.length) r = { ...r, copas }
   if (c.estacao === "outono" && c.tempo !== "neve") r = { ...r, morro: misturar(r.morro, 0x8a6a4a, 0.3), chaoLuz: misturar(r.chaoLuz, 0x5a4a2a, 0.4), sol: { ...r.sol, cor: misturar(r.sol.cor, 0xffd8a8, 0.25) } }
   if (c.estacao === "inverno" && c.tempo !== "neve") r = { ...r, morro: misturar(r.morro, 0x7d8a90, 0.35), chaoLuz: misturar(r.chaoLuz, 0x4a4f40, 0.4), sol: { ...r.sol, cor: misturar(r.sol.cor, 0xdfe9ff, 0.3) } }

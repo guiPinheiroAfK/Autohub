@@ -12,9 +12,10 @@
 // shader, com o `s` de cada um na pista contra o `s` dos carros (um punhado de números por
 // quadro). Cada pessoa tem 4 caixas (96 vértices).
 import {
-  BoxGeometry, BufferAttribute, Color, InstancedBufferAttribute, InstancedMesh, MeshLambertMaterial, Object3D, type Scene, Vector3,
+  BoxGeometry, BufferAttribute, Color, ConeGeometry, InstancedBufferAttribute, InstancedMesh, MeshLambertMaterial, Object3D, type Scene, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import type { Clima } from "./clima"
 import { type Pista, projetar } from "./pista"
 
 /** Um lugar na torcida, em coordenadas do Three: o assento (ou o chão, em pé) e o giro em y (o -z local olha para a pista). */
@@ -30,6 +31,24 @@ export const TORCIDA = {
   /** Fração dos que ficam de pé agitando o tempo todo. */
   agitados: 0.05,
   cores: [0xd11a2a, 0xfacc15, 0x1d5fd6, 0xf8fafc, 0x16a34a, 0xf97316, 0x7c3aed, 0x111827, 0x0ea5e9, 0xe11d48, 0x6b7280],
+  /** No frio (inverno e neve): casacos, mais escuros e fechados, com um ou outro gorro vivo. */
+  coresFrio: [0x1f2a44, 0x111827, 0x7f1d1d, 0x374151, 0x14532d, 0x4b5563, 0x9a3412, 0x1e3a8a, 0xb91c1c, 0x52525b],
+  /** Na chuva: capas de chuva (amarela, azul, a transparente que fica branca) e as camisetas de sempre. */
+  coresChuva: [0xfacc15, 0xfde047, 0x38bdf8, 0xe5e7eb, 0xf8fafc, 0xd11a2a, 0x1d5fd6, 0x16a34a, 0x111827, 0xf97316],
+  /** Os guarda-chuvas: preto, azul-marinho, vermelho, xadrez de cores. */
+  coresGuarda: [0x111827, 0x1e3a8a, 0xb91c1c, 0x0f766e, 0x7c3aed, 0xf59e0b, 0x334155],
+  /** Na chuva vem menos gente (fração dos sentados que fica) e parte abre o guarda-chuva. */
+  ficaNaChuva: 0.7, guardaChuva: 0.42,
+}
+
+/**
+ * A torcida no clima: as cores que ela veste, quanta gente fica sentada e quem abre o
+ * guarda-chuva (dono, 19/12: as estações têm de ornar com o resto).
+ */
+export function torcidaNoClima(c?: Clima): { cores: readonly number[]; fica: number; guarda: number } {
+  if (c?.tempo === "chuva") return { cores: TORCIDA.coresChuva, fica: TORCIDA.ficaNaChuva, guarda: TORCIDA.guardaChuva }
+  if (c?.tempo === "neve" || c?.estacao === "inverno") return { cores: TORCIDA.coresFrio, fica: 1, guarda: 0 }
+  return { cores: TORCIDA.cores, fica: 1, guarda: 0 }
 }
 
 /**
@@ -56,14 +75,19 @@ export function assentosDe(o: Object3D, locais: readonly Vector3[], pe = false):
 /**
  * Uma pessoa em 4 caixas, o quadril na origem, de frente para -z: tronco com a cabeça, os dois
  * braços (pendurados do ombro) e as pernas (em pé, para baixo). `parte` diz ao shader o que é
- * cada vértice: 0 o corpo, 1 e 2 os braços, 3 as pernas.
+ * cada vértice: 0 o corpo, 1 e 2 os braços, 3 as pernas e 4 o guarda-chuva (só na chuva: a
+ * lona sobre a cabeça e o cabo; quem não abriu tem ele encolhido num ponto, no shader).
  */
-function pessoa() {
+function pessoa(comGuarda = false) {
   const partes = [
     mergeGeometries([new BoxGeometry(0.4, 0.56, 0.24).translate(0, 0.3, 0), new BoxGeometry(0.22, 0.24, 0.22).translate(0, 0.72, 0)])!,
     new BoxGeometry(0.1, 0.46, 0.1).translate(-0.25, 0.29, 0),
     new BoxGeometry(0.1, 0.46, 0.1).translate(0.25, 0.29, 0),
     new BoxGeometry(0.34, 0.82, 0.16).translate(0, -0.41, 0),
+    ...(comGuarda ? [mergeGeometries([
+      new ConeGeometry(0.62, 0.26, 8, 1, true).translate(0.05, 1.3, 0),
+      new BoxGeometry(0.03, 0.5, 0.03).translate(0.05, 1.0, 0),
+    ])!] : []),
   ].map((g, k) => {
     const ng = g.toNonIndexed()
     ng.deleteAttribute("uv")
@@ -78,6 +102,7 @@ const VERTICE = /* glsl */ `
   attribute float aS;
   attribute float aFase;
   attribute float aPe;
+  attribute float aGuarda;
   uniform float uCarros[${TORCIDA.carros}];
   uniform int uN;
   uniform float uL;
@@ -99,8 +124,10 @@ const POSE = /* glsl */ `
   e = max(e, agitado);
   float sentado = (1.0 - aPe) * (1.0 - smoothstep(0.35, 0.8, e));
   vec3 transformed = vec3(position);
+  // o guarda-chuva: aberto só para quem tem; de pé ele sobe junto (logo abaixo)
+  if (parte > 3.5) transformed *= aGuarda;
   // pernas: sentado, as coxas vão para a frente (-z)
-  if (parte > 2.5) {
+  if (parte > 2.5 && parte < 3.5) {
     float a = sentado * 1.45, c = cos(a), s = sin(a);
     transformed.yz = vec2(transformed.y * c - transformed.z * s, transformed.y * s + transformed.z * c);
   }
@@ -125,11 +152,14 @@ export class Torcida {
   readonly amostra: { x: number; z: number; s: number }[] = []
   private u: { uCarros: { value: number[] }; uN: { value: number }; uL: { value: number }; uT: { value: number }; uFesta: { value: number } }
 
-  constructor(assentos: readonly Assento[], p: Pista, semente = 31) {
-    const n = assentos.length, geo = pessoa()
+  constructor(todos: readonly Assento[], p: Pista, semente = 31, clima?: Clima) {
     let k0 = semente
     const sorte = () => ((k0 = (k0 * 16807) % 2147483647) / 2147483647)
-    const aS = new Float32Array(n), aFase = new Float32Array(n), aPe = new Float32Array(n)
+    const tc = torcidaNoClima(clima)
+    // na chuva parte dos sentados foi embora (quem fica em pé na grade fica)
+    const assentos = tc.fica < 1 ? todos.filter((a) => a.pe || sorte() < tc.fica) : todos
+    const n = assentos.length, geo = pessoa(tc.guarda > 0)
+    const aS = new Float32Array(n), aFase = new Float32Array(n), aPe = new Float32Array(n), aGuarda = new Float32Array(n)
     const mat = new MeshLambertMaterial()
     this.u = { uCarros: { value: new Array(TORCIDA.carros).fill(0) }, uN: { value: 0 }, uL: { value: p.comprimento }, uT: { value: 0 }, uFesta: { value: 0 } }
     mat.onBeforeCompile = (sh) => {
@@ -144,14 +174,17 @@ export class Torcida {
     assentos.forEach((a, k) => {
       o.position.set(a.x, a.h, a.z); o.rotation.set(0, a.giro + (sorte() - 0.5) * 0.35, 0); o.scale.setScalar(0.92 + sorte() * 0.16); o.updateMatrix()
       this.malha.setMatrixAt(k, o.matrix)
-      this.malha.setColorAt(k, cor.setHex(TORCIDA.cores[Math.floor(sorte() * TORCIDA.cores.length)]))
+      const guarda = tc.guarda > 0 && sorte() < tc.guarda
+      const paleta = guarda ? TORCIDA.coresGuarda : tc.cores
+      this.malha.setColorAt(k, cor.setHex(paleta[Math.floor(sorte() * paleta.length)]))
       const pr = projetar(p, a.x, -a.z, dica); dica = pr.i
-      aS[k] = pr.s; aFase[k] = sorte(); aPe[k] = a.pe ? 1 : 0
+      aS[k] = pr.s; aFase[k] = sorte(); aPe[k] = a.pe ? 1 : 0; aGuarda[k] = guarda ? 1 : 0
       if (k % AMOSTRA === 0) this.amostra.push({ x: a.x, z: a.z, s: pr.s })
     })
     geo.setAttribute("aS", new InstancedBufferAttribute(aS, 1))
     geo.setAttribute("aFase", new InstancedBufferAttribute(aFase, 1))
     geo.setAttribute("aPe", new InstancedBufferAttribute(aPe, 1))
+    geo.setAttribute("aGuarda", new InstancedBufferAttribute(aGuarda, 1))
     // espalhada pela pista toda: nunca sai inteira da tela
     this.malha.frustumCulled = false
   }

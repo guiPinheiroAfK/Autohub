@@ -181,9 +181,13 @@ export const texConcreto = () => textura(512, (x, a) => {
   for (let k = 0; k < 6; k++) { x.fillRect(k * 512 / 6, 0, 2, 512); x.fillRect(0, k * 512 / 6, 512, 2) }
 }, 6000 / 24)
 
-/** A areia da praia (a faixa entre o muro da Orla e o mar): areia clara com uns tufos de capim. */
-export const texAreia = () => textura(512, (x, a) => {
-  x.fillStyle = "#d9c193"; x.fillRect(0, 0, 512, 512)
+/**
+ * A areia da praia (a faixa entre o muro da Orla e o mar): areia clara com uns tufos de capim.
+ * Na chuva a areia molhada escurece; na neve, a neve cobre a praia em montes, com a areia
+ * aparecendo onde o vento varreu (a praia não fica dourada no meio do inverno branco).
+ */
+export const texAreia = (t: Clima["tempo"] = "seco") => textura(512, (x, a) => {
+  x.fillStyle = t === "chuva" ? "#a8936c" : "#d9c193"; x.fillRect(0, 0, 512, 512)
   for (let k = 0; k < 60; k++) {
     x.fillStyle = a() > 0.6 ? "rgba(150,120,80,.16)" : "rgba(250,235,200,.18)"
     x.beginPath(); x.arc(a() * 512, a() * 512, 15 + a() * 60, 0, 7); x.fill()
@@ -194,23 +198,76 @@ export const texAreia = () => textura(512, (x, a) => {
     x.fillStyle = a() > 0.5 ? "rgba(96,122,56,.7)" : "rgba(130,146,70,.6)"
     for (let f = 0; f < 7; f++) x.fillRect(cx + (a() - 0.5) * 10, cy + (a() - 0.5) * 6, 1, 3 + a() * 4)
   }
+  if (t === "chuva") { // marcas de água escorrida e poças rasas
+    for (let k = 0; k < 40; k++) { x.fillStyle = "rgba(70,62,50,.25)"; x.beginPath(); x.ellipse(a() * 512, a() * 512, 8 + a() * 26, 3 + a() * 8, a() * 3, 0, 7); x.fill() }
+  }
+  if (t === "neve") { // a neve por cima: montes largos e macios, sombra azul de um lado
+    for (let k = 0; k < 120; k++) {
+      const cx = a() * 512, cy = a() * 512, r = 30 + a() * 70
+      x.fillStyle = "rgba(160,178,200,.35)"; x.beginPath(); x.ellipse(cx + 4, cy + 5, r, r * 0.6, 0.3, 0, 7); x.fill()
+      x.fillStyle = "rgba(244,247,250,.92)"; x.beginPath(); x.ellipse(cx, cy, r, r * 0.6, 0.3, 0, 7); x.fill()
+    }
+    for (let k = 0; k < 4000; k++) { x.fillStyle = a() > 0.5 ? "rgba(255,255,255,.7)" : "rgba(190,205,222,.5)"; x.fillRect(a() * 512, a() * 512, 1, 1) }
+  }
 }, 6000 / 24)
 
 /**
  * O chão do Litoral fora da praia (dono, 18/12: "por que só tem deserto? não acho que é assim
  * que o litoral funciona"): restinga verde, capim baixo e moitas escuras, com clareiras de areia.
  */
-export const texRestinga = () => textura(512, (x, a) => {
-  x.fillStyle = "#7d9447"; x.fillRect(0, 0, 512, 512)
+const RESTINGA: Record<Clima["estacao"], { fundo: string; mato: [string, string]; fio: [string, string]; flores?: string[] }> = {
+  verao: { fundo: "#7d9447", mato: ["rgba(52,92,40,.45)", "rgba(120,150,70,.35)"], fio: ["rgba(170,190,100,.5)", "rgba(60,95,40,.45)"] },
+  primavera: { fundo: "#7f9a48", mato: ["rgba(52,96,40,.45)", "rgba(126,160,72,.35)"], fio: ["rgba(176,198,104,.5)", "rgba(60,98,40,.45)"], flores: ["#f9a8d4", "#facc15", "#ffffff", "#c084fc"] },
+  // no outono e no inverno o capim da restinga seca e fica palha; as moitas seguem escuras
+  outono: { fundo: "#8f9450", mato: ["rgba(70,90,40,.45)", "rgba(170,150,80,.35)"], fio: ["rgba(196,180,110,.5)", "rgba(90,100,50,.45)"] },
+  inverno: { fundo: "#878a5a", mato: ["rgba(64,80,46,.45)", "rgba(160,150,100,.35)"], fio: ["rgba(186,176,130,.5)", "rgba(84,92,58,.45)"] },
+}
+
+export const texRestinga = (e: Clima["estacao"] = "verao") => textura(512, (x, a) => {
+  const t = RESTINGA[e]
+  x.fillStyle = t.fundo; x.fillRect(0, 0, 512, 512)
   for (let k = 0; k < 26; k++) { // clareiras de areia
     x.fillStyle = a() > 0.5 ? "rgba(214,190,140,.55)" : "rgba(196,176,128,.4)"
     x.beginPath(); x.arc(a() * 512, a() * 512, 10 + a() * 38, 0, 7); x.fill()
   }
   for (let k = 0; k < 70; k++) { // moitas e manchas de mato
-    x.fillStyle = a() > 0.5 ? "rgba(52,92,40,.45)" : "rgba(120,150,70,.35)"
+    x.fillStyle = a() > 0.5 ? t.mato[0] : t.mato[1]
     x.beginPath(); x.arc(a() * 512, a() * 512, 6 + a() * 30, 0, 7); x.fill()
   }
-  for (let k = 0; k < 9000; k++) { const g = a(); x.fillStyle = g > 0.55 ? "rgba(170,190,100,.5)" : g > 0.2 ? "rgba(60,95,40,.45)" : "rgba(220,200,150,.4)"; x.fillRect(a() * 512, a() * 512, 1, 2) }
+  for (let k = 0; k < 9000; k++) { const g = a(); x.fillStyle = g > 0.55 ? t.fio[0] : g > 0.2 ? t.fio[1] : "rgba(220,200,150,.4)"; x.fillRect(a() * 512, a() * 512, 1, 2) }
+  if (t.flores) for (let k = 0; k < 160; k++) { x.fillStyle = t.flores[k % t.flores.length]; x.fillRect(a() * 512, a() * 512, 2, 2) }
+}, 6000 / 24)
+
+/**
+ * O chão do Sertão (estudo 15-sertao.md): terra vermelha batida com rachaduras, cascalho e tufos
+ * de capim seco. Na chuva a caatinga brota (manchas de verde por cima); na primavera, um verde
+ * ralo e flores miúdas; no inverno e no outono o capim fica palha.
+ */
+export const texTerra = (e: Clima["estacao"] = "verao", t: Clima["tempo"] = "seco") => textura(512, (x, a) => {
+  const chuva = t === "chuva"
+  x.fillStyle = chuva ? "#8a5a3a" : "#b07a50"; x.fillRect(0, 0, 512, 512)
+  for (let k = 0; k < 50; k++) { // manchas de terra mais clara e mais escura
+    x.fillStyle = a() > 0.5 ? "rgba(200,150,105,.3)" : "rgba(120,72,44,.25)"
+    x.beginPath(); x.arc(a() * 512, a() * 512, 14 + a() * 50, 0, 7); x.fill()
+  }
+  // as rachaduras da terra seca: linhas quebradas que se encontram
+  x.strokeStyle = chuva ? "rgba(70,40,25,.35)" : "rgba(92,54,32,.55)"; x.lineWidth = 1.2
+  for (let k = 0; k < 70; k++) {
+    let px = a() * 512, py = a() * 512
+    x.beginPath(); x.moveTo(px, py)
+    for (let s = 0; s < 5; s++) { px += (a() - 0.5) * 40; py += (a() - 0.5) * 40; x.lineTo(px, py) }
+    x.stroke()
+  }
+  for (let k = 0; k < 7000; k++) { const g = a(); x.fillStyle = g > 0.6 ? "rgba(230,190,150,.45)" : g > 0.3 ? "rgba(110,70,45,.4)" : "rgba(160,150,140,.5)"; x.fillRect(a() * 512, a() * 512, 1 + (g < 0.1 ? 1 : 0), 1) }
+  // capim: palha na seca; verde na chuva e um pouco na primavera
+  const capim = chuva ? ["rgba(80,140,50,.75)", "rgba(110,160,60,.7)"] : e === "primavera" ? ["rgba(130,150,70,.7)", "rgba(190,170,100,.65)"] : ["rgba(196,170,110,.7)", "rgba(170,140,90,.65)"]
+  for (let k = 0; k < (chuva ? 260 : 120); k++) {
+    const cx = a() * 512, cy = a() * 512
+    x.fillStyle = capim[k % 2]
+    for (let f = 0; f < 8; f++) x.fillRect(cx + (a() - 0.5) * 12, cy + (a() - 0.5) * 7, 1, 3 + a() * 5)
+  }
+  if (chuva) for (let k = 0; k < 40; k++) { x.fillStyle = "rgba(70,120,45,.35)"; x.beginPath(); x.arc(a() * 512, a() * 512, 10 + a() * 30, 0, 7); x.fill() }
+  if (e === "primavera" && !chuva) for (let k = 0; k < 120; k++) { x.fillStyle = ["#facc15", "#ffffff", "#f472b6"][k % 3]; x.fillRect(a() * 512, a() * 512, 2, 2) }
 }, 6000 / 24)
 
 /** A poça: uma mancha de borda macia e irregular (o canal alfa faz a forma). */
@@ -234,10 +291,14 @@ export const texBeiraDeNeve = () => textura(64, (x, r) => {
 }, 1)
 
 /** Textura do chão de cada ambiente (cenario.ts `Ambiente.chao`). */
-const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGrama, concreto: texConcreto, areia: texAreia, restinga: texRestinga }
+const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGrama, concreto: texConcreto, areia: texAreia, restinga: texRestinga, terra: texTerra }
 
 /** O chão do ambiente no clima: a neve cobre tudo; a grama segue a estação. */
 export function texDoChao(amb: Ambiente, c: Clima): () => CanvasTexture {
   if (c.tempo === "neve") return texNeve
-  return amb.chao === "grama" ? () => texGrama(c.estacao) : TEX_CHAO[amb.chao]
+  if (amb.chao === "grama") return () => texGrama(c.estacao)
+  if (amb.chao === "restinga") return () => texRestinga(c.estacao)
+  if (amb.chao === "areia") return () => texAreia(c.tempo)
+  if (amb.chao === "terra") return () => texTerra(c.estacao, c.tempo)
+  return TEX_CHAO[amb.chao]
 }

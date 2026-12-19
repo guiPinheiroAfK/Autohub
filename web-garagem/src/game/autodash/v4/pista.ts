@@ -45,7 +45,7 @@ export interface PistaDef {
 }
 
 /** Os ambientes que existem (o desenho de cada um fica em `cenario.ts`, AMBIENTES). */
-export type NomeAmbiente = "dia" | "serra" | "porto" | "litoral" | "rodovia"
+export type NomeAmbiente = "dia" | "serra" | "porto" | "litoral" | "rodovia" | "sertao"
 
 export interface Curva { nome: string; ini: number; fim: number; raio: number; lado: 1 | -1 }
 export interface Trecho { nome: string; ini: number; fim: number } // reta com nome, em amostras
@@ -317,11 +317,49 @@ export const PISTA_INTERNACIONAL: PistaDef = {
 }
 
 /**
+ * A sétima pista (dono, 19/12: "pode planejar uma nova pista também"; estudo 15-sertao.md):
+ * 4,15 km no sertão, de sol a pino. A Reta do Açude (~1,1 km com a dos boxes) acaba no
+ * Mandacaru, um grampo de 180°; sobe para o Lajedo (r170, de pé com a linha boa), passa pelos
+ * esses do Xique-Xique e pela Reta da Vaquejada até a Porteira, a segunda freada forte; desce
+ * pela Cacimba, contorna o Juazeiro e volta pela Reta do Retorno e pela Curva do Vaqueiro.
+ * Saiu de uma busca (retas livres de 700 a 900 m, nenhum trecho a menos de 50 m de outro).
+ */
+export const PISTA_SERTAO: PistaDef = {
+  id: "sertao",
+  escapes: true,
+  nome: "Circuito do Sertão",
+  largura: 12,
+  grama: 9,
+  pit: true,
+  britas: ["Mandacaru", "Porteira"],
+  ambiente: "sertao",
+  pecas: [
+    { tipo: "reta", m: 200, nome: "Reta dos Boxes", alt: 6 },
+    { tipo: "reta", m: 0, livre: true, nome: "Reta do Açude", alt: 2 }, // ~890 m
+    { tipo: "arco", raio: 28, graus: 180, nome: "Mandacaru", alt: 3 },
+    { tipo: "reta", m: 250, alt: 9 },
+    { tipo: "arco", raio: 170, graus: -90, nome: "Lajedo", alt: 20 },
+    { tipo: "reta", m: 120, alt: 22 },
+    { tipo: "arco", raio: 65, graus: 30, nome: "Xique-Xique", alt: 23 },
+    { tipo: "arco", raio: 65, graus: -30, alt: 23 },
+    { tipo: "reta", m: 460, nome: "Reta da Vaquejada", alt: 17 },
+    { tipo: "arco", raio: 38, graus: 130, nome: "Porteira", alt: 15 },
+    { tipo: "reta", m: 270, alt: 11 },
+    { tipo: "arco", raio: 95, graus: -70, nome: "Cacimba", alt: 7 },
+    { tipo: "reta", m: 250, alt: 5 },
+    { tipo: "arco", raio: 120, graus: 120, nome: "Juazeiro", alt: 4 },
+    { tipo: "reta", m: 0, livre: true, nome: "Reta do Retorno", alt: 3 }, // ~680 m
+    { tipo: "arco", raio: 60, graus: 90, nome: "Curva do Vaqueiro", alt: 5 },
+    { tipo: "reta", m: 60, alt: 6 }, // o grid nasce 40 m antes da linha: na reta, não na curva
+  ],
+}
+
+/**
  * As pistas do protótipo, na ordem da tecla X (e dos cartões do lobby): Autódromo, Serra,
- * Rua do Porto, Planalto, Litoral e Internacional. Só dados, sem Three: o lobby lê daqui sem
+ * Rua do Porto, Planalto, Litoral, Internacional e Sertão. Só dados, sem Three: o lobby lê daqui sem
  * carregar o 3D.
  */
-export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO, PISTA_PLANALTO, PISTA_LITORAL, PISTA_INTERNACIONAL]
+export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO, PISTA_PLANALTO, PISTA_LITORAL, PISTA_INTERNACIONAL, PISTA_SERTAO]
 
 /** Percorre as peças com as retas livres em `livres` metros. Devolve as amostras e o erro de fechamento. */
 function percorrer(def: PistaDef, livres: number[]) {
@@ -375,7 +413,7 @@ export function montarPista(def: PistaDef): Pista {
     const ant = curvas[curvas.length - 1]
     // arcos seguidos para o mesmo lado são uma curva só (o caracol), com o nome do primeiro
     if (ant && !peca.nome && ant.fim === i - 1 && ant.lado === Math.sign(peca.graus)) { ant.fim = fim; ant.raio = Math.min(ant.raio, peca.raio); continue }
-    curvas.push({ nome: peca.nome ?? `${ant?.nome ?? "Curva"} (saída)`, ini: i, fim, raio: peca.raio, lado: Math.sign(peca.graus) as 1 | -1 })
+    curvas.push({ nome: peca.nome ?? `${(ant?.nome ?? "Curva").replace(/ \(saída\)$/, "")} (saída)`, ini: i, fim, raio: peca.raio, lado: Math.sign(peca.graus) as 1 | -1 })
   }
   const retas: Trecho[] = []
   r.marcas.forEach(({ i, peca }, j) => {
