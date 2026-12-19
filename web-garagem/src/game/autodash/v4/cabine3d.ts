@@ -28,6 +28,10 @@ export interface Cabine {
   banco: number
   /** Gaiola, botões, miolo do volante e a manopla. */
   destaque: number
+  /** A faixa na frente do painel e em cima das portas. */
+  faixa: number
+  /** O aro do volante (couro preto, marrom, madeira). */
+  aro: number
   /** Manga do macacão do piloto. */
   macacao: number
   /** Os instrumentos: ponteiro em arco ou barra digital, e a cor da luz deles. */
@@ -39,29 +43,33 @@ export interface Cabine {
 const arco = (luz: string): TemaPainel => ({ estilo: "arco", luz })
 const barra = (luz: string): TemaPainel => ({ estilo: "barra", luz })
 
-/** O acabamento de cada carro (pelo id de CARROS/GARAGEM). */
+/**
+ * O acabamento de cada carro (pelo id de CARROS/GARAGEM). Dono, 18/12: "não vi diferença": as
+ * cores agora são de verdade diferentes onde o olho bate (o painel, o teto, a faixa na frente do
+ * painel e nas portas, e o aro do volante): couro, madeira, carbono, alcantara.
+ */
 export const CABINES: Record<string, Omit<Cabine, "estilo">> = {
   // GT: gaiola na cor de destaque
-  carcara: { painel: 0x232529, forro: 0x2f3237, banco: 0x1b1c1f, destaque: 0xc0c4cc, macacao: 0x1f3b73, instrumentos: arco("#f97316") },
-  tormenta: { painel: 0x1d1e21, forro: 0x2a2b2f, banco: 0x141416, destaque: 0xe5b81c, macacao: 0x3a1010, instrumentos: barra("#facc15") },
-  sucuarana: { painel: 0x1a1d20, forro: 0x26292d, banco: 0x0f1113, destaque: 0xd1d5db, macacao: 0x0f3b2e, instrumentos: barra("#22d3ee") },
-  brasa: { painel: 0x2a1712, forro: 0x3a1f17, banco: 0x5a2616, destaque: 0xb91c1c, macacao: 0x7f1d1d, instrumentos: arco("#ef4444") },
-  cangaceiro: { painel: 0x26231f, forro: 0x332f2a, banco: 0x4a3a2a, destaque: 0xa8a29e, macacao: 0x44403c, instrumentos: arco("#84cc16") },
+  carcara: { painel: 0x1b1d22, forro: 0x2f3237, banco: 0x1b1c1f, destaque: 0xc0c4cc, faixa: 0x2563eb, aro: 0x0c0c0e, macacao: 0x1f3b73, instrumentos: arco("#f97316") },
+  tormenta: { painel: 0x111214, forro: 0x26272b, banco: 0x141416, destaque: 0xe5b81c, faixa: 0xe5b81c, aro: 0x0c0c0e, macacao: 0x3a1010, instrumentos: barra("#facc15") },
+  sucuarana: { painel: 0x3b3f45, forro: 0x4a4e55, banco: 0x0f1113, destaque: 0x0ea5e9, faixa: 0x0ea5e9, aro: 0x23262b, macacao: 0x0f3b2e, instrumentos: barra("#22d3ee") },
+  brasa: { painel: 0x6b2a1a, forro: 0x8a6a50, banco: 0x7a2416, destaque: 0xb91c1c, faixa: 0xd4a373, aro: 0x2a1a12, macacao: 0x7f1d1d, instrumentos: arco("#ef4444") },
+  cangaceiro: { painel: 0x8a6a48, forro: 0xb8a88f, banco: 0x6b4a2e, destaque: 0x52525b, faixa: 0x2a2622, aro: 0x3a2a1e, macacao: 0x44403c, instrumentos: arco("#84cc16") },
   // protótipos: carbono
-  zenite: { painel: 0x141518, forro: 0x1c1d21, banco: 0x101114, destaque: 0xe11d48, macacao: 0xf1f5f9, instrumentos: barra("#38bdf8"), aberto: true },
-  estrela: { painel: 0x141518, forro: 0x1c1d21, banco: 0x101114, destaque: 0xf59e0b, macacao: 0x111827, instrumentos: barra("#a78bfa") },
-  // rua: bancos e forro de carro de passeio
-  raijin: { painel: 0x232528, forro: 0x2d3034, banco: 0x6b1d1d, destaque: 0x9ca3af, macacao: 0x1f2937, instrumentos: arco("#f43f5e") },
-  hayate: { painel: 0x1c222b, forro: 0x283040, banco: 0x111827, destaque: 0xef4444, macacao: 0x1e3a8a, instrumentos: barra("#60a5fa") },
-  kitsune: { painel: 0x26232c, forro: 0x332f3b, banco: 0x3b1f5e, destaque: 0xc4b5fd, macacao: 0x2e1065, instrumentos: arco("#e879f9") },
-  taifu: { painel: 0x2a2724, forro: 0x3a3631, banco: 0x57534e, destaque: 0xd6d3d1, macacao: 0x3f3f46, instrumentos: arco("#fbbf24") },
-  faisca: { painel: 0x2a2e33, forro: 0x3a3f46, banco: 0x1e3a8a, destaque: 0xe5e7eb, macacao: 0x14532d, instrumentos: arco("#4ade80") },
-  tropeiro: { painel: 0x4a3420, forro: 0x5a4632, banco: 0x6b4f2a, destaque: 0xd4a373, macacao: 0x713f12, instrumentos: arco("#fde68a") },
-  oni: { painel: 0x1e1e20, forro: 0x2a2a2d, banco: 0x991b1b, destaque: 0xf97316, macacao: 0x7c2d12, instrumentos: barra("#fb923c") },
-  vaqueiro: { painel: 0x34383d, forro: 0x43484f, banco: 0x5b4636, destaque: 0x9ca3af, macacao: 0x374151, instrumentos: arco("#93c5fd") },
+  zenite: { painel: 0x0e0f12, forro: 0x1c1d21, banco: 0x101114, destaque: 0xe11d48, faixa: 0xe11d48, aro: 0x0c0c0e, macacao: 0xf1f5f9, instrumentos: barra("#38bdf8"), aberto: true },
+  estrela: { painel: 0x1d1f24, forro: 0x26282d, banco: 0x101114, destaque: 0xf59e0b, faixa: 0xf59e0b, aro: 0x0c0c0e, macacao: 0x111827, instrumentos: barra("#a78bfa") },
+  // rua: teto claro, bancos e painel de carro de passeio
+  raijin: { painel: 0x26282c, forro: 0x9a9aa0, banco: 0x6b1d1d, destaque: 0x9ca3af, faixa: 0x991b1b, aro: 0x18181b, macacao: 0x1f2937, instrumentos: arco("#f43f5e") },
+  hayate: { painel: 0x1e2a3d, forro: 0x8b95a5, banco: 0x111827, destaque: 0xef4444, faixa: 0x60a5fa, aro: 0x111827, macacao: 0x1e3a8a, instrumentos: barra("#60a5fa") },
+  kitsune: { painel: 0x3b2a4f, forro: 0x6b5b7b, banco: 0x3b1f5e, destaque: 0xc4b5fd, faixa: 0xc4b5fd, aro: 0x221a2e, macacao: 0x2e1065, instrumentos: arco("#e879f9") },
+  taifu: { painel: 0x5a5a5e, forro: 0xc8c3b8, banco: 0x57534e, destaque: 0xd6d3d1, faixa: 0xa8a29e, aro: 0x27272a, macacao: 0x3f3f46, instrumentos: arco("#fbbf24") },
+  faisca: { painel: 0x2f3a4a, forro: 0xb5b8bd, banco: 0x1e3a8a, destaque: 0xe5e7eb, faixa: 0x22c55e, aro: 0x18181b, macacao: 0x14532d, instrumentos: arco("#4ade80") },
+  tropeiro: { painel: 0x5a3a1e, forro: 0xc9b48f, banco: 0x6b4f2a, destaque: 0xd4a373, faixa: 0x8b5a2b, aro: 0x5a3418, macacao: 0x713f12, instrumentos: arco("#fde68a") },
+  oni: { painel: 0x111113, forro: 0x2a2a2d, banco: 0x991b1b, destaque: 0xf97316, faixa: 0xf97316, aro: 0x0c0c0e, macacao: 0x7c2d12, instrumentos: barra("#fb923c") },
+  vaqueiro: { painel: 0x6b6f76, forro: 0xa8a29e, banco: 0x5b4636, destaque: 0x9ca3af, faixa: 0x4b5563, aro: 0x3f3f46, macacao: 0x374151, instrumentos: arco("#93c5fd") },
 }
 
-const PADRAO: Omit<Cabine, "estilo"> = { painel: 0x2a2c31, forro: 0x3a3c41, banco: 0x1f2125, destaque: 0xf2c014, macacao: 0x2b4a7a, instrumentos: arco("#f97316") }
+const PADRAO: Omit<Cabine, "estilo"> = { painel: 0x2a2c31, forro: 0x3a3c41, banco: 0x1f2125, destaque: 0xf2c014, faixa: 0x3a3c41, aro: 0x0c0c0e, macacao: 0x2b4a7a, instrumentos: arco("#f97316") }
 const ESTILO: Record<Classe, EstiloCabine> = { gt: "gt", prototipo: "prototipo", rua: "rua" }
 
 /** A cabine de um carro pela física dele (o carro de teste e os desconhecidos: a de rua). */
@@ -106,7 +114,7 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
   const olho = new Vector3(desloca - 0.12 * L, 1.13, -0.32) // esquerda da física é -z
   const lambert = (c: number) => new MeshLambertMaterial({ color: c })
   const painel = lambert(cab.painel), forro = lambert(cab.forro), banco = lambert(cab.banco), destaque = lambert(cab.destaque)
-  const preto = lambert(0x0c0c0e), vermelho = lambert(0xc81e1e)
+  const preto = lambert(0x0c0c0e), vermelho = lambert(0xc81e1e), faixa = lambert(cab.faixa), aro = lambert(cab.aro)
   const p = new Pecas(g), frente = xPara - 0.575 // a face do painel virada para dentro
   const apertado = cab.estilo === "prototipo"
 
@@ -127,7 +135,13 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
   }
   // portas: o friso da janela à altura do cotovelo (no protótipo, laterais altas e mais perto)
   const zPorta = apertado ? Wc * 0.4 : Wc * 0.46
-  for (const z of [-zPorta, zPorta]) p.caixa(forro, xPara - xTras, apertado ? 0.62 : 0.46, 0.06, (xPara + xTras) / 2, apertado ? 0.71 : 0.63, z)
+  const hPorta = apertado ? 0.62 : 0.46, yPorta = apertado ? 0.71 : 0.63
+  for (const z of [-zPorta, zPorta]) {
+    p.caixa(forro, xPara - xTras, hPorta, 0.06, (xPara + xTras) / 2, yPorta, z)
+    p.caixa(faixa, xPara - xTras, 0.03, 0.08, (xPara + xTras) / 2, yPorta + hPorta / 2 + 0.015, z) // o friso em cima da porta
+  }
+  // a faixa de acabamento na frente do painel, de porta a porta (onde o olho bate)
+  p.caixa(faixa, 0.02, 0.05, Wc * 0.94, frente - 0.004, 0.79, 0)
 
   if (cab.estilo === "rua") {
     // porta-luvas, as saídas de ar, o console com a alavanca em H e o banco do passageiro
@@ -170,7 +184,7 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
   if (cab.estilo === "prototipo") {
     // retangular: duas pegas, as travessas, os botões dos lados e as borboletas atrás; a tela
     // dos instrumentos vai no meio do volante, como no protótipo de verdade (logo abaixo)
-    for (const z of [-0.15, 0.15]) v.caixa(preto, 0.045, 0.2, 0.045, 0, 0, z)
+    for (const z of [-0.15, 0.15]) v.caixa(aro, 0.045, 0.2, 0.045, 0, 0, z)
     v.caixa(preto, 0.03, 0.025, 0.34, 0, 0.088, 0); v.caixa(preto, 0.03, 0.025, 0.34, 0, -0.088, 0)
     v.caixa(preto, 0.02, 0.1, 0.22, 0.012, 0, 0)
     for (let k = 0; k < 4; k++) v.caixa(destaque, 0.01, 0.014, 0.014, -0.012, -0.06, -0.075 + k * 0.05)
@@ -178,9 +192,9 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
     maos = 0.15; alturaMaos = 0
   } else if (cab.estilo === "gt") {
     // de corrida: aro cortado embaixo, a reta no lugar, e o miolo de botões
-    const aro = new TorusGeometry(0.16, 0.026, 8, 24, Math.PI * 1.6).rotateZ(-Math.PI * 0.3).rotateY(Math.PI / 2)
-    v.geo(preto, aro)
-    v.caixa(preto, 0.024, 0.024, 2 * 0.16 * Math.sin(Math.PI * 0.2), 0, -0.16 * Math.cos(Math.PI * 0.2), 0)
+    const arco = new TorusGeometry(0.16, 0.026, 8, 24, Math.PI * 1.6).rotateZ(-Math.PI * 0.3).rotateY(Math.PI / 2)
+    v.geo(aro, arco)
+    v.caixa(aro, 0.024, 0.024, 2 * 0.16 * Math.sin(Math.PI * 0.2), 0, -0.16 * Math.cos(Math.PI * 0.2), 0)
     // o miolo embaixo do centro: em cima ele tapava os instrumentos
     v.caixa(preto, 0.03, 0.07, 0.15, 0, -0.07, 0)
     for (let k = 0; k < 4; k++) v.caixa(destaque, 0.01, 0.016, 0.016, -0.018, -0.055 - Math.floor(k / 2) * 0.03, k % 2 ? 0.045 : -0.045)
@@ -188,7 +202,7 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
     v.caixa(destaque, 0.03, 0.05, 0.03, 0, 0.16, 0) // a faixa do meio-dia: mostra o giro
   } else {
     // redondo, três raios e o miolo com o emblema
-    v.geo(preto, new TorusGeometry(0.17, 0.024, 8, 28).rotateY(Math.PI / 2))
+    v.geo(aro, new TorusGeometry(0.17, 0.024, 8, 28).rotateY(Math.PI / 2))
     for (const ang of [0, Math.PI / 2, -Math.PI / 2]) v.caixa(preto, 0.02, 0.17, 0.04, 0, -Math.cos(ang) * 0.085, -Math.sin(ang) * 0.085, ang)
     v.caixa(preto, 0.04, 0.09, 0.11, 0, -0.01, 0)
     v.caixa(destaque, 0.01, 0.03, 0.05, -0.022, -0.005, 0)
