@@ -29,9 +29,9 @@ export function ceu(raio: number, amb: Ambiente): Mesh {
  */
 export interface PeDoMorro { cor: number; largura: number }
 
-export function morros(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero = 0, predios = false, pe?: PeDoMorro): Mesh {
+export function morros(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero = 0, predios = false, pe?: PeDoMorro, chapada = false): Mesh {
   if (predios) return skyline(cx, cy, raio, cor, alt, semente)
-  if (pe) { const m = morrosComPe(cx, cy, raio, cor, alt, semente, aspero, pe); m.name = "morros"; return m }
+  if (pe) { const m = morrosComPe(cx, cy, raio, cor, alt, semente, aspero, pe, chapada); m.name = "morros"; return m }
   const rnd = sorteio(semente), N = aspero > 0 ? 180 : 96
   const alturas = Array.from({ length: N }, () => rnd())
   // suaviza: morro; com `aspero`, mistura picos (serra)
@@ -40,6 +40,7 @@ export function morros(cx: number, cy: number, raio: number, cor: number, alt: n
     const onda = 0.5 + 0.5 * Math.sin((i / N) * Math.PI * 2 * 5 + semente) // cadeias de montanha
     return suave * (1 - aspero) + aspero * (0.55 * onda + 0.45 * Math.pow(alturas[i], 1.6))
   })
+  if (chapada) achatar(h, semente)
   const pos: number[] = [], idx: number[] = []
   for (let i = 0; i <= N; i++) {
     const t = (i / N) * Math.PI * 2, k = i % N
@@ -53,7 +54,21 @@ export function morros(cx: number, cy: number, raio: number, cor: number, alt: n
   return new Mesh(g, new MeshBasicMaterial({ color: cor, side: DoubleSide, fog: false }))
 }
 
-function morrosComPe(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero: number, pe: PeDoMorro): Mesh {
+/**
+ * As chapadas (Sertão): onde uma onda lenta passa do meio o morro vira mesa, de topo plano e
+ * paredes em pé; no resto, só um pé baixo. Muda o perfil `h` no lugar.
+ */
+function achatar(h: number[], semente: number) {
+  const N = h.length
+  for (let i = 0; i < N; i++) {
+    const lenta = 0.5 + 0.5 * Math.sin((i / N) * Math.PI * 2 * 4 + semente * 1.7) * Math.cos((i / N) * Math.PI * 2 * 1.5 + semente)
+    const v = 0.65 * lenta + 0.35 * h[i], t = Math.min(1, Math.max(0, (v - 0.47) / 0.06))
+    const mesa = t * t * (3 - 2 * t)
+    h[i] = 0.12 * h[i] + mesa * (0.8 + 0.06 * Math.sin(i * 0.9))
+  }
+}
+
+function morrosComPe(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero: number, pe: PeDoMorro, chapada = false): Mesh {
   const rnd = sorteio(semente), N = aspero > 0 ? 180 : 96
   const alturas = Array.from({ length: N }, () => rnd())
   const h = alturas.map((_, i) => {
@@ -61,6 +76,7 @@ function morrosComPe(cx: number, cy: number, raio: number, cor: number, alt: num
     const onda = 0.5 + 0.5 * Math.sin((i / N) * Math.PI * 2 * 5 + semente)
     return suave * (1 - aspero) + aspero * (0.55 * onda + 0.45 * Math.pow(alturas[i], 1.6))
   })
+  if (chapada) achatar(h, semente)
   // quatro anéis: o pé no chão, o meio da encosta, o cume e as costas
   const base = new Color(pe.cor), topo = new Color(cor), c = new Color()
   const aneis: { r: number; y: (k: number) => number; t: number }[] = [

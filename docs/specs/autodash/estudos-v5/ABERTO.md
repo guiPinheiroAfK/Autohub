@@ -566,3 +566,27 @@ Cada forma liga isso com `secoes` (visual.ts); sem `secoes`, ela segue extrudada
   rivais que ultrapassam.
 - Trocar a senha do banco (ficou numa conversa) e atualizar o `DATABASE_URL` no Netlify.
 
+## Feito em 19/12
+
+- **Estações ornando com o que veio depois:**
+  - Litoral: a praia fica escura na chuva e coberta de neve na neve; o mar fica cinza no céu
+    fechado; os guarda-sóis rareiam fora do verão e somem na chuva e na neve; a restinga e as
+    moitas secam no outono e no inverno; as palmeiras ficam verdes o ano todo (antes ficavam
+    laranja no outono e rosa na primavera) e ganham neve por cima.
+  - A mata ao longe fica polvilhada na neve.
+  - A torcida veste o clima: casaco no frio; na chuva vem menos gente e parte abre o
+    guarda-chuva (só a malha da chuva tem a lona: no seco, nenhum vértice a mais).
+  - A cabine na chuva e na neve: gotas ou flocos juntando no para-brisa e o limpador limpando
+    de verdade (o shader sabe onde a palheta acabou de passar); na pancada ele não para.
+  - O ambiente guarda o clima com que foi montado (`Ambiente.clima`), e o cenário de cada
+    pista recebe o clima (`extras`).
+- **Pista nova, o Circuito do Sertão** ([estudo 15](15-sertao.md)): 4,15 km de sol a pino,
+  com chapadas no horizonte, terra vermelha, caatinga (cinza na seca, verde na chuva),
+  mandacarus e xique-xiques, lajedos, o açude (baixo na seca, cheio na chuva, congelado na
+  neve), casas de taipa com cerca e bodes, e cata-ventos. Ritmo e medalhas dos 14 carros
+  gerados pelo piloto; entrou no Grande Prêmio (agora as sete pistas).
+- A curva sem nome depois de outra sem nome não vira mais "Bossa (saída) (saída)".
+
+**Falta (do dono julgar):** se o Sertão é divertido e bonito, a densidade da caatinga e se ele
+entra em mais alguma copa. A física das pistas antigas não mudou.
+

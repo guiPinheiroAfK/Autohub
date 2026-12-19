@@ -2,13 +2,14 @@
 // arquibancada e boxes na reta, pneus nas curvas fechadas e placas de patrocínio.
 // Só desenho, montado uma vez. Tudo de geometria simples e materiais sem textura
 // pesada: o quadro seguia em ~1 ms e precisa continuar perto disso.
-import { BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, type Scene, Vector3 } from "three"
+import { BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, type Scene, Vector3 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { PISTA_ARRANCADA } from "./arrancada"
 import { naFrenteDasGaragens } from "./pit"
 import { type Pista, pontoLateral } from "./pista"
 import { type Altura, type Lampada, type Mancha, type PocaDeLuz, acenderLampadas, arquibancada, boxes, caixa, direcaoDaSombra, livre, matOutdoor, sorteio } from "./cenario-pecas"
 import { type Ambiente, ambienteDe } from "./ambiente"
+import { climaDe } from "./clima"
 import { type PeDoMorro, baloes, ceu, estrelas, lua, morros, nuvens } from "./cenario-ceu"
 import { areaAoLado, naArea } from "./entorno3d"
 
@@ -36,15 +37,15 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
     return { cor: new Color(corChao).lerp(new Color(amb.horizonte), f).getHex(), largura }
   }
   s.add(
-    morros(cx, cy, rLonge, amb.morroLonge, hLonge, 3, amb.aspero, predios, pe(rLonge, hLonge)),
-    morros(cx, cy, rPerto, amb.morro, hPerto, 11, amb.aspero * 0.6, predios, pe(rPerto, hPerto)),
+    morros(cx, cy, rLonge, amb.morroLonge, hLonge, 3, amb.aspero, predios, pe(rLonge, hLonge), amb.chapada),
+    morros(cx, cy, rPerto, amb.morro, hPerto, 11, amb.aspero * 0.6, predios, pe(rPerto, hPerto), amb.chapada),
   )
   if (amb.nuvens) s.add(nuvens(cx, cy, raio + 600, amb))
   const evitar: ((x: number, y: number) => boolean)[] = [], manchas: Mancha[] = []
-  if (amb.extras) evitar.push(...amb.extras(s, p, alt, manchas, amb.sol.pos, !!amb.escuro))
+  if (amb.extras) evitar.push(...amb.extras(s, p, alt, manchas, amb.sol.pos, !!amb.escuro, amb.clima ?? climaDe("pista", "seco")))
   // a mata ao longe, entre as árvores da beira e o pé dos morros (o plano deixa de ser vazio)
   const peP = pe(rPerto, hPerto)
-  if (peP && amb.arvores && (amb.arvore ?? "pinheiro") === "pinheiro" && !amb.rodovia) {
+  if (peP && amb.arvores && (amb.arvore ?? "pinheiro") !== "palmeira" && !amb.rodovia) {
     s.add(mataAoLonge(p, alt, amb, (x, y) => evitar.some((e) => e(x, y)), raio + 40, rPerto - peP.largura * 0.6, cx, cy))
   }
   // a cidade, a rodovia e a reta de arrancada têm as luzes delas
@@ -181,6 +182,7 @@ function iluminarPista(s: Scene, p: Pista, alt: Altura) {
   acenderLampadas(s, lampadas, pocas)
 }
 
+const BRANCO_NEVE = new Color(0xe8eef3)
 
 /**
  * A mata ao longe (dono, 16/12: "o fundo fundo é aquele verde plano eterno"): capões de mato
@@ -204,12 +206,18 @@ export function mataAoLonge(p: Pista, alt: Altura, amb: Ambiente, evitar: (x: nu
       pontos.push({ x, y, e: M.altura[0] + rnd() * (M.altura[1] - M.altura[0]) })
     }
   }
-  const malha = new InstancedMesh(new ConeGeometry(0.42, 1, 6, 1, true).translate(0, 0.5, 0), new MeshLambertMaterial({ color: 0xffffff }), Math.max(1, pontos.length))
-  const o = new Object3D(), cor = new Color(), copas = amb.copas?.length ? amb.copas : [amb.copa]
+  // na caatinga a mata de longe é baixa e larga (copa achatada), não o cone do pinheiro
+  const baixa = amb.arvore === "caatinga"
+  const forma = baixa ? new IcosahedronGeometry(0.5, 0).scale(1.3, 0.55, 1.3).translate(0, 0.4, 0) : new ConeGeometry(0.42, 1, 6, 1, true).translate(0, 0.5, 0)
+  const malha = new InstancedMesh(forma, new MeshLambertMaterial({ color: 0xffffff, flatShading: baixa }), Math.max(1, pontos.length))
+  const o = new Object3D(), cor = new Color(), copas = amb.copas?.length ? amb.copas : [amb.copa], neve = amb.clima?.tempo === "neve"
   pontos.forEach((q, k) => {
     o.position.set(q.x, alt(q.x, q.y) - 0.5, -q.y); o.scale.set(q.e * (0.8 + rnd() * 0.5), q.e, q.e * (0.8 + rnd() * 0.5)); o.rotation.y = rnd() * 6.3
     o.updateMatrix(); malha.setMatrixAt(k, o.matrix)
-    malha.setColorAt(k, cor.setHex(copas[Math.floor(rnd() * copas.length)]).multiplyScalar(0.75 + rnd() * 0.3))
+    cor.setHex(copas[Math.floor(rnd() * copas.length)]).multiplyScalar(0.75 + rnd() * 0.3)
+    // na neve a mata de longe fica polvilhada (de longe o verde e o branco viram um cinza claro)
+    if (neve) cor.lerp(BRANCO_NEVE, 0.35 + rnd() * 0.25)
+    malha.setColorAt(k, cor)
   })
   malha.count = pontos.length
   return malha

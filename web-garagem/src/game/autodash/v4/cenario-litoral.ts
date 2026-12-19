@@ -3,6 +3,7 @@ import {
   BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, type Scene,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import type { Clima } from "./clima"
 import type { Pista } from "./pista"
 import { type Altura, type Mancha, direcaoDaSombra, fora, outdoor, sorteio, texRuido } from "./cenario-pecas"
 import { texAreia } from "./texturas"
@@ -46,8 +47,23 @@ export function mirante(): Group {
  * madeira entrando no mar perto do Pier, guarda-sóis na areia e, para dentro, moitas de mata
  * na restinga (dono, 18/12: "por que só tem deserto?"). 7 chamadas (mar, espuma, praia, píer,
  * guarda-sóis em 2, moitas).
+ *
+ * A estação e o tempo mudam a praia: o mar fica cinza no céu fechado, a areia escurece na
+ * chuva e some sob a neve, os guarda-sóis rareiam fora do verão (e somem na chuva e na neve)
+ * e as moitas secam no outono e no inverno e ganham neve por cima.
  */
-export function litoral(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number]): ((x: number, y: number) => boolean)[] {
+export const SOIS_NO_CLIMA = (c: Clima) => (c.tempo === "chuva" || c.tempo === "neve" ? 0 : c.tempo === "nublado" ? 14 : c.estacao === "inverno" ? 6 : c.estacao === "outono" ? 16 : 36)
+
+const MOITAS: Record<Clima["estacao"] | "neve", number[]> = {
+  verao: [0x3d6b2f, 0x4f7d36, 0x2f5a2a, 0x5f8a3c],
+  primavera: [0x447a32, 0x5a8f3c, 0x356a2c, 0x6a9a44],
+  outono: [0x4f6a2e, 0x6b6a34, 0x3a5a2a, 0x7a6a3a],
+  inverno: [0x3f5a32, 0x55603a, 0x34502e, 0x5e6440],
+  // a moita fica branca por cima: o verde aparece pouco
+  neve: [0xcfd8de, 0xdfe6ea, 0xb9c6cc, 0xe8edf0],
+}
+
+export function litoral(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number], _escuro = false, clima: Clima = { estacao: "verao", tempo: "seco" }): ((x: number, y: number) => boolean)[] {
   const orla = p.retas.find((r) => r.nome === "Orla")
   if (!orla) return []
   const ladoFora = fora(p), h = p.rumo[orla.ini], ux = Math.cos(h), uy = Math.sin(h)
@@ -57,7 +73,8 @@ export function litoral(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol:
   const noMar = (x: number, y: number) => (x - ox) * nx + (y - oy) * ny > PRAIA - 4
   const meio = (orla.ini + orla.fim) >> 1, cx = p.x[meio], cy = p.y[meio]
   const LONGO = 6000, LARGO = 3000
-  const agua = texRuido("#1f5f86", "#5aa0c4", "#174a6c", 47, true); agua.repeat.set(LARGO / 24, LONGO / 24)
+  const fechado = clima.tempo !== "seco"
+  const agua = fechado ? texRuido("#3b5a68", "#71909c", "#2c4652", 47, true) : texRuido("#1f5f86", "#5aa0c4", "#174a6c", 47, true); agua.repeat.set(LARGO / 24, LONGO / 24)
   const mar = new Mesh(new PlaneGeometry(LARGO, LONGO).rotateX(-Math.PI / 2), new MeshLambertMaterial({ map: agua, emissive: 0x2a2030, polygonOffset: true, polygonOffsetFactor: -1 }))
   // o plano deitado tem o eixo x (LARGO) na direção da normal e o z (LONGO) ao longo da Orla
   const c = { x: cx + nx * (PRAIA + LARGO / 2), y: cy + ny * (PRAIA + LARGO / 2) }
@@ -66,7 +83,7 @@ export function litoral(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol:
   espuma.position.set(cx + nx * (PRAIA + 0.6), alt(cx, cy) - 0.01, -(cy + ny * (PRAIA + 0.6))); espuma.rotation.y = mar.rotation.y
   s.add(mar, espuma)
   // a praia: só a faixa entre o muro da Orla e a água é areia (o resto do chão é restinga)
-  const areia = texAreia(); areia.repeat.set((PRAIA - p.muro) / 24, LONGO / 24)
+  const areia = texAreia(clima.tempo); areia.repeat.set((PRAIA - p.muro) / 24, LONGO / 24)
   const praia = new Mesh(new PlaneGeometry(PRAIA - p.muro + 2, LONGO).rotateX(-Math.PI / 2), new MeshLambertMaterial({ map: areia, polygonOffset: true, polygonOffsetFactor: -1 }))
   const mp = (p.muro + PRAIA) / 2
   praia.position.set(cx + nx * mp, alt(cx, cy) + 0.005, -(cy + ny * mp)); praia.rotation.y = mar.rotation.y
@@ -87,7 +104,8 @@ export function litoral(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol:
 
   // guarda-sóis na areia, ao longo da Orla, entre o muro e a água
   const sois: { x: number; y: number }[] = []
-  for (let k = 0; k < 90 && sois.length < 36; k++) {
+  const quantos = SOIS_NO_CLIMA(clima)
+  for (let k = 0; k < 90 && sois.length < quantos; k++) {
     const i = orla.ini + Math.floor(rnd() * (orla.fim - orla.ini)), d = p.muro + 8 + rnd() * (PRAIA - p.muro - 14)
     sois.push({ x: p.x[i] + nx * d, y: p.y[i] + ny * d })
   }
@@ -117,7 +135,7 @@ export function litoral(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol:
   }
   if (moitas.length) {
     const m = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshLambertMaterial({ color: 0xffffff, flatShading: true }), moitas.length)
-    const verdes = [0x3d6b2f, 0x4f7d36, 0x2f5a2a, 0x5f8a3c], o = new Object3D(), c = new Color()
+    const verdes = MOITAS[clima.tempo === "neve" ? "neve" : clima.estacao], o = new Object3D(), c = new Color()
     moitas.forEach((q, k) => {
       o.position.set(q.x, alt(q.x, q.y) + q.r * 0.35, -q.y); o.scale.set(q.r * (1 + rnd() * 0.4), q.r * 0.75, q.r * (1 + rnd() * 0.4)); o.rotation.set(0, rnd() * 6.3, 0); o.updateMatrix()
       m.setMatrixAt(k, o.matrix); m.setColorAt(k, c.setHex(verdes[k % verdes.length]).multiplyScalar(0.85 + rnd() * 0.3))
