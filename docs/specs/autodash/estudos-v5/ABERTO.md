@@ -538,3 +538,31 @@ Cada forma liga isso com `secoes` (visual.ts); sem `secoes`, ela segue extrudada
 - Falta: os outros 12 carros, depois do dono aprovar estes três. Faróis e lanternas ainda são
   as peças de antes, só acompanhando a lataria nova.
 - O ZÊNITE virou V10 e o BRASA, V12 (PRs #51 e #52).
+
+## Feito em 18/12
+
+- **#70 e #71** (na master): ZÊNITE com a malha do R15, área de escape azul e vermelha com a regra
+  de limite da F1, zona de DRS, números no grid, tela do muro com o braço dobrado, Litoral com
+  3,3 km (`litoral-longo`, restinga e praia) e os sons e efeitos novos (DRS, zebra, estouro na
+  redução, faíscas, pedrinhas, marcas do pneu, calor do escape). Na corrida com voltas, corte e
+  limite só dão penalidade; a volta não é apagada.
+- **#72** (na master): o resultado congela na bandeirada, o celular em pé pausa, o seletor de dano
+  só no drift, o aviso do box abaixo do resultado, opções do lobby com 44 px no celular, e as
+  **bandeiras** (`bandeiras.ts`, `bandeiras3d.ts`): amarela (ultrapassar sob ela soma +3 s),
+  verde, azul e a preta e branca (a primeira infração só adverte). Painéis de luz dos fiscais
+  acima da tela do muro.
+- **#73**: cabine própria para cada carro (`cabine3d.ts`): rua (porta-luvas, console, alavanca em H),
+  GT (gaiola na cor do carro, extintor, volante de corrida) e protótipo (volante retangular com a
+  tela dos instrumentos; o ZÊNITE aberto). Cada carro com as suas cores de painel, teto, faixa,
+  bancos e volante, e os instrumentos em arco ou barra digital.
+- **Migrações v9 e v10** rodadas no Neon pelo dono; sala ao vivo testada no preview (criar, entrar
+  pelo link, pronto, bots, largada e posições iguais nos dois lados).
+
+**Falta**
+- Os rivais respeitarem a amarela e abrirem passagem na azul.
+- Sala ao vivo entre duas redes de verdade (a Sonda, na página Amigos, mostra se a rede deixa).
+- Pacote 2 (celular): HUD legível deitado, modo leve (retrovisor, torcida, HUD) e FPS num celular
+  de verdade. Pacote 3: controles, acessibilidade, tutorial de pilotagem, progresso na conta e
+  rivais que ultrapassam.
+- Trocar a senha do banco (ficou numa conversa) e atualizar o `DATABASE_URL` no Netlify.
+
