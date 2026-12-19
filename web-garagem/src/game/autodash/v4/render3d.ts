@@ -648,7 +648,7 @@ export class Cena3D {
     const p = this.pista, palmeira = forma === "palmeira", caatinga = forma === "caatinga"
     // palmeira: tronco fino de 7 m e copa de folhas abertas (um guarda-chuva baixo de 8 lados);
     // caatinga: tronco claro e torto de 2,6 m e copa baixa e larga, achatada (a árvore do sertão)
-    const tronco = new InstancedMesh(palmeira ? new CylinderGeometry(0.16, 0.26, 7, 6) : caatinga ? new CylinderGeometry(0.11, 0.2, 2.6, 5).rotateZ(0.12) : new CylinderGeometry(0.25, 0.35, 2.2, 6),
+    const tronco = new InstancedMesh(palmeira ? new CylinderGeometry(0.16, 0.26, 7, 6) : caatinga ? new CylinderGeometry(0.11, 0.2, 2.6, 4, 1, true).rotateZ(0.12) : new CylinderGeometry(0.25, 0.35, 2.2, 6),
       new MeshLambertMaterial({ color: palmeira ? 0x8a6a48 : caatinga ? 0xb9ad98 : COR.tronco }), N)
     const copa = new InstancedMesh(palmeira ? new ConeGeometry(3.1, 1.5, 8).translate(0, -0.3, 0) : caatinga ? copaDaCaatinga() : new ConeGeometry(2.2, 6, 7),
       new MeshLambertMaterial({ color: corCopa, flatShading: palmeira || caatinga }), N)
@@ -1738,9 +1738,8 @@ export class Cena3D {
 /** A copa da caatinga: três bolos achatados e tortos juntos (a copa baixa, larga e falhada). */
 function copaDaCaatinga(): BufferGeometry {
   return mergeGeometries([
-    new IcosahedronGeometry(1.7, 0).scale(1.2, 0.5, 1).translate(0, 0, 0),
-    new IcosahedronGeometry(1.3, 0).scale(1.1, 0.55, 1).translate(1.3, 0.35, 0.5),
-    new IcosahedronGeometry(1.2, 0).scale(1, 0.5, 1.1).translate(-1.1, 0.25, -0.7),
+    new IcosahedronGeometry(1.7, 0).scale(1.5, 0.55, 1.2).translate(0.2, 0, 0.1),
+    new IcosahedronGeometry(1.3, 0).scale(1.1, 0.55, 1).translate(-1.1, 0.3, -0.5),
   ])!
 }
 

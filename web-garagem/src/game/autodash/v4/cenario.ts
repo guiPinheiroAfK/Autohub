@@ -2,7 +2,7 @@
 // arquibancada e boxes na reta, pneus nas curvas fechadas e placas de patrocínio.
 // Só desenho, montado uma vez. Tudo de geometria simples e materiais sem textura
 // pesada: o quadro seguia em ~1 ms e precisa continuar perto disso.
-import { BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, type Scene, Vector3 } from "three"
+import { BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OctahedronGeometry, PlaneGeometry, type Scene, Vector3 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { PISTA_ARRANCADA } from "./arrancada"
 import { naFrenteDasGaragens } from "./pit"
@@ -208,7 +208,7 @@ export function mataAoLonge(p: Pista, alt: Altura, amb: Ambiente, evitar: (x: nu
   }
   // na caatinga a mata de longe é baixa e larga (copa achatada), não o cone do pinheiro
   const baixa = amb.arvore === "caatinga"
-  const forma = baixa ? new IcosahedronGeometry(0.5, 0).scale(1.3, 0.55, 1.3).translate(0, 0.4, 0) : new ConeGeometry(0.42, 1, 6, 1, true).translate(0, 0.5, 0)
+  const forma = baixa ? new OctahedronGeometry(0.5, 0).rotateY(0.4).scale(1.4, 0.5, 1.4).translate(0, 0.35, 0) : new ConeGeometry(0.42, 1, 6, 1, true).translate(0, 0.5, 0)
   const malha = new InstancedMesh(forma, new MeshLambertMaterial({ color: 0xffffff, flatShading: baixa }), Math.max(1, pontos.length))
   const o = new Object3D(), cor = new Color(), copas = amb.copas?.length ? amb.copas : [amb.copa], neve = amb.clima?.tempo === "neve"
   pontos.forEach((q, k) => {

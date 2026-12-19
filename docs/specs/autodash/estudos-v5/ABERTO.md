@@ -587,6 +587,17 @@ Cada forma liga isso com `secoes` (visual.ts); sem `secoes`, ela segue extrudada
   gerados pelo piloto; entrou no Grande Prêmio (agora as sete pistas).
 - A curva sem nome depois de outra sem nome não vira mais "Bossa (saída) (saída)".
 
+- Depois do primeiro teste do dono (19/12):
+  - o Esc deixa o jogo quieto: motor, rivais, plateia e box somem na pausa e voltam ao
+    continuar (o replay segue com som; na sala ao vivo, que não pausa, o som segue);
+  - as bandeiras valem também nas voltas livres com rivais (o lobby vem em "Livre", e lá elas
+    não existiam): amarela, verde e azul no HUD e nos painéis do muro; ultrapassar sob amarela
+    só avisa, sem penalidade (não há tempo de prova). A preta e branca segue só na corrida;
+  - o Sertão ficou mais leve (cactos, caatinga e mata ao longe com menos faces: 1,14 → 0,98
+    milhão de triângulos; a Serra tem 0,74). O dono ouviu o som do motor picotar lá; o giro
+    do motor no piloto é igual ao das outras pistas, então a suspeita é o quadro caindo.
+    **Falta o dono ouvir de novo.**
+
 **Falta (do dono julgar):** se o Sertão é divertido e bonito, a densidade da caatinga e se ele
 entra em mais alguma copa. A física das pistas antigas não mudou.
 

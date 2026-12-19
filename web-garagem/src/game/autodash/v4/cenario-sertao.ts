@@ -29,12 +29,16 @@ export function aguaDoAcude(c: Clima): number {
 
 interface Lugar { x: number; y: number; r: number }
 
-/** O mandacaru: o tronco alto e dois ou três braços que sobem (uma geometria, já com a base no chão). */
+/**
+ * O mandacaru: o tronco alto e dois ou três braços que sobem (uma geometria, já com a base no
+ * chão). Cilindros sem tampa e de poucas faces: são 520 deles, e o Sertão tinha 55% mais
+ * triângulos que a Serra (dono, 19/12: o som do motor picotava lá, com o quadro caindo).
+ */
 function mandacaru(): BufferGeometry {
-  const partes: BufferGeometry[] = [new CylinderGeometry(0.2, 0.26, 4.2, 7).translate(0, 2.1, 0)]
+  const partes: BufferGeometry[] = [new CylinderGeometry(0.2, 0.26, 4.2, 6, 1, true).translate(0, 2.1, 0)]
   for (const [lado, h, comp, sobe] of [[1, 1.6, 0.7, 1.6], [-1, 2.2, 0.55, 1.3], [1, 2.8, 0.45, 0.9]] as const) {
-    partes.push(new CylinderGeometry(0.14, 0.14, comp, 6).rotateZ(Math.PI / 2).translate(lado * (0.2 + comp / 2), h, 0))
-    partes.push(new CylinderGeometry(0.13, 0.15, sobe, 6).translate(lado * (0.2 + comp), h + sobe / 2, 0))
+    partes.push(new CylinderGeometry(0.14, 0.14, comp, 4, 1, true).rotateZ(Math.PI / 2).translate(lado * (0.2 + comp / 2), h, 0))
+    partes.push(new CylinderGeometry(0.13, 0.15, sobe, 5, 1, true).translate(lado * (0.2 + comp), h + sobe / 2, 0))
   }
   return mergeGeometries(partes.map((g) => g.toNonIndexed()))!
 }
@@ -44,7 +48,7 @@ function xiqueXique(): BufferGeometry {
   const partes: BufferGeometry[] = []
   for (let k = 0; k < 5; k++) {
     const a = k * 1.3, h = 0.5 + (k % 3) * 0.25
-    partes.push(new CylinderGeometry(0.09, 0.11, h, 5).rotateZ(0.35 * Math.cos(a)).rotateX(0.35 * Math.sin(a)).translate(Math.cos(a) * 0.22, h / 2, Math.sin(a) * 0.22))
+    partes.push(new CylinderGeometry(0.09, 0.11, h, 4, 1, true).rotateZ(0.35 * Math.cos(a)).rotateX(0.35 * Math.sin(a)).translate(Math.cos(a) * 0.22, h / 2, Math.sin(a) * 0.22))
   }
   return mergeGeometries(partes.map((g) => g.toNonIndexed()))!
 }

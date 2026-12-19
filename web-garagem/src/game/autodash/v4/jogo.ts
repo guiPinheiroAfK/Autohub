@@ -56,7 +56,7 @@ import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, fecharV
 import { temposDaEtapa } from "./campeonato"
 import type { Feito, Prova } from "./prova"
 import { CORRIDA, type Corrida, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, infracoes, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
-import { desenharCorrida } from "./hud-corrida"
+import { desenharBandeira, desenharCorrida } from "./hud-corrida"
 import { type Bandeira, type NaPista, bandeiraDoJogador, corDoTrecho, novasBandeiras, passoBandeiras } from "./bandeiras"
 import { abreOAr,
   CONVERSA, PISTA_RODOVIA, PLACAR, type Placar, type RecordeTransito, TRANSITO, type Transito, VIAS, bater, lerRecordeTransito, cabe, naContramao, novoPlacar, vAoLongo, novoTransito, passoPlacar, passoTransito,
@@ -682,6 +682,8 @@ export class JogoV4 {
     this.pausado = sim
     if (sim) this.soltarTeclas()
     else this.ultimoT = 0 // o tempo parado não vira física
+    // ao vivo a corrida segue com o menu aberto, e o som também
+    this.som?.pausar(sim && !this.online)
     this.opcoes.aoPausar?.(sim)
   }
 
@@ -792,6 +794,7 @@ export class JogoV4 {
     try { this.som = new SomMotor(this.carro.motor) } catch { return false /* sem Web Audio: segue mudo */ }
     this.som.volumes(this.opcoesAparelho)
     if (ler(CHAVE_MUDO) === "1") this.som.alternar()
+    if (this.pausado && !this.online) this.som.pausar(true)
     return true
   }
 
@@ -1212,6 +1215,17 @@ export class JogoV4 {
   private bandeiraT = 0
   private pretaBrancaAte = -Infinity
 
+  /**
+   * As bandeiras valem agora? Na corrida com voltas, durante a corrida; nas voltas livres, com
+   * rivais na pista (dono, 19/12: "não vi nada das bandeiras" — o lobby vem em "Livre", e lá
+   * elas não existiam). Fora de autódromo (rodovia, arrancada, drift, tutorial) e ao vivo, não.
+   */
+  private get bandeirasValem(): boolean {
+    const c = this.corrida
+    if (c) return c.fase === "corrida"
+    return this.rivais.length > 0 && !this.transito && !this.arrancada && !this.temDrift && !this.tutorial && !this.online && !this.acabou
+  }
+
   /** Quem está na corrida, onde e a que velocidade (fora: guinchado ou no box). */
   private naPistaDasBandeiras(): { eu: NaPista; outros: NaPista[] } {
     const L = this.pista.comprimento, w = this.mundo
@@ -1227,22 +1241,22 @@ export class JogoV4 {
    */
   private passoBandeirasCorrida(t: number) {
     if (t - this.bandeiraT < 0.1) return
-    const dt = this.bandeiraT ? t - this.bandeiraT : 0.1, b = this.bandeirasCorrida, c = this.corrida!
+    const dt = this.bandeiraT ? t - this.bandeiraT : 0.1, b = this.bandeirasCorrida, c = this.corrida
     this.bandeiraT = t
     const { eu, outros } = this.naPistaDasBandeiras(), antes = b.ultrapassagens
     passoBandeiras(b, t, dt, this.pista.comprimento, eu, outros)
     if (b.ultrapassagens > antes) {
-      c.amarelas = b.ultrapassagens
+      if (c) c.amarelas = b.ultrapassagens
       this.som?.evento("corte")
-      this.aviso = { titulo: "Bandeira amarela", linha: `Ultrapassou sob amarela: +${CORRIDA.penalidade} s de penalidade`, t: performance.now() }
+      // nas voltas livres não há tempo de prova para somar: só o aviso
+      this.aviso = { titulo: "Bandeira amarela", linha: c ? `Ultrapassou sob amarela: +${CORRIDA.penalidade} s de penalidade` : `Ultrapassou sob amarela (na corrida, +${CORRIDA.penalidade} s)`, t: performance.now() }
     }
   }
 
   /** A bandeira que o jogador vê agora no HUD (a preta e branca por 4 s depois da advertência). */
   private bandeiraNaTela(): Bandeira | "pretaBranca" | null {
-    const c = this.corrida
-    if (!c || c.fase !== "corrida") return null
-    if (this.mundo.t < this.pretaBrancaAte) return "pretaBranca"
+    if (!this.bandeirasValem) return null
+    if (this.corrida && this.mundo.t < this.pretaBrancaAte) return "pretaBranca"
     const { eu, outros } = this.naPistaDasBandeiras()
     return bandeiraDoJogador(this.bandeirasCorrida, this.pista.comprimento, eu, outros)
   }
@@ -1617,7 +1631,7 @@ export class JogoV4 {
         passoCorrida(c, w.t, this.pista.comprimento, this.naCorrida(), w.cortes)
         if (fase === "corrida" && c.fase === "fim") this.bandeirada()
         else if (c.fase === "corrida") { this.sonsDaCorrida(w.t); this.passoBandeirasCorrida(w.t) }
-      }
+      } else if (!this.corrida && !segura && this.bandeirasValem) this.passoBandeirasCorrida(w.t)
       if (this.voltaDeVoltaAte !== null && (w.box.parado || w.t >= this.voltaDeVoltaAte)) { this.voltaDeVoltaAte = null; this.podioEm = w.t + 0.8 }
       if (this.podioEm !== null && w.t >= this.podioEm) { this.podioEm = null; this.subirAoPodio() }
       if (acabou) continue // depois da chegada nada conta: nem volta, nem setor, nem telemetria
@@ -2201,7 +2215,7 @@ export class JogoV4 {
     const pose = !this.fantasmaLigado || this.transito || this.temDrift ? null : this.desafio ? this.desafio.pose(w) : w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
     this.cena.luzesLargada(this.largada && !this.largada.apagou ? this.largada.acesas : 0)
     const b = this.bandeirasCorrida, L = this.pista.comprimento
-    this.cena.paineisDeBandeira(this.corrida?.fase === "corrida" && (b.amarelas.size || b.verdes.length) ? (s) => corDoTrecho(b, L, s) : () => null)
+    this.cena.paineisDeBandeira(this.bandeirasValem && (b.amarelas.size || b.verdes.length) ? (s) => corDoTrecho(b, L, s) : () => null)
     const a = this.arrancada, arvore = this.estadoDaArvore()
     if (a && arvore) {
       const [esq, dir] = this.porFaixa(a)
@@ -2279,6 +2293,7 @@ export class JogoV4 {
         })
       }
     }
+    else if (this.bandeirasValem) { const b = this.bandeiraNaTela(); if (b) desenharBandeira(this.hud, hc.width, hc.height, b, w.t) }
     if (this.tutorial) desenharTutorial(this.hud, hc.width, hc.height, this.tutorial, w.t, this.rodape("Enter repete o tutorial · Esc lobby"))
     if (this.arrancada) desenharArrancada(this.hud, hc.width, hc.height, { rodape: this.rodape(this.online ? "Esc sai da sala" : "Enter corre de novo · Esc lobby"), a: this.arrancada, recorde: this.recordeArrancada, novoRecorde: this.novoRecordeArrancada, rival: this.online?.outros()[0]?.nome ?? "RIVAL", online: !!this.online, totalOutro: this.totalDoOutro() })
     if (this.drift) desenharDrift(this.hud, hc.width, hc.height, { rodape: this.rodape("Enter corre de novo · O troca o modo · Esc lobby"), drift: this.drift, recorde: this.recordeDrift, novo: this.novoRecordeDrift, t: w.t, piloto: this.demo !== null && !this.tutorial, bot: this.driftDoBot, dano: this.danoDoCarro() })
@@ -2423,6 +2438,7 @@ export class JogoV4 {
     this.pausar(true)
     const rivais = this.online ? this.online.outros().length : this.rivalArrancada ? 1 : this.rivais.length
     this.sala = new SalaDeReplay(fita, this.cena, this.pista, { rivais, transito: this.transito?.carros ?? [], policia: this.policia }, this.som)
+    this.som?.pausar(false) // o replay tem som, mesmo com a corrida parada por baixo
     return this.sala
   }
 
@@ -2430,6 +2446,7 @@ export class JogoV4 {
     this.sala?.fechar()
     this.sala = null
     this.ultimoT = 0
+    this.som?.pausar(this.pausado && !this.online)
   }
 
   /** A foto do instante, pronta para baixar ou compartilhar. */
