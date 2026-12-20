@@ -619,3 +619,37 @@ entra em mais alguma copa. A física das pistas antigas não mudou.
 com Leve), e o dono dizer se o HUD maior ficou bom. Só foi visto no navegador emulando um celular
 de 760×360.
 
+
+## Feito em 20/12: pacote 3 (plano no estudo 16)
+
+- **Rivais respeitam a amarela**: na zona de uma bandeira amarela o rival não começa ataque e
+  larga o que estiver fazendo (desviar do carro parado continua). Na azul eles já cediam.
+- **Sensibilidade** (Controles e som): rapidez da direção nas teclas, nas setas do toque e no
+  volante e na inclinação do celular; zona morta e curva do analógico; curva dos gatilhos. O
+  padrão é igual ao de antes.
+- **Câmera livre**: segurando o botão direito do mouse, arrastar gira a câmera em volta do
+  carro; soltou, ela volta para trás dele. Na câmera do capô e na de dentro, nada muda.
+- **Força no volante (experimental)**, no menu do volante: Logitech G29, G27, G25 e Driving Force
+  GT pelo WebHID (Chrome e Edge no computador). Puxa para o centro com a força das rodas da frente
+  e fica leve quando a frente escorrega; tem força e "inverter". O G920/G923 e o MOZA usam outro
+  protocolo e ficaram de fora.
+- **Acessibilidade** (Controles e som): câmera calma (sem tremida, sem inclinar, sem abrir a
+  visão com a velocidade), letras do HUD com contorno, cores para daltônico (azul e laranja no
+  lugar de verde e vermelho) e legendas dos sons (posição, última volta, bandeirada, infração,
+  radar, buzina com o lado, sirene, box, batida, melhor volta).
+- **Escola de pilotagem** (modo novo no lobby): cinco lições no Autódromo de Teste (frear em
+  linha reta, ápice, saída, chicane sem cortar, volta limpa no tempo da medalha), de 1 a 3
+  estrelas, repetem até passar. Calibradas com o piloto-robô. O vácuo ficou de fora (precisa de
+  um rival de treino).
+- **Progresso na conta**: com a conta do AutoHub, a cada volta ao lobby o jogo junta o progresso
+  do navegador com o da conta pelo melhor de cada coisa (conquistas, troféus, escola, recordes de
+  drift, trânsito e arrancada, campeonato, desafio do dia, histórico). Os fantasmas e a telemetria
+  das voltas ficam só no navegador.
+
+**Falta o dono:**
+- rodar a migração v11 no Neon (`bun run migrate` na pasta api, com o `DATABASE_URL` de
+  produção). Sem ela, o lobby de quem tem conta diz "Não deu para falar com a conta agora";
+- testar a força no volante num G29 (feito sem volante: o sentido pode sair trocado, e aí vale o
+  "inverter");
+- jogar a escola e dizer se as metas estão justas (vistas só com o robô e no navegador);
+- dizer se a câmera livre e a câmera calma ficaram boas.

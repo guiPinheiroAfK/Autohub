@@ -17,7 +17,7 @@ import { VENTO_PADRAO } from "../vento"
 
 const def = CARROS[0].def
 
-function perseguicao(p: Pista, ritmoJog: number, semente: number, segundos = 200) {
+function perseguicao(p: Pista, ritmoJog: number, semente: number, segundos = 200, amarela = false) {
   const pid = p.def.id, ref = MEDALHAS[pid].carcara.ouro
   const quais = temposDosRivais("pareo", ref, 1).map((T, k) => ({ ...RIVAIS[k], fator: fatorPara(pid, "carcara", T)!, adiante: -75, lado: 2 }))
   const rs = novosRivais(p, def, quais, semente)
@@ -31,6 +31,7 @@ function perseguicao(p: Pista, ritmoJog: number, semente: number, segundos = 200
     w.carro.vacuo = vacuoAtras(w, rs, L)
     vacuoJog = Math.max(vacuoJog, w.carro.vacuo)
     passoMundo(w, comandar(w, pj))
+    rs[0].mente.amarela = amarela
     passoRivais(rs, p, w.ar, 1 / HZ, [w])
     for (const c of colisoes([w.carro, ...rs.map((r) => r.carro)], longe, 1 / HZ)) {
       if (!c.novo) continue
@@ -51,6 +52,14 @@ describe("ultrapassagem: o rival passa quem anda devagar", () => {
     const r = perseguicao(montarPista(pista), 0.8, semente)
     expect(r.passou).toBeGreaterThan(0)
     expect(r.tipos.batida).toBe(0)
+  }, 60_000)
+})
+
+describe("bandeira amarela (pacote 3, 20/12)", () => {
+  it("na zona da amarela o rival não ataca: o mesmo jogador lento, que ele passava, segue na frente", () => {
+    const p = montarPista(PISTA_PLANALTO)
+    expect(perseguicao(p, 0.8, 1, 120, false).passou).toBeGreaterThan(0) // sem a amarela, passa antes disso
+    expect(perseguicao(p, 0.8, 1, 120, true).passou).toBe(-1)
   }, 60_000)
 })
 

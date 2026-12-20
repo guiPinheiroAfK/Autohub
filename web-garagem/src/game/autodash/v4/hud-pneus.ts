@@ -1,6 +1,7 @@
 // AutoDash V4 — HUD dos pneus (pneus.ts) e da pit lane (pit.ts), na mesma escala do HUD de
 // sempre (960×540): o composto e quanto resta dele, à direita; e no meio, dentro da pit lane,
 // o limitador, a troca e o pneu que vai entrar.
+import { COR } from "./acessivel"
 import type { Box } from "./mundo"
 import { noCanto } from "./hud-zoom"
 import { type Dano, totalDano } from "./dano"
@@ -77,10 +78,10 @@ function escolhaDaParada(x: CanvasRenderingContext2D, L: number, e: EstadoPneus)
 }
 
 /** Cor de uma roda pelo desgaste: verde, amarela no meio, laranja perto do penhasco, vermelha passada dele. */
-const corDaRoda = (d: number) => (d < 0.35 ? "#4ade80" : d < 0.6 ? "#facc15" : d < PNEU_GASTO.penhasco ? "#fb923c" : "#f87171")
+const corDaRoda = (d: number) => (d < 0.35 ? COR.bom : d < 0.6 ? COR.aviso : d < PNEU_GASTO.penhasco ? "#fb923c" : COR.ruim)
 
 /** Cor de uma zona: verde inteira, amarela amassada, vermelha destruída. */
-const corDaZona = (v: number) => (v < 0.05 ? "#4ade80" : v < 0.5 ? "#facc15" : "#f87171")
+const corDaZona = (v: number) => (v < 0.05 ? COR.bom : v < 0.5 ? COR.aviso : COR.ruim)
 
 export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoPneus) {
   const s = H / 540, L = W / s
@@ -101,7 +102,7 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     x.fillText(`${c.nome.toUpperCase()} ${Math.round(resta * 100)}%`, cx, cy + 32)
     // passou do penhasco: o aviso de que o pneu acabou
     if (e.pneu.desgaste > PNEU_GASTO.penhasco) {
-      x.fillStyle = "#f87171"
+      x.fillStyle = COR.ruim
       x.fillText(`ADERÊNCIA ${Math.round(fatorDoDesgaste(e.pneu.desgaste) * 100)}%`, cx, cy + 44)
     }
   }
@@ -124,7 +125,7 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
         const furo = !!d?.furos?.[k]
         x.fillStyle = "#111827"; x.beginPath(); x.arc(rx, ry, 5.5, 0, 7); x.fill()
         x.fillStyle = furo ? "#7f1d1d" : corDaRoda(g); x.beginPath(); x.arc(rx, ry, 4.2, 0, 7); x.fill()
-        x.textAlign = dir ? "left" : "right"; x.fillStyle = furo ? "#f87171" : corDaRoda(g)
+        x.textAlign = dir ? "left" : "right"; x.fillStyle = furo ? COR.ruim : corDaRoda(g)
         x.fillText(furo ? "FURO" : `${Math.round((1 - g) * 100)}`, rx + (dir ? 8 : -8), ry)
       })
       x.textBaseline = "alphabetic"; x.textAlign = "center"
@@ -142,7 +143,7 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
   if (e.guincho != null) {
     // depois que o guincho leva, a tela é do resultado
     if (e.guincho > 0) {
-      x.font = "bold 22px system-ui"; x.fillStyle = "#f87171"
+      x.font = "bold 22px system-ui"; x.fillStyle = COR.ruim
       x.fillText("CARRO DESTRUÍDO", L / 2, my)
       x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
       x.fillText(`o guincho chega em ${Math.ceil(e.guincho)} s`, L / 2, my + 18)

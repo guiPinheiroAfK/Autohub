@@ -133,6 +133,9 @@ const rodaNaTela = (c: Carro) => Math.max(-0.6, Math.min(0.6, fracaoDoLimite(c) 
  * mirando atrás do carro. O retrovisor desenha o que fica atrás numa faixa no alto da
  * tela (fração da largura), com ângulo aberto para mostrar os lados.
  */
+/** Câmera livre: rad por px de mouse, quanto ela desce e sobe (rad) e a pressa de voltar (1/s). */
+export const ORBITA = { porPx: 0.006, altoMin: -0.12, altoMax: 1.1, volta: 3.5 }
+
 const VISTA = {
   dentro: { fov: 72, olhaBaixo: 0.04, tremor: 0.5 },
   tras: { dist: 6, alto: 1.5, mira: 0, miraAlto: 0.7, fov: 62 },
@@ -227,6 +230,22 @@ export class Cena3D {
   private marchaAntes = 1; private chama = 0 // estouro do escapamento na redução (s restantes)
   modoCamera = 0 // 0 atrás, 1 capô, 2 longe, 3 dentro
   olharTras = false // Tab segurado: vê o carro de frente
+  /**
+   * Câmera livre (pacote 3, dono 20/12: "câmera livre quando aperta o botão direito, igual o
+   * Roblox"): segurando o botão direito, o mouse gira a câmera de fora em volta do carro
+   * (`orbitaGiro`, rad em volta; `orbitaAlto`, rad para cima). Soltou, ela volta para trás do
+   * carro em ~1 s. Na câmera do capô e na de dentro, nada muda.
+   */
+  orbitaLivre = false
+  /** Câmera calma (acessibilidade, pacote 3): sem tremida, sem deitar nas curvas e sem abrir a visão com a velocidade. */
+  calma = false
+  private orbitaGiro = 0
+  private orbitaAlto = 0
+  /** O mouse andou (px) com o botão direito apertado. */
+  girarLivre(dx: number, dy: number) {
+    this.orbitaGiro = Math.atan2(Math.sin(this.orbitaGiro - dx * ORBITA.porPx), Math.cos(this.orbitaGiro - dx * ORBITA.porPx))
+    this.orbitaAlto = Math.max(ORBITA.altoMin, Math.min(ORBITA.altoMax, this.orbitaAlto + dy * ORBITA.porPx))
+  }
   retrovisorLigado = true
   private cockpit: Group
   private retro = new PerspectiveCamera(VISTA.retrovisor.fov, VISTA.retrovisor.aspecto, 0.3, 900)
@@ -1545,26 +1564,37 @@ export class Cena3D {
     this.camPos.lerp(alvo, capo ? 1 : Math.min(1, dt * 12))
     if (this.camPos.lengthSq() === 0) this.camPos.copy(alvo)
     this.camera.position.copy(this.camPos)
+    // câmera livre: gira a posição de sempre em volta do carro (em zero é a de sempre, sem pulo)
+    if (!this.orbitaLivre) { const k = Math.exp(-ORBITA.volta * Math.min(dt, 0.1)); this.orbitaGiro *= k; this.orbitaAlto *= k }
+    const orbita = !capo && (Math.abs(this.orbitaGiro) > 1e-3 || Math.abs(this.orbitaAlto) > 1e-3)
+    if (orbita) {
+      const ox = this.camPos.x - c.x, oz = this.camPos.z + c.y, dist = Math.hypot(ox, oz)
+      const a = Math.atan2(oz, ox) + this.orbitaGiro, rente = Math.cos(this.orbitaAlto)
+      this.camera.position.set(c.x + Math.cos(a) * dist * rente, this.camPos.y + Math.sin(this.orbitaAlto) * dist, -c.y + Math.sin(a) * dist * rente)
+    }
     // tremor: um pouco com a velocidade, muito na zebra e na grama, e o tranco da batida
     this.tempo += h
     // a borda das vagas do jogador pisca (garagens3d.ts)
     if (this.destaqueVaga) this.destaqueVaga.opacity = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(this.tempo * 4))
     this.tranco = Math.max(0, this.tranco - h * 3)
     const kmh = v * 3.6, rapido = Math.min(1, kmh / 120)
-    const amp = EMOCAO.tremorVel * kmh / 100 + rapido * (EMOCAO.tremorZebra * this.zebra + EMOCAO.tremorGrama * this.grama) + EMOCAO.tremorBatida * this.tranco * 6 + EMOCAO.tremorRaspa * this.raspa
+    const amp = this.calma ? 0 : EMOCAO.tremorVel * kmh / 100 + rapido * (EMOCAO.tremorZebra * this.zebra + EMOCAO.tremorGrama * this.grama) + EMOCAO.tremorBatida * this.tranco * 6 + EMOCAO.tremorRaspa * this.raspa
     const t = this.tempo
     this.camera.position.y += amp * (Math.sin(t * 61) * 0.6 + Math.sin(t * 37.3) * 0.4)
     this.camera.position.x += amp * 0.5 * Math.sin(t * 47.1)
     const alvoOlhar = capo ? Math.max(-CAPO.cabecaMax, Math.min(CAPO.cabecaMax, c.r * CAPO.cabeca)) : 0
     this.olhar += (alvoOlhar - this.olhar) * Math.min(1, h * CAPO.segue)
     const olhaRumo = capo ? c.psi + this.olhar : this.camRumo
-    this.camera.lookAt(c.x + Math.cos(olhaRumo) * frente, (capo ? CAPO.olhaY : 0.9) + zOlha, -(c.y + Math.sin(olhaRumo) * frente))
+    // girando livre, a mira vai do ponto à frente para o próprio carro
+    const noCarro = orbita ? Math.min(1, (Math.abs(this.orbitaGiro) + Math.abs(this.orbitaAlto)) * 3) : 0, ad = frente * (1 - noCarro)
+    this.camera.lookAt(c.x + Math.cos(olhaRumo) * ad, (capo ? CAPO.olhaY : 0.9) + zOlha, -(c.y + Math.sin(olhaRumo) * ad))
     // a câmera deita um pouco para dentro da curva
     // (no capô a câmera rola com a carroceria, como a cabeça de quem está dentro: o capô fica
     // parado na tela e o horizonte é que inclina. Antes ela deitava para dentro enquanto o capô
     // rolava para fora, e um lado do capô parecia levantar: dono, 08/12)
-    this.camera.rotateZ(capo ? -this.rol : Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
-    let fov = EMOCAO.fovBase + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) + (capo ? CAPO.fovExtra : 0)
+    if (!this.calma) this.camera.rotateZ(capo ? -this.rol : Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
+    const abre = this.calma ? 0 : Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh)
+    let fov = EMOCAO.fovBase + abre + (capo ? CAPO.fovExtra : 0)
     this.cockpit.visible = dentro && !vista
     if (this.cockpit.visible) (this.cockpit.userData.painel as PainelDeBordo | undefined)?.atualizar(c, this.tempo, h)
     for (const m of g.userData.carroceria as Mesh[]) m.visible = !this.cockpit.visible
@@ -1585,7 +1615,7 @@ export class Cena3D {
       this.camera.quaternion.copy(this.q).multiply(this.qv.setFromEuler(this.eu.set(0, -Math.PI / 2 + this.olhar, 0)))
       this.camera.rotateX(-VISTA.dentro.olhaBaixo)
       ;(this.cockpit.userData.volante as Group).rotation.x = -this.girarVolante(this.volanteNaMao ?? rodaNaTela(c) * 4.5, dt)
-      fov = VISTA.dentro.fov + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) * 0.6
+      fov = VISTA.dentro.fov + abre * 0.6
     }
     // guinchado: a câmera sai do carro e mostra o resgate de fora (a da física ficava olhando a
     // pista vazia enquanto o guindaste levava o carro: dono, 09/12)

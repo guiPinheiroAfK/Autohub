@@ -1,5 +1,6 @@
 import { sql } from "../db/client.ts"
 import { type RepoV4, rotasV4 } from "./autodash-v4.ts"
+import { type Pacote, type RepoProgresso, rotasProgressoV4 } from "./autodash-v4-progresso.ts"
 
 /** As rotas da V4 com o banco de verdade (Neon). Tabelas das migrações v9 e v10. */
 export function repoNeon(): RepoV4 {
@@ -86,3 +87,25 @@ export function repoNeon(): RepoV4 {
 }
 
 export const autodashV4Routes = rotasV4(repoNeon())
+
+/** O progresso da conta (migração v11): uma linha por usuário. */
+export function repoProgressoNeon(): RepoProgresso {
+  return {
+    async ler(usuario) {
+      const [l] = await sql`SELECT dados, atualizado_em FROM autodash_v4_progresso WHERE usuario_id = ${usuario}`
+      return l ? { dados: l.dados as Pacote, atualizadoEm: new Date(l.atualizado_em).toISOString() } : null
+    },
+    async gravar(usuario, dados) {
+      const [l] = await sql`
+        INSERT INTO autodash_v4_progresso (usuario_id, dados, atualizado_em)
+        VALUES (${usuario}, ${JSON.stringify(dados)}::jsonb, now())
+        ON CONFLICT (usuario_id) DO UPDATE SET dados = EXCLUDED.dados, atualizado_em = now()
+        RETURNING atualizado_em
+      `
+      return new Date(l.atualizado_em).toISOString()
+    },
+  }
+}
+
+/** Montadas no grupo com login (app.ts). */
+export const progressoV4Routes = rotasProgressoV4(repoProgressoNeon())

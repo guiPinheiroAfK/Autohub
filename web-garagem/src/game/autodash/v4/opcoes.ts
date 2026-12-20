@@ -20,15 +20,32 @@ export interface Opcoes {
   graficos: Graficos
   /** Os quadros por segundo no canto (a tecla 9 também liga; no celular não há tecla). */
   fps: boolean
+  /**
+   * Sensibilidade (pacote 3, dono 20/12: "controle de sensibilidade"). `sensibilidade`: quão
+   * rápido o volante vira nas teclas e nas setas do toque e quanto o dedo ou o celular precisa
+   * virar (1 = como sempre). `zonaMorta` e `curva`: o analógico do controle (curva > 1 = mais
+   * fino perto do centro). `gatilho`: a curva dos gatilhos (> 1 = mais fino no começo).
+   */
+  sensibilidade: number; zonaMorta: number; curva: number; gatilho: number
+  /**
+   * Acessibilidade (pacote 3, acessivel.ts): câmera calma (sem tremida, sem inclinar e sem abrir
+   * a visão com a velocidade), letras do HUD com contorno, cores para daltônico e os sons
+   * importantes escritos na tela.
+   */
+  calma: boolean; contraste: boolean; daltonico: boolean; legendas: boolean
   /** 0..1 */
   geral: number; motor: number; efeitos: number
 }
 
-export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, geral: 1, motor: 1, efeitos: 1 }
+export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1 }
 export const ESCALA_TOQUE: Record<TamanhoToque, number> = { pequeno: 0.85, normal: 1, grande: 1.18 }
 export const CHAVE_OPCOES = "autodash_v4_opcoes"
 
 const volume = (v: unknown, padrao: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : padrao)
+const entre = (v: unknown, padrao: number, [min, max]: readonly [number, number]) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : padrao)
+
+/** Até onde vai cada ajuste de sensibilidade (as faixas do menu). */
+export const FAIXA_SENSIBILIDADE = { sensibilidade: [0.5, 1.6], zonaMorta: [0.02, 0.25], curva: [1, 2.4], gatilho: [0.6, 2] } as const
 
 export function lerOpcoes(txt: string | null = ler(CHAVE_OPCOES)): Opcoes {
   const p = OPCOES_PADRAO
@@ -41,6 +58,11 @@ export function lerOpcoes(txt: string | null = ler(CHAVE_OPCOES)): Opcoes {
       vibrar: o.vibrar !== false,
       graficos: o.graficos === "completo" || o.graficos === "leve" ? o.graficos : "auto",
       fps: o.fps === true,
+      calma: o.calma === true, contraste: o.contraste === true, daltonico: o.daltonico === true, legendas: o.legendas === true,
+      sensibilidade: entre(o.sensibilidade, p.sensibilidade, FAIXA_SENSIBILIDADE.sensibilidade),
+      zonaMorta: entre(o.zonaMorta, p.zonaMorta, FAIXA_SENSIBILIDADE.zonaMorta),
+      curva: entre(o.curva, p.curva, FAIXA_SENSIBILIDADE.curva),
+      gatilho: entre(o.gatilho, p.gatilho, FAIXA_SENSIBILIDADE.gatilho),
       geral: volume(o.geral, p.geral), motor: volume(o.motor, p.motor), efeitos: volume(o.efeitos, p.efeitos),
     }
   } catch { return { ...p } }
@@ -69,15 +91,18 @@ export function giroDoCelular(beta: number, gamma: number, angulo: number): numb
   return r * 180 / Math.PI
 }
 
-/** Graus de giro → volante (-1..1, > 0 à esquerda), com zona morta e mais fino perto do centro. */
-export function volanteDoGiro(graus: number): number {
+/**
+ * Graus de giro → volante (-1..1, > 0 à esquerda), com zona morta e mais fino perto do centro.
+ * Com `sens` maior, chega ao batente girando menos.
+ */
+export function volanteDoGiro(graus: number, sens = 1): number {
   const a = Math.abs(graus) - INCLINAR.morta
   if (a <= 0) return 0
-  return -Math.sign(graus) * Math.min(1, a / (INCLINAR.cheio - INCLINAR.morta)) ** 1.25
+  return -Math.sign(graus) * Math.min(1, a / ((INCLINAR.cheio - INCLINAR.morta) / sens)) ** 1.25
 }
 
-/** Quanto o dedo andou para o lado (px) no volante da tela → volante (> 0 à esquerda). */
-export const volanteDoDedo = (dx: number, curso: number) => -Math.sign(dx) * Math.min(1, Math.abs(dx) / curso) ** 1.2
+/** Quanto o dedo andou para o lado (px) no volante da tela → volante (> 0 à esquerda). Com `sens` maior, arrasta menos. */
+export const volanteDoDedo = (dx: number, curso: number, sens = 1) => -Math.sign(dx) * Math.min(1, Math.abs(dx) / (curso / sens)) ** 1.2
 
 /** px de tela que os botões do canto de baixo à direita ocupam (Toque.tsx): o HUD desvia deles. */
 export const larguraDoToque = (o: Opcoes, manual: boolean) => Math.round((206 + (manual ? 62 : 0)) * ESCALA_TOQUE[o.tamanho])

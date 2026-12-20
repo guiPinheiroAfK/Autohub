@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo } from "react"
 import { Link } from "react-router-dom"
 import { LICOES } from "@/game/autodash/v4/drift-tutorial"
+import { AULAS, lerNotas } from "@/game/autodash/v4/escola"
 import { recordeArrancada, recordeTransito } from "@/game/autodash/v4/lobby"
 import { OPCAO_COMPACTA, Seletor } from "../Seletor"
 import type { DoLobby } from "./modos"
@@ -81,6 +82,16 @@ export function PainelTutorial() {
     <Lugar titulo="Pátio de Drift" linha="seis lições que repetem até acertar; a tecla 3 mostra o piloto de teste">
       {LICOES.map((l) => <li key={l.id}>{l.titulo}</li>)}
       <li>O carro anda no acerto de drift, com a traseira escolhida no modo Drift.</li>
+    </Lugar>
+  )
+}
+
+export function PainelEscola() {
+  const notas = lerNotas()
+  return (
+    <Lugar titulo="Autódromo de Teste" linha="cinco lições de corrida que repetem até passar, de 1 a 3 estrelas">
+      {AULAS.map((a) => <li key={a.id}>{a.titulo} <span className="text-amber-300">{"★".repeat(notas[a.id] ?? 0)}</span></li>)}
+      <li>No carro escolhido, sem rivais e no seco.</li>
     </Lugar>
   )
 }

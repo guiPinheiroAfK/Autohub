@@ -30,11 +30,11 @@ import { lerVisual, salvarVisual } from "./visual"
  * Trânsito vêm das chaves de sempre; Arrancada e Tutorial, que não têm chave no jogo, ficam
  * lembrados em `CHAVE_MODO_LOBBY`.
  */
-export type ModoLobby = "corrida" | "relogio" | "drift" | "transito" | "arrancada" | "tutorial"
-export const MODOS_LOBBY: readonly ModoLobby[] = ["corrida", "relogio", "drift", "transito", "arrancada", "tutorial"]
+export type ModoLobby = "corrida" | "relogio" | "drift" | "transito" | "arrancada" | "tutorial" | "escola"
+export const MODOS_LOBBY: readonly ModoLobby[] = ["corrida", "relogio", "drift", "transito", "arrancada", "tutorial", "escola"]
 export const CHAVE_MODO_LOBBY = "autodash_v4_modo_lobby"
 /** Os modos que correm numa das pistas do lobby (a arrancada tem a reta dela; o trânsito, a rodovia; o tutorial, o Pátio). */
-export const modoNaPista = (m: ModoLobby) => m !== "arrancada" && m !== "tutorial" && m !== "transito"
+export const modoNaPista = (m: ModoLobby) => m !== "arrancada" && m !== "tutorial" && m !== "transito" && m !== "escola"
 
 export interface Escolhas {
   modo: ModoLobby
@@ -78,7 +78,7 @@ function ajudasDoLobby() {
 export function lerEscolhas(): Escolhas {
   const carro = lerCarro(), transito = lerTransito(), drift = lerDrift() && !transito, rivais = lerNivelRivais()
   const salvo = ler(CHAVE_MODO_LOBBY)
-  const modo: ModoLobby = salvo === "arrancada" || salvo === "tutorial" ? salvo : transito ? "transito" : drift ? "drift" : rivais ? "corrida" : "relogio"
+  const modo: ModoLobby = salvo === "arrancada" || salvo === "tutorial" || salvo === "escola" ? salvo : transito ? "transito" : drift ? "drift" : rivais ? "corrida" : "relogio"
   return {
     modo,
     picape: lerPicape(), pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), dano: lerDanoOpcional(), policia: lerPolicia(), via: lerVia(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),

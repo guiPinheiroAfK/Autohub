@@ -13,7 +13,7 @@ import { TelaJogo } from "./autodash-v4/TelaJogo"
  * arrancada e o evento que começa na 4ª volta com o pneu gasto (corrida.ts, EVENTO).
  */
 type Jogo =
-  | { tipo: "livre" | "tutorial" | "arrancada" | "evento" }
+  | { tipo: "livre" | "tutorial" | "escola" | "arrancada" | "evento" }
   | { tipo: "amigo"; desafio: Desafio }
   | { tipo: "prova"; prova: Prova; dia?: DesafioDoDia }
 
@@ -40,6 +40,7 @@ export default function AutoDashV4Page() {
           naTabela={naTabela}
           aoCorrer={() => jogar({ tipo: "livre" })}
           aoTutorial={() => jogar({ tipo: "tutorial" })}
+          aoEscola={() => jogar({ tipo: "escola" })}
           aoArrancada={() => jogar({ tipo: "arrancada" })}
           aoEvento={() => jogar({ tipo: "evento" })}
           aoEtapa={correrEtapa}
@@ -53,6 +54,7 @@ export default function AutoDashV4Page() {
     <TelaJogo
       desafio={jogo.tipo === "amigo" ? jogo.desafio : null}
       tutorial={jogo.tipo === "tutorial"}
+      escola={jogo.tipo === "escola"}
       arrancada={jogo.tipo === "arrancada"}
       evento={jogo.tipo === "evento"}
       prova={jogo.tipo === "prova" ? jogo.prova : undefined}

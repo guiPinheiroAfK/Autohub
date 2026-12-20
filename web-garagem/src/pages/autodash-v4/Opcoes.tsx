@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { type DirecaoToque, type Graficos, type Opcoes as O, type TamanhoToque, gravarOpcoes, lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { type DirecaoToque, FAIXA_SENSIBILIDADE as F, type Graficos, type Opcoes as O, type TamanhoToque, gravarOpcoes, lerOpcoes } from "@/game/autodash/v4/opcoes"
 import { OPCAO_COMPACTA, Seletor } from "./Seletor"
 
 /** Volumes, gráficos e FPS e, no toque, a direção, o tamanho dos botões e a vibração: no lobby e na pausa. */
@@ -16,9 +16,33 @@ export function CamposOpcoes({ o, aoMudar, toque }: { o: O; aoMudar: (m: Partial
           ? "Leve: sem retrovisor, um terço da torcida, HUD sem sombra e resolução menor. Torcida e resolução mudam na próxima corrida."
           : o.graficos === "auto" ? "Leve no celular e no tablet, completo no computador." : undefined}
       />
+      <Faixa nome="Sensibilidade" dica="direção" v={o.sensibilidade} faixa={F.sensibilidade} passo={0.05} mostra={(v) => `${Math.round(v * 100)}%`} aoMudar={(sensibilidade) => aoMudar({ sensibilidade })} />
+      <Faixa nome="Zona morta" v={o.zonaMorta} faixa={F.zonaMorta} passo={0.01} mostra={(v) => `${Math.round(v * 100)}%`} aoMudar={(zonaMorta) => aoMudar({ zonaMorta })} />
+      <Faixa nome="Analógico" dica="fino no meio" v={o.curva} faixa={F.curva} passo={0.1} mostra={(v) => v.toFixed(1)} aoMudar={(curva) => aoMudar({ curva })} />
+      <Faixa nome="Gatilhos" dica="fino no começo" v={o.gatilho} faixa={F.gatilho} passo={0.1} mostra={(v) => v.toFixed(1)} aoMudar={(gatilho) => aoMudar({ gatilho })} />
       <Seletor<boolean>
         nome="FPS" valor={o.fps} aoMudar={(fps) => aoMudar({ fps })} classeOpcao={OPCAO_COMPACTA}
         opcoes={[{ valor: false, rotulo: "Escondido" }, { valor: true, rotulo: "No canto" }]}
+      />
+      {/* acessibilidade (pacote 3) */}
+      <Seletor<boolean>
+        nome="Câmera" valor={o.calma} aoMudar={(calma) => aoMudar({ calma })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={[{ valor: false, rotulo: "Viva" }, { valor: true, rotulo: "Calma" }]}
+        dica={o.calma ? "Sem tremida, sem inclinar nas curvas e sem abrir a visão com a velocidade." : undefined}
+      />
+      <Seletor<boolean>
+        nome="Letras" valor={o.contraste} aoMudar={(contraste) => aoMudar({ contraste })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={[{ valor: false, rotulo: "Normais" }, { valor: true, rotulo: "Contorno" }]}
+      />
+      <Seletor<boolean>
+        nome="Cores" valor={o.daltonico} aoMudar={(daltonico) => aoMudar({ daltonico })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={[{ valor: false, rotulo: "Padrão" }, { valor: true, rotulo: "Daltônico" }]}
+        dica={o.daltonico ? "Azul no lugar do verde e laranja no lugar do vermelho." : undefined}
+      />
+      <Seletor<boolean>
+        nome="Legendas" valor={o.legendas} aoMudar={(legendas) => aoMudar({ legendas })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={[{ valor: false, rotulo: "Sem" }, { valor: true, rotulo: "Sons escritos" }]}
+        dica={o.legendas ? "Posição, última volta, infração, buzina, sirene, box e batida aparecem escritos." : undefined}
       />
       {toque && (
         <>
@@ -45,6 +69,21 @@ export function CamposOpcoes({ o, aoMudar, toque }: { o: O; aoMudar: (m: Partial
 export function OpcoesDoAparelho({ toque }: { toque: boolean }) {
   const [o, setO] = useState<O>(lerOpcoes)
   return <CamposOpcoes o={o} toque={toque} aoMudar={(m) => { const n = { ...o, ...m }; setO(n); gravarOpcoes(n) }} />
+}
+
+/** Uma faixa de ajuste (sensibilidade): mínimo e máximo, o passo e como mostrar o número. */
+function Faixa({ nome, dica, v, faixa: [min, max], passo, mostra, aoMudar }: { nome: string; dica?: string; v: number; faixa: readonly [number, number]; passo: number; mostra: (v: number) => string; aoMudar: (v: number) => void }) {
+  return (
+    <label className="grid grid-cols-[6.5rem_1fr_2.5rem] items-center gap-3" title={dica}>
+      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">{nome}</span>
+      <input
+        type="range" min={min} max={max} step={passo} value={v} data-item aria-label={dica ? `${nome} (${dica})` : nome}
+        onChange={(e) => aoMudar(Number(e.target.value))}
+        className="h-6 w-full accent-red-600 outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+      />
+      <span className="text-right text-[12px] tabular-nums text-muted-foreground">{mostra(v)}</span>
+    </label>
+  )
 }
 
 function Volume({ nome, v, aoMudar }: { nome: string; v: number; aoMudar: (v: number) => void }) {

@@ -1,4 +1,5 @@
 // AutoDash V4 — HUD num canvas 2D por cima do 3D: tempo, delta, pneus, ajudas e o motivo do erro.
+import { COR } from "./acessivel"
 import { type AcaoControle } from "./controles"
 import { type Carro, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { type Comando } from "./carro"
@@ -129,20 +130,21 @@ function linhaMedalhas(x: CanvasRenderingContext2D, px: number, py: number, pist
   x.restore()
 }
 
-const COR_SETOR: Record<CorSetor, string> = { roxo: "#c084fc", verde: "#4ade80", amarelo: "#facc15", invalido: "#9ca3af" }
+// as cores de sentido vêm da paleta (acessivel.ts: a de sempre ou a de daltônico)
+const COR_SETOR: Record<CorSetor, string> = { get roxo() { return COR.recorde }, get verde() { return COR.bom }, get amarelo() { return COR.aviso }, invalido: "#9ca3af" }
 
 /** Tempo da volta, melhor, última, a volta inválida, os setores e as medalhas (no alto à esquerda). */
 function painelVolta(x: CanvasRenderingContext2D, L: number, w: Mundo, e: EstadoHud) {
   const tv = tempoDaVolta(w)
   x.font = "bold 30px ui-monospace, monospace"
-  x.fillStyle = w.invalida ? "#f87171" : "#fff"
+  x.fillStyle = w.invalida ? COR.ruim : "#fff"
   x.fillText(tv === null ? "ATÉ A LINHA" : formatar(tv), 24, 46)
   x.font = "bold 15px ui-monospace, monospace"
   x.fillStyle = "#e5e7eb"
   x.fillText(`MELHOR ${formatar(w.melhor)}`, 24, 70)
-  x.fillStyle = w.ultima !== null && !w.ultimaValida ? "#f87171" : "#e5e7eb"
+  x.fillStyle = w.ultima !== null && !w.ultimaValida ? COR.ruim : "#e5e7eb"
   x.fillText(`ÚLTIMA ${formatar(w.ultima)}${w.ultima !== null && !w.ultimaValida ? "  NÃO VALEU" : ""}`, 24, 90)
-  if (w.invalida && tv !== null) { x.fillStyle = "#f87171"; x.fillText(`VOLTA INVÁLIDA (${e.rebobinou ? "rebobinou" : "cortou caminho, passou do limite ou bateu no muro"})`, 24, 110) }
+  if (w.invalida && tv !== null) { x.fillStyle = COR.ruim; x.fillText(`VOLTA INVÁLIDA (${e.rebobinou ? "rebobinou" : "cortou caminho, passou do limite ou bateu no muro"})`, 24, 110) }
   caixasSetores(x, 24, 118, e.setores)
   linhaMedalhas(x, 24, 154, w.pista.def.id, e.carro, w.melhor)
   letreiroSetor(x, L, e.setores, w.t)
@@ -200,10 +202,10 @@ function semaforo(x: CanvasRenderingContext2D, L: number, l: Largada) {
     return
   }
   x.textAlign = "center"
-  if (l.reacao === null) { x.fillStyle = "#22c55e"; x.font = "bold 30px system-ui"; x.fillText("VAI!", L / 2, y + 11) }
+  if (l.reacao === null) { x.fillStyle = COR.bom; x.font = "bold 30px system-ui"; x.fillText("VAI!", L / 2, y + 11) }
   else {
     const boa = l.reacao <= LARGADA.boa
-    x.fillStyle = boa ? "#22c55e" : "#fff"; x.font = "bold 15px system-ui"
+    x.fillStyle = boa ? COR.bom : "#fff"; x.font = "bold 15px system-ui"
     x.fillText(boa ? "LARGADA PERFEITA" : "REAÇÃO", L / 2, y - 4)
     x.font = "bold 16px ui-monospace, monospace"; x.fillText(`${l.reacao.toFixed(3).replace(".", ",")} s`, L / 2, y + 16)
   }
@@ -211,10 +213,10 @@ function semaforo(x: CanvasRenderingContext2D, L: number, l: Largada) {
 
 function letreiroVolta(x: CanvasRenderingContext2D, L: number, f: NonNullable<EstadoHud["fimVolta"]>) {
   x.save(); x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 10; x.textAlign = "center"
-  x.font = "bold 44px ui-monospace, monospace"; x.fillStyle = f.valida ? "#fff" : "#f87171"
+  x.font = "bold 44px ui-monospace, monospace"; x.fillStyle = f.valida ? "#fff" : COR.ruim
   x.fillText(formatar(f.tempo), L / 2, 290)
   x.font = "bold 20px system-ui"
-  x.fillStyle = f.melhor ? COR_SETOR.roxo : f.valida ? "#e5e7eb" : "#f87171"
+  x.fillStyle = f.melhor ? COR_SETOR.roxo : f.valida ? "#e5e7eb" : COR.ruim
   x.fillText(f.melhor ? "MELHOR VOLTA!" : f.valida ? "VOLTA" : "NÃO VALEU", L / 2, 318)
   if (f.medalha) {
     x.fillStyle = COR_MEDALHA[f.medalha]; x.font = "bold 24px system-ui"
@@ -268,8 +270,8 @@ function painelTeclas(x: CanvasRenderingContext2D, px: number, py: number, c: Ca
   // a barra é desenhada com a esquerda do jogador à esquerda da tela
   centrada("volante", -(cmd?.volante ?? 0), py + 4, "#93c5fd")
   centrada(`roda ${Math.round(Math.abs(c.delta) * 180 / Math.PI)}°`, -fracaoDoLimite(c), py + 24, "#c4b5fd")
-  cheia("gás", cmd?.gas ?? 0, py + 48, "#4ade80")
-  cheia("freio", cmd?.freio ?? 0, py + 68, "#f87171")
+  cheia("gás", cmd?.gas ?? 0, py + 48, COR.bom)
+  cheia("freio", cmd?.freio ?? 0, py + 68, COR.ruim)
 }
 
 /** Barra de uso do pneu: verde até 85%, amarelo no limite, vermelho saturado. */
@@ -277,7 +279,7 @@ function barraPneu(x: CanvasRenderingContext2D, px: number, py: number, rotulo: 
   const w = 18, h = 70
   x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(px, py, w, h)
   const f = Math.min(1, uso)
-  x.fillStyle = uso >= 1 ? "#ef4444" : uso > 0.85 ? "#facc15" : "#4ade80"
+  x.fillStyle = uso >= 1 ? COR.ruim : uso > 0.85 ? COR.aviso : COR.bom
   x.fillRect(px + 2, py + 2 + (h - 4) * (1 - f), w - 4, (h - 4) * f)
   x.fillStyle = "#e5e7eb"; x.font = "bold 12px system-ui"; x.textAlign = "center"
   x.fillText(rotulo, px + w / 2, py + h + 14)
@@ -334,7 +336,7 @@ function graficoTelemetria(x: CanvasRenderingContext2D, px: number, py: number, 
   x.fillStyle = "rgba(125,211,252,.95)"; x.fillText(ref === t.melhor && ref ? "MELHOR" : ref ? "ÚLTIMA" : "sem referência", px + 52, py + 16)
   if (ref && a.v.length > 1) {
     const p = perdaPorTrecho(a, ref), d = p[Math.min(p.length, a.v.length) - 1] ?? 0
-    x.textAlign = "right"; x.fillStyle = d > 0 ? "#f87171" : "#4ade80"
+    x.textAlign = "right"; x.fillStyle = d > 0 ? COR.ruim : COR.bom
     x.fillText(`${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(2)} s até aqui`, px + lw - 8, py + 16)
   }
   x.restore()
@@ -464,7 +466,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   if (d !== null) {
     // ao lado do retrovisor (em cima dele não se lia nem um nem outro)
     x.textAlign = "left"; x.font = "bold 24px ui-monospace, monospace"
-    x.fillStyle = d <= 0 ? "#4ade80" : "#f87171"
+    x.fillStyle = d <= 0 ? COR.bom : COR.ruim
     x.fillText(sinal(d), L / 2 + 154, 48)
   }
   x.restore()
@@ -479,7 +481,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   const b = velocidade(c) < 3 ? 0 : escorrega(c)
   x.fillStyle = Math.abs(b) > 0.12 ? "#fb923c" : "#cbd5e1"
   x.fillText(`DERIVA ${Math.round(Math.abs(b) * 180 / Math.PI)}°`, 76, 440)
-  x.fillStyle = freando ? "#f87171" : "#cbd5e1"; x.fillText(freando ? "FREIO" : "", 76, 458)
+  x.fillStyle = freando ? COR.ruim : "#cbd5e1"; x.fillText(freando ? "FREIO" : "", 76, 458)
   // ajudas: acesas quando cortaram neste quadro
   const luz = (nome: string, on: boolean, agindo: boolean, px: number) => {
     x.fillStyle = !on ? "rgba(100,100,100,.6)" : agindo ? "#facc15" : "rgba(34,197,94,.85)"
@@ -526,7 +528,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.save(); noCanto(x, L - daDireita, 540, z); x.shadowBlur = 0; x.textAlign = "right"; x.font = "bold 13px system-ui"
     const { frente, tras } = e.vizinhos
     if (frente && frente.m < 400) { x.fillStyle = frente.m < 30 ? "#facc15" : "#e5e7eb"; x.fillText(`▲ ${frente.nome} ${Math.round(frente.m)} m`, L - 36 - daDireita, 380) }
-    if (tras && tras.m < 150) { x.fillStyle = tras.m < 20 ? "#f87171" : "#cbd5e1"; x.fillText(`▼ ${tras.nome} ${Math.round(tras.m)} m`, L - 36 - daDireita, 397) }
+    if (tras && tras.m < 150) { x.fillStyle = tras.m < 20 ? COR.ruim : "#cbd5e1"; x.fillText(`▼ ${tras.nome} ${Math.round(tras.m)} m`, L - 36 - daDireita, 397) }
     x.restore()
   }
   if (e.spotter) {

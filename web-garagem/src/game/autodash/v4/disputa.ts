@@ -188,6 +188,11 @@ export interface Mente {
   /** s que ainda faltam de irritação depois de levar um toque do jogador (agressão + 0,2). */
   bravo: number
   pressao: boolean
+  /**
+   * Na zona de uma bandeira amarela (bandeiras.ts; o jogo avisa dez vezes por segundo): não
+   * começa ataque e larga o que estiver em curso. Desviar do carro parado continua valendo.
+   */
+  amarela?: boolean
   /** Teto de velocidade de quem ele segue neste passo (m/s; Infinity sem ninguém). */
   teto: number
   /** Piso do teto (m/s): contornando um obstáculo ele anda a passo, não para. */
@@ -640,6 +645,9 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
     }
   }
 
+  // amarela: ali não se ultrapassa (pacote 3, 20/12; até aqui só o jogador levava a penalidade)
+  if (m.amarela && m.atacado) { m.atacado = null; m.ladoAtaque = 0 }
+
   // atacar: preso atrás de alguém mais lento, perto, e cabe ao lado dele. Começado, o
   // ataque segue do mesmo lado até passar, ficar para trás ou dar `ataqueMax` s.
   const alcance = D.ataque * (0.6 + 0.8 * J.agressao)
@@ -676,7 +684,7 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
   // começa só na reta: pelo lado de dentro da próxima curva, se ela está perto; numa reta
   // longa, pelo lado em que ele já está (no vácuo, emparelha antes da freada)
   const dentro = kAqui < D.curvaK ? (ladoDeDentro(m, i) || (frente ? Math.sign(eu.proj.lado - frente.proj.lado) || 1 : 0)) : 0
-  if (frente && dsFrente < alcance && m.cautela <= 0 && dentro !== 0) {
+  if (frente && dsFrente < alcance && m.cautela <= 0 && dentro !== 0 && !m.amarela) {
     const vF = vAoLongo(frente)
     const segurado = alvoBase(m, frente.proj.i) > vF + D.preso || m.teto < alvoBase(m, i) - 0.5
     if (segurado && v > vF - 2) {

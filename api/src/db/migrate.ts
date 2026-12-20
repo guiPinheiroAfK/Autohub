@@ -16,6 +16,7 @@ import { aplicar as v0007 } from "./migrations/0007-autodash-duelo.ts"
 import { aplicar as v0008 } from "./migrations/0008-autodash-corrida.ts"
 import { aplicar as v0009 } from "./migrations/0009-autodash-v4-fantasma.ts"
 import { aplicar as v0010 } from "./migrations/0010-autodash-v4-sinal.ts"
+import { aplicar as v0011 } from "./migrations/0011-autodash-v4-progresso.ts"
 
 async function migrate() {
   console.log("▶ Rodando migrations...")
@@ -30,6 +31,7 @@ async function migrate() {
   await v0008()
   await v0009()
   await v0010()
+  await v0011()
 
   console.log("✔ Migrations concluídas.")
 }

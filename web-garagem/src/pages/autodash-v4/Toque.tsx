@@ -36,8 +36,8 @@ export function Toque({ estado: e, opcoes, tocar, sinal, volante, acao }: Props)
             <Segura rotulo="Pisca-alerta" aoSegurar={(s) => s && sinal("alerta", true)} className={cn("h-11 w-11", e.alerta && "border-amber-400 text-amber-300")}><TriangleAlert className="size-5" /></Segura>
           </div>
         )}
-        {opcoes.direcao === "volante" ? <Volante volante={volante} />
-          : opcoes.direcao === "inclinar" ? <Inclinar volante={volante} />
+        {opcoes.direcao === "volante" ? <Volante volante={volante} sens={opcoes.sensibilidade} />
+          : opcoes.direcao === "inclinar" ? <Inclinar volante={volante} sens={opcoes.sensibilidade} />
           : (
             <div className="flex gap-3">
               <Segura rotulo="Esquerda" aoSegurar={(s) => tocar("esq", s)}>◀</Segura>
@@ -124,11 +124,11 @@ function prender(e: PointerEvent<HTMLElement>) {
 const CURSO = 70
 
 /** Volante na tela: onde o dedo encostar é o centro; arrastar para o lado vira. */
-function Volante({ volante }: { volante: Props["volante"] }) {
+function Volante({ volante, sens }: { volante: Props["volante"]; sens: number }) {
   const centro = useRef<number | null>(null)
   const [v, setV] = useState(0)
   const por = (x: number | null) => {
-    const n = x === null || centro.current === null ? 0 : volanteDoDedo(x - centro.current, CURSO)
+    const n = x === null || centro.current === null ? 0 : volanteDoDedo(x - centro.current, CURSO, sens)
     setV(n); volante(x === null ? null : n)
   }
   const solta = () => { centro.current = null; por(null) }
@@ -157,19 +157,19 @@ type ComPedido = { requestPermission?: () => Promise<"granted" | "denied"> }
 const sensor = () => (typeof DeviceOrientationEvent === "undefined" ? null : DeviceOrientationEvent as unknown as ComPedido)
 
 /** Vira inclinando o celular como um volante. No iPhone o navegador pede licença num toque. */
-function Inclinar({ volante }: { volante: Props["volante"] }) {
+function Inclinar({ volante, sens }: { volante: Props["volante"]; sens: number }) {
   const [licenca, setLicenca] = useState<"pedir" | "ok" | "nao">(() => { const s = sensor(); return !s ? "nao" : s.requestPermission ? "pedir" : "ok" })
   const [v, setV] = useState(0)
   useEffect(() => {
     if (licenca !== "ok") return
     const ler = (e: DeviceOrientationEvent) => {
       if (e.beta === null || e.gamma === null) return
-      const n = volanteDoGiro(giroDoCelular(e.beta, e.gamma, screen.orientation?.angle ?? 90))
+      const n = volanteDoGiro(giroDoCelular(e.beta, e.gamma, screen.orientation?.angle ?? 90), sens)
       setV(n); volante(n)
     }
     addEventListener("deviceorientation", ler)
     return () => { removeEventListener("deviceorientation", ler); volante(null) }
-  }, [licenca, volante])
+  }, [licenca, volante, sens])
   if (licenca === "ok") {
     return (
       <div className="h-2 w-40 rounded-full bg-black/40" role="img" aria-label="Quanto o celular está virado">
