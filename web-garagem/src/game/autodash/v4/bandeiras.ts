@@ -78,7 +78,8 @@ export function passoBandeiras(b: Bandeiras, t: number, dt: number, L: number, e
 }
 
 /** A amarela que o jogador vê (a de outro carro), se ele está na zona dela. */
-function amarelaPara(b: Bandeiras, L: number, eu: NaPista): boolean {
+/** Quem está em `eu` está na zona de uma amarela (de outro carro)? */
+export function amarelaPara(b: Bandeiras, L: number, eu: NaPista): boolean {
   for (const [nome, a] of b.amarelas) if (nome !== eu.nome && naZona(eu.s, a.s, L)) return true
   return false
 }

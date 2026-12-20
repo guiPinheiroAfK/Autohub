@@ -58,7 +58,7 @@ import { temposDaEtapa } from "./campeonato"
 import type { Feito, Prova } from "./prova"
 import { CORRIDA, type Corrida, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, infracoes, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
 import { desenharBandeira, desenharCorrida } from "./hud-corrida"
-import { type Bandeira, type NaPista, bandeiraDoJogador, corDoTrecho, novasBandeiras, passoBandeiras } from "./bandeiras"
+import { type Bandeira, type NaPista, amarelaPara, bandeiraDoJogador, corDoTrecho, novasBandeiras, passoBandeiras } from "./bandeiras"
 import { abreOAr,
   CONVERSA, PISTA_RODOVIA, PLACAR, type Placar, type RecordeTransito, TRANSITO, type Transito, VIAS, bater, lerRecordeTransito, cabe, naContramao, novoPlacar, vAoLongo, novoTransito, passoPlacar, passoTransito,
   perderCombo, resumo, sortear, zerarRodada,
@@ -1259,6 +1259,8 @@ export class JogoV4 {
     this.bandeiraT = t
     const { eu, outros } = this.naPistaDasBandeiras(), antes = b.ultrapassagens
     passoBandeiras(b, t, dt, this.pista.comprimento, eu, outros)
+    // os rivais também respeitam a amarela (disputa.ts `amarela`)
+    this.rivais.forEach((r, k) => { r.mente.amarela = amarelaPara(b, this.pista.comprimento, outros[k]) })
     if (b.ultrapassagens > antes) {
       if (c) c.amarelas = b.ultrapassagens
       this.som?.evento("corte")
