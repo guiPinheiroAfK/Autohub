@@ -5,6 +5,7 @@ import {
 } from "@/game/autodash/v4/volante"
 import { gravarVolante, lerVolanteSalvo } from "@/game/autodash/v4/salvos"
 import { registroControle } from "@/game/autodash/v4/registro-controle"
+import { forcaVolante } from "@/game/autodash/v4/forca-volante"
 
 /** Os ajustes do menu, na ordem, com o nome, como mostrar o valor e o que cada um faz. */
 const AJUSTES: { k: keyof AjusteVolante; nome: string; valor: (v: number) => string; ajuda: string }[] = [
@@ -173,6 +174,8 @@ export function Volante() {
         </>
       )}
 
+      <ForcaNoVolante />
+
       <details className="rounded-lg border border-border p-2">
         <summary className="cursor-pointer text-[13px] font-semibold">Logs do controle</summary>
         <div className="mt-2 space-y-2 text-[12px]">
@@ -205,5 +208,43 @@ export function Volante() {
         </div>
       </details>
     </div>
+  )
+}
+
+/** Força no volante (experimental, WebHID): ligar, quanto e o sentido. */
+function ForcaNoVolante() {
+  const [, render] = useState(0)
+  const f = forcaVolante, a = f.ajuste
+  const mudar = (m: Parameters<typeof f.mudar>[0]) => { f.mudar(m); render((n) => n + 1) }
+  const ligar = async () => {
+    const ok = f.nome ? true : await f.escolher()
+    if (ok) f.mudar({ ligada: true })
+    render((n) => n + 1)
+  }
+  return (
+    <details className="rounded-lg border border-border p-2">
+      <summary className="cursor-pointer text-[13px] font-semibold">Força no volante (experimental)</summary>
+      <div className="mt-2 space-y-2 text-[12px]">
+        <p className="text-muted-foreground">
+          Para Logitech G29, G27, G25 e Driving Force GT, no Chrome ou no Edge do computador. O navegador pede para escolher o volante uma vez. O volante puxa para o centro com a força das rodas e fica leve quando a frente escorrega. Feito sem um volante para testar: se puxar para o lado errado, marque Inverter.
+        </p>
+        {!f.possivel ? <p className="text-amber-300">Este navegador não fala com volantes (use Chrome ou Edge no computador).</p> : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              {a.ligada && f.nome
+                ? <button type="button" onClick={() => mudar({ ligada: false })} className="rounded border border-border px-2 py-1">Desligar força ({f.nome})</button>
+                : <button type="button" onClick={() => void ligar()} className="rounded bg-red-600 px-2 py-1 text-white">Ligar força no volante</button>}
+              <label className="flex items-center gap-1"><input type="checkbox" checked={a.inverte} onChange={(e) => mudar({ inverte: e.target.checked })} /> Inverter</label>
+            </div>
+            <label className="flex items-center gap-2">
+              <span className="w-20 text-muted-foreground">Força</span>
+              <input type="range" min={0} max={1} step={0.05} value={a.forca} onChange={(e) => mudar({ forca: Number(e.target.value) })} className="flex-1 accent-red-600" aria-label="Força no volante" />
+              <span className="w-10 text-right font-mono">{Math.round(a.forca * 100)}%</span>
+            </label>
+          </>
+        )}
+        {f.erro && <p className="text-amber-300">{f.erro}</p>}
+      </div>
+    </details>
   )
 }

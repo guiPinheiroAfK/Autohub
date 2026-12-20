@@ -133,6 +133,9 @@ const rodaNaTela = (c: Carro) => Math.max(-0.6, Math.min(0.6, fracaoDoLimite(c) 
  * mirando atrás do carro. O retrovisor desenha o que fica atrás numa faixa no alto da
  * tela (fração da largura), com ângulo aberto para mostrar os lados.
  */
+/** Câmera livre: rad por px de mouse, quanto ela desce e sobe (rad) e a pressa de voltar (1/s). */
+export const ORBITA = { porPx: 0.006, altoMin: -0.12, altoMax: 1.1, volta: 3.5 }
+
 const VISTA = {
   dentro: { fov: 72, olhaBaixo: 0.04, tremor: 0.5 },
   tras: { dist: 6, alto: 1.5, mira: 0, miraAlto: 0.7, fov: 62 },
@@ -227,6 +230,20 @@ export class Cena3D {
   private marchaAntes = 1; private chama = 0 // estouro do escapamento na redução (s restantes)
   modoCamera = 0 // 0 atrás, 1 capô, 2 longe, 3 dentro
   olharTras = false // Tab segurado: vê o carro de frente
+  /**
+   * Câmera livre (pacote 3, dono 20/12: "câmera livre quando aperta o botão direito, igual o
+   * Roblox"): segurando o botão direito, o mouse gira a câmera de fora em volta do carro
+   * (`orbitaGiro`, rad em volta; `orbitaAlto`, rad para cima). Soltou, ela volta para trás do
+   * carro em ~1 s. Na câmera do capô e na de dentro, nada muda.
+   */
+  orbitaLivre = false
+  private orbitaGiro = 0
+  private orbitaAlto = 0
+  /** O mouse andou (px) com o botão direito apertado. */
+  girarLivre(dx: number, dy: number) {
+    this.orbitaGiro = Math.atan2(Math.sin(this.orbitaGiro - dx * ORBITA.porPx), Math.cos(this.orbitaGiro - dx * ORBITA.porPx))
+    this.orbitaAlto = Math.max(ORBITA.altoMin, Math.min(ORBITA.altoMax, this.orbitaAlto + dy * ORBITA.porPx))
+  }
   retrovisorLigado = true
   private cockpit: Group
   private retro = new PerspectiveCamera(VISTA.retrovisor.fov, VISTA.retrovisor.aspecto, 0.3, 900)
@@ -1545,6 +1562,14 @@ export class Cena3D {
     this.camPos.lerp(alvo, capo ? 1 : Math.min(1, dt * 12))
     if (this.camPos.lengthSq() === 0) this.camPos.copy(alvo)
     this.camera.position.copy(this.camPos)
+    // câmera livre: gira a posição de sempre em volta do carro (em zero é a de sempre, sem pulo)
+    if (!this.orbitaLivre) { const k = Math.exp(-ORBITA.volta * h); this.orbitaGiro *= k; this.orbitaAlto *= k }
+    const orbita = !capo && (Math.abs(this.orbitaGiro) > 1e-3 || Math.abs(this.orbitaAlto) > 1e-3)
+    if (orbita) {
+      const ox = this.camPos.x - c.x, oz = this.camPos.z + c.y, dist = Math.hypot(ox, oz)
+      const a = Math.atan2(oz, ox) + this.orbitaGiro, rente = Math.cos(this.orbitaAlto)
+      this.camera.position.set(c.x + Math.cos(a) * dist * rente, this.camPos.y + Math.sin(this.orbitaAlto) * dist, -c.y + Math.sin(a) * dist * rente)
+    }
     // tremor: um pouco com a velocidade, muito na zebra e na grama, e o tranco da batida
     this.tempo += h
     // a borda das vagas do jogador pisca (garagens3d.ts)
@@ -1558,7 +1583,9 @@ export class Cena3D {
     const alvoOlhar = capo ? Math.max(-CAPO.cabecaMax, Math.min(CAPO.cabecaMax, c.r * CAPO.cabeca)) : 0
     this.olhar += (alvoOlhar - this.olhar) * Math.min(1, h * CAPO.segue)
     const olhaRumo = capo ? c.psi + this.olhar : this.camRumo
-    this.camera.lookAt(c.x + Math.cos(olhaRumo) * frente, (capo ? CAPO.olhaY : 0.9) + zOlha, -(c.y + Math.sin(olhaRumo) * frente))
+    // girando livre, a mira vai do ponto à frente para o próprio carro
+    const noCarro = orbita ? Math.min(1, (Math.abs(this.orbitaGiro) + Math.abs(this.orbitaAlto)) * 3) : 0, ad = frente * (1 - noCarro)
+    this.camera.lookAt(c.x + Math.cos(olhaRumo) * ad, (capo ? CAPO.olhaY : 0.9) + zOlha, -(c.y + Math.sin(olhaRumo) * ad))
     // a câmera deita um pouco para dentro da curva
     // (no capô a câmera rola com a carroceria, como a cabeça de quem está dentro: o capô fica
     // parado na tela e o horizonte é que inclina. Antes ela deitava para dentro enquanto o capô

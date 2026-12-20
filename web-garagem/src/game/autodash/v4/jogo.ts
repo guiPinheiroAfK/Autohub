@@ -75,6 +75,7 @@ import { type Composto, COMPOSTOS, compostoDoTempo, novoPneu, pneuGasto, proximo
 import { desenharPneus } from "./hud-pneus"
 import { DANO, bater as amassar, destruido, gravidade, totalDano, novoDano, zonaDa } from "./dano"
 import type { Corredor as CorredorDaDisputa } from "./disputa"
+import { forcaDoCarro, forcaVolante } from "./forca-volante"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_MUDO, CHAVE_VIU_TECLAS, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
@@ -323,7 +324,9 @@ export class JogoV4 {
   // campos explícitos: `erasableSyntaxOnly` proíbe propriedades no construtor
   constructor(gl: HTMLCanvasElement, hud: HTMLCanvasElement, caixa: HTMLElement, opcoes: OpcoesJogo = {}) {
     this.leitorPad.usar(this.controles.botoes)
+    this.leitorPad.ajustar(this.opcoesAparelho)
     this.leitorPad.usarVolante(lerVolanteSalvo())
+    void forcaVolante.retomar()
     this.gl = gl
     this.caixa = caixa
     this.opcoes = opcoes
@@ -407,6 +410,8 @@ export class JogoV4 {
     addEventListener("blur", this.soltarTeclas)
     document.addEventListener("visibilitychange", this.aoEsconder)
     this.caixa.addEventListener("wheel", this.onRoda, { passive: false })
+    this.caixa.addEventListener("pointerdown", this.onBotaoDireito)
+    this.caixa.addEventListener("contextmenu", this.semMenu)
     this.ajustar()
     this.raf = requestAnimationFrame((t) => this.quadro(t))
     if (this.online) this.fundo = setInterval(() => { if (document.hidden && this.raf !== -1) this.quadroEscondido() }, 200)
@@ -457,6 +462,23 @@ export class JogoV4 {
     const dpr = Math.min(window.devicePixelRatio || 1, this.leve ? 1.5 : 2)
     const hc = this.hud.canvas
     hc.width = Math.round(w * dpr); hc.height = Math.round(h * dpr)
+  }
+
+  // ---------- câmera livre (pacote 3): segurando o botão direito do mouse ----------
+  private semMenu = (e: Event) => e.preventDefault()
+  private onBotaoDireito = (e: PointerEvent) => {
+    if (e.button !== 2 || e.pointerType !== "mouse" || this.pausado) return
+    e.preventDefault()
+    this.cena.orbitaLivre = true
+    addEventListener("pointermove", this.onArrastoLivre)
+    addEventListener("pointerup", this.onSoltaLivre)
+  }
+  private onArrastoLivre = (e: PointerEvent) => { if (this.cena.orbitaLivre) this.cena.girarLivre(e.movementX, e.movementY) }
+  private onSoltaLivre = (e: PointerEvent) => { if (e.button === 2) this.soltarCameraLivre() }
+  private soltarCameraLivre() {
+    this.cena.orbitaLivre = false
+    removeEventListener("pointermove", this.onArrastoLivre)
+    removeEventListener("pointerup", this.onSoltaLivre)
   }
 
   private tecla(e: KeyboardEvent) {
@@ -771,6 +793,7 @@ export class JogoV4 {
     if (m.tc !== undefined || m.abs !== undefined || m.contra !== undefined) gravarAjudas(this.ajudas)
     if (m.opcoes) {
       this.opcoesAparelho = { ...this.opcoesAparelho, ...m.opcoes }; gravarOpcoes(this.opcoesAparelho); this.som?.volumes(this.opcoesAparelho)
+      this.leitorPad.ajustar(this.opcoesAparelho)
       // gráficos: o HUD e o espelho mudam na hora; a resolução e a torcida, na próxima pista montada
       const leve = graficosLeves(this.opcoesAparelho, aparelhoDeToque())
       if (leve !== this.leve) { this.leve = leve; sombraNoHud(this.hud, !leve); if (leve) this.cena.retrovisorLigado = false; this.ajustar() }
@@ -1607,7 +1630,7 @@ export class JogoV4 {
       let cmd = this.autopiloto ? this.autopiloto(this.mundo)
         : acabou ? this.desacelerar()
         : this.demo ? lerTeclas(this.ct, SEM_TECLA, this.mundo.carro, AJUDAS_DEMO, dt, this.demo(this.mundo))
-          : lerTeclas(this.ct, this.teclas, this.mundo.carro, driftando ? this.ajudasDrift : this.ajudas, dt, this.pad ?? this.volanteToque)
+          : lerTeclas(this.ct, this.teclas, this.mundo.carro, driftando ? this.ajudasDrift : this.ajudas, dt, this.pad ?? this.volanteToque, this.opcoesAparelho.sensibilidade)
       const segura = this.passoLargada(dt, cmd.gas) || (this.online?.preso ?? false)
       if (segura) { cmd = { ...cmd, freio: 1 }; this.mundo.carro.cambio.re = false } // preso no freio até as luzes apagarem (o gás só ronca); a ré não engata no grid
       // na arrancada, depois da saída: o freio leve e o freio de mão puxa o paraquedas
@@ -2402,6 +2425,8 @@ export class JogoV4 {
     this.impactoDaFita = Math.max(this.impactoDaFita, w.impacto)
     if (!this.pausado) this.gravarNaFita(chao, raspa, toque)
     this.leitorPad.vibrar(this.pausado ? 0 : forcaDaBatida(w.impacto), this.pausado ? 0 : toque ? forcaDaRaspa(raspa) : 0)
+    // força no volante (forca-volante.ts, experimental): solta na pausa e no replay
+    if (forcaVolante.pronto) { if (this.pausado || this.sala) void forcaVolante.soltar(); else forcaVolante.aplicar(forcaDoCarro(w.carro)) }
     this.tremerAparelho(this.pausado ? 0 : forcaDaBatida(w.impacto))
     w.impacto = 0
     if (this.online) this.quadroOnline(dt)
@@ -2535,6 +2560,10 @@ export class JogoV4 {
     removeEventListener("blur", this.soltarTeclas)
     document.removeEventListener("visibilitychange", this.aoEsconder)
     this.caixa.removeEventListener("wheel", this.onRoda)
+    void forcaVolante.soltar()
+    this.caixa.removeEventListener("pointerdown", this.onBotaoDireito)
+    this.caixa.removeEventListener("contextmenu", this.semMenu)
+    this.soltarCameraLivre()
     this.cena.encerrar()
     this.som?.fechar()
     this.som = null

@@ -116,10 +116,11 @@ export function anguloDrift(c: Carro, pedido: number): number {
  * entre os passos. O controle já é proporcional, então passa sem rampa; tecla de
  * direção apertada manda no volante, e gás e freio valem o maior dos dois.
  */
-export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt: number, pad: Analogico | null = null): Comando {
+/** `sens`: a sensibilidade da direção nas teclas (opcoes.ts; 1 = como sempre): multiplica a rapidez com que o volante vira. */
+export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt: number, pad: Analogico | null = null, sens = 1): Comando {
   const dir = (t.esq ? 1 : 0) - (t.dir ? 1 : 0) // > 0 à esquerda
   const voltando = Math.abs(dir) < Math.abs(ct.volante) || Math.sign(dir) !== Math.sign(ct.volante)
-  const vel = voltando ? RAMPA.volanteVolta : RAMPA.volanteSobe
+  const vel = (voltando ? RAMPA.volanteVolta : RAMPA.volanteSobe) * sens
   // volante de verdade (volante.ts): 1:1, a mão manda nas rodas (a tecla ainda vale, se apertada)
   const noVolante = dir === 0 && pad?.real ? noCarro(pad.real.giro, pad.real.graus, carro.def) : null
   // sem force feedback, o jogador pode pedir que as rodas virem menos em alta (o volante da tela

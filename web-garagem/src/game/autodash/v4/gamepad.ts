@@ -49,13 +49,18 @@ export function eixo(v: number, zona = PAD.zonaMorta): number {
   return Math.sign(v) * Math.min(1, (a - zona) / (1 - zona))
 }
 
+/** O ajuste do analógico e dos gatilhos (opcoes.ts; o padrão é o de sempre). */
+export interface AjustePad { zonaMorta: number; curva: number; gatilho: number }
+export const AJUSTE_PAD: AjustePad = { zonaMorta: PAD.zonaMorta, curva: PAD.curva, gatilho: 1 }
+
 /** Converte o estado cru de um controle no comando analógico (volante > 0 à esquerda). */
-export function converter(eixos: readonly number[], botoes: readonly { value: number; pressed: boolean }[], b: Controles["botoes"] = CONTROLES_PADRAO.botoes): Analogico {
-  const x = eixo(eixos[0] ?? 0)
+export function converter(eixos: readonly number[], botoes: readonly { value: number; pressed: boolean }[], b: Controles["botoes"] = CONTROLES_PADRAO.botoes, aj: AjustePad = AJUSTE_PAD): Analogico {
+  const x = eixo(eixos[0] ?? 0, aj.zonaMorta)
   const aperta = (i: number | null) => i !== null && !!botoes[i]?.pressed
   // analógico para a esquerda é x < 0; sem analógico, os botões de virar (a cruz, no padrão)
-  const volante = x !== 0 ? -Math.sign(x) * Math.pow(Math.abs(x), PAD.curva) : (aperta(b.esq) ? 1 : 0) - (aperta(b.dir) ? 1 : 0)
-  const g = (i: number | null) => { const v = i === null ? 0 : botoes[i]?.value ?? 0; return v > PAD.gatilho ? v : 0 }
+  const volante = x !== 0 ? -Math.sign(x) * Math.pow(Math.abs(x), aj.curva) : (aperta(b.esq) ? 1 : 0) - (aperta(b.dir) ? 1 : 0)
+  // o gatilho com a curva do jogador (1 = reto, como sempre foi)
+  const g = (i: number | null) => { const v = i === null ? 0 : botoes[i]?.value ?? 0; return v > PAD.gatilho ? Math.pow(Math.min(1, v), aj.gatilho) : 0 }
   return { volante, gas: g(b.gas), freio: g(b.freio), mao: aperta(b.mao), embreagem: aperta(b.embreagem) }
 }
 
@@ -91,6 +96,9 @@ export class LeitorPad {
 
   /** Os botões que o jogador escolheu (controles.ts). */
   usar(b: Controles["botoes"]) { this.botoes = b; this.acaoDoBotao = acoesDosBotoes(b) }
+  /** A sensibilidade do analógico e dos gatilhos (opcoes.ts). */
+  private ajuste: AjustePad = AJUSTE_PAD
+  ajustar(a: AjustePad) { this.ajuste = a }
 
   /** O volante calibrado (null: nenhum; um volante sem calibrar só vira, sem pedais). */
   private mapa: MapaVolante | null = null
@@ -110,7 +118,7 @@ export class LeitorPad {
     if (!p) { this.antes = []; this.tipo = null; registroControle.ver(null, null); return { cmd: null, acoes: [] } }
     const m = p.id === this.mapa?.id ? this.mapa : ehVolante(p.id) ? mapaSemCalibrar(p.id) : null
     this.tipo = !m ? "controle" : m.gas ? "volante" : "volante-sem-calibrar"
-    const cmd = m ? doVolante(p.axes, p.buttons, this.botoes, m) : converter(p.axes, p.buttons, this.botoes)
+    const cmd = m ? doVolante(p.axes, p.buttons, this.botoes, m) : converter(p.axes, p.buttons, this.botoes, this.ajuste)
     // a suavização da direção do volante (o ajuste do jogador): filtra o giro entre os quadros
     const agora = typeof performance !== "undefined" ? performance.now() : 0, dt = this.lidoEm ? (agora - this.lidoEm) / 1000 : 0
     this.lidoEm = agora
