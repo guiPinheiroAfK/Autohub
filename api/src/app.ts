@@ -17,7 +17,7 @@ import { eventosPublicoRoutes, eventosRoutes } from "./routes/eventos-calendario
 import { googleAuthRoutes } from "./routes/auth/google.ts"
 import { comentariosPublicoRoutes, comentariosAuthRoutes } from "./routes/comentarios.ts"
 import { autodashRoutes } from "./routes/autodash.ts"
-import { autodashV4Routes } from "./routes/autodash-v4-neon.ts"
+import { autodashV4Routes, progressoV4Routes } from "./routes/autodash-v4-neon.ts"
 import { sql } from "./db/client.ts"
 import { isAdmin } from "./lib/admin.ts"
 import type { AppEnv } from "./types.ts"
@@ -112,4 +112,5 @@ api.route("/lojas", lojasRoutes)
 api.route("/eventos-calendario", eventosRoutes)
 api.route("/comentarios", comentariosAuthRoutes)
 api.route("/tracks", tracksRoutes)
+api.route("/", progressoV4Routes)
 app.route("/api", api)

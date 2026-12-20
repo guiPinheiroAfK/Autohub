@@ -9,6 +9,7 @@ import { PISTAS } from "@/game/autodash/v4/pista"
 import type { Nivel } from "@/game/autodash/v4/ritmo"
 import type { Margens } from "@/game/autodash/v4/vitrine"
 import { lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
+import { sincronizarProgresso } from "@/game/autodash/v4/progresso-conta"
 import { cn } from "@/lib/utils"
 import { Campeonato } from "./Campeonato"
 import { Comandos } from "./Comandos"
@@ -76,6 +77,20 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
   // o foco começa no CORRER sem rolar a página: o carro em exposição fica à vista no alto
   useEffect(() => { correr.current?.focus({ preventScroll: true }) }, [])
 
+  // progresso na conta (progresso-conta.ts): a cada volta ao lobby, junta o do navegador com o
+  // da conta; se chegou coisa da conta, o lobby lê de novo
+  const [conta, setConta] = useState<string | null>(null)
+  const [, setRelido] = useState(0)
+  useEffect(() => {
+    let vivo = true
+    void sincronizarProgresso().then(({ r, mudouAqui }) => {
+      if (!vivo) return
+      setConta(r === "sem-conta" ? "Entre na conta do AutoHub para levar o progresso a outro aparelho." : r === "erro" ? "Não deu para falar com a conta agora; o progresso fica neste navegador." : "Progresso salvo na sua conta.")
+      if (mudouAqui) { setE(lerEscolhas()); setRelido((n) => n + 1) }
+    })
+    return () => { vivo = false }
+  }, [])
+
   const mudar = (parcial: Partial<Escolhas>) => setE((a) => {
     const n = { ...a, ...parcial }
     if (parcial.carro && parcial.carro !== a.carro) n.pintura = lerVisual(parcial.carro).pintura
@@ -127,7 +142,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
   const social = (
     <>
       <Eventos key={janela} desafio={doDia} aoCampeonato={() => setJanela("campeonato")} aoDesafio={() => aoDesafioDoDia(doDia)} aoConquistas={() => setJanela("conquistas")} />
-      <Amigos />
+      <Amigos conta={conta} />
     </>
   )
 

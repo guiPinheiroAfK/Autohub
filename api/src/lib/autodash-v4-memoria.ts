@@ -3,6 +3,7 @@
  * servidor de teste local, que não têm o segredo do Neon. Não é usado pelo app.
  */
 import type { FantasmaSalvo, RepoV4, Sala } from "../routes/autodash-v4.ts"
+import type { Pacote, RepoProgresso } from "../routes/autodash-v4-progresso.ts"
 
 interface Sinal { peerId: string; nome: string; oferta: string | null; resposta: string | null }
 
@@ -57,5 +58,14 @@ export function repoMemoria(): RepoV4 {
     async fecharSala(code) {
       salas.delete(code)
     },
+  }
+}
+
+/** O progresso da conta em memória (testes). */
+export function repoProgressoMemoria(): RepoProgresso {
+  const m = new Map<string, { dados: Pacote; atualizadoEm: string }>()
+  return {
+    async ler(u) { return m.get(u) ?? null },
+    async gravar(u, dados) { const atualizadoEm = new Date().toISOString(); m.set(u, { dados, atualizadoEm }); return atualizadoEm },
   }
 }
