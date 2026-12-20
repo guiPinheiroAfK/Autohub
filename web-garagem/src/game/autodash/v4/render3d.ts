@@ -237,6 +237,8 @@ export class Cena3D {
    * carro em ~1 s. Na câmera do capô e na de dentro, nada muda.
    */
   orbitaLivre = false
+  /** Câmera calma (acessibilidade, pacote 3): sem tremida, sem deitar nas curvas e sem abrir a visão com a velocidade. */
+  calma = false
   private orbitaGiro = 0
   private orbitaAlto = 0
   /** O mouse andou (px) com o botão direito apertado. */
@@ -1563,7 +1565,7 @@ export class Cena3D {
     if (this.camPos.lengthSq() === 0) this.camPos.copy(alvo)
     this.camera.position.copy(this.camPos)
     // câmera livre: gira a posição de sempre em volta do carro (em zero é a de sempre, sem pulo)
-    if (!this.orbitaLivre) { const k = Math.exp(-ORBITA.volta * h); this.orbitaGiro *= k; this.orbitaAlto *= k }
+    if (!this.orbitaLivre) { const k = Math.exp(-ORBITA.volta * Math.min(dt, 0.1)); this.orbitaGiro *= k; this.orbitaAlto *= k }
     const orbita = !capo && (Math.abs(this.orbitaGiro) > 1e-3 || Math.abs(this.orbitaAlto) > 1e-3)
     if (orbita) {
       const ox = this.camPos.x - c.x, oz = this.camPos.z + c.y, dist = Math.hypot(ox, oz)
@@ -1576,7 +1578,7 @@ export class Cena3D {
     if (this.destaqueVaga) this.destaqueVaga.opacity = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(this.tempo * 4))
     this.tranco = Math.max(0, this.tranco - h * 3)
     const kmh = v * 3.6, rapido = Math.min(1, kmh / 120)
-    const amp = EMOCAO.tremorVel * kmh / 100 + rapido * (EMOCAO.tremorZebra * this.zebra + EMOCAO.tremorGrama * this.grama) + EMOCAO.tremorBatida * this.tranco * 6 + EMOCAO.tremorRaspa * this.raspa
+    const amp = this.calma ? 0 : EMOCAO.tremorVel * kmh / 100 + rapido * (EMOCAO.tremorZebra * this.zebra + EMOCAO.tremorGrama * this.grama) + EMOCAO.tremorBatida * this.tranco * 6 + EMOCAO.tremorRaspa * this.raspa
     const t = this.tempo
     this.camera.position.y += amp * (Math.sin(t * 61) * 0.6 + Math.sin(t * 37.3) * 0.4)
     this.camera.position.x += amp * 0.5 * Math.sin(t * 47.1)
@@ -1590,8 +1592,9 @@ export class Cena3D {
     // (no capô a câmera rola com a carroceria, como a cabeça de quem está dentro: o capô fica
     // parado na tela e o horizonte é que inclina. Antes ela deitava para dentro enquanto o capô
     // rolava para fora, e um lado do capô parecia levantar: dono, 08/12)
-    this.camera.rotateZ(capo ? -this.rol : Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
-    let fov = EMOCAO.fovBase + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) + (capo ? CAPO.fovExtra : 0)
+    if (!this.calma) this.camera.rotateZ(capo ? -this.rol : Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
+    const abre = this.calma ? 0 : Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh)
+    let fov = EMOCAO.fovBase + abre + (capo ? CAPO.fovExtra : 0)
     this.cockpit.visible = dentro && !vista
     if (this.cockpit.visible) (this.cockpit.userData.painel as PainelDeBordo | undefined)?.atualizar(c, this.tempo, h)
     for (const m of g.userData.carroceria as Mesh[]) m.visible = !this.cockpit.visible
@@ -1612,7 +1615,7 @@ export class Cena3D {
       this.camera.quaternion.copy(this.q).multiply(this.qv.setFromEuler(this.eu.set(0, -Math.PI / 2 + this.olhar, 0)))
       this.camera.rotateX(-VISTA.dentro.olhaBaixo)
       ;(this.cockpit.userData.volante as Group).rotation.x = -this.girarVolante(this.volanteNaMao ?? rodaNaTela(c) * 4.5, dt)
-      fov = VISTA.dentro.fov + Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) * 0.6
+      fov = VISTA.dentro.fov + abre * 0.6
     }
     // guinchado: a câmera sai do carro e mostra o resgate de fora (a da física ficava olhando a
     // pista vazia enquanto o guindaste levava o carro: dono, 09/12)

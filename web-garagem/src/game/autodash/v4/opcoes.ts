@@ -27,11 +27,17 @@ export interface Opcoes {
    * fino perto do centro). `gatilho`: a curva dos gatilhos (> 1 = mais fino no começo).
    */
   sensibilidade: number; zonaMorta: number; curva: number; gatilho: number
+  /**
+   * Acessibilidade (pacote 3, acessivel.ts): câmera calma (sem tremida, sem inclinar e sem abrir
+   * a visão com a velocidade), letras do HUD com contorno, cores para daltônico e os sons
+   * importantes escritos na tela.
+   */
+  calma: boolean; contraste: boolean; daltonico: boolean; legendas: boolean
   /** 0..1 */
   geral: number; motor: number; efeitos: number
 }
 
-export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, geral: 1, motor: 1, efeitos: 1 }
+export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1 }
 export const ESCALA_TOQUE: Record<TamanhoToque, number> = { pequeno: 0.85, normal: 1, grande: 1.18 }
 export const CHAVE_OPCOES = "autodash_v4_opcoes"
 
@@ -52,6 +58,7 @@ export function lerOpcoes(txt: string | null = ler(CHAVE_OPCOES)): Opcoes {
       vibrar: o.vibrar !== false,
       graficos: o.graficos === "completo" || o.graficos === "leve" ? o.graficos : "auto",
       fps: o.fps === true,
+      calma: o.calma === true, contraste: o.contraste === true, daltonico: o.daltonico === true, legendas: o.legendas === true,
       sensibilidade: entre(o.sensibilidade, p.sensibilidade, FAIXA_SENSIBILIDADE.sensibilidade),
       zonaMorta: entre(o.zonaMorta, p.zonaMorta, FAIXA_SENSIBILIDADE.zonaMorta),
       curva: entre(o.curva, p.curva, FAIXA_SENSIBILIDADE.curva),

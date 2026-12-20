@@ -76,6 +76,7 @@ import { desenharPneus } from "./hud-pneus"
 import { DANO, bater as amassar, destruido, gravidade, totalDano, novoDano, zonaDa } from "./dano"
 import type { Corredor as CorredorDaDisputa } from "./disputa"
 import { forcaDoCarro, forcaVolante } from "./forca-volante"
+import { type Legenda, Legendas, contornoNoHud, desenharLegendas, ladoDoSom, usarPaleta } from "./acessivel"
 import {
   CAMERAS, CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_HISTORICO, CHAVE_MUDO, CHAVE_VIU_TECLAS, CHAVE_PISTA, CHAVE_RETROVISOR, CHAVE_VOLTAS,
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
@@ -397,6 +398,7 @@ export class JogoV4 {
     this.criarArrancada()
     this.hud = hud.getContext("2d")!
     if (this.leve) sombraNoHud(this.hud, false)
+    this.aplicarAcessivel()
     this.onKey = (e) => this.tecla(e)
     this.onResize = () => this.ajustar()
     this.onRoda = (e) => {
@@ -797,6 +799,7 @@ export class JogoV4 {
       // gráficos: o HUD e o espelho mudam na hora; a resolução e a torcida, na próxima pista montada
       const leve = graficosLeves(this.opcoesAparelho, aparelhoDeToque())
       if (leve !== this.leve) { this.leve = leve; sombraNoHud(this.hud, !leve); if (leve) this.cena.retrovisorLigado = false; this.ajustar() }
+      this.aplicarAcessivel()
     }
     return this.estadoPausa
   }
@@ -815,6 +818,18 @@ export class JogoV4 {
     this.tremeuEm = t
     try { navigator.vibrate?.(Math.round(25 + 110 * Math.min(1, Math.sqrt(batida)))) } catch { /* sem vibração */ }
   }
+  // ---------- acessibilidade (pacote 3, acessivel.ts) ----------
+  private legendas = new Legendas()
+  private aplicarAcessivel() {
+    const o = this.opcoesAparelho
+    this.cena.calma = o.calma
+    contornoNoHud(this.hud, o.contraste)
+    usarPaleta(o.daltonico)
+    this.legendas.ligadas = o.legendas
+  }
+  /** O aviso escrito de um som (se as legendas estiverem ligadas). */
+  private legenda(tipo: Legenda, lado = "") { this.legendas.dizer(tipo, performance.now() / 1000, lado) }
+
   /** O toque curto do cartão de conquista (a página mostra o cartão). */
   somDeConquista() { this.som?.aviso("melhor") }
   alternarFantasma() { this.fantasmaLigado = !this.fantasmaLigado }
@@ -1286,7 +1301,7 @@ export class JogoV4 {
     this.rivais.forEach((r, k) => { r.mente.amarela = amarelaPara(b, this.pista.comprimento, outros[k]) })
     if (b.ultrapassagens > antes) {
       if (c) c.amarelas = b.ultrapassagens
-      this.som?.evento("corte")
+      this.som?.evento("corte"); this.legenda("corte")
       // nas voltas livres não há tempo de prova para somar: só o aviso
       this.aviso = { titulo: "Bandeira amarela", linha: c ? `Ultrapassou sob amarela: +${CORRIDA.penalidade} s de penalidade` : `Ultrapassou sob amarela (na corrida, +${CORRIDA.penalidade} s)`, t: performance.now() }
     }
@@ -1311,8 +1326,8 @@ export class JogoV4 {
     o.t = t
     const todos = this.naCorrida(), L = this.pista.comprimento
     const pos = posicaoDoJogador(todos), volta = voltaAtual(c, todos[0].m, L)
-    if (o.pos && pos !== o.pos && t - o.ultimoSom > 1.5 && c.inicio !== null && t - c.inicio > 3) { this.som?.evento(pos < o.pos ? "ganhou" : "perdeu"); o.ultimoSom = t }
-    if (o.volta && volta !== o.volta && volta === c.voltas && c.voltas > 1) this.som?.evento("ultima")
+    if (o.pos && pos !== o.pos && t - o.ultimoSom > 1.5 && c.inicio !== null && t - c.inicio > 3) { this.som?.evento(pos < o.pos ? "ganhou" : "perdeu"); this.legenda(pos < o.pos ? "ganhou" : "perdeu"); o.ultimoSom = t }
+    if (o.volta && volta !== o.volta && volta === c.voltas && c.voltas > 1) { this.som?.evento("ultima"); this.legenda("ultima") }
     o.pos = pos; o.volta = volta
   }
 
@@ -1353,7 +1368,7 @@ export class JogoV4 {
     }
     const c = this.corrida!, r = this.fecharCorrida()
     const pos = r.findIndex((x) => x.eu) + 1, eu = r[pos - 1]
-    this.som?.evento("chegada")
+    this.som?.evento("chegada"); this.legenda("chegada")
     if (pos === 1) this.som?.evento("vitoria")
     console.info(`[V4] corrida ${this.pista.def.id} ${c.voltas} voltas: P${pos} de ${r.length} · ${tempoCorrida(eu.tempo)}${eu.penal ? ` (+${eu.penal} s de corte)` : ""} · largou em P${casaNaGrade(c) + 1}`)
   }
@@ -1477,7 +1492,7 @@ export class JogoV4 {
       else if (e.tipo === "verde") this.som?.semaforo("vai")
       else if (e.tipo === "saiu" && e.quem === "jogador" && !e.queimou && e.reacao <= ARRANCADA.perfeita + 0.2) this.som?.semaforo("perfeita")
       else if (!("quem" in e) || e.quem !== "jogador") continue
-      else if (e.tipo === "chegou") this.som?.evento("chegada")
+      else if (e.tipo === "chegou") { this.som?.evento("chegada"); this.legenda("chegada") }
       else if (e.tipo === "escorregou") this.som?.evento("corte")
       else if (e.tipo === "falta") this.som?.evento("perdeu")
       else if (e.tipo === "paraquedas") this.som?.paraquedas()
@@ -1649,7 +1664,7 @@ export class JogoV4 {
       w.soPenalidade = this.corrida?.fase === "corrida"
       passoMundo(w, cmd)
       if (w.cortes > cortesAntes) {
-        this.som?.evento("corte")
+        this.som?.evento("corte"); this.legenda("corte")
         // a primeira infração da corrida é a bandeira preta e branca (corrida.ts `advertencias`)
         if (w.soPenalidade && this.corrida && infracoes(this.corrida, w.cortes) <= CORRIDA.advertencias) this.pretaBrancaAte = w.t + 4
       }
@@ -1902,7 +1917,7 @@ export class JogoV4 {
     if (pol && !pl.fim) {
       const antes = estrelasDe(pol.calor), multas = pol.multas, r = passoPolicia(pol, tr, this.pista, w, FICHAS[this.carro.id]?.maxima ?? 260, ar, dt, w.t)
       pl.pontos += r.pontos
-      if (pol.multas > multas) { this.som?.radar(); this.fez({ tipo: "multa" }) }
+      if (pol.multas > multas) { this.som?.radar(); this.legenda("radar"); this.fez({ tipo: "multa" }) }
       if (estrelasDe(pol.calor) > antes) this.som?.evento("corte")
       if (r.pontos) { this.som?.aviso("melhor"); this.fez({ tipo: "fuga", estrelas: antes }) }
       if (r.preso) {
@@ -2011,6 +2026,7 @@ export class JogoV4 {
   private buzinar(outro: Carro, grave = 1) {
     const c = this.mundo.carro, dx = outro.x - c.x, dy = outro.y - c.y, d = Math.hypot(dx, dy) || 1
     this.som?.buzina(d, -(-Math.sin(c.psi) * dx + Math.cos(c.psi) * dy) / d, grave)
+    if (d < 60) this.legenda("buzina", ladoDoSom((-Math.sin(c.psi) * dx + Math.cos(c.psi) * dy) / d))
   }
 
   /** Quando cada amigo da sala pode soar a buzina de novo (ela é tocada em pedaços de 0,36 s enquanto ele segura). */
@@ -2065,7 +2081,7 @@ export class JogoV4 {
   /** A equipe do box (parafusadeira e martelo), ouvida de onde a câmera está (som-do-box.ts). */
   private ouvirBox() {
     const sons = this.cena.sonsDaEquipe()
-    if (sons.length) this.som?.box(sons, ouvidoDaCamera(this.cena.camera))
+    if (sons.length) { this.som?.box(sons, ouvidoDaCamera(this.cena.camera)); this.legenda("box") }
   }
 
   private readonly ouvidoCamera = new OuvidoDaCamera()
@@ -2111,6 +2127,7 @@ export class JogoV4 {
     if (w.ultimaValida && !this.temDrift) this.fez({ tipo: "volta", pista: this.pista.def.id, carro: this.carro.id, tempo: w.ultima, medalha: ganhou(this.pista.def.id, this.carro.id, null, w.ultima), molhado: molhado(this.clima.tempo) })
     this.fimVolta = { tempo: w.ultima, valida: w.ultimaValida, melhor: sv.melhor, medalha, t: w.t }
     this.som?.aviso(medalha || sv.melhor ? "melhor" : sv.setor?.cor === "roxo" ? "roxo" : "volta")
+    if (medalha || sv.melhor) this.legenda("melhor")
     const refEng = this.telemetria.melhor // a melhor antes desta volta: a régua do engenheiro
     const recorde = fecharVolta(this.telemetria, w.ultima, w.ultimaValida)
     this.falarEngenheiro(refEng)
@@ -2343,6 +2360,7 @@ export class JogoV4 {
     })
     this.online?.desenharHud(this.hud, hc.width, hc.height, w)
     if (!this.pausado && !this.toquePx) desenharSinais(this.hud, hc.width, hc.height, this.sinais, performance.now() / 1000)
+    if (this.legendas.ligadas) desenharLegendas(this.hud, hc.width, hc.height, this.legendas.textos(performance.now() / 1000))
     return performance.now() - t0
   }
 
@@ -2404,7 +2422,7 @@ export class JogoV4 {
     const w = this.mundo, chao = piso(w)
     const c = w.carro, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
     const ar = Math.hypot(c.vx * cp - c.vy * sp - w.ar.x, c.vx * sp + c.vy * cp - w.ar.y)
-    if (this.transito) { this.som?.ambiente(acusticaDaRodovia(w.proj.s)); this.som?.sirene(this.policia && !this.pausado && !this.placar?.fim ? sireneDe(this.policia, c) : null) }
+    if (this.transito) { this.som?.ambiente(acusticaDaRodovia(w.proj.s)); const sir = this.policia && !this.pausado && !this.placar?.fim ? sireneDe(this.policia, c) : null; this.som?.sirene(sir); if (sir) this.legenda("sirene") }
     // o ouvido é a câmera (som-de-fora.ts): de fora, o carro chega, passa e vai embora
     this.ouvidoCamera.daCamera(this.cena.camera, dt)
     this.som?.ouvir(this.ouvidoCamera.de(c))
@@ -2428,6 +2446,7 @@ export class JogoV4 {
     // força no volante (forca-volante.ts, experimental): solta na pausa e no replay
     if (forcaVolante.pronto) { if (this.pausado || this.sala) void forcaVolante.soltar(); else forcaVolante.aplicar(forcaDoCarro(w.carro)) }
     this.tremerAparelho(this.pausado ? 0 : forcaDaBatida(w.impacto))
+    if (!this.pausado && forcaDaBatida(w.impacto) > 0.25) this.legenda("batida")
     w.impacto = 0
     if (this.online) this.quadroOnline(dt)
     this.quadroSinais(dt)

@@ -1,6 +1,7 @@
 // AutoDash V4 — HUD da corrida (corrida.ts), por cima do HUD de sempre e na mesma escala
 // (960×540): a classificação (volta n/2 e a melhor), a grade (em que casa larga), a corrida
 // (volta n/N, posição e a penalidade de corte) e a classificação final na bandeirada.
+import { COR } from "./acessivel"
 import { CORRIDA, type Corrida, type Resultado, restaClass, tempoCorrida } from "./corrida"
 import { noCanto } from "./hud-zoom"
 
@@ -55,7 +56,7 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
     x.fillText(`${e.volta + c.base}/${c.voltas + c.base}`, L / 2 + 50, y + 18)
     x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(`DE ${e.total}`, L / 2 - 60, y + 32); x.fillText(e.volta === c.voltas ? "ÚLTIMA VOLTA" : "VOLTA", L / 2 + 50, y + 32)
-    if (e.penal > 0) { x.font = "bold 13px system-ui"; x.fillStyle = "#f87171"; x.fillText(`+${e.penal} s de penalidade`, L / 2, y + 52) }
+    if (e.penal > 0) { x.font = "bold 13px system-ui"; x.fillStyle = COR.ruim; x.fillText(`+${e.penal} s de penalidade`, L / 2, y + 52) }
     if (e.bandeira) bandeira(x, L / 2 - 165, y - 6, e.bandeira, e.t)
   }
   x.restore()
@@ -116,7 +117,7 @@ function final(x: CanvasRenderingContext2D, L: number, c: Corrida, r: Resultado[
   x.fillStyle = "rgba(0,0,0,.78)"; x.fillRect(px, py, w, h)
   // faixa xadrez em cima
   for (let k = 0; k < w / 8; k++) for (const f of [0, 1]) { x.fillStyle = (k + f) % 2 ? "#fff" : "#111"; x.fillRect(px + k * 8, py + f * 4, 8, 4) }
-  x.textAlign = "center"; x.font = "bold 18px system-ui"; x.fillStyle = pos === 1 ? "#4ade80" : "#fff"
+  x.textAlign = "center"; x.font = "bold 18px system-ui"; x.fillStyle = pos === 1 ? COR.bom : "#fff"
   const fora = r.find((q) => q.eu)?.abandonou
   x.fillText(fora ? "ABANDONOU · carro destruído" : pos === 1 ? "VITÓRIA!" : `P${pos} DE ${linhas}`, L / 2, py + 32)
   x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"

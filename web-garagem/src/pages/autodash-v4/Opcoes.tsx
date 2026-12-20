@@ -16,13 +16,33 @@ export function CamposOpcoes({ o, aoMudar, toque }: { o: O; aoMudar: (m: Partial
           ? "Leve: sem retrovisor, um terço da torcida, HUD sem sombra e resolução menor. Torcida e resolução mudam na próxima corrida."
           : o.graficos === "auto" ? "Leve no celular e no tablet, completo no computador." : undefined}
       />
-      <Faixa nome="Direção" dica="rapidez" v={o.sensibilidade} faixa={F.sensibilidade} passo={0.05} mostra={(v) => `${Math.round(v * 100)}%`} aoMudar={(sensibilidade) => aoMudar({ sensibilidade })} />
+      <Faixa nome="Sensibilidade" dica="direção" v={o.sensibilidade} faixa={F.sensibilidade} passo={0.05} mostra={(v) => `${Math.round(v * 100)}%`} aoMudar={(sensibilidade) => aoMudar({ sensibilidade })} />
       <Faixa nome="Zona morta" v={o.zonaMorta} faixa={F.zonaMorta} passo={0.01} mostra={(v) => `${Math.round(v * 100)}%`} aoMudar={(zonaMorta) => aoMudar({ zonaMorta })} />
       <Faixa nome="Analógico" dica="fino no meio" v={o.curva} faixa={F.curva} passo={0.1} mostra={(v) => v.toFixed(1)} aoMudar={(curva) => aoMudar({ curva })} />
       <Faixa nome="Gatilhos" dica="fino no começo" v={o.gatilho} faixa={F.gatilho} passo={0.1} mostra={(v) => v.toFixed(1)} aoMudar={(gatilho) => aoMudar({ gatilho })} />
       <Seletor<boolean>
         nome="FPS" valor={o.fps} aoMudar={(fps) => aoMudar({ fps })} classeOpcao={OPCAO_COMPACTA}
         opcoes={[{ valor: false, rotulo: "Escondido" }, { valor: true, rotulo: "No canto" }]}
+      />
+      {/* acessibilidade (pacote 3) */}
+      <Seletor<boolean>
+        nome="Câmera" valor={o.calma} aoMudar={(calma) => aoMudar({ calma })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={[{ valor: false, rotulo: "Viva" }, { valor: true, rotulo: "Calma" }]}
+        dica={o.calma ? "Sem tremida, sem inclinar nas curvas e sem abrir a visão com a velocidade." : undefined}
+      />
+      <Seletor<boolean>
+        nome="Letras" valor={o.contraste} aoMudar={(contraste) => aoMudar({ contraste })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={[{ valor: false, rotulo: "Normais" }, { valor: true, rotulo: "Contorno" }]}
+      />
+      <Seletor<boolean>
+        nome="Cores" valor={o.daltonico} aoMudar={(daltonico) => aoMudar({ daltonico })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={[{ valor: false, rotulo: "Padrão" }, { valor: true, rotulo: "Daltônico" }]}
+        dica={o.daltonico ? "Azul no lugar do verde e laranja no lugar do vermelho." : undefined}
+      />
+      <Seletor<boolean>
+        nome="Legendas" valor={o.legendas} aoMudar={(legendas) => aoMudar({ legendas })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={[{ valor: false, rotulo: "Sem" }, { valor: true, rotulo: "Sons escritos" }]}
+        dica={o.legendas ? "Posição, última volta, infração, buzina, sirene, box e batida aparecem escritos." : undefined}
       />
       {toque && (
         <>
