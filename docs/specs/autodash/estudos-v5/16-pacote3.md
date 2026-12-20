@@ -49,4 +49,4 @@ feedback (na medida do possível)".
 
 ## Falta o dono ver
 
-(preenchido no fim)
+Ver "Feito em 20/12: pacote 3" no ABERTO.md: a migração v11 no Neon, a força num G29 de verdade, as metas da escola e o jeito das câmeras.
