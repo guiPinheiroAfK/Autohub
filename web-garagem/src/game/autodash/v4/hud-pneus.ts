@@ -2,6 +2,7 @@
 // sempre (960×540): o composto e quanto resta dele, à direita; e no meio, dentro da pit lane,
 // o limitador, a troca e o pneu que vai entrar.
 import type { Box } from "./mundo"
+import { noCanto } from "./hud-zoom"
 import { type Dano, totalDano } from "./dano"
 import { PIT } from "./pit"
 import { NOME_SERVICO, type Tarefa, planoDaParada, servicoEm } from "./oficina"
@@ -11,6 +12,8 @@ const NOME_TAREFA: Record<Tarefa, string> = { pneus: "TROCANDO PNEUS", frente: "
 import { COMPOSTOS, type Pneu, fatorDoDesgaste, PNEU_GASTO } from "./pneus"
 
 export interface EstadoPneus {
+  /** Celular deitado: o pneu cresce da direita e a pit lane do alto no meio (hud-zoom.ts). */
+  zoom?: number
   /** Sem pneu (sala com pneus desligados e dano ligado): só o dano e a pit lane. */
   pneu?: Pneu
   box: Box
@@ -85,6 +88,7 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
   x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
   // o pneu: um anel na cor do composto, a letra e a barra do que resta
   const cx = L - 54, cy = 262
+  x.save(); noCanto(x, L, cy, e.zoom)
   x.textAlign = "center"
   if (e.pneu) {
     const c = COMPOSTOS[e.pneu.composto], resta = 1 - e.pneu.desgaste
@@ -130,8 +134,10 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     if (t >= 0.01) { x.font = "bold 10px system-ui"; x.fillStyle = corDaZona(t); x.fillText(`DANO ${Math.round(t * 100)}%`, dx, cy + 32) }
   }
 
+  x.restore()
   // a pit lane, no meio
   const b = e.box, my = 168
+  noCanto(x, L / 2, 0, e.zoom)
   x.textAlign = "center"
   if (e.guincho != null) {
     // depois que o guincho leva, a tela é do resultado

@@ -1,14 +1,25 @@
 import { useState } from "react"
-import { type DirecaoToque, type Opcoes as O, type TamanhoToque, gravarOpcoes, lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { type DirecaoToque, type Graficos, type Opcoes as O, type TamanhoToque, gravarOpcoes, lerOpcoes } from "@/game/autodash/v4/opcoes"
 import { OPCAO_COMPACTA, Seletor } from "./Seletor"
 
-/** Volumes e, no toque, a direção, o tamanho dos botões e a vibração: no lobby e na pausa. */
+/** Volumes, gráficos e FPS e, no toque, a direção, o tamanho dos botões e a vibração: no lobby e na pausa. */
 export function CamposOpcoes({ o, aoMudar, toque }: { o: O; aoMudar: (m: Partial<O>) => void; toque: boolean }) {
   return (
     <div className="flex flex-col gap-2">
       <Volume nome="Volume" v={o.geral} aoMudar={(geral) => aoMudar({ geral })} />
       <Volume nome="Motores" v={o.motor} aoMudar={(motor) => aoMudar({ motor })} />
       <Volume nome="Efeitos" v={o.efeitos} aoMudar={(efeitos) => aoMudar({ efeitos })} />
+      <Seletor<Graficos>
+        nome="Gráficos" valor={o.graficos} aoMudar={(graficos) => aoMudar({ graficos })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={[{ valor: "auto", rotulo: "Automático" }, { valor: "completo", rotulo: "Completo" }, { valor: "leve", rotulo: "Leve" }]}
+        dica={o.graficos === "leve" || (o.graficos === "auto" && toque)
+          ? "Leve: sem retrovisor, um terço da torcida, HUD sem sombra e resolução menor. Torcida e resolução mudam na próxima corrida."
+          : o.graficos === "auto" ? "Leve no celular e no tablet, completo no computador." : undefined}
+      />
+      <Seletor<boolean>
+        nome="FPS" valor={o.fps} aoMudar={(fps) => aoMudar({ fps })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={[{ valor: false, rotulo: "Escondido" }, { valor: true, rotulo: "No canto" }]}
+      />
       {toque && (
         <>
           <Seletor<DirecaoToque>

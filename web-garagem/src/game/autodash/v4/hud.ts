@@ -4,6 +4,7 @@ import { type Carro, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ADVERTENCIA, TEXTO_ERRO, TEXTO_PENALIDADE, deltaFantasma, tempoDaVolta } from "./mundo"
+import { noCanto } from "./hud-zoom"
 import { type Pista } from "./pista"
 import { type Medalha, metas } from "./medalhas"
 import { LARGADA, type Largada } from "./largada"
@@ -19,6 +20,8 @@ const sinal = (d: number) => `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(2).rep
 const TOQUE_ALTO = 50
 
 export interface EstadoHud {
+  /** Quanto cada bloco cresce a partir do seu canto (hud-zoom.ts): >1 no celular deitado. */
+  zoom?: number
   /**
    * Jogando no toque (celular): px de tela que os botões do canto de baixo à direita ocupam
    * (Toque.tsx). Velocidade, marcha e giro vão para a esquerda deles, o mapa desce dos botões do
@@ -404,6 +407,8 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.save()
   // (px de tela → unidades do HUD: a tela tem clientWidth px e L unidades)
   const daDireita = e.toque ? e.toque * L / Math.max(1, x.canvas.clientWidth || W) : 0
+  const z = e.zoom
+  noCanto(x, L - daDireita, 540, z)
   x.translate(-daDireita, 0)
   x.textAlign = "right"; x.fillStyle = "#fff"; x.font = "bold 54px system-ui"
   x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 6
@@ -445,8 +450,13 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   // tempo da volta, última, melhor, delta
   x.textAlign = "left"
+  // o alto à esquerda: a volta, os setores, as medalhas e as posições
+  x.save(); noCanto(x, 0, 0, z)
   if (!e.semVolta) painelVolta(x, L, w, e)
   if (e.posicoes && !e.teclas) faixaPosicoes(x, 24, 180, e.posicoes)
+  x.restore()
+  // o alto no meio: letreiros, semáforo e o delta do fantasma
+  x.save(); noCanto(x, L / 2, 0, z)
   if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
   if (e.engenheiro) letreiroEngenheiro(x, L, e.engenheiro)
   if (e.largada) semaforo(x, L, e.largada)
@@ -457,6 +467,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillStyle = d <= 0 ? "#4ade80" : "#f87171"
     x.fillText(sinal(d), L / 2 + 154, 48)
   }
+  x.restore()
 
   // pneus (frente e trás): dá para ver quem saturou antes da saída
   x.shadowBlur = 0
@@ -482,10 +493,15 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   if (e.controle) luz("CONTROLE", true, false, 234)
   }
   const desce = e.toque ? TOQUE_ALTO * L / Math.max(1, x.canvas.clientWidth || W) : 0
+  // o vento cresce para a esquerda, sem cobrir o mapa (que fica do tamanho de sempre: é desenho,
+  // não letra, e maior ele descia por cima do pneu)
+  x.save(); noCanto(x, e.toque ? L - 170 : L - 40, 0, z)
   if (w.vento) indicadorVento(x, e.toque ? L - 225 : L - 90, e.toque ? 62 + desce : 190, w) // no toque, ao lado do mapa: embaixo é do pneu e dos botões
+  x.restore()
 
   // motivo do erro, grande, por 2,5 s
   const ultimo = w.eventos[w.eventos.length - 1]
+  x.save(); noCanto(x, L / 2, 0, z)
   if (ultimo && w.t - ultimo.t < 2.5 && !e.semErro) {
     x.textAlign = "center"; x.font = "bold 24px system-ui"
     x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 330, 196, 660, 40)
@@ -501,12 +517,13 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillStyle = "rgba(255,255,255,.75)"; x.font = "12px system-ui"; x.fillText(e.aviso.linha, L / 2, 179)
     x.shadowBlur = 6
   }
+  x.restore()
 
   if (e.etiquetas?.length) etiquetas(x, L, e.etiquetas)
   minimapa(x, w.pista, c, fantasma?.x ?? null, fantasma?.y ?? null, L - 90, 90 + desce, 140, e.rivais)
   if (e.vizinhos) {
     // o rival mais perto à frente e atrás, acima do vácuo, do acerto e da marcha (e fora dos botões do toque)
-    x.save(); x.shadowBlur = 0; x.textAlign = "right"; x.font = "bold 13px system-ui"
+    x.save(); noCanto(x, L - daDireita, 540, z); x.shadowBlur = 0; x.textAlign = "right"; x.font = "bold 13px system-ui"
     const { frente, tras } = e.vizinhos
     if (frente && frente.m < 400) { x.fillStyle = frente.m < 30 ? "#facc15" : "#e5e7eb"; x.fillText(`▲ ${frente.nome} ${Math.round(frente.m)} m`, L - 36 - daDireita, 380) }
     if (tras && tras.m < 150) { x.fillStyle = tras.m < 20 ? "#f87171" : "#cbd5e1"; x.fillText(`▼ ${tras.nome} ${Math.round(tras.m)} m`, L - 36 - daDireita, 397) }
@@ -516,6 +533,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     // "carro à esquerda / à direita": uma faixa na borda daquele lado, no meio da altura
     x.save(); x.shadowBlur = 0
     const esq = e.spotter === "esquerda", bx = esq ? 0 : L - 14
+    noCanto(x, esq ? 0 : L, 270, z)
     const g = x.createLinearGradient(esq ? 0 : L, 0, esq ? 14 : L - 14, 0)
     g.addColorStop(0, "rgba(250,204,21,.85)"); g.addColorStop(1, "rgba(250,204,21,0)")
     x.fillStyle = g; x.fillRect(bx, 170, 14, 200)
@@ -543,7 +561,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     }
     quebradas.forEach((l, i) => x.fillText(l, 246, 534 - (quebradas.length - 1 - i) * 15))
   }
-  if (e.fps !== null) { x.fillStyle = "#a3e635"; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }
+  if (e.fps !== null) { x.fillStyle = "#a3e635"; x.font = `bold ${e.zoom && e.zoom > 1 ? 15 : 12}px system-ui`; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }
   if (e.pausado) {
     // escurece o quadro congelado; o menu de pausa (HTML, da página) fica por cima
     x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(0, 0, L, 540)

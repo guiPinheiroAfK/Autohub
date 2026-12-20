@@ -10,7 +10,7 @@ describe("opções salvas", () => {
   })
   it("cada campo se defende sozinho", () => {
     const o = lerOpcoes(JSON.stringify({ direcao: "volante", tamanho: "gigante", geral: 4, motor: "alto", efeitos: 0.5, vibrar: false }))
-    expect(o).toEqual({ direcao: "volante", tamanho: "normal", vibrar: false, geral: 1, motor: 1, efeitos: 0.5 })
+    expect(o).toEqual({ direcao: "volante", tamanho: "normal", vibrar: false, graficos: "auto", fps: false, geral: 1, motor: 1, efeitos: 0.5 })
   })
   it("botões grandes e câmbio manual pedem mais espaço do HUD", () => {
     expect(larguraDoToque({ ...OPCOES_PADRAO, tamanho: "grande" }, true)).toBeGreaterThan(larguraDoToque(OPCOES_PADRAO, false))

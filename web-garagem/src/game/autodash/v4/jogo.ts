@@ -8,7 +8,8 @@ import { desenharSinais } from "./hud-sinais"
 import { acusticaDaRodovia } from "./marcos-rodovia"
 import { firmar, passoBloqueios, proximoBloqueio } from "./bloqueios"
 import { type Policia, encostou, estrelasDe, novaPolicia, passoPolicia, proximoRadar, sireneDe } from "./policia"
-import { type Opcoes, gravarOpcoes, lerOpcoes } from "./opcoes"
+import { type Opcoes, aparelhoDeToque, graficosLeves, gravarOpcoes, lerOpcoes } from "./opcoes"
+import { sombraNoHud, zoomDoHud } from "./hud-zoom"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type Comando, HZ, deriva, fracaoDoLimite, novoCarro, velocidade } from "./carro"
 import { AJUDAS_PADRAO, type Ajudas, type Teclas, lerRoda, lerTeclas, novaRodaMarcha, novoControle } from "./controle"
@@ -382,14 +383,17 @@ export class JogoV4 {
     this.setores = novosSetores(this.pista.comprimento)
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
     if (this.tutorial) posicionar(this.mundo, this.tutorial)
-    this.cena = new Cena3D(gl, this.pista, this.def, this.visual, this.clima)
+    this.leve = graficosLeves(this.opcoesAparelho, aparelhoDeToque())
+    this.cena = new Cena3D(gl, this.pista, this.def, this.visual, this.clima, this.leve)
     this.cena.modoCamera = lerCamera()
-    this.cena.retrovisorLigado = ler(CHAVE_RETROVISOR) !== "0"
+    // nos gráficos leves o espelho começa desligado (a pausa e a tecla 1 ligam)
+    this.cena.retrovisorLigado = !this.leve && ler(CHAVE_RETROVISOR) !== "0"
     this.criarRivais()
     this.criarTransito()
     this.criarDrift()
     this.criarArrancada()
     this.hud = hud.getContext("2d")!
+    if (this.leve) sombraNoHud(this.hud, false)
     this.onKey = (e) => this.tecla(e)
     this.onResize = () => this.ajustar()
     this.onRoda = (e) => {
@@ -449,7 +453,8 @@ export class JogoV4 {
     const r = this.caixa.getBoundingClientRect()
     const w = Math.max(320, Math.round(r.width)), h = Math.max(180, Math.round(r.height))
     this.cena.tamanho(w, h)
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    // o HUD é redesenhado inteiro a cada quadro: nos gráficos leves, 1,5 em vez de 2 (letra ainda nítida)
+    const dpr = Math.min(window.devicePixelRatio || 1, this.leve ? 1.5 : 2)
     const hc = this.hud.canvas
     hc.width = Math.round(w * dpr); hc.height = Math.round(h * dpr)
   }
@@ -764,11 +769,20 @@ export class JogoV4 {
     if (m.abs !== undefined) this.ajudas.abs = m.abs
     if (m.contra !== undefined) this.ajudas.contra = m.contra
     if (m.tc !== undefined || m.abs !== undefined || m.contra !== undefined) gravarAjudas(this.ajudas)
-    if (m.opcoes) { this.opcoesAparelho = { ...this.opcoesAparelho, ...m.opcoes }; gravarOpcoes(this.opcoesAparelho); this.som?.volumes(this.opcoesAparelho) }
+    if (m.opcoes) {
+      this.opcoesAparelho = { ...this.opcoesAparelho, ...m.opcoes }; gravarOpcoes(this.opcoesAparelho); this.som?.volumes(this.opcoesAparelho)
+      // gráficos: o HUD e o espelho mudam na hora; a resolução e a torcida, na próxima pista montada
+      const leve = graficosLeves(this.opcoesAparelho, aparelhoDeToque())
+      if (leve !== this.leve) { this.leve = leve; sombraNoHud(this.hud, !leve); if (leve) this.cena.retrovisorLigado = false; this.ajustar() }
+    }
     return this.estadoPausa
   }
   /** Volumes, toque e vibração (opcoes.ts). */
   private opcoesAparelho = lerOpcoes()
+  /** Gráficos leves (opcoes.ts `graficosLeves`), decididos ao montar a cena. */
+  private leve = false
+  /** Quanto os blocos do HUD crescem: no celular deitado (hud-zoom.ts). */
+  private get zoomHud() { return this.toquePx ? zoomDoHud(this.hud.canvas.clientHeight) : 1 }
 
   /** Celular: um tranco curto na batida (o controle tem o dele, gamepad.ts). */
   private tremeuEm = 0
@@ -883,7 +897,7 @@ export class JogoV4 {
     this.dicaEng = null; this.dicasRecentes = []
     const { modoCamera, linhaVisivel, retrovisorLigado } = this.cena
     this.cena.destruir()
-    this.cena = new Cena3D(this.gl, this.pista, this.def, this.visual, this.clima)
+    this.cena = new Cena3D(this.gl, this.pista, this.def, this.visual, this.clima, this.leve)
     this.cena.modoCamera = modoCamera; this.cena.linhaVisivel = linhaVisivel; this.cena.retrovisorLigado = retrovisorLigado
     this.cena.escala = this.escala.escala
     this.janelaIntervalo.length = this.janelaCusto.length = 0 // montar a cena pesa: não conta
@@ -2241,7 +2255,7 @@ export class JogoV4 {
     if (this.teclasAuto && velocidade(w.carro) > 15) { this.teclasAuto = false; this.mostrarTeclas = false; salvar(CHAVE_VIU_TECLAS, "1") }
     // sugere o [R] quando o carro está parado fora do traçado
     desenharHud(this.hud, hc.width, hc.height, w, {
-      toque: this.toquePx,
+      toque: this.toquePx, zoom: this.zoomHud,
       rebobinou: this.voltaRebobinada !== null && this.voltaRebobinada === w.voltaIni,
       semErro: this.tutorial !== null,
       penalidade: w.soPenalidade ? CORRIDA.penalidade : null,
@@ -2249,7 +2263,7 @@ export class JogoV4 {
       semVolta: this.tutorial !== null || this.arrancada !== null || this.transito !== null,
       ajudas: this.ajudas, fantasmaLigado: this.fantasmaLigado && !this.desafio && !this.transito && !this.temDrift, pausado: this.pausado,
       ajuda: this.mostrarAjuda || this.paradoT > RESGATE.parado,
-      fps: this.mostrarFps ? 1000 / media(this.quadros) : null, msPorQuadro: media(this.custo),
+      fps: this.mostrarFps || this.opcoesAparelho.fps ? 1000 / media(this.quadros) : null, msPorQuadro: media(this.custo),
       rotulos: this.rotulos,
       teclas: this.mostrarTeclas ? {
         apertadas: this.teclas, cmd: this.cmd,
@@ -2278,7 +2292,7 @@ export class JogoV4 {
       const c = this.corrida, L = this.pista.comprimento, todos = this.naCorrida()
       const eu = todos[0]
       desenharCorrida(this.hud, hc.width, hc.height, {
-        corrida: c, t: w.t, comAviso: !!this.avisoNaTela, foraDaLinha: w.voltaIni === null,
+        corrida: c, zoom: this.zoomHud, t: w.t, comAviso: !!this.avisoNaTela, foraDaLinha: w.voltaIni === null,
         volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
         penal: penalidade(c, w.cortes), bandeira: this.bandeiraNaTela(), resultado: c.fase === "fim" ? this.resultadoDaCorrida() : null,
         rodape: this.rodape(this.etapaValeu ? "Enter segue para a tabela" : this.opcoes.prova ? "Enter tenta de novo · Esc lobby" : "Enter corre de novo (com classificação) · Esc lobby"),
@@ -2287,13 +2301,13 @@ export class JogoV4 {
         this.avisoDeBox()
         const pit = this.pista.pit, L = this.pista.comprimento
         desenharPneus(this.hud, hc.width, hc.height, {
-          pneu: w.carro.pneu, box: w.box, temPit: !!pit, tecla: "4", voltaDeVolta: this.voltaDeVoltaAte !== null, dano: w.carro.dano,
+          zoom: this.zoomHud, pneu: w.carro.pneu, box: w.box, temPit: !!pit, tecla: "4", voltaDeVolta: this.voltaDeVoltaAte !== null, dano: w.carro.dano,
           ofertaBox: !!this.ofertaBox, ateEntrada: this.boxChamado && pit ? ((pit.entra - w.proj.s) % L + L) % L : null,
           guincho: this.destruidoEm === null ? null : Math.max(0, GUINCHO - (w.t - this.destruidoEm)),
         })
       }
     }
-    else if (this.bandeirasValem) { const b = this.bandeiraNaTela(); if (b) desenharBandeira(this.hud, hc.width, hc.height, b, w.t) }
+    else if (this.bandeirasValem) { const b = this.bandeiraNaTela(); if (b) desenharBandeira(this.hud, hc.width, hc.height, b, w.t, this.zoomHud) }
     if (this.tutorial) desenharTutorial(this.hud, hc.width, hc.height, this.tutorial, w.t, this.rodape("Enter repete o tutorial · Esc lobby"))
     if (this.arrancada) desenharArrancada(this.hud, hc.width, hc.height, { rodape: this.rodape(this.online ? "Esc sai da sala" : "Enter corre de novo · Esc lobby"), a: this.arrancada, recorde: this.recordeArrancada, novoRecorde: this.novoRecordeArrancada, rival: this.online?.outros()[0]?.nome ?? "RIVAL", online: !!this.online, totalOutro: this.totalDoOutro() })
     if (this.drift) desenharDrift(this.hud, hc.width, hc.height, { rodape: this.rodape("Enter corre de novo · O troca o modo · Esc lobby"), drift: this.drift, recorde: this.recordeDrift, novo: this.novoRecordeDrift, t: w.t, piloto: this.demo !== null && !this.tutorial, bot: this.driftDoBot, dano: this.danoDoCarro() })

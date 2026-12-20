@@ -347,11 +347,19 @@ export class Cena3D {
   private forcaSol = 0
   private naRodovia = false
 
-  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, clima: Clima = climaDe()) {
+  /**
+   * Gráficos leves (opcoes.ts `Graficos`): no máximo 1 pixel por pixel de tela (o 1,5 de sempre
+   * num celular de tela densa são 2,25 vezes os pixels) e um terço da torcida.
+   */
+  readonly leve: boolean
+  private get tetoPixel() { return Math.min(window.devicePixelRatio || 1, this.leve ? 1 : 1.5) }
+
+  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, clima: Clima = climaDe(), leve = false) {
     this.pista = pista
     this.def = def
+    this.leve = leve
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+    this.renderer.setPixelRatio(this.tetoPixel)
     // a hora e a névoa do lobby (hora.ts): só desenho, lidas ao montar a cena
     const s = this.scene, amb = ambienteDe(pista, lerHora(), lerNevoa(), clima)
     s.background = new Color(amb.horizonte)
@@ -498,7 +506,7 @@ export class Cena3D {
     const evitar = (x: number, y: number) => evitarCen(x, y) || arredor(x, y) || daEstacao(x, y)
     this.arvores(s, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve)
     // a torcida de todas as arquibancadas e da grade: uma malha, animada no shader (torcida3d.ts)
-    const assentos = assentosDaCena(s)
+    const assentos = assentosDaCena(s).filter((_, k) => !leve || k % 3 === 0)
     if (assentos.length) { this.torcida = new Torcida(assentos, pista, 31, clima); s.add(this.torcida.malha) }
     const queda = quedaDo(clima)
     if (queda) this.queda = new Precipitacao(s, queda, !!amb.escuro)
@@ -846,7 +854,7 @@ export class Cena3D {
 
   tamanho(w: number, h: number) {
     this.renderer.setSize(w, h, false)
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5) * this.escala)
+    this.renderer.setPixelRatio(this.tetoPixel * this.escala)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
   }

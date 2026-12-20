@@ -5,16 +5,26 @@ import { gravar, ler } from "./salvos"
 /** Como se vira no toque: os botões ◀ ▶, um volante que o dedo arrasta ou inclinando o celular. */
 export type DirecaoToque = "botoes" | "volante" | "inclinar"
 export type TamanhoToque = "pequeno" | "normal" | "grande"
+/**
+ * Gráficos (pacote 2 do celular): "leve" tira o retrovisor (desenhar o espelho é a cena de novo,
+ * um terço do quadro: estudo 04-otimizacao.md), deixa um terço da torcida, desenha o HUD sem
+ * sombra no texto (a sombra borrada é o mais caro do canvas 2D no celular) e não passa de 1 pixel
+ * por pixel de tela. "auto": leve nas telas de toque, completo no resto.
+ */
+export type Graficos = "auto" | "completo" | "leve"
 
 export interface Opcoes {
   direcao: DirecaoToque
   tamanho: TamanhoToque
   vibrar: boolean
+  graficos: Graficos
+  /** Os quadros por segundo no canto (a tecla 9 também liga; no celular não há tecla). */
+  fps: boolean
   /** 0..1 */
   geral: number; motor: number; efeitos: number
 }
 
-export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, geral: 1, motor: 1, efeitos: 1 }
+export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, geral: 1, motor: 1, efeitos: 1 }
 export const ESCALA_TOQUE: Record<TamanhoToque, number> = { pequeno: 0.85, normal: 1, grande: 1.18 }
 export const CHAVE_OPCOES = "autodash_v4_opcoes"
 
@@ -29,11 +39,19 @@ export function lerOpcoes(txt: string | null = ler(CHAVE_OPCOES)): Opcoes {
       direcao: o.direcao === "volante" || o.direcao === "inclinar" ? o.direcao : "botoes",
       tamanho: o.tamanho === "pequeno" || o.tamanho === "grande" ? o.tamanho : "normal",
       vibrar: o.vibrar !== false,
+      graficos: o.graficos === "completo" || o.graficos === "leve" ? o.graficos : "auto",
+      fps: o.fps === true,
       geral: volume(o.geral, p.geral), motor: volume(o.motor, p.motor), efeitos: volume(o.efeitos, p.efeitos),
     }
   } catch { return { ...p } }
 }
 export const gravarOpcoes = (o: Opcoes) => gravar(CHAVE_OPCOES, JSON.stringify(o))
+
+/** O aparelho é de toque (o dedo é o ponteiro principal)? Sem `matchMedia` (testes), não. */
+export const aparelhoDeToque = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches
+
+/** Os gráficos leves valem? (no "auto", nas telas de toque) */
+export const graficosLeves = (o: Pick<Opcoes, "graficos">, toque: boolean): boolean => o.graficos === "leve" || (o.graficos === "auto" && toque)
 
 export const INCLINAR = { morta: 2.5, cheio: 26 } // graus: parado na mão nunca é zero; volante no batente
 
