@@ -11,7 +11,7 @@ vi.mock("../render3d", () => ({
   },
 }))
 vi.mock("../som", () => ({
-  SomMotor: class { mudo = false; alternar() { this.mudo = !this.mudo } volumes() {} fechar = vi.fn(); trocarMotor() {} },
+  SomMotor: class { mudo = false; emPausa = false; alternar() { this.mudo = !this.mudo } pausar(sim: boolean) { this.emPausa = sim } volumes() {} fechar = vi.fn(); trocarMotor() {} },
   descreverMotor: () => ({ nome: "" }),
 }))
 
@@ -93,6 +93,17 @@ describe("pausa", () => {
     expect(jogo.largada).not.toBe(largada)
     expect(priv.pausado).toBe(false)
     expect(aoPausar).toHaveBeenLastCalledWith(false)
+    jogo.destruir()
+  })
+
+  it("pausado, o jogo fica quieto; continuando, o som volta (dono, 19/12)", () => {
+    const { jogo, priv } = novoJogo()
+    jogo.alternarSom(); jogo.alternarSom() // cria o som (primeiro gesto) e deixa como estava
+    const som = (priv as unknown as { som: { emPausa: boolean } }).som
+    jogo.pausar(true)
+    expect(som.emPausa).toBe(true)
+    jogo.pausar(false)
+    expect(som.emPausa).toBe(false)
     jogo.destruir()
   })
 

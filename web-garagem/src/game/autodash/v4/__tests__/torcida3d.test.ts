@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest"
 import { Group, Object3D, Scene, Vector3 } from "three"
 import { PISTA_TESTE, montarPista } from "../pista"
-import { TORCIDA, Torcida, assentosDaCena, assentosDe, lugaresNoDegrau } from "../torcida3d"
+import { TORCIDA, Torcida, assentosDaCena, assentosDe, lugaresNoDegrau, torcidaNoClima } from "../torcida3d"
 
 const sorte = () => { let k = 3; return () => ((k = (k * 16807) % 2147483647) / 2147483647) }
 
@@ -42,5 +42,21 @@ describe("a torcida", () => {
     expect(u.uN.value).toBe(TORCIDA.carros)
     expect(u.uFesta.value).toBeGreaterThan(0)
     expect(u.uFesta.value).toBeLessThan(1)
+  })
+  it("veste o clima: casaco no frio, capa e guarda-chuva na chuva, e menos gente molhada", () => {
+    expect(torcidaNoClima({ estacao: "verao", tempo: "seco" }).cores).toBe(TORCIDA.cores)
+    expect(torcidaNoClima({ estacao: "inverno", tempo: "seco" }).cores).toBe(TORCIDA.coresFrio)
+    expect(torcidaNoClima({ estacao: "inverno", tempo: "neve" }).guarda).toBe(0)
+    const sentados = Array.from({ length: 400 }, (_, k) => ({ x: k, h: 0, z: 0, giro: 0 }))
+    const pista = montarPista(PISTA_TESTE)
+    const seca = new Torcida(sentados, pista), molhada = new Torcida(sentados, pista, 31, { estacao: "verao", tempo: "chuva" })
+    expect(seca.total).toBe(400)
+    expect(molhada.total).toBeGreaterThan(400 * 0.6)
+    expect(molhada.total).toBeLessThan(400 * 0.8)
+    const g = Array.from(molhada.malha.geometry.attributes.aGuarda.array as Float32Array)
+    const abertos = g.filter((v) => v === 1).length / g.length
+    expect(abertos).toBeGreaterThan(0.3); expect(abertos).toBeLessThan(0.55)
+    // a lona só existe na malha da chuva (no seco, nada de vértice a mais)
+    expect(molhada.malha.geometry.attributes.position.count).toBeGreaterThan(seca.malha.geometry.attributes.position.count)
   })
 })

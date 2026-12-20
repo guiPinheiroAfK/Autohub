@@ -133,6 +133,8 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
     const dx = xTopo - xPara, dy = 1.27 - 0.8, comp = Math.hypot(dx, dy)
     for (const z of [-Wc * 0.43, Wc * 0.43]) p.caixa(painel, comp, 0.07, 0.09, (xPara + xTopo) / 2, 1.035, z, 0, 0, Math.atan2(dy, dx))
   }
+  // onde fica o vidro da frente (parabrisa3d.ts: as gotas e o limpador na chuva); aberto não tem
+  g.userData.parabrisa = cab.aberto ? null : { base: new Vector3(xPara, 0.8, 0), topo: new Vector3(xTopo, 1.27, 0), largura: Wc * 0.86 }
   // portas: o friso da janela à altura do cotovelo (no protótipo, laterais altas e mais perto)
   const zPorta = apertado ? Wc * 0.4 : Wc * 0.46
   const hPorta = apertado ? 0.62 : 0.46, yPorta = apertado ? 0.71 : 0.63

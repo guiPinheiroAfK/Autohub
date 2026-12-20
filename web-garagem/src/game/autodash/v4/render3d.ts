@@ -10,7 +10,7 @@ import type { PainelDeBordo } from "./painel3d"
 import { esquentarFreios } from "./freio3d"
 import { type CorDoPainel, PaineisDeBandeira } from "./bandeiras3d"
 import {
-  AmbientLight, BoxGeometry, BufferAttribute, Float32BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  AmbientLight, BoxGeometry, BufferAttribute, Float32BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, IcosahedronGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
@@ -28,6 +28,7 @@ import { montarTela } from "./tela3d"
 import { lerHora, lerNevoa, misturar } from "./hora"
 import { type Clima, climaDe, pocasDa } from "./clima"
 import { Precipitacao, montarEstacao, quedaDo } from "./estacao3d"
+import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
 import { ALERTA, SEM_SINAIS, type Sinais } from "./sinais"
 import { LuzesSinais } from "./sinais3d"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
@@ -273,6 +274,8 @@ export class Cena3D {
 
   /** O que cai do céu perto da câmera (estacao3d.ts), quando o clima tem. */
   private queda: Precipitacao | null = null
+  /** As gotas e o limpador no para-brisa, de dentro, na chuva e na neve (parabrisa3d.ts). */
+  private parabrisa: ParaBrisaMolhado | null = null
   /** O material da borda das vagas do jogador (pisca). */
   private destaqueVaga: MeshBasicMaterial | null = null
   /**
@@ -496,7 +499,7 @@ export class Cena3D {
     this.arvores(s, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve)
     // a torcida de todas as arquibancadas e da grade: uma malha, animada no shader (torcida3d.ts)
     const assentos = assentosDaCena(s)
-    if (assentos.length) { this.torcida = new Torcida(assentos, pista); s.add(this.torcida.malha) }
+    if (assentos.length) { this.torcida = new Torcida(assentos, pista, 31, clima); s.add(this.torcida.malha) }
     const queda = quedaDo(clima)
     if (queda) this.queda = new Precipitacao(s, queda, !!amb.escuro)
     this.spray = chuva ? SPRAY.chuva : neve ? SPRAY.neve : null
@@ -540,6 +543,9 @@ export class Cena3D {
     if (amb.escuro) this.carro.add(farois(def)) // à noite, o facho dos faróis no chão (estudo 01, mais vida)
     this.cockpit = montarCockpit(def); this.cockpit.visible = false
     ;(this.carro.userData.chassi as Group).add(this.cockpit)
+    // na chuva e na neve, de dentro: as gotas (ou flocos) no vidro e o limpador (parabrisa3d.ts)
+    const vidro = this.cockpit.userData.parabrisa as Vidro | null
+    if ((chuva || neve) && vidro) { this.parabrisa = new ParaBrisaMolhado(vidro, neve, !!amb.escuro); this.parabrisa.grupo.visible = true; this.cockpit.add(this.parabrisa.grupo) }
     // retrovisor: a imagem de trás num quadro preto, espelhada (o que está à esquerda fica à esquerda)
     this.retroAlvo.texture.colorSpace = SRGBColorSpace
     this.retroAlvo.texture.repeat.x = -1; this.retroAlvo.texture.offset.x = 1
@@ -636,14 +642,17 @@ export class Cena3D {
     s.add(m)
   }
 
-  private arvores(s: Scene, N: number, corCopa: number, evitar: (x: number, y: number) => boolean, alcance: number, manchas: Mancha[], sol: readonly [number, number, number], forma: "pinheiro" | "palmeira" = "pinheiro", copas: number[] = [], neve = false) {
+  private arvores(s: Scene, N: number, corCopa: number, evitar: (x: number, y: number) => boolean, alcance: number, manchas: Mancha[], sol: readonly [number, number, number], forma: "pinheiro" | "palmeira" | "caatinga" = "pinheiro", copas: number[] = [], neve = false) {
     if (!N) return
     const luz = direcaoDaSombra(sol), chao = this.terreno.altura
-    const p = this.pista, palmeira = forma === "palmeira"
-    // palmeira: tronco fino de 7 m e copa de folhas abertas (um guarda-chuva baixo de 8 lados)
-    const tronco = new InstancedMesh(palmeira ? new CylinderGeometry(0.16, 0.26, 7, 6) : new CylinderGeometry(0.25, 0.35, 2.2, 6), new MeshLambertMaterial({ color: palmeira ? 0x8a6a48 : COR.tronco }), N)
-    const copa = new InstancedMesh(palmeira ? new ConeGeometry(3.1, 1.5, 8).translate(0, -0.3, 0) : new ConeGeometry(2.2, 6, 7), new MeshLambertMaterial({ color: corCopa, flatShading: palmeira }), N)
-    const [meioTronco, alturaCopa] = palmeira ? [3.5, 7.1] : [1.1, 4.8]
+    const p = this.pista, palmeira = forma === "palmeira", caatinga = forma === "caatinga"
+    // palmeira: tronco fino de 7 m e copa de folhas abertas (um guarda-chuva baixo de 8 lados);
+    // caatinga: tronco claro e torto de 2,6 m e copa baixa e larga, achatada (a árvore do sertão)
+    const tronco = new InstancedMesh(palmeira ? new CylinderGeometry(0.16, 0.26, 7, 6) : caatinga ? new CylinderGeometry(0.11, 0.2, 2.6, 4, 1, true).rotateZ(0.12) : new CylinderGeometry(0.25, 0.35, 2.2, 6),
+      new MeshLambertMaterial({ color: palmeira ? 0x8a6a48 : caatinga ? 0xb9ad98 : COR.tronco }), N)
+    const copa = new InstancedMesh(palmeira ? new ConeGeometry(3.1, 1.5, 8).translate(0, -0.3, 0) : caatinga ? copaDaCaatinga() : new ConeGeometry(2.2, 6, 7),
+      new MeshLambertMaterial({ color: corCopa, flatShading: palmeira || caatinga }), N)
+    const [meioTronco, alturaCopa] = palmeira ? [3.5, 7.1] : caatinga ? [1.3, 3] : [1.1, 4.8]
     const corDaCopa = new Color()
     if (copas.length) (copa.material as MeshLambertMaterial).color.setHex(0xffffff)
     const o = new Object3D()
@@ -660,7 +669,7 @@ export class Cena3D {
       const esc = 0.8 + rnd() * 0.6
       const h = this.terreno.altura(q.x, q.y) - 0.3 // um pouco enterrada: no morro o pé não fica no ar
       o.position.set(q.x, h + meioTronco * esc, -q.y); o.scale.setScalar(esc)
-      if (palmeira) o.rotation.set(0, rnd() * 6.3, 0) // a copa gira, as folhas não ficam todas iguais
+      if (palmeira || caatinga) o.rotation.set(0, rnd() * 6.3, 0) // a copa gira, as folhas não ficam todas iguais
       o.updateMatrix(); tronco.setMatrixAt(k, o.matrix)
       o.position.y = h + alturaCopa * esc; o.updateMatrix(); copa.setMatrixAt(k, o.matrix)
       // a estação pinta cada copa com uma cor da paleta, um pouco mais clara ou escura
@@ -682,12 +691,20 @@ export class Cena3D {
     tronco.count = copa.count = k
     s.add(tronco, copa)
     // na neve: o pinheiro segue verde, com neve no alto e numa camada nos galhos do meio
-    if (neve && !palmeira && k) {
+    if (neve && !palmeira && !caatinga && k) {
       const capa = new InstancedMesh(mergeGeometries([
         new ConeGeometry(0.72, 1.95, 7).translate(0, 2.12, 0),
         new CylinderGeometry(1.05, 1.3, 0.5, 7, 1, true).translate(0, -0.05, 0),
         new CylinderGeometry(1.62, 1.9, 0.4, 7, 1, true).translate(0, -1.6, 0),
       ])!, new MeshLambertMaterial({ color: 0xf3f6f9, emissive: 0x5a6068, side: DoubleSide }), k)
+      const mtx = new Matrix4()
+      for (let q = 0; q < k; q++) { copa.getMatrixAt(q, mtx); capa.setMatrixAt(q, mtx) }
+      s.add(capa)
+    }
+    // na neve a palmeira leva uma capa de neve por cima das folhas (um cone um pouco menor, com
+    // a mesma inclinação, colado em cima da copa): a palmeira verde no meio do branco destoava
+    if (neve && palmeira && k) {
+      const capa = new InstancedMesh(new ConeGeometry(2.6, 1.258, 8, 1, true).translate(0, -0.119, 0), new MeshLambertMaterial({ color: 0xf3f6f9, emissive: 0x5a6068, flatShading: true }), k)
       const mtx = new Matrix4()
       for (let q = 0; q < k; q++) { copa.getMatrixAt(q, mtx); capa.setMatrixAt(q, mtx) }
       s.add(capa)
@@ -1593,6 +1610,7 @@ export class Cena3D {
       this.queda.atualizar(h, this.camera.position, this.ar, this.pista.tempo?.forca ?? 0.5)
       this.queda.obj.visible = coberto < 1
     }
+    if (this.parabrisa && this.cockpit.visible) this.parabrisa.atualizar(h, this.pista.tempo?.forca ?? 0.5, coberto > 0.5)
     // só na câmera de trás do carro: quem cola na traseira não tapa a vista
     const deTras = !capo && !dentro && !vista && !resgate && !this.podio && !this.olharDe
     ligarSomePerto(deTras ? this.camera.position.distanceTo(g.position) : null, this.camera, this.renderer.domElement.width)
@@ -1695,6 +1713,7 @@ export class Cena3D {
   }
 
   destruir() {
+    this.parabrisa?.destruir()
     soltar(this.scene)
     this.retroAlvo.dispose()
     this.renderer.dispose()
@@ -1716,6 +1735,14 @@ export class Cena3D {
  * A cor do chão como ela sai na tela (a média da textura, com a luz de dia), para o pé dos
  * morros emendar com o plano. Sem canvas (testes), um verde de grama.
  */
+/** A copa da caatinga: três bolos achatados e tortos juntos (a copa baixa, larga e falhada). */
+function copaDaCaatinga(): BufferGeometry {
+  return mergeGeometries([
+    new IcosahedronGeometry(1.7, 0).scale(1.5, 0.55, 1.2).translate(0.2, 0, 0.1),
+    new IcosahedronGeometry(1.3, 0).scale(1.1, 0.55, 1).translate(-1.1, 0.3, -0.5),
+  ])!
+}
+
 function corMedia(t: { image?: unknown }, sol: number): number {
   const cv = t.image as HTMLCanvasElement | undefined, ctx = cv?.getContext?.("2d")
   const d = ctx?.getImageData?.(0, 0, cv!.width, cv!.height)?.data

@@ -60,6 +60,17 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
 
 export type BandeiraNaTela = "amarela" | "verde" | "azul" | "pretaBranca"
 
+/**
+ * Só a bandeira, no mesmo lugar da corrida: nas voltas livres com rivais não há P nem volta
+ * para mostrar, mas as bandeiras valem (dono, 19/12: "não vi nada das bandeiras").
+ */
+export function desenharBandeira(x: CanvasRenderingContext2D, W: number, H: number, b: BandeiraNaTela, t: number) {
+  const s = H / 540, L = W / s
+  x.save(); x.scale(s, s)
+  bandeira(x, L / 2 - 165, 100, b, t)
+  x.restore()
+}
+
 const BANDEIRA: Record<BandeiraNaTela, { rotulo: string; dica: string }> = {
   amarela: { rotulo: "AMARELA", dica: "não ultrapasse" },
   verde: { rotulo: "VERDE", dica: "pista livre" },

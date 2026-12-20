@@ -13,7 +13,7 @@ import { vizinho } from "./linhas"
 import type { DoLobby } from "./modos"
 import { SeletorDano } from "./SeletorDano"
 
-const AMBIENTE: Record<string, string> = { dia: "dia claro", serra: "morro · tarde", porto: "rua · noite", litoral: "praia · pôr do sol" }
+const AMBIENTE: Record<string, string> = { dia: "dia claro", serra: "morro · tarde", porto: "rua · noite", litoral: "praia · pôr do sol", sertao: "sertão · sol a pino" }
 const NOME_LARGADA = { sorteio: "Sorteio", pole: "Pole", meio: "Meio", ultimo: "Último" } as const
 const DICA_TRASEIRA = {
   presa: "Segura mais: sai de lado só com o freio de mão e gás firme. Para quem já pegou o jeito.",

@@ -564,7 +564,20 @@ export class SomMotor {
   /** Os barulhos da equipe do box neste quadro (equipe3d.ts), ouvidos da câmera. */
   box(sons: readonly SomDaEquipe[], ouvido: Ouvido) { if (sons.length) this.somBox.tocar(sons, ouvido, this.mudo) }
 
-  alternar() { this.mudo = !this.mudo; this.bus?.setMuted(this.mudo); this.busRival?.setMuted(this.mudo); this.volumes(this.nivel) }
+  alternar() { this.mudo = !this.mudo; this.calar() }
+
+  /**
+   * Menu de pausa (dono, 19/12: "quando a gente aperta o Esc seria bom se o jogo ficasse
+   * quieto"): tudo some, motor gravado, rivais, plateia e box, e volta como estava ao continuar.
+   */
+  private emPausa = false
+  pausar(sim: boolean) { if (sim !== this.emPausa) { this.emPausa = sim; this.calar() } }
+
+  private calar() {
+    const quieto = this.mudo || this.emPausa
+    this.bus?.setMuted(quieto); this.busRival?.setMuted(quieto)
+    this.volumes(this.nivel)
+  }
 
   private acustica = "aberto"
   /** Onde o carro está: o motor ecoa no túnel e embaixo do viaduto (rodovia). */
@@ -579,14 +592,14 @@ export class SomMotor {
   volumes(v: { geral: number; motor: number; efeitos: number }) {
     this.nivel = { geral: v.geral, motor: v.motor, efeitos: v.efeitos }
     const t = this.ctx.currentTime
-    this.mestre.gain.setTargetAtTime(MIXAGEM.mestre * v.geral, t, 0.02)
+    this.mestre.gain.setTargetAtTime(this.emPausa ? 0 : MIXAGEM.mestre * v.geral, t, 0.02)
     this.motores.gain.setTargetAtTime(v.motor, t, 0.02)
     this.efeitos.gain.setTargetAtTime(v.efeitos, t, 0.02)
     // o AudioBus é do motor antigo e só sabe ligar e desligar: o ganho de saída dele (0,5) é
     // ajustado por fora, e o mudo, que o reescreve, chama isto de novo
     for (const bus of [this.bus, this.busRival]) {
       const saida = (bus as unknown as { master?: GainNode | null } | null)?.master
-      if (saida && !this.mudo) saida.gain.value = 0.5 * v.geral * v.motor
+      if (saida && !this.mudo && !this.emPausa) saida.gain.value = 0.5 * v.geral * v.motor
     }
   }
 
