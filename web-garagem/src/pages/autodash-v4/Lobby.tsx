@@ -27,7 +27,7 @@ import { MODO } from "./lobby/modos"
 import { PainelCarro } from "./lobby/PainelCarro"
 import { PainelClima } from "./lobby/PainelClima"
 import { PainelDirecao } from "./lobby/PainelDirecao"
-import { PainelArrancada, PainelTransito, PainelTutorial } from "./lobby/PainelLugar"
+import { PainelArrancada, PainelEscola, PainelTransito, PainelTutorial } from "./lobby/PainelLugar"
 import { PainelPista } from "./lobby/PainelPista"
 import { TELA_BAIXA, TELA_LARGA, useMedia } from "./lobby/useMedia"
 import { OpcoesDoAparelho } from "./Opcoes"
@@ -39,6 +39,7 @@ import { useToque } from "./useToque"
 interface Props {
   aoCorrer: () => void
   aoTutorial: () => void
+  aoEscola: () => void
   aoArrancada: () => void
   aoEvento: () => void
   /** Correr a próxima etapa da copa e o desafio de hoje (provas marcadas, prova.ts). */
@@ -63,7 +64,7 @@ const DEITADO: Margens = { esquerda: 0, direita: 0, topo: 95, base: 0 }
  * alto, as opções em abas e o CORRER sempre à vista. No PC cabe numa tela; no celular empilha e
  * rola. Cada troca grava na hora as chaves que o jogo lê (salvos.ts).
  */
-export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela }: Props) {
+export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela }: Props) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
   const [janela, setJanela] = useState<NomeJanela | null>(naTabela ? "campeonato" : null)
   const [aba, setAba] = useState<Aba>("prova")
@@ -86,6 +87,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, ao
     gravarEscolhas(e)
     if (e.modo === "arrancada") aoArrancada()
     else if (e.modo === "tutorial") aoTutorial()
+    else if (e.modo === "escola") aoEscola()
     else aoCorrer()
   }
   const fechar = () => {
@@ -186,6 +188,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoArrancada, aoEvento, aoEtapa, ao
                   ? <PainelPista {...doLobby} lista={lista} pista={pista} aoPista={escolherPista} nivel={nivel} aoEvento={() => { gravarEscolhas(e); aoEvento() }} />
                   : e.modo === "transito" ? <PainelTransito {...doLobby} />
                   : e.modo === "arrancada" ? <PainelArrancada carro={carro} />
+                  : e.modo === "escola" ? <PainelEscola />
                   : <PainelTutorial />)}
                 {aba === "carro" && <PainelCarro {...doLobby} pintura={pintura} aoPintar={trocarPintura} aoGaragem={() => setJanela("garagem")} />}
                 {aba === "clima" && <PainelClima e={e} mudar={mudar} sempreNoite={naPista && pista.ambiente === "porto"} />}

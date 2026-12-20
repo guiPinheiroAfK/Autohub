@@ -25,6 +25,7 @@ interface Props {
   desafio?: Desafio | null
   online?: CorridaOnline
   tutorial?: boolean
+  escola?: boolean
   arrancada?: boolean
   evento?: boolean
   /** Prova marcada (campeonato ou desafio do dia) e, no segundo caso, a meta. */
@@ -34,7 +35,7 @@ interface Props {
   aoSeguir?: () => void
 }
 
-export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, evento, prova, desafioDoDia, aoSeguir }: Props) {
+export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancada, evento, prova, desafioDoDia, aoSeguir }: Props) {
   const caixaRef = useRef<HTMLDivElement>(null)
   const glRef = useRef<HTMLCanvasElement>(null)
   const hudRef = useRef<HTMLCanvasElement>(null)
@@ -44,6 +45,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
   /** A corrida ao vivo também (a sala é criada antes, na página da sala). */
   const onlineInicial = useRef(online)
   const tutorialInicial = useRef(tutorial)
+  const escolaInicial = useRef(escola)
   const arrancadaInicial = useRef(arrancada)
   const eventoInicial = useRef(evento)
   const provaInicial = useRef(prova)
@@ -58,7 +60,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
   const toque = useToque()
   const [estadoToque, setEstadoToque] = useState<EstadoToque | null>(null)
   const [opcoes, setOpcoes] = useState(lerOpcoes)
-  const [modoDica] = useState<ModoDica>(() => online ? "sala" : prova ? prova.modo : tutorial ? "tutorial" : arrancada ? "arrancada" : desafio ? "relogio"
+  const [modoDica] = useState<ModoDica>(() => online ? "sala" : prova ? prova.modo : tutorial ? "tutorial" : escola ? "escola" : arrancada ? "arrancada" : desafio ? "relogio"
     : lerTransito() ? "transito" : lerDrift() ? "drift" : lerNivelRivais() ? "corrida" : "relogio")
   usePadMenu(!!pausa) // o replay abre por cima da pausa: B (Esc) sai dele
   const [empe, setEmpe] = useState(() => typeof matchMedia === "function" && matchMedia("(orientation: portrait)").matches)
@@ -98,6 +100,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, arrancada, event
           desafio: desafioInicial.current ?? undefined,
           online: onlineInicial.current,
           tutorial: tutorialInicial.current,
+          escola: escolaInicial.current,
           arrancada: arrancadaInicial.current,
           evento: eventoInicial.current,
           prova: provaInicial.current,
