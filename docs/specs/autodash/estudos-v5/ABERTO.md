@@ -601,3 +601,21 @@ Cada forma liga isso com `secoes` (visual.ts); sem `secoes`, ela segue extrudada
 **Falta (do dono julgar):** se o Sertão é divertido e bonito, a densidade da caatinga e se ele
 entra em mais alguma copa. A física das pistas antigas não mudou.
 
+## Feito em 20/12: pacote 2 do celular
+
+- **HUD legível deitado** (`hud-zoom.ts`): num celular deitado (~360–390 px de altura) cada
+  bloco do HUD cresce a partir do seu canto, até 1,35× (letra de ~0,95 px por unidade): a volta
+  e as posições do alto à esquerda, a velocidade e a marcha de baixo à direita, o letreiro, o
+  semáforo e o painel da corrida do alto no meio, o pneu da direita, o vento para a esquerda. O
+  mapa fica do tamanho de sempre (maior, descia por cima do pneu). No computador nada muda.
+- **Gráficos: Automático / Completo / Leve** (Controles e som, e na pausa em "Câmera, ajudas,
+  volume e gráficos"). O automático é leve no celular e no tablet. Leve: o retrovisor começa
+  desligado, um terço da torcida, o HUD sem sombra borrada no texto, a cena em 1 pixel por pixel
+  de tela (era até 1,5) e o HUD em 1,5 (era até 2). HUD e espelho mudam na hora; torcida e
+  resolução, na próxima corrida.
+- **FPS no canto** como opção (no celular não há a tecla 9).
+
+**Falta:** medir num celular de verdade (o dono: ligar "FPS: No canto" e correr com Completo e
+com Leve), e o dono dizer se o HUD maior ficou bom. Só foi visto no navegador emulando um celular
+de 760×360.
+

@@ -62,7 +62,7 @@ export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVolt
         <Chave nome="Fantasma" ligado={estado.fantasma} tecla="G" onClick={() => setEstado(alternar("fantasma"))} />
         <Chave nome="Linha de corrida" ligado={estado.linha} tecla="L" onClick={() => setEstado(alternar("linha"))} />
         <Chave nome="Som" ligado={estado.som} tecla="M" onClick={() => setEstado(alternar("som"))} />
-        <Item onClick={() => setAberta((a) => (a === "ajustes" ? null : "ajustes"))} aria-expanded={aberta === "ajustes"}>Câmera, ajudas e volume {aberta === "ajustes" ? "▴" : "▾"}</Item>
+        <Item onClick={() => setAberta((a) => (a === "ajustes" ? null : "ajustes"))} aria-expanded={aberta === "ajustes"}>Câmera, ajudas, volume e gráficos {aberta === "ajustes" ? "▴" : "▾"}</Item>
         {aberta === "ajustes" && (
           <div className="my-1 flex flex-col gap-2 rounded-xl border border-border p-3">
             <Seletor nome="Câmera" valor={estado.camera} aoMudar={(camera) => troca({ camera })} opcoes={CAMERAS.map((c, i) => ({ valor: i, rotulo: c }))} classeOpcao={OPCAO_COMPACTA} />

@@ -2,9 +2,12 @@
 // (960×540): a classificação (volta n/2 e a melhor), a grade (em que casa larga), a corrida
 // (volta n/N, posição e a penalidade de corte) e a classificação final na bandeirada.
 import { CORRIDA, type Corrida, type Resultado, restaClass, tempoCorrida } from "./corrida"
+import { noCanto } from "./hud-zoom"
 
 export interface EstadoCorrida {
   corrida: Corrida
+  /** Celular deitado: os blocos crescem a partir do alto no meio (hud-zoom.ts). */
+  zoom?: number
   t: number
   /** Há um aviso no mesmo lugar (hud.ts): a grade espera ele sair. */
   comAviso: boolean
@@ -29,6 +32,7 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
   x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
   // logo abaixo do retrovisor (que ocupa o alto do meio até ~78)
   const y = 106
+  x.save(); noCanto(x, L / 2, 80, e.zoom)
   if (c.fase === "classificacao") {
     x.font = "bold 12px system-ui"; x.fillStyle = "#c4b5fd"
     x.fillText("CLASSIFICAÇÃO", L / 2, y - 8)
@@ -54,7 +58,10 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
     if (e.penal > 0) { x.font = "bold 13px system-ui"; x.fillStyle = "#f87171"; x.fillText(`+${e.penal} s de penalidade`, L / 2, y + 52) }
     if (e.bandeira) bandeira(x, L / 2 - 165, y - 6, e.bandeira, e.t)
   }
+  x.restore()
+  x.save(); noCanto(x, L / 2, 270, e.zoom)
   if (e.resultado) final(x, L, c, e.resultado, e.rodape)
+  x.restore()
   x.restore()
 }
 
@@ -64,9 +71,9 @@ export type BandeiraNaTela = "amarela" | "verde" | "azul" | "pretaBranca"
  * Só a bandeira, no mesmo lugar da corrida: nas voltas livres com rivais não há P nem volta
  * para mostrar, mas as bandeiras valem (dono, 19/12: "não vi nada das bandeiras").
  */
-export function desenharBandeira(x: CanvasRenderingContext2D, W: number, H: number, b: BandeiraNaTela, t: number) {
+export function desenharBandeira(x: CanvasRenderingContext2D, W: number, H: number, b: BandeiraNaTela, t: number, zoom?: number) {
   const s = H / 540, L = W / s
-  x.save(); x.scale(s, s)
+  x.save(); x.scale(s, s); noCanto(x, L / 2, 80, zoom)
   bandeira(x, L / 2 - 165, 100, b, t)
   x.restore()
 }
