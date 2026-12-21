@@ -15,6 +15,7 @@ import type { CarroDef } from "./carro"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { pintarVertices } from "./feicao"
 import { montarCarro } from "./modelo"
+import { mostrarPiloto } from "./piloto3d"
 import { CABELO, PILOTO_PADRAO, type VisualPiloto, coresDoPiloto } from "./traje"
 import { type VisualCarro, coresDe } from "./visual"
 
@@ -214,6 +215,7 @@ export function montarPodio(top: readonly NoPodio[]): Group {
     g.add(p); pilotos.push(p)
     // o carro estacionado: o do 1º na frente do pódio, os outros dois dos lados
     const carro = montarCarro(q.def, q.visual, "rival")
+    mostrarPiloto(carro, false) // ele está no degrau
     const onde = PODIO.carros[k]
     carro.rotation.y = onde.giro
     carro.position.set(onde.x, 0, onde.z)

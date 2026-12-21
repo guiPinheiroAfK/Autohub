@@ -1,8 +1,9 @@
-import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Camera, Check, Pause, Play, RotateCw, X } from "lucide-react"
 import { CAMERAS_REPLAY, type CameraReplay, LIMITES, NOME_CAMERA } from "@/game/autodash/v4/camera-replay"
 import { type EstadoReplay, FILTROS, type Filtro, type SalaDeReplay, VELOCIDADES } from "@/game/autodash/v4/sala-de-replay"
 import { cn } from "@/lib/utils"
+import { Arrasta, Opcao, Regua } from "./camera-ui"
 
 const BOTAO = "flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold text-white/85 outline-none transition hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-red-500"
 const relogio = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`
@@ -22,7 +23,6 @@ export function Replay({ sala, filtro, aoFiltrar, aoFotografar, aoSair }: {
   const [e, setE] = useState<EstadoReplay>(() => sala.estado)
   const [foto, setFoto] = useState(false)
   const [tirando, setTirando] = useState<"nada" | "tirando" | "salva" | "falhou">("nada")
-  const dedos = useRef(new Map<number, { x: number; y: number }>())
   const raiz = useRef<HTMLDivElement>(null)
   const ver = useCallback(() => setE(sala.estado), [sala])
 
@@ -55,18 +55,12 @@ export function Replay({ sala, filtro, aoFiltrar, aoFotografar, aoSair }: {
   }, [sala, foto, modoFoto, tocar, andar, trocarCamera, aoSair])
 
   const zoom = useCallback((vezes: number) => { sala.girar({ dist: sala.orbita.dist * vezes }); ver() }, [sala, ver])
-  const mexer = (ev: PointerEvent<HTMLDivElement>) => {
-    const antes = dedos.current.get(ev.pointerId)
-    if (!antes) return
-    const agora = { x: ev.clientX, y: ev.clientY }, outro = [...dedos.current].find(([id]) => id !== ev.pointerId)?.[1]
-    dedos.current.set(ev.pointerId, agora)
-    if (sala.camera !== "livre") { if (Math.hypot(agora.x - antes.x, agora.y - antes.y) < 2) return; trocarCamera("livre") }
-    if (outro) {
-      const d0 = Math.hypot(antes.x - outro.x, antes.y - outro.y), d1 = Math.hypot(agora.x - outro.x, agora.y - outro.y)
-      if (d1 > 1) zoom(d0 / d1)
-    } else sala.girar({ volta: sala.orbita.volta - (agora.x - antes.x) * 0.35, sobe: sala.orbita.sobe + (agora.y - antes.y) * 0.25 })
+  const livre = () => { if (sala.camera !== "livre") trocarCamera("livre") }
+  const girar = (dx: number, dy: number) => {
+    if (sala.camera !== "livre" && Math.hypot(dx, dy) < 2) return
+    livre()
+    sala.girar({ volta: sala.orbita.volta - dx * 0.35, sobe: sala.orbita.sobe + dy * 0.25 })
   }
-  const soltar = (ev: PointerEvent<HTMLDivElement>) => dedos.current.delete(ev.pointerId)
 
   const tirar = async () => {
     if (tirando === "tirando") return
@@ -78,12 +72,7 @@ export function Replay({ sala, filtro, aoFiltrar, aoFotografar, aoSair }: {
 
   return (
     <div ref={raiz} tabIndex={-1} role="dialog" aria-modal="true" aria-label={foto ? "Modo foto" : "Replay"} className="fixed inset-0 z-20 text-white outline-none">
-      <div
-        className="absolute inset-0 cursor-grab touch-none active:cursor-grabbing"
-        onPointerDown={(ev) => { ev.currentTarget.setPointerCapture(ev.pointerId); dedos.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }) }}
-        onPointerMove={mexer} onPointerUp={soltar} onPointerCancel={soltar}
-        onWheel={(ev) => { if (sala.camera !== "livre") trocarCamera("livre"); zoom(ev.deltaY > 0 ? 1.1 : 1 / 1.1) }}
-      />
+      <Arrasta girar={girar} zoom={(v) => { livre(); zoom(v) }} aoRodar={(v) => { livre(); zoom(v) }} />
       {tirando === "tirando" && <div className="pointer-events-none absolute inset-0 animate-clarao bg-white" />}
 
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between bg-gradient-to-b from-black/60 to-transparent px-[max(1rem,env(safe-area-inset-left))] py-3">
@@ -135,23 +124,6 @@ export function Replay({ sala, filtro, aoFiltrar, aoFotografar, aoSair }: {
         )}
       </div>
     </div>
-  )
-}
-
-function Opcao({ ativo, aoEscolher, children }: { ativo: boolean; aoEscolher: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" role="radio" aria-checked={ativo} onClick={aoEscolher} className={cn("h-8 rounded-lg px-2.5 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-red-500", ativo ? "bg-white text-black" : "bg-white/10 text-white/80 hover:bg-white/20")}>
-      {children}
-    </button>
-  )
-}
-
-function Regua({ nome, valor, limites: [min, max], aoMudar }: { nome: string; valor: number; limites: readonly [number, number]; aoMudar: (v: number) => void }) {
-  return (
-    <label className="flex min-w-40 flex-1 items-center gap-2 text-[12px] font-semibold text-white/80">
-      {nome}
-      <input type="range" min={min} max={max} step={(max - min) / 200} value={valor} onChange={(ev) => aoMudar(Number(ev.target.value))} className="h-6 min-w-0 flex-1 accent-red-500" />
-    </label>
   )
 }
 

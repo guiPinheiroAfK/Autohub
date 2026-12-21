@@ -36,11 +36,15 @@ export function normalizarPiloto(x: unknown): VisualPiloto {
   return { macacao: indice(o.macacao, PINTURAS.length, PILOTO_PADRAO.macacao, -1), pele: indice(o.pele, PELES.length, PILOTO_PADRAO.pele) }
 }
 
-/** As cores do piloto: o macacão (o escolhido ou a cor do carro), o boné (o detalhe do carro) e a pele. */
+/** O capacete e o boné de quem tem o detalhe do carro escuro: atrás do vidro, o escuro sumia (21/12). */
+export const CAPACETE_CLARO = 0xe9ebee
+const escura = (c: number) => 0.3 * (c >> 16) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255) < 70
+
+/** As cores do piloto: o macacão (o escolhido ou a cor do carro), o capacete e o boné (o detalhe do carro, ou claro) e a pele. */
 export function coresDoPiloto(p: VisualPiloto, carro: { corpo: number; detalhe: number }) {
   return {
     terno: p.macacao >= 0 ? PINTURAS[p.macacao].corpo : carro.corpo,
-    capacete: carro.detalhe,
+    capacete: escura(carro.detalhe) ? CAPACETE_CLARO : carro.detalhe,
     pele: PELES[p.pele].cor,
   }
 }

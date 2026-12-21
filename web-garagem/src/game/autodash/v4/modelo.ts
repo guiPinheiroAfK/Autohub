@@ -21,6 +21,8 @@ import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeom
 import type { CarroDef } from "./carro"
 import type { Dano } from "./dano"
 import { comDisco, materialDaRoda } from "./freio3d"
+import { type PilotoNoCarro, assentoDaMalha, pecasDoPiloto, vestirPiloto } from "./piloto3d"
+import { PILOTO_PADRAO, coresDoPiloto } from "./traje"
 import { montarCabine } from "./cabine3d"
 import { REFLEXO, reflexoAtual } from "./reflexo"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
@@ -468,9 +470,10 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // a cabine é pintada e leva os vidros por cima (a bolha do protótipo continua toda de vidro)
     // na malha (dono 14/12): no BRASA o vidro "não parece ter vidros de vdd" (sumia no carbono) e,
     // claro demais, cada triângulo grande ficava de um tom, como se desse para ver por dentro.
-    // Escuro com reflexo azulado e as normais suavizadas; dos dois lados, como a lataria
+    // Escuro com reflexo azulado e as normais suavizadas; dos dois lados, como a lataria.
+    // Desde 21/12 dá para ver quem dirige (piloto3d.ts), com o tanto que o tom do vidro deixa
     let geoVidro: BufferGeometry
-    if (ml) chassi.add(new Mesh(geoVidro = toCreasedNormals(ml.vidro!, 0.7), vidroComReflexo(new MeshPhongMaterial({ color: visual.vidro ? tomVidro.cor : 0x141c24, shininess: 50, specular: tomVidro.reflexo, side: DoubleSide }))))
+    if (ml) chassi.add(new Mesh(geoVidro = toCreasedNormals(ml.vidro!, 0.7), vidroComReflexo(new MeshPhongMaterial({ color: visual.vidro ? tomVidro.cor : 0x141c24, shininess: 50, specular: tomVidro.reflexo, side: DoubleSide, transparent: true, opacity: tomVidro.tapa, forceSinglePass: true }))))
     else if (forma.estilo.cabineVidro) chassi.add(new Mesh(geoVidro = cabine, vidro))
     else { pTinta.push(cabine); chassi.add(new Mesh(geoVidro = juntar(vidros(forma, L, desloca, Wc).map((v) => molda(v, true))), vidro)) }
     // a lataria (pTinta) entra depois: o kit e o capô põem peças nela; o que vai em `pMolde` ainda
@@ -654,11 +657,23 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
       const caixa = new Box3().setFromObject(asa)
       g.userData.asaCaixa = { x: (caixa.min.x + caixa.max.x) / 2, y0: caixa.min.y, largura: caixa.max.z - caixa.min.z }
     }
+    // o piloto (piloto3d.ts) fica no fim da malha fosca: nenhuma chamada a mais
+    let sentado: { ini: number; terno: number; capacete: number } | null = null
+    if (ml?.vidro && ml.tinta) {
+      const n = (l: BufferGeometry[]) => l.reduce((s, x) => s + x.getAttribute("position").count, 0), ini = n(pFosco)
+      const aberto = forma.malha === "zenite", traje = coresDoPiloto(PILOTO_PADRAO, cor)
+      const p = pecasDoPiloto(assentoDaMalha(forma.malha!, ml.vidro, ml.tinta), traje.terno, traje.capacete, aberto)
+      const terno = ini + n(p.pecas.slice(0, p.nTerno))
+      sentado = { ini, terno, capacete: terno + n(p.pecas.slice(p.nTerno, p.nTerno + p.nCapacete)) }
+      pFosco.push(...p.pecas)
+    }
     const luzes = juntar(pLuz)
     chassi.add(new Mesh(toCreasedNormals(juntar([...pTinta, ...pMolde, ...pArcos]), LISO.dobra), tinta))
     if (pDetalhe.length) chassi.add(new Mesh(juntar(pDetalhe), detalhe))
+    const fosca = new Mesh(juntar(pFosco), ml ? fecharPorDentro(new MeshLambertMaterial({ vertexColors: true })) : new MeshLambertMaterial({ vertexColors: true }))
+    if (sentado) g.userData.piloto = { malha: fosca, ini: sentado.ini, terno: { ini: sentado.ini, fim: sentado.terno }, capacete: { ini: sentado.terno, fim: sentado.capacete } } satisfies PilotoNoCarro
     chassi.add(
-      new Mesh(juntar(pFosco), ml ? fecharPorDentro(new MeshLambertMaterial({ vertexColors: true })) : new MeshLambertMaterial({ vertexColors: true })),
+      fosca,
       new Mesh(luzes, new MeshBasicMaterial({ vertexColors: true })),
     )
     if (pRetro.length) { const m = new Mesh(juntar(pRetro), detalhe); m.userData.retrovisor = true; chassi.add(m) }
@@ -691,8 +706,10 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // desenho e cor do aro da receita (AROS, CORES_ARO). O fundo do aro fica escuro para
     // os raios aparecerem; no disco, o próprio fundo leva a cor
     const ar = AROS[visual.aro] ?? AROS[0]
-    const aroCil = new CylinderGeometry(R * forma.roda.aro, R * forma.roda.aro, larguraPneu + 0.01, 14); aroCil.rotateX(Math.PI / 2)
-    const raios = Array.from({ length: ar.raios }, (_, k) => peca(new BoxGeometry(R * 1.25, ar.largura, larguraPneu + 0.02), [0, 0, 0], { rz: (k * Math.PI) / ar.raios, cor: cor.aro }))
+    // (só as duas faces do aro e do raio que se veem: o resto são 5 mm de borda no pneu)
+    const aroCil = mergeGeometries([0, Math.PI].map((ry) => new CircleGeometry(R * forma.roda.aro, 14).translate(0, 0, (larguraPneu + 0.01) / 2).rotateY(ry)))!
+    const raio = new BoxGeometry(R * 1.25, ar.largura, larguraPneu + 0.02); raio.setIndex(Array.from(raio.index!.array).slice(24))
+    const raios = Array.from({ length: ar.raios }, (_, k) => peca(raio, [0, 0, 0], { rz: (k * Math.PI) / ar.raios, cor: cor.aro }))
     const fundo = ar.disco ? cor.aro : visual.aro === 0 ? cor.aro : CORES.pneu
     const letras = LETRAS_PNEU[visual.letraPneu]?.cor ?? null
     // o fundo do aro, que aparece entre os raios, faz o papel do disco de freio e avermelha com
@@ -899,6 +916,7 @@ export function pintar(g: Group, pintura: number) {
   const v = { ...((g.userData.visual as VisualCarro | undefined) ?? VISUAL_PADRAO), pintura: ((pintura % PINTURAS.length) + PINTURAS.length) % PINTURAS.length, equipe: -1 }
   g.userData.visual = v
   tingir(p.tinta, p.detalhe, v)
+  vestirPiloto(g, coresDoPiloto(PILOTO_PADRAO, coresDe(v)))
 }
 
 /**

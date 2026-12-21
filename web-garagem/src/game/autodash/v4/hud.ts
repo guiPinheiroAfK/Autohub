@@ -96,6 +96,16 @@ function etiquetas(x: CanvasRenderingContext2D, L: number, es: { u: number; v: n
   x.restore()
 }
 
+/** Assistindo a quem ainda corre (espectador.ts): só o nome dos carros e o mapa; o resto é da página. */
+export function desenharHudEspectador(x: CanvasRenderingContext2D, W: number, H: number, p: Pista, e: { alvo: Carro | null; etiquetas: NonNullable<EstadoHud["etiquetas"]>; rivais: EstadoHud["rivais"]; desce: number }) {
+  const s = H / 540, L = W / s
+  x.clearRect(0, 0, W, H)
+  x.save(); x.scale(s, s); x.textBaseline = "alphabetic"
+  if (e.etiquetas.length) etiquetas(x, L, e.etiquetas)
+  if (e.alvo) minimapa(x, p, e.alvo, null, null, L - 90, 90 + e.desce, 140, e.rivais)
+  x.restore()
+}
+
 /** A ordem da corrida: P, número e nome, e a distância para o jogador (a linha dele em amarelo). */
 function faixaPosicoes(x: CanvasRenderingContext2D, px: number, py: number, ps: { texto: string; m: number; eu: boolean }[]) {
   x.save(); x.shadowBlur = 0; x.font = "bold 11px ui-monospace, monospace"; x.textBaseline = "middle"

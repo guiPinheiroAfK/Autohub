@@ -106,6 +106,13 @@ export class LeitorPad {
   /** O que está ligado agora: "volante" (calibrado ou não), "controle" ou null. */
   tipo: "volante" | "volante-sem-calibrar" | "controle" | null = null
 
+  /** Os analógicos de um controle comum (assistindo à corrida, espectador.ts); null sem controle ou com volante. */
+  analogicos(): { x: number; y: number; olhaX: number; olhaY: number } | null {
+    if (!this.pad || this.tipo !== "controle") return null
+    const e = (i: number) => eixo(this.pad!.axes[i] ?? 0, Math.max(0.12, this.ajuste.zonaMorta))
+    return { x: e(0), y: e(1), olhaX: e(2), olhaY: e(3) }
+  }
+
   /** O botão da ação está apertado agora? (buzina e farol valem enquanto seguram) */
   segura(a: AcaoSinal): boolean { const i = this.botoes[a]; return i !== null && !!this.antes[i] }
 

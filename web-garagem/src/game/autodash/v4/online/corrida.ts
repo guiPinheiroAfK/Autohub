@@ -12,6 +12,7 @@ import { PASSO, type Pista, type Projecao, projetar } from "../pista"
 import { COMPOSTOS } from "../pneus"
 import { casaDaGrade } from "../rivais"
 import { difS } from "../disputa"
+import type { PilotoNaPista } from "../espectador"
 import { type Sinais, sinaisDosBits } from "../sinais"
 import { TRANSITO, type Transito } from "../trafego"
 import type { EstadoCarro, Pacote, PlacarSala } from "./protocolo"
@@ -304,7 +305,7 @@ export class CorridaOnline {
   }
 
   /** Posição na prova: voltas e metros (minha e dos outros). */
-  private ordemAoVivo(w: Mundo) {
+  ordemAoVivo(w: Mundo) {
     const L = this.pista.comprimento
     // metros desde a primeira linha: antes dela (no grid) fica negativo
     const lista = [{ id: this.sessao.eu, d: this.terminou ? Infinity : (this.linhas - 1) * L + w.proj.s }]
@@ -315,6 +316,22 @@ export class CorridaOnline {
       if (u) lista.push({ id: j.id, d: u.terminou ? Infinity : (u.volta - 1) * L + u.s })
     }
     return lista.sort((a, b) => b.d - a.d)
+  }
+
+  /**
+   * Quem está na pista para assistir (espectador.ts), na ordem da prova: quem chegou primeiro pela
+   * chegada, depois quem corre pelos metros. Fora quem ainda não mandou o carro. `eu` também vem.
+   */
+  naPista(w: Mundo): PilotoNaPista[] {
+    const s = this.sessao, res = s.resultado, chegou = new Map(res?.ordem.map((o, k) => [o.id, k]) ?? [])
+    const { carros, is } = this.carros(), outros = this.outros()
+    return this.ordemAoVivo(w).flatMap(({ id, d }): PilotoNaPista[] => {
+      const j = s.nomes.get(id) ?? "?"
+      if (id === s.eu) return [{ id: String(id), nome: j, carro: w.carro, i: w.proj.i, m: d, acabou: true, eu: true }]
+      const k = outros.findIndex((o) => o.id === id)
+      if (k < 0 || carros[k] === LONGE) return []
+      return [{ id: String(id), nome: j, carro: carros[k], i: is[k], m: d, acabou: d === Infinity || !!res?.final }]
+    }).sort((a, b) => (a.acabou && b.acabou ? (chegou.get(+a.id) ?? 99) - (chegou.get(+b.id) ?? 99) : Number(b.acabou) - Number(a.acabou) || b.m - a.m))
   }
 
   /** Sala de trânsito: cada um com a melhor rodada dele e a que distância está de mim (m, > 0 à frente). */

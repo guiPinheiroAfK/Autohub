@@ -1,5 +1,5 @@
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react"
-import { Camera, ChevronDown, ChevronUp, LifeBuoy, Megaphone, Pause, RotateCcw, TriangleAlert, Zap } from "lucide-react"
+import { Camera, ChevronDown, ChevronUp, Eye, LifeBuoy, Megaphone, Pause, RotateCcw, TriangleAlert, Zap } from "lucide-react"
 import type { Teclas } from "@/game/autodash/v4/controle"
 import type { AcaoSinal } from "@/game/autodash/v4/controles"
 import type { AcaoToque, EstadoToque } from "@/game/autodash/v4/jogo"
@@ -68,15 +68,24 @@ export function Toque({ estado: e, opcoes, tocar, sinal, volante, acao }: Props)
         <Acao onClick={() => acao("camera")} rotulo="Trocar câmera"><Camera className="size-4" /></Acao>
         <Acao onClick={() => acao("pausa")} rotulo="Pausar"><Pause className="size-4" /></Acao>
       </div>
-      {(e.box || e.fim) && (
-        <div className="absolute inset-x-0 bottom-3 flex justify-center">
-          <button
+      {(e.box || e.fim || e.assistir) && (
+        <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2">
+          {e.assistir && (
+            <button
+              type="button"
+              onClick={() => acao("assistir")}
+              className="pointer-events-auto flex items-center gap-2 rounded-xl border border-white/25 bg-black/60 px-4 py-2.5 font-display text-[14px] font-bold text-white shadow-lg"
+            >
+              <Eye className="size-4" /> Assistir
+            </button>
+          )}
+          {(e.box || e.fim) && <button
             type="button"
             onClick={() => acao(e.fim ? "recomeca" : "box")}
             className="pointer-events-auto flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 font-display text-[14px] font-bold text-white shadow-lg"
           >
             {e.fim ? <><RotateCcw className="size-4" /> {e.segue ? "Ver a tabela" : "Correr de novo"}</> : "Ir ao box"}
-          </button>
+          </button>}
         </div>
       )}
     </div>

@@ -9,7 +9,8 @@ import type { CarroDef } from "./carro"
 import { montarCarro, posarRodas } from "./modelo"
 import { montarPiloto } from "./podio"
 import { soltar } from "./soltar"
-import { type VisualPiloto, coresDoPiloto } from "./traje"
+import { type VisualPiloto, coresDoPiloto, lerPiloto } from "./traje"
+import { mostrarPiloto, vestirPiloto } from "./piloto3d"
 import { type VisualCarro, coresDe } from "./visual"
 
 /** Px em volta do carro cobertos por outra coisa (os painéis do lobby): ele fica no meio do que sobra. */
@@ -165,8 +166,9 @@ export class Vitrine {
   vestir(traje: VisualPiloto | null) {
     if (this.piloto) { this.mundo.remove(this.piloto); soltar(this.piloto); this.piloto = null }
     this.traje = traje
+    const c = coresDoPiloto(traje ?? lerPiloto(), coresDe(this.visual))
+    if (this.carro) { vestirPiloto(this.carro, c); mostrarPiloto(this.carro, !traje) } // ao volante, menos quando está em pé ao lado
     if (!traje) return
-    const c = coresDoPiloto(traje, coresDe(this.visual))
     const p = montarPiloto(c.terno, c.capacete, "parado", { pele: c.pele, capaceteNaMao: true })
     // parado na frente do palco, à direita, olhando para a câmera: o carro gira atrás dele sem
     // encostar (as pontas do carro passam a ~2,5 m do meio)

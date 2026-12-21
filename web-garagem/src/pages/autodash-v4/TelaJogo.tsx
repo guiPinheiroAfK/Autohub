@@ -9,6 +9,7 @@ import type { Prova } from "@/game/autodash/v4/prova"
 import { FILTROS, type Filtro, type SalaDeReplay } from "@/game/autodash/v4/sala-de-replay"
 import { Avisos } from "./Avisos"
 import { Dicas, type ModoDica } from "./Dicas"
+import { Espectador } from "./Espectador"
 import { Pausa } from "./Pausa"
 import { Replay } from "./Replay"
 import { Toque } from "./Toque"
@@ -56,6 +57,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
   const [replay, setReplay] = useState<SalaDeReplay | null>(null)
   const [filtro, setFiltro] = useState<Filtro>("nenhum")
   const [pronto, setPronto] = useState(false)
+  const [jogo, setJogo] = useState<JogoV4 | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const toque = useToque()
   const [estadoToque, setEstadoToque] = useState<EstadoToque | null>(null)
@@ -112,7 +114,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
         if (import.meta.env.DEV) (globalThis as { __v4?: JogoV4 }).__v4 = jogo
         requestAnimationFrame(() => {
           if (!vivo) return
-          setPronto(true)
+          setPronto(true); setJogo(jogo)
           console.info(`[V4] do CORRER ao primeiro quadro: ${Math.round(performance.now() - t0)} ms`)
         })
       })
@@ -183,7 +185,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
             {erro ? <span>Não deu para abrir o jogo: {erro}</span> : "Montando a pista…"}
           </div>
         )}
-        {toque && pronto && !pausa && estadoToque && (
+        {toque && pronto && !pausa && estadoToque && !estadoToque.assistindo && (
           <Toque
             estado={estadoToque}
             opcoes={opcoes}
@@ -193,6 +195,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
             acao={(a) => jogoRef.current?.acaoToque(a)}
           />
         )}
+        {jogo && !pausa && <Espectador jogo={jogo} toque={toque} />}
         {!pausa && <Avisos avisos={avisos} aoSair={tirar} />}
         {pronto && !pausa && <Dicas modo={modoDica} toque={toque} />}
       </div>

@@ -167,12 +167,12 @@ export const LETRAS_PNEU = [
   { id: "branca", nome: "Branca", cor: 0xf2f2f2 },
   { id: "amarela", nome: "Amarela", cor: 0xf5c518 },
 ] as const
-/** O tom do vidro: cor e reflexo. */
+/** O tom do vidro: cor, reflexo e quanto tapa quem está dentro (0 a 1; só nas malhas prontas). */
 export const VIDROS = [
-  { id: "fabrica", nome: "De fábrica", cor: 0x14181f, reflexo: 0x2c343c },
-  { id: "fume", nome: "Fumê", cor: 0x07090c, reflexo: 0x1c2026 },
-  { id: "claro", nome: "Claro", cor: 0x3a4a58, reflexo: 0x4a5866 },
-  { id: "espelhado", nome: "Espelhado", cor: 0x1b2f4a, reflexo: 0x7fa8d8 },
+  { id: "fabrica", nome: "De fábrica", cor: 0x14181f, reflexo: 0x2c343c, tapa: 0.45 },
+  { id: "fume", nome: "Fumê", cor: 0x07090c, reflexo: 0x1c2026, tapa: 0.78 },
+  { id: "claro", nome: "Claro", cor: 0x3a4a58, reflexo: 0x4a5866, tapa: 0.3 },
+  { id: "espelhado", nome: "Espelhado", cor: 0x1b2f4a, reflexo: 0x7fa8d8, tapa: 0.72 },
 ] as const
 
 /** Números de porta que a garagem oferece (0 = sem número). Qualquer um de 0 a 99 é válido. */

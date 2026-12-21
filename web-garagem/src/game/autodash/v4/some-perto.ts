@@ -12,7 +12,11 @@ const limite = { value: new Vector4(-1, 0, 0, 0) }
 function noMaterial(m: Material) {
   if (m.userData.somePerto) return
   m.userData.somePerto = true
-  m.onBeforeCompile = (s) => {
+  // o que o material já mudava (o avesso escuro da lataria, o disco em brasa) continua valendo
+  const antes = m.onBeforeCompile, chave = m.customProgramCacheKey()
+  m.customProgramCacheKey = () => chave + "|some-perto"
+  m.onBeforeCompile = (s, r) => {
+    antes.call(m, s, r)
     s.uniforms.somePerto = limite
     s.fragmentShader = s.fragmentShader
       .replace("void main() {", "uniform vec4 somePerto;\nvoid main() {")
