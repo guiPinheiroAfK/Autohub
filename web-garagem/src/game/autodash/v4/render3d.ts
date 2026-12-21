@@ -1658,7 +1658,7 @@ export class Cena3D {
     ligarSomePerto(deTras ? this.camera.position.distanceTo(g.position) : null, this.camera, this.renderer.domElement.width)
     this.renderer.render(this.scene, this.camera)
     ligarSomePerto(null)
-    if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay) this.desenharRetrovisor(c, i)
+    if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay && !this.olharDe) this.desenharRetrovisor(c, i)
     else this.retroValido = false
   }
 
@@ -1670,6 +1670,8 @@ export class Cena3D {
   }
 
   private porOlhar(o: Olhar) {
+    // de fora (replay ou espectador), o carro do jogador aparece inteiro, mesmo com a câmera de dentro escolhida
+    if (this.cockpit.visible) { this.cockpit.visible = false; this.verPorFora(true) }
     this.camera.position.set(o.de[0], o.de[2], -o.de[1])
     this.camera.up.set(0, 1, 0)
     this.camera.lookAt(o.para[0], o.para[2], -o.para[1])

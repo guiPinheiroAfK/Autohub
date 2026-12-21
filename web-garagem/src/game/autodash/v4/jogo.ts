@@ -17,7 +17,9 @@ import { type Analogico, LeitorPad } from "./gamepad"
 import { noCarro } from "./volante"
 import { dica, trechosDe } from "./engenheiro"
 import { ESCALA, decidirEscala, novaEscala } from "./escala"
-import { desenharHud } from "./hud"
+import { desenharHud, desenharHudEspectador } from "./hud"
+import { type CameraEspectador, Espectador, type PilotoNaPista, porOrdem } from "./espectador"
+import type { Orbita } from "./camera-replay"
 import { type Largada, novaLargada, passoLargada, presa } from "./largada"
 import { MEDALHAS, type Medalha, ganhou } from "./medalhas"
 import { NIVEIS, NOME_NIVEL, type Nivel, fatorPara, temposDosRivais } from "./ritmo"
@@ -158,10 +160,21 @@ export interface EstadoToque {
   piloto: boolean
   /** A prova acabou: "correr de novo" (Enter), menos na sala ao vivo. */
   fim: boolean
+  /** Alguém ainda corre e dá para assistir (F), e se já está assistindo: os comandos de dirigir saem da tela. */
+  assistir: boolean; assistindo: boolean
   /** No campeonato, o botão do fim leva à tabela em vez de correr de novo. */
   segue: boolean
 }
-export type AcaoToque = "pausa" | "camera" | "resgate" | "sobe" | "reduz" | "pneu" | "servico" | "box" | "piloto" | "recomeca"
+
+/** O que a tela de quem assiste mostra (a página pergunta umas vezes por segundo). */
+export interface EstadoEspectador {
+  /** Assistindo agora; false: só há o convite. */
+  aberto: boolean
+  camera: CameraEspectador; orbita: Orbita
+  alvo: { nome: string; pos: number; kmh: number; volta: string | null; chegou: boolean } | null
+  lista: { id: string; nome: string; acabou: boolean; fora: boolean; eu: boolean; alvo: boolean }[]
+}
+export type AcaoToque = "pausa" | "camera" | "resgate" | "sobe" | "reduz" | "pneu" | "servico" | "box" | "piloto" | "recomeca" | "assistir"
 
 /** Volta de desaceleração (`desacelerar`): m/s enquanto os outros correm, e a dose de freio. */
 const FIM_DE_PROVA = { ritmo: 18, freio: 0.3 }
@@ -418,6 +431,7 @@ export class JogoV4 {
     this.onResize = () => this.ajustar()
     this.onRoda = (e) => {
       e.preventDefault() // a página não rola enquanto se joga
+      if (this.espectador) { this.espectador.aproximar(e.deltaY > 0 ? 1.1 : 1 / 1.1); return }
       const d = lerRoda(this.roda, e.deltaY, e.deltaMode, performance.now() / 1000)
       if (d) { this.trocarMarcha(d); this.acao = { nome: d > 0 ? "RODA ↑" : "RODA ↓", t: performance.now() } }
     }
@@ -484,7 +498,7 @@ export class JogoV4 {
   // ---------- câmera livre (pacote 3): segurando o botão direito do mouse ----------
   private semMenu = (e: Event) => e.preventDefault()
   private onBotaoDireito = (e: PointerEvent) => {
-    if (e.button !== 2 || e.pointerType !== "mouse" || this.pausado) return
+    if (e.button !== 2 || e.pointerType !== "mouse" || this.pausado || this.espectador) return
     e.preventDefault()
     this.cena.orbitaLivre = true
     addEventListener("pointermove", this.onArrastoLivre)
@@ -523,6 +537,14 @@ export class JogoV4 {
       if (desce && !e.repeat && (k === "escape" || k === "p")) { e.preventDefault(); this.pausar(false) }
       return
     }
+    // assistindo aos outros (espectador.ts): as teclas são da câmera; Esc, M e Enter seguem do jogo
+    if (this.espectador && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (k === "f" && desce) { if (!e.repeat) this.pararDeAssistir(); e.preventDefault(); return }
+      // segurar + e − aproxima aos poucos; trocar de piloto ou de câmera, uma vez por aperto
+      if (e.repeat && !["+", "=", "-", "w", "s", "arrowup", "arrowdown"].includes(k)) { e.preventDefault(); return }
+      if (this.espectador.tecla(k, desce, this.naPista())) { e.preventDefault(); return }
+      if (!["escape", "p", "m", "enter"].includes(k)) return
+    } else if (k === "f" && desce && !e.repeat && this.podeAssistir) { e.preventDefault(); this.assistir(); return }
     // as teclas de dirigir (controles personalizados) mandam sobre as outras funções
     const acao = this.teclaAcao[k]
     if (acao) {
@@ -692,6 +714,14 @@ export class JogoV4 {
       if (this.sala) continue
       if (a === "pausa") { this.pausar(!this.pausado); continue }
       if (this.pausado) continue // pausado, só o Start vale
+      else if (this.espectador) {
+        if (a === "sobe") this.espectador.trocar(this.naPista(), 1)
+        else if (a === "reduz") this.espectador.trocar(this.naPista(), -1)
+        else if (a === "camera") this.espectador.proximaCamera()
+        else if (a === "resgate") this.pararDeAssistir()
+        else if (a === "recomeca") this.recomecarOuSeguir()
+      }
+      else if (a === "resgate" && this.podeAssistir) this.assistir()
       else if (a === "resgate") this.resgate()
       else if (a === "camera") this.trocarCamera()
       else if (a === "recomeca") this.recomecarOuSeguir()
@@ -717,6 +747,7 @@ export class JogoV4 {
     for (const k of Object.keys(this.teclas) as (keyof Teclas)[]) this.teclas[k] = false
     this.sinais.soltar()
     this.cena.olharTras = false
+    this.espectador?.soltarTeclas()
   }
 
   /**
@@ -766,6 +797,7 @@ export class JogoV4 {
     else if (a === "servico") this.trocarServicoDoBox()
     else if (a === "box") this.aceitarBox()
     else if (a === "piloto") this.alternarPiloto()
+    else if (a === "assistir") this.assistir()
     else this.recomecarOuSeguir()
   }
 
@@ -798,7 +830,7 @@ export class JogoV4 {
       pneu: this.mundo.carro.pneu && this.pista.pit ? COMPOSTOS[this.mundo.box.trocar].nome : null,
       servico: this.pista.pit && (this.mundo.carro.pneu || this.mundo.carro.dano) ? NOME_SERVICO[this.mundo.box.servico] : null,
       box: !!this.ofertaBox && !this.boxChamado, piloto: !!this.tutorial || !!this.drift,
-      fim: this.acabou && !this.online, segue: this.etapaValeu,
+      fim: this.acabou && !this.online, segue: this.etapaValeu, assistir: this.podeAssistir, assistindo: !!this.espectador,
     }
   }
 
@@ -1232,6 +1264,7 @@ export class JogoV4 {
     this.voltaRebobinada = null
     if (this.online || this.etapaValeu) return // na sala ao vivo a largada é uma só; a etapa do campeonato que valeu, também
     this.resultadoFinal = null
+    this.espectador = null; this.cena.olharDe = null
     this.podioEm = null
     this.voltaDeVoltaAte = null
     this.boxFinal = null
@@ -1717,7 +1750,8 @@ export class JogoV4 {
         else if (c.fase === "corrida") { this.sonsDaCorrida(w.t); this.passoBandeirasCorrida(w.t) }
       } else if (!this.corrida && !segura && this.bandeirasValem) this.passoBandeirasCorrida(w.t)
       if (this.voltaDeVoltaAte !== null && (w.box.parado || w.t >= this.voltaDeVoltaAte)) { this.voltaDeVoltaAte = null; this.podioEm = w.t + 0.8 }
-      if (this.podioEm !== null && w.t >= this.podioEm) { this.podioEm = null; this.subirAoPodio() }
+      // quem está assistindo termina de ver: o pódio espera ele voltar
+      if (this.podioEm !== null && w.t >= this.podioEm && !this.espectador) { this.podioEm = null; this.subirAoPodio() }
       if (acabou) continue // depois da chegada nada conta: nem volta, nem setor, nem telemetria
       if (w.voltaIni !== antes) this.cruzouLinha(antes !== null, melhorAntes)
       else if (passoSetores(this.setores, sAntes, w.proj.s, w.t, w.invalida)?.cor === "roxo") this.som?.aviso("roxo")
@@ -2326,8 +2360,10 @@ export class JogoV4 {
     // volante de verdade (volante.ts): o do carro gira o mesmo que o da mão
     const real = this.pad?.real && !this.demo && !this.autopiloto ? this.pad.real : null
     this.cena.volanteNaMao = real ? noCarro(real.giro, real.graus, w.carro.def).volante : null
+    if (this.espectador) this.passoEspectador(dt)
     this.cena.desenhar(w.carro, this.freando, pose, dt, w.proj.i)
     const hc = this.hud.canvas
+    if (this.espectador) { this.hudEspectador(hc); return performance.now() - t0 }
     if (this.ajudaAuto && velocidade(w.carro) > 15) { this.ajudaAuto = false; this.mostrarAjuda = false }
     if (this.teclasAuto && velocidade(w.carro) > 15) { this.teclasAuto = false; this.mostrarTeclas = false; salvar(CHAVE_VIU_TECLAS, "1") }
     // sugere o [R] quando o carro está parado fora do traçado
@@ -2466,7 +2502,9 @@ export class JogoV4 {
     const vc = velocidade(c), assoalho = this.pausado ? 0 : faiscaDoAssoalho(vc, this.pista.kv[w.proj.i] ?? 0, chao.zebra, !!w.salsicha)
     const pedras = this.pausado ? 0 : pedrasDaBrita(chao.brita, vc)
     if (!this.pausado) { const clack = passoDRS(this.drs, w.proj.i, this.pista.n, this.cena.zonaDRS, this.freando ? 1 : 0); if (clack) this.som?.drs(clack) }
-    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra, grama: chao.grama, brita: chao.brita, impacto: w.impacto, raspa: w.raspa, ar, parado: this.pausado && !this.online, assoalho, pedras })
+    // assistindo a outro carro, o chão, o vento e as batidas do carro do jogador não são de onde se ouve
+    const meu = this.espectador ? 0 : 1
+    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra * meu, grama: chao.grama * meu, brita: chao.brita * meu, impacto: w.impacto * meu, raspa: w.raspa * meu, ar: ar * meu, parado: this.pausado && !this.online, assoalho, pedras })
     this.som?.rival(this.somDoRival())
     // a plateia de onde a câmera está (plateia.ts): murmúrio, o "uuuh" do carro passando, palmas na festa
     this.som?.plateia(this.cena.ouvirTorcida())
@@ -2478,10 +2516,10 @@ export class JogoV4 {
     this.cena.sentir(chao.zebra, chao.grama + chao.brita, w.impacto, w.ar, chao.brita, raspa, toque, { assoalho, pedras, gas: this.pausado ? 0 : this.gas })
     this.impactoDaFita = Math.max(this.impactoDaFita, w.impacto)
     if (!this.pausado) this.gravarNaFita(chao, raspa, toque)
-    this.leitorPad.vibrar(this.pausado ? 0 : forcaDaBatida(w.impacto), this.pausado ? 0 : toque ? forcaDaRaspa(raspa) : 0)
+    this.leitorPad.vibrar(this.pausado || this.espectador ? 0 : forcaDaBatida(w.impacto), this.pausado || this.espectador ? 0 : toque ? forcaDaRaspa(raspa) : 0)
     // força no volante (forca-volante.ts, experimental): solta na pausa e no replay
     if (forcaVolante.pronto) { if (this.pausado || this.sala) void forcaVolante.soltar(); else forcaVolante.aplicar(forcaDoCarro(w.carro)) }
-    this.tremerAparelho(this.pausado ? 0 : forcaDaBatida(w.impacto))
+    this.tremerAparelho(this.pausado || this.espectador ? 0 : forcaDaBatida(w.impacto))
     if (!this.pausado && forcaDaBatida(w.impacto) > 0.25) this.legenda("batida")
     w.impacto = 0
     if (this.online) this.quadroOnline(dt)
@@ -2500,6 +2538,98 @@ export class JogoV4 {
     // a vitrine para o jogo: na sala ao vivo a corrida não para, e sem boxes não há o que ver
     if (!this.pista.pit || this.online) return
     this.vitrine = new VitrineAnimacoes(this.pista, this.cena, this.def, this.visual, this.som)
+  }
+
+  // ---- assistir a quem ainda corre, na volta de desaceleração (espectador.ts)
+  private espectador: Espectador | null = null
+
+  /** Todos da corrida, na ordem da classificação (o jogador também); vazio onde não há a quem assistir. */
+  private naPista(): PilotoNaPista[] {
+    if (this.arrancada) return []
+    if (this.online) return this.online.rodovia ? [] : this.online.naPista(this.mundo)
+    const c = this.corrida, L = this.pista.comprimento
+    if (!c) return []
+    const de = new Map(this.rivais.map((r) => [r.nome, r]))
+    return this.resultadoDaCorrida().flatMap((x): PilotoNaPista[] => {
+      if (x.eu) return [{ id: EU, nome: EU, carro: this.mundo.carro, i: this.mundo.proj.i, m: 0, acabou: true, fora: x.abandonou, eu: true }]
+      const r = de.get(x.nome)
+      if (!r) return []
+      const fora = !!r.guinchado
+      return [{ id: r.nome, nome: r.numero ? `${r.numero} ${r.nome}` : r.nome, carro: r.carro, i: r.proj.i, m: distanciaCorrida(r, L), acabou: fora || c.chegada.has(r.nome) || c.abandono.has(r.nome), fora }]
+    }).sort(porOrdem)
+  }
+
+  /** A prova acabou para o jogador e alguém ainda corre. */
+  private get podeAssistir() { return this.acabou && !this.espectador && !this.pausado && this.naPista().some((p) => !p.acabou) }
+
+  /** F, Y no controle ou o botão: a câmera sai do carro (que segue sozinho para a garagem) e vai atrás de quem corre. */
+  assistir() {
+    if (!this.podeAssistir) return
+    this.criarSom()
+    this.soltarTeclas()
+    const primeiro = this.naPista().find((p) => !p.acabou)!
+    // já no pódio: ele sai da frente e volta quando a pessoa terminar de assistir
+    if (this.cena.noPodio) { this.cena.esconderPodio(); this.podioEm = this.mundo.t }
+    this.espectador = new Espectador(this.pista, (x, y, i) => this.cena.alturaEm(x, y, i), primeiro.id)
+  }
+
+  /** De volta ao carro do jogador (ou ao pódio, se ele já chegou à garagem). */
+  pararDeAssistir() {
+    if (!this.espectador) return
+    this.espectador = null
+    this.cena.olharDe = null
+    this.cena.corte(this.mundo.carro.psi)
+  }
+
+  /** A câmera deste quadro; sem mais ninguém correndo, volta para o carro do jogador. */
+  private passoEspectador(dt: number) {
+    const e = this.espectador!, a = this.pausado ? null : this.leitorPad.analogicos()
+    if (a) {
+      const passo = dt * 400 // px por s de arrasto com o analógico no batente
+      if (a.olhaX || a.olhaY) e.girar(-a.olhaX * passo, -a.olhaY * passo)
+      const gatilhos = (this.pad?.gas ?? 0) - (this.pad?.freio ?? 0)
+      if (e.camera === "voo") e.toque = { frente: -a.y, lado: a.x, sobe: gatilhos, turbo: false }
+      else if (gatilhos) e.aproximar(Math.exp(-gatilhos * dt * 1.5))
+    }
+    const o = e.quadro(this.naPista(), this.pausado && !this.online ? 0 : dt)
+    if (o) this.cena.olharDe = o
+    else { this.pararDeAssistir(); this.aviso = { titulo: "Todos chegaram", linha: "A corrida acabou para todo mundo", t: performance.now() } }
+  }
+
+  private hudEspectador(hc: HTMLCanvasElement) {
+    const l = this.naPista(), alvo = l.find((p) => p.id === this.espectador!.alvo)
+    const cores = this.online ? this.online.outros().map((j) => ({ id: String(j.id), pintura: j.visual.pintura })) : this.rivais.map((r) => ({ id: r.nome, pintura: r.pintura }))
+    desenharHudEspectador(this.hud, hc.width, hc.height, this.pista, {
+      alvo: alvo?.carro ?? null, etiquetas: this.etiquetas(), desce: 36,
+      rivais: l.filter((p) => !p.eu && !p.fora && p !== alvo).map((p) => ({ x: p.carro.x, y: p.carro.y, cor: PINTURAS[cores.find((c) => c.id === p.id)?.pintura ?? 0].corpo })),
+    })
+    if (this.legendas.ligadas) desenharLegendas(this.hud, hc.width, hc.height, this.legendas.textos(performance.now() / 1000))
+  }
+
+  /** Para a página: null sem nada a oferecer. */
+  get estadoEspectador(): EstadoEspectador | null {
+    const e = this.espectador
+    if (!e) return this.podeAssistir ? { aberto: false, camera: "atras", orbita: { volta: 0, sobe: 0, dist: 0, fov: 0, alto: 0 }, alvo: null, lista: [] } : null
+    const l = this.naPista(), k = l.findIndex((p) => p.id === e.alvo), p = l[k], L = this.pista.comprimento
+    const voltas = this.online ? this.online.sessao.voltas : this.corrida?.voltas ?? 0
+    return {
+      aberto: true, camera: e.camera, orbita: { ...e.orbita },
+      alvo: p ? { nome: p.nome, pos: k + 1, kmh: Math.round(velocidade(p.carro) * 3.6), chegou: p.acabou, volta: voltas && !p.acabou ? `${Math.min(voltas, Math.max(1, Math.floor(p.m / L) + 1)) + (this.corrida?.base ?? 0)}/${voltas + (this.corrida?.base ?? 0)}` : null } : null,
+      lista: l.map((q) => ({ id: q.id, nome: q.nome, acabou: q.acabou, fora: !!q.fora, eu: !!q.eu, alvo: q.id === e.alvo })),
+    }
+  }
+
+  /** O que a tela de quem assiste pede (Espectador.tsx). */
+  readonly comandosEspectador = {
+    girar: (dx: number, dy: number) => this.espectador?.girar(dx, dy),
+    aproximar: (vezes: number) => this.espectador?.aproximar(vezes),
+    ajustar: (m: Partial<Orbita>) => this.espectador?.ajustar(m),
+    camera: (c: CameraEspectador) => this.espectador?.mudarCamera(c),
+    mirar: (id: string) => this.espectador?.mirar(id),
+    trocar: (d: 1 | -1) => this.espectador?.trocar(this.naPista(), d),
+    voar: (eixo: "frente" | "lado" | "sobe", v: number) => { if (this.espectador) this.espectador.toque[eixo] = v },
+    entrar: () => this.assistir(),
+    sair: () => this.pararDeAssistir(),
   }
 
   // ---- replay e modo foto (replay.ts, sala-de-replay.ts)

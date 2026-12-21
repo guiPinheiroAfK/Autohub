@@ -682,3 +682,17 @@ entre duas redes de verdade (foi vista com duas abas no mesmo computador).
   tem. Agora fica no banco da malha e o que se vê em volta é a própria lataria.
 - **Mãos** com dedos, em todas as cabines (eram dois blocos).
 - Em aberto: os carros do trânsito (rodovia) continuam sem motorista.
+
+## Feito em 21/12: assistir a quem ainda corre
+
+- Depois da bandeirada (ou do guincho), com alguém ainda na pista, **F**, **Y** no controle ou o botão
+  **Assistir** tiram a câmera do carro do jogador, que segue sozinho para a garagem. Vale na corrida
+  contra os rivais, no campeonato e na sala ao vivo de voltas (`espectador.ts`, `Espectador.tsx`).
+- **Câmeras:** atrás, a bordo, TV, helicóptero, livre (arrastar gira, roda ou pinça aproxima, réguas de
+  zoom, lente e mira) e **voo livre** (W A S D, espaço e Z, Shift; no celular, botões na tela).
+- **Pilotos:** ← → ou a lista da classificação. Quem recebe a bandeirada fica na tela 2,5 s e a câmera
+  passa para o próximo; quando todos chegam, volta sozinha para o carro.
+- **Pódio:** espera a pessoa terminar de assistir. Quem já está nele também pode assistir e voltar.
+- O som é ouvido da câmera; o chão, o vento e as batidas do carro do jogador se calam.
+- Visto no navegador com 3 rivais, no computador e em tamanho de celular. **Falta ver:** celular de
+  verdade, controle e a sala ao vivo com gente (a lista da sala tem teste).
