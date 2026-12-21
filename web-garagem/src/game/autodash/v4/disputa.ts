@@ -64,10 +64,13 @@ export const DISPUTA = {
   // passava mais, mas deu uma batida; 0,035 passou em todas a 80% e em metade a 86%, só com
   // raspões e toques
   mergulhoJogador: 0.035,
-  // por s que o mergulho entra ou sai (um degrau no alvo freava de repente). Era o mergulho
+  // por s que o mergulho entra (um degrau no alvo freava de repente). Era o mergulho
   // inteiro em 1 s; com o de 0,10 entre rivais a rampa dobrava também contra o jogador (deu um
   // toque de 4 m/s no teste de 7 rivais): fica no ritmo de antes
   mergulhoVel: 0.05,
+  // por s que ele sai (21/12; era a mesma rampa da entrada): em 2 s o carro já estava virando com
+  // o excesso, sem pneu para frear, e saía pela grama até o muro (Planalto, freada em S)
+  mergulhoSai: 0.2,
   ataqueMax: 14,       // s: um ataque que não dá em nada desiste (era 10; com a renovação na saída, 14)
   limpo: 8,            // m de folga à frente de quem ele passou antes de voltar para a linha (não fecha a porta na freada)
   renova: 10,          // m além do comprimento: na saída da curva ainda tão perto, o ataque segue para a próxima
@@ -766,7 +769,7 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
   if (m.cautela > 0) m.cautela -= dt
   // o mergulho entra na reta e na freada e sai em rampa ao entrar na curva (no limite do pneu)
   { const alvoM = m.mergulha && Math.abs(m.kap[i]) < D.curvaK ? m.mergulhoMax : 0, passoM = D.mergulhoVel * dt
-    m.mergulho = alvoM > m.mergulho ? Math.min(alvoM, m.mergulho + passoM) : Math.max(alvoM, m.mergulho - passoM)
+    m.mergulho = alvoM > m.mergulho ? Math.min(alvoM, m.mergulho + passoM) : Math.max(alvoM, m.mergulho - D.mergulhoSai * dt)
     // contra o jogador, o mergulho sai na hora quando ele volta para a faixa (em rampa, o rival
     // ainda chegava rápido demais e encostava atrás dele)
     if (!m.mergulha && m.mergulhoMax === D.mergulhoJogador) m.mergulho = 0 }

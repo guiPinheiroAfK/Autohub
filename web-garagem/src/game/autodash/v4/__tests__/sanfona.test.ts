@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 import { HZ } from "../carro"
 import { DISPUTA } from "../disputa"
 import { PISTA_PORTO, PISTA_SERRA, type PistaDef, montarPista } from "../pista"
-import { jogadorQueOlha, montarCorrida, passoDoJogo } from "./bots.test"
+import { jogadorQueOlha, montarCorrida, passoDoJogo } from "./apoio-corrida"
 
 function sanfona(def: PistaDef, semente: number, segundos = 120) {
   const p = montarPista(def), { rs, w } = montarCorrida(p, 7, "pareo", semente)

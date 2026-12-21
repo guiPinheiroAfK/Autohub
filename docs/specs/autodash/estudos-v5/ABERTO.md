@@ -646,10 +646,14 @@ de 760×360.
   sementes cada. As causas eram duas: quem saía da linha para atacar supunha uma freada fraca
   demais e levantava o pé cedo, e atrás de outro rival a conta supunha 6 m/s² quando os carros
   freiam a 16–22. Agora supõe até 12 (`DISPUTA.freadaRival`), menos com pneu gasto ou chuva.
-  - Tempo freando cedo numa reta: ~5,8% → ~3,7%. Três ou mais juntos: ~10,7 s → ~6,0 s.
-  - Trocas de posição que duram, entre rivais: 21 → 29 (Porto, 3 → 8).
-  - Toques no jogador por volta, na Serra: com 3 rivais 0,47 → 0,38; **com 7, 0,90 → 1,21**, mais
-    leves (o pior caiu de 6,5 para 4,1 m/s). `sanfona.test.ts` guarda o ganho.
+  - Tempo freando cedo numa reta: ~5,8% → ~3,7%. Três ou mais juntos: ~10,7 s → ~6,3 s.
+  - Trocas de posição que duram, entre rivais: 21 → 28.
+  - Toques no jogador por volta, na Serra: com 3 rivais 0,47 → 0,40; **com 7, 0,90 → 1,31** (o
+    pior caiu de 6,5 para 4,3 m/s). `sanfona.test.ts` guarda o ganho.
+  - Acidente que já existia: o rival que mergulhava para atacar levava 2 s para largar o excesso,
+    entrava virando rápido demais e ia pela grama até o muro. Agora larga em 0,5 s
+    (`DISPUTA.mergulhoSai`). Corridas com carro preso, muro ou resgate: 3 → 1 em 16 (sobra a
+    semente 3 do Planalto).
 - **Pneu e dano dos amigos (protocolo 10):** o pacote de estado foi de 52 para 60 bytes. Cada um
   vê nos outros o amassado, a fumaça, a roda torta, o pneu furado e o guincho, e a lista da sala
   mostra o composto, o pneu que resta e o dano. A física de cada um segue só no computador dele.
