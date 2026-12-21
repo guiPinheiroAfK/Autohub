@@ -28,6 +28,9 @@ import { montarTela } from "./tela3d"
 import { lerHora, lerNevoa, misturar } from "./hora"
 import { type Clima, climaDe, pocasDa } from "./clima"
 import { Precipitacao, montarEstacao, quedaDo } from "./estacao3d"
+import type { Cabine } from "./cabine3d"
+import { mostrarPiloto, vestirPiloto } from "./piloto3d"
+import { coresDoPiloto, lerPiloto } from "./traje"
 import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
 import { ALERTA, SEM_SINAIS, type Sinais } from "./sinais"
 import { LuzesSinais } from "./sinais3d"
@@ -568,6 +571,7 @@ export class Cena3D {
     this.facho = fachoAlto(def, this.escuro); this.carro.add(this.facho)
     this.luzesSinais = new LuzesSinais(CARROS_COM_SINAL, haloDeFarol(), this.escuro); s.add(this.luzesSinais.grupo)
     if (amb.escuro) this.carro.add(farois(def)) // à noite, o facho dos faróis no chão (estudo 01, mais vida)
+    vestirPiloto(this.carro, coresDoPiloto(lerPiloto(), coresDe(visual)))
     this.cockpit = montarCockpit(def); this.cockpit.visible = false
     ;(this.carro.userData.chassi as Group).add(this.cockpit)
     // na chuva e na neve, de dentro: as gotas (ou flocos) no vidro e o limpador (parabrisa3d.ts)
@@ -1597,7 +1601,7 @@ export class Cena3D {
     let fov = EMOCAO.fovBase + abre + (capo ? CAPO.fovExtra : 0)
     this.cockpit.visible = dentro && !vista
     if (this.cockpit.visible) (this.cockpit.userData.painel as PainelDeBordo | undefined)?.atualizar(c, this.tempo, h)
-    for (const m of g.userData.carroceria as Mesh[]) m.visible = !this.cockpit.visible
+    this.verPorFora(!this.cockpit.visible)
     if (vista) {
       // olhar para trás (Tab) e ré: na frente do carro, mirando nele ou atrás dele
       const cp = Math.cos(c.psi), sp = Math.sin(c.psi), z0 = p.z[i]
@@ -1623,7 +1627,7 @@ export class Cena3D {
     if (resgate && !vista) {
       fov = this.olharGuincho(resgate, g, h)
       this.cockpit.visible = false
-      for (const m of g.userData.carroceria as Mesh[]) m.visible = true
+      this.verPorFora(true)
     }
     // dentro do carro o teto fica a ~8 cm do olho: com o corte de 30 cm da câmera ele sumia e o
     // interior piscava (dono, 09/12: "vendo o teto transparente"). Lá dentro o corte é a 8 cm
@@ -1656,6 +1660,13 @@ export class Cena3D {
     ligarSomePerto(null)
     if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay) this.desenharRetrovisor(c, i)
     else this.retroValido = false
+  }
+
+  /** De dentro a lataria e o piloto somem; no carro aberto a lataria fica: é ela que se vê do banco. */
+  private verPorFora(fora: boolean) {
+    const aberto = !!(this.cockpit.userData.cabine as Cabine).aberto
+    for (const m of this.carro.userData.carroceria as Mesh[]) m.visible = fora || aberto
+    mostrarPiloto(this.carro, fora)
   }
 
   private porOlhar(o: Olhar) {
@@ -1739,7 +1750,7 @@ export class Cena3D {
     this.podioT += h
     animarPodio(g, this.podioT)
     this.carro.visible = false; this.fantasma.visible = false; this.cockpit.visible = false; this.linhaMesh.visible = false
-    for (const m of this.carro.userData.carroceria as Mesh[]) m.visible = true
+    this.verPorFora(true)
     for (const r of this.rivais) r.visible = false
     const a = c.balanco * Math.sin(this.podioT * c.vel)
     // um pouco mais longe no começo: a câmera chega perto do pódio nos primeiros segundos

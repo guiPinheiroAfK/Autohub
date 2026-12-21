@@ -6,7 +6,7 @@
 // - gt: gaiola de proteção pintada, painel de botões no meio, extintor no lugar do passageiro,
 //   alavanca sequencial e volante de corrida, cortado embaixo, com botões;
 // - protótipo: cabine apertada (laterais altas), volante retangular com tela e borboletas, e o
-//   ZÊNITE aberto (sem teto nem colunas, só o arco do para-brisa).
+//   ZÊNITE aberto: do banco dele se vê a própria lataria.
 //
 // Cada carro escolhe o forro, os bancos, a cor de destaque (gaiola, botões, costura), o macacão do
 // piloto e o painel de instrumentos (ponteiro em arco ou barra digital, e a cor da luz). As peças
@@ -36,8 +36,8 @@ export interface Cabine {
   macacao: number
   /** Os instrumentos: ponteiro em arco ou barra digital, e a cor da luz deles. */
   instrumentos: TemaPainel
-  /** Sem teto nem colunas (protótipo aberto). */
-  aberto?: boolean
+  /** Protótipo aberto (sem teto nem colunas): onde fica o olho, no banco da própria malha. */
+  aberto?: { x: number; y: number; z: number }
 }
 
 const arco = (luz: string): TemaPainel => ({ estilo: "arco", luz })
@@ -56,7 +56,7 @@ export const CABINES: Record<string, Omit<Cabine, "estilo">> = {
   brasa: { painel: 0x6b2a1a, forro: 0x8a6a50, banco: 0x7a2416, destaque: 0xb91c1c, faixa: 0xd4a373, aro: 0x2a1a12, macacao: 0x7f1d1d, instrumentos: arco("#ef4444") },
   cangaceiro: { painel: 0x8a6a48, forro: 0xb8a88f, banco: 0x6b4a2e, destaque: 0x52525b, faixa: 0x2a2622, aro: 0x3a2a1e, macacao: 0x44403c, instrumentos: arco("#84cc16") },
   // protótipos: carbono
-  zenite: { painel: 0x0e0f12, forro: 0x1c1d21, banco: 0x101114, destaque: 0xe11d48, faixa: 0xe11d48, aro: 0x0c0c0e, macacao: 0xf1f5f9, instrumentos: barra("#38bdf8"), aberto: true },
+  zenite: { painel: 0x0e0f12, forro: 0x1c1d21, banco: 0x101114, destaque: 0xe11d48, faixa: 0xe11d48, aro: 0x0c0c0e, macacao: 0xf1f5f9, instrumentos: barra("#38bdf8"), aberto: { x: 0.36, y: 0.92, z: -0.24 } },
   estrela: { painel: 0x1d1f24, forro: 0x26282d, banco: 0x101114, destaque: 0xf59e0b, faixa: 0xf59e0b, aro: 0x0c0c0e, macacao: 0x111827, instrumentos: barra("#a78bfa") },
   // rua: teto claro, bancos e painel de carro de passeio
   raijin: { painel: 0x26282c, forro: 0x9a9aa0, banco: 0x6b1d1d, destaque: 0x9ca3af, faixa: 0x991b1b, aro: 0x18181b, macacao: 0x1f2937, instrumentos: arco("#f43f5e") },
@@ -102,6 +102,19 @@ class Pecas {
 }
 
 /**
+ * O protótipo aberto (dono, 21/12: "a interna do zênite… me incomoda"): antes era uma caixa com
+ * paredes vermelhas altas, com o olho 80 cm atrás do banco de verdade. Agora o olho fica no banco
+ * do carro e o que se vê em volta é a própria lataria (capô, para-lamas, espelhos: render3d.ts,
+ * `verPorFora`); aqui só o que falta nela: o forro do vão, o painel baixo e os botões.
+ */
+function vaoDoBanco(p: Pecas, olho: Vector3, m: Record<"painel" | "preto" | "destaque" | "faixa" | "forro", Material>) {
+  const x = olho.x, z = olho.z
+  p.caixa(m.preto, 1.1, 0.03, 0.42, x + 0.1, 0.24, z) // o assoalho
+  p.caixa(m.painel, 0.1, 0.34, 0.42, x + 0.62, 0.46, z) // a parede da frente do vão
+  for (const s of [-1, 1]) p.caixa(m.forro, 0.7, 0.3, 0.03, x + 0.24, 0.44, z + s * 0.205)
+}
+
+/**
  * Monta a cabine (câmera de dentro, pedido do dono em 05/12) no jeito do carro. Vai dentro do
  * `chassi`, então rola, mergulha e sobe a rampa com o carro. `userData`: volante (grupo que gira
  * em x), olho (posição do olho no chassi) e painel (os instrumentos, painel3d.ts).
@@ -111,77 +124,76 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
   const L = def.comprimento, Wc = def.largura * 0.84
   const desloca = (def.a - def.b) / 2
   const xPara = desloca + 0.12 * L, xTopo = desloca - 0.02 * L, xTras = desloca - 0.3 * L // base e topo do para-brisa, fim do teto
-  const olho = new Vector3(desloca - 0.12 * L, 1.13, -0.32) // esquerda da física é -z
+  const olho = cab.aberto ? new Vector3(cab.aberto.x, cab.aberto.y, cab.aberto.z) : new Vector3(desloca - 0.12 * L, 1.13, -0.32) // esquerda da física é -z
   const lambert = (c: number) => new MeshLambertMaterial({ color: c })
   const painel = lambert(cab.painel), forro = lambert(cab.forro), banco = lambert(cab.banco), destaque = lambert(cab.destaque)
   const preto = lambert(0x0c0c0e), vermelho = lambert(0xc81e1e), faixa = lambert(cab.faixa), aro = lambert(cab.aro)
   const p = new Pecas(g), frente = xPara - 0.575 // a face do painel virada para dentro
   const apertado = cab.estilo === "prototipo"
 
-  // painel: do para-brisa até perto do volante, com uma aba sobre os mostradores
-  // (vai até o assoalho: de dentro, a carroceria por baixo não aparece)
-  p.caixa(painel, 0.55, 0.42, Wc * 0.96, xPara - 0.3, 0.61, 0)
-  p.caixa(painel, 0.18, 0.04, 0.34, olho.x + 0.66, 0.93, olho.z) // a aba sobre o painel de instrumentos
-  p.caixa(painel, 0.06, 0.15, 0.34, olho.x + 0.7, 0.85, olho.z) // o fundo do painel
-  p.caixa(painel, xPara - xTras, 0.04, Wc * 0.92, (xPara + xTras) / 2, 0.42, 0) // assoalho
-  if (cab.aberto) {
-    // protótipo aberto: só o arco baixo do para-brisa
-    p.caixa(preto, 0.03, 0.03, Wc * 0.9, xPara - 0.02, 0.88, 0)
-  } else {
+  g.userData.parabrisa = null // o aberto não tem
+  if (cab.aberto) vaoDoBanco(p, olho, { painel, preto, destaque, faixa, forro })
+  else {
+    // painel: do para-brisa até perto do volante, com uma aba sobre os mostradores
+    // (vai até o assoalho: de dentro, a carroceria por baixo não aparece)
+    p.caixa(painel, 0.55, 0.42, Wc * 0.96, xPara - 0.3, 0.61, 0)
+    p.caixa(painel, 0.18, 0.04, 0.34, olho.x + 0.66, 0.93, olho.z) // a aba sobre o painel de instrumentos
+    p.caixa(painel, 0.06, 0.15, 0.34, olho.x + 0.7, 0.85, olho.z) // o fundo do painel
+    p.caixa(painel, xPara - xTras, 0.04, Wc * 0.92, (xPara + xTras) / 2, 0.42, 0) // assoalho
     // teto e colunas do para-brisa (o forro a ~12 cm da cabeça: mais perto, o corte da câmera o atravessava)
     p.caixa(forro, xTopo - xTras, 0.04, Wc * 0.86, (xTopo + xTras) / 2, 1.27, 0)
     const dx = xTopo - xPara, dy = 1.27 - 0.8, comp = Math.hypot(dx, dy)
     for (const z of [-Wc * 0.43, Wc * 0.43]) p.caixa(painel, comp, 0.07, 0.09, (xPara + xTopo) / 2, 1.035, z, 0, 0, Math.atan2(dy, dx))
-  }
-  // onde fica o vidro da frente (parabrisa3d.ts: as gotas e o limpador na chuva); aberto não tem
-  g.userData.parabrisa = cab.aberto ? null : { base: new Vector3(xPara, 0.8, 0), topo: new Vector3(xTopo, 1.27, 0), largura: Wc * 0.86 }
-  // portas: o friso da janela à altura do cotovelo (no protótipo, laterais altas e mais perto)
-  const zPorta = apertado ? Wc * 0.4 : Wc * 0.46
-  const hPorta = apertado ? 0.62 : 0.46, yPorta = apertado ? 0.71 : 0.63
-  for (const z of [-zPorta, zPorta]) {
-    p.caixa(forro, xPara - xTras, hPorta, 0.06, (xPara + xTras) / 2, yPorta, z)
-    p.caixa(faixa, xPara - xTras, 0.03, 0.08, (xPara + xTras) / 2, yPorta + hPorta / 2 + 0.015, z) // o friso em cima da porta
-  }
-  // a faixa de acabamento na frente do painel, de porta a porta (onde o olho bate)
-  p.caixa(faixa, 0.02, 0.05, Wc * 0.94, frente - 0.004, 0.79, 0)
-
-  if (cab.estilo === "rua") {
-    // porta-luvas, as saídas de ar, o console com a alavanca em H e o banco do passageiro
-    p.caixa(destaque, 0.02, 0.13, 0.36, frente - 0.002, 0.66, 0.33)
-    for (const z of [-0.08, 0.08]) p.caixa(preto, 0.02, 0.05, 0.1, frente - 0.002, 0.75, z)
-    p.caixa(painel, 0.3, 0.26, 0.24, frente - 0.12, 0.6, 0)
-    p.caixa(forro, 0.75, 0.16, 0.22, olho.x + 0.1, 0.5, 0)
-    p.tubo(preto, new Vector3(olho.x + 0.22, 0.58, 0), new Vector3(olho.x + 0.18, 0.76, 0), 0.012)
-    p.caixa(destaque, 0.05, 0.05, 0.05, olho.x + 0.18, 0.78, 0)
-    p.caixa(banco, 0.5, 0.12, 0.46, olho.x - 0.05, 0.5, 0.34)
-    p.caixa(banco, 0.12, 0.6, 0.46, olho.x - 0.3, 0.8, 0.34, 0, 0, -0.15)
-  } else {
-    // gaiola de proteção (GT) ou as laterais do protótipo; o painel de botões no meio
-    if (cab.estilo === "gt") {
-      const zg = Wc * 0.4, r = 0.02, yt = 1.235 // junto do forro: mais baixo, o tubo virava uma faixa na frente do olho
-      for (const z of [-zg, zg]) {
-        p.tubo(destaque, new Vector3(xPara - 0.06, 0.8, z), new Vector3(xTopo - 0.05, yt, z), r) // pela coluna
-        p.tubo(destaque, new Vector3(xTopo - 0.05, yt, z), new Vector3(xTras, yt, z), r) // pelo teto
-        p.tubo(destaque, new Vector3(olho.x + 0.5, 0.58, z), new Vector3(olho.x - 0.4, 0.95, z), r) // a diagonal da porta
-        p.tubo(destaque, new Vector3(olho.x + 0.55, 0.8, z), new Vector3(olho.x - 0.45, 0.8, z), r)
-      }
-      p.tubo(destaque, new Vector3(xTopo - 0.05, yt, -zg), new Vector3(xTopo - 0.05, yt, zg), 0.014) // a travessa de cima
-      // extintor no lugar do passageiro, preso no assoalho
-      p.tubo(vermelho, new Vector3(olho.x + 0.15, 0.45, 0.3), new Vector3(olho.x + 0.15, 0.78, 0.3), 0.06)
+    // onde fica o vidro da frente (parabrisa3d.ts: as gotas e o limpador na chuva)
+    g.userData.parabrisa = { base: new Vector3(xPara, 0.8, 0), topo: new Vector3(xTopo, 1.27, 0), largura: Wc * 0.86 }
+    // portas: o friso da janela à altura do cotovelo (no protótipo, laterais altas e mais perto)
+    const zPorta = apertado ? Wc * 0.4 : Wc * 0.46
+    const hPorta = apertado ? 0.62 : 0.46, yPorta = apertado ? 0.71 : 0.63
+    for (const z of [-zPorta, zPorta]) {
+      p.caixa(forro, xPara - xTras, hPorta, 0.06, (xPara + xTras) / 2, yPorta, z)
+      p.caixa(faixa, xPara - xTras, 0.03, 0.08, (xPara + xTras) / 2, yPorta + hPorta / 2 + 0.015, z) // o friso em cima da porta
     }
-    p.caixa(preto, 0.05, 0.2, 0.26, frente - 0.02, 0.7, 0.04)
-    for (let k = 0; k < 6; k++) p.caixa(k === 0 ? vermelho : destaque, 0.02, 0.03, 0.04, frente - 0.05, 0.74 - Math.floor(k / 3) * 0.07, -0.04 + (k % 3) * 0.08)
-    p.caixa(forro, 0.75, 0.2, 0.2, olho.x + 0.1, 0.52, 0)
-    if (cab.estilo === "gt") {
-      // alavanca sequencial à direita do volante
-      p.tubo(preto, new Vector3(olho.x + 0.32, 0.6, -0.08), new Vector3(olho.x + 0.26, 0.86, -0.1), 0.014)
-      p.caixa(destaque, 0.05, 0.08, 0.05, olho.x + 0.26, 0.88, -0.1)
+    // a faixa de acabamento na frente do painel, de porta a porta (onde o olho bate)
+    p.caixa(faixa, 0.02, 0.05, Wc * 0.94, frente - 0.004, 0.79, 0)
+
+    if (cab.estilo === "rua") {
+      // porta-luvas, as saídas de ar, o console com a alavanca em H e o banco do passageiro
+      p.caixa(destaque, 0.02, 0.13, 0.36, frente - 0.002, 0.66, 0.33)
+      for (const z of [-0.08, 0.08]) p.caixa(preto, 0.02, 0.05, 0.1, frente - 0.002, 0.75, z)
+      p.caixa(painel, 0.3, 0.26, 0.24, frente - 0.12, 0.6, 0)
+      p.caixa(forro, 0.75, 0.16, 0.22, olho.x + 0.1, 0.5, 0)
+      p.tubo(preto, new Vector3(olho.x + 0.22, 0.58, 0), new Vector3(olho.x + 0.18, 0.76, 0), 0.012)
+      p.caixa(destaque, 0.05, 0.05, 0.05, olho.x + 0.18, 0.78, 0)
+      p.caixa(banco, 0.5, 0.12, 0.46, olho.x - 0.05, 0.5, 0.34)
+      p.caixa(banco, 0.12, 0.6, 0.46, olho.x - 0.3, 0.8, 0.34, 0, 0, -0.15)
+    } else {
+      // gaiola de proteção (GT) ou as laterais do protótipo; o painel de botões no meio
+      if (cab.estilo === "gt") {
+        const zg = Wc * 0.4, r = 0.02, yt = 1.235 // junto do forro: mais baixo, o tubo virava uma faixa na frente do olho
+        for (const z of [-zg, zg]) {
+          p.tubo(destaque, new Vector3(xPara - 0.06, 0.8, z), new Vector3(xTopo - 0.05, yt, z), r) // pela coluna
+          p.tubo(destaque, new Vector3(xTopo - 0.05, yt, z), new Vector3(xTras, yt, z), r) // pelo teto
+          p.tubo(destaque, new Vector3(olho.x + 0.5, 0.58, z), new Vector3(olho.x - 0.4, 0.95, z), r) // a diagonal da porta
+          p.tubo(destaque, new Vector3(olho.x + 0.55, 0.8, z), new Vector3(olho.x - 0.45, 0.8, z), r)
+        }
+        p.tubo(destaque, new Vector3(xTopo - 0.05, yt, -zg), new Vector3(xTopo - 0.05, yt, zg), 0.014) // a travessa de cima
+        // extintor no lugar do passageiro, preso no assoalho
+        p.tubo(vermelho, new Vector3(olho.x + 0.15, 0.45, 0.3), new Vector3(olho.x + 0.15, 0.78, 0.3), 0.06)
+      }
+      p.caixa(preto, 0.05, 0.2, 0.26, frente - 0.02, 0.7, 0.04)
+      for (let k = 0; k < 6; k++) p.caixa(k === 0 ? vermelho : destaque, 0.02, 0.03, 0.04, frente - 0.05, 0.74 - Math.floor(k / 3) * 0.07, -0.04 + (k % 3) * 0.08)
+      p.caixa(forro, 0.75, 0.2, 0.2, olho.x + 0.1, 0.52, 0)
+      if (cab.estilo === "gt") {
+        // alavanca sequencial à direita do volante
+        p.tubo(preto, new Vector3(olho.x + 0.32, 0.6, -0.08), new Vector3(olho.x + 0.26, 0.86, -0.1), 0.014)
+        p.caixa(destaque, 0.05, 0.08, 0.05, olho.x + 0.26, 0.88, -0.1)
+      }
     }
   }
   p.montar()
 
   // o volante (gira em x) e as mãos do piloto (dono, 09/12: "não tem mão de motorista")
-  const volante = new Group(), v = new Pecas(volante), luva = lambert(0x1c1c1e), manga = lambert(cab.macacao)
+  const volante = new Group(), v = new Pecas(volante), luva = lambert(0x3b3e45), manga = lambert(cab.macacao)
   let maos = 0.145, alturaMaos = 0.09
   if (cab.estilo === "prototipo") {
     // retangular: duas pegas, as travessas, os botões dos lados e as borboletas atrás; a tela
@@ -210,9 +222,17 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
     v.caixa(destaque, 0.01, 0.03, 0.05, -0.022, -0.005, 0)
     v.caixa(destaque, 0.03, 0.05, 0.03, 0, 0.17, 0)
   }
-  for (const lado of [-1, 1]) v.caixa(luva, 0.08, 0.1, 0.075, 0, alturaMaos, lado * maos)
+  // cada mão: a palma escura, os quatro dedos fechados na pega, o polegar por dentro e o punho
+  // na cor de destaque (dono, 21/12: eram dois blocos)
+  for (const lado of [-1, 1]) {
+    const z = lado * maos
+    v.caixa(preto, 0.055, 0.085, 0.06, 0, alturaMaos, z)
+    for (let k = 0; k < 4; k++) v.caixa(luva, 0.05, 0.018, 0.062 - 0.004 * Math.abs(k - 1), -0.012, alturaMaos + 0.034 - k * 0.0225, z, 0, 0, 0.12)
+    v.caixa(luva, 0.03, 0.02, 0.05, -0.022, alturaMaos + 0.045, z - lado * 0.034, lado * 0.5)
+    v.caixa(destaque, 0.06, 0.022, 0.058, -0.012, alturaMaos - 0.056, z + lado * 0.004, 0, 0, -0.2)
+  }
   v.montar()
-  const coluna = new Group(); coluna.position.set(olho.x + 0.46, 0.83, olho.z); coluna.rotation.z = -0.45 // o rosto do volante olha para o motorista, um pouco para cima
+  const coluna = new Group(); coluna.position.set(olho.x + 0.46, olho.y - (cab.aberto ? 0.25 : 0.3), olho.z); coluna.rotation.z = -0.45 // o rosto do volante olha para o motorista, um pouco para cima
   // os antebraços ficam na coluna, que não gira, descendo para o colo: presos ao volante eles
   // subiam na tela a cada curva (dono, 09/12)
   const bracos = new Pecas(coluna)

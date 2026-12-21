@@ -77,7 +77,7 @@
 //
 // Cada peça: vértices em Int16 (a unidade do modelo vezes `q`; x frente, y cima, z lado) e
 // triângulos em Uint16, em base64.
-import { BufferAttribute, BufferGeometry, DoubleSide, Float32BufferAttribute, type Material } from "three"
+import { BufferAttribute, BufferGeometry, DoubleSide, Float32BufferAttribute, type Material, Ray, Vector3 } from "three"
 
 export type PecaMalha = "tinta" | "vidro" | "preto" | "metal" | "moldura" | "farol" | "seta" | "lanterna"
 
@@ -322,6 +322,11 @@ export function pecasDaMalha(id: string, a: number, b: number, largura: number):
     miolo = mioloDaMalha(Object.values(out).map((g) => g.getAttribute("position").array as Float32Array), [{ x: a, r }, { x: -b, r }], largura / 2 - 0.2)
     cacheMiolo.set(chave, miolo)
   }
+  // só o desenho: o miolo já foi achado com o forro no lugar
+  if (COM_FORRO.has(id) && out.vidro) {
+    if (out.preto) out.preto = semForro(out.preto, out.vidro, 0.16)
+    if (out.tinta) out.tinta = semForro(out.tinta, out.vidro, 0.08)
+  }
   if (miolo.length) {
     const antes = out.preto?.getAttribute("position").array as Float32Array | undefined, n = antes?.length ?? 0
     const pos = new Float32Array(n + miolo.length)
@@ -334,6 +339,35 @@ export function pecasDaMalha(id: string, a: number, b: number, largura: number):
     out.preto = g
   }
   return out
+}
+
+/** Malhas sem interior, com um forro preto (e, atrás, a própria lataria) por baixo dos vidros: tapava o piloto. */
+const COM_FORRO = new Set(["kitsune"])
+
+/** Tira de `peca` os triângulos que ficam logo atrás do vidro (até `ate` m, na direção da normal). */
+function semForro(peca: BufferGeometry, vidro: BufferGeometry, ate: number): BufferGeometry {
+  const p = peca.getAttribute("position").array, v = vidro.getAttribute("position").array, fica: number[] = []
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), alvo = new Vector3(), raio = new Ray()
+  for (let t = 0; t < p.length; t += 9) {
+    a.fromArray(p, t); b.fromArray(p, t + 3); c.fromArray(p, t + 6)
+    raio.origin.copy(a).add(b).add(c).divideScalar(3)
+    raio.direction.copy(b.sub(a).cross(c.sub(a))).normalize()
+    // para fora do carro: longe do meio da cabine
+    const o = raio.origin
+    if (raio.direction.x * o.x + raio.direction.y * (o.y - 0.7) + raio.direction.z * o.z < 0) raio.direction.negate()
+    let coberto = false
+    for (let k = 0; k < v.length && !coberto; k += 9) {
+      a.fromArray(v, k); b.fromArray(v, k + 3); c.fromArray(v, k + 6)
+      const h = raio.intersectTriangle(a, b, c, false, alvo)
+      coberto = !!h && h.distanceTo(o) < ate
+    }
+    if (!coberto) fica.push(...p.slice(t, t + 9))
+  }
+  const g = new BufferGeometry()
+  g.setAttribute("position", new Float32BufferAttribute(fica, 3))
+  g.computeVertexNormals()
+  g.setAttribute("uv", new Float32BufferAttribute(new Float32Array((fica.length / 3) * 2), 2))
+  return g
 }
 
 /**

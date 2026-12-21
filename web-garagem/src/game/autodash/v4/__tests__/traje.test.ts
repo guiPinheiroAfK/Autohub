@@ -2,7 +2,7 @@
 import { Color, Mesh, MeshLambertMaterial } from "three"
 import { beforeAll, describe, expect, it } from "vitest"
 import { montarPiloto, montarPodio } from "../podio"
-import { CHAVE_PILOTO, PELES, PILOTO_PADRAO, coresDoPiloto, lerPiloto, normalizarPiloto, salvarPiloto } from "../traje"
+import { CAPACETE_CLARO, CHAVE_PILOTO, PELES, PILOTO_PADRAO, coresDoPiloto, lerPiloto, normalizarPiloto, salvarPiloto } from "../traje"
 import { CARROS } from "../carros"
 import { PINTURAS, VISUAL_PADRAO } from "../visual"
 
@@ -31,7 +31,9 @@ describe("o traje do piloto", () => {
     expect(PILOTO_PADRAO).toEqual({ macacao: -1, pele: 0 })
     expect(PELES[0].nome).toBe("Clara")
     expect(coresDoPiloto(PILOTO_PADRAO, { corpo: 0x123456, detalhe: 0xabcdef })).toEqual({ terno: 0x123456, capacete: 0xabcdef, pele: PELES[0].cor })
-    expect(coresDoPiloto({ macacao: 2, pele: 4 }, { corpo: 1, detalhe: 2 })).toEqual({ terno: PINTURAS[2].corpo, capacete: 2, pele: PELES[4].cor })
+    expect(coresDoPiloto({ macacao: 2, pele: 4 }, { corpo: 1, detalhe: 0xffcc00 })).toEqual({ terno: PINTURAS[2].corpo, capacete: 0xffcc00, pele: PELES[4].cor })
+    // detalhe escuro: capacete claro, para aparecer atrás do vidro
+    expect(coresDoPiloto(PILOTO_PADRAO, { corpo: 1, detalhe: 0x1b1b1b }).capacete).toBe(CAPACETE_CLARO)
   })
   it("o que vier estragado volta ao padrão, e salvar e ler devolve o mesmo", () => {
     expect(normalizarPiloto({ macacao: 99, pele: -1 })).toEqual(PILOTO_PADRAO)

@@ -667,3 +667,18 @@ de 760×360.
 
 **Falta:** o dono dizer se os rivais ficaram melhores de correr contra, sobretudo com 7; e a sala
 entre duas redes de verdade (foi vista com duas abas no mesmo computador).
+
+## Feito em 21/12: o piloto dentro do carro e a cabine do ZÊNITE
+
+- **Piloto ao volante** (dono: "não parecer ter algum motorista é meio estranho"): `piloto3d.ts` põe
+  em todo carro de malha, do jogador, dos rivais e dos amigos, um piloto sentado (capacete com
+  viseira, macacão, braços no volante), os bancos e o painel. O vidro das malhas ficou
+  transparente conforme o tom escolhido (`VIDROS.tapa`). Tudo vai na malha fosca do carro: nenhuma
+  chamada de desenho a mais. O fantasma continua sem piloto, e no pódio e na garagem, onde ele
+  está em pé, o carro fica vazio. Os amigos da sala aparecem com o traje de fábrica (o traje não
+  vai pela rede).
+- **Capacete claro** quando o detalhe do carro é escuro (`traje.ts`): atrás do vidro sumia.
+- **Cabine do ZÊNITE:** o olho ficava 80 cm atrás do banco de verdade, entre paredes que o carro não
+  tem. Agora fica no banco da malha e o que se vê em volta é a própria lataria.
+- **Mãos** com dedos, em todas as cabines (eram dois blocos).
+- Em aberto: os carros do trânsito (rodovia) continuam sem motorista.
