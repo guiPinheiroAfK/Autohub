@@ -1,7 +1,13 @@
-// Protocolo das salas ao vivo (E2): o pacote de 52 bytes vai e volta, e o que vem de fora
+// Protocolo das salas ao vivo (E2): o pacote de 60 bytes vai e volta, e o que vem de fora
 // errado é jogado fora sem exceção.
 import { describe, expect, it } from "vitest"
-import { type Pacote, TAMANHO_PACOTE, escreverPacote, juntarPacotes, lerEvento, lerPacote, lerPacotes } from "../online/protocolo"
+import { novoCarro } from "../carro"
+import { CARRO_PADRAO } from "../carros"
+import { ativo, bater, consertar, destruido, novoDano } from "../dano"
+import { pneuGasto } from "../pneus"
+import { estadoDoCarro, resumoDoCarro } from "../online/corrida"
+import { Remoto } from "../online/remoto"
+import { type EstadoCarro, type Pacote, TAMANHO_PACOTE, escreverPacote, juntarPacotes, lerEvento, lerPacote, lerPacotes } from "../online/protocolo"
 
 const P: Pacote = {
   id: 2, seq: 12345, tempo: 1_234_567.891, x: -512.25, y: 1033.5, psi: 2.5, vx: 41.2, vy: -1.3, r: 0.42, delta: -0.12, s: 1500.75,
@@ -9,7 +15,7 @@ const P: Pacote = {
 }
 
 describe("pacote de estado", () => {
-  it("vai e volta em 52 bytes (float32 nas posições, o resto exato)", () => {
+  it("vai e volta em 60 bytes (float32 nas posições, o resto exato)", () => {
     const b = escreverPacote(P)
     expect(b.byteLength).toBe(TAMANHO_PACOTE)
     const q = lerPacote(b)!
@@ -25,6 +31,41 @@ describe("pacote de estado", () => {
     expect(q.sinais).toBe(0x3c)
     expect([q.mao, q.terminou]).toEqual([true, false])
     expect(lerPacote(escreverPacote(P))!.sinais).toBe(0)
+  })
+
+  it("leva o dano e o pneu; sem eles chega inteiro e sem pneu", () => {
+    const estado: EstadoCarro = { zonas: [0.5, 0, 1, 0.2], rodas: [0, 0.6, 1, 0], furos: [false, true, false, true], destruido: false, composto: "neve", desgaste: 0.42 }
+    const q = lerPacote(escreverPacote({ ...P, estado }))!.estado!
+    q.zonas.forEach((z, k) => expect(z).toBeCloseTo(estado.zonas[k], 2))
+    q.rodas.forEach((r, k) => expect(r).toBeCloseTo(estado.rodas[k], 1))
+    expect(q.furos).toEqual(estado.furos); expect(q.destruido).toBe(false); expect(q.composto).toBe("neve"); expect(q.desgaste).toBeCloseTo(0.42, 2)
+    expect(lerPacote(escreverPacote({ ...P, estado: { ...estado, destruido: true } }))!.estado!.destruido).toBe(true)
+    expect(lerPacote(escreverPacote(P))!.estado).toEqual({ zonas: [0, 0, 0, 0], rodas: [0, 0, 0, 0], furos: [false, false, false, false], destruido: false, composto: null, desgaste: 0 })
+    const b = escreverPacote(P)
+    new DataView(b).setUint8(56, 7 << 4) // composto que não existe
+    expect(lerPacote(b)).toBeNull()
+  })
+
+  it("o carro remoto mostra o dano e o pneu de quem manda, e o conserto limpa", () => {
+    const r = new Remoto(CARRO_PADRAO.def), c = novoCarro(CARRO_PADRAO.def)
+    const manda = (seq: number) => { r.receber(lerPacote(escreverPacote({ ...P, seq, tempo: 1000 * seq, estado: estadoDoCarro(c) }))!, 0); r.atualizar(1000 * seq, 1 / 60) }
+    manda(1)
+    expect(r.carro.dano).toBeUndefined(); expect(r.carro.pneu).toBeUndefined()
+    c.dano = novoDano(); c.pneu = pneuGasto("macio", 0.5)
+    bater(c.dano, "frente", 20)
+    manda(2)
+    expect(ativo(r.carro.dano!, "frente")).toBeCloseTo(ativo(c.dano, "frente"), 2)
+    expect(r.carro.pneu!.composto).toBe("macio")
+    expect(resumoDoCarro(r.carro)).toMatch(/^ · S 50% · dano \d+%$/)
+    consertar(c.dano) // a cicatriz não aparece: ela não tira desempenho
+    manda(3)
+    expect(ativo(r.carro.dano!, "frente")).toBe(0)
+    for (const z of ["frente", "traseira", "esquerda", "direita"] as const) bater(c.dano, z, 40)
+    manda(4)
+    expect(destruido(r.carro.dano!)).toBe(true)
+    c.dano = novoDano()
+    manda(5)
+    expect(destruido(r.carro.dano!)).toBe(false)
   })
 
   it("joga fora tamanho errado, id fora da sala, NaN e números absurdos", () => {

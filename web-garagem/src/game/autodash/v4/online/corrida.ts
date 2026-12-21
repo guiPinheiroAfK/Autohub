@@ -4,15 +4,17 @@
 // o estado a 30 Hz e entrega os carros remotos para o desenho.
 import { ACERTO_PADRAO } from "../acertos"
 import { type Carro, type Comando, novoCarro } from "../carro"
+import { ativo, destruido, totalAtivo } from "../dano"
 import { formatar } from "../hud"
 import { novaLargada } from "../largada"
 import type { Mundo } from "../mundo"
 import { PASSO, type Pista, type Projecao, projetar } from "../pista"
+import { COMPOSTOS } from "../pneus"
 import { casaDaGrade } from "../rivais"
 import { difS } from "../disputa"
 import { type Sinais, sinaisDosBits } from "../sinais"
 import { TRANSITO, type Transito } from "../trafego"
-import type { Pacote, PlacarSala } from "./protocolo"
+import type { EstadoCarro, Pacote, PlacarSala } from "./protocolo"
 import { SalaHost, type Sessao, ehArrancada, ehRodovia } from "./sala"
 import { TRANSITO_SALA, TransitoRecebido, escreverTransito } from "./transito-sala"
 
@@ -45,6 +47,25 @@ export function irParaGrid(w: Mundo, casa: number) {
   w.proj = projetar(w.pista, c.x, c.y)
   // a volta que estava aberta (na classificação) não fecha com o teleporte: a próxima abre na linha
   w.voltaIni = null; w.invalida = false
+}
+
+/** O dano e o pneu do carro para os outros verem (undefined sem nenhum dos dois). */
+export function estadoDoCarro(c: Carro): EstadoCarro | undefined {
+  const d = c.dano
+  if (!d && !c.pneu) return undefined
+  return {
+    zonas: d ? [ativo(d, "frente"), ativo(d, "traseira"), ativo(d, "esquerda"), ativo(d, "direita")] : [0, 0, 0, 0],
+    rodas: d?.rodas ?? [0, 0, 0, 0], furos: d?.furos ?? [false, false, false, false], destruido: !!d && destruido(d),
+    composto: c.pneu?.composto ?? null, desgaste: c.pneu?.desgaste ?? 0,
+  }
+}
+
+/** " · M 45% · dano 30%": o pneu (letra do composto e o que resta) e o dano, na lista da sala. */
+export function resumoDoCarro(c: Carro | undefined): string {
+  if (!c) return ""
+  const pneu = c.pneu ? ` · ${COMPOSTOS[c.pneu.composto].letra} ${Math.round(100 * (1 - c.pneu.desgaste))}%` : ""
+  const dano = c.dano ? (destruido(c.dano) ? " · quebrou" : totalAtivo(c.dano) >= 0.05 ? ` · dano ${Math.round(100 * totalAtivo(c.dano))}%` : "") : ""
+  return pneu + dano
 }
 
 export class CorridaOnline {
@@ -212,7 +233,7 @@ export class CorridaOnline {
       x: c.x, y: c.y, psi: c.psi, vx: c.vx, vy: c.vy, r: c.r, delta: c.delta, s: w.proj.s,
       gas: cmd?.gas ?? 0, freio: cmd?.freio ?? 0, mao: cmd?.mao ?? false,
       marcha: c.cambio.re ? -1 : c.cambio.marcha, rpm: c.cambio.rpm,
-      volta: this.linhas, terminou: this.terminou, sinais: this.sinais,
+      volta: this.linhas, terminou: this.terminou, sinais: this.sinais, estado: estadoDoCarro(c),
     }
   }
 
@@ -222,7 +243,7 @@ export class CorridaOnline {
     return {
       id, seq: this.seq++, tempo: agora,
       x: c.x, y: c.y, psi: c.psi, vx: c.vx, vy: c.vy, r: c.r, delta: c.delta, s: b.proj.s,
-      gas: b.gas, freio: 0, mao: false, marcha: c.cambio.marcha, rpm: c.cambio.rpm, volta: b.linhas, terminou: b.chegou,
+      gas: b.gas, freio: 0, mao: false, marcha: c.cambio.marcha, rpm: c.cambio.rpm, volta: b.linhas, terminou: b.chegou, estado: estadoDoCarro(c),
     }
   }
 
@@ -333,7 +354,7 @@ export class CorridaOnline {
     } else por(s.voltas ? `AO VIVO · VOLTA ${Math.min(this.voltasFeitas + 1, s.voltas)}/${s.voltas}` : `AO VIVO · VOLTA ${this.voltasFeitas + 1} · LIVRE`)
     for (const [k, o] of ordem.entries()) {
       const p = s.ping(o.id)
-      por(`${k + 1}º ${nome(o.id)}${o.id === s.eu && !s.host && p !== null ? ` · ${Math.round(p)} ms` : ""}`, o.id === s.eu ? "#facc15" : "#e5e7eb")
+      por(`${k + 1}º ${nome(o.id)}${o.id === s.eu && !s.host && p !== null ? ` · ${Math.round(p)} ms` : ""}${o.id === s.eu ? "" : resumoDoCarro(this.bots.get(o.id)?.carro ?? s.remotos.get(o.id)?.carro)}`, o.id === s.eu ? "#facc15" : "#e5e7eb")
     }
     // quem está na sala e não manda o carro: avisa (antes só não aparecia, e parecia outra partida)
     const local = s.agenda.agora()

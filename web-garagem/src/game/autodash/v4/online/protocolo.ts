@@ -1,8 +1,10 @@
 // AutoDash V4 — protocolo das salas ao vivo (E2; ADR 0017; 06-online-host.md, seção 5).
-// Dois canais: `evento` (JSON, confiável e em ordem) e `estado` (binário de 52 bytes, 30 Hz,
+// Dois canais: `evento` (JSON, confiável e em ordem) e `estado` (binário de 60 bytes, 30 Hz,
 // sem retransmissão). Tudo que chega de outro jogador é dado de fora: validado aqui, e o que
 // não passa é jogado fora sem lançar exceção.
 import { ESTACOES, TEMPOS, type Estacao, type Tempo } from "../clima"
+import type { Furos, Rodas } from "../dano"
+import { type Composto, LISTA_COMPOSTOS } from "../pneus"
 import { NIVEIS, type Nivel } from "../ritmo"
 import type { ViaTransito } from "../salvos"
 import { type VisualCarro, normalizarVisual } from "../visual"
@@ -12,8 +14,9 @@ import { type VisualCarro, normalizarVisual } from "../visual"
  * "ola". 3: "chegada" sem tempo (desclassificado na arrancada). 5: clima da sala. 6: pneus e
  * dano ligados pelo dono. 8: trânsito com amigos (a via, o placar e o pacote de transito-sala.ts). 9: a estética por
  * disciplina no visual (estudo 14), e a mensagem cabe em 8000 caracteres (12 receitas maiores).
+ * 10: o dano e o pneu de cada um vão no pacote de estado (60 bytes).
  */
-export const VERSAO_PROTOCOLO = 9
+export const VERSAO_PROTOCOLO = 10
 /**
  * Carros por sala, gente e bots somados (dono, 08/12: "total de 12 é mais legal"). Era 4
  * (decisão C1). 4: sala com espera (carro do dono, pronto), bots e classificação.
@@ -171,9 +174,26 @@ export interface Pacote {
   mao: boolean
   /** Buzina, farol, setas e alerta (sinais.ts, `bitsDosSinais`); versões antigas mandam 0. */
   sinais?: number
+  /** O estado do carro que os outros veem (amassado, fumaça, pneu); sem dizer, inteiro e sem pneu de prova. */
+  estado?: EstadoCarro
 }
 
-export const TAMANHO_PACOTE = 52
+/** Dano e pneu para mostrar: a física de cada um continua só no computador dele. */
+export interface EstadoCarro {
+  /** O dano que ainda tira desempenho (0..1): frente, traseira, esquerda, direita. */
+  zonas: [number, number, number, number]
+  /** Roda torta (0..1, em 15 passos) e pneu furado, na ordem de `Rodas`. */
+  rodas: Rodas
+  furos: Furos
+  destruido: boolean
+  composto: Composto | null
+  /** Desgaste médio do pneu (0..1). */
+  desgaste: number
+}
+
+export const TAMANHO_PACOTE = 60
+/** 0..1 num inteiro de 0 a `max`. */
+const cabe = (v: number, max: number) => Math.round(Math.max(0, Math.min(1, v)) * max)
 
 export function escreverPacote(p: Pacote): ArrayBuffer {
   const b = new ArrayBuffer(TAMANHO_PACOTE), d = new DataView(b)
@@ -188,6 +208,14 @@ export function escreverPacote(p: Pacote): ArrayBuffer {
   d.setFloat64(12, p.tempo, true)
   const f = [p.x, p.y, p.psi, p.vx, p.vy, p.r, p.delta, p.s]
   f.forEach((v, k) => d.setFloat32(20 + 4 * k, v, true))
+  const e = p.estado
+  if (e) {
+    e.zonas.forEach((v, k) => d.setUint8(52 + k, cabe(v, 255)))
+    const composto = e.composto ? LISTA_COMPOSTOS.indexOf(e.composto) + 1 : 0
+    d.setUint8(56, e.furos.reduce((n, furou, k) => n | (furou ? 1 << k : 0), 0) | (composto << 4) | (e.destruido ? 128 : 0))
+    d.setUint8(57, cabe(e.desgaste, 255))
+    d.setUint16(58, e.rodas.reduce((n, v, k) => n | (cabe(v, 15) << (4 * k)), 0), true)
+  }
   return b
 }
 
@@ -202,11 +230,17 @@ export function lerPacote(b: unknown): Pacote | null {
   if (!Number.isFinite(tempoMs) || !f.every(Number.isFinite)) return null
   const [x, y, psi, vx, vy, r, delta, s] = f
   if (Math.abs(x) > 1e5 || Math.abs(y) > 1e5 || Math.abs(vx) > 150 || Math.abs(vy) > 150 || Math.abs(r) > 50 || Math.abs(delta) > 1.5 || s < -10 || s > 1e5) return null
-  const flags = d.getUint8(5)
+  const flags = d.getUint8(5), b56 = d.getUint8(56), composto = (b56 >> 4) & 7, tortas = d.getUint16(58, true)
+  if (composto > LISTA_COMPOSTOS.length) return null
+  const quatro = <T>(de: (k: number) => T): [T, T, T, T] => [de(0), de(1), de(2), de(3)]
   return {
     id, seq: d.getUint32(8, true), tempo: tempoMs, x, y, psi, vx, vy, r, delta, s,
     volta: d.getUint8(1), gas: d.getUint8(2) / 255, freio: d.getUint8(3) / 255, marcha: d.getInt8(4), rpm: d.getUint16(6, true),
     terminou: (flags & 1) !== 0, mao: (flags & 2) !== 0, sinais: flags & 0x3c,
+    estado: {
+      zonas: quatro((k) => d.getUint8(52 + k) / 255), rodas: quatro((k) => ((tortas >> (4 * k)) & 15) / 15), furos: quatro((k) => (b56 & (1 << k)) !== 0),
+      destruido: (b56 & 128) !== 0, composto: composto ? LISTA_COMPOSTOS[composto - 1] : null, desgaste: d.getUint8(57) / 255,
+    },
   }
 }
 

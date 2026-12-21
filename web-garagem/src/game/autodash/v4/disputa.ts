@@ -51,11 +51,12 @@ export const DISPUTA = {
   faixa: 2.2,          // |Δlado| abaixo disto: mesma faixa (segue em vez de passar ao lado)
   folga: 3,            // m entre para-choques que ele mantém seguindo
   freada: 6,           // m/s² que ele supõe para frear atrás de alguém (sobra sobre o pneu)
-  // ... ou a freada do da frente, se for maior (atrás de outro rival). Era 0,8: cada freada pedia
-  // ~0,125·v²/a de espaço a mais (22 m a 200 km/h), e o de trás nunca chegava perto para atacar.
-  // Duelo de dois rivais na Serra (lote 6, 09/12): com 0,8 o 2 s/volta mais rápido levava 2–3
-  // voltas para passar e o 0,6 s mais rápido não passava; com 1 e o mergulho de 0,10, 1 volta
-  acompanha: 1,
+  // ... e atrás de outro rival (21/12): os dois sabem frear como um carro de corrida (16 a 22 no
+  // seco). Com 6, ou com a freada que o da frente fazia naquela hora, quem chegava num carro já
+  // lento na curva freava 40 a 60 m antes do ponto dele e a fila inteira freava junto. A
+  // aderência da pista e do pneu desconta; atrás do jogador continua `freada`
+  freadaRival: 12,
+  jogadorPerto: 20,    // m: com o jogador a menos disto, a conta cautelosa de fora da linha
   ataque: 25,          // m: de quão perto ele ataca (× 0,6 + 0,8·agressão)
   mergulho: 0.1,       // atacando outro rival, ele pede este tanto a mais na freada (freia por último; era 0,05)
   // ... e atacando o jogador, já na outra faixa. Menos: o jogador fecha a curva sem olhar. Medido
@@ -63,10 +64,13 @@ export const DISPUTA = {
   // passava mais, mas deu uma batida; 0,035 passou em todas a 80% e em metade a 86%, só com
   // raspões e toques
   mergulhoJogador: 0.035,
-  // por s que o mergulho entra ou sai (um degrau no alvo freava de repente). Era o mergulho
+  // por s que o mergulho entra (um degrau no alvo freava de repente). Era o mergulho
   // inteiro em 1 s; com o de 0,10 entre rivais a rampa dobrava também contra o jogador (deu um
   // toque de 4 m/s no teste de 7 rivais): fica no ritmo de antes
   mergulhoVel: 0.05,
+  // por s que ele sai (21/12; era a mesma rampa da entrada): em 2 s o carro já estava virando com
+  // o excesso, sem pneu para frear, e saía pela grama até o muro (Planalto, freada em S)
+  mergulhoSai: 0.2,
   ataqueMax: 14,       // s: um ataque que não dá em nada desiste (era 10; com a renovação na saída, 14)
   limpo: 8,            // m de folga à frente de quem ele passou antes de voltar para a linha (não fecha a porta na freada)
   renova: 10,          // m além do comprimento: na saída da curva ainda tão perto, o ataque segue para a próxima
@@ -200,6 +204,8 @@ export interface Mente {
   /** Para o teto adiante: o espaço até o da frente (m), a velocidade dele e onde ele estava. */
   gap: number
   vF: number
+  /** O jogador está a menos de `DISPUTA.jogadorPerto` m (à frente ou atrás). */
+  jogador: boolean
   /** Freada que ele vê no da frente (m/s², ≥ DISPUTA.freada). */
   aF: number
   /** Freada que ele supõe para si mesmo atrás do da frente (m/s², ≥ DISPUTA.freada). */
@@ -356,7 +362,7 @@ export function novaMente(t: Trajeto, v: Float64Array, fator: number, jeito: Jei
   const kap = curvaturas(t), { curvas, prox } = curvasDoPerfil(v, kap)
   const m: Mente = {
     jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, ladoDesvio: 0, ladoVai: 0, obstaculo: null, porFora: false, frente: null, adiante: [], perto: [], solto: 0, defesas: 0, cautela: 0, andou: 0, bravo: 0, pressao: false,
-    teto: Infinity, tetoMin: 0, gap: 0, vF: 0, aF: DISPUTA.freada, aEu: DISPUTA.freada, mergulha: false, mergulho: 0, mergulhoMax: DISPUTA.mergulho, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1), pneu: 1, tracado: new Float64Array(3 * Math.max(1, curvas.length)),
+    teto: Infinity, tetoMin: 0, jogador: false, gap: 0, vF: 0, aF: DISPUTA.freada, aEu: DISPUTA.freada, mergulha: false, mergulho: 0, mergulhoMax: DISPUTA.mergulho, iTeto: 0, passo: 0, volta: 0, ultS: -1, mult: new Float64Array(Math.max(1, curvas.length)).fill(1), pneu: 1, tracado: new Float64Array(3 * Math.max(1, curvas.length)),
     erro: { curva: -1, tipo: "freiaTarde", u: 1, mais: 1, decidido: true, ativo: false }, erros: 0, semente: semente >>> 0, sementeTracado: hashSemente(semente, "tracado"),
     trajeto: t, v, kap, curvas, prox, fator,
     piloto: { trajeto: t, alvo: () => 0 },
@@ -498,7 +504,8 @@ function ladoAlvo(m: Mente, k: number, desloc: number, lim: number) {
  * de quem ele segue.
  */
 export function alvoDaMente(m: Mente, k: number): number {
-  let v = alvoBase(m, k) * (1 + m.mergulho)
+  const base = alvoBase(m, k)
+  let v = base * (1 + m.mergulho)
   if (Math.abs(m.desloc) > 0.3 || m.porFora) {
     // fora da linha a faixa que sobra é mais estreita e a curva fica mais fechada: perde
     // velocidade quem anda deslocado de verdade (pouco). Emparelhado, a curva é de quem está
@@ -511,7 +518,11 @@ export function alvoDaMente(m: Mente, k: number): number {
       if (m.porFora) { fora = Math.max(fora, D.apertado); kk = D.porFora }
       if (fora < 0.3) continue
       const vq = alvoBase(m, q) * Math.sqrt(Math.max(0.3, 1 - kk * fora * kap))
-      v = Math.min(v, Math.sqrt(vq * vq + 2 * a * j))
+      // até lá ele freia como o perfil freia (o quanto ele cai de k a q). Com `a` (0,6 g) sozinho,
+      // quem saía da linha para atacar tirava o pé muito antes dos outros e o ataque morria ali;
+      // perto do jogador fica assim, porque ele fecha a curva sem olhar (21/12)
+      const queda = m.jogador ? 0 : base * base - alvoBase(m, q) ** 2
+      v = Math.min(v, Math.sqrt(vq * vq + Math.max(2 * a * j, queda)))
     }
   }
   if (m.teto === Infinity) return v
@@ -583,6 +594,7 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
   const vaiPara = m.estado === "desvia" ? m.ladoDesvio - t.n[i] : m.deslocAlvo
   let atras: Corredor | null = null, dsAtras = Infinity, lider: Corredor | null = null
   m.pressao = false
+  m.jogador = false
   for (const o of todos) {
     if (o === eu) continue
     const ds = difS(o.proj.s - eu.proj.s, L)
@@ -591,6 +603,7 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
     if (ds < 0 && -ds / Math.max(v, 5) < D.pressao) m.pressao = true
     if (ds > alcanceFrente || ds < -D.tras) continue
     if (ds <= D.frente) m.perto.push(o)
+    if (!ehRival(o) && Math.abs(ds) < D.jogadorPerto) m.jogador = true
     if (ds > 0) {
       m.adiante.push(o)
       // mesma faixa: perto de onde ele está ou de onde ele quer estar
@@ -756,7 +769,7 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
   if (m.cautela > 0) m.cautela -= dt
   // o mergulho entra na reta e na freada e sai em rampa ao entrar na curva (no limite do pneu)
   { const alvoM = m.mergulha && Math.abs(m.kap[i]) < D.curvaK ? m.mergulhoMax : 0, passoM = D.mergulhoVel * dt
-    m.mergulho = alvoM > m.mergulho ? Math.min(alvoM, m.mergulho + passoM) : Math.max(alvoM, m.mergulho - passoM)
+    m.mergulho = alvoM > m.mergulho ? Math.min(alvoM, m.mergulho + passoM) : Math.max(alvoM, m.mergulho - D.mergulhoSai * dt)
     // contra o jogador, o mergulho sai na hora quando ele volta para a faixa (em rampa, o rival
     // ainda chegava rápido demais e encostava atrás dele)
     if (!m.mergulha && m.mergulhoMax === D.mergulhoJogador) m.mergulho = 0 }
@@ -826,6 +839,7 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
   // Cada um adiante conta, não só o mais perto (estudo 12: o da frente desviava de um carro
   // parado e o de trás, que só olhava para ele, descobria o parado tarde demais)
   m.teto = Infinity; m.tetoMin = 0
+  const gripe = Math.min(1, m.pneu * m.pneu * (p.tempo?.planejada ?? 1))
   for (const f of m.adiante) {
     const ds = difS(f.proj.s - eu.proj.s, L)
     if (ds <= 0 || !mesmaFaixa(eu, f, Math.min(Math.abs(f.proj.lado - lado), Math.abs(f.proj.lado - eu.proj.lado)))) continue
@@ -834,10 +848,11 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
     const gap = ds - comp - (f === m.obstaculo ? D.folgaObstaculo : D.folga), vF = Math.max(0, vAoLongo(f))
     // o da frente freando forte: ele para antes (vF²/2·aF) do que o teto supunha; o de trás
     // começa a frear junto, e não de repente quando o espaço acaba (estudo 12)
-    const aF = m.estado === "ataca" ? D.freada : Math.max(D.freada, -f.carro.ax)
-    // atrás de outro rival ele confia em frear quase como o da frente (sem isso a fila inteira
-    // freava 100 m antes da curva e ninguém chegava perto para atacar); atrás do jogador, não
-    const aEu = ehRival(f) ? Math.max(D.freada, D.acompanha * aF) : D.freada
+    // atrás de outro rival os dois contam com a mesma freada (`freadaRival`, ou a do da frente se
+    // ele freia mais), então o espaço some só pela diferença de velocidade; atrás do jogador, não
+    const rival = ehRival(f), supoe = rival && f !== m.obstaculo ? Math.max(D.freada, D.freadaRival * gripe) : D.freada
+    const aF = m.estado === "ataca" && !rival ? D.freada : Math.max(supoe, -f.carro.ax)
+    const aEu = rival ? aF : D.freada
     let teto = gap > 0 ? Math.sqrt(2 * aEu * (gap + vF * vF / (2 * aF))) : Math.max(0, vF - 2)
     // contornando quem está parado: anda a passo (raspar a isso é um raspão), senão ele para
     // atrás sem espaço para esterçar e fica ali

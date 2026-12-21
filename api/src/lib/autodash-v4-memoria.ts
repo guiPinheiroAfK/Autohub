@@ -2,29 +2,34 @@
  * Banco em memória para as rotas da V4 (routes/autodash-v4.ts): usado pelos testes e por um
  * servidor de teste local, que não têm o segredo do Neon. Não é usado pelo app.
  */
-import type { FantasmaSalvo, RepoV4, Sala } from "../routes/autodash-v4.ts"
+import { FANTASMA, type FantasmaSalvo, type RepoV4, SALA, type Sala } from "../routes/autodash-v4.ts"
 import type { Pacote, RepoProgresso } from "../routes/autodash-v4-progresso.ts"
 
-interface Sinal { peerId: string; nome: string; oferta: string | null; resposta: string | null }
+interface Sinal { peerId: string; nome: string; oferta: string; resposta: string | null; em: number }
 
-export function repoMemoria(): RepoV4 {
+/** `agora`: o relógio (os testes adiantam). */
+export function repoMemoria(agora: () => number = Date.now): RepoV4 {
+  const vale = (s: Sinal) => agora() - s.em < SALA.ofertaVale * 1000
   const fantasmas = new Map<string, FantasmaSalvo>()
   const salas = new Map<string, Sala & { criada: number; sinais: Map<string, Sinal> }>()
   return {
     async salvarFantasma(f) {
       if (fantasmas.has(f.codigo)) return false
-      fantasmas.set(f.codigo, { ...f, criadoEm: new Date().toISOString() })
+      fantasmas.set(f.codigo, { ...f, criadoEm: new Date(agora()).toISOString() })
       return true
     },
     async lerFantasma(codigo) {
       return fantasmas.get(codigo) ?? null
     },
+    async limparFantasmas() {
+      for (const [k, f] of fantasmas) if (agora() - Date.parse(f.criadoEm) > FANTASMA.dias * 86_400_000) fantasmas.delete(k)
+    },
     async limparSalas() {
-      for (const [k, s] of salas) if (Date.now() - s.criada > 2 * 3600_000) salas.delete(k)
+      for (const [k, s] of salas) if (agora() - s.criada > 2 * 3600_000) salas.delete(k)
     },
     async criarSala(s) {
       if (salas.has(s.code)) return false
-      salas.set(s.code, { ...s, criada: Date.now(), sinais: new Map() })
+      salas.set(s.code, { ...s, criada: agora(), sinais: new Map() })
       return true
     },
     async lerSala(code) {
@@ -32,28 +37,27 @@ export function repoMemoria(): RepoV4 {
       return s ? { code: s.code, hostId: s.hostId, fisica: s.fisica, pista: s.pista, voltas: s.voltas } : null
     },
     async contarConvidados(code, exceto) {
-      return [...(salas.get(code)?.sinais.keys() ?? [])].filter((p) => p !== exceto).length
+      return [...(salas.get(code)?.sinais.values() ?? [])].filter((s) => s.peerId !== exceto && vale(s)).length
     },
     async gravarOferta(code, peerId, nome, oferta) {
-      salas.get(code)?.sinais.set(peerId, { peerId, nome, oferta, resposta: null })
+      salas.get(code)?.sinais.set(peerId, { peerId, nome, oferta, resposta: null, em: agora() })
     },
     async ofertasPendentes(code) {
       return [...(salas.get(code)?.sinais.values() ?? [])]
-        .filter((s) => s.oferta !== null && s.resposta === null)
-        .map((s) => ({ peerId: s.peerId, nome: s.nome, oferta: s.oferta! }))
+        .filter((s) => s.resposta === null && vale(s))
+        .map((s) => ({ peerId: s.peerId, nome: s.nome, oferta: s.oferta }))
     },
     async gravarResposta(code, peerId, resposta) {
       const s = salas.get(code)?.sinais.get(peerId)
-      if (!s || s.oferta === null) return false
+      if (!s) return false
       s.resposta = resposta
       return true
     },
     async tirarResposta(code, peerId) {
       const s = salas.get(code)?.sinais.get(peerId)
       if (!s?.resposta) return null
-      const r = s.resposta
-      s.oferta = null; s.resposta = null
-      return r
+      salas.get(code)!.sinais.delete(peerId)
+      return s.resposta
     },
     async fecharSala(code) {
       salas.delete(code)

@@ -4,7 +4,9 @@
 // entre o que se mostrava e a nova previsão vira um erro que some aos poucos: o carro não
 // teletransporta. Sem pacote por mais de `REMOTO.teto` ms, ele para de ser previsto.
 import { ASFALTO, type Carro, type CarroDef, HZ, novoCarro, passoCarro } from "../carro"
-import type { Pacote } from "./protocolo"
+import { novoDano } from "../dano"
+import { pneuGasto } from "../pneus"
+import type { EstadoCarro, Pacote } from "./protocolo"
 
 export const REMOTO = {
   /** Previsão máxima à frente do último pacote (ms). */
@@ -71,6 +73,7 @@ export class Remoto {
     const p = this.novo
     if (p) {
       this.novo = null
+      if (p.estado) this.vestir(p.estado)
       const s = this.sim
       s.x = p.x; s.y = p.y; s.psi = p.psi; s.vx = p.vx; s.vy = p.vy; s.r = p.r; s.delta = p.delta
       s.cambio.re = p.marcha < 0
@@ -89,6 +92,22 @@ export class Remoto {
       }
     }
     this.copiar()
+  }
+
+  /**
+   * O dano e o pneu dele, só no carro que se mostra (amassado, fumaça, guincho, HUD). A previsão
+   * segue sem eles: o ângulo das rodas que chega já tem o puxão do dano, e somá-lo de novo
+   * entortaria a trajetória nos ms entre dois pacotes.
+   */
+  private vestir(e: EstadoCarro) {
+    const c = this.carro
+    if (c.dano || e.destruido || e.zonas.some((z) => z > 0) || e.furos.some((f) => f) || e.rodas.some((r) => r > 0)) {
+      const d = (c.dano ??= novoDano())
+      ;[d.frente, d.traseira, d.esquerda, d.direita] = e.zonas
+      d.rodas = e.rodas; d.furos = e.furos; d.capotado = e.destruido
+    }
+    if (!e.composto) delete c.pneu
+    else if (c.pneu?.composto !== e.composto || c.pneu.desgaste !== e.desgaste) c.pneu = pneuGasto(e.composto, e.desgaste)
   }
 
   private copiar() {
