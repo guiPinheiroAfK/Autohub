@@ -31,7 +31,7 @@ import type { CarroNoBox, FaseNoBox } from "./equipe3d"
 import { NOME_SERVICO, type PlanoDaParada, outroServico, planoDaParada } from "./oficina"
 import { DE_FORA, OuvidoDaCamera } from "./som-de-fora"
 import { CENAS_ANIMACAO, VitrineAnimacoes } from "./vitrine-animacoes"
-import { GARAGENS, PIT, entre, equipeVisivel, faixaTrabalho, vagaDe } from "./pit"
+import { GARAGENS, PIT, type Pit, entre, equipeVisivel, faixaTrabalho, vagaDe } from "./pit"
 import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
 import { faiscaDoAssoalho, novoDRS, passoDRS, pedrasDaBrita } from "./efeitos-carro"
 import { type Fantasma, type Mundo, RESGATE, aoLongo, novoBox, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
@@ -1745,6 +1745,12 @@ export class JogoV4 {
       || !!this.online?.terminou
   }
 
+  /** Na sala cada um tem a garagem da sua vez (o id), para não pararem um dentro do outro. */
+  private vagaNaSala(pit: Pit, id: number) {
+    const n = GARAGENS.equipes.length
+    return vagaDe(pit, GARAGENS.equipes[id % n], id >= n)
+  }
+
   /**
    * Volta de desaceleração: o carro anda sozinho, devagar e no seu lado da pista, enquanto alguém
    * ainda corre (rivais na corrida, a sala ao vivo); sem ninguém, freia até parar. O painel do
@@ -1758,8 +1764,7 @@ export class JogoV4 {
     // chegada), segue a linha no ritmo calmo; dali, o piloto do box leva até a vaga e para.
     const pit = p.pit
     if (pit && (this.corrida || this.online) && !this.arrancada) {
-      // na sala cada um tem a garagem da sua vez (o id), para não pararem um dentro do outro
-      const vaga = this.online ? vagaDe(pit, GARAGENS.equipes[this.online.sessao.eu % GARAGENS.equipes.length], this.online.sessao.eu >= GARAGENS.equipes.length) : pit.box - PIT.vaga
+      const vaga = this.online ? this.vagaNaSala(pit, this.online.sessao.eu) : pit.box - PIT.vaga
       if (!this.boxFinal && !naJanela(p, pit, w.proj.s) && !entre(w.proj.s, pit.entra, pit.sai)) this.boxFinal = paradaFinal(p, pit, this.linhaDoFim(), vaga)
       if (this.boxFinal) return passoDoBox(this.boxFinal, w, p, pit, 1 / HZ).cmd ?? comandar(w, this.boxFinal.piloto)
       return comandar(w, this.linhaDoFim(BOX_RIVAL.calma))
@@ -2572,10 +2577,21 @@ export class JogoV4 {
     if (this.transito) on.quadroTransito(this.transito, !on.preso && !(this.largada && presa(this.largada)))
     // os bots do dono: o que a sala manda aos outros (onde estão e o pé no gás)
     for (const [id, r] of this.botsOnline) { const b = on.bots.get(id); if (b) { b.proj = r.proj; b.gas = r.gas ?? 1 } }
+    this.botsAoBox()
     if (on.versao !== this.versaoOnline) {
       this.versaoOnline = on.versao
       // cada um com o carro e a pintura que escolheu na garagem
       this.cena.montarRivais(on.outros().map((j) => ({ nome: j.nome, pintura: j.visual.pintura, def: defDoJogador(j.idFisica) ?? undefined, visual: j.visual })))
+    }
+  }
+
+  /** Os bots do dono que receberam a bandeirada vão para a garagem da vaga deles e ficam (como os rivais da corrida solo). */
+  private botsAoBox() {
+    const pit = this.pista.pit, on = this.online
+    if (!pit || !on) return
+    for (const [id, r] of this.botsOnline) {
+      if (r.box || !on.bots.get(id)?.chegou || naJanela(this.pista, pit, r.proj.s) || entre(r.proj.s, pit.entra, pit.sai)) continue
+      r.box = paradaFinal(this.pista, pit, r.mente.piloto, this.vagaNaSala(pit, id))
     }
   }
 

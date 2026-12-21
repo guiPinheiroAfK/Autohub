@@ -1,4 +1,4 @@
-# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 12/12)
+# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 21/12)
 
 Junta o "em aberto" de cada sessão. Os detalhes estão nas seções do `../PROTOTIPO-V4.md`.
 Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
@@ -375,8 +375,7 @@ estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.
 - **Online:**
   - **Aba escondida:** o jogo quase para (o host fez 2:38 no teste).
   - **Pausa:** a corrida ao vivo não pausa.
-  - **Limpeza no banco:** fantasmas publicados ficam guardados para sempre; um convidado que
-    cai segura a vaga até a sala fechar; as salas somem em 2 h.
+  - ~~**Limpeza no banco**~~ (feita em 21/12, no fim deste arquivo).
   - **Upload real:** não foi medido com `getStats`.
   - **Nome do carro remoto:** continua no sprite antigo.
 - **Controle (gamepad):** não foi visto no lobby, na pausa, na garagem, no Trânsito nem no
@@ -386,26 +385,13 @@ estranho. **(perguntar)** um print, ou em qual lição e onde ela aparece.
 - **Rua do Porto:** a "calçada" de 2 m tem a física da grama.
 - **Faróis:** só o jogador tem facho de farol; os rivais não.
 - **Disputa entre rivais:** há poucas trocas de posição entre eles no Porto e no Planalto.
-- **Rivais freando em bloco nas retas (dono, 06/12):** medido na Serra com 7 rivais, 3 voltas.
-  - Cerca de 6% do tempo de cada rival é freada em reta causada pelo carro da frente, não pela
-    curva. Por volta de 17 s por corrida têm 3 ou mais freando juntos.
-  - Causa: para seguir, o rival supõe frear a 6 m/s², mas o da frente freia a 16–22 m/s².
-    A 230 km/h, quem está a menos de ~150 m de um carro freando tem de frear também, e a fila
-    inteira freia junto (sanfona).
-  - Tentativas que não ficaram:
-    - Acompanhar 85% da freada do rival da frente: a sanfona caiu pela metade e os ataques
-      triplicaram, mas os toques no jogador e a batida forte passaram do limite dos testes.
-    - Frações 0,6 e 0,7: sem ganho e com os testes falhando.
-    - Só para freada "normal": nada mudou.
-  - Precisa de um estudo próprio: o seguir e o ataque juntos, mais o playtest do dono.
-  - 07/12, noite: o `acompanha` (80% da freada do da frente) entrou, mas só atrás de outro
-    rival; atrás do jogador continua 6 m/s². Não foi medido de novo quanto a sanfona caiu.
+- ~~**Rivais freando em bloco nas retas (dono, 06/12)**~~: estudado e reduzido em 21/12 (no fim
+  deste arquivo).
 
 - **Som:** a buzina e o som do "QUASE" não foram ouvidos.
 - **Clima, pneus e pit (08–09/12):**
   - A sala ao vivo usa o clima do dono (protocolo 5); entre duas pessoas reais não foi visto.
-  - Pneus e dano dos jogadores remotos não vão no pacote: cada um calcula o seu.
-  - Na sala ao vivo, a volta de desaceleração não termina no box (só na corrida solo).
+  - ~~Pneus e dano dos remotos no pacote; volta de desaceleração da sala no box~~ (21/12).
   - Recordes e fantasmas são separados por tempo (seco, chuva, neve); o desgaste não entra.
   - `jogo.ts` (1556 linhas) e `render3d.ts` (1295) continuam os maiores arquivos.
 
@@ -478,8 +464,8 @@ novos no lobby (PR #47).
 - Teste de verdade em redes diferentes (um no 4G): quantos pares falham sem TURN.
 - O caso da amiga que "não estava na mesma partida" (10/12): mitigado com o relógio de
   reserva da aba escondida, não confirmado entre duas máquinas.
-- Pneus e dano dos remotos não vão no pacote; a volta de desaceleração da sala não termina no
-  box; limpeza de fantasmas e vagas no banco.
+- ~~Pneus e dano dos remotos no pacote; volta de desaceleração da sala no box; limpeza de
+  fantasmas e vagas no banco~~ (21/12).
 
 **Decidir**
 - ~~V4 no menu do AutoDash~~ (12/12: botão "AutoDash 3D" com a marca Beta no menu do 2D).
@@ -653,3 +639,27 @@ de 760×360.
   "inverter");
 - jogar a escola e dizer se as metas estão justas (vistas só com o robô e no navegador);
 - dizer se a câmera livre e a câmera calma ficaram boas.
+
+## Feito em 21/12: rivais em bloco e sala ao vivo
+
+- **Rivais freando em bloco:** medido com 7 rivais, 240 s, na Serra, no Planalto e no Porto, 3
+  sementes cada. As causas eram duas: quem saía da linha para atacar supunha uma freada fraca
+  demais e levantava o pé cedo, e atrás de outro rival a conta supunha 6 m/s² quando os carros
+  freiam a 16–22. Agora supõe até 12 (`DISPUTA.freadaRival`), menos com pneu gasto ou chuva.
+  - Tempo freando cedo numa reta: ~5,8% → ~3,7%. Três ou mais juntos: ~10,7 s → ~6,0 s.
+  - Trocas de posição que duram, entre rivais: 21 → 29 (Porto, 3 → 8).
+  - Toques no jogador por volta, na Serra: com 3 rivais 0,47 → 0,38; **com 7, 0,90 → 1,21**, mais
+    leves (o pior caiu de 6,5 para 4,1 m/s). `sanfona.test.ts` guarda o ganho.
+- **Pneu e dano dos amigos (protocolo 10):** o pacote de estado foi de 52 para 60 bytes. Cada um
+  vê nos outros o amassado, a fumaça, a roda torta, o pneu furado e o guincho, e a lista da sala
+  mostra o composto, o pneu que resta e o dano. A física de cada um segue só no computador dele.
+- **Fim da prova na sala:** o jogador já ia para a garagem; agora os bots também vão, cada um na
+  sua.
+- **Entrar na sala:** a API só deixava 3 convidados entrarem na vida toda da sala, e quem
+  recarregava a página gastava outra vaga. Agora ela conta só quem está entrando (até 11, por 60 s)
+  e quem decide se a sala está cheia é o dono dela.
+- **Desafios publicados** valem por seis meses; os vencidos somem quando alguém publica outro. Sem
+  migração nova.
+
+**Falta:** o dono dizer se os rivais ficaram melhores de correr contra, sobretudo com 7; e a sala
+entre duas redes de verdade (foi vista com duas abas no mesmo computador).

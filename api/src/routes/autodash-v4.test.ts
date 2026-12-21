@@ -31,6 +31,21 @@ describe("fantasma de amigo", () => {
     expect(f.fisica).toBe(7)
   })
 
+  test("o desafio vale por seis meses: publicar outro apaga os vencidos", async () => {
+    let t = Date.UTC(2026, 0, 1)
+    const app = rotasV4(repoMemoria(() => t))
+    const publicar = async () => ((await (await post(app, compacto())).json()) as { codigo: string }).codigo
+    const abre = async (c: string) => (await app.request(`/autodash/v4/fantasma/${c}`)).status
+    const velho = await publicar()
+    t += 100 * 86_400_000
+    const meio = await publicar()
+    expect(await abre(velho)).toBe(200)
+    t += 81 * 86_400_000
+    await publicar()
+    expect(await abre(velho)).toBe(404)
+    expect(await abre(meio)).toBe(200)
+  })
+
   test("código desconhecido ou malformado", async () => {
     const app = rotasV4(repoMemoria())
     expect((await app.request("/autodash/v4/fantasma/ABCDEF")).status).toBe(404)
@@ -109,13 +124,35 @@ describe("sala ao vivo", () => {
     expect((await app.request(`/autodash/v4/sala/${code}/resposta/conv-11111111`)).status).toBe(404)
   })
 
-  test("no máximo 3 convidados (4 jogadores)", async () => {
+  test("no máximo 11 entrando ao mesmo tempo (12 jogadores)", async () => {
     const app = rotasV4(repoMemoria())
     const code = await criar(app)
-    for (let i = 0; i < 3; i++) expect((await json(app, `/autodash/v4/sala/${code}/oferta`, { peerId: `conv-${i}0000000`, nome: `P${i}`, oferta: OFERTA })).status).toBe(200)
-    expect((await json(app, `/autodash/v4/sala/${code}/oferta`, { peerId: "conv-90000000", nome: "X", oferta: OFERTA })).status).toBe(409)
+    for (let i = 0; i < 11; i++) expect((await json(app, `/autodash/v4/sala/${code}/oferta`, { peerId: `conv-${i}0000000`, nome: `P${i}`, oferta: OFERTA })).status).toBe(200)
+    expect((await json(app, `/autodash/v4/sala/${code}/oferta`, { peerId: "outro-00000000", nome: "X", oferta: OFERTA })).status).toBe(409)
     // quem já está pode mandar oferta nova (reconectar)
     expect((await json(app, `/autodash/v4/sala/${code}/oferta`, { peerId: "conv-00000000", nome: "P0", oferta: OFERTA })).status).toBe(200)
+  })
+
+  test("quem já entrou, caiu ou desistiu não segura a vaga", async () => {
+    let t = 1_000_000
+    const app = rotasV4(repoMemoria(() => t))
+    const code = await criar(app)
+    const oferta = (peerId: string) => json(app, `/autodash/v4/sala/${code}/oferta`, { peerId, nome: "A", oferta: OFERTA })
+    const ofertas = async () => ((await (await app.request(`/autodash/v4/sala/${code}/ofertas?hostId=${HOST}`)).json()) as { ofertas: unknown[] }).ofertas.length
+    // 30 entradas seguidas (alguém recarregando a página usa um id novo a cada vez)
+    for (let i = 0; i < 30; i++) {
+      const p = `entrou-${i}-0000`
+      expect((await oferta(p)).status).toBe(200)
+      await json(app, `/autodash/v4/sala/${code}/resposta`, { hostId: HOST, peerId: p, resposta: RESPOSTA })
+      expect((await app.request(`/autodash/v4/sala/${code}/resposta/${p}`)).status).toBe(200)
+    }
+    // 11 que desistiram esperando: em um minuto as ofertas vencem, e o dono não responde a elas
+    for (let i = 0; i < 11; i++) expect((await oferta(`desistiu-${i}-00`)).status).toBe(200)
+    expect((await oferta("novo-00000000")).status).toBe(409)
+    t += 61_000
+    expect(await ofertas()).toBe(0)
+    expect((await oferta("novo-00000000")).status).toBe(200)
+    expect(await ofertas()).toBe(1)
   })
 
   test("recusa lixo", async () => {

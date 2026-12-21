@@ -1,5 +1,5 @@
 import { sql } from "../db/client.ts"
-import { type RepoV4, rotasV4 } from "./autodash-v4.ts"
+import { FANTASMA, type RepoV4, SALA, rotasV4 } from "./autodash-v4.ts"
 import { type Pacote, type RepoProgresso, rotasProgressoV4 } from "./autodash-v4-progresso.ts"
 
 /** As rotas da V4 com o banco de verdade (Neon). Tabelas das migrações v9 e v10. */
@@ -25,6 +25,9 @@ export function repoNeon(): RepoV4 {
         tempoMs: f.tempo_ms, dados: f.dados, criadoEm: new Date(f.criado_em).toISOString(),
       }
     },
+    async limparFantasmas() {
+      await sql`DELETE FROM autodash_v4_fantasmas WHERE criado_em < now() - make_interval(days => ${FANTASMA.dias})`
+    },
     async limparSalas() {
       await sql`DELETE FROM autodash_v4_salas WHERE criado_em < now() - interval '2 hours'`
     },
@@ -42,20 +45,25 @@ export function repoNeon(): RepoV4 {
       return s ? { code: s.code, hostId: s.host_id, fisica: s.fisica, pista: s.pista, voltas: s.voltas } : null
     },
     async contarConvidados(code, exceto) {
-      const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM autodash_v4_sinais WHERE code = ${code} AND peer_id <> ${exceto}`
+      const [{ n }] = await sql`
+        SELECT COUNT(*)::int AS n FROM autodash_v4_sinais
+        WHERE code = ${code} AND peer_id <> ${exceto} AND oferta IS NOT NULL
+          AND criado_em > now() - make_interval(secs => ${SALA.ofertaVale})
+      `
       return n
     },
     async gravarOferta(code, peerId, nome, oferta) {
       await sql`
         INSERT INTO autodash_v4_sinais (code, peer_id, nome, oferta)
         VALUES (${code}, ${peerId}, ${nome}, ${oferta})
-        ON CONFLICT (code, peer_id) DO UPDATE SET nome = EXCLUDED.nome, oferta = EXCLUDED.oferta, resposta = NULL
+        ON CONFLICT (code, peer_id) DO UPDATE SET nome = EXCLUDED.nome, oferta = EXCLUDED.oferta, resposta = NULL, criado_em = now()
       `
     },
     async ofertasPendentes(code) {
       const linhas = await sql`
         SELECT peer_id, nome, oferta FROM autodash_v4_sinais
         WHERE code = ${code} AND oferta IS NOT NULL AND resposta IS NULL
+          AND criado_em > now() - make_interval(secs => ${SALA.ofertaVale})
         ORDER BY criado_em ASC
       `
       return linhas.map((l: Record<string, string>) => ({ peerId: l.peer_id, nome: l.nome, oferta: l.oferta }))
@@ -69,14 +77,11 @@ export function repoNeon(): RepoV4 {
       return linhas.length > 0
     },
     async tirarResposta(code, peerId) {
-      // lê e apaga de uma vez: oferta e resposta levam o IP
+      // lê e apaga de uma vez: oferta e resposta levam o IP, e a linha segurava a vaga
       const [l] = await sql`
-        WITH antes AS (
-          SELECT resposta FROM autodash_v4_sinais WHERE code = ${code} AND peer_id = ${peerId} AND resposta IS NOT NULL
-        )
-        UPDATE autodash_v4_sinais SET oferta = NULL, resposta = NULL
+        DELETE FROM autodash_v4_sinais
         WHERE code = ${code} AND peer_id = ${peerId} AND resposta IS NOT NULL
-        RETURNING (SELECT resposta FROM antes) AS resposta
+        RETURNING resposta
       `
       return l?.resposta ?? null
     },

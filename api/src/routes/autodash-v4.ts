@@ -20,17 +20,19 @@ export interface RepoV4 {
   /** Grava; false se o código já existe (o chamador sorteia outro). */
   salvarFantasma(f: Omit<FantasmaSalvo, "criadoEm">): Promise<boolean>
   lerFantasma(codigo: string): Promise<FantasmaSalvo | null>
+  /** Apaga os desafios publicados há mais de `FANTASMA.dias` dias. */
+  limparFantasmas(): Promise<void>
 
   // ── salas ao vivo (sinalização WebRTC; migração v10) ──
   /** Apaga salas com mais de 2 h (e as ofertas delas). */
   limparSalas(): Promise<void>
   criarSala(s: Sala): Promise<boolean>
   lerSala(code: string): Promise<Sala | null>
-  /** Convidados com oferta gravada, menos `exceto`. */
+  /** Convidados entrando agora (oferta de menos de `SALA.ofertaVale` s, ainda sem a resposta entregue), menos `exceto`. */
   contarConvidados(code: string, exceto: string): Promise<number>
   /** Grava ou troca a oferta de um convidado (zera a resposta). */
   gravarOferta(code: string, peerId: string, nome: string, oferta: string): Promise<void>
-  /** Ofertas ainda sem resposta. */
+  /** Ofertas ainda sem resposta e que ainda valem (`SALA.ofertaVale`). */
   ofertasPendentes(code: string): Promise<{ peerId: string; nome: string; oferta: string }[]>
   /** false se o convidado não tem oferta nesta sala. */
   gravarResposta(code: string, peerId: string, resposta: string): Promise<boolean>
@@ -41,8 +43,16 @@ export interface RepoV4 {
 
 export interface Sala { code: string; hostId: string; fisica: number; pista: string; voltas: number }
 
-/** Limites da sala: 2 a 4 jogadores (decisão C1), então até 3 convidados. */
-export const SALA = { maxConvidados: 3, maxSdp: 12_000 }
+/**
+ * Limites da sala. Quem sabe se ela está cheia é o dono (até 12 na corrida, 8 no trânsito, 2 na
+ * arrancada): a conexão vai direto a ele, que recusa. Aqui `maxConvidados` só limita quantos
+ * estão entrando ao mesmo tempo. Até 21/12 eram 3 pela vida toda da sala, e cada tentativa ou
+ * página recarregada gastava uma vaga. `ofertaVale`: s (o convidado desiste em 40).
+ */
+export const SALA = { maxConvidados: 11, maxSdp: 12_000, ofertaVale: 60 }
+
+/** Um desafio publicado vale por seis meses (até 40 KB cada; antes ficava para sempre). */
+export const FANTASMA = { dias: 180 }
 
 const ID = /^[A-Za-z0-9_-]{8,40}$/
 const PISTA = /^[a-z0-9-]{1,40}$/
@@ -75,6 +85,7 @@ export function rotasV4(repo: RepoV4) {
     const body = await c.req.json().catch(() => null)
     const lido = lerFantasmaCompacto(body?.dados)
     if (!lido.ok) return c.json({ error: lido.erro }, 400)
+    await repo.limparFantasmas()
     for (let tentativa = 0; tentativa < 5; tentativa++) {
       const codigo = novoCodigo(6)
       if (await repo.salvarFantasma({ codigo, dados: body.dados, ...lido.meta })) return c.json({ codigo, ...lido.meta })
@@ -128,7 +139,7 @@ export function rotasV4(repo: RepoV4) {
     if (!ID.test(peerId) || peerId === s.hostId) return c.json({ error: "peerId inválido" }, 400)
     if (!nome) return c.json({ error: "Nome obrigatório" }, 400)
     if (!sdpValido(body?.oferta, "offer")) return c.json({ error: "Oferta inválida" }, 400)
-    if ((await repo.contarConvidados(s.code, peerId)) >= SALA.maxConvidados) return c.json({ error: "Sala cheia (4 jogadores)" }, 409)
+    if ((await repo.contarConvidados(s.code, peerId)) >= SALA.maxConvidados) return c.json({ error: "Muita gente entrando ao mesmo tempo: tente de novo em um minuto" }, 409)
     await repo.gravarOferta(s.code, peerId, nome, body.oferta)
     return c.json({ ok: true })
   })
