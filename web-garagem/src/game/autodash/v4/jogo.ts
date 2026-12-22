@@ -62,7 +62,7 @@ import { temposDaEtapa } from "./campeonato"
 import type { Feito, Prova } from "./prova"
 import { CORRIDA, type Corrida, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, infracoes, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
 import { type BandeiraNaTela, desenharBandeira, desenharCorrida } from "./hud-corrida"
-import { type SafetyCar, SAFETY_CAR, chamarSafetyCar, comandaACorrida, naPistaSC, novoSafetyCar, passoSafetyCar } from "./safetycar"
+import { type FaseSafetyCar, type SafetyCar, SAFETY_CAR, chamarSafetyCar, comandaACorrida, estadoDoSC, naPistaSC, novoSafetyCar, passoSafetyCar, seguirSafetyCar } from "./safetycar"
 import { type NaPista, amarelaPara, bandeiraDoJogador, corDoTrecho, novasBandeiras, passoBandeiras } from "./bandeiras"
 import { abreOAr,
   CONVERSA, PISTA_RODOVIA, PLACAR, type Placar, type RecordeTransito, TRANSITO, type Transito, VIAS, bater, lerRecordeTransito, cabe, naContramao, novoPlacar, vAoLongo, novoTransito, passoPlacar, passoTransito,
@@ -71,11 +71,12 @@ import { abreOAr,
 import { DesafioNoJogo } from "./online/desafio"
 import { type Desafio, lerNome, publicar } from "./online/fantasma-amigo"
 import { type CorridaOnline, irParaGrid, posicaoNoGrid } from "./online/corrida"
+import type { PistaDaSala } from "./online/protocolo"
 import { TRANSITO_SALA } from "./online/transito-sala"
 import { lerPiloto } from "./traje"
 import type { NoPodio } from "./podio"
 import { defDoJogador } from "./online/sala"
-import { type Clima, TEMPO_FISICA, atualizarTempo, climaDe, defNoTempo, molhado, novoTempo, passoDaChuva } from "./clima"
+import { type Clima, TEMPO_FISICA, atualizarTempo, climaDe, defNoTempo, molhado, novoTempo, passoDaChuva, porChuva } from "./clima"
 import { type Composto, COMPOSTOS, compostoDoTempo, novoPneu, pneuGasto, proximoComposto } from "./pneus"
 import { desenharPneus } from "./hud-pneus"
 import { DANO, bater as amassar, destruido, gravidade, totalDano, novoDano, zonaDa } from "./dano"
@@ -186,6 +187,8 @@ const BOX_AVISO = 8
 const JOGO_PODIO = { espera: 3, voltaDeVolta: 45 }
 /** s que o guincho leva para chegar ao carro destruído (dono, 09/12: "uns 15 s"). */
 const GUINCHO = 15
+/** s depois das luzes apagarem na sala até um carro parado começar a contar para o safety car. */
+const SALA_LARGOU = 5
 
 const SEM_TECLA: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false }
 /** O piloto de teste dirige sempre com a direção de drift ligada (ele conta com ela). */
@@ -1099,9 +1102,10 @@ export class JogoV4 {
       })
       : RIVAIS.slice(0, n)
     const semente = prova?.semente ?? this.semente ?? hashSemente(pista, carro, ++this.corridas)
-    // o safety car: só na corrida solo com voltas e rivais (o mesmo carro, branco com a barra de luzes)
-    this.sc = this.corrida && nivel ? novoSafetyCar(CARROS.find((q) => q.id === "carcara")?.def ?? this.def) : null
-    this.paradoDesde.clear(); this.longeSC = []
+    // o safety car: na corrida solo com voltas e rivais, e na sala de corrida com voltas (o mesmo
+    // carro, branco com a barra de luzes; na sala só o dono decide)
+    this.sc = (this.corrida && nivel) || this.scNaSala ? novoSafetyCar(CARROS.find((q) => q.id === "carcara")?.def ?? this.def) : null
+    this.paradoDesde.clear(); this.longeSC = []; this.vigiaSalaT = -Infinity; this.scRecebido = null; this.filaNaSala = false
     this.cena.safetyCar(null)
     // "Vai chover": cada corrida sorteia a sua chuva, e a pista volta seca para a largada
     if (this.clima.muda) { this.pista.tempo = novoTempo(this.pista, this.clima.tempo, true, semente); this.radioChuva = { veio: false, molhou: false, secou: false }; this.choveu = false }
@@ -1219,8 +1223,7 @@ export class JogoV4 {
     const c = sala ? climaDe(sala.estacao, sala.tempo) : climaDe()
     const p = this.opcoes.prova?.clima
     this.clima = p ? climaDe(p.estacao, p.tempo) : this.opcoes.desafio || this.opcoes.tutorial || this.opcoes.escola ? { estacao: c.estacao, tempo: "seco" } : c
-    // o "Vai chover" fica fora da sala: cada um veria a chuva chegar num instante diferente
-    if (sala) delete this.clima.muda
+    // o "Vai chover" na sala: o dono decide a chuva e manda a todos (quadroOnline)
     this.pista.tempo = novoTempo(this.pista, this.clima.tempo, this.clima.muda, this.semente ?? 1)
     this.radioChuva = { veio: false, molhou: false, secou: false }; this.choveu = false
   }
@@ -1235,7 +1238,13 @@ export class JogoV4 {
    * fora dela, pelo relógio (`TEMPO_FISICA.muda.semVoltas`).
    */
   private progressoDaProva(): number {
-    const c = this.corrida, w = this.mundo
+    const c = this.corrida, w = this.mundo, on = this.online
+    if (on) {
+      // na sala, depois que as luzes apagam: pelo carro da frente, ou pelo relógio sem voltas
+      if (on.apagaEm === null || on.arrancada) return 0
+      if (!on.sessao.voltas || on.rodovia) return (on.sessao.agoraSala() - on.apagaEm) / 1000 / TEMPO_FISICA.muda.semVoltas
+      return Math.max(0, this.lider().m / (on.sessao.voltas * this.pista.comprimento))
+    }
     if (!c || !c.voltas) return w.t / TEMPO_FISICA.muda.semVoltas
     if (c.fase !== "corrida" && c.fase !== "fim") return 0
     const L = this.pista.comprimento
@@ -1394,7 +1403,17 @@ export class JogoV4 {
 
   /** Quem está na corrida, onde e a que velocidade (fora: guinchado ou no box). */
   private naPistaDasBandeiras(): { eu: NaPista; outros: NaPista[] } {
-    const L = this.pista.comprimento, w = this.mundo
+    const L = this.pista.comprimento, w = this.mundo, on = this.online
+    // na sala (só com o safety car): pelas linhas cruzadas; os bots do dono primeiro, na ordem de
+    // `this.rivais` (passoBandeirasCorrida lê a amarela deles pelo índice)
+    if (on) return {
+      eu: { nome: EU, s: w.proj.s, m: this.minhaDistanciaNaSala(), v: velocidade(w.carro), foraDaPista: w.box.naPit || on.terminou },
+      outros: [
+        ...this.botsNaProva().map((b) => ({ nome: b.nome, s: b.s, m: b.m, v: b.v, foraDaPista: b.fora })),
+        ...on.outrosNaProva().map((o) => ({ nome: o.nome, s: o.s, m: o.m, v: o.v, foraDaPista: o.terminou })),
+        ...(this.sc && naPistaSC(this.sc) ? [{ nome: "SAFETY CAR", s: this.sc.s, m: this.sc.m, v: Math.max(this.sc.v, 9), foraDaPista: this.sc.naPit, semIncidente: true }] : []),
+      ],
+    }
     return {
       eu: { nome: EU, s: w.proj.s, m: distanciaCorrida(w, L), v: velocidade(w.carro), foraDaPista: w.box.naPit },
       outros: [
@@ -1421,6 +1440,11 @@ export class JogoV4 {
   /** Onde está o líder da corrida (m da volta e m desde a largada), entre quem ainda corre. */
   private lider(): { s: number; m: number; v: number } {
     const L = this.pista.comprimento, w = this.mundo
+    if (this.online) {
+      let melhor = { s: w.proj.s, m: this.minhaDistanciaNaSala(), v: velocidade(w.carro) }
+      for (const o of [...this.botsNaProva(), ...this.online.outrosNaProva()]) if (o.m > melhor.m) melhor = { s: o.s, m: o.m, v: o.v }
+      return melhor
+    }
     let melhor = { s: w.proj.s, m: distanciaCorrida(w, L), v: velocidade(w.carro) }
     for (const r of this.rivais) {
       if (r.guinchado) continue
@@ -1436,6 +1460,7 @@ export class JogoV4 {
    */
   private vigiarSafetyCar(t: number) {
     const sc = this.sc, c = this.corrida, b = this.bandeirasCorrida
+    if (this.online) return // na sala, passoSCdaSala vigia
     if (!sc || !c) return
     for (const r of this.rivais) {
       // destruído conta mesmo marcado para o box (ele não chega lá: espera o guincho), e quem vai ao
@@ -1463,14 +1488,131 @@ export class JogoV4 {
    */
   private montarFila(geral: boolean) {
     if (!geral) { for (const r of this.rivais) r.mente.fila = null; return }
-    const L = this.pista.comprimento, w = this.mundo, sc = this.sc!
+    const L = this.pista.comprimento, w = this.mundo, sc = this.sc!, on = this.online
     const ordem: { quem: CorredorDaDisputa; m: number; rival?: Rival }[] = []
     if (naPistaSC(sc) && !sc.naPit) ordem.push({ quem: sc, m: sc.m })
-    if (!w.box.naPit) ordem.push({ quem: w, m: distanciaCorrida(w, L) })
-    for (const r of this.rivais) if (!r.guinchado && !r.box && velocidade(r.carro) >= 5) ordem.push({ quem: r, m: distanciaCorrida(r, L), rival: r })
+    if (on) {
+      // na sala (no dono): as distâncias pelas linhas cruzadas, e os amigos como os bots os enxergam
+      this.filaNaSala = true
+      if (!w.box.naPit && !on.terminou) ordem.push({ quem: w, m: this.minhaDistanciaNaSala() })
+      for (const b of this.botsNaProva()) if (!b.fora && b.v >= 5) ordem.push({ quem: b.rival, m: b.m, rival: b.rival })
+      for (const o of on.outrosNaProva()) {
+        const quem = this.corredoresSala?.find((c) => c.carro === o.carro)
+        if (quem && !o.terminou) ordem.push({ quem, m: o.m })
+      }
+    } else {
+      if (!w.box.naPit) ordem.push({ quem: w, m: distanciaCorrida(w, L) })
+      for (const r of this.rivais) if (!r.guinchado && !r.box && velocidade(r.carro) >= 5) ordem.push({ quem: r, m: distanciaCorrida(r, L), rival: r })
+    }
     ordem.sort((a, b) => b.m - a.m)
     for (const r of this.rivais) r.mente.fila = null
     ordem.forEach((o, k) => { if (o.rival && k > 0) o.rival.mente.fila = ordem[k - 1].quem })
+  }
+
+  /** A sala é de corrida com voltas: tem safety car (só o dono decide; os outros seguem). */
+  private get scNaSala() { const on = this.online; return !!on && !on.arrancada && !on.rodovia && on.sessao.voltas > 0 }
+  /** Na sala, o safety car manda na corrida agora (amarela geral para todos). */
+  private get scNaSalaComanda() { return !!this.online && !!this.sc && comandaACorrida(this.sc) && this.online.apagaEm !== null }
+  /** Os bots do dono estão com a amarela e a fila do safety car (para soltar quando ele sai). */
+  private filaNaSala = false
+  private vigiaSalaT = -Infinity
+  /** Convidado da sala com o dono ainda nela: a chuva e o safety car vêm dele. */
+  private get seguindoODono() { const s = this.online?.sessao; return !!s && !s.host && !s.hostSaiu }
+  /** O que chegou do dono para o safety car e ainda não foi aplicado (passoSCdaSala). */
+  private scRecebido: { sc: NonNullable<PistaDaSala["sc"]>; atraso: number } | null = null
+
+  /** m desde a largada na sala, pelas linhas cruzadas (online/corrida.ts `outrosNaProva`). */
+  private minhaDistanciaNaSala() { return ((this.online?.linhas ?? 0) - 1) * this.pista.comprimento + this.mundo.proj.s }
+
+  /** Os bots do dono na prova: m pelas linhas que a sala conta, e se já saíram dela. */
+  private botsNaProva() {
+    const on = this.online, L = this.pista.comprimento, lista: { rival: Rival; nome: string; s: number; m: number; v: number; fora: boolean; terminou: boolean; destruido: boolean }[] = []
+    if (!on) return lista
+    for (const [id, r] of this.botsOnline) {
+      const b = on.bots.get(id)
+      if (!b) continue
+      lista.push({ rival: r, nome: r.nome, s: r.proj.s, m: (b.linhas - 1) * L + r.proj.s, v: velocidade(r.carro), fora: !!r.guinchado || !!r.box || b.chegou, terminou: b.chegou, destruido: !!r.carro.dano && destruido(r.carro.dano) })
+    }
+    return lista
+  }
+
+  /**
+   * O safety car na sala, só no dono (dez vezes por segundo, com as bandeiras): quem está parado
+   * ou destruído na pista há `SAFETY_CAR.parado` s o chama. Um amigo parado conta só até o
+   * guincho chegar (`GUINCHO`): sem reviver, o carro dele fica ali, e a pista não ficaria limpa nunca.
+   */
+  private vigiarSCdaSala(t: number) {
+    const sc = this.sc, on = this.online, w = this.mundo
+    if (!sc || !on || !on.sessao.host || on.apagaEm === null) return
+    // `apagaEm` vem já no semáforo (as luzes ainda acesas): o grid parado não é carro parado, e
+    // quem sai devagar da largada tem `SALA_LARGOU` s antes de contar
+    if (on.sessao.agoraSala() - on.apagaEm < SALA_LARGOU * 1000) { this.paradoDesde.clear(); return }
+    const pit = this.pista.pit, L = this.pista.comprimento
+    const naPitLane = (s: number) => !!pit && entre(s, pit.entra, pit.sai)
+    const quem = [
+      { nome: on.sessao.euJogador?.nome ?? "O dono", s: w.proj.s, v: velocidade(w.carro), terminou: on.terminou, destruido: !!w.carro.dano && destruido(w.carro.dano), fora: w.box.naPit, bot: false },
+      ...this.botsNaProva().map((b) => ({ ...b, bot: true })),
+      ...on.outrosNaProva().map((o) => ({ ...o, fora: false, bot: false })),
+    ]
+    const vivos = new Set<string>()
+    for (const q of quem) {
+      if (q.fora || q.terminou || !(q.destruido || (q.v < 3 && !naPitLane(q.s)))) continue
+      vivos.add(q.nome)
+      if (!this.paradoDesde.has(q.nome)) this.paradoDesde.set(q.nome, t)
+    }
+    for (const nome of [...this.paradoDesde.keys()]) if (!vivos.has(nome)) this.paradoDesde.delete(nome)
+    const bots = new Set(quem.filter((q) => q.bot).map((q) => q.nome))
+    const atrapalha = [...this.paradoDesde.entries()].filter(([nome, desde]) => bots.has(nome) || t - desde < GUINCHO)
+    const lider = this.lider()
+    // a prova acabou para o líder: o safety car não tem mais o que fazer
+    if (comandaACorrida(sc) && lider.m >= on.sessao.voltas * L) { const antes = sc.fase; sc.fase = "fora"; sc.naPit = false; this.falaDoSC(antes, sc.fase); return }
+    if (comandaACorrida(sc)) { sc.limpa = atrapalha.length === 0; return }
+    const faltam = on.sessao.voltas - Math.floor(lider.m / L)
+    const parou = atrapalha.find(([, desde]) => t - desde >= SAFETY_CAR.parado)
+    if (!parou || sc.vezes >= SAFETY_CAR.maximo || faltam < SAFETY_CAR.faltam) return
+    chamarSafetyCar(sc, this.pista, linhaGuardada(this.pista), lider.s, lider.m, lider.v)
+    this.falaDoSC("fora", sc.fase, parou[0])
+  }
+
+  /**
+   * O safety car na sala, a cada passo (240 Hz). O dono o move (como na corrida solo); o convidado
+   * o segue pelo que o dono manda. Em todo lugar o carro de cada um bate nele.
+   */
+  private passoSCdaSala(dt: number) {
+    const sc = this.sc!, on = this.online!, p = this.pista, t = this.mundo.t
+    // o dono vigia dez vezes por segundo quem parou (com ou sem o safety car na pista; ela avisa)
+    if (on.sessao.host && t - this.vigiaSalaT >= 0.1) { this.vigiaSalaT = t; this.vigiarSCdaSala(t) }
+    const antes = sc.fase
+    if (this.seguindoODono) {
+      const r = this.scRecebido
+      this.scRecebido = null
+      seguirSafetyCar(sc, p, linhaGuardada(p), p.pit ?? null, r?.sc ?? null, r?.atraso ?? 0, dt)
+    } else if (on.apagaEm !== null && sc.fase !== "fora") {
+      passoSafetyCar(sc, p, linhaGuardada(p), this.perfilDoSC(sc), p.pit ?? null, this.lider(), dt)
+    }
+    this.falaDoSC(antes, sc.fase)
+    if (naPistaSC(sc) && !sc.naPit) this.baterNoSC(sc, dt)
+  }
+
+  /** O rádio e o som quando o safety car muda de fase (na sala; o solo avisa onde decide). */
+  private falaDoSC(antes: FaseSafetyCar, agora: FaseSafetyCar, quem?: string) {
+    if (antes === agora) return
+    if (antes === "fora" && agora === "pista") {
+      // a amarela conta daqui: a ordem de antes (com verde) não vira ultrapassagem
+      this.bandeirasCorrida = novasBandeiras(); this.bandeiraT = 0
+      this.som?.semaforo("luz")
+      this.radio("Safety car na pista", `${quem ? `${quem} parou` : "Carro parado na pista"}: amarela na pista toda. Fila atrás dele, sem ultrapassar`)
+    } else if (agora === "entrando") this.radio("Safety car entra nesta volta", "Luzes apagadas: a corrida volta quando o líder cruzar a linha")
+    else if (agora === "fora" && (antes === "relargada" || antes === "entrando")) { this.som?.semaforo("vai"); this.radio("Verde!", "Corrida liberada: pode ultrapassar") }
+  }
+
+  /** O jogador bate no safety car como num rival (ele não amassa: é só o empurrão e o dano do jogador). */
+  private baterNoSC(sc: SafetyCar, dt: number) {
+    const w = this.mundo
+    for (const t of colisoes([w.carro, sc.carro], this.longeSC, dt)) {
+      if (t.novo || t.vn > CONTATO.raspao) w.impacto = Math.max(w.impacto, t.vn)
+      if (w.carro.dano && t.vn > DANO.minimo) amassar(w.carro.dano, zonaDa(t.nx, t.ny, w.carro.psi), t.vn, aoLongo(w.carro, t.x, t.y))
+    }
   }
 
   /** Uma fala do rádio no alto da tela por 6 s (e no console, para os testes). */
@@ -1506,17 +1648,21 @@ export class JogoV4 {
     this.vigiarSafetyCar(t)
     if (b.ultrapassagens > antes) {
       if (c) c.amarelas = b.ultrapassagens
+      if (this.online) this.online.penalidade = b.ultrapassagens * CORRIDA.penalidade
       this.som?.evento("corte"); this.legenda("corte")
       // nas voltas livres não há tempo de prova para somar: só o aviso
-      this.aviso = { titulo: geral ? "Safety car" : "Bandeira amarela", linha: c ? `Ultrapassou sob amarela: +${CORRIDA.penalidade} s de penalidade` : `Ultrapassou sob amarela (na corrida, +${CORRIDA.penalidade} s)`, t: performance.now() }
+      this.aviso = { titulo: geral ? "Safety car" : "Bandeira amarela", linha: c || this.online ? `Ultrapassou sob amarela: +${CORRIDA.penalidade} s de penalidade` : `Ultrapassou sob amarela (na corrida, +${CORRIDA.penalidade} s)`, t: performance.now() }
     }
   }
 
   /** A bandeira que o jogador vê agora no HUD (a preta e branca por 4 s depois da advertência). */
   private bandeiraNaTela(): BandeiraNaTela | null {
+    if (this.sc && comandaACorrida(this.sc) && (this.bandeirasValem || this.online)) {
+      if (this.corrida && this.mundo.t < this.pretaBrancaAte) return "pretaBranca"
+      return this.sc.fase === "relargada" ? "relargada" : "safety"
+    }
     if (!this.bandeirasValem) return null
     if (this.corrida && this.mundo.t < this.pretaBrancaAte) return "pretaBranca"
-    if (this.sc && comandaACorrida(this.sc)) return this.sc.fase === "relargada" ? "relargada" : "safety"
     const { eu, outros } = this.naPistaDasBandeiras()
     return bandeiraDoJogador(this.bandeirasCorrida, this.pista.comprimento, eu, outros)
   }
@@ -1868,7 +2014,11 @@ export class JogoV4 {
       if (this.transito) w.carro.vacuo = Math.max(w.carro.vacuo, vacuoAtras(w, this.transito.carros, this.pista.comprimento, abreOAr))
       if (this.pista.tempo) {
         atualizarTempo(this.pista.tempo, w.t)
-        if (this.pista.tempo.roteiro) { passoDaChuva(this.pista.tempo, this.progressoDaProva(), w.t, dt); this.radioDoTempo() }
+        if (this.pista.tempo.roteiro) {
+          // na sala, o convidado não sorteia: a chuva vem do dono (quadroOnline)
+          if (!this.seguindoODono) passoDaChuva(this.pista.tempo, this.progressoDaProva(), w.t, dt)
+          this.radioDoTempo()
+        }
       }
       w.soPenalidade = this.corrida?.fase === "corrida"
       passoMundo(w, cmd)
@@ -1879,6 +2029,7 @@ export class JogoV4 {
       }
       if (this.podeRebobinar) this.fotos.passo(w.t, this.raizes)
       this.online?.passo(w, cmd)
+      if (this.online && this.sc) this.passoSCdaSala(dt)
       // os bots da sala ficam na grade durante a classificação (só a gente anda)
       if (this.rivais.length && !segura && !this.online?.classificando) this.passoRivais(dt)
       if (this.transito && !segura) this.passoTransito(dt)
@@ -1901,6 +2052,8 @@ export class JogoV4 {
         if (fase === "corrida" && c.fase === "fim") this.bandeirada()
         else if (c.fase === "corrida") { this.sonsDaCorrida(w.t); this.passoBandeirasCorrida(w.t) }
       } else if (!this.corrida && !segura && this.bandeirasValem) this.passoBandeirasCorrida(w.t)
+      else if (this.scNaSalaComanda) this.passoBandeirasCorrida(w.t)
+      else if (this.filaNaSala) { this.filaNaSala = false; for (const r of this.rivais) { r.mente.amarela = false; r.mente.fila = null } }
       if (this.voltaDeVoltaAte !== null && (w.box.parado || w.t >= this.voltaDeVoltaAte)) { this.voltaDeVoltaAte = null; this.podioEm = w.t + 0.8 }
       // quem está assistindo termina de ver: o pódio espera ele voltar
       if (this.podioEm !== null && w.t >= this.podioEm && !this.espectador) { this.podioEm = null; this.subirAoPodio() }
@@ -2091,18 +2244,15 @@ export class JogoV4 {
     // sala ao vivo: os bots enxergam todo mundo, mas sem batida com a gente (como entre jogadores)
     if (this.online) {
       if (this.corredoresSala?.[0] !== w) this.corredoresSala = [w, ...this.online.remotosComoCorredores()]
-      passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, this.corredoresSala)
+      const sc = this.sc && naPistaSC(this.sc) && !this.sc.naPit ? this.sc : null
+      passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, sc ? [...this.corredoresSala, sc] : this.corredoresSala)
       return
     }
     this.passoDoSafetyCar(dt)
     const sc = this.sc && naPistaSC(this.sc) && !this.sc.naPit ? this.sc : null
     passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, sc ? [w, sc] : [w])
     this.rivaisAoBox(dt)
-    // o jogador bate no safety car como num rival (ele não amassa: é só o empurrão e o dano do jogador)
-    if (sc) for (const t of colisoes([w.carro, sc.carro], this.longeSC, dt)) {
-      if (t.novo || t.vn > CONTATO.raspao) w.impacto = Math.max(w.impacto, t.vn)
-      if (w.carro.dano && t.vn > DANO.minimo) amassar(w.carro.dano, zonaDa(t.nx, t.ny, w.carro.psi), t.vn, aoLongo(w.carro, t.x, t.y))
-    }
+    if (sc) this.baterNoSC(sc, dt)
     this.toqueCarro = null
     if (!rs.length) return
     // um evento por contato (ou um toque forte no meio dele), como no muro; o rival tocado
@@ -2585,7 +2735,7 @@ export class JogoV4 {
         })
       }
     }
-    else if (this.bandeirasValem) { const b = this.bandeiraNaTela(); if (b) desenharBandeira(this.hud, hc.width, hc.height, b, w.t, this.zoomHud) }
+    else if (this.bandeirasValem || this.scNaSalaComanda) { const b = this.bandeiraNaTela(); if (b) desenharBandeira(this.hud, hc.width, hc.height, b, w.t, this.zoomHud) }
     if (this.escola) desenharEscola(this.hud, hc.width, hc.height, this.escola, w.t, this.cmdEscola, this.rodape("Enter repete a lição · R volta ao começo · Esc lobby"))
     if (this.tutorial) desenharTutorial(this.hud, hc.width, hc.height, this.tutorial, w.t, this.rodape("Enter repete o tutorial · Esc lobby"))
     if (this.arrancada) desenharArrancada(this.hud, hc.width, hc.height, { rodape: this.rodape(this.online ? "Esc sai da sala" : "Enter corre de novo · Esc lobby"), a: this.arrancada, recorde: this.recordeArrancada, novoRecorde: this.novoRecordeArrancada, rival: this.online?.outros()[0]?.nome ?? "RIVAL", online: !!this.online, totalOutro: this.totalDoOutro() })
@@ -2870,6 +3020,15 @@ export class JogoV4 {
       else { irParaGrid(this.mundo, on.sessao.casa(on.sessao.eu)); this.criarBotsOnline() }
     }
     if (this.transito) on.quadroTransito(this.transito, !on.preso && !(this.largada && presa(this.largada)))
+    // a chuva e o safety car: o dono manda; o convidado aplica o que chegou
+    const tp = this.pista.tempo
+    if (on.sessao.host && (tp?.roteiro || this.sc)) {
+      on.mandarPista(tp?.roteiro ? { forca: tp.forca, molhada: tp.molhada } : null, this.sc ? estadoDoSC(this.sc) : null)
+    } else {
+      const novo = on.pistaNova()
+      if (novo?.pista.chuva && tp?.roteiro) porChuva(tp, novo.pista.chuva.forca, novo.pista.chuva.molhada)
+      if (novo?.pista.sc) this.scRecebido = { sc: novo.pista.sc, atraso: novo.atraso }
+    }
     // os bots do dono: o que a sala manda aos outros (onde estão e o pé no gás)
     for (const [id, r] of this.botsOnline) { const b = on.bots.get(id); if (b) { b.proj = r.proj; b.gas = r.gas ?? 1 } }
     this.botsAoBox()

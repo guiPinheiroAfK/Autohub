@@ -19,7 +19,7 @@ import { temposDosRivais } from "../ritmo"
 import { VISUAL_PADRAO, type VisualCarro, formaDoCarro } from "../visual"
 import { defDe } from "../salvos"
 import { carroDaFisica } from "./fantasma-amigo"
-import { CFG_PADRAO, type CfgSala, type Evento, type Jogador, MAX_JOGADORES, type Pacote, type PlacarSala, VERSAO_PROTOCOLO, escreverPacote, juntarPacotes, lerPacote, lerPacotes } from "./protocolo"
+import { CFG_PADRAO, type CfgSala, type Evento, type Jogador, MAX_JOGADORES, type Pacote, type PistaDaSala, type PlacarSala, VERSAO_PROTOCOLO, escreverPacote, juntarPacotes, lerPacote, lerPacotes } from "./protocolo"
 import { REMOTO, Remoto } from "./remoto"
 import { ehTransito } from "./transito-sala"
 import type { Agenda, Canal } from "./transporte"
@@ -103,6 +103,8 @@ export abstract class Sessao {
   /** Sala de trânsito: o placar de cada um, e quem recebe o trânsito do dono (só no convidado). */
   readonly placares = new Map<number, PlacarSala>()
   aoTransito: ((b: ArrayBuffer) => void) | null = null
+  /** A chuva e o safety car que o dono mandou por último (só no convidado), e quando chegou (relógio da sala). */
+  pistaRecebida: { pista: PistaDaSala; chegou: number } | null = null
   /** Algo mudou (lista, largada, resultado): a tela redesenha. */
   aoMudar: (() => void) | null = null
   protected desligar: (() => void)[] = []
@@ -388,6 +390,9 @@ export class SalaHost extends Sessao {
     c.enviouEm = agora
   }
 
+  /** A chuva e o safety car, que só o dono decide, para todos os convidados. */
+  enviarPista(p: PistaDaSala) { for (const c of this.convidados) if (c.jogador) c.canal.enviarEvento({ t: "pista", ...p }) }
+
   /** O trânsito, que o dono simula, para todos os convidados (transito-sala.ts). */
   enviarTransito(b: ArrayBuffer) { for (const c of this.convidados) if (c.jogador) c.canal.enviarEstado(b) }
 
@@ -508,6 +513,10 @@ export class SalaConvidado extends Sessao {
       this.mudou()
     } else if (e.t === "placares") {
       for (const { id, ...p } of e.lista) if (id !== this.eu) this.placares.set(id, p)
+    } else if (e.t === "pista") {
+      // o canal é em ordem, mas um mais velho que o guardado não vale
+      const p = { em: e.em, chuva: e.chuva, sc: e.sc }
+      if (!this.pistaRecebida || p.em >= this.pistaRecebida.pista.em) this.pistaRecebida = { pista: p, chegou: this.agoraSala() }
     } else if (e.t === "fim") {
       this.perdeuHost()
     }

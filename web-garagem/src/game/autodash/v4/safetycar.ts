@@ -10,6 +10,7 @@
 // rival. Sem Three: o desenho é do render3d.ts.
 
 import { type Carro, type CarroDef, novoCarro } from "./carro"
+import type { EstadoSC } from "./online/protocolo"
 import { type Trajeto } from "./linha"
 import { type Pit, faixaPassagem } from "./pit"
 import { type Pista, type Projecao, pontoLateral } from "./pista"
@@ -105,6 +106,34 @@ function posar(sc: SafetyCar, p: Pista, t: Trajeto, pit: Pit | null) {
   // viam longe dali, sem frear atrás dele)
   const i = Math.floor(sc.s / (p.comprimento / p.n)) % p.n
   sc.proj = { i, s: sc.s, lado: la + (lb - la) * f, rumo: p.rumo[i] }
+}
+
+/** O que a sala manda dele (online/protocolo.ts): só o dono o move; os outros o seguem. */
+export function estadoDoSC(sc: SafetyCar): EstadoSC {
+  return { fase: sc.fase, s: sc.s, m: sc.m, v: sc.v, naPit: sc.naPit, vezes: sc.vezes }
+}
+
+/** m de erro a partir do qual o convidado põe o safety car de uma vez onde o dono diz. */
+const SALTO_SC = 25
+
+/**
+ * No convidado da sala: o safety car segue o que o dono manda. `recebido` (só no quadro em que
+ * chega) vem com `atraso` s de viagem: ele vai para onde o dono diz, adiantado pelo atraso (de
+ * uma vez se está longe, aos poucos se está perto, para não pular); entre uma mensagem e outra,
+ * anda na velocidade que veio.
+ */
+export function seguirSafetyCar(sc: SafetyCar, p: Pista, t: Trajeto, pit: Pit | null, recebido: EstadoSC | null, atraso: number, dt: number) {
+  const L = p.comprimento
+  if (recebido) {
+    const estava = naPistaSC(sc)
+    sc.fase = recebido.fase; sc.naPit = recebido.naPit; sc.v = recebido.v; sc.vezes = recebido.vezes
+    const s = (recebido.s + recebido.v * atraso) % L, m = recebido.m + recebido.v * atraso
+    const erro = ((s - sc.s) % L + 1.5 * L) % L - L / 2
+    if (!estava || Math.abs(erro) > SALTO_SC) { sc.s = s; sc.m = m } else { sc.s = ((sc.s + erro * 0.3) % L + L) % L; sc.m += erro * 0.3 }
+  }
+  if (!naPistaSC(sc)) return
+  sc.s = (sc.s + sc.v * dt) % L; sc.m += sc.v * dt
+  posar(sc, p, t, pit)
 }
 
 /**

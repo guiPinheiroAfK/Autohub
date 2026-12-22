@@ -744,3 +744,26 @@ entre duas redes de verdade (foi vista com duas abas no mesmo computador).
   safety car e nenhuma troca de posição durante ele. O jogador que passa leva +3 s por
   ultrapassagem (a regra da amarela).
 
+## Feito em 22/12: a sala ao vivo igual para todos (chuva e safety car)
+
+Dono, 22/12: "como podemos tratar as salas ao vivo para todo mundo poder ver as coisas iguais?".
+
+- **O dono decide, os outros seguem.** Evento novo `pista` (protocolo 11, `PistaDaSala`): a
+  chuva (quanta cai e quanto a pista está molhada) e o safety car (fase, onde está, velocidade),
+  4 vezes por segundo, 10 com o safety car na pista. O convidado não sorteia nada: põe na pista o
+  que chegou (`porChuva`) e segue o safety car (`seguirSafetyCar`), adiantado pelo atraso da rede.
+  Se o dono sai, cada um continua sozinho do ponto em que estava.
+- **"Vai chover" na sala.** Volta a aparecer no Tempo da sala. A prova anda pelo carro da frente,
+  contado pelas linhas cruzadas (igual em todo lugar).
+- **Safety car na sala de corrida com voltas.** Um carro parado ou destruído na pista há 6 s o
+  chama (bot, amigo ou o dono), a partir de 5 s depois das luzes apagarem (`SALA_LARGOU`: o grid
+  parado não conta). Um amigo parado conta só até o tempo do guincho (sem reviver o carro dele
+  fica ali). Os bots do dono fazem a fila; cada um vê a bandeira SC, recebe os avisos do rádio e
+  leva +3 s por ultrapassagem sob ele, somados ao tempo da prova na chegada.
+- **Medido:** no teste (`sala-igual.test.ts`, 80 ± 15 ms de rede) o convidado fica a até 1,5 m do
+  safety car do dono e a até 1% da chuva. No navegador, com duas abas na mesma sala e 3 bots: o
+  safety car saiu, a fila se formou, o rádio veio nas duas abas e a chuva bateu (pista 100%
+  molhada nas duas).
+- **Falta:** testar com duas pessoas de verdade (dois aparelhos, rede real). Os bots da sala não
+  trocam de pneu na chuva (eles não vão ao box na sala; só ao fim da prova).
+
