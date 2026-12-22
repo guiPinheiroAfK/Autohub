@@ -10,7 +10,7 @@ import type { PainelDeBordo } from "./painel3d"
 import { esquentarFreios } from "./freio3d"
 import { type CorDoPainel, PaineisDeBandeira } from "./bandeiras3d"
 import {
-  AmbientLight, BoxGeometry, BufferAttribute, Float32BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, IcosahedronGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  AmbientLight, Box3, BoxGeometry, BufferAttribute, Float32BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, IcosahedronGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
@@ -1323,6 +1323,40 @@ export class Cena3D {
     })
   }
   private tmpEtiqueta = new Vector3()
+
+  /** O safety car (safetycar.ts): montado na primeira vez que sai, com a barra de luzes no teto. */
+  private sc: Group | null = null
+  private luzesSC: [MeshBasicMaterial, MeshBasicMaterial] | null = null
+
+  /**
+   * Desenha o safety car em `c` (null: guardado). `luzes`: a barra pisca (apagada na volta em
+   * que ele entra no box). Uma malha de carro e duas da barra.
+   */
+  safetyCar(c: Carro | null, i = 0, luzes = true) {
+    if (!c) { if (this.sc) this.sc.visible = false; return }
+    if (!this.sc) {
+      const g = montarCarro(c.def, { ...VISUAL_PADRAO, pintura: 5 }, "rival")
+      const caixa = new Box3().setFromObject(g), teto = caixa.max.y, L = Math.min(1.3, (caixa.max.z - caixa.min.z) * 0.65)
+      const mats: [MeshBasicMaterial, MeshBasicMaterial] = [new MeshBasicMaterial({ color: 0xffa000 }), new MeshBasicMaterial({ color: 0xffa000 })]
+      for (const [k, lado] of [[0, -1], [1, 1]] as const) {
+        const m = new Mesh(new BoxGeometry(0.22, 0.12, L / 2), mats[k])
+        m.position.set(-0.15, teto + 0.06, lado * L / 4)
+        g.add(m)
+      }
+      sumirPerto(g)
+      this.scene.add(g)
+      this.sc = g; this.luzesSC = mats
+    }
+    const g = this.sc
+    g.visible = true
+    this.assentar(g, c.x, c.y, c.psi, i)
+    g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * (1 / 60)
+    posarRodas(g, 0, g.userData.giro, undefined)
+    // pisca uma de cada vez, como a barra de verdade
+    const fase = Math.floor(this.tempo * 4) % 2
+    this.luzesSC![0].color.setHex(luzes && fase === 0 ? 0xffb020 : 0x3a2a10)
+    this.luzesSC![1].color.setHex(luzes && fase === 1 ? 0xffb020 : 0x3a2a10)
+  }
 
   /** Posição dos rivais neste quadro (rodas esterçam e giram; luz de freio pela desaceleração). */
   desenharRivais(cs: Carro[], dt: number, is: number[] = []) {

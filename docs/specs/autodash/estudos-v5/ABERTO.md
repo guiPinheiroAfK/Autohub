@@ -719,3 +719,20 @@ entre duas redes de verdade (foi vista com duas abas no mesmo computador).
 - Visto no navegador numa corrida de 3 voltas com 3 rivais: chuva, rádio, os três trocando para o
   de chuva e voltando para o de seco. Falta o dono julgar se a chuva chega cedo ou tarde demais e
   se o pneu de seco fica difícil demais no molhado.
+
+## Feito em 22/12: safety car
+
+- **Quando sai:** um rival parado na pista (a amarela dele) ou destruído há 6 s, faltando ao menos 2
+  voltas, até 2 vezes por corrida. Só na corrida solo com voltas e rivais (`safetycar.ts`).
+- **Na pista:** um CARCARÁ branco com barra de luzes âmbar no teto. Entra 140 m à frente do líder e
+  anda a 62% do ritmo de corrida da linha (entre 24 e 42 m/s). Amarela na pista toda: os rivais não
+  atacam e seguem em fila. O jogador que passa alguém, ou o próprio safety car, leva a penalidade da
+  amarela. Dá para bater nele como num rival (ele não amassa).
+- **Volta ao box:** com a pista limpa (o guincho levou o carro) e o líder tendo andado meia volta
+  atrás dele, ele apaga as luzes e entra pela pit lane. A corrida volta (verde) quando o líder cruza
+  a linha; se a entrada do box fica logo depois da linha e o líder acabou de cruzá-la, volta na hora.
+- **HUD e rádio:** bandeira "SC" (e "SC↓" na relargada) no lugar da amarela; rádio quando ele sai,
+  quando entra e na verde.
+- Visto no navegador (Autódromo de Teste, 5 voltas, 3 rivais, um rival quebrado de propósito):
+  saiu, fila a ~95 km/h, entrou no box depois de ~1 volta e a verde veio na linha. Falta o dono
+  julgar o ritmo dele e quanto tempo fica na pista.

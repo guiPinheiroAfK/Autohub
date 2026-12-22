@@ -22,7 +22,7 @@ export const BANDEIRAS = { lento: 8, antes: 250, depois: 30, segura: 3, verde: 4
 export type Bandeira = "amarela" | "verde" | "azul"
 
 /** Um carro na corrida: nome, onde está na volta (`s`, m), quanto andou desde a largada (`m`) e a velocidade. */
-export interface NaPista { nome: string; s: number; m: number; v: number; foraDaPista?: boolean }
+export interface NaPista { nome: string; s: number; m: number; v: number; foraDaPista?: boolean; semIncidente?: boolean }
 
 interface Incidente { s: number; livre: number }
 
@@ -51,9 +51,10 @@ export function naZona(s: number, si: number, L: number): boolean {
  * Um quadro: abre e fecha as amarelas, acende a verde e conta a ultrapassagem do jogador
  * (`eu`) sob amarela. `t`: relógio do mundo; `dt`: s desde o último quadro.
  */
-export function passoBandeiras(b: Bandeiras, t: number, dt: number, L: number, eu: NaPista, outros: readonly NaPista[]) {
+export function passoBandeiras(b: Bandeiras, t: number, dt: number, L: number, eu: NaPista, outros: readonly NaPista[], geral = false) {
   const B = BANDEIRAS
   for (const c of [eu, ...outros]) {
+    if (c.semIncidente) continue
     if (c.foraDaPista || c.m < B.largada) { b.amarelas.delete(c.nome); continue }
     const a = b.amarelas.get(c.nome)
     if (c.v < B.lento) {
@@ -67,7 +68,8 @@ export function passoBandeiras(b: Bandeiras, t: number, dt: number, L: number, e
   b.verdes = b.verdes.filter((v) => v.ate > t)
 
   // ultrapassagem sob amarela: quem estava à frente, ainda anda e agora ficou para trás
-  const amarela = amarelaPara(b, L, eu)
+  // `geral`: o safety car na pista (safetycar.ts), amarela na pista toda
+  const amarela = geral || amarelaPara(b, L, eu)
   const frente = new Set<string>()
   for (const o of outros) {
     if (o.foraDaPista) continue

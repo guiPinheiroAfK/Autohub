@@ -61,8 +61,9 @@ import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, fecharV
 import { temposDaEtapa } from "./campeonato"
 import type { Feito, Prova } from "./prova"
 import { CORRIDA, type Corrida, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, passoCorrida, penalidade, infracoes, posicaoDoJogador, resultado, voltaAtual } from "./corrida"
-import { desenharBandeira, desenharCorrida } from "./hud-corrida"
-import { type Bandeira, type NaPista, amarelaPara, bandeiraDoJogador, corDoTrecho, novasBandeiras, passoBandeiras } from "./bandeiras"
+import { type BandeiraNaTela, desenharBandeira, desenharCorrida } from "./hud-corrida"
+import { type SafetyCar, SAFETY_CAR, chamarSafetyCar, comandaACorrida, naPistaSC, novoSafetyCar, passoSafetyCar } from "./safetycar"
+import { type NaPista, amarelaPara, bandeiraDoJogador, corDoTrecho, novasBandeiras, passoBandeiras } from "./bandeiras"
 import { abreOAr,
   CONVERSA, PISTA_RODOVIA, PLACAR, type Placar, type RecordeTransito, TRANSITO, type Transito, VIAS, bater, lerRecordeTransito, cabe, naContramao, novoPlacar, vAoLongo, novoTransito, passoPlacar, passoTransito,
   perderCombo, resumo, sortear, zerarRodada,
@@ -74,7 +75,7 @@ import { TRANSITO_SALA } from "./online/transito-sala"
 import { lerPiloto } from "./traje"
 import type { NoPodio } from "./podio"
 import { defDoJogador } from "./online/sala"
-import { type Clima, TEMPO_FISICA, atualizarTempo, climaDe, molhado, novoTempo, passoDaChuva } from "./clima"
+import { type Clima, TEMPO_FISICA, atualizarTempo, climaDe, defNoTempo, molhado, novoTempo, passoDaChuva } from "./clima"
 import { type Composto, COMPOSTOS, compostoDoTempo, novoPneu, pneuGasto, proximoComposto } from "./pneus"
 import { desenharPneus } from "./hud-pneus"
 import { DANO, bater as amassar, destruido, gravidade, totalDano, novoDano, zonaDa } from "./dano"
@@ -1098,6 +1099,10 @@ export class JogoV4 {
       })
       : RIVAIS.slice(0, n)
     const semente = prova?.semente ?? this.semente ?? hashSemente(pista, carro, ++this.corridas)
+    // o safety car: só na corrida solo com voltas e rivais (o mesmo carro, branco com a barra de luzes)
+    this.sc = this.corrida && nivel ? novoSafetyCar(CARROS.find((q) => q.id === "carcara")?.def ?? this.def) : null
+    this.paradoDesde.clear(); this.longeSC = []
+    this.cena.safetyCar(null)
     // "Vai chover": cada corrida sorteia a sua chuva, e a pista volta seca para a largada
     if (this.clima.muda) { this.pista.tempo = novoTempo(this.pista, this.clima.tempo, true, semente); this.radioChuva = { veio: false, molhou: false, secou: false }; this.choveu = false }
     // grade parada (estudo 12): o jogador numa casa, os rivais nas outras, o mais lento na frente;
@@ -1247,7 +1252,7 @@ export class JogoV4 {
     const tp = this.pista.tempo, w = this.mundo, pneu = w.carro.pneu, r = this.radioChuva
     if (!tp?.roteiro) return
     if (tp.molhada > 0.3) this.choveu = true
-    const fala = (titulo: string, linha: string) => { this.aviso = { titulo, linha, t: performance.now(), dura: 6000 }; console.info(`[V4] rádio: ${titulo} · ${linha}`) }
+    const fala = (titulo: string, linha: string) => this.radio(titulo, linha)
     if (!r.veio && tp.forca > 0.05) {
       r.veio = true
       fala("Rádio: começou a chover", pneu ? "A pista vai molhar em menos de uma volta. Pneu de chuva no box (tecla 4)" : "A pista vai molhar aos poucos: freie mais cedo")
@@ -1392,8 +1397,79 @@ export class JogoV4 {
     const L = this.pista.comprimento, w = this.mundo
     return {
       eu: { nome: EU, s: w.proj.s, m: distanciaCorrida(w, L), v: velocidade(w.carro), foraDaPista: w.box.naPit },
-      outros: this.rivais.map((r) => ({ nome: r.nome, s: r.proj.s, m: distanciaCorrida(r, L), v: velocidade(r.carro), foraDaPista: !!r.guinchado || !!r.box })),
+      outros: [
+        ...this.rivais.map((r) => ({ nome: r.nome, s: r.proj.s, m: distanciaCorrida(r, L), v: velocidade(r.carro), foraDaPista: !!r.guinchado || !!r.box })),
+        // o safety car também não se passa (e ele nunca é incidente)
+        ...(this.sc && naPistaSC(this.sc) ? [{ nome: "SAFETY CAR", s: this.sc.s, m: this.sc.m, v: Math.max(this.sc.v, 9), foraDaPista: this.sc.naPit, semIncidente: true }] : []),
+      ],
     }
+  }
+
+  /**
+   * O safety car (safetycar.ts): só na corrida solo com voltas e rivais. `paradoDesde` guarda,
+   * por rival, desde quando ele está parado na pista (a amarela dele) ou destruído.
+   */
+  private sc: SafetyCar | null = null
+  private paradoDesde = new Map<string, number>()
+  private longeSC: number[] = []
+
+  /** O perfil de corrida em que o safety car se baseia (o do carro dele, no tempo de agora). */
+  private perfilDoSC(sc: SafetyCar) {
+    return perfilGuardado(linhaGuardada(this.pista), defNoTempo(sc.carro.def, this.pista.tempo?.planejada ?? 1), 1)
+  }
+
+  /** Onde está o líder da corrida (m da volta e m desde a largada), entre quem ainda corre. */
+  private lider(): { s: number; m: number; v: number } {
+    const L = this.pista.comprimento, w = this.mundo
+    let melhor = { s: w.proj.s, m: distanciaCorrida(w, L), v: velocidade(w.carro) }
+    for (const r of this.rivais) {
+      if (r.guinchado) continue
+      const m = distanciaCorrida(r, L)
+      if (m > melhor.m) melhor = { s: r.proj.s, m, v: velocidade(r.carro) }
+    }
+    return melhor
+  }
+
+  /**
+   * Dez vezes por segundo, com as bandeiras: chama o safety car se um rival está parado (ou
+   * destruído) na pista há `SAFETY_CAR.parado` s, e diz a ele quando a pista ficou limpa.
+   */
+  private vigiarSafetyCar(t: number) {
+    const sc = this.sc, c = this.corrida, b = this.bandeirasCorrida
+    if (!sc || !c) return
+    for (const r of this.rivais) {
+      // destruído conta mesmo marcado para o box (ele não chega lá: espera o guincho), e quem vai ao
+      // box também, se parou na pista, fora da pit lane
+      const pit = this.pista.pit
+      const parado = !r.guinchado && ((!!r.carro.dano && destruido(r.carro.dano)) || (!r.box && b.amarelas.has(r.nome))
+        || (!!r.box && velocidade(r.carro) < 3 && !(pit && entre(r.proj.s, pit.entra, pit.sai))))
+      if (!parado) this.paradoDesde.delete(r.nome)
+      else if (!this.paradoDesde.has(r.nome)) this.paradoDesde.set(r.nome, t)
+    }
+    if (comandaACorrida(sc)) { sc.limpa = this.paradoDesde.size === 0; return }
+    const L = this.pista.comprimento, lider = this.lider()
+    const faltam = c.voltas - Math.floor(lider.m / L)
+    const parou = [...this.paradoDesde.entries()].find(([, desde]) => t - desde >= SAFETY_CAR.parado)
+    if (!parou || sc.vezes >= SAFETY_CAR.maximo || faltam < SAFETY_CAR.faltam) return
+    chamarSafetyCar(sc, this.pista, linhaGuardada(this.pista), lider.s, lider.m, lider.v)
+    this.som?.semaforo("luz")
+    this.radio("Safety car na pista", `${parou[0]} parou: amarela na pista toda. Fila atrás dele, sem ultrapassar`)
+  }
+
+  /** Uma fala do rádio no alto da tela por 6 s (e no console, para os testes). */
+  private radio(titulo: string, linha: string) {
+    this.aviso = { titulo, linha, t: performance.now(), dura: 6000 }
+    console.info(`[V4] rádio: ${titulo} · ${linha}`)
+  }
+
+  /** Um passo do safety car na corrida (240 Hz): anda, entra no box e solta a relargada. */
+  private passoDoSafetyCar(dt: number) {
+    const sc = this.sc, c = this.corrida
+    if (!sc || !c || sc.fase === "fora") return
+    if (c.fase !== "corrida") { sc.fase = "fora"; this.cena.safetyCar(null); return }
+    const ev = passoSafetyCar(sc, this.pista, linhaGuardada(this.pista), this.perfilDoSC(sc), this.pista.pit ?? null, this.lider(), dt)
+    if (ev === "entra") this.radio("Safety car entra nesta volta", "Luzes apagadas: a corrida volta quando o líder cruzar a linha")
+    else if (ev === "verde") { this.som?.semaforo("vai"); this.radio("Verde!", "Corrida liberada: pode ultrapassar") }
   }
 
   /**
@@ -1405,21 +1481,24 @@ export class JogoV4 {
     const dt = this.bandeiraT ? t - this.bandeiraT : 0.1, b = this.bandeirasCorrida, c = this.corrida
     this.bandeiraT = t
     const { eu, outros } = this.naPistaDasBandeiras(), antes = b.ultrapassagens
-    passoBandeiras(b, t, dt, this.pista.comprimento, eu, outros)
-    // os rivais também respeitam a amarela (disputa.ts `amarela`)
-    this.rivais.forEach((r, k) => { r.mente.amarela = amarelaPara(b, this.pista.comprimento, outros[k]) })
+    const geral = !!this.sc && comandaACorrida(this.sc)
+    passoBandeiras(b, t, dt, this.pista.comprimento, eu, outros, geral)
+    // os rivais também respeitam a amarela (disputa.ts `amarela`); com o safety car, a pista toda
+    this.rivais.forEach((r, k) => { r.mente.amarela = geral || amarelaPara(b, this.pista.comprimento, outros[k]) })
+    this.vigiarSafetyCar(t)
     if (b.ultrapassagens > antes) {
       if (c) c.amarelas = b.ultrapassagens
       this.som?.evento("corte"); this.legenda("corte")
       // nas voltas livres não há tempo de prova para somar: só o aviso
-      this.aviso = { titulo: "Bandeira amarela", linha: c ? `Ultrapassou sob amarela: +${CORRIDA.penalidade} s de penalidade` : `Ultrapassou sob amarela (na corrida, +${CORRIDA.penalidade} s)`, t: performance.now() }
+      this.aviso = { titulo: geral ? "Safety car" : "Bandeira amarela", linha: c ? `Ultrapassou sob amarela: +${CORRIDA.penalidade} s de penalidade` : `Ultrapassou sob amarela (na corrida, +${CORRIDA.penalidade} s)`, t: performance.now() }
     }
   }
 
   /** A bandeira que o jogador vê agora no HUD (a preta e branca por 4 s depois da advertência). */
-  private bandeiraNaTela(): Bandeira | "pretaBranca" | null {
+  private bandeiraNaTela(): BandeiraNaTela | null {
     if (!this.bandeirasValem) return null
     if (this.corrida && this.mundo.t < this.pretaBrancaAte) return "pretaBranca"
+    if (this.sc && comandaACorrida(this.sc)) return this.sc.fase === "relargada" ? "relargada" : "safety"
     const { eu, outros } = this.naPistaDasBandeiras()
     return bandeiraDoJogador(this.bandeirasCorrida, this.pista.comprimento, eu, outros)
   }
@@ -1712,7 +1791,7 @@ export class JogoV4 {
   }
 
   /** O que a foto do rebobinar guarda (o resto se refaz sozinho). */
-  private readonly raizes = () => [this.mundo, this.rivais, this.corrida, this.setores, this.longe, this.guinchoEm, this.ouvido]
+  private readonly raizes = () => [this.mundo, this.rivais, this.corrida, this.setores, this.longe, this.guinchoEm, this.ouvido, this.sc, this.paradoDesde]
 
   /** Avança a física `n` passos (usado pelo laço e pelas medidas). */
   /** Os carros que o desenho mistura entre passos (os da sala têm a interpolação deles). */
@@ -1997,8 +2076,15 @@ export class JogoV4 {
       passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, this.corredoresSala)
       return
     }
-    passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, [w])
+    this.passoDoSafetyCar(dt)
+    const sc = this.sc && naPistaSC(this.sc) && !this.sc.naPit ? this.sc : null
+    passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, sc ? [w, sc] : [w])
     this.rivaisAoBox(dt)
+    // o jogador bate no safety car como num rival (ele não amassa: é só o empurrão e o dano do jogador)
+    if (sc) for (const t of colisoes([w.carro, sc.carro], this.longeSC, dt)) {
+      if (t.novo || t.vn > CONTATO.raspao) w.impacto = Math.max(w.impacto, t.vn)
+      if (w.carro.dano && t.vn > DANO.minimo) amassar(w.carro.dano, zonaDa(t.nx, t.ny, w.carro.psi), t.vn, aoLongo(w.carro, t.x, t.y))
+    }
     this.toqueCarro = null
     if (!rs.length) return
     // um evento por contato (ou um toque forte no meio dele), como no muro; o rival tocado
@@ -2412,6 +2498,7 @@ export class JogoV4 {
     if (on) this.cena.desenharRivais(on.carros, dt, on.is)
     else if (this.rivalArrancada) this.cena.desenharRivais([this.rivalArrancada.carro], dt, [this.rivalArrancada.proj.i])
     else this.cena.desenharRivais(this.rivais.map((r) => r.carro), dt, this.rivais.map((r) => r.proj.i))
+    if (this.sc) this.cena.safetyCar(naPistaSC(this.sc) ? this.sc.carro : null, this.sc.proj.i, this.sc.fase === "pista")
     this.cena.jogadorEmS = w.proj.s
     if (this.transito) this.cena.desenharTrafego(this.transito.carros, dt, this.transito.bloqueios, this.policia)
     this.cena.desenharBox(this.carrosNoBox(), !!this.corrida && this.corrida.chegada.size > 0, dt)
