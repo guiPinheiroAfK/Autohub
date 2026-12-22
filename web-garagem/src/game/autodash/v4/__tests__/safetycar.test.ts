@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import { novasBandeiras, passoBandeiras } from "../bandeiras"
 import { CARRO_TESTE } from "../carro"
 import { linhaGuardada, perfilGuardado } from "../linha"
-import { PISTAS, montarPista } from "../pista"
+import { PISTAS, montarPista, projetar } from "../pista"
 import { SAFETY_CAR, chamarSafetyCar, comandaACorrida, naPistaSC, novoSafetyCar, passoSafetyCar } from "../safetycar"
 
 const comPit = PISTAS.map((d) => montarPista(d)).find((p) => p.pit)!
@@ -23,6 +23,12 @@ describe("safety car", () => {
       lider = { s: (lider.s + 20 / 60) % p.comprimento, m: lider.m + 20 / 60 }
       expect(sc.v).toBeLessThanOrEqual(SAFETY_CAR.teto + 1e-9); expect(sc.v).toBeGreaterThanOrEqual(SAFETY_CAR.piso - 1e-9)
       expect(Math.abs(sc.proj.lado)).toBeLessThan(p.meia) // na pista
+      // onde os rivais o enxergam bate com onde ele está desenhado (antes se perdia a 180 m)
+      if (k % 60 === 0) {
+        const q = projetar(p, sc.carro.x, sc.carro.y)
+        expect(Math.min(Math.abs(q.s - sc.proj.s), p.comprimento - Math.abs(q.s - sc.proj.s))).toBeLessThan(3)
+        expect(Math.abs(q.lado - sc.proj.lado)).toBeLessThan(0.6)
+      }
     }
     expect(sc.fase).toBe("pista") // a pista não ficou limpa: segue na frente
   })

@@ -12,7 +12,7 @@
 import { type Carro, type CarroDef, novoCarro } from "./carro"
 import { type Trajeto } from "./linha"
 import { type Pit, faixaPassagem } from "./pit"
-import { type Pista, type Projecao, pontoLateral, projetar } from "./pista"
+import { type Pista, type Projecao, pontoLateral } from "./pista"
 
 export const SAFETY_CAR = {
   /** s com um rival parado (ou destruído) na pista até chamar o safety car. */
@@ -94,13 +94,17 @@ function ladoEm(sc: SafetyCar, p: Pista, t: Trajeto, pit: Pit | null, k: number,
 function posar(sc: SafetyCar, p: Pista, t: Trajeto, pit: Pit | null) {
   const N = t.n.length, passo = p.comprimento / N, u = sc.s / passo
   const k0 = Math.floor(u) % N, k1 = (k0 + 1) % N, f = u - Math.floor(u)
-  const a = pontoLateral(p, Math.round(k0 * p.n / N) % p.n, ladoEm(sc, p, t, pit, k0, k0 * passo))
-  const b = pontoLateral(p, Math.round(k1 * p.n / N) % p.n, ladoEm(sc, p, t, pit, k1, k1 * passo))
+  const la = ladoEm(sc, p, t, pit, k0, k0 * passo), lb = ladoEm(sc, p, t, pit, k1, k1 * passo)
+  const a = pontoLateral(p, Math.round(k0 * p.n / N) % p.n, la)
+  const b = pontoLateral(p, Math.round(k1 * p.n / N) % p.n, lb)
   const c = sc.carro
   c.x = a.x + (b.x - a.x) * f; c.y = a.y + (b.y - a.y) * f
   c.psi = Math.atan2(b.y - a.y, b.x - a.x)
   c.vx = sc.v; c.vy = 0; c.r = 0
-  sc.proj = projetar(p, c.x, c.y, sc.proj.i)
+  // onde ele está na pista sai do próprio caminho (projetar com a dica se perdia e os rivais o
+  // viam longe dali, sem frear atrás dele)
+  const i = Math.floor(sc.s / (p.comprimento / p.n)) % p.n
+  sc.proj = { i, s: sc.s, lado: la + (lb - la) * f, rumo: p.rumo[i] }
 }
 
 /**

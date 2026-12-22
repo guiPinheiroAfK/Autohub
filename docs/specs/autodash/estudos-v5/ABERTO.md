@@ -736,3 +736,11 @@ entre duas redes de verdade (foi vista com duas abas no mesmo computador).
 - Visto no navegador (Autódromo de Teste, 5 voltas, 3 rivais, um rival quebrado de propósito):
   saiu, fila a ~95 km/h, entrou no box depois de ~1 volta e a verde veio na linha. Falta o dono
   julgar o ritmo dele e quanto tempo fica na pista.
+- **Revisão do dono (22/12: "os bots ultrapassaram ele, e eu ultrapassei tb"):** duas causas. A
+  posição na pista que os rivais enxergavam se perdia (a projeção com dica o punha a ~180 m de
+  lado), então eles não o viam à frente; agora sai do próprio caminho dele. E o rival só segurava
+  atrás de quem ia na mesma faixa: agora cada um recebe o carro da frente na ordem
+  (`Mente.fila`) e segura atrás dele mesmo de lado. Medido com 7 rivais: nenhum à frente do
+  safety car e nenhuma troca de posição durante ele. O jogador que passa leva +5 s por
+  ultrapassagem (a regra da amarela).
+

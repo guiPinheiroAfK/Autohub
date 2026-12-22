@@ -1456,6 +1456,23 @@ export class JogoV4 {
     this.radio("Safety car na pista", `${parou[0]} parou: amarela na pista toda. Fila atrás dele, sem ultrapassar`)
   }
 
+  /**
+   * Com o safety car: a fila. Cada rival recebe o carro logo à frente dele na ordem da corrida
+   * (disputa.ts `fila`), o safety car para o primeiro; quem está parado, no box ou guinchado não
+   * entra na fila. Sem ele, ninguém tem fila.
+   */
+  private montarFila(geral: boolean) {
+    if (!geral) { for (const r of this.rivais) r.mente.fila = null; return }
+    const L = this.pista.comprimento, w = this.mundo, sc = this.sc!
+    const ordem: { quem: CorredorDaDisputa; m: number; rival?: Rival }[] = []
+    if (naPistaSC(sc) && !sc.naPit) ordem.push({ quem: sc, m: sc.m })
+    if (!w.box.naPit) ordem.push({ quem: w, m: distanciaCorrida(w, L) })
+    for (const r of this.rivais) if (!r.guinchado && !r.box && velocidade(r.carro) >= 5) ordem.push({ quem: r, m: distanciaCorrida(r, L), rival: r })
+    ordem.sort((a, b) => b.m - a.m)
+    for (const r of this.rivais) r.mente.fila = null
+    ordem.forEach((o, k) => { if (o.rival && k > 0) o.rival.mente.fila = ordem[k - 1].quem })
+  }
+
   /** Uma fala do rádio no alto da tela por 6 s (e no console, para os testes). */
   private radio(titulo: string, linha: string) {
     this.aviso = { titulo, linha, t: performance.now(), dura: 6000 }
@@ -1485,6 +1502,7 @@ export class JogoV4 {
     passoBandeiras(b, t, dt, this.pista.comprimento, eu, outros, geral)
     // os rivais também respeitam a amarela (disputa.ts `amarela`); com o safety car, a pista toda
     this.rivais.forEach((r, k) => { r.mente.amarela = geral || amarelaPara(b, this.pista.comprimento, outros[k]) })
+    this.montarFila(geral)
     this.vigiarSafetyCar(t)
     if (b.ultrapassagens > antes) {
       if (c) c.amarelas = b.ultrapassagens
