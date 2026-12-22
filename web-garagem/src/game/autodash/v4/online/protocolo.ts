@@ -4,6 +4,7 @@
 // não passa é jogado fora sem lançar exceção.
 import { ESTACOES, TEMPOS, type Estacao, type Tempo } from "../clima"
 import type { Furos, Rodas } from "../dano"
+import type { FaseSafetyCar } from "../safetycar"
 import { type Composto, LISTA_COMPOSTOS } from "../pneus"
 import { NIVEIS, type Nivel } from "../ritmo"
 import type { ViaTransito } from "../salvos"
@@ -14,9 +15,10 @@ import { type VisualCarro, normalizarVisual } from "../visual"
  * "ola". 3: "chegada" sem tempo (desclassificado na arrancada). 5: clima da sala. 6: pneus e
  * dano ligados pelo dono. 8: trânsito com amigos (a via, o placar e o pacote de transito-sala.ts). 9: a estética por
  * disciplina no visual (estudo 14), e a mensagem cabe em 8000 caracteres (12 receitas maiores).
- * 10: o dano e o pneu de cada um vão no pacote de estado (60 bytes).
+ * 10: o dano e o pneu de cada um vão no pacote de estado (60 bytes). 11: a "pista" (a chuva do
+ * "Vai chover" e o safety car), que o dono decide e manda a todos.
  */
-export const VERSAO_PROTOCOLO = 10
+export const VERSAO_PROTOCOLO = 11
 /**
  * Carros por sala, gente e bots somados (dono, 08/12: "total de 12 é mais legal"). Era 4
  * (decisão C1). 4: sala com espera (carro do dono, pronto), bots e classificação.
@@ -44,6 +46,21 @@ export interface CfgSala { carro: string; bots: number; nivel: Nivel; classif: n
 export const CFG_PADRAO: CfgSala = { carro: "carcara", bots: 0, nivel: "pareo", classif: 0, estacao: "pista", tempo: "seco", pneus: false, dano: false, reviver: true, via: "expressa", iniciou: false }
 /** Minutos de classificação que a sala oferece (0: sem). */
 export const CLASSIF_SALA = [0, 2, 5] as const
+
+/**
+ * A pista da sala, que só o dono decide (dono, 22/12: "para todo mundo poder ver as coisas
+ * iguais"): a chuva do "Vai chover" (quanta cai e quanto a pista está molhada) e o safety car
+ * (a fase e onde ele está). Os outros aplicam o que chega; ninguém sorteia nada.
+ */
+export interface PistaDaSala {
+  /** Relógio da sala (ms) em que o dono mandou: o convidado adianta o safety car pelo atraso. */
+  em: number
+  chuva: { forca: number; molhada: number } | null
+  sc: EstadoSC | null
+}
+/** O safety car como a sala o manda (safetycar.ts). */
+export interface EstadoSC { fase: FaseSafetyCar; s: number; m: number; v: number; naPit: boolean; vezes: number }
+const FASES_SC: readonly FaseSafetyCar[] = ["fora", "pista", "entrando", "relargada"]
 
 /** O placar de um jogador na sala de trânsito: os pontos da rodada, a melhor dela e o combo. */
 export interface PlacarSala { pontos: number; melhor: number; combo: number }
@@ -74,6 +91,8 @@ export type Evento =
   | ({ t: "placar" } & PlacarSala)
   /** host → todos: o placar de cada um */
   | { t: "placares"; lista: ({ id: number } & PlacarSala)[] }
+  /** host → todos: a chuva e o safety car (`PistaDaSala`), algumas vezes por segundo */
+  | ({ t: "pista" } & PistaDaSala)
   /** host → todos: alguém saiu */
   | { t: "saiu"; id: number }
   /** host → todos: o dono fechou a sala */
@@ -103,6 +122,15 @@ function cfg(c: unknown): CfgSala | null {
   return texto(o.carro, 40) && inteiro(o.bots, 0, MAX_JOGADORES - 1) && NIVEIS.includes(o.nivel as Nivel) && inteiro(o.classif, 0, 30) && typeof o.iniciou === "boolean" && typeof o.pneus === "boolean" && typeof o.dano === "boolean" && typeof o.reviver === "boolean" && (o.via === "dupla" || o.via === "expressa")
     && ESTACOES.some((e) => e.id === o.estacao) && TEMPOS.some((t) => t.id === o.tempo)
     ? { carro: o.carro, bots: o.bots, nivel: o.nivel as Nivel, classif: o.classif, estacao: o.estacao as Estacao, tempo: o.tempo as Tempo, pneus: o.pneus, dano: o.dano, reviver: o.reviver, via: o.via, iniciou: o.iniciou } : null
+}
+
+const fracao = (v: unknown): v is number => numero(v) && v >= 0 && v <= 1
+function estadoSC(v: unknown): EstadoSC | null {
+  const o = v as Record<string, unknown>
+  if (!o || typeof o !== "object") return null
+  return FASES_SC.includes(o.fase as FaseSafetyCar) && numero(o.s) && o.s >= 0 && o.s < 1e5 && numero(o.m) && Math.abs(o.m) < 1e7 && numero(o.v) && o.v >= 0 && o.v < 100
+    && typeof o.naPit === "boolean" && inteiro(o.vezes, 0, 9)
+    ? { fase: o.fase as FaseSafetyCar, s: o.s, m: o.m, v: o.v, naPit: o.naPit, vezes: o.vezes } : null
 }
 
 /** Ids de uma grade: inteiros da sala, sem repetir. */
@@ -150,6 +178,11 @@ export function lerEvento(dado: unknown): Evento | null {
       if (!Array.isArray(o.lista) || o.lista.length > MAX_JOGADORES) return null
       const lista = o.lista.map((x: Record<string, unknown>) => { const pl = x && typeof x === "object" ? placar(x) : null; return pl && inteiro(x.id, 0, MAX_JOGADORES - 1) ? { id: x.id, ...pl } : null })
       return lista.every((x) => x) ? { t: "placares", lista: lista as ({ id: number } & PlacarSala)[] } : null
+    }
+    case "pista": {
+      const ch = o.chuva as Record<string, unknown> | null, chuva = ch && typeof ch === "object" && fracao(ch.forca) && fracao(ch.molhada) ? { forca: ch.forca, molhada: ch.molhada } : null
+      const sc = o.sc === null ? null : estadoSC(o.sc)
+      return numero(o.em) && (o.chuva === null || chuva) && (o.sc === null || sc) ? { t: "pista", em: o.em, chuva, sc } : null
     }
     case "saiu": return inteiro(o.id, 0, MAX_JOGADORES - 1) ? { t: "saiu", id: o.id } : null
     case "fim": return { t: "fim" }

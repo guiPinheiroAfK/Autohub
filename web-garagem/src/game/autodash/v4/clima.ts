@@ -225,11 +225,19 @@ function molharPista(w: TempoNaPista, m: number) {
 export function passoDaChuva(w: TempoNaPista, prog: number, t: number, dt: number) {
   if (!w.roteiro) return
   const m = TEMPO_FISICA.muda, chuva = chuvaDoRoteiro(w.roteiro, prog, t)
-  w.forca = chuva; w.cai = Math.min(1, chuva / 0.15)
   const alvo = Math.min(1, chuva * 1.6)
   let molhada = w.molhada
   if (alvo > molhada) molhada = Math.min(alvo, molhada + dt / m.molha)
   else molhada = Math.max(alvo, molhada - dt / m.seca)
+  porChuva(w, chuva, molhada)
+}
+
+/**
+ * Põe na pista quanta chuva cai (0..1) e quanto ela está molhada: o passo do "Vai chover" e, na
+ * sala ao vivo, o convidado com o que o dono mandou (online/protocolo.ts `PistaDaSala`).
+ */
+export function porChuva(w: TempoNaPista, forca: number, molhada: number) {
+  w.forca = forca; w.cai = Math.min(1, forca / 0.15)
   molharPista(w, molhada)
 }
 

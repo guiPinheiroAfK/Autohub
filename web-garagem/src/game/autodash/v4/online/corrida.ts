@@ -15,7 +15,7 @@ import { difS } from "../disputa"
 import type { PilotoNaPista } from "../espectador"
 import { type Sinais, sinaisDosBits } from "../sinais"
 import { TRANSITO, type Transito } from "../trafego"
-import type { EstadoCarro, Pacote, PlacarSala } from "./protocolo"
+import type { EstadoCarro, Pacote, PistaDaSala, PlacarSala } from "./protocolo"
 import { SalaHost, type Sessao, ehArrancada, ehRodovia } from "./sala"
 import { TRANSITO_SALA, TransitoRecebido, escreverTransito } from "./transito-sala"
 
@@ -82,6 +82,11 @@ export class CorridaOnline {
   meuTempo: number | null = null
   /** Fora da prova sem tempo (queimou ou foi desclassificado na arrancada). */
   fora = false
+  /** s de penalidade (ultrapassagem sob o safety car), somados ao tempo da prova na chegada. */
+  penalidade = 0
+  /** Quando o dono manda a pista de novo (relógio da sala), e a última que o convidado já aplicou. */
+  private proxPista = 0
+  private pistaAplicada = -Infinity
   /** Sala de arrancada: a prova é a do jogo (arrancada.ts), não as voltas daqui. */
   readonly arrancada: boolean
   /** Sala de trânsito (a rodovia): sem voltas nem chegada; o placar de cada um vale. */
@@ -139,6 +144,45 @@ export class CorridaOnline {
 
   /** O dono simula o trânsito; o convidado recebe. Se o dono saiu, o convidado simula o que tinha. */
   get recebeTransito() { return this.recebido !== null && !this.sessao.hostSaiu }
+
+  /**
+   * Só no dono: manda a chuva e o safety car a todos, 4 vezes por segundo (10 com o safety car na
+   * pista, que anda: o convidado o adianta pelo atraso). O canal de eventos é confiável e em ordem.
+   */
+  mandarPista(chuva: PistaDaSala["chuva"], sc: PistaDaSala["sc"]) {
+    const s = this.sessao
+    if (!(s instanceof SalaHost)) return
+    const agora = s.agoraSala()
+    if (agora < this.proxPista) return
+    this.proxPista = agora + (sc && sc.fase !== "fora" ? 100 : 250)
+    s.enviarPista({ em: agora, chuva, sc })
+  }
+
+  /**
+   * Só no convidado: a pista que o dono mandou e ainda não foi aplicada (uma vez cada), com o
+   * atraso (s) desde que ele mandou; null sem nada novo, ou depois que o dono saiu.
+   */
+  pistaNova(): { pista: PistaDaSala; atraso: number } | null {
+    const s = this.sessao, r = s.pistaRecebida
+    if (s.host || s.hostSaiu || !r || r.pista.em <= this.pistaAplicada) return null
+    this.pistaAplicada = r.pista.em
+    return { pista: r.pista, atraso: Math.max(0, Math.min(1, (s.agoraSala() - r.pista.em) / 1000)) }
+  }
+
+  /**
+   * Os outros que correm, para a chuva, o safety car e a fila: m desde a largada pelas linhas
+   * cruzadas (a sala conta igual em todo lugar; a grade fica 40 m antes da linha, com 0 linhas).
+   * No convidado vêm também os bots (eles chegam como jogadores).
+   */
+  outrosNaProva(): { id: number; nome: string; carro: Carro; s: number; m: number; v: number; terminou: boolean; destruido: boolean }[] {
+    const L = this.pista.comprimento, lista = []
+    for (const j of this.outros()) {
+      const r = this.sessao.remotos.get(j.id), u = r?.ultimo
+      if (!r || !u) continue
+      lista.push({ id: j.id, nome: j.nome, carro: r.carro, s: u.s, m: (u.volta - 1) * L + u.s, v: Math.hypot(r.carro.vx, r.carro.vy), terminou: u.terminou, destruido: !!u.estado?.destruido })
+    }
+    return lista
+  }
 
   /** O convidado liga o trânsito do jogo ao que chega da sala. */
   receberTransito(tr: Transito) {
@@ -212,7 +256,7 @@ export class CorridaOnline {
     }
     if (this.simChegada !== null && this.meuTempo === null && this.apagaEm !== null) {
       // a linha foi cruzada (w.t - simChegada) s de simulação atrás deste quadro
-      this.meuTempo = Math.max(0, (agora - (w.t - this.simChegada) * 1000 - this.apagaEm) / 1000)
+      this.meuTempo = Math.max(0, (agora - (w.t - this.simChegada) * 1000 - this.apagaEm) / 1000) + this.penalidade
       s.chegada(this.meuTempo)
     }
     if (agora >= this.proxEnvio) {
