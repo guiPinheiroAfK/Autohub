@@ -273,13 +273,14 @@ export class Precipitacao {
 
   /**
    * Um quadro: cai, balança, o vento empurra (física: x, y no plano; aqui x, -z) e quem sai
-   * da caixa volta do outro lado. `forca` (0..1) diz quanto cai (a chuva aperta e alivia).
+   * da caixa volta do outro lado. `forca` (0..1) diz quanto cai (a chuva aperta e alivia);
+   * `cai` (0..1) tira gotas no "Vai chover" (0: seco, nenhuma).
    */
-  atualizar(dt: number, cam: Vector3, ar: { x: number; y: number }, forca: number) {
+  atualizar(dt: number, cam: Vector3, ar: { x: number; y: number }, forca: number, cai = 1) {
     const d = QUEDA[this.tipo], [L, A] = d.caixa, n = d.n, P = this.pos
     if (!this.iniciou || Math.abs(P[1] - cam.y) > A * 3 || Math.abs(P[0] - cam.x) > L * 4) { this.espalhar(cam); this.iniciou = true }
     this.t += dt
-    const vivos = Math.round(n * (0.3 + 0.7 * Math.min(1, Math.max(0, forca))))
+    const vivos = Math.round(n * (0.3 + 0.7 * Math.min(1, Math.max(0, forca))) * Math.min(1, Math.max(0, cai)))
     const chuva = this.tipo === "chuva", passo = chuva ? 6 : 3
     const vx = ar.x * (chuva ? 0.5 : 0.35), vz = -ar.y * (chuva ? 0.5 : 0.35)
     for (let k = 0; k < vivos; k++) {

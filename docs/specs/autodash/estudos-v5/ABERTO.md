@@ -696,3 +696,26 @@ entre duas redes de verdade (foi vista com duas abas no mesmo computador).
 - O som é ouvido da câmera; o chão, o vento e as batidas do carro do jogador se calam.
 - Visto no navegador com 3 rivais, no computador e em tamanho de celular. **Falta ver:** celular de
   verdade, controle e a sala ao vivo com gente (a lista da sala tem teste).
+
+## Feito em 22/12: a chuva que chega no meio da corrida
+
+- **"Vai chover"** é um tempo novo no lobby (aba Clima). A prova larga no seco com o céu nublado, e
+  a chuva começa entre 25% e 50% da corrida, contando pelo carro da frente. Em 45% das provas ela
+  para de novo, de 25% a 40% da prova depois. O roteiro sai da semente da corrida, e cada corrida
+  tem o seu (`clima.ts`: `roteiroDaChuva`, `passoDaChuva`).
+- **A pista molha aos poucos:** uns 35 s de chuva forte a encharcam, e ela leva uns 110 s para
+  secar depois que a chuva para. A aderência vai da do seco à da chuva, e o pneu sente a água na
+  mesma medida (`Superficie.molhado`, em `pneus.ts`). O pneu de chuva passa o de seco com a pista
+  ~27% molhada. As poças só aparecem acima de 35%. A chuva fixa de antes não mudou.
+- **Rádio e box:** o rádio avisa quando a chuva começa, quando a pista molha com pneu de seco (o box
+  já sugere o de chuva e oferece a parada, tecla 5) e quando ela seca com o de chuva.
+- **Rivais:** cada um tem o seu ponto de molhado para ir buscar o pneu de chuva e volta para o de
+  seco quando seca (`pneuQueAPistaPede`, motivo "tempo" em `boxRival.ts`). Podem parar de novo
+  mesmo depois de já terem parado pelo desgaste.
+- **Desenho:** a chuva cai só quando chove, o asfalto escurece e ganha brilho com a pista, as poças
+  aparecem com ela, e o spray e as gotas no para-brisa seguem a chuva.
+- **Fora da sala ao vivo:** cada um veria a chuva chegar num instante diferente. Recorde e fantasma
+  ficam à parte (`:instavel`), e vencer com a pista molhada conta para "Dança na chuva".
+- Visto no navegador numa corrida de 3 voltas com 3 rivais: chuva, rádio, os três trocando para o
+  de chuva e voltando para o de seco. Falta o dono julgar se a chuva chega cedo ou tarde demais e
+  se o pneu de seco fica difícil demais no molhado.

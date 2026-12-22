@@ -26,7 +26,7 @@ import { NIVEIS, NOME_NIVEL, type Nivel, fatorPara, temposDosRivais } from "./ri
 import { PINTURAS } from "./modelo"
 import { VISUAL_PADRAO, formaDoCarro, lerVisual, salvarVisual } from "./visual"
 import { CONTATO, RIVAIS, type Rival, VISUAIS_RIVAIS, type Toque, casaDaGrade, casaDoJogador, colisoes, colisoesDoPrimeiro, naGrade, novosRivais, passoRivais } from "./rivais"
-import { BOX_RIVAL, type ParadaRival, naJanela, paradaFinal, passoDoBox, pilotoDoBox, querBox } from "./boxRival"
+import { BOX_RIVAL, type ParadaRival, naJanela, paradaFinal, passoDoBox, pilotoDoBox, pneuQueAPistaPede, querBox } from "./boxRival"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { type Piloto, comandar } from "./piloto"
 import type { CarroNoBox, FaseNoBox } from "./equipe3d"
@@ -74,7 +74,7 @@ import { TRANSITO_SALA } from "./online/transito-sala"
 import { lerPiloto } from "./traje"
 import type { NoPodio } from "./podio"
 import { defDoJogador } from "./online/sala"
-import { type Clima, atualizarTempo, climaDe, molhado, novoTempo } from "./clima"
+import { type Clima, TEMPO_FISICA, atualizarTempo, climaDe, molhado, novoTempo, passoDaChuva } from "./clima"
 import { type Composto, COMPOSTOS, compostoDoTempo, novoPneu, pneuGasto, proximoComposto } from "./pneus"
 import { desenharPneus } from "./hud-pneus"
 import { DANO, bater as amassar, destruido, gravidade, totalDano, novoDano, zonaDa } from "./dano"
@@ -231,7 +231,7 @@ export class JogoV4 {
   private som: SomMotor | null = null
   /** Receita do desenho do carro atual (visual.ts), salva por carro; a pintura (V) mora nela. */
   private get visual() { return lerVisual(this.carro.id) }
-  private aviso: { titulo: string; linha: string; t: number } | null = null
+  private aviso: { titulo: string; linha: string; t: number; dura?: number } | null = null
   private chave: string
   private chaveTel: string
   /** Telemetria da volta atual, da última e da melhor (J mostra o gráfico). */
@@ -946,7 +946,7 @@ export class JogoV4 {
   }
 
   /** O aviso de agora (some em 2,5 s). */
-  private get avisoNaTela() { return this.aviso && performance.now() - this.aviso.t < 2500 ? this.aviso : null }
+  private get avisoNaTela() { return this.aviso && performance.now() - this.aviso.t < (this.aviso.dura ?? 2500) ? this.aviso : null }
 
   private lerTelemetria(): Telemetria {
     let salva = null
@@ -1098,6 +1098,8 @@ export class JogoV4 {
       })
       : RIVAIS.slice(0, n)
     const semente = prova?.semente ?? this.semente ?? hashSemente(pista, carro, ++this.corridas)
+    // "Vai chover": cada corrida sorteia a sua chuva, e a pista volta seca para a largada
+    if (this.clima.muda) { this.pista.tempo = novoTempo(this.pista, this.clima.tempo, true, semente); this.radioChuva = { veio: false, molhou: false, secou: false }; this.choveu = false }
     // grade parada (estudo 12): o jogador numa casa, os rivais nas outras, o mais lento na frente;
     // na corrida, pela classificação (o mais rápido na pole)
     let casa = casaDoJogador(lerPosicaoLargada(), quais.length + 1, semente), naCasa = naGrade(quais, casa)
@@ -1212,13 +1214,63 @@ export class JogoV4 {
     const c = sala ? climaDe(sala.estacao, sala.tempo) : climaDe()
     const p = this.opcoes.prova?.clima
     this.clima = p ? climaDe(p.estacao, p.tempo) : this.opcoes.desafio || this.opcoes.tutorial || this.opcoes.escola ? { estacao: c.estacao, tempo: "seco" } : c
-    this.pista.tempo = novoTempo(this.pista, this.clima.tempo)
+    // o "Vai chover" fica fora da sala: cada um veria a chuva chegar num instante diferente
+    if (sala) delete this.clima.muda
+    this.pista.tempo = novoTempo(this.pista, this.clima.tempo, this.clima.muda, this.semente ?? 1)
+    this.radioChuva = { veio: false, molhou: false, secou: false }; this.choveu = false
+  }
+
+  /** "Vai chover": o que o rádio já avisou nesta prova, e se a pista chegou a molhar (conquista). */
+  private radioChuva = { veio: false, molhou: false, secou: false }
+  private choveu = false
+
+  /**
+   * Quanto da prova já foi (0 largada, 1 bandeirada) para a chuva do "Vai chover": na corrida,
+   * pelo carro da frente, e só depois da largada (a classificação e a grade ficam no seco);
+   * fora dela, pelo relógio (`TEMPO_FISICA.muda.semVoltas`).
+   */
+  private progressoDaProva(): number {
+    const c = this.corrida, w = this.mundo
+    if (!c || !c.voltas) return w.t / TEMPO_FISICA.muda.semVoltas
+    if (c.fase !== "corrida" && c.fase !== "fim") return 0
+    const L = this.pista.comprimento
+    let m = distanciaCorrida(w, L)
+    for (const r of this.rivais) m = Math.max(m, distanciaCorrida(r, L))
+    return Math.max(0, m / (c.voltas * L))
+  }
+
+  /**
+   * O rádio do "Vai chover" (uma vez cada): a chuva começou; a pista molhou e o pneu é de
+   * seco (o box sugere o de chuva e oferece a parada); a pista secou com o de chuva.
+   */
+  private radioDoTempo() {
+    const tp = this.pista.tempo, w = this.mundo, pneu = w.carro.pneu, r = this.radioChuva
+    if (!tp?.roteiro) return
+    if (tp.molhada > 0.3) this.choveu = true
+    const fala = (titulo: string, linha: string) => { this.aviso = { titulo, linha, t: performance.now(), dura: 6000 }; console.info(`[V4] rádio: ${titulo} · ${linha}`) }
+    if (!r.veio && tp.forca > 0.05) {
+      r.veio = true
+      fala("Rádio: começou a chover", pneu ? "A pista vai molhar em menos de uma volta. Pneu de chuva no box (tecla 4)" : "A pista vai molhar aos poucos: freie mais cedo")
+    }
+    if (!pneu || !this.pista.pit) return
+    if (!r.molhou && tp.molhada >= 0.45 && pneu.composto !== "chuva") {
+      r.molhou = true; r.secou = false
+      w.box.trocar = "chuva"
+      fala("Rádio: pista molhada", "Box, box! O pneu de chuva já rende mais (tecla 5 aceita)")
+      if (!this.boxChamado) this.ofertaBox = { ate: w.t + BOX_AVISO }
+    }
+    if (r.veio && !r.secou && tp.molhada <= 0.18 && tp.forca < 0.05 && pneu.composto === "chuva") {
+      r.secou = true; r.molhou = false
+      w.box.trocar = compostoDoTempo("seco", this.voltasComPneu() || 5)
+      fala("Rádio: a pista secou", `O pneu de chuva vai se desmanchar: ${COMPOSTOS[w.box.trocar].nome.toLowerCase()} no box (tecla 5 aceita)`)
+      if (!this.boxChamado) this.ofertaBox = { ate: w.t + BOX_AVISO }
+    }
   }
 
   /** O recorde e o fantasma da chuva e da neve ficam à parte dos do seco. */
   private chaveDoFantasma() {
     const t = this.clima.tempo
-    return chaveFantasma(this.pista.def.id, this.def.id) + (molhado(t) ? `:${t}` : "")
+    return chaveFantasma(this.pista.def.id, this.def.id) + (this.clima.muda ? ":instavel" : molhado(t) ? `:${t}` : "")
   }
 
   /** Os bots da sala ao vivo (só o dono os simula), pelo id da sala. */
@@ -1412,7 +1464,7 @@ export class JogoV4 {
       this.resultadoFinal = r
       this.opcoes.aoEtapa?.(r.map((x) => ({ nome: x.nome, fora: x.abandonou })))
     }
-    this.fez({ tipo: "corrida", pista: this.pista.def.id, pos, de: r.length, largou: casaNaGrade(c) + 1, voltas: c.voltas, penal: eu.penal, molhado: molhado(this.clima.tempo), abandonou: eu.abandonou })
+    this.fez({ tipo: "corrida", pista: this.pista.def.id, pos, de: r.length, largou: casaNaGrade(c) + 1, voltas: c.voltas, penal: eu.penal, molhado: molhado(this.clima.tempo) || this.choveu, abandonou: eu.abandonou })
     return r
   }
 
@@ -1717,7 +1769,10 @@ export class JogoV4 {
       if (this.online && !this.arrancada) w.carro.vacuo = Math.max(w.carro.vacuo, vacuoAtras(w, this.amigosNaPista ??= this.online.remotosComoCorredores(), this.pista.comprimento))
       // e na rodovia, atrás de caminhão e ônibus
       if (this.transito) w.carro.vacuo = Math.max(w.carro.vacuo, vacuoAtras(w, this.transito.carros, this.pista.comprimento, abreOAr))
-      if (this.pista.tempo) atualizarTempo(this.pista.tempo, w.t)
+      if (this.pista.tempo) {
+        atualizarTempo(this.pista.tempo, w.t)
+        if (this.pista.tempo.roteiro) { passoDaChuva(this.pista.tempo, this.progressoDaProva(), w.t, dt); this.radioDoTempo() }
+      }
       w.soPenalidade = this.corrida?.fase === "corrida"
       passoMundo(w, cmd)
       if (w.cortes > cortesAntes) {
@@ -1828,8 +1883,10 @@ export class JogoV4 {
     const w = this.mundo, d = w.carro.dano
     // parou no box (consertou): começa de novo
     if (w.box.trocas !== this.trocasVistas) { this.trocasVistas = w.box.trocas; this.boxChamado = false; this.nivelOferecido = 0 }
-    if (!d || !this.pista.pit || w.box.naPit) { this.ofertaBox = null; return }
+    this.radioDoTempo()
+    if (!this.pista.pit || w.box.naPit) { this.ofertaBox = null; return }
     if (this.ofertaBox && w.t >= this.ofertaBox.ate) this.ofertaBox = null
+    if (!d) return
     const g = gravidade(d)
     if (!this.boxChamado && !destruido(d) && g >= 0.3 && g >= this.nivelOferecido + 0.15) {
       this.ofertaBox = { ate: w.t + BOX_AVISO }; this.nivelOferecido = g
@@ -1920,9 +1977,12 @@ export class JogoV4 {
       // recebeu a bandeirada: volta de desaceleração até a garagem, e fica (boxRival.ts)
       if (c.chegada.has(r.nome)) { if (longe) r.box = paradaFinal(this.pista, pit, r.mente.piloto, vaga); return }
       if (c.fase !== "corrida") return
-      const motivo = longe ? querBox(r.carro, Math.floor(distanciaCorrida(r, L) / L) + c.base, c.voltas + c.base, r.paradas ?? 0) : null
+      const tp = this.pista.tempo
+      // "Vai chover": cada rival tem o seu ponto de ir buscar o pneu de chuva (não param todos juntos)
+      const pede = tp?.roteiro && r.carro.pneu ? pneuQueAPistaPede(r.carro.pneu.composto, tp.molhada, 0.35 + 0.3 * ((Math.sin(k * 12.9898 + 1) * 43758.5453) % 1 + 1) % 1, this.pneuDoRival(r.nome)) : null
+      const motivo = longe ? querBox(r.carro, Math.floor(distanciaCorrida(r, L) / L) + c.base, c.voltas + c.base, r.paradas ?? 0, pede) : null
       if (!motivo) return
-      const b: ParadaRival = { vaga, fase: "vai", troca: 0, motivo, piloto: null! }
+      const b: ParadaRival = { vaga, fase: "vai", troca: 0, motivo, piloto: null!, ...(motivo === "tempo" && pede ? { composto: pede } : {}) }
       b.piloto = pilotoDoBox(this.pista, pit, r.mente.piloto, vaga, () => b.fase)
       r.box = b
     })

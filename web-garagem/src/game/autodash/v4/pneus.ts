@@ -88,8 +88,8 @@ export function fatorDoDesgaste(d: number): number {
 
 /** O multiplicador da aderência do pneu nesta superfície (do carro todo, ou de um eixo: true é o dianteiro). */
 export function aderenciaDoPneu(p: Pneu, sup: Superficie, frente?: boolean): number {
-  const c = COMPOSTOS[p.composto]
-  const base = sup.agua === "neve" ? c.neve : sup.agua === "chuva" ? c.chuva : c.seco
+  const c = COMPOSTOS[p.composto], m = sup.molhado ?? 1
+  const base = sup.agua === "neve" ? c.neve : sup.agua === "chuva" ? c.seco + (c.chuva - c.seco) * m : c.seco
   return base * fatorDoDesgaste(frente === undefined ? p.desgaste : desgasteDoEixo(p, frente))
 }
 
@@ -105,7 +105,7 @@ const trabalhoDe = (uso: number) => {
  */
 export function gastar(p: Pneu, sup: Superficie, andou: number, usoF: number, usoR = usoF, ay = 0) {
   const c = COMPOSTOS[p.composto], g = PNEU_GASTO
-  const base = g.porMetro * andou * (g.volta / Math.max(500, p.volta)) * (sup.agua ? c.gastaMolhado : c.gastaSeco)
+  const base = g.porMetro * andou * (g.volta / Math.max(500, p.volta)) * (sup.agua ? c.gastaSeco + (c.gastaMolhado - c.gastaSeco) * (sup.molhado ?? 1) : c.gastaSeco)
   const k = Math.max(-1, Math.min(1, ay / (9.81 * g.curvaG))) * g.lado
   const tF = trabalhoDe(usoF), tR = trabalhoDe(usoR), r = p.rodas
   r[0] = Math.min(1, r[0] + base * tF * (1 - k)); r[1] = Math.min(1, r[1] + base * tF * (1 + k))
@@ -116,6 +116,7 @@ export function gastar(p: Pneu, sup: Superficie, andou: number, usoF: number, us
 /** O composto que o engenheiro põe para o tempo da pista. */
 export function compostoDoTempo(t: Tempo, voltas = 5): Composto {
   if (t === "chuva") return "chuva"
+  if (t === "instavel") return voltas <= 4 ? "macio" : "medio"
   if (t === "neve") return "neve"
   return voltas <= 4 ? "macio" : voltas >= 12 ? "duro" : "medio"
 }

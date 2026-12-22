@@ -152,9 +152,10 @@ export class ParaBrisaMolhado {
   /**
    * Um quadro: `forca` (0..1) quanta chuva cai; `coberto` no túnel não chove (as gotas ficam,
    * o limpador para no próximo descanso). Na garoa o limpador dá uma passada e espera; na
-   * pancada, vai e volta sem parar.
+   * pancada, vai e volta sem parar. `cai` (0..1): no "Vai chover" seco, nada no vidro.
    */
-  atualizar(dt: number, forca: number, coberto = false) {
+  atualizar(dt: number, forca: number, coberto = false, cai = 1) {
+    if (cai < 0.05) coberto = true
     const L = LIMPADOR, f = coberto ? 0 : Math.min(1, Math.max(0, forca))
     this.tau += dt
     if (this.tau >= this.ciclo) {
@@ -166,7 +167,7 @@ export class ParaBrisaMolhado {
     }
     const u = this.mat.uniforms
     u.uTau.value = this.tau; u.uIda.value = this.ida; u.uCiclo.value = this.ciclo
-    u.uForca.value += ((this.neve ? 0.9 : 0.35 + 0.65 * f) - u.uForca.value) * Math.min(1, dt * 0.5)
+    u.uForca.value += ((this.neve ? 0.9 : 0.35 + 0.65 * f) * Math.min(1, cai) - u.uForca.value) * Math.min(1, dt * 0.5)
     const ang = anguloDoLimpador(this.tau, this.ida)
     for (const g of this.palhetas) g.rotation.z = ang
   }

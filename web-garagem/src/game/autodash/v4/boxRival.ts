@@ -14,7 +14,7 @@ import { type Trajeto } from "./linha"
 import { type Pilotado, type Piloto, comandar } from "./piloto"
 import { PIT, type Pit, entre, faixaPassagem, faixaTrabalho } from "./pit"
 import { type Pista, pontoLateral } from "./pista"
-import { PNEU_GASTO, novoPneu } from "./pneus"
+import { type Composto, PNEU_GASTO, novoPneu } from "./pneus"
 
 export const BOX_RIVAL = {
   /** Gasto do pneu previsto para a bandeirada a partir do qual vale parar. */
@@ -50,7 +50,9 @@ export type FaseBox = "vai" | "troca" | "sai"
 
 /** A parada de um rival: a vaga (s), a fase e o tempo de troca que falta. */
 export interface ParadaRival {
-  vaga: number; fase: FaseBox; troca: number; piloto: Piloto; motivo: "pneu" | "dano" | "fim"
+  vaga: number; fase: FaseBox; troca: number; piloto: Piloto; motivo: "pneu" | "dano" | "fim" | "tempo"
+  /** O pneu que a equipe põe (sem: o mesmo composto); "tempo": o da pista que molhou ou secou. */
+  composto?: Composto
   /** O que a equipe faz nesta parada (oficina.ts): o rival sempre arruma tudo. */
   plano?: PlanoDaParada
   /** Fim de prova: para na vaga e fica (não troca nem sai). */
@@ -65,13 +67,27 @@ const suave = (u: number) => { const v = Math.min(1, Math.max(0, u)); return v *
  * dano: grave como o aviso do jogador, faltando ao menos 1 volta. `feitas` e `voltas` são da
  * corrida; `jaParou` conta as paradas dele (uma pelo pneu basta).
  */
-export function querBox(c: Carro, feitas: number, voltas: number, jaParou: number): ParadaRival["motivo"] | null {
+export function querBox(c: Carro, feitas: number, voltas: number, jaParou: number, pede: Composto | null = null): ParadaRival["motivo"] | null {
   const faltam = voltas - feitas
   if (c.dano && faltam >= 1 && gravidade(c.dano) >= BOX_RIVAL.dano) return "dano"
+  // a pista molhou (ou secou) e o pneu é o errado: troca, mesmo que já tenha parado
+  if (c.pneu && pede && pede !== c.pneu.composto && faltam >= 1) return "tempo"
   if (c.pneu && !jaParou && faltam >= 2 && feitas >= Math.max(1, voltas * BOX_RIVAL.cedo)) {
     const noFim = c.pneu.desgaste * voltas / Math.max(1, feitas)
     if (noFim >= BOX_RIVAL.gastoNoFim && c.pneu.desgaste < PNEU_GASTO.penhasco + 0.2) return "pneu"
   }
+  return null
+}
+
+/**
+ * "Vai chover": o pneu que a pista pede a um rival (null: o que ele tem serve). Cada um tem o
+ * seu `limiar` (0..1) de molhado para ir buscar o de chuva, para não pararem todos na mesma
+ * volta; e volta para o seco quando a pista seca abaixo da metade dele.
+ */
+export function pneuQueAPistaPede(atual: Composto, molhada: number, limiar: number, seco: Composto): Composto | null {
+  const deChuva = atual === "chuva"
+  if (!deChuva && molhada >= limiar) return "chuva"
+  if (deChuva && molhada <= limiar * 0.4) return seco
   return null
 }
 
@@ -179,7 +195,7 @@ export function passoDoBox(b: ParadaRival, w: Pilotado, p: Pista, pit: Pit, dt: 
     if (b.fica) return { cmd: GUARDADO, acabou: false }
     b.troca -= dt
     if (b.troca <= 0) {
-      if (c.pneu) c.pneu = novoPneu(c.pneu.composto, c.pneu.volta)
+      if (c.pneu) c.pneu = novoPneu(b.composto ?? c.pneu.composto, c.pneu.volta)
       if (b.plano) concluirParada(b.plano, c.dano)
       b.fase = "sai"
     }
