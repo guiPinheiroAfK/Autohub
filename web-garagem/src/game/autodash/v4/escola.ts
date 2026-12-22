@@ -1,12 +1,16 @@
 // Escola de pilotagem (pacote 3, 20/12): lições curtas no Autódromo de Teste, como o tutorial de
 // drift (drift-tutorial.ts), mas para correr: frear em linha reta, buscar o ápice, sair
-// acelerando, passar a chicane sem cortar e uma volta limpa no tempo. Cada lição repete até
-// passar e dá de 1 a 3 estrelas; a melhor nota de cada uma fica salva neste navegador.
+// acelerando, passar a chicane sem cortar, usar o vácuo de um rival de treino na reta e uma volta
+// limpa no tempo. Cada lição repete até passar e dá de 1 a 3 estrelas; a melhor nota de cada uma
+// fica salva neste navegador.
 //
-// O vácuo ficou de fora: precisa de um rival andando na frente na medida certa, e a lição
-// viraria uma corrida (fica para quando houver um "rival de treino").
+// O vácuo (22/12): o jogo põe um rival de treino (um rival de verdade, mais calmo que o perfil)
+// logo à frente na reta grande; o jogador cola atrás dele, ganha embalo e passa antes da freada do
+// Grampo. Quem mede o rival é o jogo (`Escola.treino`): aqui só a nota.
 
 import { type Comando, velocidade } from "./carro"
+import type { Jeito } from "./disputa"
+import type { Rival } from "./rivais"
 import type { Falta } from "./drift"
 import { MEDALHAS } from "./medalhas"
 import { type Mundo, resgatar } from "./mundo"
@@ -14,7 +18,7 @@ import { PASSO, PISTA_TESTE, type Pista, projetar } from "./pista"
 
 export const PISTA_ESCOLA = PISTA_TESTE
 
-export type IdAula = "freada" | "apice" | "saida" | "chicane" | "volta"
+export type IdAula = "freada" | "apice" | "saida" | "chicane" | "vacuo" | "volta"
 
 export interface Aula {
   id: IdAula
@@ -27,6 +31,8 @@ export interface Aula {
   kmh: number
   /** Segundos para fazer. */
   tempo: number
+  /** Com um rival de treino: m que ele larga à frente, o ritmo dele (fração do perfil de corrida) e o teto na reta (vezes a velocidade de começo da lição). */
+  treino?: { adiante: number; fator: number; teto: number }
 }
 
 export const ESCOLA = {
@@ -46,6 +52,10 @@ export const ESCOLA = {
   chicaneMais: 50,
   /** m depois do fim da curva em que a lição acaba. */
   depois: 40,
+  /** Vácuo: o quanto dele (0..1, carro.ts `vacuo`) conta, os s nele das estrelas, o mínimo, e os m antes do Grampo em que já tem de ter passado. */
+  vacuoConta: 0.25, vacuo3: 3, vacuo2: 1.5, vacuoMin: 0.5, frearAntes: 130,
+  /** m à frente do rival que contam como ter passado. */
+  passou: 2,
 } as const
 
 const fmt = (n: number) => n.toLocaleString("pt-BR")
@@ -68,10 +78,25 @@ export const AULAS: readonly Aula[] = [
     como: ["Freie antes, passe as duas pernas sem cortar a zebra por dentro.", `Quanto mais rápido no meio, mais estrelas (${fmt(ESCOLA.chicane3)} km/h dá três).`],
   },
   {
-    id: "volta", titulo: "5 · Volta limpa", antes: 120, kmh: 150, tempo: 150,
+    id: "vacuo", titulo: "5 · Use o vácuo", curva: "Grampo", antes: 470, kmh: 120, tempo: 25, treino: { adiante: 18, fator: 0.86, teto: 1.25 },
+    como: ["Cole atrás do rival na reta: o ar dele fica mais leve para você e o carro ganha embalo.", `Já perto, saia para o lado e passe antes da freada do Grampo (${fmt(ESCOLA.vacuo3)} s no vácuo dá três).`],
+  },
+  {
+    id: "volta", titulo: "6 · Volta limpa", antes: 120, kmh: 150, tempo: 150,
     como: ["Junte tudo: uma volta inteira sem sair da pista nem cortar.", "O tempo da medalha do carro dá as estrelas (bronze, prata, ouro)."],
   },
 ]
+
+/** O jeito do rival de treino: sem erro, sem vaguear, e não se defende (deixa o espaço ao lado). */
+export const JEITO_TREINO: Jeito = { constancia: 0, erro: 0, agressao: 0 }
+
+/** O rival de treino tira o pé na reta (um teto acima da velocidade de começo): o jogador encosta e passa. */
+export function segurarTreino(r: Rival, a: Aula) {
+  if (!a.treino) return
+  // o perfil é guardado por pista e carro (linha.ts): uma cópia com o teto, só para ele
+  const teto = a.kmh / 3.6 * a.treino.teto
+  r.mente.v = Float64Array.from(r.mente.v, (x) => Math.min(x, teto))
+}
 
 export type FaseEscola = "tentando" | "acertou" | "errou" | "fim"
 
@@ -84,7 +109,9 @@ export interface Escola {
   /** As estrelas da última tentativa que passou (0 enquanto tenta). */
   estrelas: number
   /** O que a lição mede, para o HUD e a nota. */
-  medida: { entrada: number | null; virouFreando: boolean; apice: number | null; gasT: number; saidaT: number; minChicane: number; cortes: number; tempo: number | null; linha: number | null }
+  medida: { entrada: number | null; virouFreando: boolean; apice: number | null; gasT: number; saidaT: number; minChicane: number; cortes: number; tempo: number | null; linha: number | null; vacuoT: number; passou: boolean }
+  /** O rival de treino, que o jogo mede a cada passo: m que ele está à frente (negativo: ficou para trás) e se o carro bateu nele. */
+  treino: { ds: number; bateu: boolean } | null
   /** Metros andados desde o começo da tentativa (a lição acaba pela distância). */
   andou: number
   ultimoS: number
@@ -105,10 +132,10 @@ export function lerNotas(): Partial<Record<IdAula, number>> {
 }
 function gravarNotas(n: Partial<Record<IdAula, number>>) { try { localStorage.setItem(CHAVE_ESCOLA, JSON.stringify(n)) } catch { /* sem espaço */ } }
 
-const medidaNova = (): Escola["medida"] => ({ entrada: null, virouFreando: false, apice: null, gasT: 0, saidaT: 0, minChicane: Infinity, cortes: 0, tempo: null, linha: null })
+const medidaNova = (): Escola["medida"] => ({ entrada: null, virouFreando: false, apice: null, gasT: 0, saidaT: 0, minChicane: Infinity, cortes: 0, tempo: null, linha: null, vacuoT: 0, passou: false })
 
 export const novaEscola = (carro: string, t = 0, notas = typeof localStorage !== "undefined" ? lerNotas() : {}): Escola => ({
-  aula: 0, fase: "tentando", desde: t, tentativa: 1, motivo: null, estrelas: 0, medida: medidaNova(), andou: 0, ultimoS: 0, notas, carro,
+  aula: 0, fase: "tentando", desde: t, tentativa: 1, motivo: null, estrelas: 0, medida: medidaNova(), andou: 0, ultimoS: 0, notas, carro, treino: null,
 })
 
 export const aulaAtual = (e: Escola) => AULAS[Math.min(e.aula, AULAS.length - 1)]
@@ -118,6 +145,8 @@ const distancia = (p: Pista, i0: number, i1: number) => (((i1 - i0) % p.n) + p.n
 
 /** Onde a lição acaba (metros desde o começo da tentativa). */
 export function fimDaAula(p: Pista, a: Aula): number {
+  // o vácuo acaba antes da freada: lá já tem de ter passado
+  if (a.id === "vacuo") return a.antes - ESCOLA.frearAntes
   const c = curvaDa(p, a)
   return c ? a.antes + distancia(p, c.ini, c.fim) + ESCOLA.depois + (a.id === "chicane" ? ESCOLA.chicaneMais : 0) : a.antes + p.comprimento
 }
@@ -137,7 +166,7 @@ export function posicionarAula(w: Mundo, e: Escola) {
   car.cambio.marcha = a.kmh > 120 ? 4 : a.kmh > 80 ? 3 : 2
   w.proj = projetar(p, car.x, car.y, i)
   w.voltaIni = null; w.invalida = false
-  e.medida = medidaNova(); e.andou = 0; e.ultimoS = w.proj.s; e.motivo = null; e.estrelas = 0
+  e.medida = medidaNova(); e.andou = 0; e.ultimoS = w.proj.s; e.motivo = null; e.estrelas = 0; e.treino = null
 }
 
 function errou(e: Escola, motivo: string, t: number) { e.fase = "errou"; e.motivo = motivo; e.desde = t }
@@ -166,6 +195,10 @@ export function notaDaAula(a: Aula, m: Escola["medida"], medalhas?: { ouro: numb
     case "chicane":
       if (m.cortes > 0) return { motivo: "Cortou a chicane" }
       return { estrelas: m.minChicane >= ESCOLA.chicane3 ? 3 : m.minChicane >= ESCOLA.chicane2 ? 2 : 1 }
+    case "vacuo":
+      if (!m.passou) return { motivo: "Não passou o rival antes da freada" }
+      if (m.vacuoT < ESCOLA.vacuoMin) return { motivo: "Passou sem usar o vácuo: cole atrás dele primeiro" }
+      return { estrelas: m.vacuoT >= ESCOLA.vacuo3 ? 3 : m.vacuoT >= ESCOLA.vacuo2 ? 2 : 1 }
     case "volta":
       if (m.cortes > 0) return { motivo: "Cortou caminho ou passou do limite" }
       if (m.tempo === null) return { motivo: "Não completou a volta" }
@@ -210,6 +243,11 @@ export function passoEscola(e: Escola, w: Mundo, cmd: Comando, falta: Falta, cor
       m.apice = Math.max(0, p.meia - curva.lado * w.proj.lado - c.def.largura / 2)
     }
     if (a.id === "saida" && m.apice !== null) { m.saidaT += dt; if (cmd.gas >= ESCOLA.gasCheio) m.gasT += dt }
+  } else if (a.id === "vacuo") {
+    if (e.treino?.bateu) { errou(e, "Bateu no rival de treino", t); return false }
+    // o vácuo conta enquanto ele ainda está na frente (depois de passar não há mais ar para pegar)
+    if (!m.passou && (c.vacuo ?? 0) >= ESCOLA.vacuoConta) m.vacuoT += dt
+    if (e.treino && e.treino.ds < -ESCOLA.passou) m.passou = true
   } else if (a.id === "chicane") {
     // das duas pernas: da entrada da primeira até a saída da segunda
     if (e.andou >= a.antes && e.andou <= fimDaAula(p, a) - ESCOLA.depois) m.minChicane = Math.min(m.minChicane, kmh)
@@ -233,5 +271,9 @@ export function dicaAoVivo(e: Escola, cmd: Comando | null): string {
   if (a.id === "apice") return m.apice !== null ? `ápice a ${m.apice.toFixed(1)} m da borda` : "mire a zebra de dentro no meio da curva"
   if (a.id === "saida") return m.saidaT > 0 ? `pé no fundo ${Math.round(m.gasT / m.saidaT * 100)}% do tempo` : "acelere depois do ápice"
   if (a.id === "chicane") return m.minChicane < Infinity ? `mais lento: ${Math.round(m.minChicane)} km/h` : "freie antes e não corte"
+  if (a.id === "vacuo") {
+    const ds = e.treino?.ds
+    return `vácuo ${m.vacuoT.toFixed(1).replace(".", ",")} s · ${m.passou ? "passou!" : ds !== undefined ? `rival ${Math.max(0, Math.round(ds))} m à frente` : "cole atrás do rival"}`
+  }
   return m.cortes ? "cortou: esta volta não vale" : "uma volta limpa"
 }

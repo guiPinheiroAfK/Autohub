@@ -623,7 +623,7 @@ de 760×360.
   visão com a velocidade), letras do HUD com contorno, cores para daltônico (azul e laranja no
   lugar de verde e vermelho) e legendas dos sons (posição, última volta, bandeirada, infração,
   radar, buzina com o lado, sirene, box, batida, melhor volta).
-- **Escola de pilotagem** (modo novo no lobby): cinco lições no Autódromo de Teste (frear em
+- **Escola de pilotagem** (modo novo no lobby): cinco lições (seis desde 22/12, com o vácuo) no Autódromo de Teste (frear em
   linha reta, ápice, saída, chicane sem cortar, volta limpa no tempo da medalha), de 1 a 3
   estrelas, repetem até passar. Calibradas com o piloto-robô. O vácuo ficou de fora (precisa de
   um rival de treino).
@@ -766,4 +766,40 @@ Dono, 22/12: "como podemos tratar as salas ao vivo para todo mundo poder ver as 
   molhada nas duas).
 - **Falta:** testar com duas pessoas de verdade (dois aparelhos, rede real). Os bots da sala não
   trocam de pneu na chuva (eles não vão ao box na sala; só ao fim da prova).
+
+## Feito em 22/12: os bots da sala com pneu, dano e box
+
+Os bots da sala ao vivo não tinham pneu nem dano (só os rivais da corrida solo tinham), e na sala
+só iam ao box no fim da prova. Agora as regras da sala valem para eles: com "Pneus com desgaste"
+cada um larga com o pneu do engenheiro (um passo mais macio ou mais duro pelo jeito dele), com
+"Dano ligado" as batidas amassam, e eles param no box como os rivais do solo
+(`botsDaSalaAoBox`): pneu gasto, carro amassado ou, no "Vai chover", o pneu que a pista pede
+(cada um no seu ponto, `limiarDaChuva`). Medido no navegador (sala só com 3 bots, chuva
+adiantada): os três foram buscar o pneu de chuva em instantes diferentes e voltaram com ele.
+Um bot destruído é guinchado e sai da prova (o "reviver" da sala é só para gente).
+
+## Feito em 22/12: safety car opcional, lição do vácuo, motorista no trânsito, macacão na sala
+
+- **Safety car ligado ou desligado:** no lobby da corrida com voltas (salvo neste navegador,
+  `autodash_v4_safety_car`) e na sala, onde o dono escolhe (`CfgSala.safety`; quem joga uma
+  versão de antes chega com ele ligado, como era). Ligado é o padrão.
+- **Escola, lição 5 · Use o vácuo:** na reta grande do Autódromo de Teste o jogo põe um rival de
+  treino 18 m à frente. Ele tira o pé na reta (teto de 1,25× a velocidade de começo), não erra e
+  não se defende (`JEITO_TREINO`). A lição pede passar antes da freada do Grampo e conta os
+  segundos no vácuo (3 s dão três estrelas). Passar sem usar o vácuo não vale, e bater nele
+  reprova. O robô do teste passa com os 14 carros. No jogo de verdade, saindo de trás dele a uns
+  16 m, deu duas estrelas; colado na traseira, bate. A Escola agora tem seis lições.
+- **Motorista nos carros do trânsito:** o vidro deles é opaco, então o motorista é a sombra da
+  cabeça e dos ombros colada no vidro do lado esquerdo, no para-brisa e no vidro de trás (sedã,
+  hatch, táxi, viatura, picape, van, caminhão e ônibus; a moto já tinha piloto). É a mesma malha
+  instanciada: nenhuma chamada de desenho a mais. Vista de perto pelo vidro de trás, lê como uma
+  pessoa; de longe quase some no vidro escuro (o dono julga).
+- **Macacão dos amigos na sala:** o traje (traje.ts) vai no "ola" de quem entra, e cada um vê o
+  macacão do outro no carro dele. Sem o campo (versão de antes), o de fábrica.
+- **Ficou de fora: força no G920/G923/MOZA.** O G920 e o G923 de Xbox falam HID++ e o MOZA o
+  PID do USB. Sem um desses para testar seria mandar relatórios às cegas, e a força errada pode
+  dar tranco no volante. A do G29 (forca-volante.ts) ainda espera o teste num volante de verdade:
+  primeiro ela.
+- **Ficou de fora: dividir jogo.ts e render3d.ts.** Mexer na estrutura dos dois maiores arquivos
+  sem pedido e sem bug que peça é risco sem ganho para quem joga.
 

@@ -17,6 +17,7 @@ import { RIVAIS, VISUAIS_RIVAIS } from "../rivais"
 import { PISTA_RODOVIA } from "../trafego"
 import { temposDosRivais } from "../ritmo"
 import { VISUAL_PADRAO, type VisualCarro, formaDoCarro } from "../visual"
+import type { VisualPiloto } from "../traje"
 import { defDe } from "../salvos"
 import { carroDaFisica } from "./fantasma-amigo"
 import { CFG_PADRAO, type CfgSala, type Evento, type Jogador, MAX_JOGADORES, type Pacote, type PistaDaSala, type PlacarSala, VERSAO_PROTOCOLO, escreverPacote, juntarPacotes, lerPacote, lerPacotes } from "./protocolo"
@@ -25,7 +26,7 @@ import { ehTransito } from "./transito-sala"
 import type { Agenda, Canal } from "./transporte"
 
 /** Quem eu sou na sala (vai no "ola"). */
-export interface EuNaSala { nome: string; idFisica: string; carro: string; pintura: number; visual: VisualCarro }
+export interface EuNaSala { nome: string; idFisica: string; carro: string; pintura: number; visual: VisualCarro; piloto?: VisualPiloto }
 export interface ConfigSala { pista: string; voltas: number; fisica: number }
 /** O meu carro na espera: o acerto (no idFisica), a estética e se estou pronto. */
 export interface Perfil { idFisica: string; carro: string; visual: VisualCarro; pronto: boolean }
@@ -260,7 +261,7 @@ export class SalaHost extends Sessao {
       const max = maxJogadores(this.pista), humanos = this.humanos
       const livre = Array.from({ length: max - 1 }, (_, k) => k + 1).find((id) => !humanos.some((j) => j.id === id))
       if (livre === undefined || humanos.length >= max) return this.recusar(c, max === 2 ? "Sala cheia: a arrancada é de dois." : `Sala cheia (${max} jogadores).`)
-      c.jogador = { id: livre, nome: e.nome, idFisica: e.idFisica, carro: e.carro, pintura: e.pintura, visual: e.visual, pronto: false, bot: false }
+      c.jogador = { id: livre, nome: e.nome, idFisica: e.idFisica, carro: e.carro, pintura: e.pintura, visual: e.visual, pronto: false, bot: false, ...(e.piloto ? { piloto: e.piloto } : {}) }
       this.jogadores = [...humanos, c.jogador]
       this.montarBots()
       this.anunciarSala()

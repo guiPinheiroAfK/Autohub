@@ -217,6 +217,11 @@ export function lerPosicaoLargada(): PosicaoLargada {
 }
 export const gravarPosicaoLargada = (p: PosicaoLargada) => gravar(CHAVE_LARGADA, p)
 
+/** O safety car na corrida solo com voltas (safetycar.ts): ligado de início. */
+export const CHAVE_SAFETY_CAR = "autodash_v4_safety_car"
+export const lerSafetyCar = (): boolean => ler(CHAVE_SAFETY_CAR) !== "0"
+export const gravarSafetyCar = (sim: boolean) => gravar(CHAVE_SAFETY_CAR, sim ? "1" : "0")
+
 /** Quantos rivais na pista (estudo 12): 3, 5 ou 7; 3 sem nada salvo. */
 export const CHAVE_QUANTOS = "autodash_v4_quantos"
 export function lerQuantosRivais(): QuantosRivais {

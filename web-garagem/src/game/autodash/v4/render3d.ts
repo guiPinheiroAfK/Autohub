@@ -30,7 +30,7 @@ import { type Clima, TEMPO_FISICA, climaDe, pocasDa } from "./clima"
 import { Precipitacao, montarEstacao, quedaDo } from "./estacao3d"
 import type { Cabine } from "./cabine3d"
 import { mostrarPiloto, vestirPiloto } from "./piloto3d"
-import { coresDoPiloto, lerPiloto } from "./traje"
+import { type VisualPiloto, coresDoPiloto, lerPiloto } from "./traje"
 import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
 import { ALERTA, SEM_SINAIS, type Sinais } from "./sinais"
 import { LuzesSinais } from "./sinais3d"
@@ -1287,7 +1287,7 @@ export class Cena3D {
    * próprio carro (`def`) e a própria receita (`visual`). O nome fica no HUD (`etiquetasRivais`),
    * que não custa chamada de desenho.
    */
-  montarRivais(quais: { nome: string; pintura: number; def?: CarroDef; visual?: VisualCarro }[]) {
+  montarRivais(quais: { nome: string; pintura: number; def?: CarroDef; visual?: VisualCarro; piloto?: VisualPiloto }[]) {
     // corrida nova: os caminhões de antes vão embora
     for (const r of this.guinchos.values()) this.largarGuincho(r)
     this.guinchos.clear()
@@ -1298,6 +1298,8 @@ export class Cena3D {
     this.rivais = quais.map((q, k) => {
       const g = montarCarro(this.defRivais[k], q.visual ?? { ...VISUAL_PADRAO, pintura: q.pintura }, "rival")
       sumirPerto(g)
+      // o amigo da sala com o macacão dele (traje.ts); os rivais ficam com o de fábrica
+      if (q.piloto) vestirPiloto(g, coresDoPiloto(q.piloto, coresDe(q.visual ?? { ...VISUAL_PADRAO, pintura: q.pintura })))
       if (this.escuro) { const f = farois(this.defRivais[k], false); g.userData.facho = f; g.add(f) }
       this.scene.add(g)
       return g

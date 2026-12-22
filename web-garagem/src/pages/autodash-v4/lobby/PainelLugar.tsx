@@ -89,7 +89,7 @@ export function PainelTutorial() {
 export function PainelEscola() {
   const notas = lerNotas()
   return (
-    <Lugar titulo="Autódromo de Teste" linha="cinco lições de corrida que repetem até passar, de 1 a 3 estrelas">
+    <Lugar titulo="Autódromo de Teste" linha="seis lições de corrida que repetem até passar, de 1 a 3 estrelas">
       {AULAS.map((a) => <li key={a.id}>{a.titulo} <span className="text-amber-300">{"★".repeat(notas[a.id] ?? 0)}</span></li>)}
       <li>No carro escolhido, sem rivais e no seco.</li>
     </Lugar>
