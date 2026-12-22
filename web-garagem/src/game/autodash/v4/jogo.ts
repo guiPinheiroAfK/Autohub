@@ -34,7 +34,7 @@ import { NOME_SERVICO, type PlanoDaParada, outroServico, planoDaParada } from ".
 import { DE_FORA, OuvidoDaCamera } from "./som-de-fora"
 import { CENAS_ANIMACAO, VitrineAnimacoes } from "./vitrine-animacoes"
 import { GARAGENS, PIT, type Pit, entre, equipeVisivel, faixaTrabalho, vagaDe } from "./pit"
-import { DISPUTA, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
+import { DISPUTA, difS, hashSemente, distanciaCorrida, irritou, spotter, tocou, vacuoAtras } from "./disputa"
 import { faiscaDoAssoalho, novoDRS, passoDRS, pedrasDaBrita } from "./efeitos-carro"
 import { type Fantasma, type Mundo, RESGATE, aoLongo, novoBox, novoMundo, passoMundo, piso, poseDoFantasma, resgatar, tempoDaVolta } from "./mundo"
 import { PASSO, PISTAS, type Projecao, montarPista, pontoLateral, projetar } from "./pista"
@@ -53,7 +53,7 @@ import { desenharTransito } from "./hud-transito"
 import { desenharDrift } from "./hud-drift"
 import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeDrift, pilotoDeTeste, posicionar } from "./drift-tutorial"
 import { desenharTutorial } from "./hud-tutorial"
-import { type Escola, PISTA_ESCOLA, novaEscola, passoEscola, posicionarAula } from "./escola"
+import { type Escola, PISTA_ESCOLA, JEITO_TREINO, aulaAtual, novaEscola, segurarTreino, passoEscola, posicionarAula } from "./escola"
 import { desenharEscola } from "./hud-escola"
 import { ARRANCADA, type Arrancada, ESTAGIO, type EventoArrancada, PISTA_ARRANCADA, preparado, turboDaLargada, type RecordeArrancada, RivalArrancada, comandoDaArrancada, lerRecordeArrancada, medir, novaArrancada, passoArrancada, porNaFaixa, rabisco, recordeDe, total } from "./arrancada"
 import { desenharArrancada } from "./hud-arrancada"
@@ -88,7 +88,7 @@ import {
   MAX_HISTORICO, MAX_VOLTAS, type RegistroVolta, type ResumoVolta, acertoDe, chaveFantasma, chaveTelemetria, defDe, gravar as salvar,
   gravarNivelRivais, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerHistorico, lerNivelRivais, lerPista, lerPosicaoLargada, lerQuantosRivais, lerSemente, lerVoltasCorrida,
   lerCarroDaArrancada, lerVolanteSalvo, lerSequencial, lerComEmbreagem, lerControlesSalvos, lerVia, lerDanoOpcional, lerPolicia, lerAjudas, gravarAjudas, comNivelTc, nivelTc, NIVEIS_TC, lerVoltasGuardadas, chaveRecordeTransito, gravarTransito, lerTransito, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, lerParque, lerDrift, lerTraseira,
-  lerPneuLargada, type NivelTc,
+  lerPneuLargada, type NivelTc, lerSafetyCar,
 } from "./salvos"
 
 export type { ResumoVolta }
@@ -420,7 +420,7 @@ export class JogoV4 {
     this.setores = novosSetores(this.pista.comprimento)
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
     if (this.tutorial) posicionar(this.mundo, this.tutorial)
-    if (this.escola) posicionarAula(this.mundo, this.escola)
+    if (this.escola) this.porNaAula()
     this.leve = graficosLeves(this.opcoesAparelho, aparelhoDeToque())
     this.cena = new Cena3D(gl, this.pista, this.def, this.visual, this.clima, this.leve)
     this.cena.modoCamera = lerCamera()
@@ -652,7 +652,7 @@ export class JogoV4 {
   private resgate() {
     if (this.arrancada) this.recomecar()
     else if (this.tutorial) { this.pararDemo(); posicionar(this.mundo, this.tutorial) }
-    else if (this.escola) posicionarAula(this.mundo, this.escola)
+    else if (this.escola) this.porNaAula()
     else if (this.online?.rodovia) this.reunir(this.online)
     else resgatar(this.mundo)
     this.paradoT = 0
@@ -1106,7 +1106,7 @@ export class JogoV4 {
     const semente = prova?.semente ?? this.semente ?? hashSemente(pista, carro, ++this.corridas)
     // o safety car: na corrida solo com voltas e rivais, e na sala de corrida com voltas (o mesmo
     // carro, branco com a barra de luzes; na sala só o dono decide)
-    this.sc = (this.corrida && nivel) || this.scNaSala ? novoSafetyCar(CARROS.find((q) => q.id === "carcara")?.def ?? this.def) : null
+    this.sc = (this.corrida && nivel && lerSafetyCar()) || this.scNaSala ? novoSafetyCar(CARROS.find((q) => q.id === "carcara")?.def ?? this.def) : null
     this.paradoDesde.clear(); this.longeSC = []; this.vigiaSalaT = -Infinity; this.scRecebido = null; this.filaNaSala = false
     this.cena.safetyCar(null)
     // "Vai chover": cada corrida sorteia a sua chuva, e a pista volta seca para a largada
@@ -1326,6 +1326,25 @@ export class JogoV4 {
     })
   }
 
+  /**
+   * A escola: o carro no começo da lição e, na lição do vácuo, o rival de treino `adiante` m à
+   * frente na linha de corrida, no mesmo embalo, num ritmo mais calmo que o perfil (escola.ts).
+   */
+  private porNaAula() {
+    const e = this.escola!, w = this.mundo
+    posicionarAula(w, e)
+    const a = aulaAtual(e), tr = a.treino
+    if (!tr) { if (this.rivais.length) { this.rivais = []; this.longe = []; this.cena.montarRivais([]) } return }
+    const base = RIVAIS[1]
+    this.rivais = novosRivais(this.pista, this.def, [{ ...base, def: this.def, idCarro: this.carro.id, adiante: w.proj.s + tr.adiante, fator: tr.fator, jeito: JEITO_TREINO }], 1)
+    const r = this.rivais[0]
+    segurarTreino(r, a)
+    r.carro.vx = velocidade(w.carro); r.carro.cambio.marcha = w.carro.cambio.marcha
+    this.longe = []; this.toqueCarro = null
+    const estilo = VISUAIS_RIVAIS[1] ?? {}
+    this.cena.montarRivais([{ nome: r.nome, pintura: r.pintura, def: this.def, visual: { ...VISUAL_PADRAO, ...estilo, forma: formaDoCarro(this.carro.id), pintura: r.pintura, numero: r.numero } }])
+  }
+
   /** Põe o jogador parado na casa k da grade dos rivais (rivais.ts casaDaGrade). */
   private porNaGrade(k: number) {
     const p = this.pista, w = this.mundo, c = w.carro, g = casaDaGrade(k)
@@ -1369,7 +1388,7 @@ export class JogoV4 {
       const e = this.escola.fase === "fim" ? novaEscola(this.carro.id) : this.escola
       e.fase = "tentando"; e.desde = 0
       this.escola = e
-      posicionarAula(this.mundo, e)
+      this.porNaAula()
     }
   }
 
@@ -1407,7 +1426,7 @@ export class JogoV4 {
   private get bandeirasValem(): boolean {
     const c = this.corrida
     if (c) return c.fase === "corrida"
-    return this.rivais.length > 0 && !this.transito && !this.arrancada && !this.temDrift && !this.tutorial && !this.online && !this.acabou
+    return this.rivais.length > 0 && !this.transito && !this.arrancada && !this.temDrift && !this.tutorial && !this.escola && !this.online && !this.acabou
   }
 
   /** Quem está na corrida, onde e a que velocidade (fora: guinchado ou no box). */
@@ -1519,7 +1538,7 @@ export class JogoV4 {
   }
 
   /** A sala é de corrida com voltas: tem safety car (só o dono decide; os outros seguem). */
-  private get scNaSala() { const on = this.online; return !!on && !on.arrancada && !on.rodovia && on.sessao.voltas > 0 }
+  private get scNaSala() { const on = this.online; return !!on && !on.arrancada && !on.rodovia && on.sessao.voltas > 0 && on.sessao.cfg.safety }
   /** Na sala, o safety car manda na corrida agora (amarela geral para todos). */
   private get scNaSalaComanda() { return !!this.online && !!this.sc && comandaACorrida(this.sc) && this.online.apagaEm !== null }
   /** Os bots do dono estão com a amarela e a fila do safety car (para soltar quando ele sai). */
@@ -2049,7 +2068,10 @@ export class JogoV4 {
       if (this.escola) {
         this.cmdEscola = cmd
         const fimAntes = this.escola.fase
-        if (passoEscola(this.escola, w, cmd, faltaDe(w, murosAntes), w.cortes > cortesAntes, dt)) { posicionarAula(w, this.escola); this.ct = novoControle(); this.cena.limparMarcas() }
+        // o rival de treino da lição do vácuo: onde ele está e se o carro bateu nele
+        const tr = this.rivais[0]
+        this.escola.treino = tr ? { ds: difS(tr.proj.s - w.proj.s, this.pista.comprimento), bateu: !!this.toqueCarro && this.toqueCarro.tipo !== "raspao" } : null
+        if (passoEscola(this.escola, w, cmd, faltaDe(w, murosAntes), w.cortes > cortesAntes, dt)) { this.porNaAula(); this.ct = novoControle(); this.cena.limparMarcas() }
         if (this.escola.fase === "fim" && fimAntes !== "fim") this.som?.aviso("melhor")
       }
       if (this.tutorial && passoTutorial(this.tutorial, w, faltaDe(w, murosAntes), dt)) { posicionar(w, this.tutorial); this.ct = novoControle(); this.cena.limparMarcas() }
@@ -3071,7 +3093,7 @@ export class JogoV4 {
     if (on.versao !== this.versaoOnline) {
       this.versaoOnline = on.versao
       // cada um com o carro e a pintura que escolheu na garagem
-      this.cena.montarRivais(on.outros().map((j) => ({ nome: j.nome, pintura: j.visual.pintura, def: defDoJogador(j.idFisica) ?? undefined, visual: j.visual })))
+      this.cena.montarRivais(on.outros().map((j) => ({ nome: j.nome, pintura: j.visual.pintura, def: defDoJogador(j.idFisica) ?? undefined, visual: j.visual, piloto: j.piloto })))
     }
   }
 

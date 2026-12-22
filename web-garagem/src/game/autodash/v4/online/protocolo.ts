@@ -9,6 +9,7 @@ import { type Composto, LISTA_COMPOSTOS } from "../pneus"
 import { NIVEIS, type Nivel } from "../ritmo"
 import type { ViaTransito } from "../salvos"
 import { type VisualCarro, normalizarVisual } from "../visual"
+import { type VisualPiloto, normalizarPiloto } from "../traje"
 
 /**
  * Sobe quando o formato muda: versões diferentes não entram na mesma sala. 2: visual do carro no
@@ -29,7 +30,11 @@ export const MAX_JOGADORES = 12
  * `visual`: a receita do carro dele (visual.ts), para cada um ver o carro do outro como ele é.
  * `pronto`: marcou que está pronto na espera; `bot`: carro do computador, que o dono simula.
  */
-export interface Jogador { id: number; nome: string; idFisica: string; carro: string; pintura: number; visual: VisualCarro; pronto: boolean; bot: boolean }
+export interface Jogador {
+  id: number; nome: string; idFisica: string; carro: string; pintura: number; visual: VisualCarro; pronto: boolean; bot: boolean
+  /** O traje (traje.ts): o macacão de cada um, para os outros verem no carro dele (22/12). Ausente: o de fábrica. */
+  piloto?: VisualPiloto
+}
 
 /**
  * O que o dono escolhe na espera: o carro de todos (cada um escolhe o acerto e a estética dele),
@@ -42,8 +47,13 @@ export interface Jogador { id: number; nome: string; idFisica: string; carro: st
  * `reviver` (7, dono 10/12): com o carro destruído, o guincho leva e ele volta na garagem com dano
  * zero e pneu novo, e segue na prova; sem, fica fora. As voltas da sala 0 são livres (não acaba).
  */
-export interface CfgSala { carro: string; bots: number; nivel: Nivel; classif: number; estacao: Estacao; tempo: Tempo; pneus: boolean; dano: boolean; reviver: boolean; /** Sala de trânsito: mão dupla ou expressa (trafego.ts). */ via: ViaTransito; iniciou: boolean }
-export const CFG_PADRAO: CfgSala = { carro: "carcara", bots: 0, nivel: "pareo", classif: 0, estacao: "pista", tempo: "seco", pneus: false, dano: false, reviver: true, via: "expressa", iniciou: false }
+export interface CfgSala {
+  carro: string; bots: number; nivel: Nivel; classif: number; estacao: Estacao; tempo: Tempo; pneus: boolean; dano: boolean; reviver: boolean
+  /** Sala de trânsito: mão dupla ou expressa (trafego.ts). */ via: ViaTransito
+  /** O safety car na sala de corrida com voltas (o dono escolhe; ligado de início). */ safety: boolean
+  iniciou: boolean
+}
+export const CFG_PADRAO: CfgSala = { carro: "carcara", bots: 0, nivel: "pareo", classif: 0, estacao: "pista", tempo: "seco", pneus: false, dano: false, reviver: true, via: "expressa", safety: true, iniciou: false }
 /** Minutos de classificação que a sala oferece (0: sem). */
 export const CLASSIF_SALA = [0, 2, 5] as const
 
@@ -67,7 +77,7 @@ export interface PlacarSala { pontos: number; melhor: number; combo: number }
 
 export type Evento =
   /** convidado → host, logo ao conectar */
-  | { t: "ola"; v: number; fisica: number; pista: string; idFisica: string; carro: string; nome: string; pintura: number; visual: VisualCarro }
+  | { t: "ola"; v: number; fisica: number; pista: string; idFisica: string; carro: string; nome: string; pintura: number; visual: VisualCarro; piloto?: VisualPiloto }
   /** host → convidado: não pode entrar (e fecha) */
   | { t: "recusa"; motivo: string }
   /** host → todos: quem está na sala e como ela está; `voce` é o id de quem recebe */
@@ -113,7 +123,7 @@ function jogador(j: unknown): Jogador | null {
   if (!o || typeof o !== "object") return null
   const vis = visual(o.visual)
   return inteiro(o.id, 0, MAX_JOGADORES - 1) && texto(o.nome, 12) && texto(o.idFisica, 40) && texto(o.carro, 40) && inteiro(o.pintura, 0, 99) && vis
-    ? { id: o.id, nome: o.nome, idFisica: o.idFisica, carro: o.carro, pintura: o.pintura, visual: vis, pronto: o.pronto === true, bot: o.bot === true } : null
+    ? { id: o.id, nome: o.nome, idFisica: o.idFisica, carro: o.carro, pintura: o.pintura, visual: vis, pronto: o.pronto === true, bot: o.bot === true, ...(o.piloto ? { piloto: normalizarPiloto(o.piloto) } : {}) } : null
 }
 
 function cfg(c: unknown): CfgSala | null {
@@ -121,7 +131,7 @@ function cfg(c: unknown): CfgSala | null {
   if (!o || typeof o !== "object") return null
   return texto(o.carro, 40) && inteiro(o.bots, 0, MAX_JOGADORES - 1) && NIVEIS.includes(o.nivel as Nivel) && inteiro(o.classif, 0, 30) && typeof o.iniciou === "boolean" && typeof o.pneus === "boolean" && typeof o.dano === "boolean" && typeof o.reviver === "boolean" && (o.via === "dupla" || o.via === "expressa")
     && ESTACOES.some((e) => e.id === o.estacao) && TEMPOS.some((t) => t.id === o.tempo)
-    ? { carro: o.carro, bots: o.bots, nivel: o.nivel as Nivel, classif: o.classif, estacao: o.estacao as Estacao, tempo: o.tempo as Tempo, pneus: o.pneus, dano: o.dano, reviver: o.reviver, via: o.via, iniciou: o.iniciou } : null
+    ? { carro: o.carro, bots: o.bots, nivel: o.nivel as Nivel, classif: o.classif, estacao: o.estacao as Estacao, tempo: o.tempo as Tempo, pneus: o.pneus, dano: o.dano, reviver: o.reviver, via: o.via, safety: o.safety !== false, iniciou: o.iniciou } : null
 }
 
 const fracao = (v: unknown): v is number => numero(v) && v >= 0 && v <= 1
@@ -147,7 +157,7 @@ export function lerEvento(dado: unknown): Evento | null {
     case "ola": {
       const vis = visual(o.visual)
       return inteiro(o.v, 0, 999) && inteiro(o.fisica, 0, 999) && texto(o.pista, 40) && texto(o.idFisica, 40) && texto(o.carro, 40) && texto(o.nome, 12) && inteiro(o.pintura, 0, 99) && vis
-        ? { t: "ola", v: o.v, fisica: o.fisica, pista: o.pista, idFisica: o.idFisica, carro: o.carro, nome: o.nome, pintura: o.pintura, visual: vis } : null
+        ? { t: "ola", v: o.v, fisica: o.fisica, pista: o.pista, idFisica: o.idFisica, carro: o.carro, nome: o.nome, pintura: o.pintura, visual: vis, ...(o.piloto ? { piloto: normalizarPiloto(o.piloto) } : {}) } : null
     }
     case "recusa": return texto(o.motivo, 200) ? { t: "recusa", motivo: o.motivo } : null
     case "sala": {

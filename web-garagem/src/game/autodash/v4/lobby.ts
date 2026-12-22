@@ -16,7 +16,7 @@ import {
   gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, gravarVia, lerVia, type ViaTransito, lerAjudas, gravarAjudas, nivelTc, comNivelTc, type NivelTc, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
   lerQuantosRivais, lerSequencial, lerComEmbreagem, lerTransito, lerDanoOpcional, gravarDanoOpcional, lerPolicia, gravarPolicia, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, gravarTraseira, lerDrift, lerTraseira, gravarParque, lerParque,
   type PneuLargada, gravarPneuLargada, lerPneuLargada,
-  gravarPicape, lerPicape,
+  gravarPicape, lerPicape, gravarSafetyCar, lerSafetyCar,
 } from "./salvos"
 import { type VoltasCorrida, tempoCorrida } from "./corrida"
 import { type Traseira, lerRecordeDrift } from "./drift"
@@ -59,6 +59,8 @@ export interface Escolhas {
   quantos: QuantosRivais
   /** Voltas da corrida com classificação (corrida.ts); 0 = sessão livre. */
   voltas: VoltasCorrida
+  /** O safety car na corrida com voltas (safetycar.ts). */
+  safety: boolean
   camera: number; sequencial: boolean; embreagem: boolean; pintura: number
   /** Hora do dia e névoa leve (hora.ts): só desenho. */
   hora: Hora; nevoa: boolean
@@ -81,7 +83,7 @@ export function lerEscolhas(): Escolhas {
   const modo: ModoLobby = salvo === "arrancada" || salvo === "tutorial" || salvo === "escola" ? salvo : transito ? "transito" : drift ? "drift" : rivais ? "corrida" : "relogio"
   return {
     modo,
-    picape: lerPicape(), pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), dano: lerDanoOpcional(), policia: lerPolicia(), via: lerVia(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(),
+    picape: lerPicape(), pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), dano: lerDanoOpcional(), policia: lerPolicia(), via: lerVia(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(), safety: lerSafetyCar(),
     camera: lerCamera(), sequencial: lerSequencial(), embreagem: lerComEmbreagem(), pintura: lerVisual(carro.id).pintura,
     hora: lerHora(), nevoa: lerNevoa(), estacao: lerEstacao(), tempo: lerTempo(), pneu: lerPneuLargada(),
     ...ajudasDoLobby(),
@@ -106,6 +108,7 @@ export function gravarEscolhas(e: Escolhas) {
   gravarPosicaoLargada(e.largada)
   gravarQuantosRivais(e.quantos)
   gravarVoltasCorrida(e.voltas)
+  gravarSafetyCar(e.safety)
   gravar(CHAVE_CAMERA, String(e.camera))
   gravar(CHAVE_CAMBIO, e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico")
   gravarHora(e.hora)

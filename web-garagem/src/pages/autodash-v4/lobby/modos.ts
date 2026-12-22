@@ -10,7 +10,7 @@ export const MODO: Record<ModoLobby, { nome: string; curto: string; resumo: stri
   transito: { nome: "Trânsito", curto: "Trânsito", resumo: "costurando a expressa", botao: "CORRER", Icone: TrafficCone },
   arrancada: { nome: "Arrancada", curto: "Arrancada", resumo: "402 m contra um rival", botao: "ARRANCAR", Icone: Gauge },
   tutorial: { nome: "Tutorial de drift", curto: "Tutorial", resumo: "seis lições no Pátio", botao: "COMEÇAR", Icone: GraduationCap },
-  escola: { nome: "Escola de pilotagem", curto: "Escola", resumo: "cinco lições de corrida", botao: "COMEÇAR", Icone: School },
+  escola: { nome: "Escola de pilotagem", curto: "Escola", resumo: "seis lições de corrida", botao: "COMEÇAR", Icone: School },
 }
 
 /** O que todo painel do lobby recebe: as escolhas, como mudar e o carro que vai correr. */

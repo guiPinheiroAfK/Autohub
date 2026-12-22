@@ -24,6 +24,7 @@ import { TelaJogo } from "./autodash-v4/TelaJogo"
 import { Garagem } from "./autodash-v4/Garagem"
 import { BOTAO_FORTE, BOTAO_LEVE } from "./autodash-v4/estilo"
 import { PreviaCarro } from "./autodash-v4/PreviaCarro"
+import { lerPiloto } from "@/game/autodash/v4/traje"
 
 /** 0 = voltas livres (dono, 10/12: "deveríamos ter voltas livres"). */
 const VOLTAS_SALA = [0, 1, 2, 3, 5, 8]
@@ -44,7 +45,7 @@ const ROTULO = "text-[11px] font-semibold uppercase tracking-[0.12em] text-faint
 /** O meu carro como vai no "ola" (o mesmo que o jogo vai usar: a escolha salva no lobby e na garagem). */
 function euNaSala(nome: string, pista: string) {
   const carro = ehArrancada(pista) ? lerCarroDaArrancada() : lerCarro(), def = defDe(carro, lerAcerto(carro)), visual = lerVisual(carro.id)
-  return { nome: nome.trim().slice(0, 12) || "PILOTO", idFisica: def.id, carro: carro.id, pintura: visual.pintura, visual }
+  return { nome: nome.trim().slice(0, 12) || "PILOTO", idFisica: def.id, carro: carro.id, pintura: visual.pintura, visual, piloto: lerPiloto() }
 }
 
 const prazo = <T,>(p: Promise<T>, ms: number, erro: string) =>
@@ -519,6 +520,9 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
                 {s.cfg.dano && <Seletor nome="Reviver" valor={s.cfg.reviver} aoMudar={(v) => host.ajustar({ reviver: v })}
                   opcoes={[{ valor: true, rotulo: "Volta no box" }, { valor: false, rotulo: "Fica fora" }]} classeOpcao={OPCAO_COMPACTA}
                   dica={s.cfg.reviver ? "Carro destruído: o guincho leva e ele volta na garagem consertado e de pneu novo." : "Carro destruído sai da prova."} />}
+                {s.voltas > 0 && <Seletor nome="Safety car" valor={s.cfg.safety} aoMudar={(v) => host.ajustar({ safety: v })}
+                  opcoes={[{ valor: true, rotulo: "Ligado" }, { valor: false, rotulo: "Desligado" }]} classeOpcao={OPCAO_COMPACTA}
+                  dica={s.cfg.safety ? "Carro parado na pista por 6 s: sai o safety car, todos em fila sem ultrapassar." : "Sem safety car: a corrida não para."} />}
               </>}
             </div>
           )}
@@ -530,7 +534,7 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
                 <b className="font-display">{carro.nome}</b> para todos · {modoDaSala(s.pista, s.voltas)}{rodovia && ` em ${s.cfg.via === "expressa" ? "via expressa" : "mão dupla"}`}
                 {corrida && <> · {s.cfg.bots ? `${s.cfg.bots} ${s.cfg.bots === 1 ? "bot" : "bots"} ${NOME_NIVEL[s.cfg.nivel]}` : "sem bots"} · {s.cfg.classif ? `classificação de ${s.cfg.classif} min` : "sem classificação"}</>}
                 {" · "}{ESTACOES.find((e) => e.id === s.cfg.estacao)?.nome} · {TEMPOS.find((t) => t.id === s.cfg.tempo)?.nome}
-                {corrida && <> · {s.cfg.pneus ? "pneus com desgaste" : "pneus sem desgaste"} · {s.cfg.dano ? `com dano${s.cfg.reviver ? " (destruído volta no box)" : ""}` : "sem dano"}</>}
+                {corrida && <> · {s.cfg.pneus ? "pneus com desgaste" : "pneus sem desgaste"} · {s.cfg.dano ? `com dano${s.cfg.reviver ? " (destruído volta no box)" : ""}` : "sem dano"}{s.voltas > 0 && (s.cfg.safety ? " · com safety car" : " · sem safety car")}</>}
               </p>
             </div>
           )}

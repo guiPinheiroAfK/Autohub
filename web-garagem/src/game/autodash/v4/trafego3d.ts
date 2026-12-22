@@ -89,6 +89,41 @@ function miudezas(L: number, W: number, yEspelho: number, xEspelho: number): Buf
   ]
 }
 
+/** A cor da cabeça e dos ombros do motorista vistos pelo vidro. */
+const SOMBRA = 0x08090b
+
+/** Uma placa fina e escura colada por fora numa face: `eixo` "z" numa janela de lado (inclinada em x), "x" num para-brisa ou vidro de trás (inclinada em z). */
+function placa(l: number, h: number, x: number, y: number, z: number, eixo: "x" | "z", ang = 0): BufferGeometry {
+  const g = eixo === "z" ? new BoxGeometry(l, h, 0.02).rotateX(ang) : new BoxGeometry(0.02, h, l).rotateZ(ang)
+  return pintar(g.translate(x, y, z), SOMBRA)
+}
+
+/**
+ * O motorista (dono, 21/12: "não parecer ter algum motorista é meio estranho"). O vidro é opaco,
+ * então ele é a sombra da cabeça e dos ombros colada nas faces da cabine em tronco (como `tronco`):
+ * na janela da esquerda (volante à esquerda, z < 0), no para-brisa e no vidro de trás.
+ */
+function motorista(x: number, l0: number, w0: number, l1: number, w1: number, h: number, y0: number, rec: number): BufferGeometry[] {
+  const xd = x + l0 * 0.06, zd = -w0 * 0.22, partes: BufferGeometry[] = []
+  const xF0 = x + l0 / 2, xF1 = x + rec + l1 / 2, xT0 = x - l0 / 2, xT1 = x + rec - l1 / 2
+  for (const [y, lLado, lFrente, alt] of [[y0 + h * 0.66, 0.2, 0.2, 0.24], [y0 + h * 0.3, 0.42, 0.46, 0.18]] as const) {
+    const t = (y - y0) / h
+    partes.push(
+      placa(lLado, alt, xd, y, -(w0 / 2 + (w1 - w0) / 2 * t) - 0.012, "z", Math.atan((w0 - w1) / 2 / h)),
+      placa(lFrente, alt, xF0 + (xF1 - xF0) * t + 0.012, y, zd, "x", Math.atan((xF0 - xF1) / h)),
+      placa(lFrente, alt, xT0 + (xT1 - xT0) * t - 0.012, y, zd, "x", -Math.atan((xT1 - xT0) / h)),
+    )
+  }
+  return partes
+}
+
+/** O motorista atrás de vidros retos (van, caminhão): na janela da esquerda em `zJanela` e, com `xVidro`, no para-brisa. */
+function motoristaReto(xd: number, yCabeca: number, zJanela: number, xVidro?: number): BufferGeometry[] {
+  const p = [placa(0.2, 0.24, xd, yCabeca, zJanela - 0.012, "z"), placa(0.42, 0.18, xd, yCabeca - 0.3, zJanela - 0.012, "z")]
+  if (xVidro !== undefined) p.push(placa(0.2, 0.24, xVidro + 0.012, yCabeca, zJanela * 0.45, "x"), placa(0.46, 0.18, xVidro + 0.012, yCabeca - 0.3, zJanela * 0.45, "x"))
+  return p
+}
+
 /** Sedã ou hatch: corpo, capô caído, cabine de vidro em tronco, teto e colunas na cor. */
 function carro(m: "seda" | "hatch" | "taxi" | "viatura"): BufferGeometry {
   const { comprimento: L, largura: W } = DEFS.carro, hatch = m === "hatch"
@@ -102,6 +137,7 @@ function carro(m: "seda" | "hatch" | "taxi" | "viatura"): BufferGeometry {
     tronco(0xffffff, 0.12, W * 0.872, 0.1, W * 0.712, 0.48, x - 0.02, 0.83, rec), // coluna do meio
     ...miudezas(L, W, 0.95, x + l0 * 0.42),
     ...luzes(m),
+    ...motorista(x, l0, W * 0.86, l1, W * 0.7, 0.48, 0.83, rec),
   ]
   if (m === "taxi") p.push(caixa(0x1d4ed8, L * 0.8, 0.14, W + 0.015, 0, 0.56), caixa(PRETO, 0.2, 0.05, 0.64, -0.15, 1.39)) // faixa azul e a base da luminosa
   if (m === "viatura") p.push(
@@ -122,6 +158,7 @@ function van(): BufferGeometry {
     caixa(0x94a3b8, 0.04, 1.35, 0.04, -L / 2 - 0.01, 1.3), // emenda das portas de trás
     ...miudezas(L, W, 1.15, L / 2 - nariz + 0.1),
     ...luzes("van"),
+    ...motoristaReto(L / 2 - nariz - 0.45, 1.5, -W * 0.985 / 2),
   ])!
 }
 
@@ -137,6 +174,7 @@ function picape(): BufferGeometry {
     caixa(PRETO, 0.08, 0.5, W * 0.7, -L * 0.15, y0 + 0.75), // santantônio
     ...miudezas(L, W, 1.15, L * 0.18),
     ...luzes("picape"),
+    ...motorista(L * 0.03, L * 0.44, W * 0.88, L * 0.28, W * 0.74, 0.52, y0 + 0.52, -0.08),
   ])!
 }
 
@@ -175,6 +213,7 @@ function caminhao(): BufferGeometry {
     caixa(0xef4444, 0.03, 0.14, W * 0.94, -L / 2 - 0.01, y0 + 0.2),                  // faixa refletiva
     caixa(0xb6bcc5, 1.4, 0.5, 0.5, 0.6, 0.65, W / 2 - 0.3),                          // tanque
     ...luzes("caminhao"),
+    ...motoristaReto(L / 2 - 1, y0 + 1.55, -W * 0.985 / 2, L / 2 - 0.07),
   ])!
 }
 
@@ -193,6 +232,7 @@ function onibus(): BufferGeometry {
     caixa(0xcbd5e1, 2.4, 0.3, W * 0.6, -1, y0 + 3),                                  // ar-condicionado
     caixa(PRETO, 0.2, 0.4, 0.16, L / 2 + 0.1, y0 + 2, W / 2 + 0.1), caixa(PRETO, 0.2, 0.4, 0.16, L / 2 + 0.1, y0 + 2, -W / 2 - 0.1),
     ...luzes("onibus"),
+    placa(0.22, 0.26, L / 2 + 0.06, y0 + 1.85, -W * 0.28, "x"), placa(0.5, 0.2, L / 2 + 0.06, y0 + 1.55, -W * 0.28, "x"), // o motorista no para-brisa
   ])!
 }
 

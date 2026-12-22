@@ -132,6 +132,13 @@ function OpcoesCorrida({ e, mudar, nivel, aoEvento }: Pick<Props, "e" | "mudar" 
           opcoes={POSICOES_LARGADA.map((p) => ({ valor: p, rotulo: NOME_LARGADA[p] }))}
         />
       )}
+      {e.voltas > 0 && (
+        <Seletor
+          nome="Safety car" valor={e.safety} aoMudar={(v) => mudar({ safety: v })} classeOpcao={OPCAO_COMPACTA}
+          opcoes={[{ valor: true, rotulo: "Ligado" }, { valor: false, rotulo: "Desligado" }]}
+          dica={e.safety ? "Rival parado na pista por 6 s: sai o safety car, todos em fila sem ultrapassar." : "Sem safety car: a corrida não para."}
+        />
+      )}
       {/* o evento de teste (dono, 09/12): a corrida já na 4ª de 8 voltas, todo mundo com o pneu gasto */}
       <button type="button" data-linha onClick={aoEvento} className="rounded-lg border border-amber-500/50 px-3 py-1.5 text-left text-[12px] font-semibold text-amber-400 outline-none hover:bg-amber-500/10 focus-visible:ring-2 focus-visible:ring-red-500">
         Evento: começar na 4ª volta de 8, com o pneu gasto
