@@ -147,7 +147,9 @@ function juntarEmbreagem(c: Carro, vRola: number) {
 }
 
 /** `agua`: chão molhado ou com neve (clima.ts); o pneu (pneus.ts) agarra conforme o composto. */
-export interface Superficie { mu: number; rolamento: number; agua?: "chuva" | "neve" } // rolamento em m/s²
+// rolamento em m/s²; `molhado` (0..1): quanto da água o pneu sente (sem: 1 com `agua`, o
+// molhado de sempre; o "Vai chover" de clima.ts vai de 0 a 1 enquanto a pista molha)
+export interface Superficie { mu: number; rolamento: number; agua?: "chuva" | "neve"; molhado?: number }
 
 export const ASFALTO: Superficie = { mu: 1, rolamento: 0.12 }
 export const GRAMA: Superficie = { mu: 0.55, rolamento: 1.6 }

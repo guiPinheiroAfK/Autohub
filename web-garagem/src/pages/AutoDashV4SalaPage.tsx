@@ -25,6 +25,9 @@ import { Garagem } from "./autodash-v4/Garagem"
 import { BOTAO_FORTE, BOTAO_LEVE } from "./autodash-v4/estilo"
 import { PreviaCarro } from "./autodash-v4/PreviaCarro"
 
+/** O "Vai chover" fica fora da sala: cada um veria a chuva chegar num instante diferente. */
+const TEMPOS_DA_SALA = TEMPOS.filter((t) => t.id !== "instavel")
+
 /** 0 = voltas livres (dono, 10/12: "deveríamos ter voltas livres"). */
 const VOLTAS_SALA = [0, 1, 2, 3, 5, 8]
 const nomeVoltas = (n: number) => (n ? `${n} ${n === 1 ? "volta" : "voltas"}` : "voltas livres")
@@ -507,7 +510,7 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
               <Seletor nome="Estação" valor={s.cfg.estacao} aoMudar={(v) => host.ajustar(ajustarClima(s.cfg, { estacao: v }))}
                 opcoes={ESTACOES.map((e) => ({ valor: e.id, rotulo: e.nome }))} classeOpcao={OPCAO_COMPACTA} />
               <Seletor nome="Tempo" valor={s.cfg.tempo} aoMudar={(v) => host.ajustar(ajustarClima(s.cfg, { tempo: v }))}
-                opcoes={TEMPOS.map((t) => ({ valor: t.id, rotulo: t.nome }))} classeOpcao={OPCAO_COMPACTA}
+                opcoes={TEMPOS_DA_SALA.map((t) => ({ valor: t.id, rotulo: t.nome }))} classeOpcao={OPCAO_COMPACTA}
                 dica={TEMPOS.find((t) => t.id === s.cfg.tempo)?.dica} />
               {corrida && <>
                 <Seletor nome="Pneus" valor={s.cfg.pneus} aoMudar={(v) => host.ajustar({ pneus: v })}

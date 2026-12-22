@@ -66,7 +66,7 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
   x.restore()
 }
 
-export type BandeiraNaTela = "amarela" | "verde" | "azul" | "pretaBranca"
+export type BandeiraNaTela = "amarela" | "verde" | "azul" | "pretaBranca" | "safety" | "relargada"
 
 /**
  * Só a bandeira, no mesmo lugar da corrida: nas voltas livres com rivais não há P nem volta
@@ -84,6 +84,8 @@ const BANDEIRA: Record<BandeiraNaTela, { rotulo: string; dica: string }> = {
   verde: { rotulo: "VERDE", dica: "pista livre" },
   azul: { rotulo: "AZUL", dica: "deixe passar" },
   pretaBranca: { rotulo: "ADVERTÊNCIA", dica: `a próxima soma ${CORRIDA.penalidade} s` },
+  safety: { rotulo: "SAFETY CAR", dica: "em fila, não ultrapasse" },
+  relargada: { rotulo: "RELARGADA", dica: "só depois da linha" },
 }
 
 /** A bandeira tremulando à esquerda do P e da volta (a ponta de cima em (px, py)), com o que ela pede embaixo. */
@@ -95,7 +97,9 @@ function bandeira(x: CanvasRenderingContext2D, px: number, py: number, b: Bandei
   for (let i = 0; i < n; i++) {
     const dx = i * w / n, dy = Math.sin(t * 9 - i * 0.8) * 2 * (i / n)
     const cor = (yy: number) => {
-      if (b === "amarela") return "#facc15"
+      if (b === "amarela" || b === "relargada") return "#facc15"
+      // o safety car: a amarela com as letras SC por cima (desenhadas depois)
+      if (b === "safety") return "#facc15"
       if (b === "verde") return "#22c55e"
       if (b === "azul") return "#2563eb"
       // preta e branca na diagonal: o triângulo de cima à esquerda é branco
@@ -103,6 +107,10 @@ function bandeira(x: CanvasRenderingContext2D, px: number, py: number, b: Bandei
     }
     if (b === "pretaBranca") for (let k = 0; k < 4; k++) { x.fillStyle = cor((k + 0.5) * h / 4); x.fillRect(px + dx, py + dy + k * h / 4, w / n + 0.5, h / 4 + 0.5) }
     else { x.fillStyle = cor(0); x.fillRect(px + dx, py + dy, w / n + 0.5, h) }
+  }
+  if (b === "safety" || b === "relargada") {
+    x.textAlign = "center"; x.font = "bold 13px system-ui"; x.fillStyle = "#111"
+    x.fillText(b === "safety" ? "SC" : "SC↓", px + w / 2, py + h / 2 + 5)
   }
   x.textAlign = "center"; x.shadowColor = "rgba(0,0,0,.8)"; x.shadowBlur = 4
   x.font = "bold 10px system-ui"; x.fillStyle = "#fff"; x.fillText(BANDEIRA[b].rotulo, px + w / 2, py + h + 14)

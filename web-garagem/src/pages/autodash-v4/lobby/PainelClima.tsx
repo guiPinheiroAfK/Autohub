@@ -5,7 +5,7 @@ import type { DoLobby } from "./modos"
 
 /** Hora e névoa só mudam o desenho; a estação pinta o cenário; chuva e neve pegam menos. */
 export function PainelClima({ e, mudar, sempreNoite }: Pick<DoLobby, "e" | "mudar"> & { sempreNoite: boolean }) {
-  const dica = e.tempo === "chuva" || e.tempo === "neve" ? `${TEMPOS.find((x) => x.id === e.tempo)!.dica} Recorde e fantasma à parte.` : undefined
+  const dica = e.tempo === "chuva" || e.tempo === "neve" || e.tempo === "instavel" ? `${TEMPOS.find((x) => x.id === e.tempo)!.dica} Recorde e fantasma à parte.` : undefined
   return (
     <>
       <Seletor

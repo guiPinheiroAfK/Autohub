@@ -10,7 +10,7 @@ import type { PainelDeBordo } from "./painel3d"
 import { esquentarFreios } from "./freio3d"
 import { type CorDoPainel, PaineisDeBandeira } from "./bandeiras3d"
 import {
-  AmbientLight, BoxGeometry, BufferAttribute, Float32BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, IcosahedronGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  AmbientLight, Box3, BoxGeometry, BufferAttribute, Float32BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, IcosahedronGeometry, MeshPhongMaterial, Matrix4, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, Euler, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Quaternion, PlaneGeometry, Points, PointsMaterial, Sphere, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
@@ -26,7 +26,7 @@ import { Detalhes, type LinhaDaColuna } from "./detalhes3d"
 import { Entorno } from "./entorno3d"
 import { montarTela } from "./tela3d"
 import { lerHora, lerNevoa, misturar } from "./hora"
-import { type Clima, climaDe, pocasDa } from "./clima"
+import { type Clima, TEMPO_FISICA, climaDe, pocasDa } from "./clima"
 import { Precipitacao, montarEstacao, quedaDo } from "./estacao3d"
 import type { Cabine } from "./cabine3d"
 import { mostrarPiloto, vestirPiloto } from "./piloto3d"
@@ -71,6 +71,8 @@ export const COR = {
   tronco: 0x6b4423, copa: 0x2f6b2f, placa: 0xfacc15, marca: 0x111111,
 }
 
+/** O asfalto molhado do "Vai chover" com a pista encharcada (o mesmo da chuva). */
+const ASFALTO_MOLHADO = { cor: new Color(0x80868e), brilho: new Color(0x5a6068) }
 /** O que as rodas levantam (spray) na chuva e na neve, em cor RGB 0..1. */
 const SPRAY = { chuva: [0.78, 0.8, 0.84], neve: [0.95, 0.96, 0.98] } as const
 
@@ -365,6 +367,9 @@ export class Cena3D {
 
   /** Chuva ou neve: as rodas levantam água ou neve (spray) andando rápido. */
   private spray: readonly [number, number, number] | null = null
+  /** "Vai chover": o asfalto e as poças que acompanham a pista molhada (null nos outros tempos). */
+  private asfaltoQueMolha: MeshPhongMaterial | null = null
+  private pocasQueMolham: Mesh | null = null
   private luzSol!: DirectionalLight
   private forcaSol = 0
   private naRodovia = false
@@ -394,6 +399,8 @@ export class Cena3D {
     // chão, asfalto, linhas, zebras, muro
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
     const neve = clima.tempo === "neve", chuva = clima.tempo === "chuva"
+    // "Vai chover" (clima.ts): céu nublado, e a chuva, o asfalto molhado e as poças vêm e vão com a pista
+    const muda = !!clima.muda
     const texChao = texDoChao(amb, clima)
     const grama = texChao(); grama.anisotropy = aniso
     // o que os carros refletem: o céu, os morros e o chão desta pista (reflexo.ts)
@@ -433,11 +440,12 @@ export class Cena3D {
     const asfalto = texAsfalto(); asfalto.anisotropy = aniso
     // molhado: mais escuro e com brilho (o sol baixo da chuva risca o asfalto); na neve, um
     // cinza pisado com a beira branca de neve compactada
-    const matAsfalto = chuva
+    const matAsfalto = chuva || muda
       ? vc(new MeshPhongMaterial({ map: asfalto, color: 0x80868e, shininess: 80, specular: 0x5a6068 }))
       : vc(new MeshLambertMaterial({ map: asfalto, color: neve ? 0xb4b9c0 : 0xffffff }))
+    if (muda) this.asfaltoQueMolha = matAsfalto as MeshPhongMaterial
     s.add(new Mesh(faixa(pista, -m, m, 0, undefined, TOM_ASFALTO), matAsfalto))
-    if (chuva || neve) this.pocas(s, pista, amb.horizonte, neve)
+    if (chuva || neve || muda) this.pocas(s, pista, amb.horizonte, neve)
     if (neve) {
       const beira = new MeshBasicMaterial({ map: texBeiraDeNeve(), transparent: true, depthWrite: false, color: 0xe8edf2 })
       for (const lado of [-1, 1]) s.add(new Mesh(faixa(pista, lado * (m - 1.1), lado * (m + 0.02), 0.018), beira))
@@ -530,9 +538,9 @@ export class Cena3D {
     // a torcida de todas as arquibancadas e da grade: uma malha, animada no shader (torcida3d.ts)
     const assentos = assentosDaCena(s).filter((_, k) => !leve || k % 3 === 0)
     if (assentos.length) { this.torcida = new Torcida(assentos, pista, 31, clima); s.add(this.torcida.malha) }
-    const queda = quedaDo(clima)
+    const queda = muda ? "chuva" : quedaDo(clima)
     if (queda) this.queda = new Precipitacao(s, queda, !!amb.escuro)
-    this.spray = chuva ? SPRAY.chuva : neve ? SPRAY.neve : null
+    this.spray = chuva || muda ? SPRAY.chuva : neve ? SPRAY.neve : null
     // sombras pintadas (estudo 05, passos 2 e 3): árvores, pneus e passarela numa malha só,
     // e a faixa escura ao pé do muro em outra (sem shadow map)
     const opac = opacidadeDaSombra(amb)
@@ -576,7 +584,7 @@ export class Cena3D {
     ;(this.carro.userData.chassi as Group).add(this.cockpit)
     // na chuva e na neve, de dentro: as gotas (ou flocos) no vidro e o limpador (parabrisa3d.ts)
     const vidro = this.cockpit.userData.parabrisa as Vidro | null
-    if ((chuva || neve) && vidro) { this.parabrisa = new ParaBrisaMolhado(vidro, neve, !!amb.escuro); this.parabrisa.grupo.visible = true; this.cockpit.add(this.parabrisa.grupo) }
+    if ((chuva || neve || muda) && vidro) { this.parabrisa = new ParaBrisaMolhado(vidro, neve, !!amb.escuro); this.parabrisa.grupo.visible = true; this.cockpit.add(this.parabrisa.grupo) }
     // retrovisor: a imagem de trás num quadro preto, espelhada (o que está à esquerda fica à esquerda)
     this.retroAlvo.texture.colorSpace = SRGBColorSpace
     this.retroAlvo.texture.repeat.x = -1; this.retroAlvo.texture.offset.x = 1
@@ -658,6 +666,25 @@ export class Cena3D {
    * As poças da física (clima.ts pocasDa), desenhadas onde estão: na chuva, água escura que
    * pega a cor do céu; na neve, placas de gelo claras. Uma malha só.
    */
+  /**
+   * "Vai chover": o asfalto vai do seco (cor cheia, sem brilho) ao molhado da chuva (escuro e
+   * brilhante) com a pista, e as poças aparecem depois de `pocaDe` molhada, como na física.
+   */
+  private molharAsfalto(m: number) {
+    const mat = this.asfaltoQueMolha
+    if (mat) {
+      mat.color.setHex(0xffffff).lerp(ASFALTO_MOLHADO.cor, m)
+      mat.specular.setRGB(0, 0, 0).lerp(ASFALTO_MOLHADO.brilho, m)
+      mat.shininess = 8 + 72 * m
+    }
+    const pocas = this.pocasQueMolham
+    if (pocas) {
+      const u = Math.min(1, Math.max(0, (m - TEMPO_FISICA.muda.pocaDe) / 0.3))
+      ;(pocas.material as MeshBasicMaterial).opacity = 0.8 * u
+      pocas.visible = u > 0
+    }
+  }
+
   private pocas(s: Scene, p: Pista, ceu: number, gelo: boolean) {
     const gs: BufferGeometry[] = [], o = new Object3D()
     for (const q of pocasDa(p)) {
@@ -670,6 +697,7 @@ export class Cena3D {
     const cor = gelo ? 0xd5e6f2 : misturar(ceu, 0x1c222a, 0.5)
     const m = new Mesh(mergeGeometries(gs)!, new MeshBasicMaterial({ color: cor, map: texPoca(), transparent: true, opacity: gelo ? 0.6 : 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }))
     m.renderOrder = -1
+    this.pocasQueMolham = m
     s.add(m)
   }
 
@@ -1093,7 +1121,7 @@ export class Cena3D {
     const forca = v < 3 ? 0 : Math.min(1, Math.max(0, b - 0.07) * 5 + (c.patinouR ? 0.7 : 0) + (c.travouF ? 0.4 : 0)) * (this.grama > 0.9 && !this.brita ? 0.3 : 1)
       + (this.brita > 0.4 && v > 3 ? Math.min(1, v / 15) : 0) // brita levanta poeira mesmo sem escorregar
     // na chuva e na neve as rodas levantam água (ou neve) andando rápido, mesmo sem escorregar
-    const spray = this.spray && v > 14 ? Math.min(1, (v - 14) / 30) : 0
+    const spray = this.spray && v > 14 ? Math.min(1, (v - 14) / 30) * (this.pista.tempo?.roteiro ? Math.min(1, this.pista.tempo.molhada * 1.5) : 1) : 0
     this.fumacaSobra += spray * 70 * h
     this.fumacaSobra += forca * 90 * h // partículas por segundo no máximo
     const cp = Math.cos(c.psi), sp = Math.sin(c.psi), W = c.def.largura / 2 - 0.15
@@ -1295,6 +1323,40 @@ export class Cena3D {
     })
   }
   private tmpEtiqueta = new Vector3()
+
+  /** O safety car (safetycar.ts): montado na primeira vez que sai, com a barra de luzes no teto. */
+  private sc: Group | null = null
+  private luzesSC: [MeshBasicMaterial, MeshBasicMaterial] | null = null
+
+  /**
+   * Desenha o safety car em `c` (null: guardado). `luzes`: a barra pisca (apagada na volta em
+   * que ele entra no box). Uma malha de carro e duas da barra.
+   */
+  safetyCar(c: Carro | null, i = 0, luzes = true) {
+    if (!c) { if (this.sc) this.sc.visible = false; return }
+    if (!this.sc) {
+      const g = montarCarro(c.def, { ...VISUAL_PADRAO, pintura: 5 }, "rival")
+      const caixa = new Box3().setFromObject(g), teto = caixa.max.y, L = Math.min(1.3, (caixa.max.z - caixa.min.z) * 0.65)
+      const mats: [MeshBasicMaterial, MeshBasicMaterial] = [new MeshBasicMaterial({ color: 0xffa000 }), new MeshBasicMaterial({ color: 0xffa000 })]
+      for (const [k, lado] of [[0, -1], [1, 1]] as const) {
+        const m = new Mesh(new BoxGeometry(0.22, 0.12, L / 2), mats[k])
+        m.position.set(-0.15, teto + 0.06, lado * L / 4)
+        g.add(m)
+      }
+      sumirPerto(g)
+      this.scene.add(g)
+      this.sc = g; this.luzesSC = mats
+    }
+    const g = this.sc
+    g.visible = true
+    this.assentar(g, c.x, c.y, c.psi, i)
+    g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * (1 / 60)
+    posarRodas(g, 0, g.userData.giro, undefined)
+    // pisca uma de cada vez, como a barra de verdade
+    const fase = Math.floor(this.tempo * 4) % 2
+    this.luzesSC![0].color.setHex(luzes && fase === 0 ? 0xffb020 : 0x3a2a10)
+    this.luzesSC![1].color.setHex(luzes && fase === 1 ? 0xffb020 : 0x3a2a10)
+  }
 
   /** Posição dos rivais neste quadro (rodas esterçam e giram; luz de freio pela desaceleração). */
   desenharRivais(cs: Carro[], dt: number, is: number[] = []) {
@@ -1648,11 +1710,13 @@ export class Cena3D {
     // no túnel (rodovia) não bate sol nem chove
     const coberto = this.naRodovia ? noTunel(this.pista.comprimento * i / this.pista.n) : 0
     this.luzSol.intensity = this.forcaSol * (1 - 0.7 * coberto)
+    const tp = this.pista.tempo, cai = tp?.cai ?? 1
     if (this.queda) {
-      this.queda.atualizar(h, this.camera.position, this.ar, this.pista.tempo?.forca ?? 0.5)
-      this.queda.obj.visible = coberto < 1
+      this.queda.atualizar(h, this.camera.position, this.ar, tp?.forca ?? 0.5, cai)
+      this.queda.obj.visible = coberto < 1 && cai > 0
     }
-    if (this.parabrisa && this.cockpit.visible) this.parabrisa.atualizar(h, this.pista.tempo?.forca ?? 0.5, coberto > 0.5)
+    if (this.parabrisa && this.cockpit.visible) this.parabrisa.atualizar(h, tp?.forca ?? 0.5, coberto > 0.5, cai)
+    if (tp?.roteiro) this.molharAsfalto(tp.molhada)
     // só na câmera de trás do carro: quem cola na traseira não tapa a vista
     const deTras = !capo && !dentro && !vista && !resgate && !this.podio && !this.olharDe
     ligarSomePerto(deTras ? this.camera.position.distanceTo(g.position) : null, this.camera, this.renderer.domElement.width)

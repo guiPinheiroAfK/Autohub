@@ -197,6 +197,12 @@ export interface Mente {
    * começa ataque e larga o que estiver em curso. Desviar do carro parado continua valendo.
    */
   amarela?: boolean
+  /**
+   * Com o safety car (safetycar.ts): o carro logo à frente dele na ordem da corrida (o safety
+   * car, para o primeiro). Ele segura atrás deste mesmo de lado, em outra faixa: em fila não se
+   * passa (só a amarela não bastava: ele não atacava, mas passava pela outra faixa sem frear).
+   */
+  fila?: Corredor | null
   /** Teto de velocidade de quem ele segue neste passo (m/s; Infinity sem ninguém). */
   teto: number
   /** Piso do teto (m/s): contornando um obstáculo ele anda a passo, não para. */
@@ -612,7 +618,7 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
       if (mesma && ds < dsFrente) { frente = o; dsFrente = ds }
       const vO = vAoLongo(o)
       // (na largada todos estão parados ou abaixo de `lento`: ninguém é obstáculo)
-      if ((m.andou > D.largada || v > D.lento) && (vO < D.lento || vO < 0.35 * v) && ds < dsObst &&
+      if (o !== m.fila && (m.andou > D.largada || v > D.lento) && (vO < D.lento || vO < 0.35 * v) && ds < dsObst &&
         (mesma || mesmaFaixa(eu, o, Math.abs(o.proj.lado - ladoAlvo(m, o.proj.i, vaiPara, lim))))) { obst = o; dsObst = ds }
     } else {
       if (-ds < dsAtras) { atras = o; dsAtras = -ds }
@@ -842,7 +848,7 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
   const gripe = Math.min(1, m.pneu * m.pneu * (p.tempo?.planejada ?? 1))
   for (const f of m.adiante) {
     const ds = difS(f.proj.s - eu.proj.s, L)
-    if (ds <= 0 || !mesmaFaixa(eu, f, Math.min(Math.abs(f.proj.lado - lado), Math.abs(f.proj.lado - eu.proj.lado)))) continue
+    if (ds <= 0 || (f !== m.fila && !mesmaFaixa(eu, f, Math.min(Math.abs(f.proj.lado - lado), Math.abs(f.proj.lado - eu.proj.lado))))) continue
     // os dois podem estar freando: ele precisa parar no espaço que sobra além de onde o
     // outro para (√(vF² + 2·a·gap), não vF + √(2·a·gap), que supõe o outro sem frear)
     const gap = ds - comp - (f === m.obstaculo ? D.folgaObstaculo : D.folga), vF = Math.max(0, vAoLongo(f))
