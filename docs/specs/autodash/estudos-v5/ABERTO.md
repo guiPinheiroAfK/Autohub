@@ -767,3 +767,14 @@ Dono, 22/12: "como podemos tratar as salas ao vivo para todo mundo poder ver as 
 - **Falta:** testar com duas pessoas de verdade (dois aparelhos, rede real). Os bots da sala não
   trocam de pneu na chuva (eles não vão ao box na sala; só ao fim da prova).
 
+## Feito em 22/12: os bots da sala com pneu, dano e box
+
+Os bots da sala ao vivo não tinham pneu nem dano (só os rivais da corrida solo tinham), e na sala
+só iam ao box no fim da prova. Agora as regras da sala valem para eles: com "Pneus com desgaste"
+cada um larga com o pneu do engenheiro (um passo mais macio ou mais duro pelo jeito dele), com
+"Dano ligado" as batidas amassam, e eles param no box como os rivais do solo
+(`botsDaSalaAoBox`): pneu gasto, carro amassado ou, no "Vai chover", o pneu que a pista pede
+(cada um no seu ponto, `limiarDaChuva`). Medido no navegador (sala só com 3 bots, chuva
+adiantada): os três foram buscar o pneu de chuva em instantes diferentes e voltaram com ele.
+Um bot destruído é guinchado e sai da prova (o "reviver" da sala é só para gente).
+

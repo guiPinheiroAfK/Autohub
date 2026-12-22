@@ -187,6 +187,8 @@ const BOX_AVISO = 8
 const JOGO_PODIO = { espera: 3, voltaDeVolta: 45 }
 /** s que o guincho leva para chegar ao carro destruído (dono, 09/12: "uns 15 s"). */
 const GUINCHO = 15
+/** "Vai chover": o quanto a pista molha (0,35 a 0,65) até o rival `k` ir buscar o pneu de chuva (cada um no seu). */
+const limiarDaChuva = (k: number) => 0.35 + 0.3 * ((Math.sin(k * 12.9898 + 1) * 43758.5453) % 1 + 1) % 1
 /** s depois das luzes apagarem na sala até um carro parado começar a contar para o safety car. */
 const SALA_LARGOU = 5
 
@@ -1310,6 +1312,13 @@ export class JogoV4 {
       return { ...base, def, idCarro: carro, adiante: g.s, lado: g.lado, fator: (tempos && fatorPara(pista, carro, tempos[k])) ?? base.fator }
     })
     this.rivais = novosRivais(this.pista, this.def, quais, hashSemente(pista, carro, s.largada?.sorte ?? 0), true)
+    // as regras da sala valem para os bots também (eram só dos jogadores): o pneu gasta (e o
+    // "Vai chover" os manda ao box buscar o de chuva) e as batidas amassam
+    const regras = this.regras()
+    for (const r of this.rivais) {
+      if (regras.pneus) r.carro.pneu = novoPneu(this.pneuDoRival(r.nome), this.pista.comprimento)
+      if (regras.dano) r.carro.dano = novoDano()
+    }
     this.rivais.forEach((r, k) => {
       const id = bots[k].id
       this.botsOnline.set(id, r)
@@ -2229,13 +2238,39 @@ export class JogoV4 {
       if (c.fase !== "corrida") return
       const tp = this.pista.tempo
       // "Vai chover": cada rival tem o seu ponto de ir buscar o pneu de chuva (não param todos juntos)
-      const pede = tp?.roteiro && r.carro.pneu ? pneuQueAPistaPede(r.carro.pneu.composto, tp.molhada, 0.35 + 0.3 * ((Math.sin(k * 12.9898 + 1) * 43758.5453) % 1 + 1) % 1, this.pneuDoRival(r.nome)) : null
+      const pede = tp?.roteiro && r.carro.pneu ? pneuQueAPistaPede(r.carro.pneu.composto, tp.molhada, limiarDaChuva(k), this.pneuDoRival(r.nome)) : null
       const motivo = longe ? querBox(r.carro, Math.floor(distanciaCorrida(r, L) / L) + c.base, c.voltas + c.base, r.paradas ?? 0, pede) : null
       if (!motivo) return
       const b: ParadaRival = { vaga, fase: "vai", troca: 0, motivo, piloto: null!, ...(motivo === "tempo" && pede ? { composto: pede } : {}) }
       b.piloto = pilotoDoBox(this.pista, pit, r.mente.piloto, vaga, () => b.fase)
       r.box = b
     })
+  }
+
+  /**
+   * Os bots do dono na prova da sala vão ao box como os rivais da corrida solo (rivaisAoBox):
+   * pneu gasto, carro amassado ou, no "Vai chover", o pneu que a pista pede. Cada um para na
+   * garagem da vaga dele na sala. As voltas são as que a sala conta.
+   */
+  private botsDaSalaAoBox(dt: number) {
+    const on = this.online, pit = this.pista.pit
+    if (!on || !pit || on.apagaEm === null || on.sessao.agoraSala() < on.apagaEm || (this.olhouBox += dt) < 0.5) return
+    this.olhouBox = 0
+    const voltas = this.voltasComPneu(), tp = this.pista.tempo
+    let k = -1
+    for (const [id, r] of this.botsOnline) {
+      k++
+      const b = on.bots.get(id)
+      if (!b || r.box || r.guinchado || b.chegou) continue
+      if (naJanela(this.pista, pit, r.proj.s) || entre(r.proj.s, pit.entra, pit.sai)) continue
+      const pede = tp?.roteiro && r.carro.pneu ? pneuQueAPistaPede(r.carro.pneu.composto, tp.molhada, limiarDaChuva(k), this.pneuDoRival(r.nome)) : null
+      const motivo = querBox(r.carro, Math.max(0, b.linhas - 1), voltas, r.paradas ?? 0, pede)
+      if (!motivo) continue
+      const vaga = this.vagaNaSala(pit, id)
+      const parada: ParadaRival = { vaga, fase: "vai", troca: 0, motivo, piloto: null!, ...(motivo === "tempo" && pede ? { composto: pede } : {}) }
+      parada.piloto = pilotoDoBox(this.pista, pit, r.mente.piloto, vaga, () => parada.fase)
+      r.box = parada
+    }
   }
 
   /** Rivais andam e batem: entre eles e com o jogador (a batida não invalida a volta). */
@@ -2246,6 +2281,7 @@ export class JogoV4 {
       if (this.corredoresSala?.[0] !== w) this.corredoresSala = [w, ...this.online.remotosComoCorredores()]
       const sc = this.sc && naPistaSC(this.sc) && !this.sc.naPit ? this.sc : null
       passoRivais(rs, this.pista, w.vento ? w.ar : null, dt, sc ? [...this.corredoresSala, sc] : this.corredoresSala)
+      this.botsDaSalaAoBox(dt)
       return
     }
     this.passoDoSafetyCar(dt)
