@@ -741,6 +741,6 @@ entre duas redes de verdade (foi vista com duas abas no mesmo computador).
   lado), então eles não o viam à frente; agora sai do próprio caminho dele. E o rival só segurava
   atrás de quem ia na mesma faixa: agora cada um recebe o carro da frente na ordem
   (`Mente.fila`) e segura atrás dele mesmo de lado. Medido com 7 rivais: nenhum à frente do
-  safety car e nenhuma troca de posição durante ele. O jogador que passa leva +5 s por
+  safety car e nenhuma troca de posição durante ele. O jogador que passa leva +3 s por
   ultrapassagem (a regra da amarela).
 
