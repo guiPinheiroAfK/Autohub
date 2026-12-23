@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { lerCampeonato, proximaProva } from "@/game/autodash/v4/campeonato"
+import { lerCarreira, prepDe } from "@/game/autodash/v4/carreira"
 import type { DesafioDoDia } from "@/game/autodash/v4/desafio-do-dia"
 import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
 import type { Prova } from "@/game/autodash/v4/prova"
@@ -28,7 +29,8 @@ export default function AutoDashV4Page() {
   const [naTabela, setNaTabela] = useState(false)
   const jogar = (j: Jogo) => { setNaTabela(false); setJogo(j) }
   const correrEtapa = () => {
-    const c = lerCampeonato(), prova = c && proximaProva(c)
+    const c = lerCampeonato(), car = c?.carreira ? lerCarreira() : null
+    const prova = c && proximaProva(c, car ? prepDe(car, c.carro) : undefined)
     if (prova) jogar({ tipo: "prova", prova })
   }
   const voltar = () => { setNaTabela(jogo?.tipo === "prova" && !!jogo.prova.campeonato); setJogo(null) }

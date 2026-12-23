@@ -1068,7 +1068,9 @@ export class JogoV4 {
    */
   defDoCarro() {
     const base = this.defOriginal
-    return this.opcoes?.online || this.opcoes?.desafio ? base : preparar(base, lerPreparacao(this.carro.id))
+    if (this.opcoes?.online || this.opcoes?.desafio) return base
+    // a etapa da carreira traz as peças compradas lá (carreira.ts); fora dela, as da Garagem
+    return preparar(base, this.opcoes?.prova?.prep ?? lerPreparacao(this.carro.id))
   }
 
   get ladoArrancada(): 1 | -1 { return mArr.ladoArrancada(this) }

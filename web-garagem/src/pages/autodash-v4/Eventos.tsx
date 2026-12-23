@@ -1,22 +1,27 @@
 import { useState } from "react"
-import { CalendarCheck, CalendarDays, Medal, Trophy } from "lucide-react"
+import { Banknote, CalendarCheck, CalendarDays, Medal, Trophy } from "lucide-react"
 import { acabou, copaDe, lerCampeonato, posicaoFinal, tabela } from "@/game/autodash/v4/campeonato"
+import { lerCarreira, reais } from "@/game/autodash/v4/carreira"
 import { CONQUISTAS, lerProgresso } from "@/game/autodash/v4/conquistas"
 import { type DesafioDoDia, lerSequencia, seguidosAgora } from "@/game/autodash/v4/desafio-do-dia"
 import { cn } from "@/lib/utils"
 
-interface Props { desafio: DesafioDoDia; aoCampeonato: () => void; aoDesafio: () => void; aoConquistas: () => void }
+interface Props { desafio: DesafioDoDia; aoCampeonato: () => void; aoCarreira: () => void; aoDesafio: () => void; aoConquistas: () => void }
 
 /** Os eventos do lobby (ao lado do carro no PC, embaixo no celular): a copa em andamento, o desafio de hoje e as conquistas. */
-export function Eventos({ desafio, aoCampeonato, aoDesafio, aoConquistas }: Props) {
+export function Eventos({ desafio, aoCampeonato, aoCarreira, aoDesafio, aoConquistas }: Props) {
   const [copa] = useState(lerCampeonato)
+  const [car] = useState(lerCarreira)
   const [s] = useState(lerSequencia)
   const [p] = useState(lerProgresso)
   const feito = s.ultimo === desafio.dia, seguidos = seguidosAgora(s, desafio.dia)
   const ganhas = CONQUISTAS.filter((c) => p.ganhas[c.id]).length
   const lugar = copa ? tabela(copa).findIndex((l) => l.eu) + 1 : 0
   return (
-    <section aria-label="Eventos" className="grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
+    <section aria-label="Eventos" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+      <Cartao Icone={Banknote} titulo="Carreira" onClick={aoCarreira}>
+        {car ? `${reais(car.dinheiro)} na conta · ${car.carros.length} ${car.carros.length === 1 ? "carro" : "carros"}` : "Compre carros e peças com o que ganhar nas copas."}
+      </Cartao>
       <Cartao Icone={Trophy} titulo="Campeonato" onClick={aoCampeonato}>
         {!copa ? "Três copas, pontos por posição e troféu." : acabou(copa) ? `${copaDe(copa).nome}: ${posicaoFinal(copa)}º lugar` : `${copaDe(copa).nome}: etapa ${copa.resultados.length + 1} de ${copaDe(copa).etapas.length}${copa.resultados.length ? `, você em ${lugar}º` : ""}`}
       </Cartao>

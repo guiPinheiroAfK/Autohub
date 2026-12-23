@@ -63,6 +63,9 @@ export function calcarPneus(jg: Jogo) {
  * O pneu de cada rival: o do engenheiro, e no seco um passo mais macio para quem ataca e
  * um mais duro para quem poupa (jeito, disputa.ts). Numa corrida longa a escolha pesa.
  */
+/** O jeito do rival `k` (0..1) na janela da troca de pneu (boxRival.ts `querBox`): cada um o seu. */
+const quandoDoRival = (k: number) => (k * 0.618) % 1
+
 export function pneuDoRival(jg: Jogo, nome: string): Composto {
   const eng = jg.pneuDoEngenheiro()
   if (molhado(jg.clima.tempo)) return eng
@@ -170,7 +173,7 @@ export function rivaisAoBox(jg: Jogo, dt: number) {
     const tp = jg.pista.tempo
     // "Vai chover": cada rival tem o seu ponto de ir buscar o pneu de chuva (não param todos juntos)
     const pede = tp?.roteiro && r.carro.pneu ? pneuQueAPistaPede(r.carro.pneu.composto, tp.molhada, limiarDaChuva(k), jg.pneuDoRival(r.nome)) : null
-    const motivo = longe ? querBox(r.carro, Math.floor(distanciaCorrida(r, L) / L) + c.base, c.voltas + c.base, r.paradas ?? 0, pede) : null
+    const motivo = longe ? querBox(r.carro, Math.floor(distanciaCorrida(r, L) / L) + c.base, c.voltas + c.base, r.paradas ?? 0, pede, quandoDoRival(k)) : null
     if (!motivo) return
     const b: ParadaRival = { vaga, fase: "vai", troca: 0, motivo, piloto: null!, ...(motivo === "tempo" && pede ? { composto: pede } : {}) }
     b.piloto = pilotoDoBox(jg.pista, pit, r.mente.piloto, vaga, () => b.fase)
@@ -195,7 +198,7 @@ export function botsDaSalaAoBox(jg: Jogo, dt: number) {
     if (!b || r.box || r.guinchado || b.chegou) continue
     if (naJanela(jg.pista, pit, r.proj.s) || entre(r.proj.s, pit.entra, pit.sai)) continue
     const pede = tp?.roteiro && r.carro.pneu ? pneuQueAPistaPede(r.carro.pneu.composto, tp.molhada, limiarDaChuva(k), jg.pneuDoRival(r.nome)) : null
-    const motivo = querBox(r.carro, Math.max(0, b.linhas - 1), voltas, r.paradas ?? 0, pede)
+    const motivo = querBox(r.carro, Math.max(0, b.linhas - 1), voltas, r.paradas ?? 0, pede, quandoDoRival(k))
     if (!motivo) continue
     const vaga = jg.vagaNaSala(pit, id)
     const parada: ParadaRival = { vaga, fase: "vai", troca: 0, motivo, piloto: null!, ...(motivo === "tempo" && pede ? { composto: pede } : {}) }

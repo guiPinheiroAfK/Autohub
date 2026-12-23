@@ -59,7 +59,8 @@ export function criarRivais(jg: Jogo, daGrade = false) {
     jg.cena.montarRivais([])
     return
   }
-  const ref = jg.mundo.melhor ?? MEDALHAS[pista]?.[carro]?.ouro ?? null
+  const ref0 = jg.mundo.melhor ?? MEDALHAS[pista]?.[carro]?.ouro ?? null
+  const ref = ref0 !== null ? ref0 * (1 + (jg.opcoes.prova?.folgaRivais ?? 0)) : null
   const naTabela = ref !== null
   const n = prova?.quantos ?? lerQuantosRivais()
   const daClasse = CARROS.filter((c) => c.classe === jg.carro.classe), eu = daClasse.indexOf(jg.carro)

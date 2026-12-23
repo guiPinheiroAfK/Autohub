@@ -8,6 +8,7 @@ import type { Medalha } from "./medalhas"
 import type { Nivel } from "./ritmo"
 import type { QuantosRivais } from "./rivais"
 import type { ViaTransito } from "./salvos"
+import type { Preparacao } from "./preparacao"
 
 export type ModoProva = "corrida" | "relogio" | "drift" | "transito" | "arrancada"
 
@@ -32,6 +33,10 @@ export interface Prova {
   via?: ViaTransito
   /** A etapa vale pontos: o resultado trava na bandeirada e Enter segue para a tabela. */
   campeonato?: boolean
+  /** A preparação deste carro nesta prova (a da carreira); sem ela, a da Garagem. */
+  prep?: Preparacao
+  /** Fração do tempo de referência somada ao dos rivais (a carreira começa mais calma). */
+  folgaRivais?: number
 }
 
 /** Um feito do jogador. Só provas limpas: o piloto de teste dirigindo não conta. */

@@ -20,7 +20,7 @@
 // centro faz girar (um toque de lado na traseira roda o outro). Cada contato é um evento
 // só, com tipo (raspão, toque, batida), e não invalida a volta: só o muro invalida.
 import { aderenciaDoPneu } from "./pneus"
-import { foraDoAsfalto } from "./pit"
+import { entre, foraDoAsfalto } from "./pit"
 import { type ParadaRival, passoDoBox } from "./boxRival"
 import { type Ar, type Carro, type CarroDef, type Comando, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
@@ -28,7 +28,7 @@ import { defNoTempo } from "./clima"
 import { segurarNoMuro } from "./bordas"
 import { aoLongo, chaoDaPista, superficie } from "./mundo"
 import { DANO, bater, destruido, zonaDa } from "./dano"
-import { type Corredor, type Jeito, type Mente, conduzir, hashSemente, livreAtras, novaMente, vacuoAtras } from "./disputa"
+import { type Corredor, type Jeito, type Mente, conduzir, difS, hashSemente, livreAtras, novaMente, vacuoAtras } from "./disputa"
 import { type Piloto, comandar } from "./piloto"
 import { PASSO, type Pista, type Projecao, projetar } from "./pista"
 
@@ -39,6 +39,8 @@ export interface Rival {
   /** Indo ao box, trocando ou saindo dele (boxRival.ts), e quantas paradas já fez. */
   box?: ParadaRival
   paradas?: number
+  /** s segurando atrás de alguém na pit lane (`seguraNaPitLane`): não conta como preso até `PIT_LANE_VE.espera`. */
+  esperou?: number
   /** O carro do rival (carros.ts), se não for o do jogador. */
   idCarro?: string
   /** Número do carro (na etiqueta sobre ele); 0 sem número. */
@@ -211,6 +213,42 @@ function resgatarRival(p: Pista, r: Rival, i: number) {
   r.resgates++
 }
 
+/**
+ * O rival na pit lane enxerga quem está na frente dele na mesma faixa (dono, 23/12: o bot do box
+ * não via o jogador, era empurrado para além da vaga e travava). Antes o piloto do box só seguia o
+ * traçado e a velocidade da fase, e passava por cima de quem estivesse parado ou mais devagar.
+ */
+export const PIT_LANE_VE = {
+  /** m à frente que ele olha. */
+  olha: 40,
+  /** m de lado em que o outro conta como na mesma faixa (os carros têm ~2 m). */
+  largo: 2.4,
+  /** m de centro a centro em que ele para atrás do outro (o carro tem ~4,5 m). */
+  folga: 6.5,
+  /** m/s² da freada para não chegar nele. */
+  freada: 6,
+  /** s esperando atrás do outro até contar como preso (e o resgate o tirar dali). */
+  espera: 20,
+}
+
+/** O comando do box, freando se o carro da frente (na mesma faixa da pit lane) está perto. */
+export function seguraNaPitLane(cmd: Comando, eu: Corredor, todos: readonly Corredor[], L: number): Comando {
+  const P = PIT_LANE_VE
+  let vMax = Infinity
+  for (const o of todos) {
+    if (o === eu) continue
+    const ds = difS(o.proj.s - eu.proj.s, L)
+    if (ds <= 0 || ds > P.olha || Math.abs(o.proj.lado - eu.proj.lado) > P.largo) continue
+    vMax = Math.min(vMax, Math.max(0, aoLongoDoOutro(o)) + Math.sqrt(2 * P.freada * Math.max(0, ds - P.folga)))
+  }
+  const v = velocidade(eu.carro)
+  if (v <= vMax) return cmd
+  return { ...cmd, gas: 0, freio: Math.min(1, 0.4 + (v - vMax) / 4) }
+}
+
+// a velocidade do outro para a frente (o carro anda em x no referencial dele)
+const aoLongoDoOutro = (o: Corredor) => o.carro.vx
+
 /** s de corrida antes de o vácuo valer para os rivais. */
 export const VACUO_LARGADA = 30
 
@@ -236,7 +274,10 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     if (!cmd && r.box && p.pit) {
       const b = passoDoBox(r.box, { carro: c, proj: r.proj }, p, p.pit, dt)
       if (b.acabou) { if (!r.box.desistiu) r.paradas = (r.paradas ?? 0) + 1; r.box = undefined }
-      else cmd = b.cmd
+      else {
+        cmd = b.cmd && r.box.fase !== "troca" && entre(r.proj.s, p.pit.entra, p.pit.sai) ? seguraNaPitLane(b.cmd, r, todos, p.comprimento) : b.cmd
+        r.esperou = cmd !== b.cmd ? (r.esperou ?? 0) + dt : 0
+      }
     }
     cmd ??= comandar(vista, r.mente.piloto)
     if (r.espera > 0) r.espera -= dt
@@ -257,7 +298,9 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     if (m.encostou && !r.noMuro) r.muros++
     r.noMuro = m.encostou
     r.impacto = Math.max(r.impacto, m.vn)
-    const preso = ((velocidade(c) < 1.5 && r.espera <= 0) || Math.abs(deriva(c)) > 1.2) && r.box?.fase !== "troca"
+    // esperando atrás de alguém na pit lane não é estar preso (até `espera`: o outro pode não sair nunca)
+    const esperando = !!r.box && (r.esperou ?? 0) > 0 && (r.esperou ?? 0) < PIT_LANE_VE.espera
+    const preso = ((velocidade(c) < 1.5 && r.espera <= 0) || Math.abs(deriva(c)) > 1.2) && r.box?.fase !== "troca" && !esperando
     r.parado = preso ? r.parado + dt : 0
     // resgate seguro: só volta à pista sem ninguém chegando atrás do ponto
     // (estudo 12: com um carro parado logo à frente, o ponto de sempre nunca ficava livre e

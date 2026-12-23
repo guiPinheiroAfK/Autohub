@@ -942,3 +942,45 @@ ZÊNITE ficou: "estou satisfeito".
   - se a vantagem do pneu quente e das peças está boa;
   - ligar o TURN e testar a sala com um amigo noutra rede (4G).
 
+## Feito em 23/12 (tarde): bots na pit lane e carreira
+
+O dono perdeu uma corrida para um bot parado na reta ("alguns bots bugam e ficam no meio da
+corrida parados ou no meio da pit lane") e pediu: "pode começar pelos bots e dps carreira".
+
+- **Bot travado no box** (PR #84, já na master): quem passava da vaga ficava parado na pit lane,
+  e o resgate o punha parado na reta. Agora ele desiste da parada, e o resgate cancela a parada.
+- **Bot no box enxerga quem está na pit lane** (`rivais.ts` `seguraNaPitLane`, `PIT_LANE_VE`):
+  - freia para parar atrás de quem está na mesma faixa, em vez de passar por cima e ser empurrado
+    para além da vaga;
+  - esperar atrás não conta como preso, até 20 s;
+  - com os 11 bots parando juntos nas 7 pistas, o box ficou igual (todos trocam, ±1 s).
+- **Carreira** (`carreira.ts`, `Carreira.tsx`, cartão "Carreira" no lobby):
+  - começa com R$ 25 mil e sem carro. A concessionária vende os 14 carros de corrida, de R$ 12
+    mil (FAÍSCA) a R$ 210 mil (ZÊNITE);
+  - a oficina vende as peças da Mecânica, carro por carro, mais caras em GT e protótipo. Peça
+    comprada fica guardada. As peças da carreira são só dela, e a aba Mecânica da Garagem segue
+    livre;
+  - as copas são as do Campeonato, marcadas como da carreira. Cada etapa paga pela posição, o
+    troféu paga a mais, e rivais difíceis e copas longas pagam mais;
+  - a copa seguinte abre com pódio na anterior;
+  - os rivais correm com os outros carros da mesma classe, de fábrica, no ritmo do tempo de
+    referência: as peças dão vantagem de verdade;
+  - fica só no aparelho (não vai para a conta).
+- **No navegador:** comprar, instalar o Estágio 2 e começar a Copa Estreia; a etapa saiu com
+  `faisca-1-prep20000`; o prêmio entrou pelo mesmo `aoEtapa` do jogo e o aviso apareceu.
+- **Fica com o dono:** os preços e prêmios (se a carreira anda rápida ou lenta demais).
+- **Depois do teste do dono** ("poderia ter mais voltas", "a primeira copa é MUITO difícil",
+  "sempre que chega na 3ª volta eles vão trocar pneu, eu só não troco"):
+  - as etapas das copas têm 5 voltas (antes 3), e a última do Grande Prêmio tem 8;
+  - na carreira, os rivais da Copa Estreia andam 3% mais devagar que a referência, e os da Copa
+    das Águas 1,5% (`FOLGA_CARREIRA`). Sem recorde do jogador a referência é o ouro, e o páreo já
+    pedia o ouro na primeira copa;
+  - o rival troca o pneu numa janela (dono: "entre 60 a 40% ... dependendo de quantas voltas
+    faltam e também do tipo de pneu"; `BOX_RIVAL.janela`). No seco ele para com 60% a 40%
+    restando, mais cedo com muita prova pela frente. O de chuva e o de cravos param com 80% a 70%
+    ("abaixo de 70% se torna genuinamente perigoso"). Quem chega ao fim sem passar do que o pneu
+    aguenta (25% restando no seco, 70% no de chuva) não para. Cada rival adianta ou atrasa um
+    pouco, para não pararem todos juntos. O médio na corrida de 8 entra lá pela 5ª volta.
+  - a física do pneu é a mesma para todos os compostos (a aderência cai devagar até 25% restando
+    e depois despenca). O pneu de chuva não perde mais que os outros.
+

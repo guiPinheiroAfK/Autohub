@@ -377,7 +377,7 @@ function Alternar({ nome, opcoes, bits, aoMudar, aoNavegar, ref }: {
 const s1 = (t: number | null) => t === null || Number.isNaN(t) ? "—" : `${t.toFixed(1).replace(".", ",")} s`
 
 /** A ficha da preparação: o carro de fábrica e o de agora, e onde a preparação vale. */
-function FichaPrep({ fabrica, agora, preparado }: { fabrica: ReturnType<typeof fichaDoCarro>; agora: ReturnType<typeof fichaDoCarro>; preparado: boolean }) {
+export function FichaPrep({ fabrica, agora, preparado, nota }: { fabrica: ReturnType<typeof fichaDoCarro>; agora: ReturnType<typeof fichaDoCarro>; preparado: boolean; nota?: string }) {
   const linhas: [string, string, string][] = [
     ["0–100 km/h", s1(fabrica.zeroCem), s1(agora.zeroCem)],
     ["0–200 km/h", s1(fabrica.zeroDuzentos), s1(agora.zeroDuzentos)],
@@ -390,7 +390,7 @@ function FichaPrep({ fabrica, agora, preparado }: { fabrica: ReturnType<typeof f
         <tbody>{linhas.map(([n, a, b]) => <tr key={n}><td>{n}</td><td>{a}</td><td className={cn(b !== a && "font-semibold text-green")}>{b}</td></tr>)}</tbody>
       </table>
       <p className="mt-2 text-[12px] text-muted-foreground">
-        {preparado ? "Vale no solo (corrida, relógio, arrancada, drift, trânsito). Na sala e no desafio todos correm no carro de fábrica. Os recordes ficam à parte, e a volta não dá medalha." : "Tudo original: o carro de fábrica, com recordes e medalhas."}
+        {nota ?? (preparado ? "Vale no solo (corrida, relógio, arrancada, drift, trânsito). Na sala e no desafio todos correm no carro de fábrica. Os recordes ficam à parte, e a volta não dá medalha." : "Tudo original: o carro de fábrica, com recordes e medalhas.")}
       </p>
     </div>
   )
