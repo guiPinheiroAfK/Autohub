@@ -37,7 +37,7 @@
 // Sem desenho e sem Three: roda igual no teste e no jogo.
 import { ASFALTO, type Carro, type CarroDef, type Comando, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { EMBREAGEM } from "./motor"
-import { PASSO, type Pista, type PistaDef, projetar, type Projecao } from "./pista"
+import { PASSO, type Pista, type PistaDef, montarPista, projetar, type Projecao } from "./pista"
 
 /**
  * A reta de arrancada: 1 km reto (a prova e a área de frenagem) e a volta de retorno, um
@@ -111,8 +111,13 @@ export const ARRANCADA = {
  * O estágio (lote 5): m atrás da linha em que o jogador começa; o feixe de pré-estágio e o de
  * estágio (m antes da linha: a frente do carro passa deles); s parado no estágio para a árvore
  * armar; e a espera sorteada (s) do estágio até a primeira amarela.
+ * Arrancada 4 (dono, 22/12: "toda a parte de ajeitar o carro… como se fosse um carro de vdd"):
+ * com a árvore ainda apagada, passar do estágio não queima: as luzes apagam e dá para voltar de
+ * ré e encostar de novo. Só quem passa `desiste` m da linha sem armar a árvore saiu da prova
+ * (queimou). O rival também encosta: começa `recua` m atrás e anda devagar (`rivalEncosta` m/s)
+ * até a linha; a árvore só arma com os dois no estágio.
  */
-export const ESTAGIO = { recua: 3, pre: -0.8, stage: -0.4, fundo: 0.4, parado: 0.4, espera: [0.6, 1.4] as const }
+export const ESTAGIO = { recua: 3, pre: -0.8, stage: -0.4, fundo: 0.4, parado: 0.4, espera: [0.6, 1.4] as const, desiste: 6, rivalEncosta: 1.2 }
 
 /**
  * O rabisco (arrancada 3): com a traseira patinando, as ondulações da faixa (duas ondas de
@@ -217,7 +222,7 @@ export interface Arrancada {
    * O estágio do jogador (lote 5; null na sala ao vivo, onde a árvore é a da sala): as luzes,
    * os s parado no estágio e o sorteio da espera até as amarelas.
    */
-  estagio: { pre: boolean; stage: boolean; parado: number; sorte: number } | null
+  estagio: { pre: boolean; stage: boolean; parado: number; sorte: number; passou: boolean; rivalPronto: boolean } | null
   /** O turbo da largada: até quando empurra e com que força (0..1); null antes de soltar. */
   turbo: { ate: number; forca: number; deLado: boolean; lado: number } | null
 }
@@ -247,7 +252,7 @@ export function novaArrancada(sorte = Math.random(), sorteRival = Math.random(),
     maoRival: (sorteRival * 5.13) % 1,
     turbo: null,
     // com estágio a árvore só arma quando o jogador estiver no estágio (o relógio dela ainda não existe)
-    ...(comEstagio ? { amarelaEm: Infinity, verdeEm: Infinity, estagio: { pre: false, stage: false, parado: 0, sorte } } : { estagio: null }),
+    ...(comEstagio ? { amarelaEm: Infinity, verdeEm: Infinity, estagio: { pre: false, stage: false, parado: 0, sorte, passou: false, rivalPronto: false } } : { estagio: null }),
   }
 }
 
@@ -258,15 +263,19 @@ export function novaArrancada(sorte = Math.random(), sorteRival = Math.random(),
 function estagiar(a: Arrancada, m: Medida, frente: number, dt: number) {
   const e = a.estagio
   if (!e || Number.isFinite(a.amarelaEm)) return
-  if (a.jog.queimou) { // passou da linha com a árvore apagada: ela arma para o outro, e a prova termina
+  if (a.jog.queimou) { // foi embora com a árvore apagada: ela arma para o outro, e a prova termina
     a.amarelaEm = a.t
     a.verdeEm = a.amarelaEm + ARRANCADA.amarelas * ARRANCADA.intervalo
     return
   }
   const bico = m.s + frente, E = ESTAGIO
-  e.pre = bico >= E.pre; e.stage = bico >= E.stage && bico <= E.fundo
+  // passou do fundo do estágio: as duas luzes apagam (o feixe do pré-estágio ficou para trás),
+  // como na árvore de verdade; dá ré e encosta de novo
+  e.passou = bico > E.fundo
+  e.pre = bico >= E.pre && !e.passou; e.stage = bico >= E.stage && !e.passou
   e.parado = e.stage && m.v < 0.3 ? e.parado + dt : 0
-  if (e.parado >= E.parado) {
+  // o rival encostando ainda: o jogador espera no estágio (a árvore arma com os dois prontos)
+  if (e.parado >= E.parado && e.rivalPronto) {
     a.jog.zero = m.s
     a.amarelaEm = a.t + E.espera[0] + e.sorte * (E.espera[1] - E.espera[0])
     a.verdeEm = a.amarelaEm + ARRANCADA.amarelas * ARRANCADA.intervalo
@@ -355,13 +364,17 @@ function andar(a: Arrancada, c: Corredor, quem: Quem, m: Medida, dt: number, ev:
   c.s = s
   // antes de a árvore armar (estágio) a verde ainda não tem hora: só passar do fundo do estágio queima
   const armada = Number.isFinite(a.verdeEm)
-  if (c.saiuEm === null && (armada ? s > ARRANCADA.saiu : m.s > ESTAGIO.fundo + ARRANCADA.saiu)) {
+  // (passou do estágio sem armar: as luzes apagam e ele pode voltar de ré; só `desiste` m adiante é ir embora)
+  if (c.saiuEm === null && (armada ? s > ARRANCADA.saiu : m.s > ESTAGIO.desiste)) {
     c.saiuEm = a.t; c.reacao = Number.isFinite(a.verdeEm) ? a.t - a.verdeEm : -(a.t > 0 ? 1 : 0); c.queimou = c.reacao < 0 || !Number.isFinite(a.verdeEm)
     ev.push({ tipo: "saiu", quem, reacao: c.reacao, queimou: c.queimou })
   }
   if (c.saiuEm === null) return
-  // o instante exato em que passou cada marca, pela fração do passo
-  const marca = (m: number) => antes < m && s >= m ? a.t - dt * ((s - m) / Math.max(1e-9, s - antes)) - c.saiuEm! : null
+  // o instante exato em que passou cada marca, pela fração do passo. Quem queimou não tem
+  // tempo (a prova é do outro), e um salto da projeção (o carro fora da faixa, perto da volta de
+  // retorno) não conta como passar: antes os 201 m e os 402 m saíam iguais no mesmo passo
+  const salto = s - antes > Math.max(v, 1) * dt * 3 + 1
+  const marca = (m: number) => !c.queimou && !salto && antes < m && s >= m ? a.t - dt * ((s - m) / Math.max(1e-9, s - antes)) - c.saiuEm! : null
   c.t60 ??= marca(ARRANCADA.pes60)
   c.t201 ??= marca(ARRANCADA.oitavo)
   if (c.t402 === null) {
@@ -416,6 +429,17 @@ export function passoArrancada(a: Arrancada, dt: number, jog: Medida, riv: Medid
   return ev
 }
 
+/**
+ * O automático não engata a ré segurando o freio (controle.ts, `semRe`): no estágio e com a árvore
+ * armada, esperando a verde com o pé no freio, o carro não pode sair de ré. Antes de encostar
+ * (ou passado do estágio) a ré engata, para ajeitar o carro.
+ */
+export function semReNaArrancada(a: Arrancada): boolean {
+  if (a.fase === "fim" || a.jog.saiuEm !== null) return false
+  const e = a.estagio
+  return !e || Number.isFinite(a.amarelaEm) || e.stage
+}
+
 /** Onde cada faixa começa: amostra da linha de largada e o lado (m, > 0 à esquerda). */
 export function pontoDeLargada(p: Pista, lado: number) {
   const i = Math.round(ARRANCADA.largada / PASSO), h = p.rumo[i]
@@ -431,8 +455,18 @@ export function porNaFaixa(p: Pista, c: Carro, lado: number, recua = 0): Projeca
   return projetar(p, c.x, c.y, g.i)
 }
 
-/** m andados desde a linha, ao longo da reta (a projeção, que não conta o zigue-zague). */
-export const andado = (proj: Projecao) => proj.s - ARRANCADA.largada
+let comprimento = 0
+/**
+ * m andados desde a linha, ao longo da reta (a projeção, que não conta o zigue-zague). Atrás do
+ * começo da reta (dando ré para ajeitar o carro, arrancada 4) a projeção dá a volta para o fim
+ * do traçado: lá o número fica negativo, e não 3 km adiante (antes a ré longa contava como
+ * ir embora e queimava).
+ */
+export function andado(proj: Projecao): number {
+  comprimento ||= montarPista(PISTA_ARRANCADA).comprimento
+  const s = proj.s - ARRANCADA.largada
+  return s > comprimento / 2 ? s - comprimento : s
+}
 
 /**
  * O rival: o mesmo carro, câmbio automático e controle de tração, na faixa da direita. Fica no
@@ -447,13 +481,34 @@ export class RivalArrancada {
   /** O pé que ele dosa (arrancada 3): alivia quando a traseira patina. */
   private pe = 1
   private pista: Pista
-  constructor(pista: Pista, def: CarroDef) {
-    this.pista = pista
+  /** `encosta`: começa atrás da linha e anda até ela antes da árvore (com o estágio do jogador). */
+  private encosta: boolean
+  constructor(pista: Pista, def: CarroDef, encosta = false) {
+    this.pista = pista; this.encosta = encosta
     this.carro = novoCarro(def)
-    this.proj = porNaFaixa(pista, this.carro, -ARRANCADA.faixa)
+    this.proj = porNaFaixa(pista, this.carro, -ARRANCADA.faixa, encosta ? ESTAGIO.recua : 0)
+  }
+
+  /**
+   * Encostando no estágio (arrancada 4): devagar até a linha, freia e fica. Pronto, avisa a
+   * prova (a árvore espera por ele) e larga de onde parou.
+   */
+  private encostar(a: Arrancada, dt: number) {
+    const c = this.carro, e = a.estagio!, falta = -this.s, v = velocidade(c)
+    // chega devagar e freia nos últimos centímetros (para no meio do estágio, sem passar)
+    const alvo = falta > 0.05 ? Math.min(ESTAGIO.rivalEncosta, 0.15 + falta * 0.8) : 0
+    const cmd: Comando = v < alvo ? { volante: 0, gas: 0.18, freio: 0, mao: false, tc: false } : { volante: 0, gas: 0, freio: alvo === 0 ? 1 : 0.3, mao: false, tc: false }
+    this.gas = cmd.gas
+    passoCarro(c, cmd, ASFALTO, dt)
+    this.proj = projetar(this.pista, c.x, c.y, this.proj.i)
+    if (alvo === 0 && v < 0.05) { e.rivalPronto = true; a.rival.zero = this.s }
   }
 
   passo(a: Arrancada, dt: number) {
+    if (a.estagio && !a.estagio.rivalPronto) {
+      if (this.encosta && a.fase !== "fim") { this.encostar(a, dt); return }
+      a.estagio.rivalPronto = true // já está na linha
+    }
     const c = this.carro, p = this.pista
     // vai na reação dele (que pode ser antes da verde: queima), com o pé errado no começo
     const pe = a.verdeEm + a.reacaoRival, vai = a.acesas + (a.verde ? 1 : 0) > 0 && a.t >= pe && a.fase !== "fim"

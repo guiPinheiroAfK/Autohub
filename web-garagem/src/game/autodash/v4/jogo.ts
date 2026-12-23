@@ -45,7 +45,7 @@ import { type Telemetria, descartarVolta, gravar, lerVolta, novaTelemetria } fro
 import { VENTO_PADRAO } from "./vento"
 import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeDrift, pilotoDeTeste, posicionar } from "./drift-tutorial"
 import { type Escola, PISTA_ESCOLA, novaEscola, passoEscola } from "./escola"
-import { type Arrancada, type EventoArrancada, PISTA_ARRANCADA, preparado, type RecordeArrancada, RivalArrancada, comandoDaArrancada, novaArrancada } from "./arrancada"
+import { type Arrancada, type EventoArrancada, PISTA_ARRANCADA, preparado, type RecordeArrancada, RivalArrancada, comandoDaArrancada, novaArrancada, semReNaArrancada } from "./arrancada"
 import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, passoDrift } from "./drift"
 import type { Feito, Prova } from "./prova"
 import { CORRIDA, type Corrida, type Resultado, EU, passoCorrida, infracoes } from "./corrida"
@@ -1162,6 +1162,8 @@ export class JogoV4 {
         cb.manual = this.demo ? false : this.sequencial
         cb.comEmbreagem = this.demo ? false : this.comEmbreagem
       }
+      // na arrancada, esperando a verde com o pé no freio, o automático não engata a ré
+      this.ct.semRe = !!this.arrancada && !acabou && semReNaArrancada(this.arrancada)
       let cmd = this.autopiloto ? this.autopiloto(this.mundo)
         : acabou ? this.desacelerar()
         : this.demo ? lerTeclas(this.ct, SEM_TECLA, this.mundo.carro, AJUDAS_DEMO, dt, this.demo(this.mundo))

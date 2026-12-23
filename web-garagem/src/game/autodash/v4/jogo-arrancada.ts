@@ -27,7 +27,7 @@ export function criarArrancada(jg: Jogo, sorte?: number, atraso = 0) {
   jg.mundo.proj = porNaFaixa(jg.pista, jg.mundo.carro, lado * ARRANCADA.faixa, jg.arrancada.estagio ? ESTAGIO.recua : 0)
   jg.mundo.voltaIni = null
   if (jg.online) { jg.rivalArrancada = null; return } // o outro carro vem da sala
-  jg.rivalArrancada = new RivalArrancada(jg.pista, preparado(jg.def))
+  jg.rivalArrancada = new RivalArrancada(jg.pista, preparado(jg.def), !!jg.arrancada.estagio)
   const pintura = (jg.visual.pintura + 1) % PINTURAS.length
   jg.cena.montarRivais([{ nome: jg.carro.nome, pintura, def: jg.def, visual: { ...VISUAL_PADRAO, forma: formaDoCarro(jg.carro.id), pintura } }])
 }
@@ -130,9 +130,21 @@ export function estadoDaArvore(jg: Jogo): EstadoArvore | null {
   const a = jg.arrancada
   if (!a) return null
   const [esq, dir] = jg.porFaixa(a)
+  // o estágio de cada faixa (arrancada 4): encostando, pelas luzes de verdade; armada a árvore,
+  // aceso até o carro sair. O rival encostando acende pela posição dele (o centro do carro)
+  const e = a.estagio, armada = Number.isFinite(a.amarelaEm)
+  const luzes = (c: typeof esq): [boolean, boolean] => {
+    if (c.saiuEm !== null) return [false, false]
+    if (!e || armada) return [true, true]
+    if (c === a.jog) return [e.pre, e.stage]
+    if (e.rivalPronto) return [true, true]
+    return [c.s >= ESTAGIO.pre && c.s <= ESTAGIO.fundo, c.s >= ESTAGIO.stage && c.s <= ESTAGIO.fundo]
+  }
+  const le = luzes(esq), ld = luzes(dir)
   return {
     acesas: a.fase === "arvore" ? a.acesas : 0,
-    estagio: [esq.saiuEm === null, dir.saiuEm === null],
+    pre: [le[0], ld[0]],
+    estagio: [le[1], ld[1]],
     verde: [a.verde && !esq.queimou, a.verde && !dir.queimou],
     vermelha: [esq.queimou || esq.falta === "faixa", dir.queimou || dir.falta === "faixa"],
   }

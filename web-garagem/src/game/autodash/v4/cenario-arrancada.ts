@@ -31,7 +31,9 @@ export interface CenaArrancada {
 export interface EstadoArvore {
   /** Amarelas acesas (0..3), nas duas colunas. */
   acesas: number
+  /** As lâmpadas do estágio (as de baixo) e, se vier, as do pré-estágio (as de cima; sem ele, iguais às do estágio). */
   estagio: readonly [boolean, boolean]
+  pre?: readonly [boolean, boolean]
   verde: readonly [boolean, boolean]
   vermelha: readonly [boolean, boolean]
 }
@@ -232,7 +234,8 @@ function montarArvore(): { grupo: Group; acender: (e: EstadoArvore) => void } {
     })
   }
   const acender = (e: EstadoArvore) => colunas.forEach((c, k) => {
-    c.estagio.forEach((l) => l(e.estagio[k]))
+    // as duas de cima são o pré-estágio, as duas de baixo o estágio
+    c.estagio.forEach((l, n) => l(n < 2 ? (e.pre ?? e.estagio)[k] : e.estagio[k]))
     c.amarelas.forEach((l, n) => l(e.acesas > n))
     c.verde(e.verde[k]); c.vermelha(e.vermelha[k])
   })

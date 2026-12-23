@@ -40,7 +40,8 @@ export const AJUDAS_PADRAO: Ajudas = { tc: true, abs: true, contra: true }
 
 export interface Teclas { esq: boolean; dir: boolean; gas: boolean; freio: boolean; mao: boolean; embreagem?: boolean }
 
-export interface Controle { volante: number; gas: number; freio: number; paradoNoFreio: number }
+/** `semRe`: o automático não engata a ré segurando o freio (no estágio da arrancada, esperando a verde com o pé no freio). */
+export interface Controle { volante: number; gas: number; freio: number; paradoNoFreio: number; semRe?: boolean }
 export const novoControle = (): Controle => ({ volante: 0, gas: 0, freio: 0, paradoNoFreio: 0 })
 
 const rampa = (v: number, alvo: number, sobe: number, desce: number, dt: number) =>
@@ -131,15 +132,18 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
   ct.freio = rampa(ct.freio, t.freio ? 1 : 0, RAMPA.freioSobe, RAMPA.freioDesce, dt)
   let gas = Math.max(ct.gas, pad?.gas ?? 0), freio = Math.max(ct.freio, pad?.freio ?? 0)
   const mao = t.mao || !!pad?.mao
-  // marcha ré: parado, segurar o freio engata; engatada, o freio vira o gás para trás e o
-  // gás vira freio, e o gás com o carro parado volta para a 1ª
+  // marcha ré no automático: parado, segurar o freio engata; engatada, o freio vira o gás para
+  // trás e o gás vira freio, e o gás com o carro parado volta para a 1ª. No sequencial (e no
+  // manual) é como num carro de verdade (dono, 22/12): a ré entra reduzindo da 1ª, parado
+  // (motor.ts), e aí o gás empurra para trás e o freio freia; segurar o freio não engata nada
   const cb = carro.cambio, parado = velocidade(carro) < RE.parado
-  if (!cb.re) {
+  if (cb.manual || (ct.semRe && !cb.re)) ct.paradoNoFreio = 0
+  else if (!cb.re) {
     ct.paradoNoFreio = parado && freio > 0.5 && gas < 0.05 ? ct.paradoNoFreio + dt : 0
     if (ct.paradoNoFreio > RE.engata) { cb.re = true; cb.marcha = 1; ct.paradoNoFreio = 0 }
   } else if (parado && gas > 0.3 && freio < 0.05) { cb.re = false; cb.marcha = 1 }
-  if (cb.re) [gas, freio] = [freio, gas]
-  else if (aj.drift && aj.contra && ct.gas >= (pad?.gas ?? 0)) gas *= gasDeDrift(carro)
+  if (cb.re && !cb.manual) [gas, freio] = [freio, gas]
+  else if (!cb.re && aj.drift && aj.contra && ct.gas >= (pad?.gas ?? 0)) gas *= gasDeDrift(carro)
   return {
     volante: ct.volante,
     // com o volante a assistida não mexe nas rodas: ela endireitaria o carro e o volante da tela
