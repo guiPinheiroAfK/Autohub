@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test"
 import { deflateRawSync } from "node:zlib"
 import { repoMemoria } from "../lib/autodash-v4-memoria.ts"
+import { TURN_TTL, turnDoAmbiente } from "../lib/autodash-v4-turn.ts"
 import { rotasV4 } from "./autodash-v4.ts"
 
 function compacto(extra: Record<string, unknown> = {}, n = 200) {
@@ -171,5 +172,42 @@ describe("sala ao vivo", () => {
     ]
     for (const c of ruins) expect((await json(app, `/autodash/v4/sala/${code}/oferta`, c)).status).toBe(400)
     expect((await app.request("/autodash/v4/sala/AB")).status).toBe(404)
+  })
+})
+
+describe("TURN da sala", () => {
+  const HOST_T = "host-turn-0001"
+  const criar = async (app: ReturnType<typeof rotasV4>) =>
+    ((await (await app.request("/autodash/v4/sala", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hostId: HOST_T, fisica: 7, pista: "proto-1", voltas: 3 }) })).json()) as { code: string }).code
+
+  test("só para sala que existe; sem chave, lista vazia", async () => {
+    const app = rotasV4(repoMemoria(), turnDoAmbiente({}))
+    expect((await app.request("/autodash/v4/sala/ZZZZ/turn")).status).toBe(404)
+    const code = await criar(app)
+    const r = await app.request(`/autodash/v4/sala/${code}/turn`)
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual({ iceServers: [] })
+  })
+
+  test("com a chave, pede ao Cloudflare e limpa a resposta", async () => {
+    let pedido: { url: string; corpo: string; auth: string } | null = null
+    const falso = (async (url: string, o: RequestInit) => {
+      pedido = { url, corpo: String(o.body), auth: (o.headers as Record<string, string>).Authorization }
+      return new Response(JSON.stringify({ iceServers: [{ urls: ["stun:stun.cloudflare.com:3478"] }, { urls: ["turn:turn.cloudflare.com:3478?transport=udp", "http://mal"], username: "u", credential: "c" }, { urls: 3 }] }), { status: 201 })
+    }) as unknown as typeof fetch
+    const app = rotasV4(repoMemoria(), turnDoAmbiente({ CLOUDFLARE_TURN_KEY_ID: "id1", CLOUDFLARE_TURN_KEY_TOKEN: "k1segredo" }, falso))
+    const code = await criar(app)
+    const j = (await (await app.request(`/autodash/v4/sala/${code}/turn`)).json()) as { iceServers: unknown[] }
+    expect(j.iceServers).toEqual([{ urls: ["stun:stun.cloudflare.com:3478"] }, { urls: ["turn:turn.cloudflare.com:3478?transport=udp"], username: "u", credential: "c" }])
+    expect(pedido!.url).toBe("https://rtc.live.cloudflare.com/v1/turn/keys/id1/credentials/generate-ice-servers")
+    expect(pedido!.auth).toBe("Bearer k1segredo")
+    expect(JSON.parse(pedido!.corpo)).toEqual({ ttl: TURN_TTL })
+  })
+
+  test("Cloudflare fora do ar: lista vazia, sem quebrar", async () => {
+    const falso = (async () => { throw new Error("rede") }) as unknown as typeof fetch
+    const app = rotasV4(repoMemoria(), turnDoAmbiente({ CLOUDFLARE_TURN_KEY_ID: "id1", CLOUDFLARE_TURN_KEY_TOKEN: "k" }, falso))
+    const code = await criar(app)
+    expect(await (await app.request(`/autodash/v4/sala/${code}/turn`)).json()).toEqual({ iceServers: [] })
   })
 })

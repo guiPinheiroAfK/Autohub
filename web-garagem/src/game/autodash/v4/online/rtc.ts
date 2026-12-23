@@ -1,10 +1,35 @@
 // AutoDash V4 — WebRTC nativo (estudo 06-online-host.md, seções 1 a 3; ADR 0017).
-// Sem dependência: RTCPeerConnection do navegador, STUN público da Cloudflare, sem TURN.
+// Sem dependência: RTCPeerConnection do navegador, STUN público da Cloudflare e, na sala com a
+// API, o TURN do Cloudflare para quem não conecta direto (`configDaSala`, 23/12).
 // Sem trickle ICE: espera juntar os candidatos (até ~3 s) e manda a descrição inteira de uma
 // vez, o que serve tanto para copiar e colar (sonda) quanto para a sinalização pela API (sala).
 
 export const STUN = "stun:stun.cloudflare.com:3478"
 export const CONFIG_RTC: RTCConfiguration = { iceServers: [{ urls: STUN }] }
+
+/** Até a API responder com o TURN (ms): passou, a sala segue só com o STUN. */
+export const ESPERA_TURN_MS = 4000
+
+/**
+ * A configuração da sala com o TURN (dono, 23/12: "salas diferentes tb"): a API pede ao
+ * Cloudflare uma credencial curta para esta sala (api/src/lib/autodash-v4-turn.ts). Com ela, quem
+ * está em redes que não se falam direto (4G, NAT simétrico) conecta pelo repasse. Sem a chave no
+ * servidor, API fora do ar ou resposta estranha: o STUN de sempre.
+ */
+export async function configDaSala(code: string, buscar: typeof fetch = (u, i) => fetch(u, i), base = "/api/autodash/v4"): Promise<RTCConfiguration> {
+  const corta = new AbortController(), t = setTimeout(() => corta.abort(), ESPERA_TURN_MS)
+  try {
+    const r = await buscar(`${base}/sala/${encodeURIComponent(code)}/turn`, { signal: corta.signal })
+    if (!r.ok) return CONFIG_RTC
+    const j = (await r.json()) as { iceServers?: unknown }
+    const lista = Array.isArray(j.iceServers) ? (j.iceServers as RTCIceServer[]).filter((x) => x && (typeof x.urls === "string" || Array.isArray(x.urls))) : []
+    return lista.length ? { iceServers: [{ urls: STUN }, ...lista] } : CONFIG_RTC
+  } catch {
+    return CONFIG_RTC
+  } finally {
+    clearTimeout(t)
+  }
+}
 /** Limite para juntar candidatos (s): passou, manda o que tiver. */
 export const ESPERA_ICE_MS = 3000
 

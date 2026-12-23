@@ -6,7 +6,7 @@ import { hex, km, miniatura } from "@/game/autodash/v4/lobby"
 import { gravarNome, lerNome } from "@/game/autodash/v4/online/fantasma-amigo"
 import { ConvitesHost, type Convite, criarResposta, lerChave, linkDoConvite } from "@/game/autodash/v4/online/chave"
 import { CorridaOnline } from "@/game/autodash/v4/online/corrida"
-import { CONFIG_RTC, aberto, aceitarResposta, criarCanais, oferta, receberCanais, responder } from "@/game/autodash/v4/online/rtc"
+import { CONFIG_RTC, aberto, aceitarResposta, configDaSala, criarCanais, oferta, receberCanais, responder } from "@/game/autodash/v4/online/rtc"
 import { type Sessao, SalaConvidado, SalaHost, ehArrancada, ehRodovia, maxJogadores, temVoltas } from "@/game/autodash/v4/online/sala"
 import { SinalHost, lerSala, novoId, pedirEntrada } from "@/game/autodash/v4/online/sinal"
 import { agendaReal, canalRtc } from "@/game/autodash/v4/online/transporte"
@@ -122,8 +122,10 @@ export default function AutoDashV4SalaPage() {
     const cfg = { pista, voltas: temVoltas(pista) ? voltas : ehArrancada(pista) ? 1 : 0, fisica: FISICA }
     const sessao = new SalaHost(agendaReal, euNaSala(nome, pista), cfg)
     const sinal = new SinalHost(agendaReal)
+    // o TURN da sala chega depois de criá-la (o código); até lá, o STUN
+    let rtc: RTCConfiguration = CONFIG_RTC
     sinal.aoConvidado = async (_peerId, _nome, ofertaTexto) => {
-      const pc = new RTCPeerConnection(CONFIG_RTC)
+      const pc = new RTCPeerConnection(rtc)
       const canais = receberCanais(pc)
       let resposta: string
       try { resposta = await responder(pc, ofertaTexto) } catch { pc.close(); return null }
@@ -137,6 +139,7 @@ export default function AutoDashV4SalaPage() {
     try {
       // a API guarda 1 a 9 voltas; livre (0) chega ao convidado pelo evento da sala
       const i = await sinal.criar({ ...cfg, voltas: cfg.voltas || 1 })
+      rtc = await configDaSala(i.code)
       setEstado(null)
       ligar(sessao, pista, { sinal, codigo: i.code, convites: null })
     } catch (e) {
@@ -166,16 +169,16 @@ export default function AutoDashV4SalaPage() {
     }
     const ruim = conferir(info)
     if (ruim) throw new Error(ruim)
-    const pc = new RTCPeerConnection(CONFIG_RTC)
-    pendente.current = pc
     setEstado("Preparando a conexão…")
+    const pc = new RTCPeerConnection(await configDaSala(code))
+    pendente.current = pc
     const { estado: e, evento: v } = criarCanais(pc)
     const of = await oferta(pc)
     setEstado("Esperando o dono da sala responder…")
     const resp = await pedirEntrada(agendaReal, code, novoId(), nome || "PILOTO", of)
-    setEstado("Conectando direto…")
+    setEstado("Conectando…")
     await aceitarResposta(pc, resp)
-    if (!(await aberto(v, ESPERA_CONEXAO))) throw new Error("Não deu para conectar direto com o dono da sala (a rede de um dos dois bloqueia). A sonda de conexão mostra o porquê.")
+    if (!(await aberto(v, ESPERA_CONEXAO))) throw new Error("Não deu para conectar com o dono da sala (a rede de um dos dois bloqueia, e o repasse do servidor não está ligado ou não passou). A sonda de conexão mostra o porquê.")
     pendente.current = null
     ligar(new SalaConvidado(agendaReal, canalRtc(pc, e, v), euNaSala(nome, info.pista), { pista: info.pista, voltas: info.voltas, fisica: FISICA }), info.pista, { sinal: null, codigo: null, convites: null })
   }

@@ -1,4 +1,5 @@
 import { Hono } from "hono"
+import { type GeradorTurn, turnDoAmbiente } from "../lib/autodash-v4-turn.ts"
 import { MAX_DADOS, type MetaFantasma, lerFantasmaCompacto } from "../lib/autodash-v4-fantasma.ts"
 
 /**
@@ -75,7 +76,7 @@ export function novoCodigo(n: number) {
 const CODIGO = /^[A-HJ-NP-Z2-9]{6}$/
 const CODIGO_SALA = /^[A-HJ-NP-Z2-9]{4}$/
 
-export function rotasV4(repo: RepoV4) {
+export function rotasV4(repo: RepoV4, turn: GeradorTurn = turnDoAmbiente()) {
   const r = new Hono()
 
   // POST /api/autodash/v4/fantasma — publica a melhor volta; devolve o código do desafio
@@ -128,6 +129,15 @@ export function rotasV4(repo: RepoV4) {
     const s = await sala(c.req.param("code").toUpperCase())
     if (!s) return c.json({ error: "Sala não encontrada (ou já largou)" }, 404)
     return c.json({ fisica: s.fisica, pista: s.pista, voltas: s.voltas, convidados: await repo.contarConvidados(s.code, "") })
+  })
+
+  // GET /api/autodash/v4/sala/:code/turn — os servidores ICE com o TURN (credencial curta), para
+  // conectar entre redes que não se falam direto. Só para uma sala que existe; sem a chave no
+  // ambiente, lista vazia (fica o STUN do navegador)
+  r.get("/autodash/v4/sala/:code/turn", async (c) => {
+    const s = await sala(c.req.param("code").toUpperCase())
+    if (!s) return c.json({ error: "Sala não encontrada (ou já largou)" }, 404)
+    return c.json({ iceServers: await turn() })
   })
 
   // POST /api/autodash/v4/sala/:code/oferta — o convidado manda a oferta (com os candidatos)
