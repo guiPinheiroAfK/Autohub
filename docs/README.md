@@ -26,6 +26,7 @@
 | [0015](adr/0015-autodash-modos-de-corrida.md) | AutoDash v3: modos de corrida como registro |
 | [0016](adr/0016-autodash-v4-pista-fisica-e-3d.md) | AutoDash V4: pista real, física nova e desenho em 3D (opção B escolhida; protótipo aguardando playtest) |
 | [0017](adr/0017-autodash-v4-webrtc.md) | AutoDash V4: salas ao vivo por WebRTC (STUN, sinalização pela API, estrela sem host autoritativo; 0009 segue no 2D) |
+| [0018](adr/0018-autodash-v4-turn.md) | AutoDash V4: TURN do Cloudflare para a sala entre redes diferentes (credencial curta pela API; sem a chave, só STUN) |
 
 ## Specs
 - [autodash/](specs/autodash/README.md) — minigame web (descrição do que o código faz hoje).

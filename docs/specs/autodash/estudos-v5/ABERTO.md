@@ -1,4 +1,4 @@
-# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 22/12)
+# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 23/12)
 
 Junta o "em aberto" de cada sessão. Os detalhes estão nas seções do `../PROTOTIPO-V4.md`.
 Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
@@ -880,4 +880,65 @@ sequencial e dps aperta W para dar ré… como se fosse um carro de vdd… todas
   - a prova inteira saiu limpa: reação 0,32 s, 201 m em 6,80 s, 402 m em 10,28 s.
 - **Fica com o dono:** a sensação da ré no teclado e no volante, e se o rival encostando
   (uns 4 s) deixa a espera longa demais.
+
+## Feito em 23/12: braços, burnout, widebody na malha, mecânica e sala entre redes
+
+O dono testou a ré ("tudo ok") e pediu o resto: "sinto uma leve falta dos braços dos
+personagens, kit estética vdd, isso também conta com modificações mecanicas a mais no carro, e
+burnout é legal só tem que subir o nível da fumaça", e depois "salas diferentes tb". O Regera do
+ZÊNITE ficou: "estou satisfeito".
+
+- **Braços dos motoristas do trânsito:** eles eram só cabeça e ombros no vidro. Agora têm
+  braço na janela, do ombro até o volante, e os dois braços descendo até o aro, vistos pelo
+  para-brisa. Usa a mesma malha instanciada, sem chamada de desenho a mais. Os pilotos dos
+  carros de corrida já tinham braços (piloto3d.ts), e os da cabine também (cabine3d.ts).
+- **Burnout na arrancada** (arrancada.ts `BURNOUT`, carro.ts `travaLinha`):
+  - antes do estágio, parado, freio e gás juntos travam a frente e soltam a traseira, que gira
+    na caixa molhada (`TRAVA_LINHA.agua`). O carro fica no lugar (andou 22 cm no teste);
+  - no estágio, os mesmos pedais voltam a ser o controle de largada;
+  - só nos de tração traseira. No 4×4 e na tração dianteira não há eixo solto, e o HUD avisa;
+  - o pneu esquenta em 2,5 s de roda girando e esfria em 45 s. A barra "PNEU" no HUD vai de
+    FRIO a QUENTE;
+  - quente, tira 40% do pneu frio da largada (`sabao`): de 0,1 a 0,25 s nos 402 m. Sem
+    burnout, a largada é a de sempre, número por número;
+  - o rival faz o dele por 1,6 s antes de encostar, sem ganhar o calor (o equilíbrio dele
+    segue o mesmo).
+- **A fumaça do burnout** (particulas3d.ts `BURNOUT_FUMACA`): a fumaça de pneu só saía acima de
+  3 m/s, então o burnout parado não soltava nada. Agora sai uma nuvem branca que cresce no ar
+  (até 3,4× o tamanho da de sempre) e fica 3,4 s, do jogador e do rival. O lote passou de 220
+  para 900 partículas, ainda numa chamada só. A opacidade ficou no meio: forte demais, a nuvem
+  tapava o carro inteiro na câmera de trás.
+- **Widebody nos carros de malha:** antes era só lábio, saia e difusor, porque o para-lama da
+  malha não abre. Agora vão alargadores na cor do carro sobre as quatro rodas, retos em cima e
+  inclinados nos lados, como os de parafusar, e as rodas saem 60% do alargamento. Para o HAYATE
+  caber nos 5 mil triângulos, a saia e o difusor perderam as faces que nunca aparecem.
+- **Mecânica** (preparacao.ts, aba nova "Mecânica" na Garagem):
+  - motor: Estágios 1 a 3, de +6% a +20% de torque;
+  - câmbio: curto ou longo;
+  - pneus: esportivo ou semi-slick, +3% e +6%;
+  - peso: alívio ou pelado, −5% e −10%;
+  - freios: esportivo ou corrida, +8% e +15%.
+
+  A ficha mostra 0–100, 0–200 e 100–0 de fábrica e com as peças, calculados pela própria
+  física. Tudo "Original" é o carro de sempre. Com peça trocada:
+  - o id de física muda, e recordes, fantasma e o recorde da arrancada ficam à parte;
+  - a volta não dá medalha;
+  - os rivais (da corrida, da arrancada e o de treino da Escola) seguem no carro de fábrica;
+  - na sala e no desafio vale o carro de fábrica.
+- **Sala entre redes diferentes** ([ADR 0018](../../../adr/0018-autodash-v4-turn.md)): a API dá
+  uma credencial curta do TURN do Cloudflare para a sala, e o jogo usa o TURN quando a conexão
+  direta não passa. **Só liga quando o dono puser `CLOUDFLARE_TURN_KEY_ID` e
+  `CLOUDFLARE_TURN_KEY_TOKEN` no Netlify.** Sem elas, fica como antes.
+- **Testes:** `burnout.test.ts`, `preparacao.test.ts`, `turn-sala.test.ts` e três testes da
+  rota na API.
+- **No navegador:**
+  - a aba Mecânica com o Estágio 3 mudou a ficha: 0–100 de 3,1 para 2,6 s, 0–200 de 9,8 para
+    8,1 s;
+  - o widebody no CARCARÁ mostrou os alargadores;
+  - a arrancada completa saiu limpa: burnout a 100%, 82% na verde, 402 m em 9,69 s a 245 km/h,
+    com o Estágio 3.
+- **Fica com o dono:**
+  - a quantidade de fumaça e se o alargador anguloso combina com cada carro;
+  - se a vantagem do pneu quente e das peças está boa;
+  - ligar o TURN e testar a sala com um amigo noutra rede (4G).
 

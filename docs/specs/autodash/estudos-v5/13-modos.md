@@ -246,6 +246,11 @@ Dono: "toda a parte de ajeitar o carro… como se fosse um carro de vdd".
 
 O detalhe está em ABERTO.md, "Feito em 22/12: a arrancada como carro de verdade".
 
+**Burnout (23/12):** antes do estágio, parado, freio e gás juntos (só tração traseira) giram a
+traseira com a frente presa. A nuvem de fumaça fica no ar, e o pneu esquenta. Quente, larga
+melhor: de 0,1 a 0,25 s nos 402 m. O rival faz o dele antes de encostar. Detalhe em ABERTO.md,
+"Feito em 23/12".
+
 ## Trânsito na rodovia, no jeito do AutoDash 1 (08/12)
 
 O dono: "o modo de trânsito tá bem ruim, não passa nenhuma sensação, o trânsito é estranho e…

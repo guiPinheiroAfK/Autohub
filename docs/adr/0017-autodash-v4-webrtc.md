@@ -22,7 +22,7 @@ direto com outro navegador, sem servidor no meio, é o WebRTC (`RTCPeerConnectio
    maxRetransmits: 0`, posições a 30 Hz, pacote binário de ~60 bytes) e `evento` (confiável e
    em ordem: sala, largada, voltas, chegada, resultado, saída).
 3. **STUN público** `stun:stun.cloudflare.com:3478`, grátis e sem conta. **Sem TURN** por
-   enquanto.
+   enquanto. (Desde 23/12 o TURN entra pelo [ADR 0018](0018-autodash-v4-turn.md).)
 4. **Sinalização pela API que já existe** (Netlify Function + Neon, migração v10): sala por
    código de 4 letras, oferta e resposta inteiras (**sem trickle ICE**: espera juntar os
    candidatos por até ~3 s), polling de 2 s **só no lobby da sala**, que **para na largada**.
