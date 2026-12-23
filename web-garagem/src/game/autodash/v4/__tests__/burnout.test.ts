@@ -73,4 +73,19 @@ describe("burnout", () => {
     ct.linha = true
     expect(lerTeclas(ct, { esq: false, dir: false, gas: true, freio: true, mao: false }, c, AJUDAS_PADRAO, 1).travaLinha).toBeFalsy()
   })
+
+  it("no automático, o burnout não engata a ré (soltar o gás antes do freio, ou o freio antes do gás)", () => {
+    const c = novoCarro(preparado(CARRO_PADRAO.def), 0, 0, 0), ct = novoControle()
+    ct.linha = true
+    const passo = (gas: boolean, freio: boolean, s: number) => {
+      for (let k = 0; k < s * HZ; k++) passoCarro(c, lerTeclas(ct, { esq: false, dir: false, gas, freio, mao: false }, c, AJUDAS_PADRAO, dt), ASFALTO, dt)
+    }
+    passo(false, true, 0.3) // o S um instante antes do W
+    passo(true, true, 2)    // o burnout
+    passo(false, true, 2)   // solta o W e segura o S
+    expect(c.cambio.re).toBe(false)
+    passo(false, false, 0.5)
+    passo(false, true, 1)   // soltou o freio: segurar de novo engata a ré (passou do estágio)
+    expect(c.cambio.re).toBe(true)
+  })
 })
