@@ -1,0 +1,329 @@
+// AutoDash V4 — as partículas do carro no desenho 3D (saiu do render3d.ts, 22/12): as marcas de
+// pneu no asfalto, a fumaça (dos pneus, do motor batido e o vapor do escape) e as faíscas (do
+// muro, do assoalho e as pedrinhas da brita). Só desenho: nada disto mexe na física.
+import { BufferAttribute, BufferGeometry, CanvasTexture, DynamicDrawUsage, type Group, Mesh, MeshBasicMaterial, Points, PointsMaterial, type Scene, Vector3 } from "three"
+import { type Carro, G, escorrega, velocidade } from "./carro"
+import { type Dano, ativo, destruido } from "./dano"
+import { EFEITOS, aquecerEscape, marcasDoPneu, vaporDoEscape } from "./efeitos-carro"
+import type { Pista } from "./pista"
+
+const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
+
+/** Quantas partículas, quanto vivem (s) e o tamanho (m) de cada lote. */
+const EMOCAO = {
+  fumaca: 220, fumacaVida: 1.6, fumacaTam: 2.4,
+  // muro: faíscas no canto que encosta
+  faiscas: 160, faiscaVida: 0.35, faiscaTam: 0.3, faiscaPorS: 260,
+  // pedrinhas da brita (no mesmo lote das faíscas: nenhuma chamada a mais): vivem mais e quicam
+  pedraVida: 0.9,
+}
+
+export class Particulas {
+  private marcas: BufferGeometry
+  private marcaIdx = 0
+  private fumaca!: Points
+  private fumacaVida = new Float32Array(EMOCAO.fumaca)
+  private fumacaTom = new Float32Array(EMOCAO.fumaca * 3) // cinza da fumaça ou bege da poeira de brita
+  private brita = 0
+  private fumacaVel = new Float32Array(EMOCAO.fumaca * 3)
+  private fumacaIdx = 0
+  private fumacaSobra = 0
+  private faiscas!: Points
+  private faiscaVida = new Float32Array(EMOCAO.faiscas)
+  private faiscaVel = new Float32Array(EMOCAO.faiscas * 3)
+  private faiscaIdx = 0
+  private faiscaSobra = 0
+  /** 0 faísca do muro, 1 pedrinha da brita, 2 faísca do assoalho: a cor, o tamanho e o quique mudam. */
+  private faiscaTipo = new Uint8Array(EMOCAO.faiscas)
+  private assoalho = 0; private assoalhoSobra = 0 // a prancha raspando no chão (efeitos-carro.ts)
+  private pedras = 0; private pedraSobra = 0
+  /** Fração da fumaça de cada partícula (o vapor do escape é quase transparente). */
+  private fumacaAlfa = new Float32Array(EMOCAO.fumaca).fill(1)
+  private calor = 0; private vaporSobra = 0; private gas = 0 // o escape quente (efeitos-carro.ts)
+  private escapeMundo = new Vector3()
+  private batidaNova = 0 // 0..1 da batida ainda não transformada em faísca
+  private contatoMuro: { x: number; y: number } | null = null
+  private ultimaRoda: ({ x: number; y: number; z: number } | null)[] = [null, null, null, null]
+  /** O chão sob o carro neste quadro (Cena3D.sentir). */
+  private grama = 0
+  /** O raspar no muro neste quadro (0..1). */
+  private raspa = 0
+  private ar = { x: 0, y: 0 }
+
+  private pista: Pista
+  private spray: readonly [number, number, number] | null
+
+  constructor(s: Scene, pista: Pista, spray: readonly [number, number, number] | null, corMarca: number) {
+    this.pista = pista; this.spray = spray
+    // marcas de pneu (anel de quadriláteros, preenchido conforme o carro escorrega)
+    this.marcas = new BufferGeometry()
+    const pos = new Float32Array(MARCAS * 4 * 3)
+    this.marcas.setAttribute("position", new BufferAttribute(pos, 3).setUsage(DynamicDrawUsage))
+    const idx: number[] = []
+    for (let q = 0; q < MARCAS; q++) idx.push(q * 4, q * 4 + 2, q * 4 + 1, q * 4 + 1, q * 4 + 2, q * 4 + 3)
+    this.marcas.setIndex(idx)
+    const mm = new Mesh(this.marcas, new MeshBasicMaterial({ color: corMarca, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
+    mm.frustumCulled = false
+    mm.renderOrder = -1 // no chão, antes da sombra dos carros
+    s.add(mm)
+    this.montarFumaca(s)
+    this.montarFaiscas(s)
+  }
+
+  /** O que o jogo conta do chão e da batida neste quadro (Cena3D.sentir); `batida` já é a força (0..1). */
+  sentir(grama: number, brita: number, extra: { assoalho: number; pedras: number; gas: number } | undefined, ar: { x: number; y: number }, raspa: number, muro: { x: number; y: number } | null, batida: number) {
+    this.grama = grama; this.brita = brita; this.ar = ar; this.raspa = raspa
+    this.assoalho = extra?.assoalho ?? 0; this.pedras = extra?.pedras ?? 0; this.gas = extra?.gas ?? 0
+    this.contatoMuro = muro
+    if (muro) this.batidaNova = Math.max(this.batidaNova, batida)
+  }
+
+  /** O carro saltou (corte de câmera, replay): as marcas não emendam com as de antes. */
+  soltarRodas() { this.ultimaRoda = [null, null, null, null] }
+
+  limparMarcas() {
+    ;(this.marcas.getAttribute("position").array as Float32Array).fill(0)
+    this.marcas.getAttribute("position").needsUpdate = true
+    this.soltarRodas()
+  }
+
+  /**
+   * Marcas de pneu (efeitos-carro.ts marcasDoPneu): a frente risca quando trava no freio, a
+   * traseira quando patina ou escorrega. Ficam no asfalto até o anel de MARCAS dar a volta.
+   */
+  marcar(c: Carro, i: number) {
+    const z = this.pista.z[i] + 0.02
+    const risca = marcasDoPneu(c)
+    const pos = this.marcas.getAttribute("position") as BufferAttribute
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+    const W = c.def.largura / 2 - 0.15
+    for (let k = 0; k < 4; k++) {
+      const lado = k % 2 ? W : -W, frente = k >= 2, eixo = frente ? c.def.a : -c.def.b
+      const x = c.x + cp * eixo - sp * lado, y = c.y + sp * eixo + cp * lado
+      const ant = this.ultimaRoda[k]
+      if (!(frente ? risca.frente : risca.tras)) { this.ultimaRoda[k] = null; continue }
+      if (ant && (x - ant.x) ** 2 + (y - ant.y) ** 2 < 0.5) continue
+      if (ant) {
+        const dx = x - ant.x, dy = y - ant.y, l = Math.hypot(dx, dy) || 1
+        const nx = -dy / l * 0.12, ny = dx / l * 0.12
+        const q = this.marcaIdx++ % MARCAS, a = pos.array as Float32Array, o = q * 12
+        a.set([ant.x + nx, ant.z, -(ant.y + ny), ant.x - nx, ant.z, -(ant.y - ny), x + nx, z, -(y + ny), x - nx, z, -(y - ny)], o)
+        pos.needsUpdate = true
+      }
+      this.ultimaRoda[k] = { x, y, z }
+    }
+  }
+
+  private montarFumaca(s: Scene) {
+    const g = new BufferGeometry(), n = EMOCAO.fumaca
+    g.setAttribute("position", new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage))
+    g.setAttribute("color", new BufferAttribute(new Float32Array(n * 4), 4).setUsage(DynamicDrawUsage))
+    const cv = document.createElement("canvas"); cv.width = cv.height = 64
+    const x = cv.getContext("2d")!, gr = x.createRadialGradient(32, 32, 0, 32, 32, 32)
+    gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.5, "rgba(255,255,255,0.5)"); gr.addColorStop(1, "rgba(255,255,255,0)")
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64)
+    const mat = new PointsMaterial({ size: EMOCAO.fumacaTam, map: new CanvasTexture(cv), vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true })
+    this.fumaca = new Points(g, mat)
+    this.fumaca.frustumCulled = false
+    s.add(this.fumaca)
+  }
+
+  private montarFaiscas(s: Scene) {
+    const g = new BufferGeometry(), n = EMOCAO.faiscas
+    g.setAttribute("position", new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage))
+    g.setAttribute("color", new BufferAttribute(new Float32Array(n * 4), 4).setUsage(DynamicDrawUsage))
+    // `tam`: fração do tamanho em cada ponto (a pedrinha é menor que a faísca), no mesmo lote
+    g.setAttribute("tam", new BufferAttribute(new Float32Array(n).fill(1), 1).setUsage(DynamicDrawUsage))
+    const mat = new PointsMaterial({ size: EMOCAO.faiscaTam, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }) // aditivo sumia contra a grama clara
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace("void main() {", "attribute float tam;\nvoid main() {").replace("gl_PointSize = size;", "gl_PointSize = size * tam;")
+    }
+    mat.customProgramCacheKey = () => "faisca-com-tamanho"
+    this.faiscas = new Points(g, mat)
+    this.faiscas.frustumCulled = false
+    s.add(this.faiscas)
+  }
+
+  /** Faíscas no canto que encosta no muro: um jorro na batida e um fio contínuo raspando. */
+  soltarFaiscas(c: Carro, h: number, z: number) {
+    const pos = this.faiscas.geometry.getAttribute("position") as BufferAttribute
+    const cor = this.faiscas.geometry.getAttribute("color") as BufferAttribute
+    const P = pos.array as Float32Array, C = cor.array as Float32Array, V = this.faiscaVel, n = EMOCAO.faiscas
+    const k = this.contatoMuro
+    this.soltarDoChao(c, h, z, P, V)
+    if (k) {
+      this.faiscaSobra += this.raspa * EMOCAO.faiscaPorS * h + (this.batidaNova > 0 ? 8 + 60 * Math.sqrt(this.batidaNova) : 0)
+      const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+      const gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
+      while (this.faiscaSobra >= 1) {
+        this.faiscaSobra--
+        const q = this.faiscaIdx++ % n
+        P[q * 3] = k.x; P[q * 3 + 1] = z + 0.35 + Math.random() * 0.25; P[q * 3 + 2] = -k.y
+        // quase na velocidade do carro (mais devagar elas ficavam atrás da câmera), e
+        // espirram para cima e para os lados
+        const u = 0.75 + Math.random() * 0.2
+        V[q * 3] = gx * u + (Math.random() - 0.5) * 5; V[q * 3 + 1] = 1 + Math.random() * 3.5; V[q * 3 + 2] = -gy * u + (Math.random() - 0.5) * 5
+        this.faiscaVida[q] = EMOCAO.faiscaVida * (0.5 + Math.random() * 0.5)
+        this.marcarFaisca(q, 0)
+      }
+    } else this.faiscaSobra = 0
+    this.batidaNova = 0
+    for (let q = 0; q < n; q++) {
+      const vida = this.faiscaVida[q]
+      if (vida <= 0) { C[q * 4 + 3] = 0; continue }
+      this.faiscaVida[q] = vida - h
+      V[q * 3 + 1] -= G * h
+      P[q * 3] += V[q * 3] * h; P[q * 3 + 2] += V[q * 3 + 2] * h
+      const y = P[q * 3 + 1] + V[q * 3 + 1] * h
+      if (this.faiscaTipo[q] === 1) {
+        // a pedrinha quica no chão perdendo quase tudo e para rolando
+        if (y < z + 0.03 && V[q * 3 + 1] < 0) { V[q * 3 + 1] *= -0.3; V[q * 3] *= 0.5; V[q * 3 + 2] *= 0.5 }
+        P[q * 3 + 1] = Math.max(z + 0.03, y)
+        const u = Math.min(1, vida / 0.25) // some no fim
+        C[q * 4] = 0.42; C[q * 4 + 1] = 0.37; C[q * 4 + 2] = 0.3; C[q * 4 + 3] = u
+        continue
+      }
+      P[q * 3 + 1] = Math.max(z + 0.02, y)
+      const u = Math.min(1, Math.max(0, vida / EMOCAO.faiscaVida))
+      if (this.faiscaTipo[q] === 2) { // titânio: amarela viva nascendo, laranja apagando, opaca até o fim
+        C[q * 4] = 1; C[q * 4 + 1] = 0.45 + 0.45 * u; C[q * 4 + 2] = 0.05 + 0.35 * u * u; C[q * 4 + 3] = Math.sqrt(u)
+        continue
+      }
+      C[q * 4] = 1; C[q * 4 + 1] = 0.55 + 0.4 * u; C[q * 4 + 2] = 0.15 + 0.5 * u * u; C[q * 4 + 3] = u
+    }
+    pos.needsUpdate = true; cor.needsUpdate = true
+  }
+
+  /**
+   * O que sai do chão sob o carro, no lote das faíscas: a faísca da prancha do assoalho
+   * (efeitos-carro.ts faiscaDoAssoalho), que nasce embaixo do meio do carro e fica para trás, e
+   * as pedrinhas que as rodas de trás jogam na brita (pedrasDaBrita), que sobem, caem e quicam.
+   */
+  private soltarDoChao(c: Carro, h: number, z: number, P: Float32Array, V: Float32Array) {
+    const n = EMOCAO.faiscas, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+    const gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
+    this.assoalhoSobra = this.assoalho > 0 ? this.assoalhoSobra + this.assoalho * EFEITOS.assoalho.porS * h : 0
+    while (this.assoalhoSobra >= 1) {
+      this.assoalhoSobra--
+      // na ponta de trás da prancha, entre o meio e o eixo traseiro: de trás já se vê
+      const q = this.faiscaIdx++ % n, f = -(0.4 + Math.random() * 0.7) * c.def.b, l = (Math.random() - 0.5) * c.def.largura * 0.6
+      P[q * 3] = c.x + cp * f - sp * l; P[q * 3 + 1] = z + 0.06; P[q * 3 + 2] = -(c.y + sp * f + cp * l)
+      // mais devagar que o carro: o rastro fica para trás e espirra baixo
+      const u = 0.6 + Math.random() * 0.25
+      V[q * 3] = gx * u + (Math.random() - 0.5) * 3; V[q * 3 + 1] = 0.4 + Math.random() * 1.6; V[q * 3 + 2] = -gy * u + (Math.random() - 0.5) * 3
+      this.faiscaVida[q] = EMOCAO.faiscaVida * (0.7 + Math.random() * 0.5)
+      this.marcarFaisca(q, 2)
+    }
+    this.pedraSobra = this.pedras > 0 ? this.pedraSobra + this.pedras * EFEITOS.brita.porS * h : 0
+    const W = c.def.largura / 2 - 0.15
+    while (this.pedraSobra >= 1) {
+      this.pedraSobra--
+      const q = this.faiscaIdx++ % n, lado = q % 2 ? W : -W
+      P[q * 3] = c.x - cp * (c.def.b + 0.35) - sp * lado; P[q * 3 + 1] = z + 0.1; P[q * 3 + 2] = -(c.y - sp * (c.def.b + 0.35) + cp * lado)
+      // o pneu as atira para trás e para o alto (no mundo, bem mais devagar que o carro)
+      const u = 0.2 + Math.random() * 0.3
+      V[q * 3] = gx * u + (Math.random() - 0.5) * 4; V[q * 3 + 1] = 1.5 + Math.random() * 3; V[q * 3 + 2] = -gy * u + (Math.random() - 0.5) * 4
+      this.faiscaVida[q] = EMOCAO.pedraVida * (0.6 + Math.random() * 0.4)
+      this.marcarFaisca(q, 1)
+    }
+  }
+
+  /** O tipo e o tamanho do ponto `q` do lote das faíscas (a pedrinha é bem menor). */
+  private marcarFaisca(q: number, tipo: 0 | 1 | 2) {
+    this.faiscaTipo[q] = tipo
+    const tam = this.faiscas.geometry.getAttribute("tam") as BufferAttribute
+    ;(tam.array as Float32Array)[q] = tipo === 1 ? 0.3 + Math.random() * 0.15 : tipo === 2 ? 0.4 + Math.random() * 0.25 : 1
+    tam.needsUpdate = true
+  }
+
+  /**
+   * O escape quente (efeitos-carro.ts aquecerEscape): depois de giro alto, parado ou devagar, sai
+   * um vapor fino e quase transparente da ponteira, que sobe e some (no grid, no box, na
+   * largada). Usa as partículas da fumaça, com pouca opacidade (`fumacaAlfa`).
+   */
+  vaporDoEscape(c: Carro, g: Group, h: number) {
+    this.calor = aquecerEscape(this.calor, c.cambio.rpm, c.def.motor.rpmCorte, this.gas, velocidade(c), h)
+    const taxa = vaporDoEscape(this.calor, velocidade(c))
+    this.vaporSobra = taxa > 0 ? this.vaporSobra + taxa * h : 0
+    if (this.vaporSobra < 1) return
+    const chama = (g.userData.chamas as Mesh[] | undefined)?.[0]
+    if (!chama) { this.vaporSobra = 0; return }
+    chama.getWorldPosition(this.escapeMundo)
+    const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
+    const P = pos.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
+    while (this.vaporSobra >= 1) {
+      this.vaporSobra--
+      const q = this.fumacaIdx++ % n
+      P[q * 3] = this.escapeMundo.x + (Math.random() - 0.5) * 0.2; P[q * 3 + 1] = this.escapeMundo.y + 0.1; P[q * 3 + 2] = this.escapeMundo.z + (Math.random() - 0.5) * 0.2
+      V[q * 3] = (Math.random() - 0.5) * 0.4 + this.ar.x * 0.3; V[q * 3 + 1] = 0.5 + Math.random() * 0.5; V[q * 3 + 2] = (Math.random() - 0.5) * 0.4 - this.ar.y * 0.3
+      this.fumacaVida[q] = EMOCAO.fumacaVida * 0.8
+      this.fumacaTom.set([0.92, 0.93, 0.95], q * 3)
+      this.fumacaAlfa[q] = 0.5 * (0.5 + 0.5 * this.calor)
+    }
+  }
+
+  /** Fumaça das rodas de trás: nasce quando o pneu escorrega, sobe, espalha e some. */
+  /**
+   * O motor batido fumega (lote 3): com a frente amassada a partir de ~40%, ou o carro
+   * destruído, sai fumaça escura do capô, mais grossa quanto pior. Usa as partículas da fumaça
+   * dos pneus (soltarFumaca as anda e apaga).
+   */
+  fumacaDoMotor(c: Carro, d: Dano, h: number, z: number) {
+    const frente = ativo(d, "frente"), quebrado = destruido(d)
+    const forca = quebrado ? 1 : Math.max(0, (frente - 0.4) / 0.6)
+    if (forca <= 0) return
+    let sobra = (this.fumegando.get(c) ?? 0) + forca * 26 * h
+    const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
+    const P = pos.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi), na = c.def.a + 0.5
+    while (sobra >= 1) {
+      sobra--
+      const q = this.fumacaIdx++ % n
+      P[q * 3] = c.x + cp * na + (Math.random() - 0.5) * 0.5; P[q * 3 + 1] = z + 0.9; P[q * 3 + 2] = -(c.y + sp * na) + (Math.random() - 0.5) * 0.5
+      V[q * 3] = (Math.random() - 0.5) * 0.6; V[q * 3 + 1] = 1.2 + Math.random(); V[q * 3 + 2] = (Math.random() - 0.5) * 0.6
+      this.fumacaVida[q] = EMOCAO.fumacaVida * 1.4
+      this.fumacaTom.set(quebrado ? [0.22, 0.22, 0.24] : [0.42, 0.42, 0.44], q * 3)
+      this.fumacaAlfa[q] = 1
+    }
+    this.fumegando.set(c, sobra)
+  }
+  /** Partícula que sobrou de cada carro fumegando (a fração de um quadro para o outro). */
+  private fumegando = new WeakMap<Carro, number>()
+
+  soltarFumaca(c: Carro, h: number, z: number) {
+    const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
+    const cor = this.fumaca.geometry.getAttribute("color") as BufferAttribute
+    const P = pos.array as Float32Array, C = cor.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
+    const v = velocidade(c), b = Math.abs(escorrega(c))
+    const forca = v < 3 ? 0 : Math.min(1, Math.max(0, b - 0.07) * 5 + (c.patinouR ? 0.7 : 0) + (c.travouF ? 0.4 : 0)) * (this.grama > 0.9 && !this.brita ? 0.3 : 1)
+      + (this.brita > 0.4 && v > 3 ? Math.min(1, v / 15) : 0) // brita levanta poeira mesmo sem escorregar
+    // na chuva e na neve as rodas levantam água (ou neve) andando rápido, mesmo sem escorregar
+    const spray = this.spray && v > 14 ? Math.min(1, (v - 14) / 30) * (this.pista.tempo?.roteiro ? Math.min(1, this.pista.tempo.molhada * 1.5) : 1) : 0
+    this.fumacaSobra += spray * 70 * h
+    this.fumacaSobra += forca * 90 * h // partículas por segundo no máximo
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi), W = c.def.largura / 2 - 0.15
+    while (this.fumacaSobra >= 1) {
+      this.fumacaSobra--
+      const q = this.fumacaIdx++ % n, lado = this.fumacaIdx % 2 ? W : -W
+      const x = c.x - cp * c.def.b - sp * lado, y = c.y - sp * c.def.b + cp * lado
+      P[q * 3] = x; P[q * 3 + 1] = z + 0.3; P[q * 3 + 2] = -y
+      // herda um pouco do carro e espalha
+      const gx = (c.vx * cp - c.vy * sp) * 0.15, gy = (c.vx * sp + c.vy * cp) * 0.15
+      V[q * 3] = gx + (Math.random() - 0.5) * 2; V[q * 3 + 1] = 0.8 + Math.random() * 0.8; V[q * 3 + 2] = -gy + (Math.random() - 0.5) * 2
+      this.fumacaVida[q] = EMOCAO.fumacaVida
+      const tom = this.brita > 0.4 ? [0.8, 0.7, 0.54] : this.spray && spray > forca ? this.spray : [0.85, 0.85, 0.85]
+      this.fumacaTom.set(tom, q * 3)
+      this.fumacaAlfa[q] = 1
+    }
+    for (let q = 0; q < n; q++) {
+      const vida = this.fumacaVida[q]
+      if (vida <= 0) { C[q * 4 + 3] = 0; continue }
+      this.fumacaVida[q] = vida - h
+      P[q * 3] += V[q * 3] * h; P[q * 3 + 1] += V[q * 3 + 1] * h; P[q * 3 + 2] += V[q * 3 + 2] * h
+      V[q * 3] *= 1 - 1.5 * h; V[q * 3 + 2] *= 1 - 1.5 * h
+      const u = vida / EMOCAO.fumacaVida
+      C[q * 4] = this.fumacaTom[q * 3]; C[q * 4 + 1] = this.fumacaTom[q * 3 + 1]; C[q * 4 + 2] = this.fumacaTom[q * 3 + 2]; C[q * 4 + 3] = 0.55 * u * u * this.fumacaAlfa[q]
+    }
+    pos.needsUpdate = true; cor.needsUpdate = true
+  }
+}

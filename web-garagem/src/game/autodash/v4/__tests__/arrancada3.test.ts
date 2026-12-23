@@ -54,8 +54,12 @@ describe("arrancada 3", () => {
     expect(Math.abs(fundo.a.jog.t402! - raso.a.jog.t402!)).toBeLessThan(0.05)
   })
 
-  it("passar do fundo do estágio antes de a árvore armar é queimar", () => {
-    expect(prova(ESTAGIO.fundo + 0.3, "dosa").a.jog.queimou).toBe(true)
+  it("parado logo depois do fundo do estágio, com a árvore apagada, não queima: as luzes apagam e a árvore não arma (arrancada 4)", () => {
+    const { a } = prova(ESTAGIO.fundo + 0.3, "dosa")
+    expect(a.jog.queimou).toBe(false)
+    expect(a.estagio!.passou).toBe(true)
+    expect(a.estagio!.stage).toBe(false)
+    expect(Number.isFinite(a.amarelaEm)).toBe(false)
   })
 
   it("sem controle de tração: dosar o pé chega mais rápido que o pé no fundo; e numa faixa ondulada, sem volante, ele sai dela", () => {

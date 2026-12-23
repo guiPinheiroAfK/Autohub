@@ -4,7 +4,7 @@ import { BufferAttribute, BufferGeometry, CanvasTexture, Color, Mesh, MeshBasicM
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
 import { casaDaGrade } from "./rivais"
-import { COR } from "./render3d"
+import { COR } from "./cores3d"
 
 /**
  * Altura do chão desenhado (asfalto e faixas até o muro, sem a espessura da zebra) no ponto

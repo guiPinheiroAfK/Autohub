@@ -27,8 +27,8 @@ const DICAS: Record<ModoDica, { titulo: string; linhas: string[]; toque?: string
   },
   arrancada: {
     titulo: "Arrancada",
-    linhas: ["Encoste devagar até as luzes do estágio acenderem.", "Freio e gás juntos seguram o giro; solte o freio na verde.", "Depois da chegada, o freio de mão abre o paraquedas."],
-    toque: ["Encoste devagar até as luzes do estágio acenderem.", "FREIO e GÁS juntos seguram o giro; solte o FREIO na verde.", "Depois da chegada, MÃO abre o paraquedas."],
+    linhas: ["Encoste devagar até as luzes do estágio acenderem; passou, dê ré.", "Freio e gás juntos seguram o giro; solte o freio na verde.", "Depois da chegada, o freio de mão abre o paraquedas."],
+    toque: ["Encoste devagar até as luzes do estágio acenderem; passou, dê ré.", "FREIO e GÁS juntos seguram o giro; solte o FREIO na verde.", "Depois da chegada, MÃO abre o paraquedas."],
   },
   escola: { titulo: "Escola de pilotagem", linhas: ["Cada lição repete até passar.", "R volta ao começo da lição."], toque: ["Cada lição repete até passar."] },
   tutorial: { titulo: "Tutorial de drift", linhas: ["Cada lição repete até acertar.", "3 mostra como se faz."], toque: ["Cada lição repete até acertar.", "VER mostra como se faz."] },

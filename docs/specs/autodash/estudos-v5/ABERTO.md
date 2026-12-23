@@ -1,4 +1,4 @@
-# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 21/12)
+# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 22/12)
 
 Junta o "em aberto" de cada sessão. Os detalhes estão nas seções do `../PROTOTIPO-V4.md`.
 Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
@@ -801,5 +801,83 @@ Um bot destruído é guinchado e sai da prova (o "reviver" da sala é só para g
   dar tranco no volante. A do G29 (forca-volante.ts) ainda espera o teste num volante de verdade:
   primeiro ela.
 - **Ficou de fora: dividir jogo.ts e render3d.ts.** Mexer na estrutura dos dois maiores arquivos
-  sem pedido e sem bug que peça é risco sem ganho para quem joga.
+  sem pedido e sem bug que peça é risco sem ganho para quem joga. (O dono pediu logo depois:
+  feito na seção abaixo.)
+
+## Feito em 22/12: jogo.ts e render3d.ts divididos
+
+Dono: "pode separar tudo". Sem mudar o que o jogo faz.
+
+- **render3d.ts** (1.893 → 1.179 linhas). A `Cena3D` guarda uma instância de cada parte e repassa
+  as chamadas; quem usa a cena chama tudo como antes.
+
+  | Arquivo | O que tem |
+  |---|---|
+  | `particulas3d.ts` (`Particulas`) | marcas de pneu, fumaça, faíscas, brita, assoalho, vapor e escape |
+  | `resgate3d.ts` (`Resgates`) | os guinchos |
+  | `cenario3d.ts` | pit lane com as garagens e a equipe, poças, árvores com as sombras, pórtico com as luzes, faixas da rodovia |
+  | `linha3d.ts` (`LinhaDeCorrida`) | a linha de corrida pintada |
+  | `retrovisor3d.ts` (`Retrovisor`) | o espelho de cima |
+  | `suspensao3d.ts`, `cores3d.ts` | constantes usadas por mais de um arquivo |
+
+- **jogo.ts** (3.156 → 1.614 linhas). Cada método virou `export function nome(jg: JogoV4, ...)`, e a
+  classe guarda um repasse de uma linha. As páginas, os testes e os próprios módulos chamam pelo
+  `JogoV4` como antes. No jogo.ts ficam os campos, o construtor, o laço de física (`passos`) e o
+  quadro.
+
+  | Arquivo | O que tem |
+  |---|---|
+  | `jogo-bandeiras.ts` | quando as bandeiras valem, o safety car solo e o da sala, o que vai para a tela e o rádio |
+  | `jogo-box.ts` | engenheiro, regras da sala, pneus dos rivais e dos bots, tempo da prova, quem vai ao box |
+  | `jogo-corrida.ts` | rivais e bots, grade, largada, voltas, destruídos, fim, pódio e a aula da Escola |
+  | `jogo-arrancada.ts` | a arrancada solo e a da sala, os recordes, os sons e a árvore |
+  | `jogo-transito.ts` | rodovia, buzina, drift, o fim de cada prova e os recordes |
+  | `jogo-espectador.ts` | assistir a quem ainda corre e a fita do replay |
+  | `jogo-entrada.ts` | teclado, controle e toque |
+  | `jogo-desenho.ts` | o quadro: cena, HUD, sons dos rivais e sinais |
+
+- **Como foi conferido:** um script comparou o corpo das 99 funções movidas com o da master: é o
+  mesmo texto, só com `this` trocado por `jg`. Duas diferem de propósito: `carrosNoBox`, porque
+  `EQUIPE_SAI` virou constante do módulo, e `sonsDaCorrida`, porque um comentário perdido voltou
+  para o `passos`. Também passaram tsc, lint, build e os testes, e cada modo foi jogado no
+  navegador: corrida com safety car e pódio, sala com bots, trânsito, drift, arrancada, Escola,
+  tutorial e relógio.
+- Como os módulos leem os campos do jogo, vários campos deixaram de ser `private`.
+
+## Feito em 22/12: a arrancada como carro de verdade
+
+Dono: "melhorar a arrancada, toda a parte de ajeitar o carro, a regra de engatou a ré no
+sequencial e dps aperta W para dar ré… como se fosse um carro de vdd… todas essas coisinhas".
+
+- **Ré no sequencial (e no manual):** a ré entra reduzindo da 1ª, quase parado (abaixo de
+  1,5 m/s, `RE.troca`). Aí o **W leva para trás e o S freia**, e é o jogador quem sobe para a 1ª.
+  Segurar o freio não engata nada. Trocar andando (1ª↔R) não entra: o HUD pisca "PARE PARA
+  ENGATAR A RÉ" (ou "A 1ª"). No automático segue como era: parado, segurar o freio engata a ré e
+  o freio vira o gás para trás.
+- **Passou do estágio:** com a árvore apagada não queima mais. As duas luzes do estágio apagam, o
+  HUD diz "PASSOU DO ESTÁGIO · DÊ RÉ" e explica a ré do câmbio em uso. Dá para voltar e encostar
+  de novo. Só quem passa 6 m da linha sem armar a árvore foi embora e queima
+  (`ESTAGIO.desiste`). Com a árvore armada, sair antes da verde continua sendo queimar.
+- **Atrás da reta:** dando ré para antes do começo, a distância agora fica negativa. Antes ela
+  dava a volta para o fim do traçado (uns 3,4 km) e contava como ir embora.
+- **O rival também encosta:** ele começa 3 m atrás, anda devagar até a linha e para no estágio.
+  A árvore só arma com os dois prontos, e o HUD mostra "NO ESTÁGIO · ESPERANDO O RIVAL".
+- **A árvore 3D** acende o pré-estágio (as duas lâmpadas de cima) e o estágio (as de baixo) pela
+  posição de cada carro, como a árvore do HUD. Antes as quatro ficavam acesas até o carro sair.
+- **Pé no freio esperando a verde:** no estágio e com a árvore armada, o automático não engata a
+  ré (`semRe` do controle). Antes, segurar o freio por 0,35 s parado engatava a ré e o carro
+  saía para trás. No sequencial, se a R ficou engatada no estágio, o HUD avisa: "DE RÉ · SUBA PARA
+  A 1ª ANTES DA VERDE".
+- **Tempos certos:** quem queima não ganha parcial. Um salto da projeção (o carro fora da faixa,
+  perto da volta de retorno) também não marca. Antes o placar mostrava os 201 m e os 402 m iguais
+  (8,834 s), porque os dois eram marcados no mesmo passo.
+- Na lista de comandos há uma linha da ré, e a dica da arrancada diz "passou, dê ré".
+- **Testes:** `re-sequencial.test.ts` e `arrancada4.test.ts`. O teste antigo "passar do fundo do
+  estágio é queimar" virou "parado logo depois do fundo não queima; as luzes apagam".
+- **No navegador:**
+  - passou 2 m do estágio, as luzes apagaram, reduziu para R, voltou com o W e as luzes acenderam;
+  - parado no estágio com o pé no freio por 5 s, a ré não engatou;
+  - a prova inteira saiu limpa: reação 0,32 s, 201 m em 6,80 s, 402 m em 10,28 s.
+- **Fica com o dono:** a sensação da ré no teclado e no volante, e se o rival encostando
+  (uns 4 s) deixa a espera longa demais.
 

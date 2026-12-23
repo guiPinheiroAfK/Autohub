@@ -19,6 +19,10 @@ export interface EstadoArrancada {
    */
   online?: boolean
   totalOutro?: number | null
+  /** Câmbio sequencial (ou manual): a dica de dar ré muda (arrancada 4). */
+  sequencial?: boolean
+  /** O carro do jogador está de ré (no sequencial, esquecer a R engatada na verde é sair para trás). */
+  re?: boolean
 }
 
 const seg = (t: number | null) => t === null ? "—" : t.toFixed(3).replace(".", ",")
@@ -28,7 +32,7 @@ const FALTA: Record<Falta, string> = { faixa: "SAIU DA FAIXA", frenagem: "NÃO P
 const reac = (c: Corredor) => c.reacao === null ? "—" : c.queimou ? `${seg(c.reacao)} (queimou)` : seg(c.reacao)
 
 export function desenharArrancada(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoArrancada) {
-  const s = H / 540, L = W / s, a = e.a
+  const s = H / 540, L = W / s, a = e.a, seq = !!e.sequencial, deRe = !!e.re
   x.save(); x.scale(s, s)
   x.textBaseline = "alphabetic"; x.textAlign = "center"
   x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
@@ -38,12 +42,22 @@ export function desenharArrancada(x: CanvasRenderingContext2D, W: number, H: num
   if (a.fase === "preparar" || a.fase === "arvore") {
     const e = a.estagio, encostando = e && a.fase === "preparar" && !Number.isFinite(a.amarelaEm)
     x.font = "bold 22px system-ui"; x.fillStyle = a.jog.queimou ? "#f87171" : "#fde68a"
-    x.fillText(a.jog.queimou ? "QUEIMOU · LUZ VERMELHA" : encostando ? (e.stage ? "NO ESTÁGIO · PARE" : e.pre ? "PRÉ-ESTÁGIO · MAIS UM POUCO" : "ENCOSTE NO ESTÁGIO") : a.fase === "preparar" ? "NA LINHA" : "ATENÇÃO…", L / 2, 120)
+    const esperaRival = encostando && e.stage && !e.rivalPronto
+    x.fillText(a.jog.queimou ? "QUEIMOU · LUZ VERMELHA" : encostando ? (e.passou ? "PASSOU DO ESTÁGIO · DÊ RÉ" : esperaRival ? "NO ESTÁGIO · ESPERANDO O RIVAL" : e.stage ? "NO ESTÁGIO · PARE" : e.pre ? "PRÉ-ESTÁGIO · MAIS UM POUCO" : "ENCOSTE NO ESTÁGIO") : a.fase === "preparar" ? "NA LINHA" : "ATENÇÃO…", L / 2, 120)
     x.font = "13px system-ui"; x.fillStyle = "#e5e7eb"
+    // de ré no estágio (sequencial): na verde o W levaria o carro para trás
+    if (deRe && seq && !a.jog.queimou && !(e?.passou)) {
+      x.font = "bold 15px system-ui"; x.fillStyle = "#fb923c"
+      x.fillText("DE RÉ · SUBA PARA A 1ª ANTES DA VERDE", L / 2, 182)
+      x.font = "13px system-ui"; x.fillStyle = "#e5e7eb"
+    }
     if (a.jog.queimou) x.fillText("Saiu antes da verde: a prova é do outro.", L / 2, 142)
-    else if (encostando) {
+    else if (encostando && e.passou) {
+      x.fillText("As luzes apagaram: volte até elas acenderem de novo.", L / 2, 142)
+      x.fillText(seq ? "Sequencial: parado, reduza da 1ª para a R e acelere; suba para a 1ª para encostar." : "Automático: parado, segure o freio até engatar a R (o freio vira o gás para trás).", L / 2, 160)
+    } else if (encostando) {
       x.fillText("Ande devagar até as duas luzes brancas acenderem e pare: a árvore arma sozinha.", L / 2, 142)
-      x.fillText("Passou da linha antes da verde: queimou (luz vermelha).", L / 2, 160)
+      x.fillText("Passou do estágio? Dê ré. Com a árvore armada, sair antes da verde é queimar.", L / 2, 160)
     } else {
       x.fillText("Saia na verde. Andar antes é queimar (luz vermelha).", L / 2, 142)
       x.fillText("Dica: embreagem e gás para subir o giro, e solte na verde: giro alto é turbo, e às vezes a traseira sai.", L / 2, 160)

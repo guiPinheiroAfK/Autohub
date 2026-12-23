@@ -62,6 +62,8 @@ export interface Cambio {
   recusou: number   // s mostrando que a redução foi recusada (giro alto demais)
   /** Marcha ré engatada (o gás empurra para trás, até `RE.kmh`). */
   re: boolean
+  /** s mostrando que a ré (ou a 1ª, saindo da ré) só engata com o carro quase parado (sequencial). */
+  pareParaRe?: number
   /** Embreagem apertada neste passo: o motor gira solto (o gás só sobe o giro). */
   embreagem: boolean
   /** Câmbio Manual com embreagem: as marchas só trocam com a embreagem apertada. */
@@ -118,7 +120,7 @@ export const EMBREAGEM = {
  * Marcha ré (pedido do dono, 05/12): parado, segurar o freio engata (controle.ts) ou, no
  * sequencial, reduzir da 1ª. A relação é a da 1ª, mais curta: corta a `kmh`.
  */
-export const RE = { kmh: 42, engata: 0.35 /* s parado segurando o freio */, parado: 0.8 /* m/s */ }
+export const RE = { kmh: 42, engata: 0.35 /* s parado segurando o freio */, parado: 0.8 /* m/s */, troca: 1.5 /* m/s: da ré para a 1ª (e vice-versa) só abaixo disto */ }
 
 /** Troca do sequencial: mais curta que a do automático. */
 export const TROCA_SEQUENCIAL = 0.6 // fração de `troca`
@@ -216,15 +218,22 @@ export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt:
   cb.desde += dt
   if (cb.recusou > 0) cb.recusou = Math.max(0, cb.recusou - dt)
   if (cb.semEmbreagem > 0) cb.semEmbreagem = Math.max(0, cb.semEmbreagem - dt)
+  if (cb.pareParaRe) cb.pareParaRe = Math.max(0, cb.pareParaRe - dt)
   // Manual com embreagem: trocar sem ela não entra
   if (cb.comEmbreagem && cb.pedido !== 0 && !embreagem) { cb.pedido = 0; cb.semEmbreagem = 0.8 }
   if (embreagem) return motorSolto(m, cb, v, gas, dt)
   if (cb.embreagem) { cb.embreagem = false; cb.kick = EMBREAGEM.janela } // acabou de soltar
   if (cb.kick > 0) cb.kick = Math.max(0, cb.kick - dt)
-  // sequencial: da 1ª para baixo, parado, engata a ré; da ré para cima, a 1ª
+  // sequencial: da 1ª para baixo, quase parado, engata a ré; da ré para cima, a 1ª (como num
+  // carro de verdade, andando não entra: avisa para parar)
   if (cb.manual && cb.pedido !== 0 && cb.trocando === 0) {
-    if (cb.re && cb.pedido > 0) { cb.re = false; cb.marcha = 1; cb.pedido = 0; cb.trocando = m.troca * TROCA_SEQUENCIAL }
-    else if (!cb.re && cb.pedido < 0 && cb.marcha === 1 && v < RE.parado) { cb.re = true; cb.pedido = 0; cb.trocando = m.troca * TROCA_SEQUENCIAL }
+    if (cb.re && cb.pedido > 0) {
+      if (v < RE.troca) { cb.re = false; cb.marcha = 1; cb.trocando = m.troca * TROCA_SEQUENCIAL } else cb.pareParaRe = 1.2
+      cb.pedido = 0
+    } else if (!cb.re && cb.pedido < 0 && cb.marcha === 1) {
+      if (v < RE.troca) { cb.re = true; cb.trocando = m.troca * TROCA_SEQUENCIAL } else cb.pareParaRe = 1.2
+      cb.pedido = 0
+    }
   }
   if (cb.re) return passoRe(m, cb, vx, gas, dt)
   if (cb.trocando > 0) cb.trocando = Math.max(0, cb.trocando - dt)
@@ -278,8 +287,8 @@ export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt:
 function motorSolto(m: MotorDef, cb: Cambio, v: number, gas: number, dt: number): number {
   cb.embreagem = true; cb.kick = 0
   if (cb.manual && cb.pedido !== 0) {
-    if (cb.re && cb.pedido > 0) { cb.re = false; cb.marcha = 1 }
-    else if (!cb.re && cb.pedido < 0 && cb.marcha === 1 && v < RE.parado) cb.re = true
+    if (cb.re && cb.pedido > 0) { if (v < RE.troca) { cb.re = false; cb.marcha = 1 } else cb.pareParaRe = 1.2 }
+    else if (!cb.re && cb.pedido < 0 && cb.marcha === 1) { if (v < RE.troca) cb.re = true; else cb.pareParaRe = 1.2 }
     else if (!cb.re) {
       const g = cb.marcha + cb.pedido
       if (g >= 1 && g <= m.marchas.length) {

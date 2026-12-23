@@ -1,0 +1,225 @@
+// AutoDash V4 — o quadro do Jogo (saiu do jogo.ts, 22/12): desenhar a cena e o HUD, os sons dos
+// rivais e da corrida e os sinais na tela.
+import { ALERTA, SEM_SINAIS, type Sinais, bitsDosSinais, pisca, sinaisDosBits } from "./sinais"
+import { desenharSinais } from "./hud-sinais"
+import { proximoBloqueio } from "./bloqueios"
+import { proximoRadar } from "./policia"
+import { type Carro, velocidade } from "./carro"
+import { noCarro } from "./volante"
+import { desenharHud } from "./hud"
+import { PINTURAS } from "./modelo"
+import { DE_FORA } from "./som-de-fora"
+import { DISPUTA, spotter } from "./disputa"
+import { RESGATE, poseDoFantasma, tempoDaVolta } from "./mundo"
+import { type MotorV4 } from "./som"
+import { CARROS } from "./carros"
+import { desenharTransito } from "./hud-transito"
+import { desenharDrift } from "./hud-drift"
+import { desenharTutorial } from "./hud-tutorial"
+import { desenharEscola } from "./hud-escola"
+import { desenharArrancada } from "./hud-arrancada"
+import { CORRIDA, penalidade, infracoes, posicaoDoJogador, voltaAtual } from "./corrida"
+import { desenharBandeira, desenharCorrida } from "./hud-corrida"
+import { naPistaSC } from "./safetycar"
+import { corDoTrecho } from "./bandeiras"
+import { naContramao } from "./trafego"
+import { desenharPneus } from "./hud-pneus"
+import { desenharLegendas } from "./acessivel"
+import { CHAVE_VIU_TECLAS, gravar as salvar } from "./salvos"
+import type { JogoV4 as Jogo } from "./jogo"
+import { GUINCHO, media } from "./jogo"
+
+/**
+ * Na corrida, a cada 0,25 s: o som de ganhar ou perder posição (só se a nova durar esse
+ * tempo, e no máximo um a cada 1,5 s: emparelhado, a ordem troca e destroca) e o sino ao
+ * entrar na última volta.
+ */
+export function sonsDaCorrida(jg: Jogo, t: number) {
+  const o = jg.ouvido, c = jg.corrida!
+  if (t - o.t < 0.25) return
+  o.t = t
+  const todos = jg.naCorrida(), L = jg.pista.comprimento
+  const pos = posicaoDoJogador(todos), volta = voltaAtual(c, todos[0].m, L)
+  if (o.pos && pos !== o.pos && t - o.ultimoSom > 1.5 && c.inicio !== null && t - c.inicio > 3) { jg.som?.evento(pos < o.pos ? "ganhou" : "perdeu"); jg.legenda(pos < o.pos ? "ganhou" : "perdeu"); o.ultimoSom = t }
+  if (o.volta && volta !== o.volta && volta === c.voltas && c.voltas > 1) { jg.som?.evento("ultima"); jg.legenda("ultima") }
+  o.pos = pos; o.volta = volta
+}
+
+/** Os carros que o desenho mistura entre passos (os da sala têm a interpolação deles). */
+export function carrosDesenhados(jg: Jogo): Carro[] {
+  const l = jg.desenhaveis
+  l.length = 0
+  l.push(jg.mundo.carro)
+  if (!jg.online) {
+    if (jg.rivalArrancada) l.push(jg.rivalArrancada.carro)
+    for (const r of jg.rivais) l.push(r.carro)
+  }
+  return l
+}
+
+/** O rival mais perto, à frente e atrás na pista (metros ao longo da volta). */
+export function vizinhos(jg: Jogo) {
+  const w = jg.mundo, L = jg.pista.comprimento
+  let frente: { nome: string; m: number } | null = null, tras: { nome: string; m: number } | null = null
+  for (const r of jg.rivais) {
+    const ds = (r.proj.s - w.proj.s + L) % L
+    if (ds < L / 2) { if (!frente || ds < frente.m) frente = { nome: r.nome, m: ds } }
+    else if (!tras || L - ds < tras.m) tras = { nome: r.nome, m: L - ds }
+  }
+  return { frente, tras }
+}
+
+/** Os sinais do quadro: a seta que desliga sozinha, o som da buzina e do relé, e as luzes dos outros. */
+export function quadroSinais(jg: Jogo, dt: number) {
+  const s = jg.sinais, agora = performance.now() / 1000, aceso = pisca(agora)
+  if (!jg.pausado) s.passo(jg.mundo.carro.delta, dt)
+  jg.som?.buzinar(s.buzina)
+  const piscando = s.alerta || s.seta !== 0
+  if (piscando && aceso !== jg.releAceso) jg.som?.rele(aceso)
+  jg.releAceso = piscando && aceso
+  const c = jg.cena.sinais, on = jg.online
+  c.jogador = s; c.aceso = aceso
+  if (on) {
+    on.sinais = bitsDosSinais(s)
+    c.rivais = on.outros().map((j): Sinais => {
+      const r = on.sessao.remotos.get(j.id), b = r?.ultimo?.sinais ?? 0
+      if (!b) return SEM_SINAIS
+      const dele = sinaisDosBits(b)
+      if (dele.buzina && agora >= (jg.proxBuzina.get(j.id) ?? 0)) { jg.proxBuzina.set(j.id, agora + 0.34); jg.buzinar(r!.carro) }
+      return dele
+    })
+  } else c.rivais = jg.rivais.map((r) => (r.mente.bravo > DISPUTA.bravo - 1.2 ? ALERTA : null)) // tocado pelo jogador: pisca o alerta
+  jg.transito?.carros.forEach((k, n) => {
+    if (!k.buzinou) return
+    k.buzinou = false
+    if (on?.sessao.host) on.buzinas.add(n)
+    jg.buzinar(k.carro, k.tipo === "carro" ? 1 : 0.62)
+  })
+}
+
+export function somDoRival(jg: Jogo) {
+  const c = jg.ouvidoCamera
+  // quem pode soar: os rivais da pista, o rival da arrancada e os amigos da sala ao vivo (o
+  // giro, a marcha e o pé deles vêm no pacote de estado)
+  // acha o mais perto primeiro e só dele monta a fonte (sem uma lista de objetos por quadro)
+  type Fonte = { carro: Carro; gas: number; rpm: number; marcha: number; trocando: boolean; cortou: boolean; motor?: MotorV4 }
+  let melhor: Fonte | null = null, d2 = Infinity
+  const perto = (k: Carro) => { const d = (k.x - c.x) ** 2 + (k.y - c.y) ** 2; if (d >= d2) return false; d2 = d; return true }
+  const doCambio = (k: Carro, gas: number): Fonte => ({ carro: k, gas, rpm: k.cambio.rpm, marcha: k.cambio.marcha, trocando: k.cambio.trocando > 0, cortou: k.cambio.cortou })
+  for (const r of jg.rivais) if (perto(r.carro)) { melhor = doCambio(r.carro, r.gas ?? 1); melhor.motor = CARROS.find((x) => x.id === r.idCarro)?.motor ?? jg.carro.motor }
+  const ra = jg.rivalArrancada
+  if (ra && perto(ra.carro)) melhor = doCambio(ra.carro, ra.gas)
+  if (jg.online) for (const j of jg.online.outros()) {
+    const r = jg.online.sessao.remotos.get(j.id), p = r?.ultimo
+    if (r && p && perto(r.carro)) melhor = { carro: r.carro, gas: p.gas, rpm: p.rpm, marcha: Math.max(1, p.marcha), trocando: false, cortou: false }
+  }
+  // de longe já se ouve chegando (antes calava a 120 m); distância, Doppler e lado são da câmera
+  if (!melhor || d2 > DE_FORA.alcance ** 2) return null
+  const e = jg.ouvidoCamera.de(melhor.carro)
+  return { rpm: melhor.rpm, dist: e.dist, aproxima: e.aproxima, lado: e.lado, gas: melhor.gas, marcha: melhor.marcha, trocando: melhor.trocando, cortou: melhor.cortou, motor: melhor.motor ?? jg.carro.motor }
+}
+
+export function desenharQuadro(jg: Jogo, dt: number): number {
+  const t0 = performance.now()
+  const w = jg.mundo, tv = tempoDaVolta(w)
+  // no desafio, o fantasma na pista é o do amigo
+  // no trânsito o fantasma não aparece: a prova é de pontos, não de volta
+  const pose = !jg.fantasmaLigado || jg.transito || jg.temDrift ? null : jg.desafio ? jg.desafio.pose(w) : w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
+  jg.cena.luzesLargada(jg.largada && !jg.largada.apagou ? jg.largada.acesas : 0)
+  const b = jg.bandeirasCorrida, L = jg.pista.comprimento
+  jg.cena.paineisDeBandeira(jg.bandeirasValem && (b.amarelas.size || b.verdes.length) ? (s) => corDoTrecho(b, L, s) : () => null)
+  const a = jg.arrancada, arvore = jg.estadoDaArvore()
+  if (a && arvore) {
+    const [esq, dir] = jg.porFaixa(a)
+    jg.cena.arvoreArrancada(arvore)
+    jg.cena.placarArrancada(0, esq.t402, esq.v402)
+    jg.cena.placarArrancada(1, dir.t402, dir.v402)
+  }
+  const on = jg.online?.carros()
+  if (on) jg.cena.desenharRivais(on.carros, dt, on.is)
+  else if (jg.rivalArrancada) jg.cena.desenharRivais([jg.rivalArrancada.carro], dt, [jg.rivalArrancada.proj.i])
+  else jg.cena.desenharRivais(jg.rivais.map((r) => r.carro), dt, jg.rivais.map((r) => r.proj.i))
+  if (jg.sc) jg.cena.safetyCar(naPistaSC(jg.sc) ? jg.sc.carro : null, jg.sc.proj.i, jg.sc.fase === "pista")
+  jg.cena.jogadorEmS = w.proj.s
+  if (jg.transito) jg.cena.desenharTrafego(jg.transito.carros, dt, jg.transito.bloqueios, jg.policia)
+  jg.cena.desenharBox(jg.carrosNoBox(), !!jg.corrida && jg.corrida.chegada.size > 0, dt)
+  // a coluna de cronometragem (detalhes3d.ts): as posições, duas vezes por segundo
+  if (t0 - jg.placarEm > 500) { jg.placarEm = t0; jg.cena.placar(!on && jg.rivais.length && !jg.arrancada ? jg.posicoes() : null) }
+  // volante de verdade (volante.ts): o do carro gira o mesmo que o da mão
+  const real = jg.pad?.real && !jg.demo && !jg.autopiloto ? jg.pad.real : null
+  jg.cena.volanteNaMao = real ? noCarro(real.giro, real.graus, w.carro.def).volante : null
+  if (jg.espectador) jg.passoEspectador(dt)
+  jg.cena.desenhar(w.carro, jg.freando, pose, dt, w.proj.i)
+  const hc = jg.hud.canvas
+  if (jg.espectador) { jg.hudEspectador(hc); return performance.now() - t0 }
+  if (jg.ajudaAuto && velocidade(w.carro) > 15) { jg.ajudaAuto = false; jg.mostrarAjuda = false }
+  if (jg.teclasAuto && velocidade(w.carro) > 15) { jg.teclasAuto = false; jg.mostrarTeclas = false; salvar(CHAVE_VIU_TECLAS, "1") }
+  // sugere o [R] quando o carro está parado fora do traçado
+  desenharHud(jg.hud, hc.width, hc.height, w, {
+    toque: jg.toquePx, zoom: jg.zoomHud,
+    rebobinou: jg.voltaRebobinada !== null && jg.voltaRebobinada === w.voltaIni,
+    semErro: jg.tutorial !== null,
+    penalidade: w.soPenalidade ? CORRIDA.penalidade : null,
+    advertencia: w.soPenalidade && !!jg.corrida && infracoes(jg.corrida, w.cortes) <= CORRIDA.advertencias,
+    semVolta: jg.tutorial !== null || jg.arrancada !== null || jg.transito !== null,
+    ajudas: jg.ajudas, fantasmaLigado: jg.fantasmaLigado && !jg.desafio && !jg.transito && !jg.temDrift, pausado: jg.pausado,
+    ajuda: jg.mostrarAjuda || jg.paradoT > RESGATE.parado,
+    fps: jg.mostrarFps || jg.opcoesAparelho.fps ? 1000 / media(jg.quadros) : null, msPorQuadro: media(jg.custo),
+    rotulos: jg.rotulos,
+    teclas: jg.mostrarTeclas ? {
+      apertadas: jg.teclas, cmd: jg.cmd,
+      acao: jg.acao && performance.now() - jg.acao.t < 800 ? jg.acao.nome : null,
+    } : null,
+    telemetria: jg.mostrarTelemetria ? jg.telemetria : null,
+    setores: jg.setores,
+    controle: jg.leitorPad.ativo && jg.pad !== null,
+    rivais: jg.online
+      ? jg.online.outros().flatMap((j) => { const c = jg.online!.bots.get(j.id)?.carro ?? jg.online!.sessao.remotos.get(j.id)?.carro; return c && !jg.online!.escondido(j.id) ? [{ x: c.x, y: c.y, cor: PINTURAS[j.visual.pintura % PINTURAS.length].corpo }] : [] })
+      : jg.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
+    vizinhos: jg.rivais.length ? jg.vizinhos() : null,
+    spotter: jg.rivais.length ? spotter(w.carro, jg.rivais.map((r) => r.carro)) : null,
+    drs: jg.drs.aberta,
+    posicoes: on || !jg.rivais.length ? null : jg.posicoes(),
+    etiquetas: jg.etiquetas(),
+    fimVolta: jg.fimVolta && w.t - jg.fimVolta.t < 3.5 && !jg.placar?.fim && !jg.drift?.fim ? jg.fimVolta : null,
+    engenheiro: jg.dicaEng && w.t - jg.dicaEng.t < 6 ? jg.dicaEng : null,
+    aviso: jg.avisoNaTela,
+    largada: jg.largada,
+    acerto: `${jg.carro.nome} · ${jg.acerto.nome} · N/U`,
+    carro: jg.carro.id,
+  }, jg.freando, pose)
+  jg.desafio?.desenhar(jg.hud, hc.width, hc.height, w, jg.fantasmaLigado)
+  if (jg.corrida) {
+    const c = jg.corrida, L = jg.pista.comprimento, todos = jg.naCorrida()
+    const eu = todos[0]
+    desenharCorrida(jg.hud, hc.width, hc.height, {
+      corrida: c, zoom: jg.zoomHud, t: w.t, comAviso: !!jg.avisoNaTela, foraDaLinha: w.voltaIni === null,
+      volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
+      penal: penalidade(c, w.cortes), bandeira: jg.bandeiraNaTela(), resultado: c.fase === "fim" ? jg.resultadoDaCorrida() : null,
+      rodape: jg.rodape(jg.etapaValeu ? "Enter segue para a tabela" : jg.opcoes.prova ? "Enter tenta de novo · Esc lobby" : "Enter corre de novo (com classificação) · Esc lobby"),
+    })
+    if (w.carro.pneu || w.carro.dano) {
+      jg.avisoDeBox()
+      const pit = jg.pista.pit, L = jg.pista.comprimento
+      desenharPneus(jg.hud, hc.width, hc.height, {
+        zoom: jg.zoomHud, pneu: w.carro.pneu, box: w.box, temPit: !!pit, tecla: "4", voltaDeVolta: jg.voltaDeVoltaAte !== null, dano: w.carro.dano,
+        ofertaBox: !!jg.ofertaBox, ateEntrada: jg.boxChamado && pit ? ((pit.entra - w.proj.s) % L + L) % L : null,
+        guincho: jg.destruidoEm === null ? null : Math.max(0, GUINCHO - (w.t - jg.destruidoEm)),
+      })
+    }
+  }
+  else if (jg.bandeirasValem || jg.scNaSalaComanda) { const b = jg.bandeiraNaTela(); if (b) desenharBandeira(jg.hud, hc.width, hc.height, b, w.t, jg.zoomHud) }
+  if (jg.escola) desenharEscola(jg.hud, hc.width, hc.height, jg.escola, w.t, jg.cmdEscola, jg.rodape("Enter repete a lição · R volta ao começo · Esc lobby"))
+  if (jg.tutorial) desenharTutorial(jg.hud, hc.width, hc.height, jg.tutorial, w.t, jg.rodape("Enter repete o tutorial · Esc lobby"))
+  if (jg.arrancada) desenharArrancada(jg.hud, hc.width, hc.height, { rodape: jg.rodape(jg.online ? "Esc sai da sala" : "Enter corre de novo · Esc lobby"), a: jg.arrancada, recorde: jg.recordeArrancada, novoRecorde: jg.novoRecordeArrancada, rival: jg.online?.outros()[0]?.nome ?? "RIVAL", online: !!jg.online, totalOutro: jg.totalDoOutro(), sequencial: jg.mundo.carro.cambio.manual, re: jg.mundo.carro.cambio.re })
+  if (jg.drift) desenharDrift(jg.hud, hc.width, hc.height, { rodape: jg.rodape("Enter corre de novo · O troca o modo · Esc lobby"), drift: jg.drift, recorde: jg.recordeDrift, novo: jg.novoRecordeDrift, t: w.t, piloto: jg.demo !== null && !jg.tutorial, bot: jg.driftDoBot, dano: jg.danoDoCarro() })
+  if (jg.placar) desenharTransito(jg.hud, hc.width, hc.height, { rodape: jg.rodape("Enter corre de novo · Esc lobby"), placar: jg.placar, recorde: jg.recordeTransito, novo: jg.novoRecordeTransito, t: w.t, contramao: naContramao(w, jg.via), via: jg.via, rodadas: jg.porRodada,
+    dano: jg.danoDoCarro(), policia: jg.policia,
+    bloqueio: jg.transito?.bloqueios ? proximoBloqueio(jg.transito.bloqueios, jg.pista.comprimento, w.proj.s) : null,
+    radar: jg.policia ? proximoRadar(jg.pista.comprimento, w.proj.s) : null,
+  })
+  jg.online?.desenharHud(jg.hud, hc.width, hc.height, w)
+  if (!jg.pausado && !jg.toquePx) desenharSinais(jg.hud, hc.width, hc.height, jg.sinais, performance.now() / 1000)
+  if (jg.legendas.ligadas) desenharLegendas(jg.hud, hc.width, hc.height, jg.legendas.textos(performance.now() / 1000))
+  return performance.now() - t0
+}
