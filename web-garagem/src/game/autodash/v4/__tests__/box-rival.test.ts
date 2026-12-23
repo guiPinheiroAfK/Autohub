@@ -2,7 +2,7 @@
 // na pit lane, para na vaga da garagem da equipe dele, troca e volta para a pista.
 import { describe, expect, it } from "vitest"
 import { CARRO_TESTE, HZ, novoCarro, velocidade } from "../carro"
-import { BOX_RIVAL, type ParadaRival, paradaFinal, pilotoDoBox, querBox } from "../boxRival"
+import { BOX_RIVAL, type ParadaRival, limiteDaTroca, paradaFinal, pilotoDoBox, querBox } from "../boxRival"
 import { novoDano } from "../dano"
 import { GARAGENS, PIT, entre, equipeVisivel, faixaPassagem, faixaTrabalho, muroDoLado, noBox, vagaDe } from "../pit"
 import { EQUIPES } from "../visual"
@@ -14,18 +14,31 @@ import { RIVAIS, novosRivais, passoRivais } from "../rivais"
 
 describe("box do rival: a decisão", () => {
   const carro = (desgaste: number) => ({ pneu: { ...novoPneu("medio"), desgaste }, dano: novoDano() }) as never
-  it("pelo pneu: no meio da prova longa, quando o pneu vai chegar gasto ao fim; nunca na curta", () => {
-    expect(querBox(carro(0.6), 3, 8, 0)).toBe("pneu") // o macio: 0,6 em 3 voltas, 1,6 no fim
+  it("pelo pneu: entre 60% e 40% restando, mais cedo com mais prova pela frente; nunca na curta", () => {
+    expect(querBox(carro(0.6), 3, 8, 0)).toBe("pneu") // 0,6 em 3 voltas: 1,6 no fim
     expect(querBox(carro(0.6), 3, 8, 1)).toBeNull() // já parou
-    expect(querBox(carro(0.36), 3, 8, 0)).toBeNull() // o médio na de 8: 0,96 no fim, compensa seguir (dono, 23/12)
-    expect(querBox(carro(0.5), 4, 8, 0)).toBeNull() // 1 no fim: ainda não compensa a pit lane
-    expect(querBox(carro(0.45), 3, 8, 0)).toBeNull() // vai gastar, mas o pneu ainda tem chão (quando)
-    expect(querBox(carro(0.45), 3, 8, 0, null, 0.4)).toBe("pneu") // o rival que entra mais cedo
-    expect(querBox(carro(0.4), 6, 8, 0)).toBeNull() // 0,53 no fim
-    expect(querBox(carro(0.3), 2, 5, 0)).toBeNull() // o macio na de 5: 0,75 no fim, sem parar
+    // o médio na de 8 (0,12 por volta): segue na 3ª e na 4ª e entra na 5ª, com ~40% restando (dono, 23/12)
+    expect(querBox(carro(0.36), 3, 8, 0)).toBeNull()
+    expect(querBox(carro(0.48), 4, 8, 0)).toBeNull()
+    expect(querBox(carro(0.6), 5, 8, 0)).toBe("pneu")
+    // o jeito de cada rival adianta ou atrasa a parada
+    expect(querBox(carro(0.45), 3, 8, 0)).toBeNull()
+    expect(querBox(carro(0.45), 3, 8, 0, null, 0)).toBe("pneu")
+    expect(querBox(carro(0.4), 6, 8, 0)).toBeNull() // 0,53 no fim: aguenta
+    expect(querBox(carro(0.3), 2, 5, 0)).toBeNull() // 0,75 no fim: aguenta (o penhasco)
     expect(querBox(carro(0.36), 3, 5, 0)).toBeNull() // corrida de 5 no médio: 0,6 no fim, sem parar
     expect(querBox(carro(0.15), 1, 3, 0)).toBeNull() // corrida curta
     expect(querBox(carro(0.3), 10, 11, 0)).toBeNull() // falta 1 volta
+  })
+  it("o de chuva troca antes: abaixo de 80% já perde, abaixo de 70% é perigoso (dono, 23/12)", () => {
+    const chuva = (desgaste: number) => ({ pneu: { ...novoPneu("chuva"), desgaste }, dano: novoDano() }) as never
+    expect(querBox(chuva(0.15), 3, 8, 0)).toBeNull() // ainda 85%
+    expect(querBox(chuva(0.25), 3, 8, 0)).toBe("pneu") // 75%, com 5 voltas pela frente
+    expect(querBox(chuva(0.24), 3, 6, 0)).toBeNull() // com menos prova, estica mais
+    expect(querBox(chuva(0.27), 3, 6, 0)).toBe("pneu")
+    expect(querBox(chuva(0.15), 3, 5, 0)).toBeNull() // 0,25 no fim: aguenta sem parar
+    expect(limiteDaTroca("chuva", 1)).toBeCloseTo(0.2)
+    expect(limiteDaTroca("medio", 0)).toBeCloseTo(0.6)
   })
   it("pelo dano: batido como o aviso do jogador, faltando ao menos uma volta", () => {
     const c = { pneu: novoPneu("medio"), dano: { ...novoDano(), frente: 1, direita: 0.9 } } as never

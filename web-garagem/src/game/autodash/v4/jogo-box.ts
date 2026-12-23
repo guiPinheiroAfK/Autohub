@@ -3,7 +3,7 @@
 import { type Carro } from "./carro"
 import { dica, trechosDe } from "./engenheiro"
 import { RIVAIS, VISUAIS_RIVAIS } from "./rivais"
-import { BOX_RIVAL, type ParadaRival, naJanela, paradaFinal, pilotoDoBox, pneuQueAPistaPede, querBox } from "./boxRival"
+import { type ParadaRival, naJanela, paradaFinal, pilotoDoBox, pneuQueAPistaPede, querBox } from "./boxRival"
 import type { CarroNoBox, FaseNoBox } from "./equipe3d"
 import { type PlanoDaParada } from "./oficina"
 import { PIT, entre, vagaDe } from "./pit"
@@ -63,8 +63,8 @@ export function calcarPneus(jg: Jogo) {
  * O pneu de cada rival: o do engenheiro, e no seco um passo mais macio para quem ataca e
  * um mais duro para quem poupa (jeito, disputa.ts). Numa corrida longa a escolha pesa.
  */
-/** O gasto em que o rival `k` entra para trocar o pneu (boxRival.ts `quando`): cada um o seu. */
-const quandoDoRival = (k: number) => BOX_RIVAL.quando + BOX_RIVAL.variaQuando * ((k * 0.618) % 1)
+/** O jeito do rival `k` (0..1) na janela da troca de pneu (boxRival.ts `querBox`): cada um o seu. */
+const quandoDoRival = (k: number) => (k * 0.618) % 1
 
 export function pneuDoRival(jg: Jogo, nome: string): Composto {
   const eng = jg.pneuDoEngenheiro()

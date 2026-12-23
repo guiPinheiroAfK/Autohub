@@ -975,7 +975,12 @@ corrida parados ou no meio da pit lane") e pediu: "pode começar pelos bots e dp
   - na carreira, os rivais da Copa Estreia andam 3% mais devagar que a referência, e os da Copa
     das Águas 1,5% (`FOLGA_CARREIRA`). Sem recorde do jogador a referência é o ouro, e o páreo já
     pedia o ouro na primeira copa;
-  - o rival só para pelo pneu se vai chegar bem depois do penhasco (`gastoNoFim` 1,1, antes 0,8),
-    e entra quando o pneu chega no gasto dele (0,5 a 0,7, cada um o seu). O médio faz as 8 voltas
-    sem parar, e o macio para uma vez.
+  - o rival troca o pneu numa janela (dono: "entre 60 a 40% ... dependendo de quantas voltas
+    faltam e também do tipo de pneu"; `BOX_RIVAL.janela`). No seco ele para com 60% a 40%
+    restando, mais cedo com muita prova pela frente. O de chuva e o de cravos param com 80% a 70%
+    ("abaixo de 70% se torna genuinamente perigoso"). Quem chega ao fim sem passar do que o pneu
+    aguenta (25% restando no seco, 70% no de chuva) não para. Cada rival adianta ou atrasa um
+    pouco, para não pararem todos juntos. O médio na corrida de 8 entra lá pela 5ª volta.
+  - a física do pneu é a mesma para todos os compostos (a aderência cai devagar até 25% restando
+    e depois despenca). O pneu de chuva não perde mais que os outros.
 
