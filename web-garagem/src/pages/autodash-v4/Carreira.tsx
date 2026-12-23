@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { Banknote, Car, Lock, Trophy, Wrench } from "lucide-react"
-import { COPAS, acabou, copaDe, gravarCampeonato, lerCampeonato, novoCampeonato } from "@/game/autodash/v4/campeonato"
+import { COPAS, FOLGA_CARREIRA, acabou, copaDe, gravarCampeonato, lerCampeonato, novoCampeonato } from "@/game/autodash/v4/campeonato"
 import {
   CARREIRA, CARROS_CARREIRA, type Carreira as Car3D, PESO_COPA, PESO_NIVEL, comprarCarro, copaAberta, gravarCarreira, instalarPeca, lerCarreira, novaCarreira,
   precoDaPeca, precoDoCarro, prepDe, premioDaCopa, premioDaEtapa, reais, temPeca, venderCarro,
@@ -99,7 +99,7 @@ function Copas({ c, escolhas, aoTrocar, aoCampeonato, aoLoja }: { c: Car3D; esco
               className={cn("flex flex-col items-start gap-1 rounded-xl border p-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50", ativa ? "border-red-500/60 bg-red-500/10" : "border-border bg-surface hover:border-border-strong")}
             >
               <span className="flex w-full items-center justify-between font-display text-[15px] font-bold">{x.nome}{!aberta ? <Lock className="size-4 text-faint-foreground" /> : melhor ? <span className="text-[12px] text-amber-400">{melhor}º</span> : null}</span>
-              <span className="text-[12px] text-muted-foreground">{aberta ? `${x.etapas.length} etapas · ×${PESO_COPA[x.id] ?? 1} no prêmio` : `Pódio na ${COPAS[k - 1].nome} abre esta`}</span>
+              <span className="text-[12px] text-muted-foreground">{aberta ? `${x.etapas.length} etapas · ×${PESO_COPA[x.id] ?? 1} no prêmio${FOLGA_CARREIRA[x.id] ? " · rivais mais calmos" : ""}` : `Pódio na ${COPAS[k - 1].nome} abre esta`}</span>
             </button>
           )
         })}

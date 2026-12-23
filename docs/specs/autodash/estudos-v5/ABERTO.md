@@ -969,4 +969,13 @@ corrida parados ou no meio da pit lane") e pediu: "pode começar pelos bots e dp
 - **No navegador:** comprar, instalar o Estágio 2 e começar a Copa Estreia; a etapa saiu com
   `faisca-1-prep20000`; o prêmio entrou pelo mesmo `aoEtapa` do jogo e o aviso apareceu.
 - **Fica com o dono:** os preços e prêmios (se a carreira anda rápida ou lenta demais).
+- **Depois do teste do dono** ("poderia ter mais voltas", "a primeira copa é MUITO difícil",
+  "sempre que chega na 3ª volta eles vão trocar pneu, eu só não troco"):
+  - as etapas das copas têm 5 voltas (antes 3), e a última do Grande Prêmio tem 8;
+  - na carreira, os rivais da Copa Estreia andam 3% mais devagar que a referência, e os da Copa
+    das Águas 1,5% (`FOLGA_CARREIRA`). Sem recorde do jogador a referência é o ouro, e o páreo já
+    pedia o ouro na primeira copa;
+  - o rival só para pelo pneu se vai chegar bem depois do penhasco (`gastoNoFim` 1,1, antes 0,8),
+    e entra quando o pneu chega no gasto dele (0,5 a 0,7, cada um o seu). O médio faz as 8 voltas
+    sem parar, e o macio para uma vez.
 

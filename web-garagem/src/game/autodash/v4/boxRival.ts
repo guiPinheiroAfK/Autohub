@@ -17,8 +17,18 @@ import { type Pista, pontoLateral } from "./pista"
 import { type Composto, PNEU_GASTO, novoPneu } from "./pneus"
 
 export const BOX_RIVAL = {
-  /** Gasto do pneu previsto para a bandeirada a partir do qual vale parar. */
-  gastoNoFim: 0.8,
+  /**
+   * Gasto do pneu previsto para a bandeirada a partir do qual vale parar: bem depois do penhasco
+   * (0,75). Com 0,8 todos paravam lá pela 3ª volta das corridas de 8 no médio (dono, 23/12:
+   * "sempre que chega na 3ª volta eles vão trocar pneu, eu só não troco") e perdiam mais na pit
+   * lane do que o pneu gasto tirava; agora o médio faz as 8 sem parar, e o macio para uma vez.
+   */
+  gastoNoFim: 1.1,
+  /**
+   * Gasto em que ele entra (gasta o pneu antes de trocar), mais até `variaQuando` de um rival
+   * para o outro, para não pararem todos na mesma volta. Faltando 2 voltas ele já não espera.
+   */
+  quando: 0.5, variaQuando: 0.2,
   /** Fração da prova antes da qual ele não para pelo pneu (não troca pneu quase novo). */
   cedo: 0.3,
   /** Gravidade do dano (dano.ts) que leva ao box, como o aviso do jogador. */
@@ -72,18 +82,19 @@ const suave = (u: number) => { const v = Math.min(1, Math.max(0, u)); return v *
 
 /**
  * Para no box nesta volta? Pelo pneu: o gasto até aqui, no ritmo de até aqui, passa de
- * `gastoNoFim` na bandeirada, faltando ao menos 2 voltas (e não no começo da prova). Pelo
+ * `gastoNoFim` na bandeirada, faltando ao menos 2 voltas (e não no começo da prova), e o pneu
+ * já chegou no `quando` dele. Pelo
  * dano: grave como o aviso do jogador, faltando ao menos 1 volta. `feitas` e `voltas` são da
  * corrida; `jaParou` conta as paradas dele (uma pelo pneu basta).
  */
-export function querBox(c: Carro, feitas: number, voltas: number, jaParou: number, pede: Composto | null = null): ParadaRival["motivo"] | null {
+export function querBox(c: Carro, feitas: number, voltas: number, jaParou: number, pede: Composto | null = null, quando: number = BOX_RIVAL.quando): ParadaRival["motivo"] | null {
   const faltam = voltas - feitas
   if (c.dano && faltam >= 1 && gravidade(c.dano) >= BOX_RIVAL.dano) return "dano"
   // a pista molhou (ou secou) e o pneu é o errado: troca, mesmo que já tenha parado
   if (c.pneu && pede && pede !== c.pneu.composto && faltam >= 1) return "tempo"
   if (c.pneu && !jaParou && faltam >= 2 && feitas >= Math.max(1, voltas * BOX_RIVAL.cedo)) {
     const noFim = c.pneu.desgaste * voltas / Math.max(1, feitas)
-    if (noFim >= BOX_RIVAL.gastoNoFim && c.pneu.desgaste < PNEU_GASTO.penhasco + 0.2) return "pneu"
+    if (noFim >= BOX_RIVAL.gastoNoFim && (c.pneu.desgaste >= quando || faltam <= 2) && c.pneu.desgaste < PNEU_GASTO.penhasco + 0.2) return "pneu"
   }
   return null
 }

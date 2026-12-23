@@ -89,4 +89,11 @@ describe("carreira: copas e prêmios", () => {
     // fora da carreira, nada de prep (vale a da Garagem)
     expect(proximaProva({ ...copa("estreia"), carreira: undefined }, prep)!.prep).toBeUndefined()
   })
+  it("na carreira os rivais da primeira copa andam mais calmos; a do Grande Prêmio, não", () => {
+    expect(proximaProva(copa("estreia"))!.folgaRivais).toBeGreaterThan(0)
+    expect(proximaProva(copa("brasil"))!.folgaRivais).toBe(0)
+    expect(proximaProva({ ...copa("estreia"), carreira: undefined })!.folgaRivais).toBeUndefined()
+    // mais voltas por etapa (dono, 23/12)
+    expect(COPAS.every((x) => x.etapas.every((e) => e.voltas >= 5))).toBe(true)
+  })
 })

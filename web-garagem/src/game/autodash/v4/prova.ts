@@ -35,6 +35,8 @@ export interface Prova {
   campeonato?: boolean
   /** A preparação deste carro nesta prova (a da carreira); sem ela, a da Garagem. */
   prep?: Preparacao
+  /** Fração do tempo de referência somada ao dos rivais (a carreira começa mais calma). */
+  folgaRivais?: number
 }
 
 /** Um feito do jogador. Só provas limpas: o piloto de teste dirigindo não conta. */
