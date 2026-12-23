@@ -1,14 +1,14 @@
 // Lote 4 (dono, 09/12): o rival para no box como o jogador. Decide pelo pneu ou pelo dano, entra
 // na pit lane, para na vaga da garagem da equipe dele, troca e volta para a pista.
 import { describe, expect, it } from "vitest"
-import { CARRO_TESTE, HZ, velocidade } from "../carro"
+import { CARRO_TESTE, HZ, novoCarro, velocidade } from "../carro"
 import { BOX_RIVAL, type ParadaRival, paradaFinal, pilotoDoBox, querBox } from "../boxRival"
 import { novoDano } from "../dano"
 import { GARAGENS, PIT, entre, equipeVisivel, faixaPassagem, faixaTrabalho, muroDoLado, noBox, vagaDe } from "../pit"
 import { EQUIPES } from "../visual"
 import { Group, Vector3 } from "three"
 import { GARAGEM_3D, porNaPorta } from "../garagens3d"
-import { PISTAS, PISTA_TESTE, montarPista, projetar } from "../pista"
+import { PISTAS, PISTA_TESTE, montarPista, pontoLateral, projetar } from "../pista"
 import { novoPneu, pneuGasto } from "../pneus"
 import { RIVAIS, novosRivais, passoRivais } from "../rivais"
 
@@ -201,5 +201,34 @@ describe("box do rival: passou da vaga (dono, 23/12: \"alguns bots bugam e ficam
     expect(r.box).toBeUndefined()
     expect(paradoMax).toBeLessThan(1)
     expect(r.resgates).toBe(0)
+  })
+})
+
+describe("box do rival: enxerga quem está na pit lane (dono, 23/12)", () => {
+  it("para atrás do jogador parado na faixa de passagem, sem encostar, e troca quando ele sai", () => {
+    const p = montarPista(PISTA_TESTE), pit = p.pit!, L = p.comprimento, N = p.n
+    const [r] = novosRivais(p, CARRO_TESTE, RIVAIS.slice(0, 1))
+    r.carro.pneu = pneuGasto("medio", 0.5)
+    for (let k = 0; k < HZ * 120 && !(r.proj.s > L / 2 && r.proj.s < L - 2 * BOX_RIVAL.aproxima); k++) passoRivais([r], p, null, 1 / HZ)
+    const vaga = vagaDe(pit, 0, true)
+    const b: ParadaRival = { vaga, fase: "vai", troca: 0, motivo: "pneu", piloto: null! }
+    b.piloto = pilotoDoBox(p, pit, r.mente.piloto, vaga, () => b.fase)
+    r.box = b
+    // o jogador parado na faixa de passagem, 15 m depois da linha do limitador (antes da vaga)
+    const i = Math.round((pit.limita + 15) / L * N) % N, q = pontoLateral(p, i, faixaPassagem(pit))
+    const eu = { carro: novoCarro(CARRO_TESTE, q.x, q.y, p.rumo[i]), proj: projetar(p, q.x, q.y, i) }
+    // até ele chegar e esperar 10 s atrás (antes de `PIT_LANE_VE.espera`)
+    let perto = Infinity, esperou = 0
+    for (let k = 0; k < HZ * 120 && esperou < 10; k++) {
+      passoRivais([r], p, null, 1 / HZ, [eu])
+      perto = Math.min(perto, Math.hypot(r.carro.x - eu.carro.x, r.carro.y - eu.carro.y))
+      if (velocidade(r.carro) < 0.5) esperou += 1 / HZ
+    }
+    expect(esperou).toBeGreaterThanOrEqual(10)
+    expect(perto).toBeGreaterThan(5)
+    expect(r.box?.fase).toBe("vai") // esperando atrás
+    expect(r.resgates).toBe(0)
+    for (let k = 0; k < HZ * 120 && r.box; k++) passoRivais([r], p, null, 1 / HZ)
+    expect(r.paradas).toBe(1)
   })
 })
