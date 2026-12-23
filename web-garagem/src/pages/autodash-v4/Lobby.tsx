@@ -12,6 +12,7 @@ import { lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
 import { sincronizarProgresso } from "@/game/autodash/v4/progresso-conta"
 import { cn } from "@/lib/utils"
 import { Campeonato } from "./Campeonato"
+import { Carreira } from "./Carreira"
 import { Comandos } from "./Comandos"
 import { Conquistas } from "./Conquistas"
 import { Controles } from "./Controles"
@@ -50,7 +51,7 @@ interface Props {
   naTabela?: boolean
 }
 
-type NomeJanela = "recordes" | "comandos" | "controles" | "garagem" | "campeonato" | "conquistas"
+type NomeJanela = "recordes" | "comandos" | "controles" | "garagem" | "campeonato" | "conquistas" | "carreira"
 const ABAS = ["prova", "carro", "clima", "direcao"] as const
 type Aba = (typeof ABAS)[number]
 const NOME_ABA: Record<Aba, string> = { prova: "Prova", carro: "Carro", clima: "Clima", direcao: "Direção" }
@@ -141,7 +142,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
   const doLobby = { e, mudar, carro }
   const social = (
     <>
-      <Eventos key={janela} desafio={doDia} aoCampeonato={() => setJanela("campeonato")} aoDesafio={() => aoDesafioDoDia(doDia)} aoConquistas={() => setJanela("conquistas")} />
+      <Eventos key={janela} desafio={doDia} aoCampeonato={() => setJanela("campeonato")} aoCarreira={() => setJanela("carreira")} aoDesafio={() => aoDesafioDoDia(doDia)} aoConquistas={() => setJanela("conquistas")} />
       <Amigos conta={conta} />
     </>
   )
@@ -231,6 +232,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
       <div className="sempre-escuro">
         {janela === "garagem" && <Garagem carro={carro.id} aoFechar={fechar} />}
         {janela === "campeonato" && <Campeonato escolhas={e} aoCorrer={aoEtapa} aoFechar={fechar} />}
+        {janela === "carreira" && <Carreira escolhas={e} aoCampeonato={() => setJanela("campeonato")} aoFechar={fechar} />}
         {janela === "conquistas" && <Conquistas aoFechar={fechar} />}
         {janela === "recordes" && <Recordes aoFechar={fechar} />}
         {janela === "controles" && (

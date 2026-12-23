@@ -7,6 +7,7 @@ import { CARROS } from "./carros"
 import { EU } from "./corrida"
 import { hashSemente } from "./disputa"
 import { PISTAS } from "./pista"
+import type { Preparacao } from "./preparacao"
 import type { Prova } from "./prova"
 import { NIVEIS, type Nivel } from "./ritmo"
 import { QUANTOS_RIVAIS, RIVAIS, type QuantosRivais } from "./rivais"
@@ -38,6 +39,8 @@ export interface Campeonato {
   classificacao: boolean
   semente: number
   resultados: ResultadoEtapa[]
+  /** Copa da carreira (carreira.ts): paga por etapa e usa as peças compradas lá. */
+  carreira?: boolean
 }
 
 export const copaDe = (c: Campeonato): Copa => COPAS.find((x) => x.id === c.copa) ?? COPAS[0]
@@ -84,14 +87,15 @@ export function gradeInvertida(c: Campeonato): string[] {
   return pilotos(c).map((nome) => ({ nome, n: hashSemente(c.semente, nome, "grade") })).sort((a, b) => a.n - b.n).map((x) => x.nome)
 }
 
-/** A próxima etapa como prova para o jogo, ou null com a copa no fim. */
-export function proximaProva(c: Campeonato): Prova | null {
+/** A próxima etapa como prova para o jogo, ou null com a copa no fim. `prep`: a da carreira. */
+export function proximaProva(c: Campeonato, prep?: Preparacao): Prova | null {
   const copa = copaDe(c), k = c.resultados.length, e = copa.etapas[k]
   if (!e) return null
   return {
     modo: "corrida", titulo: `${copa.nome} · etapa ${k + 1} de ${copa.etapas.length}`, linha: PISTAS.find((p) => p.id === e.pista)?.nome ?? e.pista,
     carro: c.carro, acerto: c.acerto, pista: e.pista, clima: { estacao: "pista", tempo: e.tempo }, nivel: c.nivel, voltas: e.voltas, quantos: c.quantos,
     grade: c.classificacao ? undefined : gradeInvertida(c), semente: hashSemente(c.semente, k), campeonato: true,
+    ...(c.carreira ? { prep: prep ?? { motor: 0, cambio: 0, pneu: 0, peso: 0, freio: 0 }, titulo: `Carreira · ${copa.nome} · etapa ${k + 1} de ${copa.etapas.length}` } : {}),
   }
 }
 

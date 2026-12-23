@@ -3,9 +3,11 @@ import { acabou, gravarCampeonato, guardarTrofeu, lerCampeonato, posicaoFinal, s
 import { contar, gravarProgresso, lerProgresso } from "@/game/autodash/v4/conquistas"
 import { type DesafioDoDia, gravarSequencia, lerSequencia, somarDia } from "@/game/autodash/v4/desafio-do-dia"
 import type { Feito } from "@/game/autodash/v4/prova"
+import { gravarCarreira, lerCarreira, pagarEtapa, reais } from "@/game/autodash/v4/carreira"
+import { EU } from "@/game/autodash/v4/corrida"
 
 /** Um cartão que entra na tela durante a prova: conquista nova ou desafio cumprido. */
-export interface Aviso { id: number; tipo: "conquista" | "desafio"; titulo: string; linha: string }
+export interface Aviso { id: number; tipo: "conquista" | "desafio" | "carreira"; titulo: string; linha: string }
 
 /**
  * Quem ouve os feitos do jogo: conta as conquistas, confere a meta do desafio do dia e guarda a
@@ -43,10 +45,17 @@ export function useFeitos(desafio?: DesafioDoDia) {
     const novo = somarEtapa(c, c.resultados.length, ordem)
     if (novo === c) return
     gravarCampeonato(novo)
+    // carreira: o prêmio da etapa (e do troféu), pago uma vez, junto com a soma da etapa
+    const car = novo.carreira ? lerCarreira() : null
+    if (car) {
+      const { carreira, ganhos } = pagarEtapa(car, novo, novo.resultados.length - 1, EU)
+      gravarCarreira(carreira)
+      for (const g of ganhos) avisar({ tipo: "carreira", titulo: `+ ${reais(g.quanto)}`, linha: g.oque })
+    }
     if (!acabou(novo)) return
     guardarTrofeu(novo)
     aoFeito({ tipo: "campeonato", copa: novo.copa, pos: posicaoFinal(novo)! })
-  }, [aoFeito])
+  }, [aoFeito, avisar])
 
   return { avisos, tirar, aoFeito, aoEtapa }
 }
