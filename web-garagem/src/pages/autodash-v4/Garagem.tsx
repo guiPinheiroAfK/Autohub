@@ -1,8 +1,9 @@
-import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react"
-import { AlertTriangle, Car, CircleDot, Flag, HardHat, Paintbrush, RotateCcw, Sparkles, Sticker, Undo2, Wrench } from "lucide-react"
+import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useMemo, useRef, useState } from "react"
+import { AlertTriangle, Car, CircleDot, Flag, Gauge, HardHat, Paintbrush, RotateCcw, Sparkles, Sticker, Undo2, Wrench } from "lucide-react"
 import { leituraPintura } from "@/game/autodash/cosmetic/contraste"
 import { CARRO_PADRAO, GARAGEM } from "@/game/autodash/v4/carros"
 import { hex } from "@/game/autodash/v4/lobby"
+import { GRUPOS_PREP, type Preparacao, fichaDoCarro, gravarPreparacao, lerPreparacao, preparar, temPreparacao } from "@/game/autodash/v4/preparacao"
 import { PELES, type VisualPiloto, lerPiloto, salvarPiloto } from "@/game/autodash/v4/traje"
 import {
   ACABAMENTOS, ADESIVOS, ALTURAS, AROS, ASAS, CAPOS, CORES_ARO, CREDITOS_MALHA, EQUIPES, EXTRAS, FAROIS, FORMAS, KITS, LETRAS_PNEU, NUMEROS, PAINEIS, PARABRISAS, PINTURAS,
@@ -31,6 +32,7 @@ const ABAS = [
   { id: "pecas", nome: "Peças", Icone: Wrench },
   { id: "decoracao", nome: "Decoração", Icone: Sticker },
   { id: "piloto", nome: "Piloto", Icone: HardHat },
+  { id: "mecanica", nome: "Mecânica", Icone: Gauge },
 ] as const
 type Aba = (typeof ABAS)[number]["id"]
 
@@ -43,7 +45,8 @@ const prontoDe = (v: VisualCarro) => PRONTOS.findIndex((p) => (Object.keys(p.vis
 /**
  * Garagem (estudo 02, passo 3; 11/12, lobby novo; 16/12, estudo 14): o carro grande no palco e a
  * receita em seis abas (a do piloto é do jogador). Cada troca grava na hora (visual.ts) e o carro da prévia é remontado;
- * Desfazer volta uma troca e De fábrica volta o carro inteiro. Nada daqui muda a física (C2).
+ * Desfazer volta uma troca e De fábrica volta o carro inteiro. Só a aba Mecânica mexe na física
+ * (preparacao.ts): o resto é desenho (C2).
  * Teclado: a fila das abas é a primeira linha (← → troca a aba), ↑ ↓ anda nas linhas da aba,
  * Enter fecha.
  */
@@ -93,6 +96,14 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
     </div>
   )
 
+  // a preparação mecânica (preparacao.ts, 23/12): vale fora da sala; a ficha mostra o efeito
+  const [prep, setPrep] = useState<Preparacao>(() => lerPreparacao(carro.id))
+  const preparar1 = (p: Partial<Preparacao>) => setPrep((a) => {
+    const n = { ...a, ...p }
+    gravarPreparacao(carro.id, n)
+    return n
+  })
+  const fichas = useMemo(() => ({ fabrica: fichaDoCarro(carro.def), agora: fichaDoCarro(preparar(carro.def, prep)) }), [carro, prep])
   const conteudo: Record<Aba, Linha[]> = {
     estilo: [
       (ref, nav) => <Cartoes ref={ref} aoNavegar={nav} nome="Disciplinas" valor={prontoAtual} aoMudar={(i) => mudar(PRONTOS[i].visual)}
@@ -176,6 +187,8 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
         opcoes={PELES.map((p, i) => ({ valor: i, titulo: p.nome, rotulo: <Bola cor={p.cor} nome={p.nome} /> }))}
         dica={`${PELES[piloto.pele].nome} · o piloto está ao lado do carro, e sobe assim no pódio`} />,
     ],
+    mecanica: GRUPOS_PREP.map((g) => (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome={g.nome} valor={prep[g.chave]} aoMudar={(i) => preparar1({ [g.chave]: i })}
+      opcoes={g.pecas.map((x, i) => ({ valor: i, rotulo: x.nome }))} dica={g.pecas[prep[g.chave]].resumo} />),
   }
   const atuais = conteudo[aba]
   // a linha 0 é a fila das abas; as da aba vêm depois; PRONTO fecha a fila
@@ -205,7 +218,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
               <Car className="size-3.5" /> {nomeEstilo}
             </span>
           </div>
-          <p className="text-[12px] text-muted-foreground">Arraste para girar. Só o desenho muda: a física do carro é a mesma.</p>
+          <p className="text-[12px] text-muted-foreground">Arraste para girar. {aba === "mecanica" ? "A mecânica muda a física do carro (fora da sala)." : "Só o desenho muda: a física do carro é a mesma."}</p>
           <CreditoDaMalha forma={v.forma} />
         </div>
 
@@ -218,7 +231,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
             onKeyDown={(ev) => {
               if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); trocarAba(ev.key === "ArrowRight" ? 1 : -1) } else navegar(0)(ev)
             }}
-            className="grid grid-cols-6 gap-1 rounded-xl bg-surface-2 p-1 outline-none ring-1 ring-inset ring-border ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
+            className="grid grid-cols-7 gap-1 rounded-xl bg-surface-2 p-1 outline-none ring-1 ring-inset ring-border ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
           >
             {ABAS.map((a) => {
               const ativa = a.id === aba
@@ -231,7 +244,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
                   tabIndex={-1}
                   onClick={() => setAba(a.id)}
                   className={cn(
-                    "flex min-w-0 flex-col items-center gap-1 rounded-lg px-0.5 py-2 text-[10px] font-semibold tracking-tight transition sm:px-1 sm:text-[12px] sm:tracking-normal",
+                    "flex min-w-0 flex-col items-center gap-1 rounded-lg px-0.5 py-2 text-[10px] font-semibold tracking-tight transition sm:px-1 sm:text-[11px]",
                     ativa ? "bg-gradient-to-b from-red-500 to-red-700 text-white shadow-md shadow-red-950/40" : "text-muted-foreground hover:bg-surface hover:text-foreground",
                   )}
                 >
@@ -244,6 +257,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
 
           <div role="tabpanel" aria-label={ABAS.find((a) => a.id === aba)!.nome} className="flex flex-col gap-2 pr-1 lg:max-h-[min(34rem,58vh)] lg:overflow-y-auto">
             {(aba === "pintura" || aba === "decoracao" || aba === "estilo") && avisoEquipe}
+            {aba === "mecanica" && <FichaPrep fabrica={fichas.fabrica} agora={fichas.agora} preparado={temPreparacao(prep)} />}
             {atuais.map((f, i) => <div key={`${aba}-${i}`}>{f(linha(i + 1), navegar(i + 1))}</div>)}
           </div>
 
@@ -356,6 +370,28 @@ function Alternar({ nome, opcoes, bits, aoMudar, aoNavegar, ref }: {
         </div>
         <p className="mt-1 px-1 text-[11px] text-muted-foreground">{marcada.nome}: {marcada.dica}. Vários juntos; Espaço liga e desliga.</p>
       </div>
+    </div>
+  )
+}
+
+const s1 = (t: number | null) => t === null || Number.isNaN(t) ? "—" : `${t.toFixed(1).replace(".", ",")} s`
+
+/** A ficha da preparação: o carro de fábrica e o de agora, e onde a preparação vale. */
+function FichaPrep({ fabrica, agora, preparado }: { fabrica: ReturnType<typeof fichaDoCarro>; agora: ReturnType<typeof fichaDoCarro>; preparado: boolean }) {
+  const linhas: [string, string, string][] = [
+    ["0–100 km/h", s1(fabrica.zeroCem), s1(agora.zeroCem)],
+    ["0–200 km/h", s1(fabrica.zeroDuzentos), s1(agora.zeroDuzentos)],
+    ["100–0 km/h", `${Math.round(fabrica.freio)} m`, `${Math.round(agora.freio)} m`],
+  ]
+  return (
+    <div className="rounded-xl bg-surface-2 p-3 text-[13px] ring-1 ring-inset ring-border">
+      <table className="w-full tabular-nums">
+        <thead><tr className="text-left text-[11px] uppercase text-muted-foreground"><th className="font-semibold">Ficha</th><th className="font-semibold">De fábrica</th><th className="font-semibold">Assim</th></tr></thead>
+        <tbody>{linhas.map(([n, a, b]) => <tr key={n}><td>{n}</td><td>{a}</td><td className={cn(b !== a && "font-semibold text-green")}>{b}</td></tr>)}</tbody>
+      </table>
+      <p className="mt-2 text-[12px] text-muted-foreground">
+        {preparado ? "Vale no solo (corrida, relógio, arrancada, drift, trânsito). Na sala e no desafio todos correm no carro de fábrica. Os recordes ficam à parte, e a volta não dá medalha." : "Tudo original: o carro de fábrica, com recordes e medalhas."}
+      </p>
     </div>
   )
 }

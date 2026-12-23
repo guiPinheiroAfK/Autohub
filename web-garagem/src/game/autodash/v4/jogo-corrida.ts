@@ -158,7 +158,7 @@ export function porNaAula(jg: Jogo) {
   const a = aulaAtual(e), tr = a.treino
   if (!tr) { if (jg.rivais.length) { jg.rivais = []; jg.longe = []; jg.cena.montarRivais([]) } return }
   const base = RIVAIS[1]
-  jg.rivais = novosRivais(jg.pista, jg.def, [{ ...base, def: jg.def, idCarro: jg.carro.id, adiante: w.proj.s + tr.adiante, fator: tr.fator, jeito: JEITO_TREINO }], 1)
+  jg.rivais = novosRivais(jg.pista, jg.defOriginal, [{ ...base, def: jg.defOriginal, idCarro: jg.carro.id, adiante: w.proj.s + tr.adiante, fator: tr.fator, jeito: JEITO_TREINO }], 1)
   const r = jg.rivais[0]
   segurarTreino(r, a)
   r.carro.vx = velocidade(w.carro); r.carro.cambio.marcha = w.carro.cambio.marcha
@@ -418,8 +418,10 @@ export function cruzouLinha(jg: Jogo, fechou: boolean, melhorAntes: number | nul
     fecharVoltaDrift(jg.drift, w.ultima, w.t)
     if (jg.drift.fim) jg.fimDoDrift()
   }
-  const medalha = w.ultimaValida && !jg.transito && !jg.temDrift ? ganhou(jg.pista.def.id, jg.carro.id, melhorAntes, w.ultima) : null
-  if (w.ultimaValida && !jg.temDrift) jg.fez({ tipo: "volta", pista: jg.pista.def.id, carro: jg.carro.id, tempo: w.ultima, medalha: ganhou(jg.pista.def.id, jg.carro.id, null, w.ultima), molhado: molhado(jg.clima.tempo) })
+  // as medalhas são do carro de fábrica: com a preparação da garagem (preparacao.ts) a volta não dá medalha
+  const deFabrica = jg.def.id === jg.defOriginal.id
+  const medalha = w.ultimaValida && !jg.transito && !jg.temDrift && deFabrica ? ganhou(jg.pista.def.id, jg.carro.id, melhorAntes, w.ultima) : null
+  if (w.ultimaValida && !jg.temDrift) jg.fez({ tipo: "volta", pista: jg.pista.def.id, carro: jg.carro.id, tempo: w.ultima, medalha: deFabrica ? ganhou(jg.pista.def.id, jg.carro.id, null, w.ultima) : null, molhado: molhado(jg.clima.tempo) })
   jg.fimVolta = { tempo: w.ultima, valida: w.ultimaValida, melhor: sv.melhor, medalha, t: w.t }
   jg.som?.aviso(medalha || sv.melhor ? "melhor" : sv.setor?.cor === "roxo" ? "roxo" : "volta")
   if (medalha || sv.melhor) jg.legenda("melhor")
