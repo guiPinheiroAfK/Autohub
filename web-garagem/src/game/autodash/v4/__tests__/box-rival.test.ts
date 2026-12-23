@@ -162,3 +162,44 @@ describe("box do rival: a parada", () => {
     }
   }, 60_000)
 })
+
+describe("box do rival: passou da vaga (dono, 23/12: \"alguns bots bugam e ficam no meio da corrida parados ou no meio da pit lane\")", () => {
+  // um rival indo ao box, parado `alem` m depois da vaga, no traçado do box ou na linha de corrida
+  const montar = (alem: number, naLinha: boolean) => {
+    const p = montarPista(PISTA_TESTE), pit = p.pit!, L = p.comprimento
+    const [r] = novosRivais(p, CARRO_TESTE, RIVAIS.slice(0, 1))
+    const vaga = vagaDe(pit, 0, true)
+    const b: ParadaRival = { vaga, fase: "vai", troca: 0, motivo: "pneu", piloto: null! }
+    b.piloto = pilotoDoBox(p, pit, r.mente.piloto, vaga, () => b.fase)
+    r.box = b
+    const t = naLinha ? r.mente.piloto.trajeto : b.piloto.trajeto, i = Math.round((vaga + alem) / L * t.x.length) % t.x.length
+    const c = r.carro
+    c.x = t.x[i]; c.y = t.y[i]; c.psi = p.rumo[i]; c.vx = 0; c.vy = 0; c.r = 0
+    r.proj = projetar(p, c.x, c.y, i)
+    return { p, pit, r }
+  }
+  const rodar = (p: ReturnType<typeof montarPista>, r: ReturnType<typeof novosRivais>[number], s: number) => {
+    let paradoMax = 0, parado = 0
+    for (let k = 0; k < HZ * s && r.box; k++) {
+      passoRivais([r], p, null, 1 / HZ)
+      parado = velocidade(r.carro) < 1 ? parado + 1 / HZ : 0
+      paradoMax = Math.max(paradoMax, parado)
+    }
+    return paradoMax
+  }
+  it("na pit lane, além da vaga: desiste da parada e sai, sem ficar parado", () => {
+    const { p, r } = montar(6, false)
+    const paradoMax = rodar(p, r, 40)
+    expect(r.box).toBeUndefined()
+    expect(r.paradas ?? 0).toBe(0) // não trocou: pode tentar de novo
+    expect(paradoMax).toBeLessThan(1)
+    expect(r.resgates).toBe(0)
+  })
+  it("na reta, ao lado da pit lane (depois de um resgate): segue a corrida, sem parar na pista", () => {
+    const { p, r } = montar(20, true)
+    const paradoMax = rodar(p, r, 40)
+    expect(r.box).toBeUndefined()
+    expect(paradoMax).toBeLessThan(1)
+    expect(r.resgates).toBe(0)
+  })
+})

@@ -39,6 +39,13 @@ export const BOX_RIVAL = {
   /** m/s em que ele chega se arrastando na vaga, e m dela em que conta como parado. */
   arrasta: 1.6, chegou: 0.9,
   /**
+   * m depois da vaga a partir dos quais ele desiste da parada e sai (dono, 23/12: "alguns bots
+   * bugam e ficam ... parados ... no meio da pit lane"). Antes, depois da vaga o alvo era 0 até
+   * o fim da pit lane, e a troca só começava a 1,5 m dela: quem passava um pouco (empurrado,
+   * esperando outro carro) ficava parado ali para sempre.
+   */
+  passou: 1.5,
+  /**
    * Volta de desaceleração (dono, 09/12: "os pilotos continuam dando volta, ninguém vai pro pit
    * no final"): depois da bandeirada, fração do ritmo de corrida até a pit lane, onde ele para
    * na vaga da equipe e fica.
@@ -57,6 +64,8 @@ export interface ParadaRival {
   plano?: PlanoDaParada
   /** Fim de prova: para na vaga e fica (não troca nem sai). */
   fica?: boolean
+  /** Passou da vaga (ou estava do lado da pista): sai sem trocar, e a parada não conta. */
+  desistiu?: boolean
 }
 
 const suave = (u: number) => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v) }
@@ -145,6 +154,9 @@ export function pilotoDoBox(p: Pista, pit: Pit, base: Piloto, vaga: number, fase
       // indo: freia para chegar a 80 km/h na linha do limitador, e depois para na vaga
       if (entre(s, pit.limita, pit.sai)) {
         const ate = vaga - s
+        // passou da vaga (só no fim da prova: fora dele, `passoDoBox` desiste): segue no limitador
+        // e tenta de novo na próxima volta
+        if (ate < -B.passou) return entre(s, pit.limita, pit.libera) ? lim : corrida
         if (ate < B.chegou) return 0
         return Math.min(lim, Math.max(B.arrasta, Math.sqrt(2 * B.freada * ate)))
       }
@@ -184,6 +196,15 @@ export function passoDoBox(b: ParadaRival, w: Pilotado, p: Pista, pit: Pit, dt: 
   if (b.fase === "vai") {
     // fim de prova: a volta toda no ritmo calmo (sem fica, fora da janela ele corre como sempre)
     if (!naJanela(p, pit, s)) return { cmd: b.fica ? comandar(w, b.piloto) : null, acabou: false }
+    if (entre(s, pit.limita, pit.libera)) {
+      // do lado da pista, na frente das garagens (não entrou, ou foi resgatado para a linha de
+      // corrida): larga a parada. O traçado do box o jogaria contra a mureta, e o alvo dele, depois
+      // da vaga, o parava na reta (dono, 23/12: "estava parado na hora que a gente corre a 250")
+      if (w.proj.lado * pit.lado < pit.mureta) { b.desistiu = true; return { cmd: null, acabou: true } }
+      // passou da vaga: sai sem trocar (no fim da prova, dá outra volta calma e tenta de novo)
+      const alem = ((s - b.vaga) % p.comprimento + p.comprimento) % p.comprimento
+      if (!b.fica && alem > BOX_RIVAL.passou && alem < p.comprimento / 2) { b.desistiu = true; b.fase = "sai" }
+    }
     if (entre(s, pit.limita, pit.libera) && Math.abs(s - b.vaga) < BOX_RIVAL.chegou + 0.6 && velocidade(c) < PIT.parado) {
       b.fase = "troca"
       b.plano = planoDaParada(!!c.pneu, c.dano, "tudo")
