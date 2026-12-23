@@ -14,7 +14,7 @@
 // levava as rodas a 12° em 0,3 s, o pneu da frente passava do pico (15° de deriva
 // contra 8,6°) e o giro ia a 38°/s, caía a 9°/s e voltava a 26°/s: o carro mergulhava,
 // quase endireitava e só então fazia a curva.
-import { type Carro, type Comando, PNEU, aderencia, velocidade } from "./carro"
+import { type Carro, type CarroDef, type Comando, PNEU, aderencia, velocidade } from "./carro"
 import { RE } from "./motor"
 import type { Analogico } from "./gamepad"
 import { fatorEmAlta, noCarro } from "./volante"
@@ -40,8 +40,12 @@ export const AJUDAS_PADRAO: Ajudas = { tc: true, abs: true, contra: true }
 
 export interface Teclas { esq: boolean; dir: boolean; gas: boolean; freio: boolean; mao: boolean; embreagem?: boolean }
 
-/** `semRe`: o automático não engata a ré segurando o freio (no estágio da arrancada, esperando a verde com o pé no freio). */
-export interface Controle { volante: number; gas: number; freio: number; paradoNoFreio: number; semRe?: boolean }
+/**
+ * `semRe`: o automático não engata a ré segurando o freio (no estágio da arrancada, esperando a
+ * verde com o pé no freio). `linha`: freio e gás juntos parado fazem o burnout (`travaLinha`) em
+ * vez do controle de largada (na arrancada, antes do estágio).
+ */
+export interface Controle { volante: number; gas: number; freio: number; paradoNoFreio: number; semRe?: boolean; linha?: boolean }
 export const novoControle = (): Controle => ({ volante: 0, gas: 0, freio: 0, paradoNoFreio: 0 })
 
 const rampa = (v: number, alvo: number, sobe: number, desce: number, dt: number) =>
@@ -142,6 +146,10 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
     ct.paradoNoFreio = parado && freio > 0.5 && gas < 0.05 ? ct.paradoNoFreio + dt : 0
     if (ct.paradoNoFreio > RE.engata) { cb.re = true; cb.marcha = 1; ct.paradoNoFreio = 0 }
   } else if (parado && gas > 0.3 && freio < 0.05) { cb.re = false; cb.marcha = 1 }
+  // burnout (dono, 23/12): na arrancada, antes do estágio, freio e gás juntos parado travam a
+  // frente e giram a traseira (o jogo liga `linha`); no estágio volta a ser o controle de largada
+  // (só nos de tração traseira: na frente e no 4×4 não há eixo solto para segurar o carro)
+  const trava = !!ct.linha && !cb.re && parado && freio > 0.5 && gas > 0.5 && temBurnout(carro.def)
   if (cb.re && !cb.manual) [gas, freio] = [freio, gas]
   else if (!cb.re && aj.drift && aj.contra && ct.gas >= (pad?.gas ?? 0)) gas *= gasDeDrift(carro)
   return {
@@ -149,12 +157,16 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
     // com o volante a assistida não mexe nas rodas: ela endireitaria o carro e o volante da tela
     // deixaria de ser o da mão
     angulo: real ? real.roda : aj.contra && aj.drift ? anguloDrift(carro, ct.volante) : aj.contra && !mao ? anguloAssistido(carro, ct.volante) : undefined,
-    gas: freio > 0.05 ? 0 : gas, freio, mao, embreagem: !!t.embreagem || !!pad?.embreagem, tc: aj.tc, abs: aj.abs,
+    gas: freio > 0.05 && !trava ? 0 : gas, freio, mao, embreagem: !!t.embreagem || !!pad?.embreagem, tc: trava ? false : aj.tc, abs: aj.abs,
     estabilidade: !aj.tcLeve,
     // controle de largada (11/12): parado, freio e gás juntos seguram o giro de largada; soltar o freio larga
-    lancar: !cb.re && parado && freio > 0.5 && gas > 0.5,
+    lancar: !trava && !cb.re && parado && freio > 0.5 && gas > 0.5,
+    travaLinha: trava || undefined,
   }
 }
+
+/** O carro faz burnout (trava de linha): só os de tração traseira. */
+export const temBurnout = (d: CarroDef) => (d.tracaoFrente ?? 0) === 0
 
 /**
  * Roda do mouse troca marcha (pedido do dono, 04/12): rolar para cima sobe, para baixo

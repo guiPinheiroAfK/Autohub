@@ -171,7 +171,15 @@ export interface Comando {
   estabilidade?: boolean
   /** Controle de largada (motor.ts, LARGADA): parado com freio e gás, o giro fica no de largada. */
   lancar?: boolean
+  /**
+   * Trava de linha (burnout da arrancada, dono 23/12): a frente fica presa no freio, a traseira
+   * solta e o motor gira as rodas de trás no gás, com o pneu molhado da caixa (`TRAVA_LINHA`).
+   */
+  travaLinha?: boolean
 }
+
+/** Trava de linha: a caixa de burnout molha o pneu de trás, que agarra `agua` do seco. */
+export const TRAVA_LINHA = { agua: 0.6 }
 
 export interface Carro {
   def: CarroDef
@@ -184,6 +192,11 @@ export interface Carro {
   alfaF: number; alfaR: number      // deriva dos pneus (rad)
   usoF: number; usoR: number        // fração da aderência usada (> 1 = saturado)
   travouF: boolean; patinouR: boolean
+  /**
+   * Pneu quente do burnout (arrancada.ts, `esquentarPneu`), 0..1: a fração do pneu frio da
+   * arrancada (`sabao`) que ele tira. Sem burnout, o pneu frio de sempre.
+   */
+  quente?: number
   /** A traseira travada no freio de mão, raspando (RODA). Só leitura: o som e o replay. */
   travouR?: boolean
   fyF: number; fyR: number          // força lateral do passo anterior (as ajudas leem)
@@ -328,8 +341,10 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // e o desgaste de cada eixo (pneus.ts): o `mu` leva a média do carro; o eixo, a diferença para ela
   const pF = c.pneu ? aderenciaDoPneu(c.pneu, sup, true) / aderenciaDoPneu(c.pneu, sup) : 1, pR = c.pneu ? aderenciaDoPneu(c.pneu, sup, false) / aderenciaDoPneu(c.pneu, sup) : 1
   // (só puxando: freando, o pneu frio parava o carro depois do estágio e ele queimava)
-  const sabao = d.sabao && cmd.gas > 0 && cmd.freio === 0 ? d.sabao.mu + (1 - d.sabao.mu) * suave(vel / d.sabao.ate) : 1
-  const capF = mu * pF * fzF * (c.dano ? gripEixo(c.dano, true) : 1), capR = mu * pR * d.equilibrio * fzR * sabao * (c.dano ? gripEixo(c.dano, false) : 1)
+  const frio = d.sabao ? d.sabao.mu + (1 - d.sabao.mu) * Math.min(1, c.quente ?? 0) : 1
+  const sabao = d.sabao && cmd.gas > 0 && (cmd.freio === 0 || cmd.travaLinha) ? frio + (1 - frio) * suave(vel / d.sabao.ate) : 1
+  const capF = mu * pF * fzF * (c.dano ? gripEixo(c.dano, true) : 1)
+  const capR = mu * pR * d.equilibrio * fzR * sabao * (c.dano ? gripEixo(c.dano, false) : 1) * (cmd.travaLinha ? TRAVA_LINHA.agua : 1)
 
   // pedidos longitudinais por eixo (N, > 0 empurra para frente do carro)
   const anda = Math.abs(c.vx) > 0.3
@@ -362,9 +377,9 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   c.cambio.lancando = lancar
   const embreado = !!cmd.embreagem || lancar
   if (c.cambio.embreagem && !embreado) { if (umEixo) juntarEmbreagem(c, vRola); else c.cambio.rpmSoltou = c.cambio.rpm }
-  const motor = passoMotor(d.motor, c.cambio, vMotor, lancar ? 1 : cmd.freio > 0 && !cmd.embreagem ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, embreado, umEixo, vRola) * (c.dano ? motorDano(c.dano) : 1)
+  const motor = passoMotor(d.motor, c.cambio, vMotor, lancar ? 1 : cmd.freio > 0 && !cmd.embreagem && !cmd.travaLinha ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, embreado, umEixo, vRola) * (c.dano ? motorDano(c.dano) : 1)
   let pedeF = -freio * d.freioFrente + motor * tf
-  let pedeR = -freio * (1 - d.freioFrente) + motor * (1 - tf)
+  let pedeR = (cmd.travaLinha ? 0 : -freio * (1 - d.freioFrente)) + motor * (1 - tf)
   // diferencial aberto: o eixo empurra no máximo o dobro do que a roda de dentro aguenta, e ela
   // perde carga com a curva (transferência ay·h/(g·bitola/2)); de reta, nada muda
   if (d.diferencial === "aberto" && motor > 0) {
@@ -411,7 +426,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     // carro não roda freando. Com o freio de mão puxado, a traseira fica com ele (o freio
     // de mão não desliga o ABS da frente: no playtest a frente travava com Shift e S juntos)
     const sR = 0.8 * sobra(capR, guarda(capR, c.fyR))
-    if (!cmd.mao && Math.abs(pedeR) > sR) { pedeR = Math.sign(pedeR) * sR; c.ajudou = true }
+    if (!cmd.mao && !cmd.travaLinha && Math.abs(pedeR) > sR) { pedeR = Math.sign(pedeR) * sR; c.ajudou = true }
   }
 
   // círculo de atrito: o que vai para o freio ou o motor sai do que sobra para virar
@@ -438,6 +453,12 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     const cap = trasMotor ? capR : capF, sobra = c.vRoda! - vRola
     const sat = { fx: (Math.abs(sobra) > 0.01 ? Math.sign(sobra) : Math.sign(pedeM)) * cap * SATURADO.longitudinal, lat: cap * SATURADO.lateral, sat: true }
     if (trasMotor) eR = sat; else eF = sat
+  }
+  // trava de linha: a frente presa no freio segura o que a traseira empurra (atrito parado), até
+  // o que o pneu da frente aguenta; passou disso, o carro vai andando com a roda girando
+  if (cmd.travaLinha) {
+    const segura = Math.min(capF, Math.max(0, eR.fx + m * c.vx / dt))
+    eF = { fx: -segura, lat: Math.sqrt(Math.max(0, capF * capF - segura * segura)), sat: false }
   }
   // freio de mão puxado: a roda de trás trava e o pneu raspa (RODA), de lado na banda de trás
   const desR = travaTras ? deslizando(capR, c.vx, c.vy - d.b * c.r, 0) : null

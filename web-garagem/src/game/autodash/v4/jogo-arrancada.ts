@@ -25,9 +25,10 @@ export function criarArrancada(jg: Jogo, sorte?: number, atraso = 0) {
   const lado = jg.ladoArrancada
   jg.arrancada.jog.lado = lado; jg.arrancada.rival.lado = lado === 1 ? -1 : 1
   jg.mundo.proj = porNaFaixa(jg.pista, jg.mundo.carro, lado * ARRANCADA.faixa, jg.arrancada.estagio ? ESTAGIO.recua : 0)
+  jg.mundo.carro.quente = 0; jg.calorDoPneu = 0 // pneu frio a cada prova
   jg.mundo.voltaIni = null
   if (jg.online) { jg.rivalArrancada = null; return } // o outro carro vem da sala
-  jg.rivalArrancada = new RivalArrancada(jg.pista, preparado(jg.def), !!jg.arrancada.estagio)
+  jg.rivalArrancada = new RivalArrancada(jg.pista, preparado(jg.defOriginal), !!jg.arrancada.estagio) // o rival sem a preparação da garagem
   const pintura = (jg.visual.pintura + 1) % PINTURAS.length
   jg.cena.montarRivais([{ nome: jg.carro.nome, pintura, def: jg.def, visual: { ...VISUAL_PADRAO, forma: formaDoCarro(jg.carro.id), pintura } }])
 }

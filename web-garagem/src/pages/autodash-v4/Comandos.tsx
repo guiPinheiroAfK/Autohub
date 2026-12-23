@@ -5,6 +5,7 @@ import { lerControlesSalvos } from "@/game/autodash/v4/salvos"
 const FIXAS: [string, string][] = [
   ["Roda do mouse", "sobe e reduz marcha (liga o sequencial) · Z volta ao automático"],
   ["Ré", "automático: parado, segure o freio · sequencial: parado, reduza da 1ª para a R e acelere"],
+  ["Burnout", "arrancada, antes do estágio: parado, freio e gás juntos (tração traseira)"],
   ["Backspace", "rebobina 5 s (a volta não vale; 3 por corrida)"],
   ["8", "replay dos últimos segundos e modo foto"],
   ["F8", "vitrine das animações (box, bandeirada, torcida, pódio) · ← → troca de cena"],

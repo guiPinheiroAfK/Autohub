@@ -23,16 +23,33 @@ export interface EstadoArrancada {
   sequencial?: boolean
   /** O carro do jogador está de ré (no sequencial, esquecer a R engatada na verde é sair para trás). */
   re?: boolean
+  /** Calor do pneu de trás (0..1, arrancada.ts `esquentarPneu`): a barra do burnout. Sem ele, nada. */
+  calor?: number
+  /** O carro faz burnout (tração traseira). */
+  burnout?: boolean
 }
 
 const seg = (t: number | null) => t === null ? "—" : t.toFixed(3).replace(".", ",")
+/** A barra do calor do pneu de trás e, com `dica`, como fazer o burnout. */
+function pneuQuente(x: CanvasRenderingContext2D, cx: number, y: number, calor: number, burnout: boolean, dica: boolean) {
+  const w = 150
+  x.textAlign = "right"; x.font = "bold 12px system-ui"; x.fillStyle = "#e5e7eb"
+  x.fillText("PNEU", cx - w / 2 - 8, y + 10)
+  x.fillStyle = "rgba(15,23,42,.75)"; x.fillRect(cx - w / 2, y, w, 12)
+  x.fillStyle = calor > 0.8 ? "#f97316" : calor > 0.4 ? "#fbbf24" : "#60a5fa"; x.fillRect(cx - w / 2, y, w * calor, 12)
+  x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
+  x.fillText(calor > 0.95 ? "QUENTE" : calor > 0.05 ? `${Math.round(calor * 100)}%` : "FRIO", cx + w / 2 + 8, y + 10)
+  x.textAlign = "center"
+  if (dica) x.fillText(burnout ? "Burnout: parado, segure o freio e o gás juntos. Pneu quente larga melhor." : "Este carro não faz burnout: só os de tração traseira.", cx, y + 30)
+}
+
 const pun = (c: Corredor) => c.escorregadas ? `+${seg(c.punicao)} (${c.escorregadas}×)` : "—"
 const parou = (c: Corredor) => c.falta === "frenagem" ? "passou" : c.parou === null ? "—" : `${Math.round(c.parou)} m`
 const FALTA: Record<Falta, string> = { faixa: "SAIU DA FAIXA", frenagem: "NÃO PAROU NA ÁREA DE FRENAGEM" }
 const reac = (c: Corredor) => c.reacao === null ? "—" : c.queimou ? `${seg(c.reacao)} (queimou)` : seg(c.reacao)
 
 export function desenharArrancada(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoArrancada) {
-  const s = H / 540, L = W / s, a = e.a, seq = !!e.sequencial, deRe = !!e.re
+  const s = H / 540, L = W / s, a = e.a, seq = !!e.sequencial, deRe = !!e.re, calor = e.calor, burnout = !!e.burnout
   x.save(); x.scale(s, s)
   x.textBaseline = "alphabetic"; x.textAlign = "center"
   x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
@@ -62,6 +79,8 @@ export function desenharArrancada(x: CanvasRenderingContext2D, W: number, H: num
       x.fillText("Saia na verde. Andar antes é queimar (luz vermelha).", L / 2, 142)
       x.fillText("Dica: embreagem e gás para subir o giro, e solte na verde: giro alto é turbo, e às vezes a traseira sai.", L / 2, 160)
     }
+    // o pneu (burnout, 23/12): a barra do calor e, antes do estágio, como fazer
+    if (calor !== undefined && !a.jog.queimou) pneuQuente(x, L / 2, 200, calor, burnout, !!encostando && !e.stage && !e.passou)
   } else {
     const j = a.jog, t = j.saiuEm === null ? null : j.t402 ?? a.t - j.saiuEm
     const fora = j.queimou || j.falta !== null
