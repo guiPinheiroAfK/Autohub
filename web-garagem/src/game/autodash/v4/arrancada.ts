@@ -440,6 +440,30 @@ export function semReNaArrancada(a: Arrancada): boolean {
   return !e || Number.isFinite(a.amarelaEm) || e.stage
 }
 
+/**
+ * Burnout (dono, 23/12: "burnout é legal, só tem que subir o nível da fumaça"): antes do
+ * estágio, freio e gás juntos parado travam a frente e giram a traseira na caixa molhada
+ * (carro.ts, `travaLinha`). A roda girando `patina` m/s além do chão esquenta o pneu em
+ * `esquenta` s; parado ele esfria em `esfria` s. Quente, tira `tira` do pneu frio da largada
+ * (`PREPARADO.sabao`): sem burnout, a largada de sempre. O rival faz o dele por `rival` s.
+ */
+export const BURNOUT = { patina: 4, esquenta: 2.5, esfria: 45, tira: 0.4, rival: 1.6 }
+
+/** Pode fazer o burnout: na arrancada solo, antes do estágio, com a árvore apagada e antes de sair. */
+export function burnoutNaArrancada(a: Arrancada): boolean {
+  const e = a.estagio
+  return !!e && a.fase !== "fim" && a.jog.saiuEm === null && !Number.isFinite(a.amarelaEm) && !e.stage
+}
+
+/** Esquenta (roda girando) ou esfria o pneu de trás do carro, e passa o calor à física (`quente`). */
+export function esquentarPneu(c: Carro, dt: number): number {
+  const calor = (c.quente ?? 0) / BURNOUT.tira
+  const gira = c.girando && (c.vRoda ?? 0) - Math.max(0, c.vx) > BURNOUT.patina
+  const novo = Math.max(0, Math.min(1, calor + (gira ? dt / BURNOUT.esquenta : -dt / BURNOUT.esfria)))
+  c.quente = novo * BURNOUT.tira
+  return novo
+}
+
 /** Onde cada faixa começa: amostra da linha de largada e o lado (m, > 0 à esquerda). */
 export function pontoDeLargada(p: Pista, lado: number) {
   const i = Math.round(ARRANCADA.largada / PASSO), h = p.rumo[i]
@@ -504,8 +528,21 @@ export class RivalArrancada {
     if (alvo === 0 && v < 0.05) { e.rivalPronto = true; a.rival.zero = this.s }
   }
 
+  /** Quanto do burnout dele já foi (s). */
+  private queimou = 0
+
+  /** O burnout do rival: a fumaça e o pneu que esquenta (como o do jogador; o calor não entra nele). */
+  private burnout(dt: number) {
+    const cmd: Comando = { volante: 0, gas: 1, freio: 1, mao: false, tc: false, travaLinha: true }
+    this.gas = 1
+    this.queimou += dt
+    passoCarro(this.carro, cmd, ASFALTO, dt)
+    this.proj = projetar(this.pista, this.carro.x, this.carro.y, this.proj.i)
+  }
+
   passo(a: Arrancada, dt: number) {
     if (a.estagio && !a.estagio.rivalPronto) {
+      if (this.encosta && a.fase !== "fim" && this.queimou < BURNOUT.rival) { this.burnout(dt); return }
       if (this.encosta && a.fase !== "fim") { this.encostar(a, dt); return }
       a.estagio.rivalPronto = true // já está na linha
     }

@@ -1,4 +1,5 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
+import { lerPreparacao, preparar } from "./preparacao"
 import { PoseDeDesenho } from "./pose-de-desenho"
 import { registroControle } from "./registro-controle"
 import { type AcaoControle, ACOES, type AcaoSinal, mapaTeclas, rotuloAcao } from "./controles"
@@ -45,7 +46,7 @@ import { type Telemetria, descartarVolta, gravar, lerVolta, novaTelemetria } fro
 import { VENTO_PADRAO } from "./vento"
 import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeDrift, pilotoDeTeste, posicionar } from "./drift-tutorial"
 import { type Escola, PISTA_ESCOLA, novaEscola, passoEscola } from "./escola"
-import { type Arrancada, type EventoArrancada, PISTA_ARRANCADA, preparado, type RecordeArrancada, RivalArrancada, comandoDaArrancada, novaArrancada, semReNaArrancada } from "./arrancada"
+import { type Arrancada, type EventoArrancada, PISTA_ARRANCADA, preparado, type RecordeArrancada, RivalArrancada, burnoutNaArrancada, comandoDaArrancada, esquentarPneu, novaArrancada, semReNaArrancada } from "./arrancada"
 import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, passoDrift } from "./drift"
 import type { Feito, Prova } from "./prova"
 import { CORRIDA, type Corrida, type Resultado, EU, passoCorrida, infracoes } from "./corrida"
@@ -276,6 +277,8 @@ export class JogoV4 {
   /** Arrancada (arrancada.ts): a prova, o rival na outra faixa e o recorde do carro. */
   arrancada: Arrancada | null = null
   rivalArrancada: RivalArrancada | null = null
+  /** Calor do pneu de trás na arrancada (0..1, `esquentarPneu`): o burnout no HUD. */
+  calorDoPneu = 0
   recordeArrancada: RecordeArrancada | null = null
   novoRecordeArrancada = false
   /** O piloto de teste dirigindo a lição (tecla 3): o analógico dele no lugar do teclado. */
@@ -344,6 +347,7 @@ export class JogoV4 {
     this.gl = gl
     this.caixa = caixa
     this.opcoes = opcoes
+    this.def = this.defDoCarro() // a preparação da garagem (fora da sala)
     if (opcoes.desafio) {
       // o desafio escolhe pista e carro só nesta corrida (não grava como escolha do lobby)
       const d = opcoes.desafio
@@ -368,7 +372,7 @@ export class JogoV4 {
     if (opcoes.arrancada || opcoes.online?.arrancada) {
       this.carro = lerCarroDaArrancada()
       this.acerto = lerAcerto(this.carro)
-      this.def = defDe(this.carro, this.acerto)
+      this.def = this.defDoCarro()
     }
     if (opcoes.arrancada || opcoes.prova?.modo === "arrancada") {
       // a arrancada é na reta dela, sem semáforo de pista, rivais de volta, trânsito nem drift
@@ -445,7 +449,7 @@ export class JogoV4 {
   private marcar(p: Prova) {
     this.carro = CARROS.find((c) => c.id === p.carro) ?? this.carro
     this.acerto = acertoDe(this.carro, p.acerto ?? null)
-    this.def = defDe(this.carro, this.acerto)
+    this.def = this.defDoCarro()
     const pista = PISTAS.find((x) => x.id === p.pista)
     if (pista) this.pista = montarPista(pista)
     this.modoTransito = p.modo === "transito"
@@ -732,7 +736,7 @@ export class JogoV4 {
   trocarCarro() {
     this.carro = CARROS[(CARROS.indexOf(this.carro) + 1) % CARROS.length]
     this.acerto = acertoDe(this.carro, this.acerto.id) // a mesma asa no carro novo
-    this.def = defDe(this.carro, this.acerto)
+    this.def = this.defDoCarro()
     salvar(CHAVE_CARRO, this.carro.id)
     this.som?.trocarMotor(this.carro.motor)
     this.remontar()
@@ -820,7 +824,7 @@ export class JogoV4 {
   trocarAcerto() {
     const as = this.carro.acertos
     this.acerto = as[(as.indexOf(this.acerto) + 1) % as.length]
-    this.def = this.acerto.def
+    this.def = this.defDoCarro()
     salvar(CHAVE_ACERTO, this.acerto.id)
     this.remontar()
     this.aviso = { titulo: `Acerto: ${this.acerto.nome}`, linha: `${this.acerto.resumo} · U troca`, t: performance.now() }
@@ -1055,6 +1059,18 @@ export class JogoV4 {
 
   get chaveArrancada() { return mArr.chaveArrancada(this) }
 
+  /** O carro escolhido sem a preparação (o rival da arrancada e o de treino da Escola andam nele). */
+  get defOriginal() { return defDe(this.carro, this.acerto) }
+
+  /**
+   * A física do carro escolhido: o acerto de asa e a preparação da garagem (preparacao.ts). Na
+   * sala ao vivo e no desafio, o carro original: ali todos correm no mesmo pé.
+   */
+  defDoCarro() {
+    const base = this.defOriginal
+    return this.opcoes?.online || this.opcoes?.desafio ? base : preparar(base, lerPreparacao(this.carro.id))
+  }
+
   get ladoArrancada(): 1 | -1 { return mArr.ladoArrancada(this) }
 
   passoArrancadaOnline(dt: number) { return mArr.passoArrancadaOnline(this, dt) }
@@ -1164,6 +1180,9 @@ export class JogoV4 {
       }
       // na arrancada, esperando a verde com o pé no freio, o automático não engata a ré
       this.ct.semRe = !!this.arrancada && !acabou && semReNaArrancada(this.arrancada)
+      // antes do estágio, freio e gás juntos fazem o burnout, e a roda girando esquenta o pneu
+      this.ct.linha = !!this.arrancada && !acabou && burnoutNaArrancada(this.arrancada)
+      if (this.arrancada && !this.online) this.calorDoPneu = esquentarPneu(this.mundo.carro, dt)
       let cmd = this.autopiloto ? this.autopiloto(this.mundo)
         : acabou ? this.desacelerar()
         : this.demo ? lerTeclas(this.ct, SEM_TECLA, this.mundo.carro, AJUDAS_DEMO, dt, this.demo(this.mundo))

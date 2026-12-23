@@ -702,6 +702,7 @@ export class Cena3D {
       this.assentar(g, c.x, c.y, c.psi, is[k] ?? 0)
       amassarCarro(g, this.equipe ? this.equipe.danoNaTela(k, c.dano) : c.dano)
       if (c.dano && (this.emReplay || !this.resgates.guinchar(c, g, is[k] ?? 0, this.tempo))) this.particulas.fumacaDoMotor(c, c.dano, h, g.position.y)
+      if (!this.emReplay) this.particulas.fumacaDoBurnout(c, h, g.position.y) // o burnout do rival da arrancada
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
       posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano, this.equipe?.rodasDe(k))
       esquentarFreios(g, c, h)

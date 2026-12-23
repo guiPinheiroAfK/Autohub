@@ -11,12 +11,20 @@ const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
 
 /** Quantas partículas, quanto vivem (s) e o tamanho (m) de cada lote. */
 const EMOCAO = {
-  fumaca: 220, fumacaVida: 1.6, fumacaTam: 2.4,
+  fumaca: 900, fumacaVida: 1.6, fumacaTam: 2.4,
   // muro: faíscas no canto que encosta
   faiscas: 160, faiscaVida: 0.35, faiscaTam: 0.3, faiscaPorS: 260,
   // pedrinhas da brita (no mesmo lote das faíscas: nenhuma chamada a mais): vivem mais e quicam
   pedraVida: 0.9,
 }
+
+/**
+ * Fumaça do burnout (dono, 23/12: "só tem que subir o nível da fumaça"): a roda de trás girando
+ * `gira` m/s além do chão, devagar (até `ate` m/s), solta até `porS` partículas por segundo de
+ * cada carro. Cada uma vive `vida` s e cresce até `cresce` vezes o tamanho da fumaça de sempre:
+ * a nuvem branca e grossa que fica no ar atrás do carro.
+ */
+const BURNOUT_FUMACA = { gira: 3, ate: 8, porS: 110, vida: 3.4, cresce: 2.4, alfa: 1.3 }
 
 export class Particulas {
   private marcas: BufferGeometry
@@ -39,6 +47,9 @@ export class Particulas {
   private pedras = 0; private pedraSobra = 0
   /** Fração da fumaça de cada partícula (o vapor do escape é quase transparente). */
   private fumacaAlfa = new Float32Array(EMOCAO.fumaca).fill(1)
+  /** Quanto cada partícula vive no total (s) e quanto ela cresce até sumir (0: o tamanho de sempre). */
+  private fumacaMax = new Float32Array(EMOCAO.fumaca).fill(EMOCAO.fumacaVida)
+  private fumacaCresce = new Float32Array(EMOCAO.fumaca)
   private calor = 0; private vaporSobra = 0; private gas = 0 // o escape quente (efeitos-carro.ts)
   private escapeMundo = new Vector3()
   private batidaNova = 0 // 0..1 da batida ainda não transformada em faísca
@@ -118,11 +129,17 @@ export class Particulas {
     const g = new BufferGeometry(), n = EMOCAO.fumaca
     g.setAttribute("position", new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage))
     g.setAttribute("color", new BufferAttribute(new Float32Array(n * 4), 4).setUsage(DynamicDrawUsage))
+    // `tam`: a fumaça do burnout cresce no ar (a de sempre fica em 1)
+    g.setAttribute("tam", new BufferAttribute(new Float32Array(n).fill(1), 1).setUsage(DynamicDrawUsage))
     const cv = document.createElement("canvas"); cv.width = cv.height = 64
     const x = cv.getContext("2d")!, gr = x.createRadialGradient(32, 32, 0, 32, 32, 32)
     gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.5, "rgba(255,255,255,0.5)"); gr.addColorStop(1, "rgba(255,255,255,0)")
     x.fillStyle = gr; x.fillRect(0, 0, 64, 64)
     const mat = new PointsMaterial({ size: EMOCAO.fumacaTam, map: new CanvasTexture(cv), vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true })
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace("void main() {", "attribute float tam;\nvoid main() {").replace("gl_PointSize = size;", "gl_PointSize = size * tam;")
+    }
+    mat.customProgramCacheKey = () => "fumaca-com-tamanho"
     this.fumaca = new Points(g, mat)
     this.fumaca.frustumCulled = false
     s.add(this.fumaca)
@@ -281,7 +298,7 @@ export class Particulas {
       const q = this.fumacaIdx++ % n
       P[q * 3] = c.x + cp * na + (Math.random() - 0.5) * 0.5; P[q * 3 + 1] = z + 0.9; P[q * 3 + 2] = -(c.y + sp * na) + (Math.random() - 0.5) * 0.5
       V[q * 3] = (Math.random() - 0.5) * 0.6; V[q * 3 + 1] = 1.2 + Math.random(); V[q * 3 + 2] = (Math.random() - 0.5) * 0.6
-      this.fumacaVida[q] = EMOCAO.fumacaVida * 1.4
+      this.fumacaVida[q] = EMOCAO.fumacaVida * 1.4; this.fumacaMax[q] = EMOCAO.fumacaVida; this.fumacaCresce[q] = 0
       this.fumacaTom.set(quebrado ? [0.22, 0.22, 0.24] : [0.42, 0.42, 0.44], q * 3)
       this.fumacaAlfa[q] = 1
     }
@@ -290,7 +307,32 @@ export class Particulas {
   /** Partícula que sobrou de cada carro fumegando (a fração de um quadro para o outro). */
   private fumegando = new WeakMap<Carro, number>()
 
+  /** Burnout: a roda de trás girando quase parado solta a nuvem grossa (`BURNOUT_FUMACA`). Vale para o rival também. */
+  fumacaDoBurnout(c: Carro, h: number, z: number) {
+    const B = BURNOUT_FUMACA, v = velocidade(c), gira = c.girando ? (c.vRoda ?? 0) - Math.max(0, c.vx) : 0
+    if (v > B.ate || gira < B.gira) return
+    let sobra = (this.queimando.get(c) ?? 0) + Math.min(1, (gira - B.gira) / 10) * (1 - v / B.ate) * B.porS * h
+    const P = (this.fumaca.geometry.getAttribute("position") as BufferAttribute).array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi), W = c.def.largura / 2 - 0.15
+    while (sobra >= 1) {
+      sobra--
+      const q = this.fumacaIdx++ % n, lado = this.fumacaIdx % 2 ? W : -W
+      P[q * 3] = c.x - cp * c.def.b - sp * lado; P[q * 3 + 1] = z + 0.25; P[q * 3 + 2] = -(c.y - sp * c.def.b + cp * lado)
+      // a roda joga a fumaça para trás e para os lados; ela sobe devagar
+      const tras = 1 + Math.random() * 2, abre = (Math.random() - 0.5) * 2.4
+      V[q * 3] = -cp * tras - sp * abre; V[q * 3 + 1] = 0.3 + Math.random() * 0.6; V[q * 3 + 2] = sp * tras - cp * abre
+      this.fumacaVida[q] = this.fumacaMax[q] = B.vida * (0.8 + Math.random() * 0.4)
+      this.fumacaCresce[q] = B.cresce
+      this.fumacaTom.set([0.93, 0.93, 0.95], q * 3)
+      this.fumacaAlfa[q] = B.alfa
+    }
+    this.queimando.set(c, sobra)
+  }
+  /** Partícula que sobrou de cada carro no burnout (a fração de um quadro para o outro). */
+  private queimando = new WeakMap<Carro, number>()
+
   soltarFumaca(c: Carro, h: number, z: number) {
+    this.fumacaDoBurnout(c, h, z)
     const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
     const cor = this.fumaca.geometry.getAttribute("color") as BufferAttribute
     const P = pos.array as Float32Array, C = cor.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
@@ -310,20 +352,22 @@ export class Particulas {
       // herda um pouco do carro e espalha
       const gx = (c.vx * cp - c.vy * sp) * 0.15, gy = (c.vx * sp + c.vy * cp) * 0.15
       V[q * 3] = gx + (Math.random() - 0.5) * 2; V[q * 3 + 1] = 0.8 + Math.random() * 0.8; V[q * 3 + 2] = -gy + (Math.random() - 0.5) * 2
-      this.fumacaVida[q] = EMOCAO.fumacaVida
+      this.fumacaVida[q] = this.fumacaMax[q] = EMOCAO.fumacaVida; this.fumacaCresce[q] = 0
       const tom = this.brita > 0.4 ? [0.8, 0.7, 0.54] : this.spray && spray > forca ? this.spray : [0.85, 0.85, 0.85]
       this.fumacaTom.set(tom, q * 3)
       this.fumacaAlfa[q] = 1
     }
+    const T = this.fumaca.geometry.getAttribute("tam") as BufferAttribute, TA = T.array as Float32Array
     for (let q = 0; q < n; q++) {
       const vida = this.fumacaVida[q]
       if (vida <= 0) { C[q * 4 + 3] = 0; continue }
       this.fumacaVida[q] = vida - h
       P[q * 3] += V[q * 3] * h; P[q * 3 + 1] += V[q * 3 + 1] * h; P[q * 3 + 2] += V[q * 3 + 2] * h
       V[q * 3] *= 1 - 1.5 * h; V[q * 3 + 2] *= 1 - 1.5 * h
-      const u = vida / EMOCAO.fumacaVida
+      const u = vida / this.fumacaMax[q]
+      TA[q] = 1 + this.fumacaCresce[q] * Math.min(1, 1 - u)
       C[q * 4] = this.fumacaTom[q * 3]; C[q * 4 + 1] = this.fumacaTom[q * 3 + 1]; C[q * 4 + 2] = this.fumacaTom[q * 3 + 2]; C[q * 4 + 3] = 0.55 * u * u * this.fumacaAlfa[q]
     }
-    pos.needsUpdate = true; cor.needsUpdate = true
+    pos.needsUpdate = true; cor.needsUpdate = true; T.needsUpdate = true
   }
 }

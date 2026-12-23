@@ -120,7 +120,7 @@ export const EMBREAGEM = {
  * Marcha ré (pedido do dono, 05/12): parado, segurar o freio engata (controle.ts) ou, no
  * sequencial, reduzir da 1ª. A relação é a da 1ª, mais curta: corta a `kmh`.
  */
-export const RE = { kmh: 42, engata: 0.35 /* s parado segurando o freio */, parado: 0.8 /* m/s */, troca: 1.5 /* m/s: da ré para a 1ª (e vice-versa) só abaixo disto */ }
+export const RE = { kmh: 42, engata: 0.35 /* s parado segurando o freio */, engataLinha: 0.8 /* na arrancada antes do estágio (burnout) */, parado: 0.8 /* m/s */, troca: 1.5 /* m/s: da ré para a 1ª (e vice-versa) só abaixo disto */ }
 
 /** Troca do sequencial: mais curta que a do automático. */
 export const TROCA_SEQUENCIAL = 0.6 // fração de `troca`

@@ -195,6 +195,20 @@ export function orientarSombra(g: Group, sol: readonly [number, number, number],
 const juntar = (gs: BufferGeometry[]) => mergeGeometries(gs, false)!
 
 /** O quanto a lataria vai para o lado em cima das rodas (o menor dos dois eixos). */
+/** Alargador do widebody na malha: a folga sobre o pneu (m), a largura além do `alarga`, os lados do meio anel e quanto a roda sai (× `alarga`). */
+const ALARGADOR = { folga: 0.07, largura: 0.07, lados: 3, sai: 0.6 }
+
+/**
+ * Caixa sem as faces que nunca aparecem (0 +x, 1 −x, 2 +y, 3 −y, 4 +z, 5 −z): a saia e o difusor
+ * do kit cabem no orçamento de triângulos com os alargadores da malha.
+ */
+function caixaSem(x: number, y: number, z: number, tirar: readonly number[]): BoxGeometry {
+  const g = new BoxGeometry(x, y, z), i = g.index!.array, fica: number[] = []
+  g.groups.forEach((gr, k) => { if (!tirar.includes(k)) for (let n = gr.start; n < gr.start + gr.count; n++) fica.push(i[n]) })
+  g.setIndex(fica); g.clearGroups()
+  return g
+}
+
 function bordaDoParaLama(ml: Partial<Record<PecaMalha, BufferGeometry>>, a: number, b: number, R: number) {
   let menor = Infinity
   for (const xc of [a, -b]) {
@@ -444,14 +458,17 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   // na malha, a roda vai rente ao para-lama do modelo (dono 14/12: a borda passava por cima do
   // pneu enfiado lá dentro): a face de fora 3 cm para dentro da borda, sem passar de onde o
   // modelo tinha a roda (o centro dela fica em W / 2)
-  const zRoda = ml ? Math.max(W / 2 - larguraPneu / 2, Math.min(W / 2, bordaDoParaLama(ml, def.a, def.b, R) - 0.03 - larguraPneu / 2)) : W / 2 - larguraPneu / 2
+  // widebody (KITS): no desenhado o para-lama cresce em raio e em largura, para fora (as rodas não
+  // mudam). Na malha o para-lama do modelo não abre: vão alargadores por cima (abaixo) e a roda
+  // sai `alarga` × 0,6 para encher o para-lama novo (dono, 23/12: "kit estética vdd")
+  const kit = fantasma ? KITS[0] : (KITS[visual.kit] ?? KITS[0]), al = kit.alarga
+  const bordaMalha = ml ? bordaDoParaLama(ml, def.a, def.b, R) : 0
+  const zRoda = (ml ? Math.max(W / 2 - larguraPneu / 2, Math.min(W / 2, bordaMalha - 0.03 - larguraPneu / 2)) : W / 2 - larguraPneu / 2) + (ml ? al * ALARGADOR.sai : 0)
 
   // carroceria e para-lamas (meio cilindro na cor do carro sobre cada roda)
   // a feição (feicao.ts): o afinamento vale para tudo o que é da lataria; os para-lamas ficam
   // sobre as rodas, que não mudam
   const molda = ml ? <T extends BufferGeometry>(x: T) => x : moldador(forma, L, desloca, Wc)
-  // widebody (KITS): o para-lama cresce em raio e em largura, para fora (as rodas não mudam)
-  const kit = fantasma ? KITS[0] : (KITS[visual.kit] ?? KITS[0]), al = kit.alarga
   // por seções (carroceria.ts), o para-lama e o arco já são da lataria; senão, o perfil
   // extrudado com um meio cilindro sobre cada roda
   const rArco = R + forma.paraLama.folga + al * 0.5, arcos = [def.a, -def.b].map((x) => ({ x, y: R + 0.02, r: rArco }))
@@ -580,11 +597,19 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
       const x0 = -def.b + R + 0.12, x1 = def.a - R - 0.12, xm = (x0 + x1) / 2
       const meiaLado = sup ? sup.meia(x0, x1, 0.6) : Wc / 2
       const y = sup ? fundoMalha(xm, meiaLado - 0.08, 0.3) + 0.04 : chao(0) + 0.05
-      for (const s of [-1, 1]) pFosco.push(peca(new BoxGeometry(x1 - x0, 0.12, 0.08), [xm, y, s * (meiaLado + (sup ? -0.01 : 0.02) + al * 0.5)], { cor: CORES.plastico }))
+      // (sem o fundo, o topo, escondido na soleira, e a face colada no carro)
+      for (const s of [-1, 1]) pFosco.push(peca(caixaSem(x1 - x0, 0.12, 0.08, [2, 3, s > 0 ? 5 : 4]), [xm, y, s * (meiaLado + (sup ? -0.01 : 0.02) + al * 0.5)], { cor: CORES.plastico }))
+    }
+    // os alargadores da malha: meio anel aberto sobre cada roda, colado na borda do para-lama do
+    // modelo e saindo até cobrir o pneu que saiu, na cor do carro
+    if (ml && al > 0) {
+      const rA = R + ALARGADOR.folga, largura = al + ALARGADOR.largura
+      const g = new CylinderGeometry(rA, rA, largura, ALARGADOR.lados, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2)
+      for (const x of [def.a, -def.b]) for (const s of [-1, 1]) pMolde.push(peca(g, [x, R + 0.02, s * (bordaMalha + largura / 2 - 0.03)]))
     }
     if (kit.difusor) {
       const y = sup ? fundoMalha(tras + 0.15, 0, 0.3) + 0.02 : chao(-0.46) + 0.06, w = sup ? 2 * meiaTras * 0.8 : Wc * 0.82
-      pFosco.push(peca(new BoxGeometry(0.34, 0.05, w), [tras + 0.12 + (sup ? 0.04 : 0), y, 0], { cor: CORES.plastico }))
+      pFosco.push(peca(caixaSem(0.34, 0.05, w, [2, 3]), [tras + 0.12 + (sup ? 0.04 : 0), y, 0], { cor: CORES.plastico })) // sem o topo e o fundo
       for (const z of [-0.37, -0.12, 0.12, 0.37]) pFosco.push(peca(new BoxGeometry(0.36, 0.16, 0.025), [tras + 0.1 + (sup ? 0.04 : 0), y + 0.07, z * w], { rz: 0.12, cor: CORES.plastico }))
     }
     // faróis, boca, lanternas e escapamentos da inspiração (feicao.ts). As lanternas vão no
