@@ -232,6 +232,20 @@ Sem o pórtico, o quadriculado do começo e as placas de freada das curvas de re
 **HUD:** depois da chegada pisca "PARAQUEDAS!" e mostra quanto falta da área. O placar ganhou
 "Punição" e "Parou após 402 m". Som novo para o paraquedas; a escorregada toca o aviso de corte.
 
+### Arrancada 4: ajeitar o carro (22/12)
+
+Dono: "toda a parte de ajeitar o carro… como se fosse um carro de vdd".
+
+- Com a árvore apagada, passar do estágio não queima: as luzes apagam e dá para voltar de ré.
+  Só passar 6 m da linha sem armar é ir embora (`ESTAGIO.desiste`).
+- O rival também encosta, e a árvore espera os dois.
+- A árvore 3D separa o pré-estágio do estágio.
+- No estágio armado, o pé no freio não engata a ré do automático.
+- No sequencial, a ré entra reduzindo da 1ª parado, e o W leva o carro para trás.
+- Quem queimou não tem parciais, e um salto da projeção não marca tempo.
+
+O detalhe está em ABERTO.md, "Feito em 22/12: a arrancada como carro de verdade".
+
 ## Trânsito na rodovia, no jeito do AutoDash 1 (08/12)
 
 O dono: "o modo de trânsito tá bem ruim, não passa nenhuma sensação, o trânsito é estranho e…
