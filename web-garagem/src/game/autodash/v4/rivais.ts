@@ -206,6 +206,8 @@ function resgatarRival(p: Pista, r: Rival, i: number) {
   r.proj = projetar(p, c.x, c.y, i)
   r.parado = 0
   r.mente.desloc = r.mente.deslocAlvo = 0
+  // na linha de corrida, a parada no box que ele fazia acabou: decide de novo (jogo-box.ts)
+  r.box = undefined
   r.resgates++
 }
 
@@ -233,7 +235,7 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     // no box (boxRival.ts): o piloto do box guia da entrada à saída da pit lane
     if (!cmd && r.box && p.pit) {
       const b = passoDoBox(r.box, { carro: c, proj: r.proj }, p, p.pit, dt)
-      if (b.acabou) { r.box = undefined; r.paradas = (r.paradas ?? 0) + 1 }
+      if (b.acabou) { if (!r.box.desistiu) r.paradas = (r.paradas ?? 0) + 1; r.box = undefined }
       else cmd = b.cmd
     }
     cmd ??= comandar(vista, r.mente.piloto)
