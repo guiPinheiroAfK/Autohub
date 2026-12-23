@@ -114,13 +114,32 @@ function motorista(x: number, l0: number, w0: number, l1: number, w1: number, h:
       placa(lFrente, alt, xT0 + (xT1 - xT0) * t - 0.012, y, zd, "x", -Math.atan((xT1 - xT0) / h)),
     )
   }
+  // os braços (dono, 23/12: "leve falta dos braços"): na janela, do ombro para a frente até o
+  // volante; no para-brisa, os dois descendo até o aro
+  const yO = y0 + h * 0.3, t = 0.3
+  partes.push(...bracos(xd, yO, -(w0 / 2 + (w1 - w0) / 2 * t) - 0.012, Math.atan((w0 - w1) / 2 / h), xF0 + (xF1 - xF0) * t + 0.012, zd, Math.atan((xF0 - xF1) / h)))
   return partes
+}
+
+/**
+ * Os braços do motorista: na janela da esquerda (o plano em `zJanela`, inclinado `incJanela`), do
+ * ombro para a frente e um pouco para baixo; e, com `xVidro`, no para-brisa (inclinado `incVidro`),
+ * os dois braços descendo até o aro do volante. Sombras como a cabeça: placas da mesma malha.
+ */
+function bracos(xd: number, yO: number, zJanela: number, incJanela: number, xVidro?: number, zMeio = 0, incVidro = 0): BufferGeometry[] {
+  const p = [pintar(new BoxGeometry(0.28, 0.07, 0.02).rotateZ(-0.32).rotateX(incJanela).translate(xd + 0.33, yO - 0.05, zJanela), SOMBRA)]
+  if (xVidro !== undefined) {
+    for (const s of [-1, 1]) p.push(pintar(new BoxGeometry(0.02, 0.22, 0.07).rotateX(s * 0.38).rotateZ(incVidro).translate(xVidro, yO - 0.11, zMeio + s * 0.15), SOMBRA))
+    p.push(pintar(new BoxGeometry(0.02, 0.05, 0.34).rotateZ(incVidro).translate(xVidro, yO - 0.23, zMeio), SOMBRA))
+  }
+  return p
 }
 
 /** O motorista atrás de vidros retos (van, caminhão): na janela da esquerda em `zJanela` e, com `xVidro`, no para-brisa. */
 function motoristaReto(xd: number, yCabeca: number, zJanela: number, xVidro?: number): BufferGeometry[] {
   const p = [placa(0.2, 0.24, xd, yCabeca, zJanela - 0.012, "z"), placa(0.42, 0.18, xd, yCabeca - 0.3, zJanela - 0.012, "z")]
   if (xVidro !== undefined) p.push(placa(0.2, 0.24, xVidro + 0.012, yCabeca, zJanela * 0.45, "x"), placa(0.46, 0.18, xVidro + 0.012, yCabeca - 0.3, zJanela * 0.45, "x"))
+  p.push(...bracos(xd, yCabeca - 0.3, zJanela - 0.012, 0, xVidro === undefined ? undefined : xVidro + 0.012, zJanela * 0.45))
   return p
 }
 
