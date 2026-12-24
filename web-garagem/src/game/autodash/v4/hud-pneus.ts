@@ -9,7 +9,7 @@ import { PIT } from "./pit"
 import { NOME_SERVICO, type Tarefa, planoDaParada, servicoEm } from "./oficina"
 
 /** O nome de cada serviço da parada, no alto do HUD enquanto a equipe trabalha. */
-const NOME_TAREFA: Record<Tarefa, string> = { pneus: "TROCANDO PNEUS", frente: "ARRUMANDO A FRENTE", traseira: "ARRUMANDO A TRASEIRA", esquerda: "LATERAL ESQUERDA", direita: "LATERAL DIREITA" }
+const NOME_TAREFA: Record<Tarefa, string> = { pneus: "TROCANDO PNEUS", frente: "ARRUMANDO A FRENTE", traseira: "ARRUMANDO A TRASEIRA", esquerda: "LATERAL ESQUERDA", direita: "LATERAL DIREITA", combustivel: "ABASTECENDO" }
 import { COMPOSTOS, type Pneu, TEMPERATURA, calorDe, fatorDoDesgaste, PNEU_GASTO } from "./pneus"
 
 export interface EstadoPneus {

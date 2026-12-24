@@ -135,6 +135,8 @@ export interface Box {
   servico: Servico
   /** A parada em andamento ou a última (o que a equipe faz e quando), ou null. */
   plano: PlanoDaParada | null
+  /** Litros até onde a equipe enche o tanque na parada (o que falta da prova; jogo-box.ts). Sem ele, não abastece. */
+  tanque?: number
 }
 
 export const novoBox = (trocar: Composto = "medio"): Box => ({ naPit: false, limitador: false, troca: 0, trocar, trocas: 0, trocou: false, parado: false, servico: "tudo", plano: null })
@@ -179,14 +181,16 @@ function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
       b.troca = 0
       const pneus = b.plano!.passos.some((x) => x.o === "pneus")
       if (c.pneu && pneus) c.pneu = pneuDoBox(b.trocar, w.pista.comprimento)
+      if (c.combustivel !== undefined) c.combustivel += b.plano!.litros ?? 0
       concluirParada(b.plano!, c.dano); b.trocas++; b.trocou = true
     }
     return comandoDoBox(cmd, 0, 1)
   }
   // a equipe troca o pneu e conserta 70% do dano recebido: quanto mais batido, mais demora,
   // até ~30 s (dano.ts; na sala sem pneus, só o conserto). "Só pneus" deixa a lataria (oficina.ts)
-  if ((c.pneu || c.dano) && b.parado && !b.trocou) {
-    b.plano = planoDaParada(!!c.pneu, c.dano, b.servico); b.troca = b.plano.total
+  const litros = c.combustivel !== undefined && b.tanque !== undefined ? Math.max(0, b.tanque - c.combustivel) : 0
+  if ((c.pneu || c.dano || litros > 0) && b.parado && !b.trocou) {
+    b.plano = planoDaParada(!!c.pneu, c.dano, b.servico, litros); b.troca = b.plano.total
     if (b.troca > 0) return comandoDoBox(cmd, 0, 1)
     b.trocou = true
   }

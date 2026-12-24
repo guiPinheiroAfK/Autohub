@@ -237,6 +237,10 @@ export interface Carro {
   vRolou?: number
   /** Capotando ou capotado (capotar.ts); null andando nas rodas. Sempre presente (o rebobinar volta). */
   capota?: Capotagem | null
+  /** Litros no tanque (COMBUSTIVEL; só com a regra do combustível ligada). Sem ele, o tanque não conta. */
+  combustivel?: number
+  /** O multiplicador do consumo na pista (`escalaDoCombustivel`). */
+  escalaCombustivel?: number
   /** kJ na bateria do híbrido (só com `def.hibrido`). */
   bateria?: number
   /** 0..1: quanto o motor elétrico empurrou neste passo (HUD e som). */
@@ -254,6 +258,34 @@ export const VACUO = { arrasto: 0.3, carga: 0.25 }
 export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
   return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta), capota: null, ...(def.hibrido ? { bateria: def.hibrido.kj, eletrico: 0 } : {}) }
 }
+
+/**
+ * O combustível (pacote do carro, 24/12; regra da corrida, desligada de início): o motor gasta
+ * pela potência que entrega (`gPorKwh`, o consumo específico de um motor a gasolina: ~0,5 L/km
+ * de pista no KITSUNE, ~0,6 num GT). A corrida do jogo é curta, então o consumo vem multiplicado
+ * pela pista (`escalaDoCombustivel`): uma volta de qualquer pista gasta uns `porVolta` L no carro
+ * da Rua (o GT, mais). Cada litro pesa `kgPorLitro` e o carro pesado acelera menos (os 60 L do
+ * tanque cheio são 45 kg). Seco, o motor morre (o híbrido ainda empurra). O box põe o que falta
+ * para o fim da prova, a `vazao` L/s.
+ */
+export const COMBUSTIVEL = { kgPorLitro: 0.75, gPorKwh: 250, tanque: 60, porVolta: 6, porKm: 0.5, lenta: 8, vazao: 6, sobra: 0.5, reserva: 1.5 }
+
+/** O multiplicador do consumo numa pista de `comprimento` m (uma volta, ~`porVolta` L). */
+export const escalaDoCombustivel = (comprimento: number) => COMBUSTIVEL.porVolta / (COMBUSTIVEL.porKm * Math.max(0.5, comprimento / 1000))
+
+/** O fator da força do motor pelo peso do combustível (1 com o tanque vazio ou sem a regra). */
+export const fatorDoPeso = (c: Carro) => (c.combustivel ? c.def.massa / (c.def.massa + c.combustivel * COMBUSTIVEL.kgPorLitro) : 1)
+
+/** Gasta o combustível de `kw` kW por `dt` s (`lenta`: kW que o motor gasta só girando). */
+export function gastarCombustivel(c: Carro, kw: number, dt: number) {
+  if (c.combustivel === undefined || c.combustivel <= 0) return
+  const C = COMBUSTIVEL
+  c.combustivel = Math.max(0, c.combustivel - (Math.max(kw, 0) + C.lenta) * C.gPorKwh * (c.escalaCombustivel ?? 1) / 3.6e6 / C.kgPorLitro * dt)
+}
+
+/** Os litros para `voltas` voltas (mais a `sobra` de uma volta), no máximo o tanque. */
+export const litrosPara = (voltas: number) => Math.min(COMBUSTIVEL.tanque, (Math.max(0, voltas) + COMBUSTIVEL.sobra) * COMBUSTIVEL.porVolta * 1.25)
+
 
 /**
  * Um passo do híbrido: com `usa` e o pé no gás, a força (N) que o motor elétrico soma na roda
@@ -420,7 +452,11 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   c.cambio.lancando = lancar
   const embreado = !!cmd.embreagem || lancar
   if (c.cambio.embreagem && !embreado) { if (umEixo) juntarEmbreagem(c, vRola); else c.cambio.rpmSoltou = c.cambio.rpm }
-  const motor = passoMotor(d.motor, c.cambio, vMotor, lancar ? 1 : cmd.freio > 0 && !cmd.embreagem && !cmd.travaLinha ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, embreado, umEixo, vRola) * (c.dano ? motorDano(c.dano) : 1)
+  const seco = c.combustivel !== undefined && c.combustivel <= 0
+  const gasDoMotor = seco ? 0 : lancar ? 1 : cmd.freio > 0 && !cmd.embreagem && !cmd.travaLinha ? 0 : cmd.gas
+  const forcaMotor = passoMotor(d.motor, c.cambio, vMotor, gasDoMotor, dt, Math.abs(beta) > 0.15, embreado, umEixo, vRola) * (c.dano ? motorDano(c.dano) : 1)
+  if (c.combustivel !== undefined) gastarCombustivel(c, forcaMotor * Math.max(vMotor, 0) / 1000, dt)
+  const motor = forcaMotor * fatorDoPeso(c)
     + (d.hibrido ? passoHibrido(c, !!cmd.ers && !embreado, cmd.freio > 0 ? 0 : cmd.gas, cmd.freio, Math.max(0, c.vx), dt) : 0)
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = (cmd.travaLinha ? 0 : -freio * (1 - d.freioFrente)) + motor * (1 - tf)

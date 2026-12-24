@@ -1,7 +1,7 @@
 // AutoDash V4 — HUD num canvas 2D por cima do 3D: tempo, delta, pneus, ajudas e o motivo do erro.
 import { COR } from "./acessivel"
 import { type AcaoControle } from "./controles"
-import { type Carro, escorrega, fracaoDoLimite, velocidade } from "./carro"
+import { COMBUSTIVEL, type Carro, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ADVERTENCIA, TEXTO_ERRO, TEXTO_PENALIDADE, deltaFantasma, tempoDaVolta } from "./mundo"
@@ -465,6 +465,12 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillStyle = usando ? "#4ade80" : frac < 0.15 ? "#f97316" : "#16a34a"; x.fillRect(bx + 1, yb + 1, (bw - 2) * frac, 4)
     x.font = "bold 9px system-ui"; x.textAlign = "left"; x.fillStyle = usando ? "#4ade80" : "rgba(229,231,235,.75)"
     x.fillText(usando ? "⚡ ELÉTRICO" : `HÍBRIDO ${Math.round(frac * 100)}%`, bx, yb + 15); x.textAlign = "right"
+  }
+  // combustível (carro.ts COMBUSTIVEL): os litros embaixo do giro, à direita; baixo, laranja; seco, vermelho
+  if (c.combustivel !== undefined) {
+    const baixo = c.combustivel < COMBUSTIVEL.porVolta * 1.25, seco = c.combustivel <= 0
+    x.font = "bold 10px system-ui"; x.textAlign = "right"; x.fillStyle = seco ? "#ef4444" : baixo ? "#fb923c" : "rgba(229,231,235,.8)"
+    x.fillText(seco ? "SEM COMBUSTÍVEL" : `${baixo ? "COMBUSTÍVEL BAIXO · " : "⛽ "}${c.combustivel.toFixed(1)} L`, bx + bw, by + (mt.turbo ? 19 : 14) + (c.def.hibrido ? 27 : 9))
   }
   x.restore()
   x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 6

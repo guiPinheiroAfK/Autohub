@@ -1,6 +1,6 @@
 // AutoDash V4 — a corrida do Jogo (saiu do jogo.ts, 22/12): os rivais e os bots da sala, a grade,
 // a largada, as voltas, os destruídos, o fim e o pódio; e a aula da Escola.
-import { type Comando, HZ, velocidade } from "./carro"
+import { type Comando, HZ, litrosPara, velocidade } from "./carro"
 import { novoControle } from "./controle"
 import { novaLargada, passoLargada, presa } from "./largada"
 import { MEDALHAS, ganhou } from "./medalhas"
@@ -97,6 +97,7 @@ export function criarRivais(jg: Jogo, daGrade = false) {
   if (jg.opcoes.evento && jg.corrida?.base) {
     const eu = jg.mundo.carro
     if (eu.pneu) eu.pneu = pneuGasto(eu.pneu.composto, EVENTO.desgaste, eu.pneu.volta)
+    if (eu.combustivel !== undefined) eu.combustivel = litrosPara(jg.corrida.voltas - jg.corrida.base)
     jg.rivais.forEach((r, k) => { if (r.carro.pneu) r.carro.pneu = pneuGasto(r.carro.pneu.composto, EVENTO.desgaste + EVENTO.varia * Math.sin(k * 2.4), r.carro.pneu.volta) })
   }
   // os rivais também amassam (dono, 09/12: "já bateram na minha bunda e ignoraram")
@@ -288,11 +289,13 @@ export function reviver(jg: Jogo) {
 /**
  * Carro destruído (dono, 09/12): o motor morre e ele espera o guincho, que vem por fora em
  * ~15 s e o tira da prova. O jogador abandona a corrida (o resultado mostra ABANDONOU); no
- * trânsito a prova acaba quando quebra. O rival guinchado sai da pista.
+ * trânsito a prova acaba quando quebra. O rival guinchado sai da pista. Sem combustível, igual.
  */
 export function passoDestruidos(jg: Jogo) {
   const w = jg.mundo, c = w.carro, t = w.t
-  if (c.dano && destruido(c.dano)) {
+  // sem combustível e parado fora da pit lane, é como quebrado: o guincho tira da prova (carro.ts COMBUSTIVEL)
+  const secou = c.combustivel !== undefined && c.combustivel <= 0 && !w.box.naPit && (jg.destruidoEm !== null || velocidade(c) < 1)
+  if ((c.dano && destruido(c.dano)) || secou) {
     if (jg.destruidoEm === null) {
       jg.destruidoEm = t; jg.ofertaBox = null; jg.boxChamado = false
       jg.som?.evento("perdeu")

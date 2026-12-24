@@ -884,7 +884,7 @@ export class JogoV4 {
 
   voltasComPneu(): number { return mBox.voltasComPneu(this) }
 
-  regras(): { pneus: boolean; dano: boolean } { return mBox.regras(this) }
+  regras(): { pneus: boolean; dano: boolean; combustivel: boolean } { return mBox.regras(this) }
 
   calcarPneus() { return mBox.calcarPneus(this) }
 
@@ -1212,6 +1212,7 @@ export class JogoV4 {
         }
       }
       w.soPenalidade = this.corrida?.fase === "corrida"
+      if (w.carro.combustivel !== undefined && w.box.naPit) w.box.tanque = mBox.tanqueDaProva(this)
       passoMundo(w, cmd)
       if (w.cortes > cortesAntes) {
         this.som?.evento("corte"); this.legenda("corte")

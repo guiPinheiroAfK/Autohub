@@ -217,6 +217,11 @@ export function lerPosicaoLargada(): PosicaoLargada {
 }
 export const gravarPosicaoLargada = (p: PosicaoLargada) => gravar(CHAVE_LARGADA, p)
 
+/** O combustível na corrida solo com voltas (carro.ts COMBUSTIVEL; pacote do carro, 24/12): desligado de início. */
+export const CHAVE_COMBUSTIVEL = "autodash_v4_combustivel"
+export const lerCombustivel = (): boolean => ler(CHAVE_COMBUSTIVEL) === "1"
+export const gravarCombustivel = (sim: boolean) => gravar(CHAVE_COMBUSTIVEL, sim ? "1" : "0")
+
 /** O safety car na corrida solo com voltas (safetycar.ts): ligado de início. */
 export const CHAVE_SAFETY_CAR = "autodash_v4_safety_car"
 export const lerSafetyCar = (): boolean => ler(CHAVE_SAFETY_CAR) !== "0"
