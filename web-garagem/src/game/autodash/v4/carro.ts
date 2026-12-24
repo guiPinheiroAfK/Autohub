@@ -356,8 +356,13 @@ export interface Chao { rampaX: number; rampaY: number; carga: number }
  * O chão na amostra da pista: rampa pela inclinação (dh/ds) na direção da pista e carga
  * por v²·kv/g (kv = d²h/ds², > 0 no vale), com a velocidade ao longo da pista.
  */
-export function chaoEm(inclina: number, kv: number, rumo: number, vAoLongo: number): Chao {
+export function chaoEm(inclina: number, kv: number, rumo: number, vAoLongo: number, em?: Chao): Chao {
   const sen = inclina / Math.sqrt(1 + inclina * inclina) // seno do ângulo da rampa
+  if (em) {
+    em.rampaX = -G * sen * Math.cos(rumo); em.rampaY = -G * sen * Math.sin(rumo)
+    em.carga = Math.max(0.15, Math.min(2.2, Math.sqrt(1 - sen * sen) + vAoLongo * vAoLongo * kv / G))
+    return em
+  }
   return {
     rampaX: -G * sen * Math.cos(rumo), rampaY: -G * sen * Math.sin(rumo),
     carga: Math.max(0.15, Math.min(2.2, Math.sqrt(1 - sen * sen) + vAoLongo * vAoLongo * kv / G)),
@@ -399,6 +404,22 @@ export const VENTO_LATERAL = { cya: 2.4, xcp: 0.25 }
 
 /** Vento no mundo (m/s, x e y do plano da pista): para onde o ar anda. */
 export interface Ar { x: number; y: number }
+
+// O que sobra do círculo de atrito com a curva, e quanto o ABS guarda para ela (funções soltas:
+// as setas dentro do passoCarro eram três objetos novos por carro a cada passo de 240 Hz).
+const sobraDoPneu = (cap: number, fy: number) => 0.97 * Math.sqrt(Math.max(0, cap * cap - fy * fy))
+const guardaDoAbs = (cap: number, fy: number, vol: number) => Math.max(Math.abs(fy), cap * 0.7 * Math.abs(vol))
+
+/** A força de um eixo no passo: para a frente (`fx`), o que sobra de lado (`lat`) e se saturou. */
+interface Eixo { fx: number; lat: number; sat: boolean }
+// os dois eixos de rascunho (o passo é de um carro por vez; nada guarda estes objetos)
+const EIXO_F: Eixo = { fx: 0, lat: 0, sat: false }, EIXO_R: Eixo = { fx: 0, lat: 0, sat: false }
+/** Círculo de atrito: o que vai para o freio ou o motor sai do que sobra para virar. */
+function eixoEm(e: Eixo, pede: number, cap: number): Eixo {
+  if (Math.abs(pede) <= cap) { e.fx = pede; e.lat = Math.sqrt(cap * cap - pede * pede); e.sat = false }
+  else { e.fx = Math.sign(pede) * cap * SATURADO.longitudinal; e.lat = cap * SATURADO.lateral; e.sat = true }
+  return e
+}
 
 /** Avança o carro um passo de 1/HZ s. */
 export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ, vento: Ar | null = null, chao: Chao | null = null) {
@@ -508,7 +529,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   if (c.cambio.kick > 0 && motor > 0 && anda) maoLat = Math.min(maoLat, EMBREAGEM.soltaTraseira)
   // ajudas: o pedido para no que sobra do círculo de atrito com a curva
   c.ajudou = false
-  const sobra = (cap: number, fy: number) => 0.97 * Math.sqrt(Math.max(0, cap * cap - fy * fy))
+  const sobra = sobraDoPneu
   // (de ré não: andando para trás o carro está "a 180°" e o freio de trás empurra para a frente)
   if (cmd.tc !== false && pedeR > 0 && !c.cambio.re) {
     if (pedeR > sobra(capR, c.fyR)) { pedeR = sobra(capR, c.fyR); c.ajudou = true }
@@ -525,20 +546,14 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   if (cmd.abs !== false && cmd.freio > 0) {
     // o ABS guarda aderência para a curva na medida do volante: dá para frear virando
     // (playtest: freando, o carro não virava, porque o freio usava o pneu inteiro)
-    const guarda = (cap: number, fy: number) => Math.max(Math.abs(fy), cap * 0.7 * Math.abs(vol))
-    if (Math.abs(pedeF) > sobra(capF, guarda(capF, c.fyF))) { pedeF = Math.sign(pedeF) * sobra(capF, guarda(capF, c.fyF)); c.ajudou = true }
+    if (Math.abs(pedeF) > sobra(capF, guardaDoAbs(capF, c.fyF, vol))) { pedeF = Math.sign(pedeF) * sobra(capF, guardaDoAbs(capF, c.fyF, vol)); c.ajudou = true }
     // atrás o ABS corta antes (como o repartidor de freio): a traseira nunca trava e o
     // carro não roda freando. Com o freio de mão puxado, a traseira fica com ele (o freio
     // de mão não desliga o ABS da frente: no playtest a frente travava com Shift e S juntos)
-    const sR = 0.8 * sobra(capR, guarda(capR, c.fyR))
+    const sR = 0.8 * sobra(capR, guardaDoAbs(capR, c.fyR, vol))
     if (!cmd.mao && !cmd.travaLinha && Math.abs(pedeR) > sR) { pedeR = Math.sign(pedeR) * sR; c.ajudou = true }
   }
 
-  // círculo de atrito: o que vai para o freio ou o motor sai do que sobra para virar
-  const eixo = (pede: number, cap: number) => {
-    if (Math.abs(pede) <= cap) return { fx: pede, lat: Math.sqrt(cap * cap - pede * pede), sat: false }
-    return { fx: Math.sign(pede) * cap * SATURADO.longitudinal, lat: cap * SATURADO.lateral, sat: true }
-  }
   // a roda com motor (RODA): o controle de tração corta mais com ela patinando, para ela voltar
   const trasMotor = tf === 0, capM = trasMotor ? capR : capF
   if (umEixo && c.girando && cmd.tc !== false) {
@@ -551,19 +566,20 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // engatado e com gás, o motor não gira para trás: andando de costas (depois de rodar), a roda
   // com motor gira para a frente e o pneu raspa contra o carro até ele parar
   if (umEixo && pedeM > 0 && c.vx < -RODA.pega && !(trasMotor && travaTras)) { c.girando = true; c.vRoda = Math.max(c.vRoda!, 0) }
-  let eF = eixo(pedeF, capF), eR = eixo(pedeR, capR)
+  // círculo de atrito (eixoEm), nos eixos de rascunho
+  const eF = eixoEm(EIXO_F, pedeF, capF), eR = eixoEm(EIXO_R, pedeR, capR)
   // patinando, o eixo com motor fica saturado (`SATURADO`) enquanto a roda gira mais que o chão,
   // mesmo que o motor já não peça além do pneu: a força vai no sentido em que a roda escorrega
   if (umEixo && c.girando && !(trasMotor && travaTras)) {
     const cap = trasMotor ? capR : capF, sobra = c.vRoda! - vRola
-    const sat = { fx: (Math.abs(sobra) > 0.01 ? Math.sign(sobra) : Math.sign(pedeM)) * cap * SATURADO.longitudinal, lat: cap * SATURADO.lateral, sat: true }
-    if (trasMotor) eR = sat; else eF = sat
+    const sat = trasMotor ? eR : eF
+    sat.fx = (Math.abs(sobra) > 0.01 ? Math.sign(sobra) : Math.sign(pedeM)) * cap * SATURADO.longitudinal; sat.lat = cap * SATURADO.lateral; sat.sat = true
   }
   // trava de linha: a frente presa no freio segura o que a traseira empurra (atrito parado), até
   // o que o pneu da frente aguenta; passou disso, o carro vai andando com a roda girando
   if (cmd.travaLinha) {
     const segura = Math.min(capF, Math.max(0, eR.fx + m * c.vx / dt))
-    eF = { fx: -segura, lat: Math.sqrt(Math.max(0, capF * capF - segura * segura)), sat: false }
+    eF.fx = -segura; eF.lat = Math.sqrt(Math.max(0, capF * capF - segura * segura)); eF.sat = false
   }
   // freio de mão puxado: a roda de trás trava e o pneu raspa (RODA), de lado na banda de trás
   const desR = travaTras ? deslizando(capR, c.vx, c.vy - d.b * c.r, 0) : null

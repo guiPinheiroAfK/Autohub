@@ -1,6 +1,6 @@
 // AutoDash V4 — a corrida do Jogo (saiu do jogo.ts, 22/12): os rivais e os bots da sala, a grade,
 // a largada, as voltas, os destruídos, o fim e o pódio; e a aula da Escola.
-import { type Comando, HZ, litrosPara, velocidade } from "./carro"
+import { type Carro, type Comando, HZ, litrosPara, velocidade } from "./carro"
 import { novoControle } from "./controle"
 import { novaLargada, passoLargada, presa } from "./largada"
 import { MEDALHAS, ganhou } from "./medalhas"
@@ -10,7 +10,7 @@ import { CONTATO, RIVAIS, VISUAIS_RIVAIS, casaDaGrade, casaDoJogador, colisoes, 
 import { BOX_RIVAL, naJanela, paradaFinal, passoDoBox } from "./boxRival"
 import { comandar } from "./piloto"
 import { PIT, entre, equipeVisivel, faixaTrabalho } from "./pit"
-import { hashSemente, distanciaCorrida, irritou, tocou } from "./disputa"
+import { type Corredor, hashSemente, distanciaCorrida, irritou, tocou } from "./disputa"
 import { aoLongo } from "./mundo"
 import { PASSO, pontoLateral, projetar } from "./pista"
 import { CARROS } from "./carros"
@@ -340,6 +340,9 @@ export function passoDestruidos(jg: Jogo) {
 }
 
 /** Rivais andam e batem: entre eles e com o jogador (a batida não invalida a volta). */
+const OUTROS: Corredor[] = []
+const CARROS_DO_PASSO: Carro[] = []
+
 export function passoRivaisDoJogo(jg: Jogo, dt: number) {
   const w = jg.mundo, rs = jg.rivais
   // sala ao vivo: os bots enxergam todo mundo, mas sem batida com a gente (como entre jogadores)
@@ -352,14 +355,22 @@ export function passoRivaisDoJogo(jg: Jogo, dt: number) {
   }
   jg.passoDoSafetyCar(dt)
   const sc = jg.sc && naPistaSC(jg.sc) && !jg.sc.naPit ? jg.sc : null
-  passoRivais(rs, jg.pista, w.vento ? w.ar : null, dt, sc ? [w, sc] : [w])
+  // listas de rascunho (240 Hz): passoRivais e colisoes só as leem
+  const outros = OUTROS
+  outros.length = 0; outros.push(w); if (sc) outros.push(sc)
+  passoRivais(rs, jg.pista, w.vento ? w.ar : null, dt, outros)
+  outros.length = 0
   jg.rivaisAoBox(dt)
   if (sc) jg.baterNoSC(sc, dt)
   jg.toqueCarro = null
   if (!rs.length) return
   // um evento por contato (ou um toque forte no meio dele), como no muro; o rival tocado
   // fica cauteloso um instante (disputa.ts)
-  for (const t of colisoes([w.carro, ...rs.map((r) => r.carro)], jg.longe, dt)) {
+  const carros = CARROS_DO_PASSO
+  carros.length = 0; carros.push(w.carro); for (const r of rs) carros.push(r.carro)
+  const toques = colisoes(carros, jg.longe, dt)
+  carros.length = 0
+  for (const t of toques) {
     const forte = t.novo || t.vn > CONTATO.raspao
     for (const k of [t.a, t.b]) {
       if (k === 0) {

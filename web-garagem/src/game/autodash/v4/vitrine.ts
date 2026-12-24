@@ -68,6 +68,14 @@ export class Vitrine {
   private t0 = performance.now()
   private entrou = 0
   private aVista = true
+  /**
+   * Algo mudou desde o último desenho (carro, piloto, enquadramento, voltou à vista). Sem isso e
+   * com o palco no mesmo giro (movimento reduzido, ou o dedo parado no arrasto), o quadro não
+   * desenha: a tela guarda a imagem anterior.
+   */
+  private sujo = true
+  /** O giro e o recuo do palco no último desenho. */
+  private desenhado = { giro: NaN, z: NaN }
   /** Ângulo da volta (rad). Arrastar com o mouse gira; solto, volta a girar sozinho. */
   angulo = 0.6
   arrastando = false
@@ -107,7 +115,7 @@ export class Vitrine {
     this.tamanho()
     this.observador = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.tamanho())
     this.observador?.observe(canvas)
-    this.vigia = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((v) => { this.aVista = v[v.length - 1].isIntersecting })
+    this.vigia = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((v) => { const antes = this.aVista; this.aVista = v[v.length - 1].isIntersecting; if (this.aVista && !antes) this.sujo = true })
     this.vigia?.observe(canvas)
     this.raf = requestAnimationFrame(this.quadro)
   }
@@ -128,12 +136,15 @@ export class Vitrine {
       this.palco.rotation.y = this.angulo - e * 1.3
       if (k === 0) this.entrou = -1
     } else this.palco.rotation.y = this.angulo
+    // nada mudou (o giro, o recuo da entrada, o carro): a imagem de antes ainda vale
+    if (!this.sujo && this.palco.rotation.y === this.desenhado.giro && this.palco.position.z === this.desenhado.z) return
     this.desenhar()
   }
 
   /** Duas passadas: a cena de cabeça para baixo (o reflexo) e, com o chão por cima, a de verdade. */
   private desenhar() {
     const r = this.renderer
+    this.sujo = false; this.desenhado.giro = this.palco.rotation.y; this.desenhado.z = this.palco.position.z
     r.clear()
     this.cena.background = this.fundo
     this.mundo.scale.y = -1; this.chao.visible = false
@@ -160,6 +171,7 @@ export class Vitrine {
     this.carro = g
     this.visual = visual
     this.palco.add(g)
+    this.sujo = true
     this.vestir(this.traje) // as cores do macacão de fábrica e do capacete vêm do carro
     this.enquadrar()
   }
@@ -172,6 +184,7 @@ export class Vitrine {
   vestir(traje: VisualPiloto | null) {
     if (this.piloto) { this.mundo.remove(this.piloto); soltar(this.piloto); this.piloto = null }
     this.traje = traje
+    this.sujo = true
     const c = coresDoPiloto(traje ?? lerPiloto(), coresDe(this.visual))
     if (this.carro) { vestirPiloto(this.carro, c); mostrarPiloto(this.carro, !traje) } // ao volante, menos quando está em pé ao lado
     if (!traje) return
@@ -190,6 +203,7 @@ export class Vitrine {
   /** A câmera de três-quartos, mais longe para o carro comprido e para o vão estreito. */
   private enquadrar() {
     const { clientWidth: W, clientHeight: H } = this.canvas, m = this.margens
+    this.sujo = true
     if (!W || !H) return
     const w = Math.max(W * 0.2, W - m.esquerda - m.direita), h = Math.max(H * 0.2, H - m.topo - m.base)
     const L = this.def.comprimento, estreita = Math.max(1, 1.5 / (w / h))

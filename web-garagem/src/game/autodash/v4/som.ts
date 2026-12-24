@@ -448,8 +448,22 @@ export class SomMotor {
       } catch { this.rivalFalhou = true; this.busRival = null; this.saidaRival = null }
     }
     const id = motor ?? MOTORES_V4[0]
-    if (this.busRival && id !== this.motorRival) { this.busRival.setProfile(ENGINE_PROFILES[id]); this.motorRival = id }
+    if (this.busRival && id !== this.motorRival) { this.busRival.setProfile(ENGINE_PROFILES[id]); this.motorRival = id; this.noRival.add(id) }
     return this.busRival
+  }
+  /** Os motores cujo banco gravado já foi para o AudioBus do rival (ele nunca solta um banco). */
+  private readonly noRival = new Set<MotorV4>()
+
+  /**
+   * Quem pode soar nesta prova (os rivais e o meu carro, o motor de quem não diz o dele). O
+   * AudioBus do motor antigo guarda cada banco que carregou até fechar (3 a 11 MB cada, já em
+   * PCM): com um motor que saiu da prova (outra pista, outro carro, outra classe) o do rival fecha
+   * e nasce de novo no próximo rival que soar, só com os bancos de agora.
+   */
+  motoresDaCorrida(ids: readonly MotorV4[]) {
+    if (!this.busRival || [...this.noRival].every((m) => ids.includes(m))) return
+    this.busRival.dispose()
+    this.busRival = null; this.saidaRival = null; this.motorRival = null; this.noRival.clear()
   }
 
   /**
@@ -623,8 +637,31 @@ export class SomMotor {
     }
   }
 
-  /** Troca o motor (só o som; a física é a mesma). */
-  trocarMotor(id: MotorV4) { this.bus?.setProfile(ENGINE_PROFILES[id]) }
+  /**
+   * Troca o motor (só o som; a física é a mesma). O AudioBus nunca solta um banco gravado: em vez
+   * de pôr o perfil novo no mesmo (que seguia com o banco do carro de antes, 3 a 11 MB), fecha o
+   * velho e abre um novo, ligado como o do começo (saída, acústica, mudo e volumes).
+   */
+  trocarMotor(id: MotorV4) {
+    if (!this.bus) return
+    let bus: AudioBus | null = null
+    try {
+      bus = new AudioBus()
+      bus.ensure()
+      bus.stopMusic()
+      bus.setProfile(ENGINE_PROFILES[id])
+      const saida = SaidaDeFora.de(bus)
+      if (!saida) throw new Error("sem saída")
+      this.bus.dispose()
+      this.bus = bus; this.saidaEu = saida
+      if (this.acustica !== "aberto") bus.ambiente(this.acustica as "fechado" | "tunel")
+      this.calar()
+    } catch {
+      // sem um contexto novo, fica no de sempre (como antes)
+      bus?.dispose()
+      this.bus.setProfile(ENGINE_PROFILES[id])
+    }
+  }
 
   fechar() { void this.ctx.close(); this.bus?.dispose(); this.busRival?.dispose() }
 }

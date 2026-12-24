@@ -168,9 +168,10 @@ export const arrastoDano = (d: Dano) => DANO.arrasto * (ativo(d, "frente") + ati
 /** Aderência que sobra num eixo (a média das duas rodas): pneu furado e roda torta. */
 export function gripEixo(d: Dano, frente: boolean): number {
   if (!d.rodas) return 1
-  const a = frente ? 0 : 2, roda = (k: number) => (d.furos[k] ? DANO.gripFuro : 1) * (1 - (1 - DANO.gripTorta) * d.rodas[k])
-  return (roda(a) + roda(a + 1)) / 2
+  const a = frente ? 0 : 2
+  return (gripRoda(d, a) + gripRoda(d, a + 1)) / 2
 }
+const gripRoda = (d: Dano, k: number) => (d.furos[k] ? DANO.gripFuro : 1) * (1 - (1 - DANO.gripTorta) * d.rodas[k])
 
 export interface EfeitoDano {
   /** Multiplica a força do motor. */

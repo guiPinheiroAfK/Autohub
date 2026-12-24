@@ -80,13 +80,14 @@ const POR_CAMADA = GRADE * GRADE
  * direita do carro, como no Three), e quão longe vai o teto (m). `sol` é a posição da luz
  * do sol (`Ambiente.sol.pos`, Three: y para cima); `psi` é o rumo do carro (`rotation.y`).
  */
-export function rumoDaSombra(sol: readonly [number, number, number], psi: number, altura = SOMBRA.altura, alcance = SOMBRA.alcance): { x: number; z: number } {
+export function rumoDaSombra(sol: readonly [number, number, number], psi: number, altura = SOMBRA.altura, alcance = SOMBRA.alcance, em: { x: number; z: number } = { x: 0, z: 0 }): { x: number; z: number } {
   const hz = Math.hypot(sol[0], sol[2])
-  if (hz < 1e-9) return { x: 0, z: 0 } // sol a pino: só o contato
+  if (hz < 1e-9) { em.x = 0; em.z = 0; return em } // sol a pino: só o contato
   const len = Math.min(alcance, (altura * hz) / Math.max(sol[1], 1e-6))
   const sx = -sol[0] / hz, sz = -sol[2] / hz // no chão, para longe do sol (mundo)
   const c = Math.cos(psi), s = Math.sin(psi)
-  return { x: (sx * c - sz * s) * len, z: (sx * s + sz * c) * len }
+  em.x = (sx * c - sz * s) * len; em.z = (sx * s + sz * c) * len
+  return em
 }
 
 /**
@@ -95,11 +96,21 @@ export function rumoDaSombra(sol: readonly [number, number, number], psi: number
  * quanto ele está para o lado da sombra. O lado do sol fica no pé do carro; o lado oposto
  * vai até onde cai o teto. Com `d` zero é o retângulo (o contato).
  */
-export function cantosDaSombra(L: number, W: number, d: { x: number; z: number }): [number, number][] {
-  const base: [number, number][] = [[-L / 2, -W / 2], [L / 2, -W / 2], [L / 2, W / 2], [-L / 2, W / 2]]
-  const p = base.map(([x, z]) => x * d.x + z * d.z), lo = Math.min(...p), hi = Math.max(...p)
-  return base.map(([x, z], k) => { const t = hi - lo > 1e-9 ? (p[k] - lo) / (hi - lo) : 0; return [x + d.x * t, z + d.z * t] })
+export function cantosDaSombra(L: number, W: number, d: { x: number; z: number }, em: [number, number][] = [[0, 0], [0, 0], [0, 0], [0, 0]]): [number, number][] {
+  // sem listas novas (cada carro que vira refaz a sombra a cada quadro): as mesmas contas, no `em`
+  const bx = BASE_X, bz = BASE_Z, p = PROJ
+  for (let k = 0; k < 4; k++) p[k] = bx[k] * L / 2 * d.x + bz[k] * W / 2 * d.z
+  const lo = Math.min(p[0], p[1], p[2], p[3]), hi = Math.max(p[0], p[1], p[2], p[3])
+  for (let k = 0; k < 4; k++) {
+    const x = bx[k] * L / 2, z = bz[k] * W / 2, t = hi - lo > 1e-9 ? (p[k] - lo) / (hi - lo) : 0
+    em[k][0] = x + d.x * t; em[k][1] = z + d.z * t
+  }
+  return em
 }
+// os sinais dos cantos (trás-esq., frente-esq., frente-dir., trás-dir.) e a projeção de rascunho
+const BASE_X = [-1, 1, 1, -1], BASE_Z = [-1, -1, 1, 1], PROJ = [0, 0, 0, 0]
+// a sombra de rascunho de orientarSombra
+const RUMO_SOMBRA = { x: 0, z: 0 }, CANTOS_SOMBRA: [number, number][] = [[0, 0], [0, 0], [0, 0], [0, 0]]
 
 /** Retângulo de cantos redondos e borda macia, numa metade do canvas (`x0`: onde ela começa). */
 function manchaNoCanvas(img: ImageData, x0: number, lado: number, forca: number, borda: number) {
@@ -172,8 +183,8 @@ export function orientarSombra(g: Group, sol: readonly [number, number, number],
   const virou = !(Math.abs(psi - (m.userData.rumo as number)) < 0.004) // ~0,2° (NaN: nunca orientada)
   if (virou) {
     m.userData.rumo = psi
-    const [L, W] = m.userData.tamanho as [number, number]
-    gradeNaPlanta(planta, 0, cantosDaSombra(L, W, rumoDaSombra(sol, psi)))
+    const tam = m.userData.tamanho as [number, number]
+    gradeNaPlanta(planta, 0, cantosDaSombra(tam[0], tam[1], rumoDaSombra(sol, psi, SOMBRA.altura, SOMBRA.alcance, RUMO_SOMBRA), CANTOS_SOMBRA))
   }
   if (!chao) {
     if (!virou) return

@@ -197,7 +197,8 @@ export function torque(m: MotorDef, rpm: number): number {
   const c = m.curva
   if (rpm <= c[0][0]) return c[0][1]
   for (let i = 1; i < c.length; i++) {
-    if (rpm <= c[i][0]) { const [r0, t0] = c[i - 1], [r1, t1] = c[i]; return t0 + (t1 - t0) * (rpm - r0) / (r1 - r0) }
+    // por índice, sem desestruturar: a 240 Hz o iterador do `[r0, t0] = …` era lixo a cada passo
+    if (rpm <= c[i][0]) { const a = c[i - 1], b = c[i], r0 = a[0], t0 = a[1], r1 = b[0], t1 = b[1]; return t0 + (t1 - t0) * (rpm - r0) / (r1 - r0) }
   }
   return c[c.length - 1][1]
 }

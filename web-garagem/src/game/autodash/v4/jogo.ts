@@ -44,7 +44,7 @@ import { ouvidoDaCamera } from "./som-do-box"
 import { SomMotor, descreverMotor } from "./som"
 import { CARROS, nomeDaClasse } from "./carros"
 import { type Setores, novosSetores, passoSetores, zerarVolta } from "./setores"
-import { type Telemetria, descartarVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
+import { type Amostra, type Telemetria, descartarVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
 import { VENTO_PADRAO } from "./vento"
 import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeDrift, pilotoDeTeste, posicionar } from "./drift-tutorial"
 import { type Escola, PISTA_ESCOLA, novaEscola, passoEscola } from "./escola"
@@ -893,7 +893,11 @@ export class JogoV4 {
     return w
   }
 
-  criarRivais(daGrade = false) { return mCor.criarRivais(this, daGrade) }
+  criarRivais(daGrade = false) {
+    mCor.criarRivais(this, daGrade)
+    // o som do rival solta os bancos de motor que saíram da prova (som.ts motoresDaCorrida)
+    this.som?.motoresDaCorrida([this.carro.motor, ...this.rivais.map((r) => CARROS.find((x) => x.id === r.idCarro)?.motor ?? this.carro.motor)])
+  }
 
   pneuDoEngenheiro(): Composto { return mBox.pneuDoEngenheiro(this) }
 
@@ -1067,6 +1071,23 @@ export class JogoV4 {
     return [{ nome: EU, m: distanciaCorrida(this.mundo, L), v: velocidade(this.mundo.carro) }, ...this.rivais.map((r) => ({ nome: r.nome, m: distanciaCorrida(r, L), v: velocidade(r.carro) }))]
   }
 
+  /**
+   * O mesmo que naCorrida, nos objetos de sempre (o passo de 240 Hz não cria lista nem objeto):
+   * só para quem lê na hora, como passoCorrida.
+   */
+  private naCorridaDoPasso() {
+    const L = this.pista.comprimento, l = this.quemCorre
+    l.length = this.rivais.length + 1
+    const eu = (l[0] ??= { nome: EU, m: 0, v: 0 })
+    eu.nome = EU; eu.m = distanciaCorrida(this.mundo, L); eu.v = velocidade(this.mundo.carro)
+    for (let k = 0; k < this.rivais.length; k++) {
+      const r = this.rivais[k], q = (l[k + 1] ??= { nome: r.nome, m: 0, v: 0 })
+      q.nome = r.nome; q.m = distanciaCorrida(r, L); q.v = velocidade(r.carro)
+    }
+    return l
+  }
+  private readonly quemCorre: { nome: string; m: number; v: number }[] = []
+
   /** O modo Trânsito vale aqui? (não no desafio de amigo nem na sala ao vivo) */
   get temTransito() { return this.modoTransito && !this.desafio }
   get temDrift() { return this.modoDrift && !this.online && !this.desafio }
@@ -1173,6 +1194,8 @@ export class JogoV4 {
   desenhaveis: Carro[] = []
   private poseDeDesenho = new PoseDeDesenho()
 
+  private readonly amostra: Amostra = { s: 0, kmh: 0, gas: 0, freio: 0, marcha: 1, derivaGraus: 0, volante: 0, roda: 0, usoF: 0, usoR: 0, t: 0, lado: 0, chao: 0 }
+
   /** Avança a física `n` passos (usado pelo laço e pelas medidas). */
   passos(n: number) {
     const dt = 1 / HZ
@@ -1262,7 +1285,7 @@ export class JogoV4 {
       // só monta a lista de quem corre (240 Hz) quando alguém ainda pode cruzar a chegada
       if (this.corrida && this.corrida.inicio !== null && (this.corrida.fase === "corrida" || (this.corrida.fase === "fim" && this.corrida.chegada.size <= this.rivais.length))) {
         const c = this.corrida, fase = c.fase
-        passoCorrida(c, w.t, this.pista.comprimento, this.naCorrida(), w.cortes)
+        passoCorrida(c, w.t, this.pista.comprimento, this.naCorridaDoPasso(), w.cortes)
         if (fase === "corrida" && c.fase === "fim") this.bandeirada()
         else if (c.fase === "corrida") { this.sonsDaCorrida(w.t); this.passoBandeirasCorrida(w.t) }
       } else if (!this.corrida && !segura && this.bandeirasValem) this.passoBandeirasCorrida(w.t)
@@ -1279,7 +1302,11 @@ export class JogoV4 {
         // logo depois da linha a projeção ainda pode cair no fim da volta (como no fantasma):
         // sem isto o primeiro passo gravava o metro ~1800 e a volta inteira era ignorada
         const tv = w.t - w.voltaIni, sv = w.proj.s > this.pista.comprimento / 2 && tv < 3 ? 0 : w.proj.s
-        gravar(this.telemetria, { s: sv, kmh: velocidade(c) * 3.6, gas: cmd.gas, freio: cmd.freio, marcha: c.cambio.marcha, derivaGraus: Math.abs(deriva(c)) * 180 / Math.PI, volante: cmd.volante, roda: fracaoDoLimite(c), usoF: c.usoF, usoR: c.usoR, t: tv, lado: w.proj.lado, chao: this.chao() })
+        // a amostra de rascunho: gravar copia os números e não guarda o objeto
+        const a = this.amostra
+        a.s = sv; a.kmh = velocidade(c) * 3.6; a.gas = cmd.gas; a.freio = cmd.freio; a.marcha = c.cambio.marcha; a.derivaGraus = Math.abs(deriva(c)) * 180 / Math.PI
+        a.volante = cmd.volante; a.roda = fracaoDoLimite(c); a.usoF = c.usoF; a.usoR = c.usoR; a.t = tv; a.lado = w.proj.lado; a.chao = this.chao()
+        gravar(this.telemetria, a)
       }
       if (this.mundo.recorde && this.mundo.fantasma && !this.temDrift) {
         salvar(this.chave, JSON.stringify(this.mundo.fantasma))

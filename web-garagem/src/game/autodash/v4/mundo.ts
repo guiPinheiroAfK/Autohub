@@ -239,7 +239,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   const b = w.box
   b.naPit = !!p.pit && naPitLane(p.pit, w.proj.s, w.proj.lado)
   const grama = lado > p.meia + c.def.largura / 2 && !b.naPit
-  if (w.vento) w.ar = ventoEm(w.vento, w.t)
+  if (w.vento) ventoEm(w.vento, w.t, w.ar) // no mesmo objeto: quem lê w.ar vê o vento de agora
   if (c.capota) capotando(w, c.capota, dt)
   else passoCarro(c, p.pit ? noBoxDosPneus(w, cmd, dt) : cmd, superficie(p, w.proj, grama), dt, w.vento ? w.ar : null, chaoDaPista(p, w.proj, c))
   w.t += dt
@@ -389,12 +389,15 @@ export function resgatar(w: Mundo) {
   w.fora = null
 }
 
-/** Relevo sob o carro (null na pista plana: a física fica exatamente a de antes). */
+/** O chão de rascunho: passoCarro só o lê no passo, então todos os carros usam o mesmo (240 Hz). */
+const CHAO: Chao = { rampaX: 0, rampaY: 0, carga: 1 }
+
+/** Relevo sob o carro (null na pista plana: a física fica exatamente a de antes). Vale até a próxima chamada. */
 export function chaoDaPista(p: Pista, proj: Projecao, c: Carro): Chao | null {
   if (p.plana) return null
   const i = proj.i, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
   const gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp // velocidade no mundo
-  return chaoEm(p.inclina[i], p.kv[i], p.rumo[i], gx * Math.cos(p.rumo[i]) + gy * Math.sin(p.rumo[i]))
+  return chaoEm(p.inclina[i], p.kv[i], p.rumo[i], gx * Math.cos(p.rumo[i]) + gy * Math.sin(p.rumo[i]), CHAO)
 }
 
 /** Onde fica o ponto (x, y) ao longo do carro: m à frente do centro (< 0 para trás). */

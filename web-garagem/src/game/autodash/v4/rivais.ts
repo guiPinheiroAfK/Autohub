@@ -260,11 +260,15 @@ export const VACUO_LARGADA = 30
  * não são rivais (o jogador): os rivais os enxergam do mesmo jeito que se enxergam.
  */
 export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, outros: readonly Corredor[] = []) {
-  // quem saiu de guincho não está mais na pista: ninguém o enxerga (a lista só é refeita quando há um)
-  const naPista = rs.some((r) => r.guinchado) ? rs.filter((r) => !r.guinchado) : rs
-  const todos: Corredor[] = outros.length ? [...naPista, ...outros] : naPista
-  rs.forEach((r, k) => {
-    if (r.guinchado) return
+  // quem saiu de guincho não está mais na pista: ninguém o enxerga. A lista é a de rascunho
+  // (240 Hz): a disputa só lê os carros dela, ninguém guarda a lista
+  const todos = TODOS
+  todos.length = 0
+  for (const r of rs) if (!r.guinchado) todos.push(r)
+  for (const o of outros) todos.push(o)
+  for (let k = 0; k < rs.length; k++) {
+    const r = rs[k]
+    if (r.guinchado) continue
     const c = r.carro
     const grama = foraDoAsfalto(p, r.proj.s, r.proj.lado, c.def.largura / 2)
     if (grama && !r.naGrama) r.saidas++
@@ -310,13 +314,17 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     // ele esperava para sempre; tenta mais adiante, além do parado)
     // destruído não volta à pista: espera o guincho (jogo.ts)
     if (r.parado > CONTATO.resgate && !(c.dano && destruido(c.dano))) {
-      for (const mais of [8, 30, 60]) {
+      for (const mais of RESGATE_ADIANTE) {
         const i = (r.proj.i + mais) % p.n
         if (livreAtras(p, i, c, todos)) { resgatarRival(p, r, i); break }
       }
     }
-  })
+  }
+  todos.length = 0 // não segura os carros da prova que acabou
 }
+const TODOS: Corredor[] = []
+/** m adiante em que o resgate tenta pôr o rival, em ordem. */
+const RESGATE_ADIANTE = [8, 30, 60] as const
 
 // ---------- colisão carro × carro (estudo 09, passo 3) ----------
 
@@ -371,6 +379,9 @@ const cantosDe = (k: Caixa) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b])
   x: k.x + a * k.hl * k.ux + b * k.hw * k.vx, y: k.y + a * k.hl * k.uy + b * k.hw * k.vy,
 }))
 
+/** Meia extensão da caixa ao longo do eixo (ex, ey). */
+const raioNoEixo = (k: Caixa, ex: number, ey: number) => k.hl * Math.abs(ex * k.ux + ey * k.uy) + k.hw * Math.abs(ex * k.vx + ey * k.vy)
+
 const dentro = (k: Caixa, px: number, py: number, folga: number) => {
   const dx = px - k.x, dy = py - k.y
   return Math.abs(dx * k.ux + dy * k.uy) <= k.hl + folga && Math.abs(dx * k.vx + dy * k.vy) <= k.hw + folga
@@ -383,14 +394,16 @@ const dentro = (k: Caixa, px: number, py: number, folga: number) => {
  * atrito de Coulomb (no máximo `atrito` × o normal). Devolve null se não se tocam.
  */
 export function contato(a: Carro, b: Carro): Contato | null {
-  const A = caixa(a), B = caixa(b)
-  const alcance = Math.hypot(A.hl, A.hw) + Math.hypot(B.hl, B.hw)
+  // o alcance antes das caixas: no bolo os pares perto passam aqui a cada passo, e a maioria não encosta
+  const alcance = Math.hypot(a.def.comprimento / 2, a.def.largura / 2) + Math.hypot(b.def.comprimento / 2, b.def.largura / 2)
   let dx = a.x - b.x, dy = a.y - b.y
   if (dx * dx + dy * dy > alcance * alcance) return null
+  const A = caixa(a), B = caixa(b)
   let fundo = Infinity, nx = 0, ny = 0
-  for (const [ex, ey] of [[A.ux, A.uy], [A.vx, A.vy], [B.ux, B.uy], [B.vx, B.vy]]) {
-    const raio = (k: Caixa) => k.hl * Math.abs(ex * k.ux + ey * k.uy) + k.hw * Math.abs(ex * k.vx + ey * k.vy)
-    const d = dx * ex + dy * ey, pen = raio(A) + raio(B) - Math.abs(d)
+  // os quatro eixos separadores, sem lista nem seta por passo
+  for (let q = 0; q < 4; q++) {
+    const k = q < 2 ? A : B, ex = q % 2 ? k.vx : k.ux, ey = q % 2 ? k.vy : k.uy
+    const d = dx * ex + dy * ey, pen = raioNoEixo(A, ex, ey) + raioNoEixo(B, ex, ey) - Math.abs(d)
     if (pen <= 0) return null // há uma fresta: não se tocam
     if (pen < fundo - 1e-9) { fundo = pen; const s = d < 0 ? -1 : 1; nx = ex * s; ny = ey * s }
   }
@@ -462,7 +475,7 @@ export function colisoesDoPrimeiro(cs: readonly Carro[], longe: number[], dt: nu
 function contraTodos(cs: readonly Carro[], a: number, longe: number[], dt: number, toques: Toque[]) {
   for (let b = a + 1; b < cs.length; b++) {
     const k = a * cs.length + b, c = longeDemais(cs[a], cs[b]) ? null : contato(cs[a], cs[b])
-    if (c) { toques.push({ ...c, a, b, novo: (longe[k] ?? Infinity) >= CONTATO.solta }); longe[k] = 0 }
+    if (c) { const t = c as Toque; t.a = a; t.b = b; t.novo = (longe[k] ?? Infinity) >= CONTATO.solta; toques.push(t); longe[k] = 0 }
     else longe[k] = (longe[k] ?? Infinity) + dt
   }
 }

@@ -101,7 +101,7 @@ export const aquecimentoDoCarro = (cla: number) => 1 / (1 + TEMPERATURA.aero.k *
 
 /** Quanto da aderência a temperatura deixa (1 na janela). */
 export function fatorDaTemperatura(t: number): number {
-  const [a, b] = TEMPERATURA.janela
+  const a = TEMPERATURA.janela[0], b = TEMPERATURA.janela[1] // sem desestruturar: roda a 240 Hz por carro
   if (t < a) return 1 - TEMPERATURA.frio * (a - Math.max(0, t)) / a
   if (t > b) return Math.max(0.75, 1 - TEMPERATURA.quente * (t - b))
   return 1

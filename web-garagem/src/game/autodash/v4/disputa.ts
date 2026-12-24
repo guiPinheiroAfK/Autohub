@@ -450,29 +450,32 @@ export function tracadoEm(m: Mente, k: number): number {
   const N = m.v.length, n = m.curvas.length
   if (!n) return 0
   const ci = m.prox[k], c = m.curvas[ci], tr = m.tracado
-  const ate = (a: number) => (((a - k) % N) + N) % N // amostras de k até a (adiante)
-  const desde = (a: number) => (((k - a) % N) + N) % N
+  // (amostrasAte e amostrasDesde soltas: as setas aqui eram dois objetos por rival a cada passo)
   const e = tr[3 * ci], a = tr[3 * ci + 1], s = tr[3 * ci + 2]
   let d = 0
-  const dIni = ate(c.ini), dAp = ate(c.apice), dFim = ate(c.fim)
+  const dIni = amostrasAte(c.ini, k, N), dAp = amostrasAte(c.apice, k, N), dFim = amostrasAte(c.fim, k, N)
   if (dFim <= dAp) {
     // entre o ápice e a saída
-    const L = Math.max(1, desde(c.apice) + dFim)
-    d = a + (s - a) * (desde(c.apice) / L)
+    const L = Math.max(1, amostrasDesde(c.apice, k, N) + dFim)
+    d = a + (s - a) * (amostrasDesde(c.apice, k, N) / L)
   } else if (dAp <= dIni || dIni > N / 2) {
     // entre a entrada (freada) e o ápice
-    const L = Math.max(1, desde(c.ini) + dAp)
-    d = e + (a - e) * Math.min(1, desde(c.ini) / L)
+    const L = Math.max(1, amostrasDesde(c.ini, k, N) + dAp)
+    d = e + (a - e) * Math.min(1, amostrasDesde(c.ini, k, N) / L)
   } else if (dIni <= 40) {
     d = e * (1 - dIni / 40) // chegando na freada
   } else {
     // depois da saída da curva anterior: volta a zero
     const cp = m.curvas[(ci - 1 + n) % n]
-    const fora = desde(cp.fim)
+    const fora = amostrasDesde(cp.fim, k, N)
     if (fora < 40) d = tr[3 * ((ci - 1 + n) % n) + 2] * (1 - fora / 40) * Math.sign(cp.sinal) * Math.sign(c.sinal)
   }
   return d * c.sinal
 }
+
+/** Amostras de k até a (adiante) e de a até k, numa volta de N. */
+const amostrasAte = (a: number, k: number, N: number) => (((a - k) % N) + N) % N
+const amostrasDesde = (a: number, k: number, N: number) => (((k - a) % N) + N) % N
 
 /** O comprimento (m) da onda do vagueio: longa, para ser uma troca de faixa e não um zigue-zague. */
 const VAGUEIO_ONDA = 420

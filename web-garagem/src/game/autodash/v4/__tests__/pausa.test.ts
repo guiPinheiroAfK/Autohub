@@ -11,7 +11,7 @@ vi.mock("../render3d", () => ({
   },
 }))
 vi.mock("../som", () => ({
-  SomMotor: class { mudo = false; emPausa = false; alternar() { this.mudo = !this.mudo } pausar(sim: boolean) { this.emPausa = sim } volumes() {} fechar = vi.fn(); trocarMotor() {} },
+  SomMotor: class { mudo = false; emPausa = false; alternar() { this.mudo = !this.mudo } pausar(sim: boolean) { this.emPausa = sim } volumes() {} fechar = vi.fn(); trocarMotor() {} motoresDaCorrida() {} },
   descreverMotor: () => ({ nome: "" }),
 }))
 

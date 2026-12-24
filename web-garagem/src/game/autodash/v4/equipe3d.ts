@@ -469,6 +469,9 @@ const BICO = FERRAMENTAS.indexOf("bico")
 /**
  * A equipe do box de todas as garagens. Sem cena (testes), só a conta de onde cada um está.
  */
+/** Qual carro a garagem atende primeiro, pela fase dele (uma vez: o passo roda a cada quadro). */
+const ORDEM_DA_FASE: Readonly<Record<FaseNoBox, number>> = { troca: 0, fica: 1, sai: 2, vem: 3 }
+
 export class EquipeDoBox {
   /** Os barulhos desde a última leitura (tirarSons): a pistola começando a girar e cada martelada. */
   private sons: SomDaEquipe[] = []
@@ -656,7 +659,7 @@ export class EquipeDoBox {
 
   passo(carros: readonly CarroNoBox[], dt: number) {
     this.t += dt
-    const ordem: Record<FaseNoBox, number> = { troca: 0, fica: 1, sai: 2, vem: 3 }
+    const ordem = ORDEM_DA_FASE
     let mexeu = false
     this.garagens.forEach((g, k) => {
       let c: CarroNoBox | null = null
@@ -818,17 +821,20 @@ export class EquipeDoBox {
       ...[-1, 1].map((z) => pintada(new BoxGeometry(0.014, 0.008, 0.042).translate(0.188, 0.05, z * 0.055), 0x3b2a1e)), // as sobrancelhas
     ], false)!)
     const viseira = forma(new SphereGeometry(0.2, 16, 6, Math.PI - 0.85, 1.7, Math.PI / 2 - 0.34, 0.56))
+    // um material só para o corpo todo (e os pneus no chão): todos com a cor por vértice e por
+    // instância, então o mesmo programa; antes eram sete materiais iguais
+    const doCorpo = new MeshLambertMaterial({ vertexColors: true }), soDeVertice = new MeshLambertMaterial({ vertexColors: true })
     this.partes = [
-      new InstancedMesh(coxa, new MeshLambertMaterial({ vertexColors: true }), 2 * n),
-      new InstancedMesh(canela, new MeshLambertMaterial({ vertexColors: true }), 2 * n),
-      new InstancedMesh(tronco, new MeshLambertMaterial({ vertexColors: true }), n),
-      new InstancedMesh(casco, new MeshLambertMaterial({ vertexColors: true }), n),
-      new InstancedMesh(braco, new MeshLambertMaterial({ vertexColors: true }), 2 * n),
+      new InstancedMesh(coxa, doCorpo, 2 * n),
+      new InstancedMesh(canela, doCorpo, 2 * n),
+      new InstancedMesh(tronco, doCorpo, n),
+      new InstancedMesh(casco, doCorpo, n),
+      new InstancedMesh(braco, doCorpo, 2 * n),
       new InstancedMesh(viseira, new MeshPhongMaterial({ color: 0x22303c, transparent: true, opacity: 0.35, depthWrite: false, shininess: 120, specular: 0x8899aa }), n),
       // na cor de destaque: o cinto e a faixa do peito
       // (anéis achatados como o tronco, colados nele: o cinto embaixo, na curva, e a faixa no peito)
       new InstancedMesh(mergeGeometries([new CylinderGeometry(0.125, 0.12, 0.07, 16).scale(1, 1, 1.55), new CylinderGeometry(0.137, 0.137, 0.06, 16).scale(1, 1, 1.55).translate(0, 0.38, 0)], false)!, new MeshLambertMaterial(), n),
-      new InstancedMesh(rosto, new MeshLambertMaterial({ vertexColors: true }), n),
+      new InstancedMesh(rosto, doCorpo, n),
     ]
     const cor = new Color()
     GARAGENS.equipes.forEach((equipe, k) => {
@@ -850,7 +856,7 @@ export class EquipeDoBox {
       pistola: ferro(0xf2c12e, new BoxGeometry(0.1, 0.12, 0.13).translate(0, -0.64, 0), new BoxGeometry(0.06, 0.2, 0.06).translate(0, -0.78, 0), new BoxGeometry(0.05, 0.12, 0.05).translate(0, -0.6, -0.09)),
       chave: ferro(0xc3c7ce, new BoxGeometry(0.035, 0.34, 0.06).translate(0, -0.74, 0)),
       martelo: ferro(0x6b7280, new BoxGeometry(0.035, 0.36, 0.035).translate(0, -0.74, 0), new BoxGeometry(0.16, 0.07, 0.07).translate(0.04, -0.9, 0)),
-      bico: { geo: bicoDaMangueira(), mat: new MeshLambertMaterial({ vertexColors: true }) },
+      bico: { geo: bicoDaMangueira(), mat: soDeVertice },
     }
     this.ferramentas = FERRAMENTAS.map((f) => new InstancedMesh(feitas[f].geo, feitas[f].mat, n))
     // as peças novas que a equipe põe no carro: o painel do lado (cinza de primer, sem pintar), a
@@ -874,7 +880,7 @@ export class EquipeDoBox {
       pintada(new CylinderGeometry(0.215, 0.215, 0.27, 14), 0x9ca3af),
       pintada(new CylinderGeometry(0.06, 0.06, 0.28, 8), 0x374151),
     ], false)!
-    const pneu = new InstancedMesh(rodaNoChao, new MeshLambertMaterial({ vertexColors: true }), 2 * R4)
+    const pneu = new InstancedMesh(rodaNoChao, doCorpo, 2 * R4)
     for (let n = 0; n < 2 * R4; n++) pneu.setColorAt(n, cor.setHex(n >= R4 ? 0xc4b8a8 : 0xffffff))
     const faixa = new InstancedMesh(new RingGeometry(0.22, 0.3, 24).rotateX(-Math.PI / 2).translate(0, 0.137, 0), new MeshLambertMaterial(), R4)
     for (let n = 0; n < R4; n++) faixa.setColorAt(n, cor.setHex(0xfacc15))
@@ -882,7 +888,7 @@ export class EquipeDoBox {
     // a mangueira (preta, três trechos por garagem) e a bomba de cada garagem, ao lado da porta,
     // parada no lugar dela: as matrizes das bombas sobem uma vez só
     this.mangueira = new InstancedMesh(new CylinderGeometry(0.03, 0.03, 1, 6), new MeshLambertMaterial({ color: 0x1c1d21 }), 3 * G)
-    const bombas = new InstancedMesh(bombaDeCombustivel(), new MeshLambertMaterial({ vertexColors: true }), G)
+    const bombas = new InstancedMesh(bombaDeCombustivel(), soDeVertice, G)
     this.garagens.forEach((g, k) => {
       this.b.makeRotationY(g.bomba.psi).setPosition(g.bomba.x, alturaNaPista(this.p, g.bomba.x, g.bomba.y), -g.bomba.y)
       bombas.setMatrixAt(k, this.b)
