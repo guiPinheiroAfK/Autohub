@@ -199,6 +199,7 @@ export function irParaGrade(jg: Jogo) {
   const c = jg.corrida!, casa = casaNaGrade(c)
   if (c.base) jg.aviso = { titulo: `Evento: ${c.base + 1}ª volta de ${c.voltas + c.base}`, linha: `Pneus gastos para todos · larga em P${casa + 1} · o box está aberto`, t: performance.now() }
   else if (jg.opcoes.prova?.grade) jg.aviso = { titulo: `${jg.opcoes.prova.titulo} · larga em P${casa + 1} de ${c.grade.length}`, linha: jg.opcoes.prova.linha, t: performance.now() }
+  else if (c.semClass) jg.aviso = { titulo: `Largada: P${casa + 1} de ${c.grade.length}`, linha: `Sem classificação · ${c.voltas} voltas, valendo`, t: performance.now() }
   else jg.aviso = { titulo: `Classificação: P${casa + 1} de ${c.grade.length}`, linha: c.melhorClass === null ? "Sem volta válida: larga em último" : `Sua melhor: ${tempoCorrida(c.melhorClass)} · ${c.voltas} voltas, valendo`, t: performance.now() }
 }
 

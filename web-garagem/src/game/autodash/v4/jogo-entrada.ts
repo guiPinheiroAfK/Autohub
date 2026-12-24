@@ -48,8 +48,9 @@ export function tecla(jg: Jogo, e: KeyboardEvent) {
     if (!["escape", "p", "m", "enter"].includes(k)) return
   } else if (k === "f" && desce && !e.repeat && jg.podeAssistir) { e.preventDefault(); jg.assistir(); return }
   // as teclas de dirigir (controles personalizados) mandam sobre as outras funções
-  // o 8 é o DRS dirigindo; com o replay pronto (prova acabada), volta a ser o replay
-  const acao = jg.teclaAcao[k] === "drs" && jg.temReplay ? undefined : jg.teclaAcao[k]
+  // o 8 é o DRS dirigindo; com a prova acabada, volta a ser o replay (o replay existe desde a
+  // largada: com `temReplay` o 8 abria o replay no meio da corrida)
+  const acao = jg.teclaAcao[k] === "drs" && jg.acabou ? undefined : jg.teclaAcao[k]
   if (acao) {
     e.preventDefault()
     if (ehSinal(acao)) jg.sinalizar(acao, desce, "tecla", e.repeat)
