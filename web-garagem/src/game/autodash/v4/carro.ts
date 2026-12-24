@@ -6,8 +6,9 @@
 // acelerar e força para virar disputam a mesma aderência. A carga muda de eixo
 // com a aceleração. Linha, ponto de freada e deriva saem daqui, sem regra especial.
 
+import { DRS_FISICA, arrastoDoDRS } from "./drs"
 import type { Capotagem } from "./capotar"
-import { type Pneu, aderenciaDoPneu, gastar } from "./pneus"
+import { type Pneu, aderenciaDoPneu, aquecimentoDoCarro, gastar } from "./pneus"
 import { DANO, type Dano, arrastoDano, destruido, gripEixo, motorDano, puxaDano } from "./dano"
 import { type Cambio, EMBREAGEM, LIMITADOR, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor, reducao, vMaxLimitador } from "./motor"
 
@@ -245,6 +246,8 @@ export interface Carro {
   motorCalor?: number
   /** O multiplicador do consumo na pista (`escalaDoCombustivel`). */
   escalaCombustivel?: number
+  /** A asa móvel aberta (drs.ts): menos arrasto e menos pressão atrás. Quem abre é o jogo. */
+  drs?: boolean
   /** kJ na bateria do híbrido (só com `def.hibrido`). */
   bateria?: number
   /** 0..1: quanto o motor elétrico empurrou neste passo (HUD e som). */
@@ -423,10 +426,12 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const transf = m * c.ax * d.altura / L
   const vac = c.vacuo ?? 0
   const aero = 0.5 * RHO * d.cla * ar * ar * (1 - VACUO.carga * vac)
+  // asa aberta (drs.ts): a aba de trás deita e a traseira perde parte da pressão
+  const atras = c.drs ? 1 - DRS_FISICA.carga : 1
   // relevo: o peso que aperta o pneu no chão muda na crista e no vale (a asa não)
   const peso = m * G * (chao ? chao.carga : 1)
   const fzF = Math.max(0.1 * m * G, peso * d.b / L - transf + aero * d.aeroFrente)
-  const fzR = Math.max(0.1 * m * G, peso * d.a / L + transf + aero * (1 - d.aeroFrente))
+  const fzR = Math.max(0.1 * m * G, peso * d.a / L + transf + aero * (1 - d.aeroFrente) * atras)
   // pneu furado e roda torta tiram aderência do eixo deles (dano.ts)
   // e o desgaste de cada eixo (pneus.ts): o `mu` leva a média do carro; o eixo, a diferença para ela
   const pF = c.pneu ? aderenciaDoPneu(c.pneu, sup, true) / aderenciaDoPneu(c.pneu, sup) : 1, pR = c.pneu ? aderenciaDoPneu(c.pneu, sup, false) / aderenciaDoPneu(c.pneu, sup) : 1
@@ -593,11 +598,11 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
       if (c.vRoda! - vChao <= Math.max(RODA.pega, RODA.kPico * Math.abs(vChao)) && pedeM <= capM) { c.girando = false; c.vRoda = vChao }
     } else c.vRoda = vChao
   }
-  if (c.pneu) gastar(c.pneu, sup, vel * dt * (d.gastaPneu ?? 1), c.usoF, c.usoR, c.ay)
+  if (c.pneu) gastar(c.pneu, sup, vel * dt * (d.gastaPneu ?? 1), c.usoF, c.usoR, c.ay, aquecimentoDoCarro(d.cla))
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
   // arrasto pelo ar relativo; rolamento pela velocidade no chão
-  const arrasto = 0.5 * RHO * (d.cda * (1 - VACUO.arrasto * vac) + (c.paraquedas ?? 0) + (c.dano ? arrastoDano(c.dano) : 0)) * ar, rola = m * sup.rolamento * (chao ? chao.carga : 1)
+  const arrasto = 0.5 * RHO * (d.cda * (1 - VACUO.arrasto * vac) - (c.drs ? arrastoDoDRS(d.cla) : 0) + (c.paraquedas ?? 0) + (c.dano ? arrastoDano(c.dano) : 0)) * ar, rola = m * sup.rolamento * (chao ? chao.carga : 1)
   // rampa: a gravidade no plano da pista, no corpo do carro (parado no freio, o freio segura)
   const rampa = chao && (anda || cmd.freio === 0)
   const gx = rampa ? m * (chao.rampaX * cps + chao.rampaY * sps) : 0, gy = rampa ? m * (-chao.rampaX * sps + chao.rampaY * cps) : 0

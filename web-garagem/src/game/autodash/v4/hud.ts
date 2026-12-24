@@ -74,8 +74,10 @@ export interface EstadoHud {
   etiquetas?: { u: number; v: number; d: number; texto: string }[]
   /** Spotter: um rival emparelhado de um lado (disputa.ts). */
   spotter?: "esquerda" | "direita" | null
-  /** A asa móvel aberta na zona de DRS (efeitos-carro.ts: só som e tela, a física não muda). */
+  /** A asa móvel aberta na zona de DRS (drs.ts: menos arrasto). */
   drs?: boolean
+  /** A regra liberou a asa nesta zona e ela ainda está fechada: aperte o botão. */
+  drsLiberado?: boolean
 }
 
 /**
@@ -463,9 +465,13 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.globalAlpha = 1
   }
   // DRS: a etiqueta verde acesa com a asa aberta, em cima da barra de giro (à esquerda do vácuo)
-  if (e.drs) {
-    x.shadowBlur = 0; x.fillStyle = "#16a34a"; x.fillRect(L - 236, 404, 40, 16)
-    x.fillStyle = "#fff"; x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText("DRS", L - 216, 416); x.textAlign = "right"
+  // liberada e fechada: só o contorno verde piscando devagar (aperte o botão)
+  if (e.drs || e.drsLiberado) {
+    x.shadowBlur = 0
+    if (e.drs) { x.fillStyle = "#16a34a"; x.fillRect(L - 236, 404, 40, 16) }
+    else { x.globalAlpha = 0.65 + 0.35 * Math.sin(performance.now() / 160); x.strokeStyle = "#22c55e"; x.lineWidth = 2; x.strokeRect(L - 235, 405, 38, 14) }
+    x.fillStyle = e.drs ? "#fff" : "#22c55e"; x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText("DRS", L - 216, 416); x.textAlign = "right"
+    x.globalAlpha = 1
   }
   x.fillStyle = "#fff"
   x.shadowBlur = 0
@@ -598,7 +604,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
     const r = e.rotulos
-    const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas`, "R volta para a pista · Backspace rebobina 5 s · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", `${r.buzina} buzina · ${r.farol} farol · ${r.setaEsq} ${r.setaDir} setas · ${r.alerta} alerta · T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · 9 fps · 0 esconde isto · Esc pausa`, "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
+    const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas · ${r.hibrido} híbrido · ${r.drs} DRS`, "R volta para a pista · Backspace rebobina 5 s · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", `${r.buzina} buzina · ${r.farol} farol · ${r.setaEsq} ${r.setaDir} setas · ${r.alerta} alerta · T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · 9 fps · 0 esconde isto · Esc pausa`, "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
     // quebra nos " · " para não passar por baixo do câmbio e do velocímetro (à direita)
     const max = L - 246 - 200, quebradas: string[] = []
     for (const l of linhas) {

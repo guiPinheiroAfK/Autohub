@@ -3,6 +3,7 @@
 // A fonte da verdade são as chaves salvas (salvos.ts): o lobby lê, mostra, grava a escolha
 // e só então o jogo é criado, que lê as mesmas chaves. As teclas do jogo (X, N, U, O, V, C)
 // gravam nas mesmas chaves, então o lobby reflete o que foi trocado dentro da corrida.
+import type { RegraDRS } from "./drs"
 import { type Acerto } from "./acertos"
 import { CARROS, type CarroV4, type Classe, GARAGEM } from "./carros"
 import { type Hora, gravarHora, gravarNevoa, lerHora, lerNevoa } from "./hora"
@@ -11,7 +12,7 @@ import { MEDALHAS, MEDALHAS_CLASSE, type Medalha, medalhaDaClasse, metas } from 
 import { PISTAS, type PistaDef, montarPista } from "./pista"
 import { type Nivel } from "./ritmo"
 import { type PosicaoLargada, type QuantosRivais } from "./rivais"
-import {
+import { gravarComClassificacao, gravarRegraDRS, lerComClassificacao, lerRegraDRS,
   CHAVE_ACERTO, CHAVE_CAMBIO, CHAVE_CAMERA, CHAVE_CARRO, CHAVE_PISTA, chaveFantasma, chaveRecordeTransito, defDe, gravar, gravarNivelRivais,
   gravarPosicaoLargada, gravarQuantosRivais, gravarTransito, gravarVia, lerVia, type ViaTransito, lerAjudas, gravarAjudas, nivelTc, comNivelTc, type NivelTc, ler, lerAcerto, lerCamera, lerCarro, lerFantasmaSalvo, lerNivelRivais, lerPista, lerPosicaoLargada,
   lerQuantosRivais, lerSequencial, lerComEmbreagem, lerTransito, lerDanoOpcional, gravarDanoOpcional, lerPolicia, gravarPolicia, lerVoltasCorrida, gravarVoltasCorrida, chaveRecordeDrift, chaveRecordeArrancada, gravarDrift, gravarTraseira, lerDrift, lerTraseira, gravarParque, lerParque,
@@ -63,6 +64,10 @@ export interface Escolhas {
   safety: boolean
   /** O combustível na corrida com voltas (carro.ts COMBUSTIVEL). */
   combustivel: boolean
+  /** A regra da asa móvel (drs.ts). */
+  drs: RegraDRS
+  /** A corrida com voltas começa com a classificação (false: direto no grid, na posição de `largada`). */
+  classificacao: boolean
   camera: number; sequencial: boolean; embreagem: boolean; pintura: number
   /** Hora do dia e névoa leve (hora.ts): só desenho. */
   hora: Hora; nevoa: boolean
@@ -87,7 +92,7 @@ export function lerEscolhas(): Escolhas {
   const modo: ModoLobby = salvo === "arrancada" || salvo === "tutorial" || salvo === "escola" ? salvo : transito ? "transito" : drift ? "drift" : rivais ? "corrida" : "relogio"
   return {
     modo,
-    picape: lerPicape(), pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), dano: lerDanoOpcional(), policia: lerPolicia(), via: lerVia(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(), safety: lerSafetyCar(), combustivel: lerCombustivel(),
+    picape: lerPicape(), pista: lerPista().id, carro: carro.id, acerto: lerAcerto(carro).id, rivais: lerNivelRivais(), transito: lerTransito(), dano: lerDanoOpcional(), policia: lerPolicia(), via: lerVia(), drift: lerDrift() && !lerTransito(), traseira: lerTraseira(), parque: lerParque(), largada: lerPosicaoLargada(), quantos: lerQuantosRivais(), voltas: lerVoltasCorrida(), safety: lerSafetyCar(), combustivel: lerCombustivel(), drs: lerRegraDRS(), classificacao: lerComClassificacao(),
     camera: lerCamera(), sequencial: lerSequencial(), embreagem: lerComEmbreagem(), pintura: lerVisual(carro.id).pintura,
     hora: lerHora(), nevoa: lerNevoa(), estacao: lerEstacao(), tempo: lerTempo(), pneu: lerPneuLargada(),
     ...ajudasDoLobby(),
@@ -114,6 +119,8 @@ export function gravarEscolhas(e: Escolhas) {
   gravarVoltasCorrida(e.voltas)
   gravarSafetyCar(e.safety)
   gravarCombustivel(e.combustivel)
+  gravarRegraDRS(e.drs)
+  gravarComClassificacao(e.classificacao)
   gravar(CHAVE_CAMERA, String(e.camera))
   gravar(CHAVE_CAMBIO, e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico")
   gravarHora(e.hora)

@@ -88,7 +88,16 @@ export const TEMPERATURA = {
   frio: 0.12, quente: 0.3,
   base: 0.42, porTrabalho: 0.66, metros: 300,
   grade: 0.8, box: 0.3,
+  /**
+   * Os pneus de GT e de protótipo trabalham numa janela mais quente (dono, 24/12: o ZÊNITE andava
+   * a 103–107 °C, colado no limite): acima de `desde` m² de ClA, cada m² a mais esquenta o
+   * trabalho `k` a menos. O carro de rua (ClA até ~2) fica como estava.
+   */
+  aero: { desde: 2, k: 0.05 },
 }
+
+/** Quanto o trabalho esquenta o pneu deste carro (1 no de rua; menos no de muita asa). */
+export const aquecimentoDoCarro = (cla: number) => 1 / (1 + TEMPERATURA.aero.k * Math.max(0, cla - TEMPERATURA.aero.desde))
 
 /** Quanto da aderência a temperatura deixa (1 na janela). */
 export function fatorDaTemperatura(t: number): number {
@@ -140,7 +149,7 @@ const trabalhoDe = (uso: number) => {
  * saturado), `ay` a aceleração de lado (m/s², > 0 virando para a esquerda: as rodas da direita
  * levam o peso). Na grama e na brita o pneu quase não trabalha: gasta só pela distância.
  */
-export function gastar(p: Pneu, sup: Superficie, andou: number, usoF: number, usoR = usoF, ay = 0) {
+export function gastar(p: Pneu, sup: Superficie, andou: number, usoF: number, usoR = usoF, ay = 0, aquece = 1) {
   const c = COMPOSTOS[p.composto], g = PNEU_GASTO
   const base = g.porMetro * andou * (g.volta / Math.max(500, p.volta)) * (sup.agua ? c.gastaSeco + (c.gastaMolhado - c.gastaSeco) * (sup.molhado ?? 1) : c.gastaSeco)
   const k = Math.max(-1, Math.min(1, ay / (9.81 * g.curvaG))) * g.lado
@@ -151,9 +160,9 @@ export function gastar(p: Pneu, sup: Superficie, andou: number, usoF: number, us
   // a temperatura de cada roda vai até a do trabalho dela (TEMPERATURA)
   const q = p.calor
   if (q) {
-    const T = TEMPERATURA, u = Math.min(1, andou / T.metros)
-    q[0] += (T.base + T.porTrabalho * tF * (1 - k) - q[0]) * u; q[1] += (T.base + T.porTrabalho * tF * (1 + k) - q[1]) * u
-    q[2] += (T.base + T.porTrabalho * tR * (1 - k) - q[2]) * u; q[3] += (T.base + T.porTrabalho * tR * (1 + k) - q[3]) * u
+    const T = TEMPERATURA, u = Math.min(1, andou / T.metros), w = T.porTrabalho * aquece
+    q[0] += (T.base + w * tF * (1 - k) - q[0]) * u; q[1] += (T.base + w * tF * (1 + k) - q[1]) * u
+    q[2] += (T.base + w * tR * (1 - k) - q[2]) * u; q[3] += (T.base + w * tR * (1 + k) - q[3]) * u
   }
 }
 

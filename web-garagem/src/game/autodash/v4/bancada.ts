@@ -92,7 +92,7 @@ export function linhasDaBancada(c: Carro): string[] {
   const p = c.pneu, t = p ? calorDe(p) : null
   if (p && t !== null && p.calor) {
     const [a, b2] = TEMPERATURA.janela
-    l.push(`Pneus: ${p.calor.map(grausDoPneu).join(" / ")} °C (bom: ${grausDoPneu(a)}–${grausDoPneu(b2)}) · aderência ${Math.round(fatorDaTemperatura(t) * 100)}%`)
+    l.push(`Pneus: ${p.calor.map(grausDoPneu).join("/")} °C (bom ${grausDoPneu(a)}–${grausDoPneu(b2)}) · aderência ${p.calor.map((q) => Math.round(fatorDaTemperatura(q) * 100)).join("/")}%`)
   } else l.push("Pneus: sem a conta (teclas 2 e 3)")
   l.push(c.combustivel !== undefined ? `Combustível: ${c.combustivel.toFixed(1)} L · força ${Math.round(fatorDoPeso(c) * 100)}% pelo peso` : "Combustível: desligado (teclas 4 e 5)")
   l.push(c.motorCalor !== undefined ? `Motor: ${grausDoMotor(c.motorCalor)} °C · força ${Math.round(fatorDoCalor(c) * 100)}%` : "Motor: sem a conta (tecla 6)")

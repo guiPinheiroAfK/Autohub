@@ -40,3 +40,14 @@ describe("temperatura do pneu", () => {
     expect(aderenciaDoPneu(pn, ASFALTO)).toBeLessThan(0.95)
   })
 })
+
+describe("janela do pneu pela asa (dono, 24/12: o ZÊNITE colado no limite)", () => {
+  it("o carro de rua esquenta como antes; o de muita asa, menos", async () => {
+    const { aquecimentoDoCarro } = await import("../pneus")
+    const { CARROS } = await import("../carros")
+    for (const c of CARROS.filter((x) => x.classe === "rua")) expect(aquecimentoDoCarro(c.def.cla)).toBe(1)
+    const z = CARROS.find((c) => c.id === "zenite")!.def
+    expect(aquecimentoDoCarro(z.cla)).toBeLessThan(0.95)
+    expect(aquecimentoDoCarro(z.cla)).toBeGreaterThan(0.85)
+  })
+})

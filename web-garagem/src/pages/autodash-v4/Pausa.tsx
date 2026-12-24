@@ -1,3 +1,4 @@
+import { ITENS_BANCADA } from "@/game/autodash/v4/bancada"
 import { type KeyboardEvent, useState } from "react"
 import { Clapperboard, Home, Play, Rewind, RotateCcw } from "lucide-react"
 import type { EstadoPausa, MudancaPausa } from "@/game/autodash/v4/jogo"
@@ -32,7 +33,7 @@ const LIGA = [{ valor: true, rotulo: "Ligado" }, { valor: false, rotulo: "Deslig
  */
 export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVoltar, aoReplay, aoRebobinar, alternar, mudar }: Props) {
   const [estado, setEstado] = useState(inicial)
-  const [aberta, setAberta] = useState<"ajustes" | "comandos" | null>(null)
+  const [aberta, setAberta] = useState<"ajustes" | "comandos" | "bancada" | null>(null)
   const troca = (m: MudancaPausa) => setEstado(mudar(m))
   // ↑↓ também andam entre os itens (o Tab já anda; o <dialog> prende o foco)
   const setas = (ev: KeyboardEvent<HTMLDivElement>) => {
@@ -72,6 +73,15 @@ export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVolt
             <Seletor nome="Assistida" valor={estado.contra} aoMudar={(contra) => troca({ contra })} opcoes={LIGA} classeOpcao={OPCAO_COMPACTA} />
             {estado.volante && <p className="text-[12px] text-muted-foreground">Volante ligado: a direção é 1:1 e a assistida não mexe nas rodas (tração e ABS valem).</p>}
             <CamposOpcoes o={estado.opcoes} toque={toque} aoMudar={(opcoes) => troca({ opcoes })} />
+          </div>
+        )}
+        {estado.bancada && <Item onClick={() => setAberta((a) => (a === "bancada" ? null : "bancada"))} aria-expanded={aberta === "bancada"} tecla="F7">Bancada do carro (testes) {aberta === "bancada" ? "▴" : "▾"}</Item>}
+        {aberta === "bancada" && (
+          <div className="my-1 flex flex-col gap-1 rounded-xl border border-border p-2">
+            {ITENS_BANCADA.map((i) => (
+              <Item key={i.tecla} onClick={() => troca({ bancada: i.tecla })} tecla={i.tecla} className="py-1.5 text-[13px] [@media(pointer:coarse)]:min-h-11">{i.nome}</Item>
+            ))}
+            <p className="px-3 text-[12px] text-muted-foreground">Mexeu no carro: as voltas não valem recorde. O painel fica aberto na corrida (F7 fecha).</p>
           </div>
         )}
         <Item onClick={() => setAberta((a) => (a === "comandos" ? null : "comandos"))} aria-expanded={aberta === "comandos"}>Comandos {aberta === "comandos" ? "▴" : "▾"}</Item>

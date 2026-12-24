@@ -48,7 +48,8 @@ export function tecla(jg: Jogo, e: KeyboardEvent) {
     if (!["escape", "p", "m", "enter"].includes(k)) return
   } else if (k === "f" && desce && !e.repeat && jg.podeAssistir) { e.preventDefault(); jg.assistir(); return }
   // as teclas de dirigir (controles personalizados) mandam sobre as outras funções
-  const acao = jg.teclaAcao[k]
+  // o 8 é o DRS dirigindo; com o replay pronto (prova acabada), volta a ser o replay
+  const acao = jg.teclaAcao[k] === "drs" && jg.temReplay ? undefined : jg.teclaAcao[k]
   if (acao) {
     e.preventDefault()
     if (ehSinal(acao)) jg.sinalizar(acao, desce, "tecla", e.repeat)
@@ -211,5 +212,6 @@ export function estadoToque(jg: Jogo): EstadoToque {
     servico: jg.pista.pit && (jg.mundo.carro.pneu || jg.mundo.carro.dano) ? NOME_SERVICO[jg.mundo.box.servico] : null,
     box: !!jg.ofertaBox && !jg.boxChamado, piloto: !!jg.tutorial || !!jg.drift,
     fim: jg.acabou && !jg.online, segue: jg.etapaValeu, assistir: jg.podeAssistir, assistindo: !!jg.espectador,
+    hibrido: !!jg.mundo.carro.def.hibrido && (jg.mundo.carro.bateria ?? 0) > 0, drs: jg.drs.liberado || jg.drs.aberta,
   }
 }

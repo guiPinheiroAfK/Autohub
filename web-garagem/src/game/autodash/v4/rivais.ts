@@ -19,6 +19,7 @@
 // sobreposição separa os dois pela massa e troca um impulso com atrito; o impulso fora do
 // centro faz girar (um toque de lado na traseira roda o outro). Cada contato é um evento
 // só, com tipo (raspão, toque, batida), e não invalida a volta: só o muro invalida.
+import type { EstadoDRS } from "./efeitos-carro"
 import { aderenciaDoPneu } from "./pneus"
 import { entre, foraDoAsfalto } from "./pit"
 import { type ParadaRival, passoDoBox } from "./boxRival"
@@ -57,6 +58,8 @@ export interface Rival {
   impacto: number  // maior batida desde a última leitura (m/s): som e câmera
   /** O que ele enxerga e decide (disputa.ts). */
   mente: Mente
+  /** A asa móvel dele (efeitos-carro.ts; o jogo abre e fecha, drs.ts). */
+  drs?: EstadoDRS
   /** Para medir: toques no muro, saídas para a grama e resgates. */
   muros: number
   saidas: number

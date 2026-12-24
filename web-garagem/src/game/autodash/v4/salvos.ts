@@ -3,6 +3,7 @@
 // Antes moravam dentro de jogo.ts; agora o lobby (página React) lê e grava as mesmas chaves
 // sem carregar o jogo. Nenhum texto de chave mudou. Sem Three e sem som: este arquivo e o
 // que ele importa entram no pacote do lobby (estudo 03-lobby.md e 04-otimizacao.md).
+import { REGRAS_DRS, type RegraDRS } from "./drs"
 import { COMPOSTOS, type Composto } from "./pneus"
 import { type Controles, lerControles } from "./controles"
 import { type MapaVolante, lerMapaVolante } from "./volante"
@@ -221,6 +222,19 @@ export const gravarPosicaoLargada = (p: PosicaoLargada) => gravar(CHAVE_LARGADA,
 export const CHAVE_COMBUSTIVEL = "autodash_v4_combustivel"
 export const lerCombustivel = (): boolean => ler(CHAVE_COMBUSTIVEL) === "1"
 export const gravarCombustivel = (sim: boolean) => gravar(CHAVE_COMBUSTIVEL, sim ? "1" : "0")
+
+/** A regra da asa móvel (drs.ts; dono, 24/12): a da F1 de início. */
+export const CHAVE_DRS = "autodash_v4_drs"
+export function lerRegraDRS(): RegraDRS {
+  const v = ler(CHAVE_DRS)
+  return REGRAS_DRS.includes(v as RegraDRS) ? (v as RegraDRS) : "f1"
+}
+export const gravarRegraDRS = (r: RegraDRS) => gravar(CHAVE_DRS, r)
+
+/** A classificação antes da corrida solo (dono, 24/12: "às vezes eu queria começar sem classificação"): com, de início. */
+export const CHAVE_CLASSIFICACAO = "autodash_v4_classificacao"
+export const lerComClassificacao = (): boolean => ler(CHAVE_CLASSIFICACAO) !== "0"
+export const gravarComClassificacao = (sim: boolean) => gravar(CHAVE_CLASSIFICACAO, sim ? "1" : "0")
 
 /** O safety car na corrida solo com voltas (safetycar.ts): ligado de início. */
 export const CHAVE_SAFETY_CAR = "autodash_v4_safety_car"
