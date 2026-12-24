@@ -53,6 +53,15 @@ export const FAIXA_GRAVADA: Partial<Record<MotorV4, readonly [number, number]>> 
   "i4-pequeno": [750, 7300], "i6-aspirado": [1050, 6900], v10: [900, 8890], "v6-biturbo": [1000, 6550],
 }
 
+/**
+ * A última marcha da Rua mais longa que a máxima, que fica no limitador de velocidade (motor.ts
+ * `longa`; dono, 24/12: "carros como o kitsune batem o limitador rápido, mas o giro não está no
+ * alto na vida real"). A máxima da Rua era o corte da 6ª, com folga de arrasto (passaria de 290
+ * km/h): 16% a mais põe o motor a ~86% do corte na máxima, quase sem mudar a aceleração. GT e
+ * protótipo já chegam à máxima pelo arrasto, no fim do giro: ficam como estavam (com 5% a mais o
+ * freio-motor da 6ª caía e o CARCARÁ a 100% rodava no fim da reta do Planalto).
+ */
+export const SEXTA_LONGA = { rua: 1.16 }
 const motor = (o: Partial<MotorDef>): MotorDef => ({ ...MOTOR_TESTE, ...o })
 
 /**
@@ -251,12 +260,12 @@ const RUA = { altura: 0.48, freioFrente: 0.66, esterco: 0.6, circuloNaAssistida:
 /** Seis em linha turbo: torque cheio de 3500 a 5500 giros, corte a 7400 (o KITSUNE usa a curva sem o turbo). */
 const i6 = (pico: number, marchas: number[], turbo: MotorDef["turbo"] | null = TURBO_RUA) => motor({
   curva: [[1000, pico * 0.45], [2500, pico * 0.85], [3500, pico], [5500, pico], [6800, pico * 0.85], [7400, pico * 0.7]].map(([r, t]) => [r, Math.round(t)] as const),
-  rpmCorte: 7400, rpmSobe: 7150, rpmReduz: 6000, marchas, turbo: turbo ?? undefined,
+  rpmCorte: 7400, rpmSobe: 7150, rpmReduz: 6000, marchas, turbo: turbo ?? undefined, longa: SEXTA_LONGA.rua,
 })
 /** Quatro cilindros turbo: o torque cai mais cedo, corte a 7500. */
 const i4 = (pico: number, marchas: number[]) => motor({
   curva: [[1000, pico * 0.4], [2800, pico * 0.85], [3500, pico], [5500, pico * 0.95], [6800, pico * 0.8], [7500, pico * 0.65]].map(([r, t]) => [r, Math.round(t)] as const),
-  rpmCorte: 7500, rpmSobe: 7250, rpmReduz: 6100, marchas, turbo: { ...TURBO_RUA, atraso: 0.4, entra: 2600 },
+  rpmCorte: 7500, rpmSobe: 7250, rpmReduz: 6100, marchas, turbo: { ...TURBO_RUA, atraso: 0.4, entra: 2600 }, longa: SEXTA_LONGA.rua,
 })
 
 /** RAIJIN (estilo R32): cupê quadrado, seis em linha biturbo, integral 40/60. A referência da Rua. */
@@ -289,7 +298,7 @@ const TAIFU: CarroDef = {
   mu: 1.42, equilibrio: 1.25, cda: 0.62, cla: 0.9, freio: 1.7,
   motor: motor({
     curva: [[1000, 251], [2500, 474], [3500, 561], [5000, 561], [5600, 503], [5900, 445]],
-    rpmCorte: 5900, rpmSobe: 5700, rpmReduz: 4700, marchas: [66, 106, 150, 194, 238, 282],
+    rpmCorte: 5900, rpmSobe: 5700, rpmReduz: 4700, marchas: [66, 106, 150, 194, 238, 282], longa: SEXTA_LONGA.rua,
     // a turbina grande do seis em linha: a que mais demora a encher
     turbo: { ...TURBO_RUA, atraso: 0.65, entra: 2500 },
   }),
@@ -307,7 +316,7 @@ const ONI: CarroDef = {
  */
 const i4Alto = (pico: number, marchas: number[]) => motor({
   curva: [[1000, pico * 0.5], [2700, pico * 0.72], [4800, pico * 0.82], [5300, pico * 0.95], [6700, pico], [7300, pico * 0.9]].map(([r, t]) => [r, Math.round(t)] as const),
-  rpmLenta: 850, rpmCorte: 7300, rpmSobe: 7100, rpmReduz: 5700, marchas,
+  rpmLenta: 850, rpmCorte: 7300, rpmSobe: 7100, rpmReduz: 5700, marchas, longa: SEXTA_LONGA.rua,
 })
 /**
  * FAÍSCA (plano de 06/12, estudo 07): hatch leve de tração dianteira, quatro aspirado que gira
@@ -334,7 +343,7 @@ export const TROPEIRO: CarroDef = {
   mu: 1.45, equilibrio: 1.16, cda: 0.7, cla: 0.8, freio: 1.7, comprimento: 4.6,
   motor: motor({
     curva: [[1000, PICO_TROPEIRO * 0.62], [2500, PICO_TROPEIRO * 0.88], [3800, PICO_TROPEIRO], [4800, PICO_TROPEIRO], [6000, PICO_TROPEIRO * 0.9], [6900, PICO_TROPEIRO * 0.76]].map(([r, t]) => [r, Math.round(t)] as const),
-    rpmLenta: 1000, rpmCorte: 6900, rpmSobe: 6700, rpmReduz: 5400, marchas: [62, 100, 140, 180, 220, 258],
+    rpmLenta: 1000, rpmCorte: 6900, rpmSobe: 6700, rpmReduz: 5400, marchas: [62, 100, 140, 180, 220, 258], longa: SEXTA_LONGA.rua,
   }),
 }
 
@@ -437,6 +446,7 @@ export const VAQUEIRO: CarroDef = {
     curva: [[1000, 0.32], [2800, 0.6], [4200, 0.9], [5200, 1], [6600, 0.98], [7200, 0.94], [7800, 0.82]].map(([r, t]) => [r, Math.round(PICO_VAQUEIRO * t)] as const),
     rpmCorte: 7800, rpmSobe: 7500, rpmReduz: 5200, marchas: [95, 150, 215, 305],
     turbo: { atraso: 0.55, minimo: 0.5, entra: 3200 },
+    longa: undefined, // a picape de arrancada não tem limitador de velocidade
   }),
 }
 

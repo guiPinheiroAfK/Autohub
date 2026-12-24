@@ -39,7 +39,7 @@
 // Tudo é sorteado por uma semente (por corrida e por rival), sem Math.random nem relógio do
 // computador: a mesma semente dá a mesma corrida, o que o online (frente 6) vai precisar.
 import { type Carro, G, velocidade } from "./carro"
-import { K_CURVA, type Trajeto, curvatura } from "./linha"
+import { FREADA, K_CURVA, type Trajeto, curvatura } from "./linha"
 import type { Pilotado, Piloto } from "./piloto"
 import type { Pista } from "./pista"
 
@@ -58,6 +58,7 @@ export const DISPUTA = {
   freadaRival: 12,
   jogadorPerto: 20,    // m: com o jogador a menos disto, a conta cautelosa de fora da linha
   ataque: 25,          // m: de quão perto ele ataca (× 0,6 + 0,8·agressão)
+  freadaTeto: 0.97,    // fração da aderência que o mergulho pode pedir na freada (mergulhoQueCabe)
   mergulho: 0.1,       // atacando outro rival, ele pede este tanto a mais na freada (freia por último; era 0,05)
   // ... e atacando o jogador, já na outra faixa. Menos: o jogador fecha a curva sem olhar. Medido
   // (zz de 08/12, jogador-robô a 80 e 86% que nunca abre espaço): 0,02 quase não passava; 0,05
@@ -499,6 +500,14 @@ export function vagueioEm(m: Mente, k: number): number {
   return A * w * Math.sin((2 * Math.PI * k) / onda + fase)
 }
 
+/**
+ * O maior mergulho que o pneu aguenta: o alvo `(1 + mergulho)` vezes mais rápido pede o quadrado
+ * disso na freada, que no perfil já usa `FREADA` × `fator` da aderência. Com o mergulho cheio
+ * (0,1) o rival a 100% pedia 103% na freada de 260 km/h do Planalto e rodava (24/12, depois da
+ * 6ª longa); a `freadaTeto` da aderência deixa margem. Os rivais abaixo de ~95% não mudam.
+ */
+export const mergulhoQueCabe = (fator: number) => Math.max(0, Math.sqrt(DISPUTA.freadaTeto / (FREADA * Math.max(0.5, fator))) - 1)
+
 /** Lado (m, > 0 à esquerda) que ele quer na amostra k, dentro do asfalto. */
 function ladoAlvo(m: Mente, k: number, desloc: number, lim: number) {
   return Math.max(-lim, Math.min(lim, m.trajeto.n[k] + desloc))
@@ -696,7 +705,7 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
       // quem vem atrás na mesma faixa (era o toque forte medido)
       const dl = Math.abs(o.proj.lado - eu.proj.lado)
       m.mergulha = !mesmaFaixa(eu, o, dl) && (ehRival(o) || dl > separacao(eu, o) + 0.4)
-      m.mergulhoMax = ehRival(o) ? D.mergulho : D.mergulhoJogador
+      m.mergulhoMax = Math.min(ehRival(o) ? D.mergulho : D.mergulhoJogador, mergulhoQueCabe(m.fator))
       return
     }
   }

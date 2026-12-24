@@ -15,7 +15,14 @@ export interface MotorDef {
   rpmCorte: number      // limitador
   rpmSobe: number       // o automático sobe a marcha aqui
   rpmReduz: number      // só reduz se a marcha de baixo cair abaixo disto (sem pular para o corte)
-  marchas: readonly number[] // km/h no corte, da 1ª à última
+  marchas: readonly number[] // km/h no corte, da 1ª à última (com `longa`, a última é a máxima)
+  /**
+   * A última marcha é esta vez mais longa que a velocidade máxima, e o limitador de velocidade
+   * fica na máxima (`marchas` da última), como num carro de rua limitado a 250 (dono, 24/12:
+   * "carros como o kitsune batem o limitador rápido, mas o giro não está no alto na vida real").
+   * Antes a máxima era o corte do motor na 6ª, e a reta inteira passava no limitador.
+   */
+  longa?: number
   raioRoda: number      // m
   rendimento: number    // perda na transmissão
   troca: number         // s sem força durante a troca
@@ -155,7 +162,20 @@ const reducaoRe = (m: MotorDef) => (m.rpmCorte / RAD) * m.raioRoda / (RE.kmh / 3
 const RAD = 60 / (2 * Math.PI)
 
 /** Redução total da marcha `g` (1..n): giro do motor ÷ giro da roda. */
-export const reducao = (m: MotorDef, g: number) => (m.rpmCorte / RAD) * m.raioRoda / (m.marchas[g - 1] / 3.6)
+export const reducao = (m: MotorDef, g: number) => (m.rpmCorte / RAD) * m.raioRoda / (kmhNoCorte(m, g) / 3.6)
+
+/** km/h no corte na marcha `g` (a última esticada por `longa`). */
+export const kmhNoCorte = (m: MotorDef, g: number) => m.marchas[g - 1] * (m.longa && g === m.marchas.length ? m.longa : 1)
+
+/** A velocidade máxima (m/s) do limitador de velocidade, ou Infinity sem ele. */
+export const vMaxLimitador = (m: MotorDef) => (m.longa ? m.marchas[m.marchas.length - 1] / 3.6 : Infinity)
+
+/**
+ * O limitador de velocidade: corta o gás aos poucos numa `faixa` de m/s em volta da máxima,
+ * começando `antes` m/s abaixo dela (sem o pipoco do corte do motor: é a central que segura,
+ * não o giro). O carro assenta na máxima.
+ */
+export const LIMITADOR = { faixa: 0.5, antes: 0.2 }
 
 /** O motor na ré: o gás empurra para trás, com corte em `RE.kmh`. */
 function passoRe(m: MotorDef, cb: Cambio, vx: number, gas: number, dt: number): number {
@@ -273,7 +293,8 @@ export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt:
   const kick = !rodaPropria && cb.kick > 0 && antes > cb.rpm ? EMBREAGEM.inercia * ((antes - cb.rpm) / RAD) / dt * k : 0
   if (gas > 0) {
     if (cb.rpm >= m.rpmCorte) { cb.cortou = true; return kick }
-    return gas * torque(m, cb.rpm) * sopro * k + kick
+    const segura = m.longa ? Math.min(1, Math.max(0, (vMaxLimitador(m) - LIMITADOR.antes + LIMITADOR.faixa - v) / LIMITADOR.faixa)) : 1
+    return gas * segura * torque(m, cb.rpm) * sopro * k + kick
   }
   if (v < 0.3) return kick
   return kick - m.freioMotor * (cb.rpm / m.rpmCorte) * k * Math.sign(vx)

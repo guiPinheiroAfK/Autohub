@@ -6,6 +6,7 @@
 // Esc voltam para a corrida do ponto em que ela parou. O carro da vitrine é uma cópia: a física
 // da corrida não é tocada.
 import { type Carro, type CarroDef, type Comando, HZ, novoCarro } from "./carro"
+import { kmhNoCorte } from "./motor"
 import { vDeCapotar } from "./capotar"
 import { DETALHES, trechosDaSalsicha } from "./detalhes3d"
 import { type Mundo, novoMundo, passoMundo } from "./mundo"
@@ -111,7 +112,7 @@ export class VitrineAnimacoes {
     // 180 km/h em marcha lenta (dono, 16/12: "não consegui ouvir o som do carro")
     const m = c.def.motor, kmh = v * 3.6, g = m.marchas.findIndex((x) => x * 0.95 > kmh)
     const marcha = g < 0 ? m.marchas.length : g + 1
-    c.cambio.marcha = marcha; c.cambio.rpm = Math.max(m.rpmLenta, (m.rpmCorte * kmh) / m.marchas[marcha - 1])
+    c.cambio.marcha = marcha; c.cambio.rpm = Math.max(m.rpmLenta, (m.rpmCorte * kmh) / kmhNoCorte(m, marcha))
     return f < 0.5 ? i : j
   }
 
