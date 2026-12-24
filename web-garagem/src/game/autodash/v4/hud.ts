@@ -78,6 +78,9 @@ export interface EstadoHud {
   drs?: boolean
   /** A regra liberou a asa nesta zona e ela ainda está fechada: aperte o botão. */
   drsLiberado?: boolean
+  /** A pista tem zona de DRS: a etiqueta fica sempre na tela (cinza fechada). `desligado`: a regra do lobby tirou. */
+  drsNaPista?: boolean
+  drsDesligado?: boolean
 }
 
 /**
@@ -466,11 +469,16 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   }
   // DRS: a etiqueta verde acesa com a asa aberta, em cima da barra de giro (à esquerda do vácuo)
   // liberada e fechada: só o contorno verde piscando devagar (aperte o botão)
-  if (e.drs || e.drsLiberado) {
+  // (dono, 24/12: "tem q ter algo mostrando q DRS ou Hybrid estao ou nao sendo usados"): na pista
+  // com zona a etiqueta fica sempre; fechada, cinza; com a regra desligada, "DRS OFF" apagado
+  if (e.drs || e.drsLiberado || e.drsNaPista) {
     x.shadowBlur = 0
-    if (e.drs) { x.fillStyle = "#16a34a"; x.fillRect(L - 236, 404, 40, 16) }
-    else { x.globalAlpha = 0.65 + 0.35 * Math.sin(performance.now() / 160); x.strokeStyle = "#22c55e"; x.lineWidth = 2; x.strokeRect(L - 235, 405, 38, 14) }
-    x.fillStyle = e.drs ? "#fff" : "#22c55e"; x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText("DRS", L - 216, 416); x.textAlign = "right"
+    const larg = e.drsDesligado && !e.drs ? 56 : 40
+    if (e.drs) { x.fillStyle = "#16a34a"; x.fillRect(L - 236, 404, larg, 16) }
+    else if (e.drsLiberado) { x.globalAlpha = 0.65 + 0.35 * Math.sin(performance.now() / 160); x.strokeStyle = "#22c55e"; x.lineWidth = 2; x.strokeRect(L - 235, 405, larg - 2, 14) }
+    else { x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(L - 236, 404, larg, 16); x.strokeStyle = "rgba(229,231,235,.35)"; x.lineWidth = 1; x.strokeRect(L - 235.5, 404.5, larg - 1, 15) }
+    x.fillStyle = e.drs ? "#fff" : e.drsLiberado ? "#22c55e" : e.drsDesligado ? "rgba(229,231,235,.4)" : "rgba(229,231,235,.7)"
+    x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText(e.drsDesligado && !e.drs ? "DRS OFF" : "DRS", L - 236 + larg / 2, 416); x.textAlign = "right"
     x.globalAlpha = 1
   }
   x.fillStyle = "#fff"
@@ -488,6 +496,12 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   const hb = c.def.hibrido
   if (hb && c.bateria !== undefined) {
     const yb = by + (mt.turbo ? 19 : 14), frac = c.bateria / hb.kj, usando = (c.eletrico ?? 0) > 0
+    // a etiqueta ao lado da do DRS: verde cheia empurrando, cinza parada, laranja com a bateria no fim
+    const hx = L - 236 + (e.drsDesligado && !e.drs ? 62 : 46), baixa = frac < 0.15
+    if (usando) { x.fillStyle = "#16a34a"; x.fillRect(hx, 404, 40, 16) }
+    else { x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(hx, 404, 40, 16); x.strokeStyle = baixa ? "#f97316" : "rgba(229,231,235,.35)"; x.lineWidth = 1; x.strokeRect(hx + 0.5, 404.5, 39, 15) }
+    x.fillStyle = usando ? "#fff" : baixa ? "#fb923c" : "rgba(229,231,235,.7)"; x.font = "bold 12px system-ui"; x.textAlign = "center"
+    x.fillText(usando ? "⚡ ON" : "⚡ OFF", hx + 20, 416); x.textAlign = "right"
     x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(bx, yb, bw, 6)
     x.fillStyle = usando ? "#4ade80" : frac < 0.15 ? "#f97316" : "#16a34a"; x.fillRect(bx + 1, yb + 1, (bw - 2) * frac, 4)
     x.font = "bold 9px system-ui"; x.textAlign = "left"; x.fillStyle = usando ? "#4ade80" : "rgba(229,231,235,.75)"

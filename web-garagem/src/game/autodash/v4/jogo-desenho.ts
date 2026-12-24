@@ -182,6 +182,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
     vizinhos: jg.rivais.length ? jg.vizinhos() : null,
     spotter: jg.rivais.length ? spotter(w.carro, jg.rivais.map((r) => r.carro)) : null,
     drs: jg.drs.aberta, drsLiberado: jg.drs.liberado && !jg.drs.aberta,
+    drsNaPista: !!jg.cena.zonaDRS && !jg.arrancada, drsDesligado: !jg.online && jg.regraDRS === "desligado",
     posicoes: on || !jg.rivais.length ? null : jg.posicoes(),
     etiquetas: jg.etiquetas(),
     fimVolta: jg.fimVolta && w.t - jg.fimVolta.t < 3.5 && !jg.placar?.fim && !jg.drift?.fim ? jg.fimVolta : null,
