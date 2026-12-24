@@ -1,15 +1,12 @@
-// Lote 3 (dono, 09/12): a lataria amassa por zona e volta ao original sem dano; o caminhão do
-// guincho vem por fora, encosta no carro e vai embora.
+// Lote 3 (dono, 09/12): a lataria amassa por zona e volta ao original sem dano. (O guincho, que
+// morava aqui, virou caminhão de verdade em 24/12: guincho.test.ts.)
 import type { Mesh } from "three"
 import { beforeAll, describe, expect, it } from "vitest"
 import { amassarCarro } from "../amassado"
 import { CARRO_TESTE } from "../carro"
 import { novoDano } from "../dano"
-import { CAMINHAO, CaminhaoIndo, GUINCHO_3D, poseDoGuincho } from "../guincho3d"
-import { deriva, velocidade } from "../carro"
 import { montarCarro } from "../modelo"
 import { FORMAS, VISUAL_PADRAO } from "../visual"
-import { PISTAS, PISTA_TESTE, montarPista } from "../pista"
 
 // o carro pinta adesivos e a sombra num canvas: no Node basta um de mentira (como visual.test)
 beforeAll(() => {
@@ -48,48 +45,5 @@ describe("carro amassado", () => {
       expect(() => amassarCarro(g, { ...novoDano(), traseira: 1, frente: 1 })).not.toThrow()
     }
     expect(comAsa).toBeGreaterThan(0)
-  })
-})
-
-describe("guincho", () => {
-  it("anda só por fora do muro, passa o carro por cima até a prancha em 15 s e some", () => {
-    const p = montarPista(PISTA_TESTE), q = { x: p.x[300], y: p.y[300], psi: p.rumo[300], i: 300, s: 300 * (p.comprimento / p.n), lado: 2 }
-    const fora = (pose: { x: number; y: number; i: number }) => Math.hypot(pose.x - p.x[pose.i], pose.y - p.y[pose.i])
-    // o caminhão nunca entra na pista: em todo o roteiro fica além do muro
-    for (let t = 0; t < GUINCHO_3D.some; t += 0.5) expect(fora(poseDoGuincho(p, q, t))).toBeGreaterThan(p.muro + 1)
-    // o carro fica no chão até o braço alcançar, passa alto pelo muro e desce na prancha
-    expect(poseDoGuincho(p, q, GUINCHO_3D.alcanca - 0.1).carro).toBeNull()
-    const meio = poseDoGuincho(p, q, (GUINCHO_3D.sobe + GUINCHO_3D.passa) / 2)
-    expect(meio.carro!.alt).toBeCloseTo(GUINCHO_3D.alto, 5)
-    const levou = poseDoGuincho(p, q, GUINCHO_3D.levanta)
-    expect(levou.levou).toBe(true)
-    expect(levou.carro!.alt).toBeCloseTo(GUINCHO_3D.prancha, 5)
-    expect(Math.hypot(levou.carro!.x - levou.x, levou.carro!.y - levou.y)).toBeCloseTo(GUINCHO_3D.carroAtras, 1)
-    expect(poseDoGuincho(p, q, GUINCHO_3D.some).sumiu).toBe(true)
-  })
-
-  it("vai embora dirigindo: física e piloto de carro na faixa de fora, sem rodar nem sair dela (dono, 10/12)", () => {
-    for (const d of [PISTA_TESTE, ...PISTAS]) {
-      const p = montarPista(d), L = p.comprimento
-      for (const s0 of [0.2, 0.55, 0.8].map((f) => Math.round(f * p.n))) for (const lado of [-1, 1]) {
-        const q = { x: p.x[s0], y: p.y[s0], psi: p.rumo[s0], i: s0, s: s0 * (L / p.n), lado }
-        const pose = poseDoGuincho(p, q, GUINCHO_3D.levanta + 1), faixa = lado * (p.muro + GUINCHO_3D.fora)
-        const v = new CaminhaoIndo(p, pose.x, pose.y, pose.psi, pose.i, faixa)
-        let pior = 0, maxDer = 0, maxVel = 0
-        for (let k = 0; k < 11 * 60; k++) {
-          v.andar(1 / 60)
-          pior = Math.max(pior, Math.abs(v.proj.lado - faixa))
-          // (devagar, numa esquina de rua, o ângulo da virada é geometria, não derrapagem)
-          if (velocidade(v.carro) > 6) maxDer = Math.max(maxDer, Math.abs(deriva(v.carro))); maxVel = Math.max(maxVel, velocidade(v.carro))
-        }
-        const andou = ((v.proj.s - q.s) % L + L) % L
-
-        expect(andou).toBeGreaterThan(50) // devagar nas esquinas da rua
-        // (na Rua do Porto a faixa de fora de uma esquina de 14 m de raio passa pelo centro dela)
-        expect(pior).toBeLessThan(2)
-        expect(maxDer).toBeLessThan(0.15)
-        expect(maxVel).toBeLessThan(CAMINHAO.maxima + 1)
-      }
-    }
   })
 })

@@ -33,6 +33,7 @@ import { DANO, bater as amassar, destruido, novoDano, zonaDa } from "./dano"
 import { CHAVE_HISTORICO, CHAVE_VOLTAS, MAX_HISTORICO, MAX_VOLTAS, gravar as salvar, lerComClassificacao, lerPosicaoLargada, lerQuantosRivais, lerSafetyCar } from "./salvos"
 import type { JogoV4 as Jogo } from "./jogo"
 import { FIM_DE_PROVA, GUINCHO, JOGO_PODIO, arredondar } from "./jogo"
+import { ROTEIRO } from "./guincho3d"
 
 /**
  * Rivais do zero (O troca o nível; recomeçar também os põe de volta no lugar). Cada um é
@@ -291,9 +292,12 @@ export function reviver(jg: Jogo) {
 }
 
 /**
- * Carro destruído (dono, 09/12): o motor morre e ele espera o guincho, que vem por fora em
- * ~15 s e o tira da prova. O jogador abandona a corrida (o resultado mostra ABANDONOU); no
- * trânsito a prova acaba quando quebra. O rival guinchado sai da pista. Sem combustível, igual.
+ * Carro destruído (dono, 09/12): o motor morre e ele espera o guincho, que chega em ~15 s
+ * (GUINCHO). Na corrida o jogador abandona aí (o resultado mostra ABANDONOU); no trânsito a prova
+ * acaba quando quebra. O resto segue o caminhão de verdade (dono, 24/12; guincho3d.ts ROTEIRO): o
+ * rival sai da pista quando o carro dele está preso na plataforma (`levou`), e na classificação e
+ * no treino o carro volta consertado quando o caminhão o deixa no posto (`noPosto`). Na sala com
+ * reviver, como antes (GUINCHO). Sem combustível, igual.
  */
 export function passoDestruidos(jg: Jogo) {
   const w = jg.mundo, c = w.carro, t = w.t
@@ -307,9 +311,13 @@ export function passoDestruidos(jg: Jogo) {
       if (jg.drift && !jg.drift.fim) { quebrarDrift(jg.drift, t); jg.fimDoDrift() }
     } else if (t - jg.destruidoEm >= GUINCHO && jg.online && !jg.arrancada && jg.online.sessao.cfg.reviver) {
       jg.reviver()
-    } else if (t - jg.destruidoEm >= GUINCHO && jg.corrida?.fase === "classificacao") {
-      // na classificação o guincho leva o carro para os boxes: larga com o tempo que fez (ou em último)
-      jg.corrida.fase = "grade"; jg.irParaGradeEm = t
+    } else if (jg.corrida?.fase === "classificacao") {
+      // na classificação o guincho leva o carro para o posto e de lá para os boxes: larga com o
+      // tempo que fez (ou em último)
+      if (t - jg.destruidoEm >= ROTEIRO.noPosto) { jg.corrida.fase = "grade"; jg.irParaGradeEm = t }
+    } else if (t - jg.destruidoEm >= ROTEIRO.noPosto && !jg.corrida && !jg.online && !jg.placar && !jg.drift && !jg.arrancada && !jg.escola && !jg.tutorial) {
+      // treino (pista livre com dano): o caminhão deixou o carro no posto; ele volta consertado no box
+      jg.reviver()
     } else if (t - jg.destruidoEm >= GUINCHO && jg.corrida && !jg.corrida.abandono.has(EU)) {
       const fase = jg.corrida.fase
       abandonar(jg.corrida, EU)
@@ -321,11 +329,13 @@ export function passoDestruidos(jg: Jogo) {
     if (r.guinchado || !r.carro.dano || !destruido(r.carro.dano)) continue
     const em = jg.guinchoEm.get(r.nome)
     if (em === undefined) { jg.guinchoEm.set(r.nome, t); continue }
-    if (t - em < GUINCHO) continue
-    // o guincho levou: longe da pista, parado, e fora da corrida
+    // na corrida ele abandona quando o guincho chega, como o jogador (a classificação não muda)
+    if (t - em >= GUINCHO && jg.corrida && !jg.corrida.abandono.has(r.nome)) abandonar(jg.corrida, r.nome)
+    if (t - em < ROTEIRO.levou) continue
+    // o carro está preso na plataforma: longe da pista (na física) e parado
     r.guinchado = true
     r.carro.x += 1e5; r.carro.vx = 0; r.carro.vy = 0; r.carro.r = 0
-    if (jg.corrida) abandonar(jg.corrida, r.nome)
+    if (jg.corrida && !jg.corrida.abandono.has(r.nome)) abandonar(jg.corrida, r.nome)
   }
 }
 

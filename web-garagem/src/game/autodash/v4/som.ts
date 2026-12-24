@@ -23,6 +23,8 @@ import { type Escuta, SaidaDeFora, agudosDeFora, doppler, ganhoDeFora } from "./
 import { pneuNoChao } from "./som-pneu"
 import type { SomDaEquipe } from "./equipe3d"
 import { type Ouvido, SomDoBox } from "./som-do-box"
+import { SomDosGuinchos } from "./som-guincho"
+import type { SomDoGuincho } from "./resgate3d"
 
 /** Motores que a V4 oferece (perfis do som antigo que cobrem o giro do carro de teste). */
 export const MOTORES_V4 = ["v8-plano", "i6-corrida", "boxer6", "v10", "v12", "i4", "i4-turbo", "i6", "v6", "v8-cruzado", "v8-cruzado-ford", "i4-pequeno", "i6-aspirado", "v6-biturbo"] as const
@@ -107,6 +109,8 @@ export class SomMotor {
   private motores: GainNode
   private efeitos: GainNode
   private somBox: SomDoBox
+  /** O caminhão do guincho: diesel, bipe de ré, guincho e correntes (som-guincho.ts). */
+  private somGuincho: SomDosGuinchos
   private ruido: AudioBuffer
   private somPlateia: SomDaPlateia
   // motor
@@ -183,6 +187,7 @@ export class SomMotor {
     const d = this.ruido.getChannelData(0)
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1
     this.somBox = new SomDoBox(ctx, this.efeitos, `${import.meta.env.BASE_URL ?? "/"}autodash/som/`)
+    this.somGuincho = new SomDosGuinchos(ctx, this.efeitos)
     const fonteRuido = () => { const s = ctx.createBufferSource(); s.buffer = this.ruido; s.loop = true; s.start(ctx.currentTime, Math.random() * 1.5); return s }
     this.somPlateia = new SomDaPlateia(ctx, this.efeitos, `${import.meta.env.BASE_URL ?? "/"}autodash/som/`)
 
@@ -576,6 +581,8 @@ export class SomMotor {
 
   /** Os barulhos da equipe do box neste quadro (equipe3d.ts), ouvidos da câmera. */
   box(sons: readonly SomDaEquipe[], ouvido: Ouvido) { if (sons.length) this.somBox.tocar(sons, ouvido, this.mudo) }
+  /** Os guinchos em cena (todo quadro, mesmo sem nenhum: assim as vozes de quem saiu se soltam). */
+  guincho(sons: readonly SomDoGuincho[], ouvido: Ouvido) { this.somGuincho.tocar(sons, ouvido, this.mudo) }
 
   alternar() { this.mudo = !this.mudo; this.calar() }
 

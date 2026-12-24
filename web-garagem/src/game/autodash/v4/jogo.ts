@@ -1418,6 +1418,8 @@ export class JogoV4 {
   private ouvirBox() {
     const sons = this.cena.sonsDaEquipe()
     if (sons.length) { this.som?.box(sons, ouvidoDaCamera(this.cena.camera)); this.legenda("box") }
+    // o caminhão do guincho (som-guincho.ts): todo quadro, a lista vazia solta as vozes
+    this.som?.guincho(this.cena.sonsDoGuincho(), ouvidoDaCamera(this.cena.camera))
   }
 
   readonly ouvidoCamera = new OuvidoDaCamera()

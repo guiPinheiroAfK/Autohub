@@ -6,6 +6,8 @@ import type { Box } from "./mundo"
 import { noCanto } from "./hud-zoom"
 import { type Dano, totalDano } from "./dano"
 import { PIT } from "./pit"
+import { desenharGuincho } from "./hud-guincho"
+import type { GuinchoNaTela } from "./resgate3d"
 import { NOME_SERVICO, type Tarefa, planoDaParada, servicoEm } from "./oficina"
 
 /** O nome de cada serviço da parada, no alto do HUD enquanto a equipe trabalha. */
@@ -32,6 +34,8 @@ export interface EstadoPneus {
   ateEntrada?: number | null
   /** Carro destruído: s até o guincho chegar (0: já levou; null: inteiro). */
   guincho?: number | null
+  /** O que o guincho está fazendo na cena (Cena3D.guinchoNaTela; hud-guincho.ts). */
+  resgate?: GuinchoNaTela | null
 }
 
 /** "6: ARRUMAR TUDO ~14 s": o serviço da próxima parada e quanto ele leva com o carro como está. */
@@ -174,15 +178,8 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
   const b = e.box, my = 168
   noCanto(x, L / 2, 0, e.zoom)
   x.textAlign = "center"
-  if (e.guincho != null) {
-    // depois que o guincho leva, a tela é do resultado
-    if (e.guincho > 0) {
-      x.font = "bold 22px system-ui"; x.fillStyle = COR.ruim
-      x.fillText("CARRO DESTRUÍDO", L / 2, my)
-      x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-      x.fillText(`o guincho chega em ${Math.ceil(e.guincho)} s`, L / 2, my + 18)
-    }
-  } else if (b.troca > 0) {
+  if (e.guincho != null) desenharGuincho(x, L / 2, my, e.guincho, e.resgate)
+  else if (b.troca > 0) {
     x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
     const agora = b.plano ? servicoEm(b.plano, b.plano.total - b.troca) : null
     x.fillText(`${agora ? NOME_TAREFA[agora.passo.o] : "CONSERTANDO"} · ${b.troca.toFixed(1)} s`, L / 2, my)

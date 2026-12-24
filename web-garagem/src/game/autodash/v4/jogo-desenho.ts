@@ -207,6 +207,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
         zoom: jg.zoomHud, pneu: w.carro.pneu, box: w.box, temPit: !!pit, tecla: "4", voltaDeVolta: jg.voltaDeVoltaAte !== null, dano: w.carro.dano,
         ofertaBox: !!jg.ofertaBox, ateEntrada: jg.boxChamado && pit ? ((pit.entra - w.proj.s) % L + L) % L : null,
         guincho: jg.destruidoEm === null ? null : Math.max(0, GUINCHO - (w.t - jg.destruidoEm)),
+        resgate: jg.destruidoEm === null ? null : jg.cena.guinchoNaTela(w.carro),
       })
     }
   }
