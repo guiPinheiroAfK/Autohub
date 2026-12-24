@@ -172,6 +172,7 @@ export class Cena3D {
   private axS = 0; private ayS = 0
   private giroRoda = 0
   private marchaAntes = 1; private chama = 0 // estouro do escapamento na redução (s restantes)
+  private gasChama = 0 // o gás do quadro de antes (a chama ao tirar o pé)
   modoCamera = 0 // 0 atrás, 1 capô, 2 longe, 3 dentro
   olharTras = false // Tab segurado: vê o carro de frente
   /**
@@ -909,6 +910,12 @@ export class Cena3D {
     const pipocos = estouroNaReducao(this.marchaAntes, marcha, c.cambio.rpm, c.def.motor.rpmCorte, velocidade(c))
     if (pipocos) this.chama = 0.06 + 0.07 * pipocos
     this.marchaAntes = marcha
+    // e também ao tirar o pé com o giro alto (os pipocos do som.ts) e batendo no limitador
+    // (pacote do carro, 24/12): um clarão curto, que pisca
+    const gas = c.cambio.gasAntes, giro = c.cambio.rpm / c.def.motor.rpmCorte
+    if (this.gasChama > 0.6 && gas < 0.1 && giro > 0.7) this.chama = Math.max(this.chama, 0.18)
+    if (c.cambio.cortou && Math.random() < 0.35) this.chama = Math.max(this.chama, 0.04)
+    this.gasChama = gas
     this.chama = Math.max(0, this.chama - h)
     for (const m of (g.userData.chamas as Mesh[] | undefined) ?? []) {
       m.visible = this.chama > 0 && Math.random() < 0.75

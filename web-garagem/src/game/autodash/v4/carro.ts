@@ -241,6 +241,8 @@ export interface Carro {
   capota?: Capotagem | null
   /** Litros no tanque (COMBUSTIVEL; só com a regra do combustível ligada). Sem ele, o tanque não conta. */
   combustivel?: number
+  /** A temperatura do motor (MOTOR_QUENTE; só com o dano ligado): 1 é o limite, acima perde força. */
+  motorCalor?: number
   /** O multiplicador do consumo na pista (`escalaDoCombustivel`). */
   escalaCombustivel?: number
   /** kJ na bateria do híbrido (só com `def.hibrido`). */
@@ -274,6 +276,17 @@ export const COMBUSTIVEL = { kgPorLitro: 0.75, gPorKwh: 250, tanque: 60, porVolt
 
 /** O multiplicador do consumo numa pista de `comprimento` m (uma volta, ~`porVolta` L). */
 export const escalaDoCombustivel = (comprimento: number) => COMBUSTIVEL.porVolta / (COMBUSTIVEL.porKm * Math.max(0.5, comprimento / 1000))
+
+/**
+ * O motor que sofre (pacote do carro, 24/12; só com o dano ligado, a regra das batidas): no
+ * limitador ele esquenta (`esquenta` por s: ~17 s batendo no corte), abaixo de `giro` do corte
+ * esfria, e no meio fica como está. Acima de 1 perde força (`perde` por unidade); o HUD avisa.
+ * O câmbio automático troca antes do corte: só quem segura a marcha sofre.
+ */
+export const MOTOR_QUENTE = { esquenta: 0.06, esfria: 0.03, giro: 0.85, perde: 0.35, max: 1.6, corte: 150 }
+
+/** O fator da força pela temperatura do motor (1 até o limite). */
+export const fatorDoCalor = (c: Carro) => (c.motorCalor && c.motorCalor > 1 ? 1 - MOTOR_QUENTE.perde * (c.motorCalor - 1) : 1)
 
 /** O fator da força do motor pelo peso do combustível (1 com o tanque vazio ou sem a regra). */
 export const fatorDoPeso = (c: Carro) => (c.combustivel ? c.def.massa / (c.def.massa + c.combustivel * COMBUSTIVEL.kgPorLitro) : 1)
@@ -458,7 +471,12 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const gasDoMotor = seco ? 0 : lancar ? 1 : cmd.freio > 0 && !cmd.embreagem && !cmd.travaLinha ? 0 : cmd.gas
   const forcaMotor = passoMotor(d.motor, c.cambio, vMotor, gasDoMotor, dt, Math.abs(beta) > 0.15, embreado, umEixo, vRola) * (c.dano ? motorDano(c.dano) : 1)
   if (c.combustivel !== undefined) gastarCombustivel(c, forcaMotor * Math.max(vMotor, 0) / 1000, dt)
-  const motor = forcaMotor * fatorDoPeso(c)
+  if (c.dano) {
+    const Q = MOTOR_QUENTE, noCorte = gasDoMotor > 0.5 && c.cambio.rpm >= d.motor.rpmCorte - Q.corte
+    const muda = noCorte ? Q.esquenta : c.cambio.rpm < Q.giro * d.motor.rpmCorte ? -Q.esfria : 0
+    c.motorCalor = Math.min(Q.max, Math.max(0, (c.motorCalor ?? 0) + muda * dt))
+  }
+  const motor = forcaMotor * fatorDoPeso(c) * fatorDoCalor(c)
     + (d.hibrido ? passoHibrido(c, !!cmd.ers && !embreado, cmd.freio > 0 ? 0 : cmd.gas, cmd.freio, Math.max(0, c.vx), dt) : 0)
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = (cmd.travaLinha ? 0 : -freio * (1 - d.freioFrente)) + motor * (1 - tf)

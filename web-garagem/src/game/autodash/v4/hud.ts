@@ -1,7 +1,7 @@
 // AutoDash V4 — HUD num canvas 2D por cima do 3D: tempo, delta, pneus, ajudas e o motivo do erro.
 import { COR } from "./acessivel"
 import { type AcaoControle } from "./controles"
-import { COMBUSTIVEL, type Carro, escorrega, fracaoDoLimite, velocidade } from "./carro"
+import { COMBUSTIVEL, type Carro, fatorDoCalor, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ADVERTENCIA, TEXTO_ERRO, TEXTO_PENALIDADE, deltaFantasma, tempoDaVolta } from "./mundo"
@@ -95,6 +95,9 @@ function etiquetas(x: CanvasRenderingContext2D, L: number, es: { u: number; v: n
   }
   x.restore()
 }
+
+/** As luzes de troca: quantos LEDs e de quantos rpm antes do giro de subir elas começam. */
+export const LUZES_TROCA = { n: 10, faixa: 1800 }
 
 /** Assistindo a quem ainda corre (espectador.ts): só o nome dos carros e o mapa; o resto é da página. */
 export function desenharHudEspectador(x: CanvasRenderingContext2D, W: number, H: number, p: Pista, e: { alvo: Carro | null; etiquetas: NonNullable<EstadoHud["etiquetas"]>; rivais: EstadoHud["rivais"]; desce: number }) {
@@ -433,7 +436,25 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 || cb.semEmbreagem > 0 || (cb.pareParaRe ?? 0) > 0 ? "#ef4444" : cb.embreagem ? "#facc15" : "rgba(229,231,235,.8)"
   // (no toque só os avisos: o bloco fica colado no volante)
   x.fillText((cb.pareParaRe ?? 0) > 0 ? (cb.re ? "PARE PARA ENGATAR A 1ª" : "PARE PARA ENGATAR A RÉ") : cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.semEmbreagem > 0 ? "APERTE A EMBREAGEM" : cb.lancando ? "LARGADA: SOLTE O FREIO" : cb.embreagem ? "EMBREAGEM" : cb.comEmbreagem ? "MANUAL · EMBREAGEM + MARCHA" : e.toque ? "" : cb.manual ? "SEQUENCIAL" : "AUTOMÁTICO", L - 86, 464)
-  if (e.acerto && !e.toque) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
+  // o motor quente (carro.ts MOTOR_QUENTE) toma o lugar do nome do acerto, em vermelho
+  const quente = (c.motorCalor ?? 0) > 0.75
+  if (quente) {
+    const perde = Math.round((1 - fatorDoCalor(c)) * 100)
+    x.fillStyle = (c.motorCalor ?? 0) > 1 ? "#ef4444" : "#fb923c"
+    x.fillText(perde > 0 ? `MOTOR QUENTE −${perde}%` : "MOTOR ESQUENTANDO", L - 86, 430)
+  } else if (e.acerto && !e.toque) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
+  // as luzes de troca (pacote do carro, 24/12): 10 LEDs em cima da marcha, verdes, amarelos e
+  // vermelhos chegando no giro de subir; no giro de subir, todos piscam em azul
+  const ini = mt.rpmSobe - LUZES_TROCA.faixa, acesas = Math.round(LUZES_TROCA.n * (cb.rpm - ini) / LUZES_TROCA.faixa)
+  if (!cb.re && acesas > 0) {
+    const pisca = cb.rpm >= mt.rpmSobe
+    for (let k = 0; k < LUZES_TROCA.n; k++) {
+      const aceso = pisca ? Math.floor(performance.now() / 70) % 2 === 0 : k < acesas
+      x.fillStyle = !aceso ? "rgba(0,0,0,.45)" : pisca ? "#60a5fa" : k < 4 ? "#22c55e" : k < 7 ? "#facc15" : "#ef4444"
+      x.beginPath(); x.arc(L - 76 + k * 7, 418, 2.6, 0, 7); x.fill()
+    }
+  }
+  x.fillStyle = "#fff"
   // vácuo: colado em quem vai à frente o ar abre e o carro anda mais (disputa.ts vacuoAtras)
   const vac = c.vacuo ?? 0
   if (vac > 0.15) {
