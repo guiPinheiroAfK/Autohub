@@ -28,6 +28,7 @@ import type { CarroNoBox } from "./equipe3d"
 import { NOME_SERVICO, outroServico, planoDaParada } from "./oficina"
 import { OuvidoDaCamera } from "./som-de-fora"
 import { VitrineAnimacoes } from "./vitrine-animacoes"
+import { type Bancada, aplicarBancada, novaBancada } from "./bancada"
 import { GARAGENS, type Pit, vagaDe } from "./pit"
 import { difS, distanciaCorrida, vacuoAtras } from "./disputa"
 import { faiscaDoAssoalho, novoDRS, passoDRS, pedrasDaBrita } from "./efeitos-carro"
@@ -947,6 +948,7 @@ export class JogoV4 {
     this.fimVolta = null
     this.dicaEng = null
     this.mundo = this.novo(this.mundo.fantasma)
+    this.bancadaUsou = false // o carro novo é o de sempre (a bancada mexia no de antes)
     this.criarRivais() // depois do mundo novo: põe o jogador na casa dele
     this.ct = novoControle()
     this.largada = this.tutorial || this.escola || this.arrancada ? null : novaLargada()
@@ -1212,7 +1214,9 @@ export class JogoV4 {
         }
       }
       w.soPenalidade = this.corrida?.fase === "corrida"
-      if (w.carro.combustivel !== undefined && w.box.naPit) w.box.tanque = mBox.tanqueDaProva(this)
+      if (w.carro.combustivel !== undefined && w.box.naPit && this.corrida?.voltas) w.box.tanque = mBox.tanqueDaProva(this)
+      // a bancada mexeu no carro: nenhuma volta vale recorde (bancada.ts)
+      if (this.bancadaUsou && w.voltaIni !== null) w.invalida = true
       passoMundo(w, cmd)
       if (w.cortes > cortesAntes) {
         this.som?.evento("corte"); this.legenda("corte")
@@ -1483,6 +1487,22 @@ export class JogoV4 {
     if (intervalo > 0) { this.janelaIntervalo.push(intervalo); this.janelaCusto.push(ms) }
     if (this.janelaIntervalo.length >= ESCALA.janela) this.ajustarEscala()
     this.raf = requestAnimationFrame((tt) => this.quadro(tt))
+  }
+
+  // ---- a bancada do pacote do carro (F7, bancada.ts): sem parar o jogo
+  bancada: Bancada | null = null
+  /** A bancada já mexeu no carro nesta corrida (fica até a próxima): as voltas não valem. */
+  bancadaUsou = false
+  /** A bancada vale aqui: fora da sala, da carreira e do desafio. */
+  get podeBancada() { return !this.online && !this.opcoes.prova && !this.desafio && !this.sala }
+  alternarBancada() {
+    if (this.bancada) { this.bancada = null; return }
+    if (this.podeBancada) this.bancada = novaBancada()
+  }
+  teclaDaBancada(tecla: string): boolean {
+    if (!this.bancada || aplicarBancada(this.bancada, this.mundo, tecla) === null) return false
+    this.bancadaUsou = true; this.mundo.invalida = this.mundo.voltaIni !== null
+    return true
   }
 
   // ---- vitrine das animações (F8, vitrine-animacoes.ts)

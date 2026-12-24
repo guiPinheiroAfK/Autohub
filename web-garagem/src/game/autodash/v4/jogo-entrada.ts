@@ -22,6 +22,9 @@ export function tecla(jg: Jogo, e: KeyboardEvent) {
   if (jg.sala) return // o replay tem os comandos dele (Replay.tsx)
   // F8: a vitrine das animações (vitrine-animacoes.ts); aberta, as teclas são dela
   if (desce && !e.repeat && e.key === "F8" && !jg.pausado) { e.preventDefault(); jg.alternarVitrine(); return }
+  // F7: a bancada do pacote do carro (bancada.ts); aberta, os números são dela e o resto segue do jogo
+  if (desce && !e.repeat && e.key === "F7" && !jg.pausado && !jg.vitrine) { e.preventDefault(); jg.alternarBancada(); return }
+  if (jg.bancada && !jg.pausado && /^\d$/.test(k)) { e.preventDefault(); if (desce && !e.repeat) jg.teclaDaBancada(k); if (jg.bancada && "1234560".includes(k)) return }
   if (jg.vitrine) {
     e.preventDefault()
     if (!desce || e.repeat) return

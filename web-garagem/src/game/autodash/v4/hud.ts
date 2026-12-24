@@ -487,12 +487,14 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.font = "bold 9px system-ui"; x.textAlign = "left"; x.fillStyle = usando ? "#4ade80" : "rgba(229,231,235,.75)"
     x.fillText(usando ? "⚡ ELÉTRICO" : `HÍBRIDO ${Math.round(frac * 100)}%`, bx, yb + 15); x.textAlign = "right"
   }
-  // combustível (carro.ts COMBUSTIVEL): os litros embaixo do giro, à direita; baixo, laranja; seco, vermelho
+  // combustível (carro.ts COMBUSTIVEL): os litros embaixo do modo do câmbio, à esquerda; baixo, laranja; seco, vermelho
   if (c.combustivel !== undefined) {
     const baixo = c.combustivel < COMBUSTIVEL.porVolta * 1.25, seco = c.combustivel <= 0
-    x.font = "bold 10px system-ui"; x.textAlign = "right"; x.fillStyle = seco ? "#ef4444" : baixo ? "#fb923c" : "rgba(229,231,235,.8)"
-    x.fillText(seco ? "SEM COMBUSTÍVEL" : `${baixo ? "COMBUSTÍVEL BAIXO · " : "⛽ "}${c.combustivel.toFixed(1)} L`, bx + bw, by + (mt.turbo ? 19 : 14) + (c.def.hibrido ? 27 : 9))
+    x.font = "bold 10px system-ui"; x.textAlign = "left"; x.fillStyle = seco ? "#ef4444" : baixo ? "#fb923c" : "rgba(229,231,235,.8)"
+    x.fillText(seco ? "SEM COMBUSTÍVEL" : `⛽ ${c.combustivel.toFixed(1)} L${baixo ? " · BAIXO" : ""}`, bx, c.def.hibrido ? by + (mt.turbo ? 19 : 14) + 27 : by + 38)
+    x.textAlign = "right"
   }
+
   x.restore()
   x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 6
 

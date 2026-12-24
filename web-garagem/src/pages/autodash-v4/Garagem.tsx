@@ -192,7 +192,7 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
         opcoes={g.pecas.map((x, i) => ({ valor: i, rotulo: x.nome }))} dica={g.pecas[prep[g.chave] ?? 0].resumo} />),
       // o acerto fino (preparacao.ts AJUSTES_FINOS): passos em volta do de fábrica, de graça
       ...AJUSTES_FINOS.map((a): Linha => (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome={a.nome} valor={prep[a.chave] ?? 0} aoMudar={(i) => preparar1({ [a.chave]: i })}
-        classeOpcao="min-w-8 justify-center"
+        classeOpcao="min-w-7 justify-center px-2 py-1 text-[12px]"
         opcoes={Array.from({ length: 2 * a.max + 1 }, (_, k) => k - a.max).map((n) => ({ valor: n, rotulo: n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0" }))}
         dica={a.dica(prep[a.chave] ?? 0)} />),
     ],

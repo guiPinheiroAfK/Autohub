@@ -25,6 +25,7 @@ import { naPistaSC } from "./safetycar"
 import { corDoTrecho } from "./bandeiras"
 import { naContramao } from "./trafego"
 import { desenharPneus } from "./hud-pneus"
+import { desenharBancada } from "./bancada"
 import { desenharLegendas } from "./acessivel"
 import { CHAVE_VIU_TECLAS, gravar as salvar } from "./salvos"
 import type { JogoV4 as Jogo } from "./jogo"
@@ -220,6 +221,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
     radar: jg.policia ? proximoRadar(jg.pista.comprimento, w.proj.s) : null,
   })
   jg.online?.desenharHud(jg.hud, hc.width, hc.height, w)
+  if (jg.bancada) desenharBancada(jg.hud, hc.height, jg.bancada, w.carro, w.t)
   if (!jg.pausado && !jg.toquePx) desenharSinais(jg.hud, hc.width, hc.height, jg.sinais, performance.now() / 1000)
   if (jg.legendas.ligadas) desenharLegendas(jg.hud, hc.width, hc.height, jg.legendas.textos(performance.now() / 1000))
   return performance.now() - t0
