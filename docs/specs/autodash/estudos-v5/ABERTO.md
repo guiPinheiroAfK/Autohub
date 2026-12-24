@@ -984,3 +984,65 @@ corrida parados ou no meio da pit lane") e pediu: "pode começar pelos bots e dp
   - a física do pneu é a mesma para todos os compostos (a aderência cai devagar até 25% restando
     e depois despenca). O pneu de chuva não perde mais que os outros.
 
+
+## Feito em 24/12: pacote do carro (plano no estudo 17)
+
+- **Câmbio** (`motor.ts` `longa` e `LIMITADOR`, `carros.ts` `SEXTA_LONGA`):
+  - nos carros da Rua, a 6ª ficou 16% mais longa, e a máxima de antes virou um limitador de
+    velocidade. O KITSUNE chega aos 250 km/h a 6.377 de 7.400 rpm, sem tocar no corte (antes
+    passava 13 s de cada reta no limitador);
+  - a máxima e o 0–200 de cada carro ficaram iguais. O pior caso é o FAÍSCA, 0,3 s mais lento no
+    0–200;
+  - GT e protótipo ficaram como estavam. Eles já chegavam à máxima pelo arrasto, e com a 6ª 5%
+    mais longa o freio-motor caía e o CARCARÁ a 100% rodava no fim da reta do Planalto;
+  - a tabela de ritmo da Rua foi refeita, e as medalhas saem dela. A picape não tem limitador;
+  - o rival que ataca não pede mais do que 97% do pneu na freada (`disputa.ts`
+    `mergulhoQueCabe`). Nas 8 sementes do Planalto, nenhum preso, resgate ou muro (antes, a
+    semente 3 já batia).
+- **Híbrido:**
+  - é um grupo novo da Mecânica (rua 60 kW, corrida 120 kW), vendido também na oficina da
+    carreira;
+  - a bateria carrega na freada e um pouco tirando o pé. O motor elétrico empurra até o
+    limitador de velocidade;
+  - sozinho no gás cheio da 3ª para cima, ou só na tecla 7 / botão 2 (Direção → Híbrido);
+  - o HUD mostra a barra verde e "⚡ ELÉTRICO", e o som tem um zunido.
+- **Temperatura do pneu** (`pneus.ts` `TEMPERATURA`):
+  - cada roda esquenta com o trabalho;
+  - na janela boa vale a aderência de sempre. Frio perde até 12%; fervendo (o drift longo),
+    também perde;
+  - larga dentro da janela, e o pneu novo do box sai frio (~15 s de curvas para esquentar);
+  - o HUD mostra um anel azul ou vermelho na roda e "PNEU FRIO" ou "PNEU QUENTE";
+  - vale para os rivais.
+- **Combustível** (opção do lobby na corrida com voltas, desligada de início):
+  - larga com o tanque da prova, com sobra, até 60 L. Cada volta gasta uns 6 L (o GT, mais);
+  - a gasolina pesa 0,75 kg por litro, e o carro cheio acelera menos;
+  - seco, o motor morre, e parado fora do box vem o guincho;
+  - o box põe o que falta para o fim, a 6 L/s, junto com a troca;
+  - o HUD mostra os litros e "BAIXO";
+  - os rivais não gastam combustível. Na sala ao vivo e no desafio fica desligado.
+- **Acerto fino** (Garagem → Mecânica, de graça):
+  - asa, freio na frente e balanço de −3 a +3, e pressão do pneu de −2 a +2. A pressão baixa
+    agarra mais e gasta mais;
+  - mexer em qualquer um dá o `-prep`, sem medalha;
+  - fica fora da oficina da carreira.
+- **Detalhes:**
+  - **motor quente** (só com o dano, como nas corridas): ~17 s batendo no limitador e ele perde
+    força. O HUD avisa "MOTOR QUENTE −N%". O automático troca antes e não sofre;
+  - **chama no escape** também ao tirar o pé com giro alto e no limitador;
+  - **luzes de troca:** 10 LEDs em cima da marcha, que piscam em azul na hora de subir.
+- **Bancada do carro, no F7** (dono: "um bgl tipo o atalho do F8 para eu poder testar tudo"):
+  - abre um painel sem parar o jogo. Cada número muda o carro: 1 híbrido, 2 pneu frio, 3 pneu
+    fervendo, 4 tanque na reserva, 5 tanque cheio, 6 motor quente e 0 tudo normal;
+  - o painel mostra os números ao vivo;
+  - com ela aberta, o 4 é dela (não chama o box). Usada, as voltas não valem recorde;
+  - é só no teclado, e fica fora da sala, da carreira e do desafio.
+- **Conferido no navegador:**
+  - o lobby com Combustível e Híbrido;
+  - a Garagem com o acerto fino;
+  - na pista, a bancada, o "PNEU FRIO", as luzes de troca, o elétrico entrando sozinho na 3ª e
+    o tanque no HUD.
+- **Falta o dono ver:**
+  - a sensação de tudo: o câmbio novo, a força do híbrido, quanto o pneu frio escorrega, o peso
+    do tanque e o motor quente;
+  - o zunido do elétrico e a chama;
+  - o celular (lá o híbrido é só o automático).

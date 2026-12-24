@@ -89,3 +89,16 @@ Segue o combinado do pacote 3:
    - Ela põe o carro na pista já no estado de cada frente: híbrido carregado, pneu frio, tanque
      quase vazio, motor quente e luzes de troca acesas.
    - Também liga e desliga cada coisa sem passar pelo lobby nem pela Garagem.
+
+## Como ficou
+
+Tudo feito em 24/12. O que saiu diferente do plano, e por quê, está em ABERTO.md ("Feito em 24/12:
+pacote do carro"):
+
+- GT e protótipo ficaram sem a 6ª longa;
+- o acerto fino usa passos de −3 a +3 no lugar de controles deslizantes, como os outros seletores
+  da Garagem;
+- os rivais não gastam combustível;
+- o motor esquenta só no limitador, não por andar batido;
+- a chama não muda com a peça de motor;
+- a bancada abre no F7, ao lado da vitrine do F8, e é só no teclado.
