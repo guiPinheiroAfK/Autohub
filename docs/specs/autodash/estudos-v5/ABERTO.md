@@ -1046,3 +1046,14 @@ corrida parados ou no meio da pit lane") e pediu: "pode começar pelos bots e dp
     do tanque e o motor quente;
   - o zunido do elétrico e a chama;
   - o celular (lá o híbrido é só o automático).
+- **Memória e CPU** (dono, 24/12: "parado no lobby tá indo quase 500 MB, jogando bateu quase 1 GB"):
+  - medido no navegador:
+    - o JS usa ~16 MB no lobby e 40–100 MB na corrida;
+    - a cena tem ~11 MB de geometria e ~10 MB de textura;
+    - os sons gravados somam até ~75 MB, com todos os motores carregados;
+  - não há vazamento: em 6 recomeços e 5 idas e voltas ao lobby, a memória volta ao mesmo
+    lugar. O resto do número do gerenciador é do próprio navegador com WebGL;
+  - a vitrine do lobby e da Garagem desenhava o carro duas vezes por quadro, a 60 quadros e
+    em até 2× a resolução, mesmo parada. Agora são 30 quadros girando sozinha (60 arrastando ou
+    na entrada) e no máximo 1,5×;
+  - **falta o dono ver** quanto cai no gerenciador de tarefas dele.

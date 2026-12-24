@@ -47,6 +47,9 @@ function oficina(): Group {
   return g
 }
 
+/** Quadros por segundo da vitrine parada (girando sozinha). */
+export const VITRINE_QPS = 30
+
 export class Vitrine {
   private renderer: WebGLRenderer
   private cena = new Scene()
@@ -82,8 +85,8 @@ export class Vitrine {
     this.visual = visual
     this.renderer = new WebGLRenderer({ canvas, antialias: true })
     this.renderer.autoClear = false
-    // no celular 1,5 já fica nítido, e são duas passadas por quadro
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches ? 1.5 : 2))
+    // 1,5 já fica nítido com o antialias (no celular e no computador), e são duas passadas por quadro
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5))
     this.cena.fog = new Fog(FUNDO, 9, 22)
     this.cena.add(new HemisphereLight(0xdfe8ff, 0x3a3836, 1.5))
     const sol = new DirectionalLight(0xffffff, 2.3); sol.position.set(4, 6, 3); this.cena.add(sol)
@@ -112,6 +115,9 @@ export class Vitrine {
   private quadro = (t: number) => {
     if (this.raf === -1) return
     this.raf = requestAnimationFrame(this.quadro)
+    // parado no lobby, 30 quadros por segundo bastam para o carro girando (dono, 24/12: o lobby
+    // parado gastava CPU e memória à toa); arrastando ou na entrada, todos os quadros
+    if (!this.arrastando && this.entrou < 0 && t - this.t0 < 1000 / VITRINE_QPS - 2) return
     const dt = Math.min(0.05, (t - this.t0) / 1000); this.t0 = t
     if (!this.aVista) return // rolou para fora da tela (celular): não desenha
     if (!this.arrastando && !this.parado) this.angulo += dt * 0.3
