@@ -245,7 +245,7 @@ describe("disputa: a corrida (Serra, 3 rivais páreo, jogador no piloto a 92%, 3
     if (process.env.MOSTRAR) console.log("planalto", sem, JSON.stringify({ ...r, rastro: r.rastro.length }))
     expect(r.segundos).toBeLessThan(400)
     expect(r.presos + r.resgates + r.muros + r.porTrasReta).toBe(0)
-  })
+  }, 60_000) // 3 voltas longas: com as duas metades da suíte juntas, passava dos 5 s
 })
 
 // os números de DISPUTA que os testes acima supõem
