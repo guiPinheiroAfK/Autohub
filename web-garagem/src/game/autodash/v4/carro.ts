@@ -39,6 +39,8 @@ export interface CarroDef {
   aeroFrente: number // fração da pressão aerodinâmica no eixo da frente
   freio: number      // força máxima de freio em g
   freioFrente: number // fração do freio na dianteira
+  /** Quanto o pneu gasta a mais (a pressão do acerto fino, preparacao.ts); sem ele, 1. */
+  gastaPneu?: number
   esterco: number    // rad, maior ângulo do volante parado
   /**
    * Direção assistida respeita o círculo de atrito: freando forte, o giro pedido fica no
@@ -573,7 +575,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
       if (c.vRoda! - vChao <= Math.max(RODA.pega, RODA.kPico * Math.abs(vChao)) && pedeM <= capM) { c.girando = false; c.vRoda = vChao }
     } else c.vRoda = vChao
   }
-  if (c.pneu) gastar(c.pneu, sup, vel * dt, c.usoF, c.usoR, c.ay)
+  if (c.pneu) gastar(c.pneu, sup, vel * dt * (d.gastaPneu ?? 1), c.usoF, c.usoR, c.ay)
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
   // arrasto pelo ar relativo; rolamento pela velocidade no chão

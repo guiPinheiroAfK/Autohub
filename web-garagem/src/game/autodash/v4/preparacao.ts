@@ -64,7 +64,29 @@ export const DADOS_HIBRIDO: readonly ({ kj: number; recupera: number; kg: number
   null, { kj: 500, recupera: 60, kg: 35 }, { kj: 850, recupera: 120, kg: 50 },
 ]
 
-export interface Preparacao { motor: number; cambio: number; pneu: number; peso: number; freio: number; hibrido?: number }
+export interface Preparacao {
+  motor: number; cambio: number; pneu: number; peso: number; freio: number; hibrido?: number
+  /** O acerto fino (AJUSTES_FINOS): passos de −`max` a +`max`, 0 o de fábrica. */
+  asaFina?: number; freioFrente?: number; balanco?: number; pressao?: number
+}
+
+/**
+ * O acerto fino da Mecânica (pacote do carro, 24/12): de graça, em passos pequenos em volta do
+ * de fábrica, por cima da asa escolhida no acerto. `por` é quanto cada passo mexe.
+ *  - asa: mais pressão (cla) e um pouco mais de arrasto (cda);
+ *  - freio: a fração do freio na dianteira (mais na frente trava a frente; menos solta a traseira);
+ *  - balanço: a aderência de trás ÷ da frente (mais, sai de frente e é mais fácil; menos, gira mais);
+ *  - pressão do pneu: mais baixa agarra um pouco mais e gasta (e esquenta) mais rápido.
+ */
+export const AJUSTES_FINOS = [
+  { chave: "asaFina", nome: "Asa (ajuste)", max: 3, por: { cla: 0.06, cda: 0.025 }, dica: (s: number) => (s > 0 ? "Mais pressão nas curvas, menos final de reta" : s < 0 ? "Mais final de reta, menos pressão" : "A asa do acerto escolhido") },
+  { chave: "freioFrente", nome: "Freio na frente", max: 3, por: { fracao: 0.02 }, dica: (s: number) => (s > 0 ? "Freia mais na frente: estável, mas trava a dianteira" : s < 0 ? "Mais atrás: o carro gira freando" : "O balanço de fábrica") },
+  { chave: "balanco", nome: "Balanço", max: 3, por: { equilibrio: 0.025 }, dica: (s: number) => (s > 0 ? "Barra mais dura na frente: sai de frente, fácil de segurar" : s < 0 ? "Mais solto atrás: vira mais e escapa mais" : "A suspensão de fábrica") },
+  { chave: "pressao", nome: "Pressão do pneu", max: 2, por: { mu: 0.008, gasta: 0.12 }, dica: (s: number) => (s < 0 ? "Mais baixa: agarra mais, gasta e esquenta mais" : s > 0 ? "Mais alta: gasta menos, agarra menos" : "A pressão de fábrica") },
+] as const satisfies readonly { chave: keyof Preparacao; nome: string; max: number; por: Record<string, number>; dica: (s: number) => string }[]
+
+const passo = (p: Preparacao, k: (typeof AJUSTES_FINOS)[number]["chave"]) => p[k] ?? 0
+const temAjuste = (p: Preparacao) => AJUSTES_FINOS.some((a) => passo(p, a.chave) !== 0)
 export const PREPARACAO_ORIGINAL: Readonly<Preparacao> = { motor: 0, cambio: 0, pneu: 0, peso: 0, freio: 0, hibrido: 0 }
 
 /** Os grupos na ordem da garagem. */
@@ -77,8 +99,11 @@ export const GRUPOS_PREP = [
   { chave: "hibrido", nome: "Híbrido", pecas: HIBRIDOS_PREP },
 ] as const satisfies readonly { chave: keyof Preparacao; nome: string; pecas: readonly PecaPrep[] }[]
 
+/** A chave de um grupo de peças (as que se compram na carreira). */
+export type GrupoPrep = (typeof GRUPOS_PREP)[number]["chave"]
+
 /** Tem alguma peça fora do original. */
-export const temPreparacao = (p: Preparacao | null | undefined): p is Preparacao => !!p && GRUPOS_PREP.some((g) => (p[g.chave] ?? 0) !== 0)
+export const temPreparacao = (p: Preparacao | null | undefined): p is Preparacao => !!p && (GRUPOS_PREP.some((g) => (p[g.chave] ?? 0) !== 0) || temAjuste(p))
 
 /** A física do carro com a preparação. Sem peça trocada, o próprio `def` (o mesmo objeto). */
 export function preparar(def: CarroDef, p: Preparacao | null | undefined): CarroDef {
@@ -88,11 +113,18 @@ export function preparar(def: CarroDef, p: Preparacao | null | undefined): Carro
   const kh = p.hibrido ?? 0, dh = DADOS_HIBRIDO[kh] ?? null
   const hibrido: Hibrido | undefined = dh ? { kw: HIBRIDOS_PREP[kh].fator, kj: dh.kj, recupera: dh.recupera } : undefined
   const massa = def.massa * peso + (dh?.kg ?? 0)
+  const [A, F, B, P] = AJUSTES_FINOS, sa = passo(p, "asaFina"), sf = passo(p, "freioFrente"), sb = passo(p, "balanco"), sp = passo(p, "pressao")
+  // o acerto fino entra no id só quando mexido (+3: sem sinal no id)
+  const fino = temAjuste(p) ? `f${sa + 3}${sf + 3}${sb + 3}${sp + 3}` : ""
   return {
     ...def,
     // o híbrido só entra no id quando tem (os ids de antes dele não mudam)
-    id: `${def.id}-prep${p.motor}${p.cambio}${p.pneu}${p.peso}${p.freio}${kh ? `h${kh}` : ""}`,
-    mu: def.mu * pneu,
+    id: `${def.id}-prep${p.motor}${p.cambio}${p.pneu}${p.peso}${p.freio}${kh ? `h${kh}` : ""}${fino}`,
+    mu: def.mu * pneu * (1 - P.por.mu * sp),
+    cla: def.cla * (1 + A.por.cla * sa), cda: def.cda * (1 + A.por.cda * sa),
+    freioFrente: Math.min(0.85, Math.max(0.45, def.freioFrente + F.por.fracao * sf)),
+    equilibrio: def.equilibrio * (1 + B.por.equilibrio * sb),
+    ...(sp ? { gastaPneu: (def.gastaPneu ?? 1) * (1 - P.por.gasta * sp) } : {}),
     massa,
     inercia: def.inercia * massa / def.massa,
     ...(hibrido ? { hibrido } : {}),
@@ -117,6 +149,10 @@ export function lerPreparacao(idCarro: string): Preparacao {
     for (const g of GRUPOS_PREP) {
       const v = o[g.chave]
       if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < g.pecas.length) p[g.chave] = v
+    }
+    for (const a of AJUSTES_FINOS) {
+      const v = o[a.chave]
+      if (typeof v === "number" && Number.isInteger(v) && Math.abs(v) <= a.max) p[a.chave] = v
     }
     return p
   } catch {
