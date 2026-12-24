@@ -1057,3 +1057,70 @@ corrida parados ou no meio da pit lane") e pediu: "pode começar pelos bots e dp
     em até 2× a resolução, mesmo parada. Agora são 30 quadros girando sozinha (60 arrastando ou
     na entrada) e no máximo 1,5×;
   - **falta o dono ver** quanto cai no gerenciador de tarefas dele.
+
+## Feito em 24/12 (tarde): guincho de verdade, abastecimento, DRS, largada e polimento (plano no estudo 18)
+
+- **Guincho de verdade:**
+  - um caminhão plataforma (7,6 t, diesel, 6 marchas) anda com a física do jogo;
+  - ele sai do posto de cada pista (galpão com dois portões, pátio, placa SOCORRO, segundo
+    caminhão) pela faixa de serviço por fora do muro e entra pelos portões de serviço;
+  - encosta de ré com bipe, a prancha desce, o cabo puxa o carro e o desvira se for preciso,
+    o operador põe 4 cintas e o caminhão volta ao galpão;
+  - giroflex, setas, luz de freio e de ré;
+  - câmera de TV de fora;
+  - HUD: "GUINCHO A CAMINHO · 0:ss" → "NO GUINCHO" → "NO POSTO";
+  - som de diesel, bipe, guincho e correntes;
+  - no treino e na classificação o carro volta consertado ao box quando o caminhão chega ao
+    posto (60 s); na corrida, é abandono aos 15 s, como antes;
+  - o caminhão chega de verdade entre 16 e 26 s (mediana 20 s; 140 casos medidos).
+- **Abastecimento:**
+  - um 7º mecânico leva a mangueira à boca do tanque (o lado de cada carro numa tabela) e
+    segura enquanto a bomba corre;
+  - os litros sobem durante a parada, com barra e texto ("ABASTECENDO 11,4 → 26,2 L");
+  - som de borbulhar e o clique no fim;
+  - o tempo da parada é o mesmo de antes;
+  - cena nova no F8.
+- **DRS com física:**
+  - com a asa aberta, menos arrasto (porCla 0,05: ~18% no ZÊNITE, ~7% no KITSUNE) e 30% a
+    menos de pressão atrás;
+  - regra no lobby: regra da F1 (o padrão), livre ou desligado. Na F1, livre no treino; na
+    corrida, da 3ª volta do líder, a até 1 s do carro da frente na linha, sem amarela nem
+    safety car;
+  - tecla 8 / R3 (mudam em Controles); no fim da prova, o 8 volta a ser o replay;
+  - os rivais abrem sozinhos. Em todas as pistas, com a asa sempre aberta, eles não batem mais
+    no muro que sem ela (drs-rivais.test);
+  - na sala, vale a regra da F1 (a opção do lobby é só do solo).
+- **Botões:** o híbrido e o DRS na tela de Controles e no painel de teclas; no celular, ⚡ e
+  DRS só quando valem.
+- **Largada sem classificação** (lobby): direto no grid, na casa de Largada, com os rivais pelo
+  ritmo. A carreira, o campeonato e o evento seguem com classificação.
+- **Pneu:** quem tem muita asa (ClA acima de 2) esquenta o pneu um pouco menos (aquecimentoDoCarro):
+  o ZÊNITE fica perto de 100 °C em vez de 104–107. O carro de rua não muda.
+- **Bancada:** também no menu de pausa (o celular não tem F7), com a aderência roda por roda.
+  Os números ficaram os mesmos: todos os dígitos já têm outra função no jogo.
+- **Animações polidas:**
+  - a equipe anda acelerando e freando (antes saía e parava num quadro);
+  - braços sem pulo, o carro desce do macaco pela gravidade;
+  - na troca, o mecânico leva o pneu até a roda;
+  - o martelo soa na pancada;
+  - a bandeira presa na mão;
+  - a fumaça nasce fina e engrossa;
+  - os braços do pódio sem pulo, e o papel picado nasce fora do quadro;
+  - a câmera da chegada do F8 não entra mais nas garagens;
+  - a chama do escape sem sorteio por quadro;
+  - as rodas do safety car pelo tempo do quadro e esterçando.
+
+**Falta o dono ver:**
+- se o guincho parece real: o caminhão, o posto em cada pista, os portões no muro a cada
+  ~80 m, a câmera e o som;
+- se os 60 s de espera no treino e na classificação incomodam;
+- a sensação do DRS e o botão;
+- o som e o visual do abastecimento;
+- o andar da equipe;
+- o celular (⚡, DRS e a bancada na pausa).
+
+**Ficou para depois:**
+- a aba da asa não se mexe no desenho: o modelo tem a asa numa peça só;
+- a câmera de trás não tem colisão com o muro;
+- a capotagem é desenhada sem interpolar entre passos da física;
+- o mecânico da asa ainda entra ~0,3 m na quina do carro por ~0,2 s (a troca de asa é rápida demais).
