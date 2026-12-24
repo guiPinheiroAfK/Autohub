@@ -5,12 +5,13 @@
 // - câmbio: as marchas mais curtas (aceleram mais, máxima menor) ou mais longas;
 // - pneus: a aderência de pico (`mu`);
 // - peso: a massa e a inércia (o alívio tira banco, forro e vidro);
-// - freios: a força máxima de freio.
+// - freios: a força máxima de freio;
+// - híbrido: o motor elétrico e a bateria (carro.ts, `Hibrido`), mais o peso deles.
 // Tudo no "Original" é o carro de sempre, número por número (a física calibrada não muda).
 // Com alguma peça trocada o `id` de física ganha um sufixo: recordes, fantasmas, telemetria e o
 // recorde da arrancada ficam separados dos do carro original. Na sala ao vivo e no desafio vale o
 // carro original (jogo.ts, `defDoCarro`): ali todos correm no mesmo pé.
-import { ASFALTO, type CarroDef, HZ, novoCarro, passoCarro, velocidade } from "./carro"
+import { ASFALTO, type CarroDef, type Hibrido, HZ, novoCarro, passoCarro, velocidade } from "./carro"
 import { gravar, ler } from "./salvos"
 
 export interface PecaPrep { id: string; nome: string; resumo: string; fator: number }
@@ -49,8 +50,22 @@ export const FREIOS_PREP: readonly PecaPrep[] = [
   peca("corrida", "Corrida", "pinças de seis pistões: +15% de freio", 1.15),
 ]
 
-export interface Preparacao { motor: number; cambio: number; pneu: number; peso: number; freio: number }
-export const PREPARACAO_ORIGINAL: Readonly<Preparacao> = { motor: 0, cambio: 0, pneu: 0, peso: 0, freio: 0 }
+/**
+ * Híbrido (dono, 24/12: "algo tipo aquele motor elétrico da F1 que ajuda em alta"): a potência do
+ * elétrico em kW (o `fator` da peça), com a bateria, a recarga na freada e o peso de cada um.
+ */
+export const HIBRIDOS_PREP: readonly PecaPrep[] = [
+  peca("original", "Sem híbrido", "só o motor a combustão", 0),
+  peca("rua", "Híbrido de rua", "motor elétrico de 60 kW e bateria para ~8 s: +35 kg", 60),
+  peca("corrida", "Híbrido de corrida", "120 kW, como o da F1, e bateria para ~7 s: +50 kg", 120),
+]
+/** A bateria (kJ), a recarga (kW) e o peso (kg) de cada híbrido, na ordem de `HIBRIDOS_PREP`. */
+export const DADOS_HIBRIDO: readonly ({ kj: number; recupera: number; kg: number } | null)[] = [
+  null, { kj: 500, recupera: 60, kg: 35 }, { kj: 850, recupera: 120, kg: 50 },
+]
+
+export interface Preparacao { motor: number; cambio: number; pneu: number; peso: number; freio: number; hibrido?: number }
+export const PREPARACAO_ORIGINAL: Readonly<Preparacao> = { motor: 0, cambio: 0, pneu: 0, peso: 0, freio: 0, hibrido: 0 }
 
 /** Os grupos na ordem da garagem. */
 export const GRUPOS_PREP = [
@@ -59,22 +74,28 @@ export const GRUPOS_PREP = [
   { chave: "pneu", nome: "Pneus", pecas: PNEUS_PREP },
   { chave: "peso", nome: "Peso", pecas: PESOS_PREP },
   { chave: "freio", nome: "Freios", pecas: FREIOS_PREP },
+  { chave: "hibrido", nome: "Híbrido", pecas: HIBRIDOS_PREP },
 ] as const satisfies readonly { chave: keyof Preparacao; nome: string; pecas: readonly PecaPrep[] }[]
 
 /** Tem alguma peça fora do original. */
-export const temPreparacao = (p: Preparacao | null | undefined): p is Preparacao => !!p && GRUPOS_PREP.some((g) => p[g.chave] !== 0)
+export const temPreparacao = (p: Preparacao | null | undefined): p is Preparacao => !!p && GRUPOS_PREP.some((g) => (p[g.chave] ?? 0) !== 0)
 
 /** A física do carro com a preparação. Sem peça trocada, o próprio `def` (o mesmo objeto). */
 export function preparar(def: CarroDef, p: Preparacao | null | undefined): CarroDef {
   if (!temPreparacao(p)) return def
   const motor = MOTORES_PREP[p.motor].fator, cambio = CAMBIOS_PREP[p.cambio].fator, pneu = PNEUS_PREP[p.pneu].fator
   const peso = PESOS_PREP[p.peso].fator, freio = FREIOS_PREP[p.freio].fator
+  const kh = p.hibrido ?? 0, dh = DADOS_HIBRIDO[kh] ?? null
+  const hibrido: Hibrido | undefined = dh ? { kw: HIBRIDOS_PREP[kh].fator, kj: dh.kj, recupera: dh.recupera } : undefined
+  const massa = def.massa * peso + (dh?.kg ?? 0)
   return {
     ...def,
-    id: `${def.id}-prep${p.motor}${p.cambio}${p.pneu}${p.peso}${p.freio}`,
+    // o híbrido só entra no id quando tem (os ids de antes dele não mudam)
+    id: `${def.id}-prep${p.motor}${p.cambio}${p.pneu}${p.peso}${p.freio}${kh ? `h${kh}` : ""}`,
     mu: def.mu * pneu,
-    massa: def.massa * peso,
-    inercia: def.inercia * peso,
+    massa,
+    inercia: def.inercia * massa / def.massa,
+    ...(hibrido ? { hibrido } : {}),
     freio: def.freio * freio,
     motor: {
       ...def.motor,
@@ -118,7 +139,7 @@ export function fichaDoCarro(def: CarroDef): Ficha {
   const dt = 1 / HZ, c = novoCarro(def, 0, 0, 0)
   let t = 0, zeroCem = NaN, zeroDuzentos: number | null = null
   while (t < 40) {
-    passoCarro(c, { volante: 0, gas: 1, freio: 0, mao: false }, ASFALTO, dt)
+    passoCarro(c, { volante: 0, gas: 1, freio: 0, mao: false, ers: true }, ASFALTO, dt)
     t += dt
     const v = velocidade(c) * 3.6
     if (Number.isNaN(zeroCem) && v >= 100) zeroCem = t

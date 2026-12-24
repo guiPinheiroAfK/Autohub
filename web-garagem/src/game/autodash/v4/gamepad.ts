@@ -13,7 +13,7 @@ import { registroControle } from "./registro-controle"
 import { type MapaVolante, ehVolante, lerVolante, mapaSemCalibrar, suavizar } from "./volante"
 
 export interface Analogico {
-  volante: number; gas: number; freio: number; mao: boolean; embreagem?: boolean
+  volante: number; gas: number; freio: number; mao: boolean; embreagem?: boolean; hibrido?: boolean
   /**
    * Volante de verdade (volante.ts): o ângulo dele (rad, > 0 à esquerda) e os graus de batente a
    * batente. Com ele, a direção é 1:1 (controle.ts) e o volante da tela gira junto.
@@ -61,7 +61,7 @@ export function converter(eixos: readonly number[], botoes: readonly { value: nu
   const volante = x !== 0 ? -Math.sign(x) * Math.pow(Math.abs(x), aj.curva) : (aperta(b.esq) ? 1 : 0) - (aperta(b.dir) ? 1 : 0)
   // o gatilho com a curva do jogador (1 = reto, como sempre foi)
   const g = (i: number | null) => { const v = i === null ? 0 : botoes[i]?.value ?? 0; return v > PAD.gatilho ? Math.pow(Math.min(1, v), aj.gatilho) : 0 }
-  return { volante, gas: g(b.gas), freio: g(b.freio), mao: aperta(b.mao), embreagem: aperta(b.embreagem) }
+  return { volante, gas: g(b.gas), freio: g(b.freio), mao: aperta(b.mao), embreagem: aperta(b.embreagem), hibrido: aperta(b.hibrido) }
 }
 
 /** O comando de um volante de verdade: pedais nos eixos; os botões como no controle (as borboletas trocam marcha). */
@@ -70,7 +70,7 @@ export function doVolante(eixos: readonly number[], botoes: readonly { value: nu
   const aperta = (i: number | null) => i !== null && !!botoes[i]?.pressed
   return {
     volante: Math.max(-1, Math.min(1, v.giro / meio)), gas: v.gas, freio: v.freio,
-    mao: aperta(b.mao), embreagem: v.embreagem > 0.5 || aperta(b.embreagem),
+    mao: aperta(b.mao), embreagem: v.embreagem > 0.5 || aperta(b.embreagem), hibrido: aperta(b.hibrido),
     real: { giro: v.giro, graus: m.graus, reduzEmAlta: m.ajuste?.reduzEmAlta ?? 0 },
   }
 }

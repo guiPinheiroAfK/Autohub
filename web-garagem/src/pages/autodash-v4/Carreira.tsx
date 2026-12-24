@@ -133,7 +133,7 @@ function Oficina({ c, aoTrocar, aoLoja }: { c: Car3D; aoTrocar: (c: Car3D) => vo
           <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-faint-foreground">{g.nome}</div>
           <div className="flex flex-wrap gap-1.5">
             {g.pecas.map((p, k) => {
-              const posta = prep[g.chave] === k, tem = temPeca(c, carro.id, g.chave, k), preco = precoDaPeca(carro, g.chave, k)
+              const posta = (prep[g.chave] ?? 0) === k, tem = temPeca(c, carro.id, g.chave, k), preco = precoDaPeca(carro, g.chave, k)
               const pode = posta || tem || c.dinheiro >= preco
               return (
                 <button

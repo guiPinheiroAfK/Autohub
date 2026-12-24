@@ -42,6 +42,7 @@ export const PRECO_PECA: Record<keyof Preparacao, readonly number[]> = {
   pneu: [0, 2500, 6000],
   peso: [0, 3500, 8000],
   freio: [0, 2500, 5500],
+  hibrido: [0, 12000, 26000],
 }
 /** As peças de carro mais caro custam mais (o turbo de um protótipo não é o de um hatch). */
 export const PECA_DA_CLASSE: Record<Classe, number> = { rua: 1, gt: 2, prototipo: 3.5 }
@@ -159,7 +160,7 @@ export function pagarEtapa(c: Carreira, camp: Campeonato, k: number, eu: string)
 export const CHAVE_CARREIRA = "autodash_v4_carreira"
 
 const ehPrep = (p: unknown): p is Preparacao => !!p && typeof p === "object"
-  && GRUPOS_PREP.every((g) => { const v = (p as Record<string, unknown>)[g.chave]; return Number.isInteger(v) && (v as number) >= 0 && (v as number) < g.pecas.length })
+  && GRUPOS_PREP.every((g) => { const v = (p as Record<string, unknown>)[g.chave] ?? 0; return Number.isInteger(v) && (v as number) >= 0 && (v as number) < g.pecas.length })
 
 function valida(v: unknown): v is Carreira {
   const c = v as Partial<Carreira> | null

@@ -187,8 +187,8 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
         opcoes={PELES.map((p, i) => ({ valor: i, titulo: p.nome, rotulo: <Bola cor={p.cor} nome={p.nome} /> }))}
         dica={`${PELES[piloto.pele].nome} · o piloto está ao lado do carro, e sobe assim no pódio`} />,
     ],
-    mecanica: GRUPOS_PREP.map((g) => (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome={g.nome} valor={prep[g.chave]} aoMudar={(i) => preparar1({ [g.chave]: i })}
-      opcoes={g.pecas.map((x, i) => ({ valor: i, rotulo: x.nome }))} dica={g.pecas[prep[g.chave]].resumo} />),
+    mecanica: GRUPOS_PREP.map((g) => (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome={g.nome} valor={prep[g.chave] ?? 0} aoMudar={(i) => preparar1({ [g.chave]: i })}
+      opcoes={g.pecas.map((x, i) => ({ valor: i, rotulo: x.nome }))} dica={g.pecas[prep[g.chave] ?? 0].resumo} />),
   }
   const atuais = conteudo[aba]
   // a linha 0 é a fila das abas; as da aba vêm depois; PRONTO fecha a fila

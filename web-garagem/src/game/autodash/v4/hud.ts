@@ -457,6 +457,15 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(bx, by + 13, bw, 4)
     x.fillStyle = "#38bdf8"; x.fillRect(bx + 1, by + 14, (bw - 2) * cb.pressao, 2)
   }
+  // híbrido (carro.ts, `Hibrido`): a bateria em verde embaixo do giro; usando, acende e diz "ELÉTRICO"
+  const hb = c.def.hibrido
+  if (hb && c.bateria !== undefined) {
+    const yb = by + (mt.turbo ? 19 : 14), frac = c.bateria / hb.kj, usando = (c.eletrico ?? 0) > 0
+    x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(bx, yb, bw, 6)
+    x.fillStyle = usando ? "#4ade80" : frac < 0.15 ? "#f97316" : "#16a34a"; x.fillRect(bx + 1, yb + 1, (bw - 2) * frac, 4)
+    x.font = "bold 9px system-ui"; x.textAlign = "left"; x.fillStyle = usando ? "#4ade80" : "rgba(229,231,235,.75)"
+    x.fillText(usando ? "⚡ ELÉTRICO" : `HÍBRIDO ${Math.round(frac * 100)}%`, bx, yb + 15); x.textAlign = "right"
+  }
   x.restore()
   x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 6
 

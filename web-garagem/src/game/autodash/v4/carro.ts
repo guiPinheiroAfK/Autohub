@@ -9,7 +9,7 @@
 import type { Capotagem } from "./capotar"
 import { type Pneu, aderenciaDoPneu, gastar } from "./pneus"
 import { DANO, type Dano, arrastoDano, destruido, gripEixo, motorDano, puxaDano } from "./dano"
-import { type Cambio, EMBREAGEM, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor, reducao } from "./motor"
+import { type Cambio, EMBREAGEM, LIMITADOR, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor, reducao, vMaxLimitador } from "./motor"
 
 export const G = 9.81
 
@@ -69,8 +69,25 @@ export interface CarroDef {
    * descarrega: acelerando de lado a roda de dentro patina e o carro não sai (ABERTO).
    */
   diferencial?: "aberto" | "autoblocante"
+  /** O híbrido (preparacao.ts, a peça "Híbrido"): o motor elétrico e a bateria. Sem ele, nada muda. */
+  hibrido?: Hibrido
   largura: number    // m (desenho e muro)
   comprimento: number
+}
+
+/**
+ * O híbrido (dono, 24/12: "algo tipo aquele motor elétrico da F1 que ajuda em alta"): o motor
+ * elétrico soma `kw` de potência constante, então a força na roda é a potência ÷ a velocidade.
+ * Em baixa o motor a combustão já sobra (e o pneu é o limite); em alta, nas marchas longas, ele
+ * dá pouca força e o elétrico faz diferença. A bateria (`kj`) gasta `kw` por segundo usando e
+ * recarrega na freada (até `recupera` kW) e um pouco tirando o pé.
+ */
+export interface Hibrido { kw: number; kj: number; recupera: number }
+export const HIBRIDO = {
+  /** m/s abaixo dos quais o elétrico não empurra (a potência ÷ velocidade cresceria sem fim). */
+  minimo: 8,
+  /** Fração do `recupera` tirando o pé (sem frear), a partir de `vRecupera` m/s. */
+  soltando: 0.15, vRecupera: 4,
 }
 
 /**
@@ -169,6 +186,8 @@ export interface Comando {
   abs?: boolean
   /** O corte de estabilidade do controle de tração (sem dizer, ligado; o TC leve desliga). */
   estabilidade?: boolean
+  /** Usa o motor elétrico do híbrido (sem `def.hibrido`, nada). */
+  ers?: boolean
   /** Controle de largada (motor.ts, LARGADA): parado com freio e gás, o giro fica no de largada. */
   lancar?: boolean
   /**
@@ -218,6 +237,10 @@ export interface Carro {
   vRolou?: number
   /** Capotando ou capotado (capotar.ts); null andando nas rodas. Sempre presente (o rebobinar volta). */
   capota?: Capotagem | null
+  /** kJ na bateria do híbrido (só com `def.hibrido`). */
+  bateria?: number
+  /** 0..1: quanto o motor elétrico empurrou neste passo (HUD e som). */
+  eletrico?: number
 }
 
 /**
@@ -229,7 +252,27 @@ export interface Carro {
 export const VACUO = { arrasto: 0.3, carga: 0.25 }
 
 export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
-  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta), capota: null }
+  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta), capota: null, ...(def.hibrido ? { bateria: def.hibrido.kj, eletrico: 0 } : {}) }
+}
+
+/**
+ * Um passo do híbrido: com `usa` e o pé no gás, a força (N) que o motor elétrico soma na roda
+ * (até o limitador de velocidade); freando ou soltando, recarrega a bateria.
+ */
+export function passoHibrido(c: Carro, usa: boolean, gas: number, freio: number, v: number, dt: number): number {
+  const h = c.def.hibrido
+  if (!h || c.bateria === undefined) return 0
+  c.eletrico = 0
+  if (freio > 0.05 || gas < 0.05) {
+    if (v > HIBRIDO.vRecupera) c.bateria = Math.min(h.kj, c.bateria + h.recupera * (freio > 0.05 ? freio : HIBRIDO.soltando) * dt)
+    return 0
+  }
+  const lim = vMaxLimitador(c.def.motor)
+  if (!usa || c.bateria <= 0 || v < HIBRIDO.minimo || v >= lim - LIMITADOR.antes || c.cambio.re || c.cambio.trocando > 0) return 0
+  const kw = h.kw * gas
+  c.bateria = Math.max(0, c.bateria - kw * dt)
+  c.eletrico = gas
+  return (kw * 1000) / v
 }
 
 export const velocidade = (c: Carro) => Math.hypot(c.vx, c.vy)
@@ -378,6 +421,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const embreado = !!cmd.embreagem || lancar
   if (c.cambio.embreagem && !embreado) { if (umEixo) juntarEmbreagem(c, vRola); else c.cambio.rpmSoltou = c.cambio.rpm }
   const motor = passoMotor(d.motor, c.cambio, vMotor, lancar ? 1 : cmd.freio > 0 && !cmd.embreagem && !cmd.travaLinha ? 0 : cmd.gas, dt, Math.abs(beta) > 0.15, embreado, umEixo, vRola) * (c.dano ? motorDano(c.dano) : 1)
+    + (d.hibrido ? passoHibrido(c, !!cmd.ers && !embreado, cmd.freio > 0 ? 0 : cmd.gas, cmd.freio, Math.max(0, c.vx), dt) : 0)
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = (cmd.travaLinha ? 0 : -freio * (1 - d.freioFrente)) + motor * (1 - tf)
   // diferencial aberto: o eixo empurra no máximo o dobro do que a roda de dentro aguenta, e ela

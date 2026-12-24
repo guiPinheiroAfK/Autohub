@@ -35,10 +35,17 @@ export interface Ajudas {
   tcLeve?: boolean
   /** Modo Drift (drift.ts): com `contra` ligada, a direção é a de drift (anguloDrift), não a que endireita. */
   drift?: boolean
+  /**
+   * Híbrido automático (sem dizer, ligado): o motor elétrico entra sozinho com o pé no fundo da
+   * 3ª marcha para cima. Desligado, só segurando a tecla do híbrido (no toque, sempre o automático).
+   */
+  hibridoManual?: boolean
 }
+/** O híbrido automático entra com o gás acima disto, da marcha `HIBRIDO_AUTO.marcha` para cima. */
+export const HIBRIDO_AUTO = { gas: 0.9, marcha: 3 }
 export const AJUDAS_PADRAO: Ajudas = { tc: true, abs: true, contra: true }
 
-export interface Teclas { esq: boolean; dir: boolean; gas: boolean; freio: boolean; mao: boolean; embreagem?: boolean }
+export interface Teclas { esq: boolean; dir: boolean; gas: boolean; freio: boolean; mao: boolean; embreagem?: boolean; hibrido?: boolean }
 
 /**
  * `semRe`: o automático não engata a ré segurando o freio (no estágio da arrancada, esperando a
@@ -169,6 +176,7 @@ export function lerTeclas(ct: Controle, t: Teclas, carro: Carro, aj: Ajudas, dt:
     // controle de largada (11/12): parado, freio e gás juntos seguram o giro de largada; soltar o freio larga
     lancar: !trava && !cb.re && parado && freio > 0.5 && gas > 0.5,
     travaLinha: trava || undefined,
+    ...(carro.def.hibrido ? { ers: !!t.hibrido || !!pad?.hibrido || (!aj.hibridoManual && gas >= HIBRIDO_AUTO.gas && cb.marcha >= HIBRIDO_AUTO.marcha && !cb.re) } : {}),
   }
 }
 

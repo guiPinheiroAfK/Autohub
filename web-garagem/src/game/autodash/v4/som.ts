@@ -54,7 +54,7 @@ export interface Ambiente {
 }
 
 /** Volumes de cada camada (0..1 no mestre). */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, estouro: 0.42, assoalho: 0.22, pedra: 0.1 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, eletrico: 0.07, estouro: 0.42, assoalho: 0.22, pedra: 0.1 }
 
 /**
  * O rival perto do giro do jogador (dono, 11/12, ABERTO.md: "mixagem dos rivais, frequências
@@ -156,6 +156,7 @@ export class SomMotor {
   private rivalFalhou = false
   mudo = false
   private alivios = 0
+  private eletrico: { o: OscillatorNode; o2: OscillatorNode; g: GainNode } | null = null
 
   constructor(motor: MotorV4 = MOTORES_V4[0]) {
     try {
@@ -298,6 +299,18 @@ export class SomMotor {
     set(this.ganhoMotor.gain, proprio * mudo * MIXAGEM.motor * nivel, 0.015)
     set(this.admBanda.frequency, 600 + cb.rpm * 0.4, 0.03)
     set(this.ganhoAdm.gain, proprio * mudo * MIXAGEM.admissao * carga * (cb.rpm / 7600), 0.03)
+    // híbrido (carro.ts): o zunido do motor elétrico, que sobe com a velocidade (só quando empurra)
+    if (c.def.hibrido) {
+      if (!this.eletrico) {
+        const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain()
+        o.type = "triangle"; o2.type = "sine"; g.gain.value = 0
+        o.connect(g); o2.connect(g); g.connect(this.doCarro); o.start(); o2.start()
+        this.eletrico = { o, o2, g }
+      }
+      const e = this.eletrico, hz = 520 + v * 38
+      set(e.o.frequency, hz, 0.05); set(e.o2.frequency, hz * 2.01, 0.05)
+      set(e.g.gain, mudo * MIXAGEM.eletrico * (c.eletrico ?? 0), 0.08)
+    } else if (this.eletrico) set(this.eletrico.g.gain, 0, 0.05)
 
     // pneu: quando soa é com som-pneu.ts; a saída é um pouco mais lenta, para a patinada que pisca não picotar
     // o tom sobe com a borracha arrastando mais rápido (de lado, patinando ou travada)
