@@ -172,10 +172,10 @@ export function lerAjudas(): Ajudas {
   try {
     const a = JSON.parse(ler(CHAVE_AJUDAS) ?? "null") as Partial<Ajudas> | null
     if (!a) return { ...AJUDAS_PADRAO }
-    return { tc: a.tc !== false, tcLeve: a.tcLeve === true, abs: a.abs !== false, contra: a.contra !== false }
+    return { tc: a.tc !== false, tcLeve: a.tcLeve === true, abs: a.abs !== false, contra: a.contra !== false, hibridoManual: a.hibridoManual === true }
   } catch { return { ...AJUDAS_PADRAO } }
 }
-export const gravarAjudas = (a: Ajudas) => gravar(CHAVE_AJUDAS, JSON.stringify({ tc: a.tc, tcLeve: !!a.tcLeve, abs: a.abs, contra: a.contra }))
+export const gravarAjudas = (a: Ajudas) => gravar(CHAVE_AJUDAS, JSON.stringify({ tc: a.tc, tcLeve: !!a.tcLeve, abs: a.abs, contra: a.contra, hibridoManual: !!a.hibridoManual }))
 export const CHAVE_VIA = "autodash_v4_via"
 export const lerVia = (): ViaTransito => (ler(CHAVE_VIA) === "dupla" ? "dupla" : "expressa")
 export const gravarVia = (v: ViaTransito) => gravar(CHAVE_VIA, v)

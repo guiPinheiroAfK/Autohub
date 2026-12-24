@@ -72,11 +72,13 @@ export interface Escolhas {
   pneu: PneuLargada
   /** Ajudas (salvos.ts, CHAVE_AJUDAS): controle de tração em três níveis, ABS e direção assistida. */
   tc: NivelTc; abs: boolean; contra: boolean
+  /** O motor elétrico do híbrido só na tecla (controle.ts HIBRIDO_AUTO; de início, sozinho no gás cheio). */
+  hibridoManual: boolean
 }
 
 function ajudasDoLobby() {
   const a = lerAjudas()
-  return { tc: nivelTc(a), abs: a.abs, contra: a.contra }
+  return { tc: nivelTc(a), abs: a.abs, contra: a.contra, hibridoManual: !!a.hibridoManual }
 }
 
 export function lerEscolhas(): Escolhas {
@@ -119,7 +121,7 @@ export function gravarEscolhas(e: Escolhas) {
   gravarEstacao(e.estacao)
   gravarTempo(e.tempo)
   gravarPneuLargada(e.pneu)
-  gravarAjudas({ ...comNivelTc(lerAjudas(), e.tc), abs: e.abs, contra: e.contra })
+  gravarAjudas({ ...comNivelTc(lerAjudas(), e.tc), abs: e.abs, contra: e.contra, hibridoManual: !!e.hibridoManual })
   const v = lerVisual(e.carro)
   if (v.pintura !== e.pintura) salvarVisual(e.carro, { ...v, pintura: e.pintura })
 }
