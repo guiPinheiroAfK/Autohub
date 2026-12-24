@@ -20,7 +20,7 @@ import { JEITO_TREINO, aulaAtual, segurarTreino, posicionarAula } from "./escola
 import { ARRANCADA } from "./arrancada"
 import { fecharVoltaDrift, quebrarDrift } from "./drift"
 import { temposDaEtapa } from "./campeonato"
-import { CORRIDA, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, resultado } from "./corrida"
+import { gradeSemClassificacao, CORRIDA, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, resultado } from "./corrida"
 import { naPistaSC, novoSafetyCar } from "./safetycar"
 import { novasBandeiras } from "./bandeiras"
 import { bater } from "./trafego"
@@ -30,7 +30,7 @@ import { defDoJogador } from "./online/sala"
 import { molhado, novoTempo } from "./clima"
 import { novoPneu, pneuGasto } from "./pneus"
 import { DANO, bater as amassar, destruido, novoDano, zonaDa } from "./dano"
-import { CHAVE_HISTORICO, CHAVE_VOLTAS, MAX_HISTORICO, MAX_VOLTAS, gravar as salvar, lerPosicaoLargada, lerQuantosRivais, lerSafetyCar } from "./salvos"
+import { CHAVE_HISTORICO, CHAVE_VOLTAS, MAX_HISTORICO, MAX_VOLTAS, gravar as salvar, lerComClassificacao, lerPosicaoLargada, lerQuantosRivais, lerSafetyCar } from "./salvos"
 import type { JogoV4 as Jogo } from "./jogo"
 import { FIM_DE_PROVA, GUINCHO, JOGO_PODIO, arredondar } from "./jogo"
 
@@ -53,6 +53,9 @@ export function criarRivais(jg: Jogo, daGrade = false) {
   const prova = jg.opcoes.prova
   if (!daGrade && prova?.grade && jg.corrida) { jg.corrida.fase = "grade"; jg.irParaGradeEm = jg.mundo.t }
   if (!daGrade && jg.opcoes.evento && jg.corrida) { jg.corrida.base = EVENTO.base; jg.corrida.fase = "grade"; jg.irParaGradeEm = jg.mundo.t }
+  // sem classificação (lobby; dono, 24/12): direto no grid, na casa de Largada. A carreira, o
+  // campeonato e o desafio seguem com classificação
+  if (!daGrade && jg.corrida && !prova && !jg.opcoes.evento && !lerComClassificacao()) { jg.corrida.semClass = true; jg.corrida.fase = "grade"; jg.irParaGradeEm = jg.mundo.t }
   jg.calcarPneus()
   if (jg.corrida?.fase === "classificacao") {
     jg.rivais = []; jg.longe = []; jg.toqueCarro = null; jg.largada = null
@@ -86,7 +89,8 @@ export function criarRivais(jg: Jogo, daGrade = false) {
   let casa = casaDoJogador(lerPosicaoLargada(), quais.length + 1, semente), naCasa = naGrade(quais, casa)
   if (jg.corrida && nivel) {
     const marcados = naTabela ? tempos(nivel, ref, quais.length) : quais.map((_, k) => (jg.corrida!.melhorClass ?? CORRIDA.semVolta) * (1 + CORRIDA.espalha * (k - quais.length / 2)))
-    const grade = prova?.grade ? gradeMarcada(jg.corrida, prova.grade) : montarGrade(jg.corrida, quais.map((q, k) => ({ nome: q.nome, tempo: marcados[k] })), semente)
+    const pedidos = quais.map((q, k) => ({ nome: q.nome, tempo: marcados[k] }))
+    const grade = prova?.grade ? gradeMarcada(jg.corrida, prova.grade) : jg.corrida.semClass ? gradeSemClassificacao(jg.corrida, pedidos, casa, semente) : montarGrade(jg.corrida, pedidos, semente)
     casa = casaNaGrade(jg.corrida)
     naCasa = quais.map((q) => { const g = casaDaGrade(grade.findIndex((x) => x.nome === q.nome)); return { ...q, adiante: g.s, lado: g.lado } })
   }
