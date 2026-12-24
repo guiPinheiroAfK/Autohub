@@ -14,7 +14,7 @@ import { type Trajeto } from "./linha"
 import { type Pilotado, type Piloto, comandar } from "./piloto"
 import { PIT, type Pit, entre, faixaPassagem, faixaTrabalho } from "./pit"
 import { type Pista, pontoLateral } from "./pista"
-import { type Composto, novoPneu } from "./pneus"
+import { type Composto, pneuDoBox } from "./pneus"
 
 export const BOX_RIVAL = {
   /**
@@ -238,7 +238,7 @@ export function passoDoBox(b: ParadaRival, w: Pilotado, p: Pista, pit: Pit, dt: 
     if (b.fica) return { cmd: GUARDADO, acabou: false }
     b.troca -= dt
     if (b.troca <= 0) {
-      if (c.pneu) c.pneu = novoPneu(b.composto ?? c.pneu.composto, c.pneu.volta)
+      if (c.pneu) c.pneu = pneuDoBox(b.composto ?? c.pneu.composto, c.pneu.volta)
       if (b.plano) concluirParada(b.plano, c.dano)
       b.fase = "sai"
     }

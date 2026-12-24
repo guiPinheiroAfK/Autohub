@@ -5,7 +5,7 @@ import { type Ar, type Carro, type CarroDef, type Chao, type Comando, ASFALTO, B
 import { type Pista, type Projecao, projetar } from "./pista"
 import { superficieNoTempo } from "./clima"
 import { PIT, naPitLane, noBox, noLimitador } from "./pit"
-import { type Composto, PNEU_GASTO, novoPneu } from "./pneus"
+import { type Composto, PNEU_GASTO, pneuDoBox } from "./pneus"
 import { DANO, bater, pedrada, zonaDa } from "./dano"
 import { CAPOTAR, type Capotagem, comecar, naSalsicha, passoCapotar, tropeco } from "./capotar"
 import { DETALHES } from "./detalhes3d"
@@ -178,7 +178,7 @@ function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
     if (b.troca <= 0) {
       b.troca = 0
       const pneus = b.plano!.passos.some((x) => x.o === "pneus")
-      if (c.pneu && pneus) c.pneu = novoPneu(b.trocar, w.pista.comprimento)
+      if (c.pneu && pneus) c.pneu = pneuDoBox(b.trocar, w.pista.comprimento)
       concluirParada(b.plano!, c.dano); b.trocas++; b.trocou = true
     }
     return comandoDoBox(cmd, 0, 1)

@@ -70,12 +70,48 @@ export interface Pneu {
   composto: Composto; desgaste: number; rodas: RodasPneu
   /** m da volta da pista (o gasto é por volta: `PNEU_GASTO.porMetro`). */
   volta: number
+  /** A temperatura de cada roda (TEMPERATURA: 1 é o meio da janela boa). Sem ela, sempre na janela. */
+  calor?: RodasPneu
 }
 
-export const novoPneu = (composto: Composto, volta = PNEU_GASTO.volta): Pneu => ({ composto, desgaste: 0, rodas: [0, 0, 0, 0], volta })
+/**
+ * A temperatura do pneu (dono, 24/12, pacote do carro): frio, o pneu tem menos aderência; na
+ * janela boa (`janela`), a de sempre (a física calibrada não muda); quente demais (escorregando
+ * muito, o drift longo), perde de novo. Cada roda vai até a temperatura do trabalho dela
+ * (`base` + `porTrabalho` × o trabalho do desgaste) em ~`metros` m: numa volta de corrida o pneu
+ * fica na janela; a reta longa esfria um pouco. Larga morno (`grade`: a volta de apresentação)
+ * e sai do box frio (`box`). A largada fica na janela: o pneu novo é o de sempre.
+ */
+export const TEMPERATURA = {
+  janela: [0.75, 1.2] as const,
+  /** Aderência que o pneu perde frio de tudo (0) e por unidade acima da janela. */
+  frio: 0.12, quente: 0.3,
+  base: 0.42, porTrabalho: 0.66, metros: 300,
+  grade: 0.8, box: 0.3,
+}
 
-/** Um jogo já gasto por igual (o evento da 4ª volta, os testes). */
-export const pneuGasto = (composto: Composto, d: number, volta = PNEU_GASTO.volta): Pneu => ({ composto, desgaste: d, rodas: [d, d, d, d], volta })
+/** Quanto da aderência a temperatura deixa (1 na janela). */
+export function fatorDaTemperatura(t: number): number {
+  const [a, b] = TEMPERATURA.janela
+  if (t < a) return 1 - TEMPERATURA.frio * (a - Math.max(0, t)) / a
+  if (t > b) return Math.max(0.75, 1 - TEMPERATURA.quente * (t - b))
+  return 1
+}
+
+/** A temperatura média do carro (ou de um eixo: true é o dianteiro), ou null sem a conta. */
+export function calorDe(p: Pneu, frente?: boolean): number | null {
+  const c = p.calor
+  if (!c) return null
+  return frente === undefined ? (c[0] + c[1] + c[2] + c[3]) / 4 : frente ? (c[0] + c[1]) / 2 : (c[2] + c[3]) / 2
+}
+
+export const novoPneu = (composto: Composto, volta = PNEU_GASTO.volta, calor: number = TEMPERATURA.grade): Pneu => ({ composto, desgaste: 0, rodas: [0, 0, 0, 0], volta, calor: [calor, calor, calor, calor] })
+
+/** O jogo novo que a equipe põe no box: frio, ele esquenta nas primeiras curvas. */
+export const pneuDoBox = (composto: Composto, volta = PNEU_GASTO.volta): Pneu => novoPneu(composto, volta, TEMPERATURA.box)
+
+/** Um jogo já gasto por igual (o evento da 4ª volta, os testes): na janela. */
+export const pneuGasto = (composto: Composto, d: number, volta = PNEU_GASTO.volta): Pneu => ({ composto, desgaste: d, rodas: [d, d, d, d], volta, calor: [0.9, 0.9, 0.9, 0.9] })
 
 /** Média do desgaste de um eixo (true: o dianteiro). */
 export const desgasteDoEixo = (p: Pneu, frente: boolean) => (frente ? p.rodas[0] + p.rodas[1] : p.rodas[2] + p.rodas[3]) / 2
@@ -90,7 +126,8 @@ export function fatorDoDesgaste(d: number): number {
 export function aderenciaDoPneu(p: Pneu, sup: Superficie, frente?: boolean): number {
   const c = COMPOSTOS[p.composto], m = sup.molhado ?? 1
   const base = sup.agua === "neve" ? c.neve : sup.agua === "chuva" ? c.seco + (c.chuva - c.seco) * m : c.seco
-  return base * fatorDoDesgaste(frente === undefined ? p.desgaste : desgasteDoEixo(p, frente))
+  const t = calorDe(p, frente)
+  return base * fatorDoDesgaste(frente === undefined ? p.desgaste : desgasteDoEixo(p, frente)) * (t === null ? 1 : fatorDaTemperatura(t))
 }
 
 const trabalhoDe = (uso: number) => {
@@ -111,6 +148,13 @@ export function gastar(p: Pneu, sup: Superficie, andou: number, usoF: number, us
   r[0] = Math.min(1, r[0] + base * tF * (1 - k)); r[1] = Math.min(1, r[1] + base * tF * (1 + k))
   r[2] = Math.min(1, r[2] + base * tR * (1 - k)); r[3] = Math.min(1, r[3] + base * tR * (1 + k))
   p.desgaste = (r[0] + r[1] + r[2] + r[3]) / 4
+  // a temperatura de cada roda vai até a do trabalho dela (TEMPERATURA)
+  const q = p.calor
+  if (q) {
+    const T = TEMPERATURA, u = Math.min(1, andou / T.metros)
+    q[0] += (T.base + T.porTrabalho * tF * (1 - k) - q[0]) * u; q[1] += (T.base + T.porTrabalho * tF * (1 + k) - q[1]) * u
+    q[2] += (T.base + T.porTrabalho * tR * (1 - k) - q[2]) * u; q[3] += (T.base + T.porTrabalho * tR * (1 + k) - q[3]) * u
+  }
 }
 
 /** O composto que o engenheiro põe para o tempo da pista. */

@@ -10,7 +10,7 @@ import { NOME_SERVICO, type Tarefa, planoDaParada, servicoEm } from "./oficina"
 
 /** O nome de cada serviço da parada, no alto do HUD enquanto a equipe trabalha. */
 const NOME_TAREFA: Record<Tarefa, string> = { pneus: "TROCANDO PNEUS", frente: "ARRUMANDO A FRENTE", traseira: "ARRUMANDO A TRASEIRA", esquerda: "LATERAL ESQUERDA", direita: "LATERAL DIREITA" }
-import { COMPOSTOS, type Pneu, fatorDoDesgaste, PNEU_GASTO } from "./pneus"
+import { COMPOSTOS, type Pneu, TEMPERATURA, calorDe, fatorDoDesgaste, PNEU_GASTO } from "./pneus"
 
 export interface EstadoPneus {
   /** Celular deitado: o pneu cresce da direita e a pit lane do alto no meio (hud-zoom.ts). */
@@ -80,6 +80,9 @@ function escolhaDaParada(x: CanvasRenderingContext2D, L: number, e: EstadoPneus)
 /** Cor de uma roda pelo desgaste: verde, amarela no meio, laranja perto do penhasco, vermelha passada dele. */
 const corDaRoda = (d: number) => (d < 0.35 ? COR.bom : d < 0.6 ? COR.aviso : d < PNEU_GASTO.penhasco ? "#fb923c" : COR.ruim)
 
+/** Cor da temperatura (pneus.ts TEMPERATURA): azul frio, null na janela boa, vermelha quente. */
+const corDoCalor = (t: number | undefined) => (t === undefined ? null : t < TEMPERATURA.janela[0] ? "#38bdf8" : t > TEMPERATURA.janela[1] ? "#ef4444" : null)
+
 /** Cor de uma zona: verde inteira, amarela amassada, vermelha destruída. */
 const corDaZona = (v: number) => (v < 0.05 ? COR.bom : v < 0.5 ? COR.aviso : COR.ruim)
 
@@ -104,6 +107,10 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     if (e.pneu.desgaste > PNEU_GASTO.penhasco) {
       x.fillStyle = COR.ruim
       x.fillText(`ADERÊNCIA ${Math.round(fatorDoDesgaste(e.pneu.desgaste) * 100)}%`, cx, cy + 44)
+    } else {
+      // a temperatura: frio (saindo do box) ou quente (escorregando demais)
+      const t = calorDe(e.pneu), cor = t === null ? null : corDoCalor(t)
+      if (t !== null && cor) { x.fillStyle = cor; x.fillText(t < TEMPERATURA.janela[0] ? "PNEU FRIO" : "PNEU QUENTE", cx, cy + 44) }
     }
   }
   // um carrinho visto de cima à esquerda do pneu: cada lado na cor do dano da sua zona, e cada
@@ -124,6 +131,8 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
         const dir = k % 2 === 1, rx = dx + (dir ? 1 : -1) * (w / 2 + 6), ry = cy + (k < 2 ? -h / 2 + 5 : h / 2 - 5)
         const furo = !!d?.furos?.[k]
         x.fillStyle = "#111827"; x.beginPath(); x.arc(rx, ry, 5.5, 0, 7); x.fill()
+        const quente = corDoCalor(e.pneu!.calor?.[k])
+        if (quente) { x.lineWidth = 1.6; x.strokeStyle = quente; x.beginPath(); x.arc(rx, ry, 6.3, 0, 7); x.stroke() }
         x.fillStyle = furo ? "#7f1d1d" : corDaRoda(g); x.beginPath(); x.arc(rx, ry, 4.2, 0, 7); x.fill()
         x.textAlign = dir ? "left" : "right"; x.fillStyle = furo ? COR.ruim : corDaRoda(g)
         x.fillText(furo ? "FURO" : `${Math.round((1 - g) * 100)}`, rx + (dir ? 8 : -8), ry)
