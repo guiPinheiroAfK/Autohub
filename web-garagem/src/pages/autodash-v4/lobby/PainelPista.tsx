@@ -1,3 +1,4 @@
+import { NOME_REGRA_DRS, REGRAS_DRS } from "@/game/autodash/v4/drs"
 import { useMemo } from "react"
 import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
 import { NOME_TRASEIRA, PISTA_PARQUE, TRASEIRAS } from "@/game/autodash/v4/drift"
@@ -134,9 +135,34 @@ function OpcoesCorrida({ e, mudar, nivel, aoEvento }: Pick<Props, "e" | "mudar" 
       )}
       {e.voltas > 0 && (
         <Seletor
+          nome="Classificação" valor={e.classificacao} aoMudar={(v) => mudar({ classificacao: v })} classeOpcao={OPCAO_COMPACTA}
+          opcoes={[{ valor: true, rotulo: "Com" }, { valor: false, rotulo: "Sem" }]}
+          dica={e.classificacao ? "Antes da corrida, as voltas lançadas montam o grid." : "Direto no grid, na posição escolhida em Largada."}
+        />
+      )}
+      {e.voltas > 0 && !e.classificacao && (
+        <Seletor
+          nome="Largada" valor={e.largada} aoMudar={(v) => mudar({ largada: v })} classeOpcao={OPCAO_COMPACTA}
+          opcoes={POSICOES_LARGADA.map((p) => ({ valor: p, rotulo: NOME_LARGADA[p] }))}
+        />
+      )}
+      <Seletor
+        nome="DRS" valor={e.drs} aoMudar={(v) => mudar({ drs: v })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={REGRAS_DRS.map((r) => ({ valor: r, rotulo: NOME_REGRA_DRS[r] }))}
+        dica={e.drs === "f1" ? "Na zona da reta maior: livre no treino; na corrida, da 3ª volta e a até 1 s do carro da frente. Tecla 8 abre." : e.drs === "livre" ? "A asa abre em qualquer volta, na zona (tecla 8): menos arrasto na reta." : "Sem asa móvel: a reta é igual para todos."}
+      />
+      {e.voltas > 0 && (
+        <Seletor
           nome="Safety car" valor={e.safety} aoMudar={(v) => mudar({ safety: v })} classeOpcao={OPCAO_COMPACTA}
           opcoes={[{ valor: true, rotulo: "Ligado" }, { valor: false, rotulo: "Desligado" }]}
           dica={e.safety ? "Rival parado na pista por 6 s: sai o safety car, todos em fila sem ultrapassar." : "Sem safety car: a corrida não para."}
+        />
+      )}
+      {e.voltas > 0 && (
+        <Seletor
+          nome="Combustível" valor={e.combustivel} aoMudar={(v) => mudar({ combustivel: v })} classeOpcao={OPCAO_COMPACTA}
+          opcoes={[{ valor: true, rotulo: "Ligado" }, { valor: false, rotulo: "Desligado" }]}
+          dica={e.combustivel ? "Larga com o tanque da prova (cheio pesa mais); seco, o motor morre. O box põe o que falta." : "Sem combustível: o tanque não acaba."}
         />
       )}
       {/* o evento de teste (dono, 09/12): a corrida já na 4ª de 8 voltas, todo mundo com o pneu gasto */}

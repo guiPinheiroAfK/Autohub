@@ -1,6 +1,6 @@
 // AutoDash V4 — box, pneus e tempo da prova do Jogo (sairam do jogo.ts, 22/12): o engenheiro,
 // as regras da sala, os pneus dos rivais e dos bots, a chuva que chega e quem vai ao box.
-import { type Carro } from "./carro"
+import { type Carro, escalaDoCombustivel, litrosPara } from "./carro"
 import { dica, trechosDe } from "./engenheiro"
 import { RIVAIS, VISUAIS_RIVAIS } from "./rivais"
 import { type ParadaRival, naJanela, paradaFinal, pilotoDoBox, pneuQueAPistaPede, querBox } from "./boxRival"
@@ -15,7 +15,7 @@ import { EU } from "./corrida"
 import { TEMPO_FISICA, climaDe, molhado, novoTempo } from "./clima"
 import { type Composto, COMPOSTOS, compostoDoTempo, novoPneu } from "./pneus"
 import { destruido, gravidade, novoDano } from "./dano"
-import { lerPneuLargada } from "./salvos"
+import { lerCombustivel, lerPneuLargada } from "./salvos"
 import type { JogoV4 as Jogo } from "./jogo"
 import { BOX_AVISO, EQUIPE_SAI, limiarDaChuva } from "./jogo"
 
@@ -35,10 +35,19 @@ export function voltasComPneu(jg: Jogo): number {
 }
 
 /** Pneus e dano valem? Na corrida solo com voltas sempre; na sala, se o dono ligou (desligados por padrão). */
-export function regras(jg: Jogo): { pneus: boolean; dano: boolean } {
-  if (!jg.voltasComPneu() || jg.online?.rodovia) return { pneus: false, dano: false }
+export function regras(jg: Jogo): { pneus: boolean; dano: boolean; combustivel: boolean } {
+  if (!jg.voltasComPneu() || jg.online?.rodovia) return { pneus: false, dano: false, combustivel: false }
   const sala = jg.online?.sessao.cfg
-  return sala ? { pneus: sala.pneus, dano: sala.dano } : { pneus: true, dano: true }
+  // o combustível (carro.ts COMBUSTIVEL): opção do lobby na corrida solo com voltas (na sala, não)
+  return sala ? { pneus: sala.pneus, dano: sala.dano, combustivel: false } : { pneus: true, dano: true, combustivel: !!jg.corrida?.voltas && !jg.desafio && lerCombustivel() }
+}
+
+/** Litros até onde a equipe enche o tanque: o que falta da prova do jogador, com a sobra (carro.ts `litrosPara`). */
+export function tanqueDaProva(jg: Jogo): number {
+  const c = jg.corrida
+  if (!c?.voltas) return 0
+  const L = jg.pista.comprimento
+  return litrosPara(c.voltas - Math.max(0, distanciaCorrida(jg.mundo, L)) / L)
 }
 
 /**
@@ -48,15 +57,17 @@ export function regras(jg: Jogo): { pneus: boolean; dano: boolean } {
  */
 export function calcarPneus(jg: Jogo) {
   const c = jg.mundo.carro
-  const { pneus, dano } = jg.regras(), escolha = jg.opcoes.prova ? "auto" : lerPneuLargada(), eng = jg.pneuDoEngenheiro()
+  const { pneus, dano, combustivel } = jg.regras(), escolha = jg.opcoes.prova ? "auto" : lerPneuLargada(), eng = jg.pneuDoEngenheiro()
   if (pneus) c.pneu = novoPneu(escolha === "auto" ? eng : escolha, jg.pista.comprimento); else delete c.pneu
   // o dano das batidas (dano.ts): o box conserta junto com a troca. Na arrancada solo também
   // (dono, 09/12), sem box: lá o carro destruído acaba a prova. No Trânsito e no Drift é opção
   // do lobby (dono, 12/12), desligada de início e com recorde separado
   const danoSolo = jg.arrancada || ((jg.temTransito || jg.temDrift) && !jg.tutorial && jg.danoOpcional)
   if (dano || (danoSolo && !jg.online && !jg.desafio)) c.dano = novoDano(); else delete c.dano
+  if (combustivel) { c.combustivel = litrosPara(jg.corrida!.voltas); c.escalaCombustivel = escalaDoCombustivel(jg.pista.comprimento) } else { delete c.combustivel; delete c.escalaCombustivel }
   jg.destruidoEm = null; jg.guinchoEm.clear()
   jg.mundo.box = novoBox(eng)
+  if (combustivel) jg.mundo.box.tanque = litrosPara(jg.corrida!.voltas)
 }
 
 /**
@@ -234,7 +245,9 @@ export function carrosNoBox(jg: Jogo): CarroNoBox[] {
   let venceu = "", melhor = Infinity
   for (const [nome, t] of jg.corrida?.chegada ?? []) if (t < melhor) { melhor = t; venceu = nome }
   const por = (quem: number, c: Carro, vaga: number, fase: FaseNoBox | null, nome: string, plano: PlanoDaParada | null = null, falta = 0, composto = c.pneu?.composto) => {
-    if (fase) out.push({ quem, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase, venceu: nome === venceu, plano: fase === "troca" ? plano : null, feito: plano ? plano.total - falta : 0, composto })
+    if (fase) out.push({ quem, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase, venceu: nome === venceu, plano: fase === "troca" ? plano : null, feito: plano ? plano.total - falta : 0, composto,
+      // o homem da mangueira (equipe3d.ts): só quem gasta combustível, na boca do tanque deste carro
+      abastece: quem < 0 && c.combustivel !== undefined && w.box.tanque !== undefined, carro: c.def.id, largura: c.def.largura })
   }
   const fase = (b: ParadaRival, s: number): FaseNoBox | null =>
     b.fase === "troca" ? (b.fica ? "fica" : "troca") : b.fase === "sai" ? "sai" : b.vaga - s < EQUIPE_SAI && b.vaga - s > -PIT.folgaBox ? "vem" : null

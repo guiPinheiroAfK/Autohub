@@ -1,7 +1,8 @@
 // AutoDash V4 — quando os efeitos novos de som e desenho disparam (pedido do dono, 18/12: DRS,
 // estouro na redução, faísca do assoalho, pedrinha da brita, marca de pneu e calor do escape).
 // Só as contas, sem Three nem Web Audio: render3d.ts e som.ts leem daqui. Nada disto mexe
-// na física: o carro anda igual com ou sem eles.
+// na física (o carro anda igual com ou sem eles), menos a asa do DRS, que o jogo põe em
+// `Carro.drs` (drs.ts).
 import { type Carro, escorrega, velocidade } from "./carro"
 
 export const EFEITOS = {
@@ -52,32 +53,48 @@ export const EFEITOS = {
 } as const
 
 // ---------- DRS
-export interface EstadoDRS { aberta: boolean; iAntes: number }
-export const novoDRS = (): EstadoDRS => ({ aberta: false, iAntes: -1 })
+/**
+ * A asa móvel de um carro: `liberado` diz se a regra (drs.ts) deixou abrir nesta zona, medido
+ * ao cruzar a linha de detecção; `aberta` é a aba deitada agora.
+ */
+export interface EstadoDRS { aberta: boolean; iAntes: number; liberado: boolean }
+export const novoDRS = (): EstadoDRS => ({ aberta: false, iAntes: -1, liberado: false })
 
 /** Se `i` está no arco que vai de `a` a `b` (inclusive), andando para a frente numa volta de `n`. */
 const noArco = (i: number, a: number, b: number, n: number) => ((i - a + n) % n) <= ((b - a + n) % n)
 
+/** O carro cruza a linha de detecção neste passo (de `e.iAntes` para `i`, andando para a frente)? */
+export function cruzaALinha(e: EstadoDRS, i: number, n: number, zona: { linha: number } | null): boolean {
+  const antes = e.iAntes
+  if (!zona || antes < 0) return false
+  const anda = (i - antes + n) % n
+  if (anda === 0 || anda > EFEITOS.drs.salto) return false
+  const ate = (zona.linha - antes + n) % n
+  return ate > 0 && ate <= anda
+}
+
 /**
- * Um passo da asa móvel (só som e HUD: a física não tem DRS). Abre ao cruzar a linha de
- * ativação para a frente; fecha no freio ou no fim da reta. `linha`/`fim` em amostras da pista
- * (drs3d.ts linhaDoDRS e retaDoDRS); null: a pista não tem zona. Devolve o clack a tocar.
+ * Um passo da asa móvel (dono, 24/12: agora com física, drs.ts). Na linha de detecção a regra
+ * diz se libera (`liberarNaLinha`, só lido no passo em que cruza); liberada, a asa abre quando o
+ * piloto pede (`pedir`: o botão do jogador, ou o rival sozinho) dentro da zona e sem frear; fecha
+ * no freio, no fim da reta ou quando a prova neutraliza (`pode` falso). Devolve o clack a tocar.
  */
-export function passoDRS(e: EstadoDRS, i: number, n: number, zona: { linha: number; fim: number } | null, freio: number): "abre" | "fecha" | null {
+export function passoDRS(e: EstadoDRS, i: number, n: number, zona: { linha: number; fim: number } | null, freio: number, pedir = true, liberarNaLinha = true, pode = true): "abre" | "fecha" | null {
+  const cruzou = cruzaALinha(e, i, n, zona)
   const antes = e.iAntes
   e.iAntes = i
   if (!zona || antes < 0) return null
   const anda = (i - antes + n) % n
-  if (anda > EFEITOS.drs.salto) { e.aberta = false; return null } // salto ou ré: fecha calado
+  if (anda > EFEITOS.drs.salto) { e.liberado = false; e.aberta = false; return null } // salto ou ré: fecha calado
+  if (cruzou) e.liberado = liberarNaLinha && pode
+  const naZona = noArco(i, zona.linha, zona.fim, n)
+  if (!naZona || !pode) e.liberado = false
   if (e.aberta) {
-    if (freio > EFEITOS.drs.freio || !noArco(i, zona.linha, zona.fim, n)) { e.aberta = false; return "fecha" }
+    // fechou no freio: só reabre na próxima zona (cruzando a linha de novo)
+    if (freio > EFEITOS.drs.freio || !naZona || !pode) { e.aberta = false; e.liberado = false; return "fecha" }
     return null
   }
-  // cruzou a linha neste passo (antes dela, agora nela ou depois), sem frear
-  if (anda > 0 && ((zona.linha - antes + n) % n) > 0 && ((zona.linha - antes + n) % n) <= anda && freio <= EFEITOS.drs.freio) {
-    e.aberta = true
-    return "abre"
-  }
+  if (e.liberado && pedir && naZona && freio <= EFEITOS.drs.freio) { e.aberta = true; return "abre" }
   return null
 }
 

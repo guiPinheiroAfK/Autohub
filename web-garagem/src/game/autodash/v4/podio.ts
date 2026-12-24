@@ -30,8 +30,15 @@ export const PODIO = {
   carros: [{ x: 0, z: 5.5, giro: -Math.PI / 2 }, { x: -6.4, z: 2.2, giro: -Math.PI / 2 + 0.6 }, { x: 6.4, z: 2.2, giro: -Math.PI / 2 - 0.6 }] as const,
   /** Câmera: distância, altura, altura da mira (no pódio), quanto ela balança para os lados (rad) e a velocidade. */
   cam: { dist: 15, alto: 5.2, mira: 2, balanco: 0.45, vel: 0.18 },
-  /** Papel picado (dono, 15/12: animações de fim da corrida): quantos, de que altura (m) e a que m/s caem. */
-  confete: { n: 260, alto: 9, cai: 1.1, largo: 11, fundo: 6 },
+  /**
+   * Papel picado (dono, 15/12: animações de fim da corrida): quantos, de que altura (m) e a que
+   * m/s caem. O papel que chega ao chão volta lá de cima: de 9 m ele reaparecia dentro do quadro
+   * (a câmera a 15 m e 5,2 m de altura, com 62° de lente, vê até ~9–10 m sobre o pódio); de 12 m,
+   * por cima dele. Mais papéis (260 → 350) para a chuva ficar igual na altura nova.
+   */
+  confete: { n: 350, alto: 12, cai: 1.1, largo: 11, fundo: 6 },
+  /** Os braços erguidos: rad do balanço, a rapidez (rad/s) e em quantos s ele começa de parado. */
+  bracos: { balanco: 0.18, vel: 5, comeca: 0.8 },
 }
 
 /** Papel picado caindo sobre o pódio: pontos coloridos que descem balançando e voltam lá de cima. */
@@ -244,10 +251,13 @@ export function animarPodio(g: Group, t: number) {
     }
     pos.needsUpdate = true
   }
+  // o balanço começa de parado: no primeiro quadro o braço do 2º e do 3º pulava até 0,16 rad (o
+  // seno já começava na fase de cada um)
+  const B = PODIO.bracos, v = Math.min(1, Math.max(0, t / B.comeca)), entra = v * v * (3 - 2 * v)
   for (const [k, p] of (g.userData.pilotos as Group[]).entries()) {
     for (const b of (p.userData.bracos as Group[] | undefined) ?? []) {
       const s = Math.sign(b.rotation.z) || 1
-      b.rotation.z = s * (Math.PI - 0.45 + 0.18 * Math.sin(t * 5 + k))
+      b.rotation.z = s * (Math.PI - 0.45 + B.balanco * entra * Math.sin(t * B.vel + k))
     }
   }
 }

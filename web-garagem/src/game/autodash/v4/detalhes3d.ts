@@ -55,14 +55,20 @@ const SEM_SALSICHA = new Set(["reta-arrancada", "rodovia", "parque-drift"])
  * Onde há salsicha: o terço do meio de cada curva lenta, por dentro (amostras `ini` até antes de
  * `fim`, sem dar a volta). O desenho e a física (capotar.ts, o tropeço) usam os mesmos trechos.
  */
-export function trechosDaSalsicha(p: Pista): { ini: number; fim: number; lado: number }[] {
-  const D = DETALHES.salsicha
-  if (SEM_SALSICHA.has(p.def.id)) return []
-  return p.curvas.filter((c) => c.raio <= D.raioMax).map((c) => {
-    const len = c.fim - c.ini
-    return { ini: c.ini + Math.round(len / 3), fim: c.fim - Math.round(len / 3), lado: c.lado }
-  })
+export function trechosDaSalsicha(p: Pista): readonly { ini: number; fim: number; lado: number }[] {
+  // a física pergunta a cada passo (capotar.ts naSalsicha, 240 Hz): conta uma vez por pista
+  let t = SALSICHAS.get(p)
+  if (!t) {
+    const D = DETALHES.salsicha
+    t = SEM_SALSICHA.has(p.def.id) ? [] : p.curvas.filter((c) => c.raio <= D.raioMax).map((c) => {
+      const len = c.fim - c.ini
+      return { ini: c.ini + Math.round(len / 3), fim: c.fim - Math.round(len / 3), lado: c.lado }
+    })
+    SALSICHAS.set(p, t)
+  }
+  return t
 }
+const SALSICHAS = new WeakMap<Pista, readonly { ini: number; fim: number; lado: number }[]>()
 
 /** As salsichas: gomos amarelos e pretos meio enterrados, no miolo das curvas lentas, por dentro. */
 export function salsichas(p: Pista): BufferGeometry[] {

@@ -26,6 +26,9 @@ const EMOCAO = {
  */
 const BURNOUT_FUMACA = { gira: 3, ate: 8, porS: 110, vida: 3.4, cresce: 2.4, alfa: 1.3 }
 
+/** Toda fumaça nasce assim: apagada, aparecendo em `s` segundos, e com `tam` vezes o tamanho de sempre. */
+export const FUMACA_NASCE = { s: 0.15, tam: 0.45 }
+
 export class Particulas {
   private marcas: BufferGeometry
   private marcaIdx = 0
@@ -273,7 +276,9 @@ export class Particulas {
       const q = this.fumacaIdx++ % n
       P[q * 3] = this.escapeMundo.x + (Math.random() - 0.5) * 0.2; P[q * 3 + 1] = this.escapeMundo.y + 0.1; P[q * 3 + 2] = this.escapeMundo.z + (Math.random() - 0.5) * 0.2
       V[q * 3] = (Math.random() - 0.5) * 0.4 + this.ar.x * 0.3; V[q * 3 + 1] = 0.5 + Math.random() * 0.5; V[q * 3 + 2] = (Math.random() - 0.5) * 0.4 - this.ar.y * 0.3
-      this.fumacaVida[q] = EMOCAO.fumacaVida * 0.8
+      // a vida e o tamanho do vapor (antes a partícula herdava os do último que usou a vaga: o
+      // vapor de uma vaga do burnout crescia 2,4 vezes e nascia quase apagado)
+      this.fumacaVida[q] = this.fumacaMax[q] = EMOCAO.fumacaVida * 0.8; this.fumacaCresce[q] = 0
       this.fumacaTom.set([0.92, 0.93, 0.95], q * 3)
       this.fumacaAlfa[q] = 0.5 * (0.5 + 0.5 * this.calor)
     }
@@ -298,9 +303,11 @@ export class Particulas {
       const q = this.fumacaIdx++ % n
       P[q * 3] = c.x + cp * na + (Math.random() - 0.5) * 0.5; P[q * 3 + 1] = z + 0.9; P[q * 3 + 2] = -(c.y + sp * na) + (Math.random() - 0.5) * 0.5
       V[q * 3] = (Math.random() - 0.5) * 0.6; V[q * 3 + 1] = 1.2 + Math.random(); V[q * 3 + 2] = (Math.random() - 0.5) * 0.6
-      this.fumacaVida[q] = EMOCAO.fumacaVida * 1.4; this.fumacaMax[q] = EMOCAO.fumacaVida; this.fumacaCresce[q] = 0
+      // vive 1,4 vezes a de sempre, bem grossa no começo: a mesma curva de antes (0,55·(vida/1,6)²),
+      // agora com a vida inteira em fumacaMax para o nascer (FUMACA_NASCE) contar do começo
+      this.fumacaVida[q] = this.fumacaMax[q] = EMOCAO.fumacaVida * 1.4; this.fumacaCresce[q] = 0
       this.fumacaTom.set(quebrado ? [0.22, 0.22, 0.24] : [0.42, 0.42, 0.44], q * 3)
-      this.fumacaAlfa[q] = 1
+      this.fumacaAlfa[q] = 1.4 * 1.4
     }
     this.fumegando.set(c, sobra)
   }
@@ -364,9 +371,13 @@ export class Particulas {
       this.fumacaVida[q] = vida - h
       P[q * 3] += V[q * 3] * h; P[q * 3 + 1] += V[q * 3 + 1] * h; P[q * 3 + 2] += V[q * 3 + 2] * h
       V[q * 3] *= 1 - 1.5 * h; V[q * 3 + 2] *= 1 - 1.5 * h
-      const u = vida / this.fumacaMax[q]
-      TA[q] = 1 + this.fumacaCresce[q] * Math.min(1, 1 - u)
-      C[q * 4] = this.fumacaTom[q * 3]; C[q * 4 + 1] = this.fumacaTom[q * 3 + 1]; C[q * 4 + 2] = this.fumacaTom[q * 3 + 2]; C[q * 4 + 3] = 0.55 * u * u * this.fumacaAlfa[q]
+      // nasce transparente e pequena e engrossa em FUMACA_NASCE.s (antes aparecia de uma vez, já
+      // opaca e com os 2,4 m da fumaça, colada no pneu); a do burnout abre rápido e depois devagar,
+      // como nuvem (a raiz da idade), em vez de crescer por igual
+      const u = vida / this.fumacaMax[q], idade = this.fumacaMax[q] - vida, cresce = this.fumacaCresce[q]
+      const nasce = Math.min(1, idade / FUMACA_NASCE.s)
+      TA[q] = cresce > 0 ? FUMACA_NASCE.tam + (1 + cresce - FUMACA_NASCE.tam) * Math.sqrt(Math.max(0, 1 - u)) : FUMACA_NASCE.tam + (1 - FUMACA_NASCE.tam) * nasce
+      C[q * 4] = this.fumacaTom[q * 3]; C[q * 4 + 1] = this.fumacaTom[q * 3 + 1]; C[q * 4 + 2] = this.fumacaTom[q * 3 + 2]; C[q * 4 + 3] = 0.55 * u * u * this.fumacaAlfa[q] * nasce
     }
     pos.needsUpdate = true; cor.needsUpdate = true; T.needsUpdate = true
   }

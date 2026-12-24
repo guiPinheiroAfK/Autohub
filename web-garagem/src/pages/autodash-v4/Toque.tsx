@@ -53,6 +53,13 @@ export function Toque({ estado: e, opcoes, tocar, sinal, volante, acao }: Props)
             <Segura rotulo="Reduzir marcha" aoSegurar={(s) => s && acao("reduz")} className="h-14 w-12"><ChevronDown className="size-6" /></Segura>
           </div>
         )}
+        {/* o elétrico e a asa móvel só aparecem quando valem (dono, 24/12: botão próprio para cada) */}
+        {(e.hibrido || e.drs) && (
+          <div className="flex flex-col items-center gap-2">
+            {e.drs && <Segura rotulo="Abrir a asa (DRS)" aoSegurar={(s) => tocar("drs", s)} className="h-12 w-12 border-green-500 text-[11px] text-green-400">DRS</Segura>}
+            {e.hibrido && <Segura rotulo="Motor elétrico (segure)" aoSegurar={(s) => tocar("hibrido", s)} className="h-12 w-12 border-sky-400 text-sky-300"><Zap className="size-5" /></Segura>}
+          </div>
+        )}
         {/* freio de mão em cima do freio (o polegar escorrega de um para o outro no drift) */}
         <div className="flex flex-col items-center gap-2">
           <Segura rotulo="Freio de mão" aoSegurar={(s) => tocar("mao", s)} className="h-12 w-16 text-[11px]">MÃO</Segura>

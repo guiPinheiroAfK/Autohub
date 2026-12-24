@@ -32,6 +32,11 @@ export function PainelDirecao({ e, mudar }: Pick<DoLobby, "e" | "mudar">) {
         nome="Auxílio de direção" valor={e.contra} aoMudar={(v) => mudar({ contra: v })} classeOpcao={OPCAO_COMPACTA} opcoes={LIGADO}
         dica={e.contra ? "Segura o contra-esterço quando a traseira sai." : undefined}
       />
+      <Seletor
+        nome="Híbrido" valor={e.hibridoManual} aoMudar={(v) => mudar({ hibridoManual: v })} classeOpcao={OPCAO_COMPACTA}
+        opcoes={[{ valor: false, rotulo: "Automático" }, { valor: true, rotulo: "Só na tecla" }]}
+        dica={e.hibridoManual ? "O motor elétrico só com a tecla 7 (ou o botão do controle)." : "Com a peça Híbrido: o elétrico ajuda sozinho no gás cheio, da 3ª para cima. A tecla 7 força."}
+      />
     </>
   )
 }

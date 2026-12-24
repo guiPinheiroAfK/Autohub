@@ -23,6 +23,8 @@ import { type Escuta, SaidaDeFora, agudosDeFora, doppler, ganhoDeFora } from "./
 import { pneuNoChao } from "./som-pneu"
 import type { SomDaEquipe } from "./equipe3d"
 import { type Ouvido, SomDoBox } from "./som-do-box"
+import { SomDosGuinchos } from "./som-guincho"
+import type { SomDoGuincho } from "./resgate3d"
 
 /** Motores que a V4 oferece (perfis do som antigo que cobrem o giro do carro de teste). */
 export const MOTORES_V4 = ["v8-plano", "i6-corrida", "boxer6", "v10", "v12", "i4", "i4-turbo", "i6", "v6", "v8-cruzado", "v8-cruzado-ford", "i4-pequeno", "i6-aspirado", "v6-biturbo"] as const
@@ -54,7 +56,7 @@ export interface Ambiente {
 }
 
 /** Volumes de cada camada (0..1 no mestre). */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, estouro: 0.42, assoalho: 0.22, pedra: 0.1 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, eletrico: 0.07, estouro: 0.42, assoalho: 0.22, pedra: 0.1 }
 
 /**
  * O rival perto do giro do jogador (dono, 11/12, ABERTO.md: "mixagem dos rivais, frequências
@@ -107,6 +109,8 @@ export class SomMotor {
   private motores: GainNode
   private efeitos: GainNode
   private somBox: SomDoBox
+  /** O caminhão do guincho: diesel, bipe de ré, guincho e correntes (som-guincho.ts). */
+  private somGuincho: SomDosGuinchos
   private ruido: AudioBuffer
   private somPlateia: SomDaPlateia
   // motor
@@ -156,6 +160,7 @@ export class SomMotor {
   private rivalFalhou = false
   mudo = false
   private alivios = 0
+  private eletrico: { o: OscillatorNode; o2: OscillatorNode; g: GainNode } | null = null
 
   constructor(motor: MotorV4 = MOTORES_V4[0]) {
     try {
@@ -182,6 +187,7 @@ export class SomMotor {
     const d = this.ruido.getChannelData(0)
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1
     this.somBox = new SomDoBox(ctx, this.efeitos, `${import.meta.env.BASE_URL ?? "/"}autodash/som/`)
+    this.somGuincho = new SomDosGuinchos(ctx, this.efeitos)
     const fonteRuido = () => { const s = ctx.createBufferSource(); s.buffer = this.ruido; s.loop = true; s.start(ctx.currentTime, Math.random() * 1.5); return s }
     this.somPlateia = new SomDaPlateia(ctx, this.efeitos, `${import.meta.env.BASE_URL ?? "/"}autodash/som/`)
 
@@ -298,6 +304,18 @@ export class SomMotor {
     set(this.ganhoMotor.gain, proprio * mudo * MIXAGEM.motor * nivel, 0.015)
     set(this.admBanda.frequency, 600 + cb.rpm * 0.4, 0.03)
     set(this.ganhoAdm.gain, proprio * mudo * MIXAGEM.admissao * carga * (cb.rpm / 7600), 0.03)
+    // híbrido (carro.ts): o zunido do motor elétrico, que sobe com a velocidade (só quando empurra)
+    if (c.def.hibrido) {
+      if (!this.eletrico) {
+        const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain()
+        o.type = "triangle"; o2.type = "sine"; g.gain.value = 0
+        o.connect(g); o2.connect(g); g.connect(this.doCarro); o.start(); o2.start()
+        this.eletrico = { o, o2, g }
+      }
+      const e = this.eletrico, hz = 520 + v * 38
+      set(e.o.frequency, hz, 0.05); set(e.o2.frequency, hz * 2.01, 0.05)
+      set(e.g.gain, mudo * MIXAGEM.eletrico * (c.eletrico ?? 0), 0.08)
+    } else if (this.eletrico) set(this.eletrico.g.gain, 0, 0.05)
 
     // pneu: quando soa é com som-pneu.ts; a saída é um pouco mais lenta, para a patinada que pisca não picotar
     // o tom sobe com a borracha arrastando mais rápido (de lado, patinando ou travada)
@@ -430,8 +448,22 @@ export class SomMotor {
       } catch { this.rivalFalhou = true; this.busRival = null; this.saidaRival = null }
     }
     const id = motor ?? MOTORES_V4[0]
-    if (this.busRival && id !== this.motorRival) { this.busRival.setProfile(ENGINE_PROFILES[id]); this.motorRival = id }
+    if (this.busRival && id !== this.motorRival) { this.busRival.setProfile(ENGINE_PROFILES[id]); this.motorRival = id; this.noRival.add(id) }
     return this.busRival
+  }
+  /** Os motores cujo banco gravado já foi para o AudioBus do rival (ele nunca solta um banco). */
+  private readonly noRival = new Set<MotorV4>()
+
+  /**
+   * Quem pode soar nesta prova (os rivais e o meu carro, o motor de quem não diz o dele). O
+   * AudioBus do motor antigo guarda cada banco que carregou até fechar (3 a 11 MB cada, já em
+   * PCM): com um motor que saiu da prova (outra pista, outro carro, outra classe) o do rival fecha
+   * e nasce de novo no próximo rival que soar, só com os bancos de agora.
+   */
+  motoresDaCorrida(ids: readonly MotorV4[]) {
+    if (!this.busRival || [...this.noRival].every((m) => ids.includes(m))) return
+    this.busRival.dispose()
+    this.busRival = null; this.saidaRival = null; this.motorRival = null; this.noRival.clear()
   }
 
   /**
@@ -563,6 +595,8 @@ export class SomMotor {
 
   /** Os barulhos da equipe do box neste quadro (equipe3d.ts), ouvidos da câmera. */
   box(sons: readonly SomDaEquipe[], ouvido: Ouvido) { if (sons.length) this.somBox.tocar(sons, ouvido, this.mudo) }
+  /** Os guinchos em cena (todo quadro, mesmo sem nenhum: assim as vozes de quem saiu se soltam). */
+  guincho(sons: readonly SomDoGuincho[], ouvido: Ouvido) { this.somGuincho.tocar(sons, ouvido, this.mudo) }
 
   alternar() { this.mudo = !this.mudo; this.calar() }
 
@@ -603,8 +637,31 @@ export class SomMotor {
     }
   }
 
-  /** Troca o motor (só o som; a física é a mesma). */
-  trocarMotor(id: MotorV4) { this.bus?.setProfile(ENGINE_PROFILES[id]) }
+  /**
+   * Troca o motor (só o som; a física é a mesma). O AudioBus nunca solta um banco gravado: em vez
+   * de pôr o perfil novo no mesmo (que seguia com o banco do carro de antes, 3 a 11 MB), fecha o
+   * velho e abre um novo, ligado como o do começo (saída, acústica, mudo e volumes).
+   */
+  trocarMotor(id: MotorV4) {
+    if (!this.bus) return
+    let bus: AudioBus | null = null
+    try {
+      bus = new AudioBus()
+      bus.ensure()
+      bus.stopMusic()
+      bus.setProfile(ENGINE_PROFILES[id])
+      const saida = SaidaDeFora.de(bus)
+      if (!saida) throw new Error("sem saída")
+      this.bus.dispose()
+      this.bus = bus; this.saidaEu = saida
+      if (this.acustica !== "aberto") bus.ambiente(this.acustica as "fechado" | "tunel")
+      this.calar()
+    } catch {
+      // sem um contexto novo, fica no de sempre (como antes)
+      bus?.dispose()
+      this.bus.setProfile(ENGINE_PROFILES[id])
+    }
+  }
 
   fechar() { void this.ctx.close(); this.bus?.dispose(); this.busRival?.dispose() }
 }

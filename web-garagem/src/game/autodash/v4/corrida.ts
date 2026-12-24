@@ -38,6 +38,8 @@ export interface Inscrito { nome: string; eu: boolean; tempo: number | null }
 export interface Corrida {
   voltas: number
   fase: Fase
+  /** Sem classificação (lobby): direto no grid, na casa escolhida (gradeSemClassificacao). */
+  semClass?: boolean
   /** Voltas de classificação fechadas e a melhor válida (null sem nenhuma válida). */
   voltasClass: number
   melhorClass: number | null
@@ -109,6 +111,22 @@ export function montarGrade(c: Corrida, rivais: readonly { nome: string; tempo: 
   })
   lista.push({ nome: EU, eu: true, tempo: c.melhorClass })
   lista.sort((a, b) => (a.tempo ?? Infinity) - (b.tempo ?? Infinity) || Number(a.eu) - Number(b.eu))
+  c.grade = lista
+  return lista
+}
+
+/**
+ * A grade sem classificação (dono, 24/12: "às vezes eu queria começar sem classificação"): os
+ * rivais pelo ritmo pedido (o mais rápido na pole, espalhado como em `montarGrade`) e o jogador
+ * na casa que escolheu (`casa`, 0 = pole; rivais.ts casaDoJogador).
+ */
+export function gradeSemClassificacao(c: Corrida, rivais: readonly { nome: string; tempo: number }[], casa: number, semente: number): Inscrito[] {
+  const lista: Inscrito[] = rivais.map((r) => {
+    const u = (hashSemente(semente, r.nome, "class") % 1000) / 1000 - 0.5
+    return { nome: r.nome, eu: false, tempo: r.tempo * (1 + 2 * CORRIDA.espalha * u) }
+  })
+  lista.sort((a, b) => (a.tempo ?? Infinity) - (b.tempo ?? Infinity))
+  lista.splice(Math.max(0, Math.min(lista.length, casa)), 0, { nome: EU, eu: true, tempo: null })
   c.grade = lista
   return lista
 }

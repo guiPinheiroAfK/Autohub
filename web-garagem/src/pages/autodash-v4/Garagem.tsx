@@ -3,7 +3,7 @@ import { AlertTriangle, Car, CircleDot, Flag, Gauge, HardHat, Paintbrush, Rotate
 import { leituraPintura } from "@/game/autodash/cosmetic/contraste"
 import { CARRO_PADRAO, GARAGEM } from "@/game/autodash/v4/carros"
 import { hex } from "@/game/autodash/v4/lobby"
-import { GRUPOS_PREP, type Preparacao, fichaDoCarro, gravarPreparacao, lerPreparacao, preparar, temPreparacao } from "@/game/autodash/v4/preparacao"
+import { AJUSTES_FINOS, GRUPOS_PREP, type Preparacao, fichaDoCarro, gravarPreparacao, lerPreparacao, preparar, temPreparacao } from "@/game/autodash/v4/preparacao"
 import { PELES, type VisualPiloto, lerPiloto, salvarPiloto } from "@/game/autodash/v4/traje"
 import {
   ACABAMENTOS, ADESIVOS, ALTURAS, AROS, ASAS, CAPOS, CORES_ARO, CREDITOS_MALHA, EQUIPES, EXTRAS, FAROIS, FORMAS, KITS, LETRAS_PNEU, NUMEROS, PAINEIS, PARABRISAS, PINTURAS,
@@ -187,8 +187,15 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
         opcoes={PELES.map((p, i) => ({ valor: i, titulo: p.nome, rotulo: <Bola cor={p.cor} nome={p.nome} /> }))}
         dica={`${PELES[piloto.pele].nome} · o piloto está ao lado do carro, e sobe assim no pódio`} />,
     ],
-    mecanica: GRUPOS_PREP.map((g) => (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome={g.nome} valor={prep[g.chave]} aoMudar={(i) => preparar1({ [g.chave]: i })}
-      opcoes={g.pecas.map((x, i) => ({ valor: i, rotulo: x.nome }))} dica={g.pecas[prep[g.chave]].resumo} />),
+    mecanica: [
+      ...GRUPOS_PREP.map((g): Linha => (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome={g.nome} valor={prep[g.chave] ?? 0} aoMudar={(i) => preparar1({ [g.chave]: i })}
+        opcoes={g.pecas.map((x, i) => ({ valor: i, rotulo: x.nome }))} dica={g.pecas[prep[g.chave] ?? 0].resumo} />),
+      // o acerto fino (preparacao.ts AJUSTES_FINOS): passos em volta do de fábrica, de graça
+      ...AJUSTES_FINOS.map((a): Linha => (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome={a.nome} valor={prep[a.chave] ?? 0} aoMudar={(i) => preparar1({ [a.chave]: i })}
+        classeOpcao="min-w-7 justify-center px-2 py-1 text-[12px]"
+        opcoes={Array.from({ length: 2 * a.max + 1 }, (_, k) => k - a.max).map((n) => ({ valor: n, rotulo: n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0" }))}
+        dica={a.dica(prep[a.chave] ?? 0)} />),
+    ],
   }
   const atuais = conteudo[aba]
   // a linha 0 é a fila das abas; as da aba vêm depois; PRONTO fecha a fila

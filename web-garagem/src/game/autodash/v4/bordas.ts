@@ -89,8 +89,8 @@ function encostar(p: Pista, c: Carro, proj: Projecao, dt: number, sg: number, li
   const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
   // canto mais fundo (ou a média dos empatados, quando o carro encosta de lado)
   let pen = -Infinity, rx = 0, ry = 0, n = 0
-  for (const [a, b] of CANTOS) {
-    const lx = a * hl, ly = b * hw
+  for (let q = 0; q < 4; q++) { // por índice: o `[a, b] of` criava o iterador a cada passo
+    const lx = CANTOS[q][0] * hl, ly = CANTOS[q][1] * hw
     const x = lx * cp - ly * sp, y = lx * sp + ly * cp
     const fundo = proj.lado * sg + x * nx + y * ny - limite
     if (fundo > pen + 0.02) { pen = fundo; rx = x; ry = y; n = 1 }

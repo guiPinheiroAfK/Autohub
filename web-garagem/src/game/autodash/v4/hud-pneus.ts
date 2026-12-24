@@ -6,11 +6,13 @@ import type { Box } from "./mundo"
 import { noCanto } from "./hud-zoom"
 import { type Dano, totalDano } from "./dano"
 import { PIT } from "./pit"
+import { desenharGuincho } from "./hud-guincho"
+import type { GuinchoNaTela } from "./resgate3d"
 import { NOME_SERVICO, type Tarefa, planoDaParada, servicoEm } from "./oficina"
 
 /** O nome de cada serviço da parada, no alto do HUD enquanto a equipe trabalha. */
-const NOME_TAREFA: Record<Tarefa, string> = { pneus: "TROCANDO PNEUS", frente: "ARRUMANDO A FRENTE", traseira: "ARRUMANDO A TRASEIRA", esquerda: "LATERAL ESQUERDA", direita: "LATERAL DIREITA" }
-import { COMPOSTOS, type Pneu, fatorDoDesgaste, PNEU_GASTO } from "./pneus"
+const NOME_TAREFA: Record<Tarefa, string> = { pneus: "TROCANDO PNEUS", frente: "ARRUMANDO A FRENTE", traseira: "ARRUMANDO A TRASEIRA", esquerda: "LATERAL ESQUERDA", direita: "LATERAL DIREITA", combustivel: "ABASTECENDO" }
+import { COMPOSTOS, type Pneu, TEMPERATURA, calorDe, fatorDoDesgaste, PNEU_GASTO } from "./pneus"
 
 export interface EstadoPneus {
   /** Celular deitado: o pneu cresce da direita e a pit lane do alto no meio (hud-zoom.ts). */
@@ -32,6 +34,8 @@ export interface EstadoPneus {
   ateEntrada?: number | null
   /** Carro destruído: s até o guincho chegar (0: já levou; null: inteiro). */
   guincho?: number | null
+  /** O que o guincho está fazendo na cena (Cena3D.guinchoNaTela; hud-guincho.ts). */
+  resgate?: GuinchoNaTela | null
 }
 
 /** "6: ARRUMAR TUDO ~14 s": o serviço da próxima parada e quanto ele leva com o carro como está. */
@@ -77,8 +81,36 @@ function escolhaDaParada(x: CanvasRenderingContext2D, L: number, e: EstadoPneus)
   x.restore()
 }
 
+/** Litros com a vírgula decimal: 26,2. */
+export const litrosNaTela = (l: number) => l.toFixed(1).replace(".", ",")
+
+/**
+ * "ABASTECENDO 11,4 → 26,2 L" (dono, 24/12: "o número subindo"): de quanto o tanque já tem até
+ * onde a equipe enche; cheio, "TANQUE 26,2 L". `de`: os litros quando o carro parou; `posto`:
+ * os que já entraram; `litros`: o pedido.
+ */
+export function textoDoAbastecimento(de: number, posto: number, litros: number): string {
+  return posto >= litros - 1e-6 ? `TANQUE ${litrosNaTela(de + litros)} L` : `ABASTECENDO ${litrosNaTela(de + posto)} → ${litrosNaTela(de + litros)} L`
+}
+
+/** O texto do abastecimento e a barra dele embaixo, enchendo da esquerda (centrado em `cx`, o alto do texto em `y`). */
+function barraDoAbastecimento(x: CanvasRenderingContext2D, cx: number, y: number, de: number, posto: number, litros: number) {
+  const W = 170, H = 6, u = Math.min(1, posto / litros), cheio = u >= 1 - 1e-6
+  x.save()
+  x.textAlign = "center"; x.textBaseline = "alphabetic"
+  x.font = "bold 12px system-ui"; x.fillStyle = cheio ? COR.bom : "#fbbf24"
+  x.fillText(textoDoAbastecimento(de, posto, litros), cx, y + 12)
+  x.shadowBlur = 0
+  x.fillStyle = "rgba(17,24,39,.85)"; x.beginPath(); x.roundRect(cx - W / 2, y + 18, W, H, 3); x.fill()
+  if (u > 0) { x.fillStyle = cheio ? COR.bom : "#fbbf24"; x.beginPath(); x.roundRect(cx - W / 2, y + 18, Math.max(H, W * u), H, 3); x.fill() }
+  x.restore()
+}
+
 /** Cor de uma roda pelo desgaste: verde, amarela no meio, laranja perto do penhasco, vermelha passada dele. */
 const corDaRoda = (d: number) => (d < 0.35 ? COR.bom : d < 0.6 ? COR.aviso : d < PNEU_GASTO.penhasco ? "#fb923c" : COR.ruim)
+
+/** Cor da temperatura (pneus.ts TEMPERATURA): azul frio, null na janela boa, vermelha quente. */
+const corDoCalor = (t: number | undefined) => (t === undefined ? null : t < TEMPERATURA.janela[0] ? "#38bdf8" : t > TEMPERATURA.janela[1] ? "#ef4444" : null)
 
 /** Cor de uma zona: verde inteira, amarela amassada, vermelha destruída. */
 const corDaZona = (v: number) => (v < 0.05 ? COR.bom : v < 0.5 ? COR.aviso : COR.ruim)
@@ -104,6 +136,10 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     if (e.pneu.desgaste > PNEU_GASTO.penhasco) {
       x.fillStyle = COR.ruim
       x.fillText(`ADERÊNCIA ${Math.round(fatorDoDesgaste(e.pneu.desgaste) * 100)}%`, cx, cy + 44)
+    } else {
+      // a temperatura: frio (saindo do box) ou quente (escorregando demais)
+      const t = calorDe(e.pneu), cor = t === null ? null : corDoCalor(t)
+      if (t !== null && cor) { x.fillStyle = cor; x.fillText(t < TEMPERATURA.janela[0] ? "PNEU FRIO" : "PNEU QUENTE", cx, cy + 44) }
     }
   }
   // um carrinho visto de cima à esquerda do pneu: cada lado na cor do dano da sua zona, e cada
@@ -124,6 +160,8 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
         const dir = k % 2 === 1, rx = dx + (dir ? 1 : -1) * (w / 2 + 6), ry = cy + (k < 2 ? -h / 2 + 5 : h / 2 - 5)
         const furo = !!d?.furos?.[k]
         x.fillStyle = "#111827"; x.beginPath(); x.arc(rx, ry, 5.5, 0, 7); x.fill()
+        const quente = corDoCalor(e.pneu!.calor?.[k])
+        if (quente) { x.lineWidth = 1.6; x.strokeStyle = quente; x.beginPath(); x.arc(rx, ry, 6.3, 0, 7); x.stroke() }
         x.fillStyle = furo ? "#7f1d1d" : corDaRoda(g); x.beginPath(); x.arc(rx, ry, 4.2, 0, 7); x.fill()
         x.textAlign = dir ? "left" : "right"; x.fillStyle = furo ? COR.ruim : corDaRoda(g)
         x.fillText(furo ? "FURO" : `${Math.round((1 - g) * 100)}`, rx + (dir ? 8 : -8), ry)
@@ -140,21 +178,15 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
   const b = e.box, my = 168
   noCanto(x, L / 2, 0, e.zoom)
   x.textAlign = "center"
-  if (e.guincho != null) {
-    // depois que o guincho leva, a tela é do resultado
-    if (e.guincho > 0) {
-      x.font = "bold 22px system-ui"; x.fillStyle = COR.ruim
-      x.fillText("CARRO DESTRUÍDO", L / 2, my)
-      x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-      x.fillText(`o guincho chega em ${Math.ceil(e.guincho)} s`, L / 2, my + 18)
-    }
-  } else if (b.troca > 0) {
+  if (e.guincho != null) desenharGuincho(x, L / 2, my, e.guincho, e.resgate)
+  else if (b.troca > 0) {
     x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
     const agora = b.plano ? servicoEm(b.plano, b.plano.total - b.troca) : null
     x.fillText(`${agora ? NOME_TAREFA[agora.passo.o] : "CONSERTANDO"} · ${b.troca.toFixed(1)} s`, L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
     const pneus = b.plano?.passos.some((p) => p.o === "pneus")
     if (e.pneu && pneus) x.fillText(`entra o ${COMPOSTOS[b.trocar].nome.toLowerCase()}${b.plano?.servico === "pneus" ? " · a lataria fica" : ""}`, L / 2, my + 18)
+    if (b.abastece && b.plano?.litros) barraDoAbastecimento(x, L / 2, my + (e.pneu && pneus ? 34 : 16), b.abastece.de, b.abastece.posto, b.plano.litros)
   } else if (b.naPit) {
     x.font = "bold 18px system-ui"; x.fillStyle = b.limitador ? "#fb923c" : "#e5e7eb"
     x.fillText(b.limitador ? `LIMITADOR ${PIT.limite} km/h` : "PIT LANE", L / 2, my)

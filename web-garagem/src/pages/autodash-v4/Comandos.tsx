@@ -9,6 +9,7 @@ const FIXAS: [string, string][] = [
   ["Backspace", "rebobina 5 s (a volta não vale; 3 por corrida)"],
   ["8", "replay dos últimos segundos e modo foto"],
   ["F8", "vitrine das animações (box, bandeirada, torcida, pódio) · ← → troca de cena"],
+  ["F9", "demonstração do bot na pista livre: voltas com e sem DRS e híbrido, o guincho e as animações"],
   ["R", "volta para a pista (a volta não vale)"],
   ["Enter", "recomeça do grid"],
   ["Esc ou P", "pausa"],

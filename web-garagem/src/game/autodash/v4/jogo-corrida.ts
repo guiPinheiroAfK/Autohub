@@ -1,6 +1,6 @@
 // AutoDash V4 — a corrida do Jogo (saiu do jogo.ts, 22/12): os rivais e os bots da sala, a grade,
 // a largada, as voltas, os destruídos, o fim e o pódio; e a aula da Escola.
-import { type Comando, HZ, velocidade } from "./carro"
+import { type Carro, type Comando, HZ, litrosPara, velocidade } from "./carro"
 import { novoControle } from "./controle"
 import { novaLargada, passoLargada, presa } from "./largada"
 import { MEDALHAS, ganhou } from "./medalhas"
@@ -10,7 +10,7 @@ import { CONTATO, RIVAIS, VISUAIS_RIVAIS, casaDaGrade, casaDoJogador, colisoes, 
 import { BOX_RIVAL, naJanela, paradaFinal, passoDoBox } from "./boxRival"
 import { comandar } from "./piloto"
 import { PIT, entre, equipeVisivel, faixaTrabalho } from "./pit"
-import { hashSemente, distanciaCorrida, irritou, tocou } from "./disputa"
+import { type Corredor, hashSemente, distanciaCorrida, irritou, tocou } from "./disputa"
 import { aoLongo } from "./mundo"
 import { PASSO, pontoLateral, projetar } from "./pista"
 import { CARROS } from "./carros"
@@ -20,7 +20,7 @@ import { JEITO_TREINO, aulaAtual, segurarTreino, posicionarAula } from "./escola
 import { ARRANCADA } from "./arrancada"
 import { fecharVoltaDrift, quebrarDrift } from "./drift"
 import { temposDaEtapa } from "./campeonato"
-import { CORRIDA, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, resultado } from "./corrida"
+import { gradeSemClassificacao, CORRIDA, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, resultado } from "./corrida"
 import { naPistaSC, novoSafetyCar } from "./safetycar"
 import { novasBandeiras } from "./bandeiras"
 import { bater } from "./trafego"
@@ -30,9 +30,10 @@ import { defDoJogador } from "./online/sala"
 import { molhado, novoTempo } from "./clima"
 import { novoPneu, pneuGasto } from "./pneus"
 import { DANO, bater as amassar, destruido, novoDano, zonaDa } from "./dano"
-import { CHAVE_HISTORICO, CHAVE_VOLTAS, MAX_HISTORICO, MAX_VOLTAS, gravar as salvar, lerPosicaoLargada, lerQuantosRivais, lerSafetyCar } from "./salvos"
+import { CHAVE_HISTORICO, CHAVE_VOLTAS, MAX_HISTORICO, MAX_VOLTAS, gravar as salvar, lerComClassificacao, lerPosicaoLargada, lerQuantosRivais, lerSafetyCar } from "./salvos"
 import type { JogoV4 as Jogo } from "./jogo"
 import { FIM_DE_PROVA, GUINCHO, JOGO_PODIO, arredondar } from "./jogo"
+import { ROTEIRO } from "./guincho3d"
 
 /**
  * Rivais do zero (O troca o nível; recomeçar também os põe de volta no lugar). Cada um é
@@ -53,6 +54,9 @@ export function criarRivais(jg: Jogo, daGrade = false) {
   const prova = jg.opcoes.prova
   if (!daGrade && prova?.grade && jg.corrida) { jg.corrida.fase = "grade"; jg.irParaGradeEm = jg.mundo.t }
   if (!daGrade && jg.opcoes.evento && jg.corrida) { jg.corrida.base = EVENTO.base; jg.corrida.fase = "grade"; jg.irParaGradeEm = jg.mundo.t }
+  // sem classificação (lobby; dono, 24/12): direto no grid, na casa de Largada. A carreira, o
+  // campeonato e o desafio seguem com classificação
+  if (!daGrade && jg.corrida && !prova && !jg.opcoes.evento && !lerComClassificacao()) { jg.corrida.semClass = true; jg.corrida.fase = "grade"; jg.irParaGradeEm = jg.mundo.t }
   jg.calcarPneus()
   if (jg.corrida?.fase === "classificacao") {
     jg.rivais = []; jg.longe = []; jg.toqueCarro = null; jg.largada = null
@@ -86,7 +90,8 @@ export function criarRivais(jg: Jogo, daGrade = false) {
   let casa = casaDoJogador(lerPosicaoLargada(), quais.length + 1, semente), naCasa = naGrade(quais, casa)
   if (jg.corrida && nivel) {
     const marcados = naTabela ? tempos(nivel, ref, quais.length) : quais.map((_, k) => (jg.corrida!.melhorClass ?? CORRIDA.semVolta) * (1 + CORRIDA.espalha * (k - quais.length / 2)))
-    const grade = prova?.grade ? gradeMarcada(jg.corrida, prova.grade) : montarGrade(jg.corrida, quais.map((q, k) => ({ nome: q.nome, tempo: marcados[k] })), semente)
+    const pedidos = quais.map((q, k) => ({ nome: q.nome, tempo: marcados[k] }))
+    const grade = prova?.grade ? gradeMarcada(jg.corrida, prova.grade) : jg.corrida.semClass ? gradeSemClassificacao(jg.corrida, pedidos, casa, semente) : montarGrade(jg.corrida, pedidos, semente)
     casa = casaNaGrade(jg.corrida)
     naCasa = quais.map((q) => { const g = casaDaGrade(grade.findIndex((x) => x.nome === q.nome)); return { ...q, adiante: g.s, lado: g.lado } })
   }
@@ -97,6 +102,7 @@ export function criarRivais(jg: Jogo, daGrade = false) {
   if (jg.opcoes.evento && jg.corrida?.base) {
     const eu = jg.mundo.carro
     if (eu.pneu) eu.pneu = pneuGasto(eu.pneu.composto, EVENTO.desgaste, eu.pneu.volta)
+    if (eu.combustivel !== undefined) eu.combustivel = litrosPara(jg.corrida.voltas - jg.corrida.base)
     jg.rivais.forEach((r, k) => { if (r.carro.pneu) r.carro.pneu = pneuGasto(r.carro.pneu.composto, EVENTO.desgaste + EVENTO.varia * Math.sin(k * 2.4), r.carro.pneu.volta) })
   }
   // os rivais também amassam (dono, 09/12: "já bateram na minha bunda e ignoraram")
@@ -193,6 +199,7 @@ export function irParaGrade(jg: Jogo) {
   const c = jg.corrida!, casa = casaNaGrade(c)
   if (c.base) jg.aviso = { titulo: `Evento: ${c.base + 1}ª volta de ${c.voltas + c.base}`, linha: `Pneus gastos para todos · larga em P${casa + 1} · o box está aberto`, t: performance.now() }
   else if (jg.opcoes.prova?.grade) jg.aviso = { titulo: `${jg.opcoes.prova.titulo} · larga em P${casa + 1} de ${c.grade.length}`, linha: jg.opcoes.prova.linha, t: performance.now() }
+  else if (c.semClass) jg.aviso = { titulo: `Largada: P${casa + 1} de ${c.grade.length}`, linha: `Sem classificação · ${c.voltas} voltas, valendo`, t: performance.now() }
   else jg.aviso = { titulo: `Classificação: P${casa + 1} de ${c.grade.length}`, linha: c.melhorClass === null ? "Sem volta válida: larga em último" : `Sua melhor: ${tempoCorrida(c.melhorClass)} · ${c.voltas} voltas, valendo`, t: performance.now() }
 }
 
@@ -286,13 +293,18 @@ export function reviver(jg: Jogo) {
 }
 
 /**
- * Carro destruído (dono, 09/12): o motor morre e ele espera o guincho, que vem por fora em
- * ~15 s e o tira da prova. O jogador abandona a corrida (o resultado mostra ABANDONOU); no
- * trânsito a prova acaba quando quebra. O rival guinchado sai da pista.
+ * Carro destruído (dono, 09/12): o motor morre e ele espera o guincho, que chega em ~15 s
+ * (GUINCHO). Na corrida o jogador abandona aí (o resultado mostra ABANDONOU); no trânsito a prova
+ * acaba quando quebra. O resto segue o caminhão de verdade (dono, 24/12; guincho3d.ts ROTEIRO): o
+ * rival sai da pista quando o carro dele está preso na plataforma (`levou`), e na classificação e
+ * no treino o carro volta consertado quando o caminhão o deixa no posto (`noPosto`). Na sala com
+ * reviver, como antes (GUINCHO). Sem combustível, igual.
  */
 export function passoDestruidos(jg: Jogo) {
   const w = jg.mundo, c = w.carro, t = w.t
-  if (c.dano && destruido(c.dano)) {
+  // sem combustível e parado fora da pit lane, é como quebrado: o guincho tira da prova (carro.ts COMBUSTIVEL)
+  const secou = c.combustivel !== undefined && c.combustivel <= 0 && !w.box.naPit && (jg.destruidoEm !== null || velocidade(c) < 1)
+  if ((c.dano && destruido(c.dano)) || secou) {
     if (jg.destruidoEm === null) {
       jg.destruidoEm = t; jg.ofertaBox = null; jg.boxChamado = false
       jg.som?.evento("perdeu")
@@ -300,9 +312,13 @@ export function passoDestruidos(jg: Jogo) {
       if (jg.drift && !jg.drift.fim) { quebrarDrift(jg.drift, t); jg.fimDoDrift() }
     } else if (t - jg.destruidoEm >= GUINCHO && jg.online && !jg.arrancada && jg.online.sessao.cfg.reviver) {
       jg.reviver()
-    } else if (t - jg.destruidoEm >= GUINCHO && jg.corrida?.fase === "classificacao") {
-      // na classificação o guincho leva o carro para os boxes: larga com o tempo que fez (ou em último)
-      jg.corrida.fase = "grade"; jg.irParaGradeEm = t
+    } else if (jg.corrida?.fase === "classificacao") {
+      // na classificação o guincho leva o carro para o posto e de lá para os boxes: larga com o
+      // tempo que fez (ou em último)
+      if (t - jg.destruidoEm >= ROTEIRO.noPosto) { jg.corrida.fase = "grade"; jg.irParaGradeEm = t }
+    } else if (t - jg.destruidoEm >= ROTEIRO.noPosto && !jg.corrida && !jg.online && !jg.placar && !jg.drift && !jg.arrancada && !jg.escola && !jg.tutorial) {
+      // treino (pista livre com dano): o caminhão deixou o carro no posto; ele volta consertado no box
+      jg.reviver()
     } else if (t - jg.destruidoEm >= GUINCHO && jg.corrida && !jg.corrida.abandono.has(EU)) {
       const fase = jg.corrida.fase
       abandonar(jg.corrida, EU)
@@ -314,15 +330,20 @@ export function passoDestruidos(jg: Jogo) {
     if (r.guinchado || !r.carro.dano || !destruido(r.carro.dano)) continue
     const em = jg.guinchoEm.get(r.nome)
     if (em === undefined) { jg.guinchoEm.set(r.nome, t); continue }
-    if (t - em < GUINCHO) continue
-    // o guincho levou: longe da pista, parado, e fora da corrida
+    // na corrida ele abandona quando o guincho chega, como o jogador (a classificação não muda)
+    if (t - em >= GUINCHO && jg.corrida && !jg.corrida.abandono.has(r.nome)) abandonar(jg.corrida, r.nome)
+    if (t - em < ROTEIRO.levou) continue
+    // o carro está preso na plataforma: longe da pista (na física) e parado
     r.guinchado = true
     r.carro.x += 1e5; r.carro.vx = 0; r.carro.vy = 0; r.carro.r = 0
-    if (jg.corrida) abandonar(jg.corrida, r.nome)
+    if (jg.corrida && !jg.corrida.abandono.has(r.nome)) abandonar(jg.corrida, r.nome)
   }
 }
 
 /** Rivais andam e batem: entre eles e com o jogador (a batida não invalida a volta). */
+const OUTROS: Corredor[] = []
+const CARROS_DO_PASSO: Carro[] = []
+
 export function passoRivaisDoJogo(jg: Jogo, dt: number) {
   const w = jg.mundo, rs = jg.rivais
   // sala ao vivo: os bots enxergam todo mundo, mas sem batida com a gente (como entre jogadores)
@@ -335,14 +356,22 @@ export function passoRivaisDoJogo(jg: Jogo, dt: number) {
   }
   jg.passoDoSafetyCar(dt)
   const sc = jg.sc && naPistaSC(jg.sc) && !jg.sc.naPit ? jg.sc : null
-  passoRivais(rs, jg.pista, w.vento ? w.ar : null, dt, sc ? [w, sc] : [w])
+  // listas de rascunho (240 Hz): passoRivais e colisoes só as leem
+  const outros = OUTROS
+  outros.length = 0; outros.push(w); if (sc) outros.push(sc)
+  passoRivais(rs, jg.pista, w.vento ? w.ar : null, dt, outros)
+  outros.length = 0
   jg.rivaisAoBox(dt)
   if (sc) jg.baterNoSC(sc, dt)
   jg.toqueCarro = null
   if (!rs.length) return
   // um evento por contato (ou um toque forte no meio dele), como no muro; o rival tocado
   // fica cauteloso um instante (disputa.ts)
-  for (const t of colisoes([w.carro, ...rs.map((r) => r.carro)], jg.longe, dt)) {
+  const carros = CARROS_DO_PASSO
+  carros.length = 0; carros.push(w.carro); for (const r of rs) carros.push(r.carro)
+  const toques = colisoes(carros, jg.longe, dt)
+  carros.length = 0
+  for (const t of toques) {
     const forte = t.novo || t.vn > CONTATO.raspao
     for (const k of [t.a, t.b]) {
       if (k === 0) {

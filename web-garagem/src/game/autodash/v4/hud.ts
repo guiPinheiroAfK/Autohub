@@ -1,7 +1,7 @@
 // AutoDash V4 — HUD num canvas 2D por cima do 3D: tempo, delta, pneus, ajudas e o motivo do erro.
 import { COR } from "./acessivel"
 import { type AcaoControle } from "./controles"
-import { type Carro, escorrega, fracaoDoLimite, velocidade } from "./carro"
+import { COMBUSTIVEL, type Carro, fatorDoCalor, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ADVERTENCIA, TEXTO_ERRO, TEXTO_PENALIDADE, deltaFantasma, tempoDaVolta } from "./mundo"
@@ -74,8 +74,13 @@ export interface EstadoHud {
   etiquetas?: { u: number; v: number; d: number; texto: string }[]
   /** Spotter: um rival emparelhado de um lado (disputa.ts). */
   spotter?: "esquerda" | "direita" | null
-  /** A asa móvel aberta na zona de DRS (efeitos-carro.ts: só som e tela, a física não muda). */
+  /** A asa móvel aberta na zona de DRS (drs.ts: menos arrasto). */
   drs?: boolean
+  /** A regra liberou a asa nesta zona e ela ainda está fechada: aperte o botão. */
+  drsLiberado?: boolean
+  /** A pista tem zona de DRS: a etiqueta fica sempre na tela (cinza fechada). `desligado`: a regra do lobby tirou. */
+  drsNaPista?: boolean
+  drsDesligado?: boolean
 }
 
 /**
@@ -95,6 +100,9 @@ function etiquetas(x: CanvasRenderingContext2D, L: number, es: { u: number; v: n
   }
   x.restore()
 }
+
+/** As luzes de troca: quantos LEDs e de quantos rpm antes do giro de subir elas começam. */
+export const LUZES_TROCA = { n: 10, faixa: 1800 }
 
 /** Assistindo a quem ainda corre (espectador.ts): só o nome dos carros e o mapa; o resto é da página. */
 export function desenharHudEspectador(x: CanvasRenderingContext2D, W: number, H: number, p: Pista, e: { alvo: Carro | null; etiquetas: NonNullable<EstadoHud["etiquetas"]>; rivais: EstadoHud["rivais"]; desce: number }) {
@@ -433,7 +441,25 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.font = "bold 10px system-ui"; x.fillStyle = cb.recusou > 0 || cb.semEmbreagem > 0 || (cb.pareParaRe ?? 0) > 0 ? "#ef4444" : cb.embreagem ? "#facc15" : "rgba(229,231,235,.8)"
   // (no toque só os avisos: o bloco fica colado no volante)
   x.fillText((cb.pareParaRe ?? 0) > 0 ? (cb.re ? "PARE PARA ENGATAR A 1ª" : "PARE PARA ENGATAR A RÉ") : cb.recusou > 0 ? "GIRO ALTO: NÃO REDUZ" : cb.semEmbreagem > 0 ? "APERTE A EMBREAGEM" : cb.lancando ? "LARGADA: SOLTE O FREIO" : cb.embreagem ? "EMBREAGEM" : cb.comEmbreagem ? "MANUAL · EMBREAGEM + MARCHA" : e.toque ? "" : cb.manual ? "SEQUENCIAL" : "AUTOMÁTICO", L - 86, 464)
-  if (e.acerto && !e.toque) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
+  // o motor quente (carro.ts MOTOR_QUENTE) toma o lugar do nome do acerto, em vermelho
+  const quente = (c.motorCalor ?? 0) > 0.75
+  if (quente) {
+    const perde = Math.round((1 - fatorDoCalor(c)) * 100)
+    x.fillStyle = (c.motorCalor ?? 0) > 1 ? "#ef4444" : "#fb923c"
+    x.fillText(perde > 0 ? `MOTOR QUENTE −${perde}%` : "MOTOR ESQUENTANDO", L - 86, 430)
+  } else if (e.acerto && !e.toque) x.fillText(e.acerto.toUpperCase(), L - 86, 430) // em cima da barra de giro
+  // as luzes de troca (pacote do carro, 24/12): 10 LEDs em cima da marcha, verdes, amarelos e
+  // vermelhos chegando no giro de subir; no giro de subir, todos piscam em azul
+  const ini = mt.rpmSobe - LUZES_TROCA.faixa, acesas = Math.round(LUZES_TROCA.n * (cb.rpm - ini) / LUZES_TROCA.faixa)
+  if (!cb.re && acesas > 0) {
+    const pisca = cb.rpm >= mt.rpmSobe
+    for (let k = 0; k < LUZES_TROCA.n; k++) {
+      const aceso = pisca ? Math.floor(performance.now() / 70) % 2 === 0 : k < acesas
+      x.fillStyle = !aceso ? "rgba(0,0,0,.45)" : pisca ? "#60a5fa" : k < 4 ? "#22c55e" : k < 7 ? "#facc15" : "#ef4444"
+      x.beginPath(); x.arc(L - 76 + k * 7, 418, 2.6, 0, 7); x.fill()
+    }
+  }
+  x.fillStyle = "#fff"
   // vácuo: colado em quem vai à frente o ar abre e o carro anda mais (disputa.ts vacuoAtras)
   const vac = c.vacuo ?? 0
   if (vac > 0.15) {
@@ -442,9 +468,18 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.globalAlpha = 1
   }
   // DRS: a etiqueta verde acesa com a asa aberta, em cima da barra de giro (à esquerda do vácuo)
-  if (e.drs) {
-    x.shadowBlur = 0; x.fillStyle = "#16a34a"; x.fillRect(L - 236, 404, 40, 16)
-    x.fillStyle = "#fff"; x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText("DRS", L - 216, 416); x.textAlign = "right"
+  // liberada e fechada: só o contorno verde piscando devagar (aperte o botão)
+  // (dono, 24/12: "tem q ter algo mostrando q DRS ou Hybrid estao ou nao sendo usados"): na pista
+  // com zona a etiqueta fica sempre; fechada, cinza; com a regra desligada, "DRS OFF" apagado
+  if (e.drs || e.drsLiberado || e.drsNaPista) {
+    x.shadowBlur = 0
+    const larg = e.drsDesligado && !e.drs ? 56 : 40
+    if (e.drs) { x.fillStyle = "#16a34a"; x.fillRect(L - 236, 404, larg, 16) }
+    else if (e.drsLiberado) { x.globalAlpha = 0.65 + 0.35 * Math.sin(performance.now() / 160); x.strokeStyle = "#22c55e"; x.lineWidth = 2; x.strokeRect(L - 235, 405, larg - 2, 14) }
+    else { x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(L - 236, 404, larg, 16); x.strokeStyle = "rgba(229,231,235,.35)"; x.lineWidth = 1; x.strokeRect(L - 235.5, 404.5, larg - 1, 15) }
+    x.fillStyle = e.drs ? "#fff" : e.drsLiberado ? "#22c55e" : e.drsDesligado ? "rgba(229,231,235,.4)" : "rgba(229,231,235,.7)"
+    x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText(e.drsDesligado && !e.drs ? "DRS OFF" : "DRS", L - 236 + larg / 2, 416); x.textAlign = "right"
+    x.globalAlpha = 1
   }
   x.fillStyle = "#fff"
   x.shadowBlur = 0
@@ -457,6 +492,29 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(bx, by + 13, bw, 4)
     x.fillStyle = "#38bdf8"; x.fillRect(bx + 1, by + 14, (bw - 2) * cb.pressao, 2)
   }
+  // híbrido (carro.ts, `Hibrido`): a bateria em verde embaixo do giro; usando, acende e diz "ELÉTRICO"
+  const hb = c.def.hibrido
+  if (hb && c.bateria !== undefined) {
+    const yb = by + (mt.turbo ? 19 : 14), frac = c.bateria / hb.kj, usando = (c.eletrico ?? 0) > 0
+    // a etiqueta ao lado da do DRS: verde cheia empurrando, cinza parada, laranja com a bateria no fim
+    const hx = L - 236 + (e.drsDesligado && !e.drs ? 62 : 46), baixa = frac < 0.15
+    if (usando) { x.fillStyle = "#16a34a"; x.fillRect(hx, 404, 40, 16) }
+    else { x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(hx, 404, 40, 16); x.strokeStyle = baixa ? "#f97316" : "rgba(229,231,235,.35)"; x.lineWidth = 1; x.strokeRect(hx + 0.5, 404.5, 39, 15) }
+    x.fillStyle = usando ? "#fff" : baixa ? "#fb923c" : "rgba(229,231,235,.7)"; x.font = "bold 12px system-ui"; x.textAlign = "center"
+    x.fillText(usando ? "⚡ ON" : "⚡ OFF", hx + 20, 416); x.textAlign = "right"
+    x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(bx, yb, bw, 6)
+    x.fillStyle = usando ? "#4ade80" : frac < 0.15 ? "#f97316" : "#16a34a"; x.fillRect(bx + 1, yb + 1, (bw - 2) * frac, 4)
+    x.font = "bold 9px system-ui"; x.textAlign = "left"; x.fillStyle = usando ? "#4ade80" : "rgba(229,231,235,.75)"
+    x.fillText(usando ? "⚡ ELÉTRICO" : `HÍBRIDO ${Math.round(frac * 100)}%`, bx, yb + 15); x.textAlign = "right"
+  }
+  // combustível (carro.ts COMBUSTIVEL): os litros embaixo do modo do câmbio, à esquerda; baixo, laranja; seco, vermelho
+  if (c.combustivel !== undefined) {
+    const baixo = c.combustivel < COMBUSTIVEL.porVolta * 1.25, seco = c.combustivel <= 0
+    x.font = "bold 10px system-ui"; x.textAlign = "left"; x.fillStyle = seco ? "#ef4444" : baixo ? "#fb923c" : "rgba(229,231,235,.8)"
+    x.fillText(seco ? "SEM COMBUSTÍVEL" : `⛽ ${c.combustivel.toFixed(1)} L${baixo ? " · BAIXO" : ""}`, bx, c.def.hibrido ? by + (mt.turbo ? 19 : 14) + 27 : by + 38)
+    x.textAlign = "right"
+  }
+
   x.restore()
   x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 6
 
@@ -560,7 +618,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
     const r = e.rotulos
-    const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas`, "R volta para a pista · Backspace rebobina 5 s · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", `${r.buzina} buzina · ${r.farol} farol · ${r.setaEsq} ${r.setaDir} setas · ${r.alerta} alerta · T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · 9 fps · 0 esconde isto · Esc pausa`, "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
+    const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas · ${r.hibrido} híbrido · ${r.drs} DRS`, "R volta para a pista · Backspace rebobina 5 s · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", `${r.buzina} buzina · ${r.farol} farol · ${r.setaEsq} ${r.setaDir} setas · ${r.alerta} alerta · T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · 9 fps · 0 esconde isto · Esc pausa`, "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
     // quebra nos " · " para não passar por baixo do câmbio e do velocímetro (à direita)
     const max = L - 246 - 200, quebradas: string[] = []
     for (const l of linhas) {

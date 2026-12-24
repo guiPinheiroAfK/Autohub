@@ -22,6 +22,11 @@ export function tecla(jg: Jogo, e: KeyboardEvent) {
   if (jg.sala) return // o replay tem os comandos dele (Replay.tsx)
   // F8: a vitrine das animações (vitrine-animacoes.ts); aberta, as teclas são dela
   if (desce && !e.repeat && e.key === "F8" && !jg.pausado) { e.preventDefault(); jg.alternarVitrine(); return }
+  // F9: a demonstração do bot (demonstracao.ts); de novo, encerra
+  if (desce && !e.repeat && e.key === "F9" && !jg.pausado) { e.preventDefault(); jg.alternarDemonstracao(); return }
+  // F7: a bancada do pacote do carro (bancada.ts); aberta, os números são dela e o resto segue do jogo
+  if (desce && !e.repeat && e.key === "F7" && !jg.pausado && !jg.vitrine) { e.preventDefault(); jg.alternarBancada(); return }
+  if (jg.bancada && !jg.pausado && /^\d$/.test(k)) { e.preventDefault(); if (desce && !e.repeat) jg.teclaDaBancada(k); if (jg.bancada && "1234560".includes(k)) return }
   if (jg.vitrine) {
     e.preventDefault()
     if (!desce || e.repeat) return
@@ -45,7 +50,9 @@ export function tecla(jg: Jogo, e: KeyboardEvent) {
     if (!["escape", "p", "m", "enter"].includes(k)) return
   } else if (k === "f" && desce && !e.repeat && jg.podeAssistir) { e.preventDefault(); jg.assistir(); return }
   // as teclas de dirigir (controles personalizados) mandam sobre as outras funções
-  const acao = jg.teclaAcao[k]
+  // o 8 é o DRS dirigindo; com a prova acabada, volta a ser o replay (o replay existe desde a
+  // largada: com `temReplay` o 8 abria o replay no meio da corrida)
+  const acao = jg.teclaAcao[k] === "drs" && jg.acabou ? undefined : jg.teclaAcao[k]
   if (acao) {
     e.preventDefault()
     if (ehSinal(acao)) jg.sinalizar(acao, desce, "tecla", e.repeat)
@@ -208,5 +215,6 @@ export function estadoToque(jg: Jogo): EstadoToque {
     servico: jg.pista.pit && (jg.mundo.carro.pneu || jg.mundo.carro.dano) ? NOME_SERVICO[jg.mundo.box.servico] : null,
     box: !!jg.ofertaBox && !jg.boxChamado, piloto: !!jg.tutorial || !!jg.drift,
     fim: jg.acabou && !jg.online, segue: jg.etapaValeu, assistir: jg.podeAssistir, assistindo: !!jg.espectador,
+    hibrido: !!jg.mundo.carro.def.hibrido && (jg.mundo.carro.bateria ?? 0) > 0, drs: jg.drs.liberado || jg.drs.aberta,
   }
 }

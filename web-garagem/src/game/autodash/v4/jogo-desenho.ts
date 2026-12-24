@@ -25,6 +25,8 @@ import { naPistaSC } from "./safetycar"
 import { corDoTrecho } from "./bandeiras"
 import { naContramao } from "./trafego"
 import { desenharPneus } from "./hud-pneus"
+import { desenharBancada } from "./bancada"
+import { desenharDemonstracao } from "./demonstracao"
 import { desenharLegendas } from "./acessivel"
 import { CHAVE_VIU_TECLAS, gravar as salvar } from "./salvos"
 import type { JogoV4 as Jogo } from "./jogo"
@@ -179,7 +181,8 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
       : jg.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
     vizinhos: jg.rivais.length ? jg.vizinhos() : null,
     spotter: jg.rivais.length ? spotter(w.carro, jg.rivais.map((r) => r.carro)) : null,
-    drs: jg.drs.aberta,
+    drs: jg.drs.aberta, drsLiberado: jg.drs.liberado && !jg.drs.aberta,
+    drsNaPista: !!jg.cena.zonaDRS && !jg.arrancada, drsDesligado: !jg.online && jg.regraDRS === "desligado",
     posicoes: on || !jg.rivais.length ? null : jg.posicoes(),
     etiquetas: jg.etiquetas(),
     fimVolta: jg.fimVolta && w.t - jg.fimVolta.t < 3.5 && !jg.placar?.fim && !jg.drift?.fim ? jg.fimVolta : null,
@@ -206,6 +209,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
         zoom: jg.zoomHud, pneu: w.carro.pneu, box: w.box, temPit: !!pit, tecla: "4", voltaDeVolta: jg.voltaDeVoltaAte !== null, dano: w.carro.dano,
         ofertaBox: !!jg.ofertaBox, ateEntrada: jg.boxChamado && pit ? ((pit.entra - w.proj.s) % L + L) % L : null,
         guincho: jg.destruidoEm === null ? null : Math.max(0, GUINCHO - (w.t - jg.destruidoEm)),
+        resgate: jg.destruidoEm === null ? null : jg.cena.guinchoNaTela(w.carro),
       })
     }
   }
@@ -220,6 +224,8 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
     radar: jg.policia ? proximoRadar(jg.pista.comprimento, w.proj.s) : null,
   })
   jg.online?.desenharHud(jg.hud, hc.width, hc.height, w)
+  if (jg.bancada) desenharBancada(jg.hud, hc.height, jg.bancada, w.carro, w.t)
+  if (jg.demonstracao) desenharDemonstracao(jg.hud, hc.height, jg.demonstracao, w.t, velocidade(w.carro), !!w.carro.drs)
   if (!jg.pausado && !jg.toquePx) desenharSinais(jg.hud, hc.width, hc.height, jg.sinais, performance.now() / 1000)
   if (jg.legendas.ligadas) desenharLegendas(jg.hud, hc.width, hc.height, jg.legendas.textos(performance.now() / 1000))
   return performance.now() - t0

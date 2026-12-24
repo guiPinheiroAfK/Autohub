@@ -5,11 +5,11 @@ import { type Ar, type Carro, type CarroDef, type Chao, type Comando, ASFALTO, B
 import { type Pista, type Projecao, projetar } from "./pista"
 import { superficieNoTempo } from "./clima"
 import { PIT, naPitLane, noBox, noLimitador } from "./pit"
-import { type Composto, PNEU_GASTO, novoPneu } from "./pneus"
+import { type Composto, PNEU_GASTO, pneuDoBox } from "./pneus"
 import { DANO, bater, pedrada, zonaDa } from "./dano"
 import { CAPOTAR, type Capotagem, comecar, naSalsicha, passoCapotar, tropeco } from "./capotar"
 import { DETALHES } from "./detalhes3d"
-import { type PlanoDaParada, type Servico, concluirParada, planoDaParada } from "./oficina"
+import { type PlanoDaParada, type Servico, concluirParada, litrosPostos, planoDaParada } from "./oficina"
 import { type VentoDef, ventoEm } from "./vento"
 
 export const FANTASMA_HZ = 20
@@ -135,6 +135,13 @@ export interface Box {
   servico: Servico
   /** A parada em andamento ou a última (o que a equipe faz e quando), ou null. */
   plano: PlanoDaParada | null
+  /** Litros até onde a equipe enche o tanque na parada (o que falta da prova; jogo-box.ts). Sem ele, não abastece. */
+  tanque?: number
+  /**
+   * O abastecimento da parada em andamento (null sem litros): quantos litros havia quando o carro
+   * parou e quantos já entraram. O tanque sobe aos poucos, na vazão da bomba (oficina.ts).
+   */
+  abastece?: { de: number; posto: number } | null
 }
 
 export const novoBox = (trocar: Composto = "medio"): Box => ({ naPit: false, limitador: false, troca: 0, trocar, trocas: 0, trocou: false, parado: false, servico: "tudo", plano: null })
@@ -175,18 +182,27 @@ function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
     // a equipe segura o carro no macaco até acabar
     b.troca -= dt
     c.vx = 0; c.vy = 0; c.r = 0
+    // os litros sobem durante a parada (dono, 24/12: "o número subindo"), não de uma vez no fim;
+    // a soma é a mesma, e no último passo entra o que faltava
+    const ab = b.abastece
+    if (ab && c.combustivel !== undefined) {
+      const ja = litrosPostos(b.plano!, b.plano!.total - Math.max(0, b.troca))
+      c.combustivel += ja - ab.posto; ab.posto = ja
+    }
     if (b.troca <= 0) {
       b.troca = 0
       const pneus = b.plano!.passos.some((x) => x.o === "pneus")
-      if (c.pneu && pneus) c.pneu = novoPneu(b.trocar, w.pista.comprimento)
+      if (c.pneu && pneus) c.pneu = pneuDoBox(b.trocar, w.pista.comprimento)
       concluirParada(b.plano!, c.dano); b.trocas++; b.trocou = true
     }
     return comandoDoBox(cmd, 0, 1)
   }
   // a equipe troca o pneu e conserta 70% do dano recebido: quanto mais batido, mais demora,
   // até ~30 s (dano.ts; na sala sem pneus, só o conserto). "Só pneus" deixa a lataria (oficina.ts)
-  if ((c.pneu || c.dano) && b.parado && !b.trocou) {
-    b.plano = planoDaParada(!!c.pneu, c.dano, b.servico); b.troca = b.plano.total
+  const litros = c.combustivel !== undefined && b.tanque !== undefined ? Math.max(0, b.tanque - c.combustivel) : 0
+  if ((c.pneu || c.dano || litros > 0) && b.parado && !b.trocou) {
+    b.plano = planoDaParada(!!c.pneu, c.dano, b.servico, litros); b.troca = b.plano.total
+    b.abastece = litros > 0 ? { de: c.combustivel!, posto: 0 } : null
     if (b.troca > 0) return comandoDoBox(cmd, 0, 1)
     b.trocou = true
   }
@@ -223,7 +239,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   const b = w.box
   b.naPit = !!p.pit && naPitLane(p.pit, w.proj.s, w.proj.lado)
   const grama = lado > p.meia + c.def.largura / 2 && !b.naPit
-  if (w.vento) w.ar = ventoEm(w.vento, w.t)
+  if (w.vento) ventoEm(w.vento, w.t, w.ar) // no mesmo objeto: quem lê w.ar vê o vento de agora
   if (c.capota) capotando(w, c.capota, dt)
   else passoCarro(c, p.pit ? noBoxDosPneus(w, cmd, dt) : cmd, superficie(p, w.proj, grama), dt, w.vento ? w.ar : null, chaoDaPista(p, w.proj, c))
   w.t += dt
@@ -373,12 +389,15 @@ export function resgatar(w: Mundo) {
   w.fora = null
 }
 
-/** Relevo sob o carro (null na pista plana: a física fica exatamente a de antes). */
+/** O chão de rascunho: passoCarro só o lê no passo, então todos os carros usam o mesmo (240 Hz). */
+const CHAO: Chao = { rampaX: 0, rampaY: 0, carga: 1 }
+
+/** Relevo sob o carro (null na pista plana: a física fica exatamente a de antes). Vale até a próxima chamada. */
 export function chaoDaPista(p: Pista, proj: Projecao, c: Carro): Chao | null {
   if (p.plana) return null
   const i = proj.i, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
   const gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp // velocidade no mundo
-  return chaoEm(p.inclina[i], p.kv[i], p.rumo[i], gx * Math.cos(p.rumo[i]) + gy * Math.sin(p.rumo[i]))
+  return chaoEm(p.inclina[i], p.kv[i], p.rumo[i], gx * Math.cos(p.rumo[i]) + gy * Math.sin(p.rumo[i]), CHAO)
 }
 
 /** Onde fica o ponto (x, y) ao longo do carro: m à frente do centro (< 0 para trás). */

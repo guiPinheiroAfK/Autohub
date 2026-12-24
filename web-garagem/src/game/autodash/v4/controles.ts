@@ -6,15 +6,16 @@
 
 /** Os sinais do carro (sinais.ts): mudam de tecla e de botão como os comandos de dirigir. */
 export type AcaoSinal = "buzina" | "farol" | "alerta" | "setaEsq" | "setaDir"
-export type AcaoControle = "gas" | "freio" | "esq" | "dir" | "mao" | "embreagem" | "sobe" | "reduz" | AcaoSinal
+export type AcaoControle = "gas" | "freio" | "esq" | "dir" | "mao" | "embreagem" | "sobe" | "reduz" | "hibrido" | "drs" | AcaoSinal
 
 export const ACOES_SINAL: readonly AcaoSinal[] = ["buzina", "farol", "alerta", "setaEsq", "setaDir"]
-export const ACOES: readonly AcaoControle[] = ["gas", "freio", "esq", "dir", "mao", "embreagem", "sobe", "reduz", ...ACOES_SINAL]
+export const ACOES: readonly AcaoControle[] = ["gas", "freio", "esq", "dir", "mao", "embreagem", "sobe", "reduz", "hibrido", "drs", ...ACOES_SINAL]
 export const ehSinal = (a: AcaoControle): a is AcaoSinal => (ACOES_SINAL as readonly string[]).includes(a)
 
 export const NOME_ACAO: Record<AcaoControle, string> = {
   gas: "Acelerar", freio: "Frear (parado, segure para a ré)", esq: "Virar à esquerda", dir: "Virar à direita",
   mao: "Freio de mão", embreagem: "Embreagem", sobe: "Subir marcha", reduz: "Reduzir marcha",
+  hibrido: "Híbrido (segure: motor elétrico)", drs: "DRS (abre a asa na zona, quando liberado)",
   buzina: "Buzina", farol: "Piscar farol", alerta: "Pisca-alerta", setaEsq: "Seta à esquerda", setaDir: "Seta à direita",
 }
 
@@ -28,10 +29,10 @@ export interface Controles {
 export const CONTROLES_PADRAO: Controles = {
   teclas: {
     gas: ["w", "arrowup"], freio: ["s", "arrowdown"], esq: ["a", "arrowleft"], dir: ["d", "arrowright"],
-    mao: ["shift"], embreagem: [" "], sobe: ["e"], reduz: ["q"],
+    mao: ["shift"], embreagem: [" "], sobe: ["e"], reduz: ["q"], hibrido: ["7"], drs: ["8"],
     buzina: ["h"], farol: ["f"], setaEsq: [","], setaDir: ["."], alerta: [";"],
   },
-  botoes: { gas: 7, freio: 6, esq: 14, dir: 15, mao: 0, embreagem: 1, sobe: 5, reduz: 4, buzina: 10, farol: 12, alerta: 13, setaEsq: null, setaDir: null },
+  botoes: { gas: 7, freio: 6, esq: 14, dir: 15, mao: 0, embreagem: 1, sobe: 5, reduz: 4, hibrido: 2, drs: 11, buzina: 10, farol: 12, alerta: 13, setaEsq: null, setaDir: null },
 }
 
 /**

@@ -123,7 +123,12 @@ export function curvatura(t: Trajeto, i: number, k = 3): number {
  * Com relevo, o pneu segura mais no vale e menos na crista (peso aparente 1 + v²·kv/g),
  * a subida come motor e ajuda a frear, e a descida o contrário.
  */
-export function perfil(t: Trajeto, def: CarroDef, opt: { fator?: number; freada?: number } = {}): Float64Array {
+/**
+ * `semMotor`: o perfil só com o pneu (curvas, freadas e a tração), sem o teto do motor e do
+ * arrasto. O piloto vai de pé no fundo até a freada: assim o DRS e o híbrido aparecem no tempo
+ * (demonstracao.ts), em vez de o piloto tirar o pé na velocidade do carro sem eles.
+ */
+export function perfil(t: Trajeto, def: CarroDef, opt: { fator?: number; freada?: number; semMotor?: boolean } = {}): Float64Array {
   const N = t.x.length, fator = opt.fator ?? 0.92
   const kvs = t.kv, inc = t.inclina
   const carga = (vv: number, i: number) => (kvs ? Math.max(0.15, 1 + vv * vv * kvs[i] / G) : 1)
@@ -144,7 +149,7 @@ export function perfil(t: Trajeto, def: CarroDef, opt: { fator?: number; freada?
       const i = (j + 1) % N, a = j
       const aMax = aMaxEm(v[a], a)
       const sobra = Math.sqrt(Math.max(0, aMax * aMax - lateral(v[a], a) ** 2))
-      const motor = forcaMaxMotor(def.motor, v[a]) / def.massa - 0.6 * def.cda * v[a] * v[a] / def.massa
+      const motor = opt.semMotor ? Infinity : forcaMaxMotor(def.motor, v[a]) / def.massa - 0.6 * def.cda * v[a] * v[a] / def.massa
       v[i] = Math.min(v[i], Math.sqrt(Math.max(0, v[a] * v[a] + 2 * PASSO * (Math.max(0, Math.min(sobra, motor)) - rampa(a)))))
     }
     for (let j = N - 1; j >= 0; j--) { // freando de trás para frente

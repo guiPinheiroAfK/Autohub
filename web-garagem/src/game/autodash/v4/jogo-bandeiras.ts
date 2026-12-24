@@ -63,13 +63,14 @@ export function lider(jg: Jogo): { s: number; m: number; v: number } {
     for (const o of [...jg.botsNaProva(), ...jg.online.outrosNaProva()]) if (o.m > melhor.m) melhor = { s: o.s, m: o.m, v: o.v }
     return melhor
   }
-  let melhor = { s: w.proj.s, m: distanciaCorrida(w, L), v: velocidade(w.carro) }
+  // o DRS pergunta duas vezes por passo (240 Hz): acha quem lidera e monta um objeto só, no fim
+  let mMelhor = distanciaCorrida(w, L), quem: (typeof jg.rivais)[number] | null = null
   for (const r of jg.rivais) {
     if (r.guinchado) continue
     const m = distanciaCorrida(r, L)
-    if (m > melhor.m) melhor = { s: r.proj.s, m, v: velocidade(r.carro) }
+    if (m > mMelhor) { mMelhor = m; quem = r }
   }
-  return melhor
+  return quem ? { s: quem.proj.s, m: mMelhor, v: velocidade(quem.carro) } : { s: w.proj.s, m: mMelhor, v: velocidade(w.carro) }
 }
 
 /**

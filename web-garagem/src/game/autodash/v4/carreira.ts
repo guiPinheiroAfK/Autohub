@@ -10,7 +10,7 @@
 import type { Campeonato } from "./campeonato"
 import { COPAS, acabou, copaDe, posicaoFinal } from "./campeonato"
 import { CARROS, type CarroV4, type Classe } from "./carros"
-import { GRUPOS_PREP, PREPARACAO_ORIGINAL, type Preparacao } from "./preparacao"
+import { GRUPOS_PREP, type GrupoPrep, PREPARACAO_ORIGINAL, type Preparacao } from "./preparacao"
 import type { Nivel } from "./ritmo"
 import { gravar, ler } from "./salvos"
 
@@ -36,16 +36,17 @@ export const CARROS_CARREIRA: readonly CarroV4[] = CARROS.filter((c) => !c.so)
 export const precoDoCarro = (c: CarroV4) => PRECO_CARRO[c.id] ?? PRECO_DA_CLASSE[c.classe]
 
 /** Preço de cada peça por grupo (o índice é o de GRUPOS_PREP; o "Original" é de graça). */
-export const PRECO_PECA: Record<keyof Preparacao, readonly number[]> = {
+export const PRECO_PECA: Record<GrupoPrep, readonly number[]> = {
   motor: [0, 4000, 9000, 16000],
   cambio: [0, 3000, 3000],
   pneu: [0, 2500, 6000],
   peso: [0, 3500, 8000],
   freio: [0, 2500, 5500],
+  hibrido: [0, 12000, 26000],
 }
 /** As peças de carro mais caro custam mais (o turbo de um protótipo não é o de um hatch). */
 export const PECA_DA_CLASSE: Record<Classe, number> = { rua: 1, gt: 2, prototipo: 3.5 }
-export const precoDaPeca = (c: CarroV4, grupo: keyof Preparacao, k: number) => Math.round(PRECO_PECA[grupo][k] * PECA_DA_CLASSE[c.classe])
+export const precoDaPeca = (c: CarroV4, grupo: GrupoPrep, k: number) => Math.round(PRECO_PECA[grupo][k] * PECA_DA_CLASSE[c.classe])
 
 /** R$ por posição numa etapa (daí para trás, `PREMIO_RESTO`; quem abandona não ganha). */
 export const PREMIO_ETAPA: readonly number[] = [6000, 4500, 3500, 2800, 2200, 1800, 1500, 1200, 1000, 800]
@@ -95,13 +96,13 @@ export function venderCarro(c: Carreira, carro: CarroV4): Carreira | null {
 }
 
 export const prepDe = (c: Carreira, carro: string): Preparacao => c.prep[carro] ?? PREPARACAO_ORIGINAL
-export const temPeca = (c: Carreira, carro: string, grupo: keyof Preparacao, k: number) => k === 0 || !!c.pecas[carro]?.includes(`${grupo}:${k}`)
+export const temPeca = (c: Carreira, carro: string, grupo: GrupoPrep, k: number) => k === 0 || !!c.pecas[carro]?.includes(`${grupo}:${k}`)
 
 /**
  * Instala a peça `k` do grupo no carro: comprada antes, de graça; senão paga o preço. A original
  * sempre de graça (a peça comprada fica guardada). null: o carro não é seu ou falta dinheiro.
  */
-export function instalarPeca(c: Carreira, carro: CarroV4, grupo: keyof Preparacao, k: number): Carreira | null {
+export function instalarPeca(c: Carreira, carro: CarroV4, grupo: GrupoPrep, k: number): Carreira | null {
   if (!c.carros.includes(carro.id) || !GRUPOS_PREP.find((g) => g.chave === grupo)?.pecas[k]) return null
   const tem = temPeca(c, carro.id, grupo, k), preco = tem ? 0 : precoDaPeca(carro, grupo, k)
   if (c.dinheiro < preco) return null
@@ -159,7 +160,7 @@ export function pagarEtapa(c: Carreira, camp: Campeonato, k: number, eu: string)
 export const CHAVE_CARREIRA = "autodash_v4_carreira"
 
 const ehPrep = (p: unknown): p is Preparacao => !!p && typeof p === "object"
-  && GRUPOS_PREP.every((g) => { const v = (p as Record<string, unknown>)[g.chave]; return Number.isInteger(v) && (v as number) >= 0 && (v as number) < g.pecas.length })
+  && GRUPOS_PREP.every((g) => { const v = (p as Record<string, unknown>)[g.chave] ?? 0; return Number.isInteger(v) && (v as number) >= 0 && (v as number) < g.pecas.length })
 
 function valida(v: unknown): v is Carreira {
   const c = v as Partial<Carreira> | null

@@ -39,7 +39,7 @@
 // Tudo é sorteado por uma semente (por corrida e por rival), sem Math.random nem relógio do
 // computador: a mesma semente dá a mesma corrida, o que o online (frente 6) vai precisar.
 import { type Carro, G, velocidade } from "./carro"
-import { K_CURVA, type Trajeto, curvatura } from "./linha"
+import { FREADA, K_CURVA, type Trajeto, curvatura } from "./linha"
 import type { Pilotado, Piloto } from "./piloto"
 import type { Pista } from "./pista"
 
@@ -58,6 +58,7 @@ export const DISPUTA = {
   freadaRival: 12,
   jogadorPerto: 20,    // m: com o jogador a menos disto, a conta cautelosa de fora da linha
   ataque: 25,          // m: de quão perto ele ataca (× 0,6 + 0,8·agressão)
+  freadaTeto: 0.97,    // fração da aderência que o mergulho pode pedir na freada (mergulhoQueCabe)
   mergulho: 0.1,       // atacando outro rival, ele pede este tanto a mais na freada (freia por último; era 0,05)
   // ... e atacando o jogador, já na outra faixa. Menos: o jogador fecha a curva sem olhar. Medido
   // (zz de 08/12, jogador-robô a 80 e 86% que nunca abre espaço): 0,02 quase não passava; 0,05
@@ -449,29 +450,32 @@ export function tracadoEm(m: Mente, k: number): number {
   const N = m.v.length, n = m.curvas.length
   if (!n) return 0
   const ci = m.prox[k], c = m.curvas[ci], tr = m.tracado
-  const ate = (a: number) => (((a - k) % N) + N) % N // amostras de k até a (adiante)
-  const desde = (a: number) => (((k - a) % N) + N) % N
+  // (amostrasAte e amostrasDesde soltas: as setas aqui eram dois objetos por rival a cada passo)
   const e = tr[3 * ci], a = tr[3 * ci + 1], s = tr[3 * ci + 2]
   let d = 0
-  const dIni = ate(c.ini), dAp = ate(c.apice), dFim = ate(c.fim)
+  const dIni = amostrasAte(c.ini, k, N), dAp = amostrasAte(c.apice, k, N), dFim = amostrasAte(c.fim, k, N)
   if (dFim <= dAp) {
     // entre o ápice e a saída
-    const L = Math.max(1, desde(c.apice) + dFim)
-    d = a + (s - a) * (desde(c.apice) / L)
+    const L = Math.max(1, amostrasDesde(c.apice, k, N) + dFim)
+    d = a + (s - a) * (amostrasDesde(c.apice, k, N) / L)
   } else if (dAp <= dIni || dIni > N / 2) {
     // entre a entrada (freada) e o ápice
-    const L = Math.max(1, desde(c.ini) + dAp)
-    d = e + (a - e) * Math.min(1, desde(c.ini) / L)
+    const L = Math.max(1, amostrasDesde(c.ini, k, N) + dAp)
+    d = e + (a - e) * Math.min(1, amostrasDesde(c.ini, k, N) / L)
   } else if (dIni <= 40) {
     d = e * (1 - dIni / 40) // chegando na freada
   } else {
     // depois da saída da curva anterior: volta a zero
     const cp = m.curvas[(ci - 1 + n) % n]
-    const fora = desde(cp.fim)
+    const fora = amostrasDesde(cp.fim, k, N)
     if (fora < 40) d = tr[3 * ((ci - 1 + n) % n) + 2] * (1 - fora / 40) * Math.sign(cp.sinal) * Math.sign(c.sinal)
   }
   return d * c.sinal
 }
+
+/** Amostras de k até a (adiante) e de a até k, numa volta de N. */
+const amostrasAte = (a: number, k: number, N: number) => (((a - k) % N) + N) % N
+const amostrasDesde = (a: number, k: number, N: number) => (((k - a) % N) + N) % N
 
 /** O comprimento (m) da onda do vagueio: longa, para ser uma troca de faixa e não um zigue-zague. */
 const VAGUEIO_ONDA = 420
@@ -498,6 +502,14 @@ export function vagueioEm(m: Mente, k: number): number {
   const h = m.sementeTracado, fase = (h % 6283) / 1000, onda = VAGUEIO_ONDA * (0.75 + ((h >>> 13) % 500) / 1000)
   return A * w * Math.sin((2 * Math.PI * k) / onda + fase)
 }
+
+/**
+ * O maior mergulho que o pneu aguenta: o alvo `(1 + mergulho)` vezes mais rápido pede o quadrado
+ * disso na freada, que no perfil já usa `FREADA` × `fator` da aderência. Com o mergulho cheio
+ * (0,1) o rival a 100% pedia 103% na freada de 260 km/h do Planalto e rodava (24/12, depois da
+ * 6ª longa); a `freadaTeto` da aderência deixa margem. Os rivais abaixo de ~95% não mudam.
+ */
+export const mergulhoQueCabe = (fator: number) => Math.max(0, Math.sqrt(DISPUTA.freadaTeto / (FREADA * Math.max(0.5, fator))) - 1)
 
 /** Lado (m, > 0 à esquerda) que ele quer na amostra k, dentro do asfalto. */
 function ladoAlvo(m: Mente, k: number, desloc: number, lim: number) {
@@ -696,7 +708,7 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
       // quem vem atrás na mesma faixa (era o toque forte medido)
       const dl = Math.abs(o.proj.lado - eu.proj.lado)
       m.mergulha = !mesmaFaixa(eu, o, dl) && (ehRival(o) || dl > separacao(eu, o) + 0.4)
-      m.mergulhoMax = ehRival(o) ? D.mergulho : D.mergulhoJogador
+      m.mergulhoMax = Math.min(ehRival(o) ? D.mergulho : D.mergulhoJogador, mergulhoQueCabe(m.fator))
       return
     }
   }

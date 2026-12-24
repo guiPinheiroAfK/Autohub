@@ -984,3 +984,143 @@ corrida parados ou no meio da pit lane") e pediu: "pode começar pelos bots e dp
   - a física do pneu é a mesma para todos os compostos (a aderência cai devagar até 25% restando
     e depois despenca). O pneu de chuva não perde mais que os outros.
 
+
+## Feito em 24/12: pacote do carro (plano no estudo 17)
+
+- **Câmbio** (`motor.ts` `longa` e `LIMITADOR`, `carros.ts` `SEXTA_LONGA`):
+  - nos carros da Rua, a 6ª ficou 16% mais longa, e a máxima de antes virou um limitador de
+    velocidade. O KITSUNE chega aos 250 km/h a 6.377 de 7.400 rpm, sem tocar no corte (antes
+    passava 13 s de cada reta no limitador);
+  - a máxima e o 0–200 de cada carro ficaram iguais. O pior caso é o FAÍSCA, 0,3 s mais lento no
+    0–200;
+  - GT e protótipo ficaram como estavam. Eles já chegavam à máxima pelo arrasto, e com a 6ª 5%
+    mais longa o freio-motor caía e o CARCARÁ a 100% rodava no fim da reta do Planalto;
+  - a tabela de ritmo da Rua foi refeita, e as medalhas saem dela. A picape não tem limitador;
+  - o rival que ataca não pede mais do que 97% do pneu na freada (`disputa.ts`
+    `mergulhoQueCabe`). Nas 8 sementes do Planalto, nenhum preso, resgate ou muro (antes, a
+    semente 3 já batia).
+- **Híbrido:**
+  - é um grupo novo da Mecânica (rua 60 kW, corrida 120 kW), vendido também na oficina da
+    carreira;
+  - a bateria carrega na freada e um pouco tirando o pé. O motor elétrico empurra até o
+    limitador de velocidade;
+  - sozinho no gás cheio da 3ª para cima, ou só na tecla 7 / botão 2 (Direção → Híbrido);
+  - o HUD mostra a barra verde e "⚡ ELÉTRICO", e o som tem um zunido.
+- **Temperatura do pneu** (`pneus.ts` `TEMPERATURA`):
+  - cada roda esquenta com o trabalho;
+  - na janela boa vale a aderência de sempre. Frio perde até 12%; fervendo (o drift longo),
+    também perde;
+  - larga dentro da janela, e o pneu novo do box sai frio (~15 s de curvas para esquentar);
+  - o HUD mostra um anel azul ou vermelho na roda e "PNEU FRIO" ou "PNEU QUENTE";
+  - vale para os rivais.
+- **Combustível** (opção do lobby na corrida com voltas, desligada de início):
+  - larga com o tanque da prova, com sobra, até 60 L. Cada volta gasta uns 6 L (o GT, mais);
+  - a gasolina pesa 0,75 kg por litro, e o carro cheio acelera menos;
+  - seco, o motor morre, e parado fora do box vem o guincho;
+  - o box põe o que falta para o fim, a 6 L/s, junto com a troca;
+  - o HUD mostra os litros e "BAIXO";
+  - os rivais não gastam combustível. Na sala ao vivo e no desafio fica desligado.
+- **Acerto fino** (Garagem → Mecânica, de graça):
+  - asa, freio na frente e balanço de −3 a +3, e pressão do pneu de −2 a +2. A pressão baixa
+    agarra mais e gasta mais;
+  - mexer em qualquer um dá o `-prep`, sem medalha;
+  - fica fora da oficina da carreira.
+- **Detalhes:**
+  - **motor quente** (só com o dano, como nas corridas): ~17 s batendo no limitador e ele perde
+    força. O HUD avisa "MOTOR QUENTE −N%". O automático troca antes e não sofre;
+  - **chama no escape** também ao tirar o pé com giro alto e no limitador;
+  - **luzes de troca:** 10 LEDs em cima da marcha, que piscam em azul na hora de subir.
+- **Bancada do carro, no F7** (dono: "um bgl tipo o atalho do F8 para eu poder testar tudo"):
+  - abre um painel sem parar o jogo. Cada número muda o carro: 1 híbrido, 2 pneu frio, 3 pneu
+    fervendo, 4 tanque na reserva, 5 tanque cheio, 6 motor quente e 0 tudo normal;
+  - o painel mostra os números ao vivo;
+  - com ela aberta, o 4 é dela (não chama o box). Usada, as voltas não valem recorde;
+  - é só no teclado, e fica fora da sala, da carreira e do desafio.
+- **Conferido no navegador:**
+  - o lobby com Combustível e Híbrido;
+  - a Garagem com o acerto fino;
+  - na pista, a bancada, o "PNEU FRIO", as luzes de troca, o elétrico entrando sozinho na 3ª e
+    o tanque no HUD.
+- **Falta o dono ver:**
+  - a sensação de tudo: o câmbio novo, a força do híbrido, quanto o pneu frio escorrega, o peso
+    do tanque e o motor quente;
+  - o zunido do elétrico e a chama;
+  - o celular (lá o híbrido é só o automático).
+- **Memória e CPU** (dono, 24/12: "parado no lobby tá indo quase 500 MB, jogando bateu quase 1 GB"):
+  - medido no navegador:
+    - o JS usa ~16 MB no lobby e 40–100 MB na corrida;
+    - a cena tem ~11 MB de geometria e ~10 MB de textura;
+    - os sons gravados somam até ~75 MB, com todos os motores carregados;
+  - não há vazamento: em 6 recomeços e 5 idas e voltas ao lobby, a memória volta ao mesmo
+    lugar. O resto do número do gerenciador é do próprio navegador com WebGL;
+  - a vitrine do lobby e da Garagem desenhava o carro duas vezes por quadro, a 60 quadros e
+    em até 2× a resolução, mesmo parada. Agora são 30 quadros girando sozinha (60 arrastando ou
+    na entrada) e no máximo 1,5×;
+  - **falta o dono ver** quanto cai no gerenciador de tarefas dele.
+
+## Feito em 24/12 (tarde): guincho de verdade, abastecimento, DRS, largada e polimento (plano no estudo 18)
+
+- **Guincho de verdade:**
+  - um caminhão plataforma (7,6 t, diesel, 6 marchas) anda com a física do jogo;
+  - ele sai do posto de cada pista (galpão com dois portões, pátio, placa SOCORRO, segundo
+    caminhão) pela faixa de serviço por fora do muro e entra pelos portões de serviço;
+  - encosta de ré com bipe, a prancha desce, o cabo puxa o carro e o desvira se for preciso,
+    o operador põe 4 cintas e o caminhão volta ao galpão;
+  - giroflex, setas, luz de freio e de ré;
+  - câmera de TV de fora;
+  - HUD: "GUINCHO A CAMINHO · 0:ss" → "NO GUINCHO" → "NO POSTO";
+  - som de diesel, bipe, guincho e correntes;
+  - no treino e na classificação o carro volta consertado ao box quando o caminhão chega ao
+    posto (60 s); na corrida, é abandono aos 15 s, como antes;
+  - o caminhão chega de verdade entre 16 e 26 s (mediana 20 s; 140 casos medidos).
+- **Abastecimento:**
+  - um 7º mecânico leva a mangueira à boca do tanque (o lado de cada carro numa tabela) e
+    segura enquanto a bomba corre;
+  - os litros sobem durante a parada, com barra e texto ("ABASTECENDO 11,4 → 26,2 L");
+  - som de borbulhar e o clique no fim;
+  - o tempo da parada é o mesmo de antes;
+  - cena nova no F8.
+- **DRS com física:**
+  - com a asa aberta, menos arrasto (porCla 0,05: ~18% no ZÊNITE, ~7% no KITSUNE) e 30% a
+    menos de pressão atrás;
+  - regra no lobby: regra da F1 (o padrão), livre ou desligado. Na F1, livre no treino; na
+    corrida, da 3ª volta do líder, a até 1 s do carro da frente na linha, sem amarela nem
+    safety car;
+  - tecla 8 / R3 (mudam em Controles); no fim da prova, o 8 volta a ser o replay;
+  - os rivais abrem sozinhos. Em todas as pistas, com a asa sempre aberta, eles não batem mais
+    no muro que sem ela (drs-rivais.test);
+  - na sala, vale a regra da F1 (a opção do lobby é só do solo).
+- **Botões:** o híbrido e o DRS na tela de Controles e no painel de teclas; no celular, ⚡ e
+  DRS só quando valem.
+- **Largada sem classificação** (lobby): direto no grid, na casa de Largada, com os rivais pelo
+  ritmo. A carreira, o campeonato e o evento seguem com classificação.
+- **Pneu:** quem tem muita asa (ClA acima de 2) esquenta o pneu um pouco menos (aquecimentoDoCarro):
+  o ZÊNITE fica perto de 100 °C em vez de 104–107. O carro de rua não muda.
+- **Bancada:** também no menu de pausa (o celular não tem F7), com a aderência roda por roda.
+  Os números ficaram os mesmos: todos os dígitos já têm outra função no jogo.
+- **Animações polidas:**
+  - a equipe anda acelerando e freando (antes saía e parava num quadro);
+  - braços sem pulo, o carro desce do macaco pela gravidade;
+  - na troca, o mecânico leva o pneu até a roda;
+  - o martelo soa na pancada;
+  - a bandeira presa na mão;
+  - a fumaça nasce fina e engrossa;
+  - os braços do pódio sem pulo, e o papel picado nasce fora do quadro;
+  - a câmera da chegada do F8 não entra mais nas garagens;
+  - a chama do escape sem sorteio por quadro;
+  - as rodas do safety car pelo tempo do quadro e esterçando.
+
+**Falta o dono ver:**
+- se o guincho parece real: o caminhão, o posto em cada pista, os portões no muro a cada
+  ~80 m, a câmera e o som;
+- se os 60 s de espera no treino e na classificação incomodam;
+- a sensação do DRS e o botão;
+- o som e o visual do abastecimento;
+- o andar da equipe;
+- o celular (⚡, DRS e a bancada na pausa).
+
+**Ficou para depois:**
+- a aba da asa não se mexe no desenho: o modelo tem a asa numa peça só;
+- a câmera de trás não tem colisão com o muro;
+- a capotagem é desenhada sem interpolar entre passos da física;
+- o mecânico da asa ainda entra ~0,3 m na quina do carro por ~0,2 s (a troca de asa é rápida demais).
