@@ -170,7 +170,16 @@ export const EQUIPE = {
    * lado da garagem. Só entram quando o carro para.
    */
   espera: 0.9,
-  /** m que o macaco levanta o carro e s que leva para subir. */
+  /**
+   * m do meio do carro em que os dois do macaco esperam, do lado da garagem, já na frente e
+   * atrás do lugar deles: só dão o passo de lado quando o carro para (eram 2,35 m, na diagonal,
+   * e com a arrancada e a freada de gente de verdade o macaco subia tarde).
+   */
+  esperaMacaco: 1.7,
+  /**
+   * m que o macaco levanta o carro e s que leva para subir. Na descida o macaco solta e o carro
+   * cai com a gravidade (0,07 m em ~0,12 s); antes ele descia num quadro só, um pulo na tela.
+   */
   ergue: 0.07, sobe: 0.3,
   /** m que a roda sai do cubo na troca (o mecânico dá um passo para trás com ela). */
   rodaSai: 0.5,
@@ -182,6 +191,24 @@ export const EQUIPE = {
   antesDaLinha: 7,
 }
 
+/**
+ * Como a gente anda (polimento, 24/12: "tempo natural, acelera e freia, não começa e para
+ * seco"). Antes cada mecânico saía e parava já a 4,2 m/s, de um quadro para o outro. Agora:
+ * `acelera` m/s² para ganhar (ou mudar) a velocidade, `freia` m/s² chegando, e no último
+ * palmo ele encosta devagar (`cauda`, 1/s). Quem segue uma coisa que anda (o pneu, a asa) vai
+ * junto com ela (a velocidade do alvo entra direto), sem ficar para trás; um alvo que pula mais
+ * que `salto` m de um quadro para o outro, ou anda mais rápido que `corrida` vezes o passo dele, é
+ * um lugar novo, para onde ele vai andando.
+ */
+export const ANDAR = { acelera: 25, freia: 10, cauda: 14, salto: 0.3, corrida: 1.6 }
+
+/**
+ * Os braços (rad por s): cada ombro vai para a pose nova por igual, nunca de um quadro para o
+ * outro (antes a pistola, o martelo e os braços erguidos trocavam de pose num quadro só).
+ * `segue` é a rapidez (1/s) com que o braço alcança a pose e `teto` a velocidade máxima.
+ */
+export const BRACOS = { segue: 20, teto: 12 }
+
 /** Gente em cada garagem: os seis da troca e, por último (o índice EQUIPE.pessoas), o da mangueira. */
 export const NA_GARAGEM = EQUIPE.pessoas + 1
 const ABASTECEDOR = EQUIPE.pessoas
@@ -189,16 +216,24 @@ const ABASTECEDOR = EQUIPE.pessoas
 /**
  * Pneus (fração do serviço, 2,6 s como uma parada de verdade; dono, 15/12: "parece que eles só
  * tiram e colocam o mesmo pneu de volta"): a pistola solta a porca; a roda velha sai do cubo;
- * o mecânico a larga deitada no chão atrás dele; pega a nova (com a faixa do composto) que
- * esperava deitada na frente; encaixa no cubo; a pistola aperta; e ele ergue a mão: pronto.
+ * o mecânico a larga deitada no chão atrás dele; anda até a nova (com a faixa do composto) que
+ * esperava deitada na frente (`anda`); pega; encaixa no cubo; a pistola aperta; e ele ergue a
+ * mão: pronto. Até 24/12 ele largava a velha e no mesmo quadro a nova já subia sozinha do chão,
+ * 1,6 m longe dele, enquanto ele corria até lá.
  */
-export const RODA = { solta: 0.12, saiu: 0.3, larga: 0.42, pega: 0.55, entrou: 0.7, aperta: 0.88 }
+export const RODA = { solta: 0.1, saiu: 0.22, larga: 0.33, anda: 0.5, pega: 0.6, entrou: 0.72, aperta: 0.88 }
+
+/** m/s² da queda do carro quando o macaco solta. */
+const GRAVIDADE = 9.81
 
 /** Suave nas pontas (0 a 1). */
 const suave = (u: number) => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v) }
 
-/** m: onde os pneus ficam deitados no chão (para a frente/trás da roda, para fora do carro) e a roda solta. */
-const PNEU_CHAO = { novo: 0.8, velho: -0.8, fora: EQUIPE.ladoRoda + 0.75, cubo: 0.92, raio: 0.33 }
+/**
+ * m: onde os pneus ficam deitados no chão (para a frente/trás da roda, para fora do carro) e a
+ * roda solta. Eram ±0,8 m: 1,6 m de um ao outro, longe demais para o passo entre largar e pegar.
+ */
+const PNEU_CHAO = { novo: 0.55, velho: -0.55, fora: EQUIPE.ladoRoda + 0.75, cubo: 0.92, raio: 0.33 }
 
 /**
  * Onde está o pneu que o mecânico da roda carrega, no carro (m para a frente da roda, m para
@@ -208,12 +243,27 @@ export function pneuNaMao(u: number): { f: number; l: number; h: number; pe: num
   const R = RODA, C = PNEU_CHAO
   if (u < R.saiu || u >= R.pega) return null
   const novo = u >= R.larga
-  // a velha do cubo ao chão de trás; a nova do chão da frente ao cubo
-  const k = novo ? suave((u - R.larga) / (R.pega - R.larga)) : suave((u - R.saiu) / (R.larga - R.saiu))
+  // a velha do cubo ao chão de trás; a nova fica deitada até ele chegar e vai do chão ao cubo
+  const k = novo ? suave((u - R.anda) / (R.pega - R.anda)) : suave((u - R.saiu) / (R.larga - R.saiu))
   const ida = novo ? 1 - k : k // 0 no cubo, 1 no chão
   const f = (novo ? C.novo : C.velho) * ida, l = C.cubo + EQUIPE.rodaSai + (C.fora - C.cubo - EQUIPE.rodaSai) * ida
   const h = C.raio + (0.13 - C.raio) * ida + 0.35 * Math.sin(Math.PI * ida) // um arco: sobe um pouco e desce
   return { f, l, h, pe: 1 - ida, novo }
+}
+
+/**
+ * Onde fica o mecânico da roda na troca de pneus (m para a frente da roda, e se ele está nas
+ * mãos com o pneu): junto do pneu que carrega e, entre largar a velha e pegar a nova, andando
+ * de uma à outra por igual (de pé no meio do caminho). null: na roda, com a pistola.
+ */
+export function mecanicoNaRoda(u: number): { f: number; l: number; ag: number; carrega: boolean } | null {
+  const R = RODA, C = PNEU_CHAO, m = pneuNaMao(u)
+  if (!m) return null
+  if (u >= R.larga && u < R.anda) {
+    const k = (u - R.larga) / (R.anda - R.larga)
+    return { f: C.velho + (C.novo - C.velho) * suave(k), l: C.fora, ag: 0.6 * (1 - Math.sin(Math.PI * k)), carrega: false }
+  }
+  return { f: m.f, l: m.l, ag: 0.6 + 0.4 * m.pe, carrega: true }
 }
 
 /** O que cada um faz agora: a ferramenta na mão e a pose dos braços. */
@@ -241,34 +291,44 @@ function lugares(a: number, b: number): readonly Lugar[] {
 }
 
 /** Onde o mecânico `j` fica e o que faz no serviço `o` (u: quanto do serviço já foi). */
-function noServico(j: number, a: number, b: number, o: Tarefa, u: number, garagem: number): [Lugar, Acao, number] {
+function noServico(j: number, a: number, b: number, o: Tarefa, u: number, garagem: number, meia: number): [Lugar, Acao, number] {
   const base = lugares(a, b)[j]
   if (j >= 4) return [base, "macaco", 0]
   const esq = j % 2 === 0, s = esq ? 1 : -1, frente = j < 2, vira = esq ? -Math.PI / 2 : Math.PI / 2
   if (o === "pneus") {
     // com a roda fora, um passo para trás com ela; carregando, vai junto com o pneu
-    const m = pneuNaMao(u)
-    if (m) return [[base[0] + m.f, s * (m.l + 0.55), base[2]], "carrega", 0.6 + 0.4 * m.pe]
+    const m = mecanicoNaRoda(u)
+    if (m) return [[base[0] + m.f, s * (m.l + 0.55), base[2]], m.carrega ? "carrega" : null, m.ag]
     return [[base[0], s * (EQUIPE.ladoRoda + rodaFora(u)), base[2]], "roda", 1]
   }
   if (o === "frente" && frente) return [[a + 0.25, s * 1.15, vira], "chave", 0.25]
-  // nas pontas da asa que carregam (a velha até o cavalete, depois a nova até o lugar)
-  if (o === "traseira" && !frente) { const m = asaNaTroca(u, garagem).mao; return [[-b + ASA_F + m.f, m.l + s * 0.9, vira], "asa", 0] }
+  // nas pontas da asa que carregam (a velha até o cavalete, depois a nova até o lugar), por fora
+  // da lataria: a 0,9 m do meio eles ficavam dentro da traseira do carro (meia largura ~0,95 m);
+  // a meia largura + 0,3 m, os braços esticados alcançam a ponta da asa
+  // (o do lado de lá, levando a asa na diagonal entre o cavalete e o carro, ainda raspa a quina
+  // de trás por ~0,2 s: o caminho e o tempo da asa são de modelo.ts, TROCA_ASA)
+  if (o === "traseira" && !frente) { const m = asaNaTroca(u, garagem).mao; return [[-b + ASA_F + m.f, m.l + s * (meia + ASA_FORA), vira], "asa", 0] }
   // nas pontas do painel, para ele aparecer entre os dois
   if ((o === "esquerda" && esq) || (o === "direita" && !esq)) return [[frente ? 0.95 : -0.95, s * 1.6, vira], frente ? "painel" : "martelo", 0]
   // quem não está no serviço espera de pé na sua roda, com a pistola
   return [base, "espera", 0]
 }
 
-interface Pessoa { x: number; y: number; face: number; passo: number; agacha: number; anda: number; acao: Acao }
+/**
+ * Um mecânico: onde está (física), para onde olha, a fase do passo, quanto está agachado, a
+ * velocidade (m/s, `vx`/`vy`, e `anda`, o tamanho dela), o alvo do quadro anterior (`ax`/`ay`)
+ * e a velocidade do alvo que ele segue (`sx`/`sy`).
+ */
+interface Pessoa { x: number; y: number; face: number; passo: number; agacha: number; anda: number; acao: Acao; vx: number; vy: number; ax: number; ay: number; sx: number; sy: number }
 
 interface Garagem {
   s: number
   pessoas: Pessoa[]
   /** Pose de onde o carro parou na troca (para saber quando ele já foi). */
   parou: { x: number; y: number } | null
-  /** m que o carro está levantado agora. */
+  /** m que o carro está levantado agora, e a m/s com que ele cai quando o macaco solta. */
   ergue: number
+  queda: number
   quem: number
   /** A parada em andamento (oficina.ts) e quantos s dela já foram; null fora da troca. */
   plano: PlanoDaParada | null
@@ -351,8 +411,54 @@ function bombaDeCombustivel(): BufferGeometry {
 }
 
 const giro = (de: number, para: number) => Math.atan2(Math.sin(para - de), Math.cos(para - de))
-/** m do eixo de trás até o meio da asa (para onde vão os dois de trás). */
-const ASA_F = -0.35
+
+/**
+ * Um passo de `dt` s do mecânico rumo a (tx, ty), sem passar de `vel` m/s (ANDAR): ganha
+ * velocidade aos poucos, freia chegando e acompanha o alvo que anda. Devolve se ele se mexeu.
+ */
+/** Onde quem espera fica: no alvo do quadro anterior (parando ali), ou onde está. */
+const ondeParou = (pe: Pessoa): [number, number] => (Number.isFinite(pe.ax) ? [pe.ax, pe.ay] : [pe.x, pe.y])
+
+function andar(pe: Pessoa, tx: number, ty: number, vel: number, dt: number, direto = false): boolean {
+  const A = ANDAR
+  if (direto) {
+    // o puxão: reto até o alvo a `vel`, sem rampa (o passo para trás com o bico, ver o chamador)
+    const dx = tx - pe.x, dy = ty - pe.y, d = Math.hypot(dx, dy), anda = Math.min(d, vel * dt)
+    pe.ax = tx; pe.ay = ty
+    pe.sx = pe.sy = 0
+    if (anda < 1e-5) { pe.vx = pe.vy = 0; pe.anda = 0; return false }
+    pe.vx = (dx / d) * (anda / dt); pe.vy = (dy / d) * (anda / dt); pe.anda = anda / dt
+    pe.x += (dx / d) * anda; pe.y += (dy / d) * anda; pe.passo += anda * 3.4
+    return true
+  }
+  let fx = 0, fy = 0
+  if (dt > 0 && Number.isFinite(pe.ax)) {
+    const jx = tx - pe.ax, jy = ty - pe.ay
+    // mais rápido que alguém correndo com a peça (corrida × vel) não é o alvo andando, é um lugar novo
+    const j2 = jx * jx + jy * jy, max = A.corrida * vel * dt
+    if (j2 < A.salto * A.salto && j2 <= max * max) { fx = jx / dt; fy = jy / dt }
+  }
+  pe.ax = tx; pe.ay = ty
+  const dx = tx - pe.x, dy = ty - pe.y, d = Math.hypot(dx, dy)
+  const k = d > 1e-6 ? Math.min(vel, Math.sqrt(2 * A.freia * d), A.cauda * d) / d : 0
+  // a rampa vale para o que falta até o alvo; a velocidade do alvo que anda (a peça na mão, que
+  // já tem o seu próprio começo e fim suaves) entra inteira, senão a peça ia na frente das mãos
+  const ox = pe.vx - pe.sx, oy = pe.vy - pe.sy, ux = dx * k - ox, uy = dy * k - oy, u = Math.hypot(ux, uy), lim = A.acelera * dt
+  const r = u > lim ? lim / u : 1
+  let vx = fx + ox + ux * r, vy = fy + oy + uy * r
+  // seguindo, pode passar um pouco do seu passo (a asa da troca chega a ~6 m/s numa parada
+  // curta), até `corrida` vezes ele
+  const w = Math.hypot(vx, vy), teto = Math.min(A.corrida * vel, Math.max(vel, Math.hypot(fx, fy)))
+  if (w > teto) { vx *= teto / w; vy *= teto / w }
+  pe.vx = vx; pe.vy = vy; pe.sx = fx; pe.sy = fy
+  const v = Math.hypot(vx, vy)
+  pe.anda = v
+  if (v * dt < 1e-5) { pe.vx = pe.vy = pe.sx = pe.sy = 0; pe.anda = 0; return false }
+  pe.x += pe.vx * dt; pe.y += pe.vy * dt; pe.passo += v * dt * 3.4
+  return true
+}
+/** m do eixo de trás até o meio da asa (para onde vão os dois de trás), e da lateral do carro até eles. */
+const ASA_F = -0.35, ASA_FORA = 0.3
 
 const idx = (p: Pista, s: number) => ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
 
@@ -391,21 +497,26 @@ export class EquipeDoBox {
   private cor = new Color()
   private vista: Dano = novoDano()
   private t = 0
+  /** O ângulo de cada ombro agora (dois por pessoa; NaN antes do primeiro quadro), o passo de agora e se algum ainda vai para a pose. */
+  private ombros: Float32Array
+  private dtPose = 0
+  private bracosMexendo = false
 
   private p: Pista
   private pit: Pit
 
   constructor(p: Pista, pit: Pit, doJogador: number, cena?: Scene, minhas: CoresMinhas | null = null) {
     this.p = p; this.pit = pit
+    this.ombros = new Float32Array(2 * pit.garagens.length * NA_GARAGEM).fill(NaN)
     this.garagens = pit.garagens.map((s) => {
       const [bx, by, bf] = this.naGaragem(s, ABASTECE.bomba[0], ABASTECE.bomba[1])
       const g: Garagem = {
-        s, pessoas: [], parou: null, ergue: 0, quem: NaN, plano: null, feito: 0, agora: null, fora: new Float32Array(4), novas: [false, false, false, false], esconde: [false, false, false, false], asaU: -1, asaLado: pit.lado, mao: null, pneuU: -1, velhos: null,
+        s, pessoas: [], parou: null, ergue: 0, queda: 0, quem: NaN, plano: null, feito: 0, agora: null, fora: new Float32Array(4), novas: [false, false, false, false], esconde: [false, false, false, false], asaU: -1, asaLado: pit.lado, mao: null, pneuU: -1, velhos: null,
         abasteceu: false, engatado: false, borbulha: false, soltou: false, bomba: { x: bx, y: by, psi: bf }, desvio: null,
       }
       for (let j = 0; j < NA_GARAGEM; j++) {
         const [x, y, face] = this.naPorta(s, j)
-        g.pessoas.push({ x, y, face, passo: 0, agacha: 0, anda: 0, acao: null })
+        g.pessoas.push({ x, y, face, passo: 0, agacha: 0, anda: 0, acao: null, vx: 0, vy: 0, ax: NaN, ay: NaN, sx: 0, sy: 0 })
       }
       return g
     })
@@ -494,7 +605,11 @@ export class EquipeDoBox {
     const gira = !!onde && o === "pneus" && (u < RODA.solta || (u >= RODA.entrou && u < RODA.aperta))
     if (gira && !g.gira && onde) this.sons.push({ tipo: "parafusa", x: onde.x, y: onde.y })
     g.gira = gira
-    const batida = Math.floor((this.t * 9) / (2 * Math.PI))
+    // a batida quando o martelo desce no painel: o braço do mecânico j (1,1 + 0,8·máx(0, sen(9t + j)))
+    // volta ao painel na fase π e chega uns 0,42 rad depois, porque o braço segue a pose (BRACOS).
+    // Antes o som caía na fase 0: até 0,13 s antes da pancada
+    const jm = o === "esquerda" ? 2 : 3
+    const batida = Math.floor((this.t * 9 + jm - Math.PI - Math.atan(9 / BRACOS.segue)) / (2 * Math.PI))
     if (onde && (o === "esquerda" || o === "direita") && batida !== g.batida) this.sons.push({ tipo: "martela", x: onde.x, y: onde.y })
     g.batida = batida
     if (this.sons.length > 16) this.sons.splice(0, this.sons.length - 16) // ninguém lendo (sem som)
@@ -591,7 +706,7 @@ export class EquipeDoBox {
           if (lugar) {
             const [f, l, o] = lugar, cs = Math.cos(pose!.psi), sn = Math.sin(pose!.psi)
             tx = pose!.x + cs * f - sn * l; ty = pose!.y + sn * f + cs * l; tf = pose!.psi + o
-          } else if (comMangueira) { tx = pe.x; ty = pe.y; tf = pe.face } // esperando o carro sair
+          } else if (comMangueira) { [tx, ty] = ondeParou(pe); tf = pe.face } // esperando o carro sair
           else { [tx, ty, tf] = this.naPorta(g.s, j); vel = EQUIPE.volta }
           pe.acao = enchendo && lugar ? "mangueira" : "bico"
         } else if (pose && L) {
@@ -599,20 +714,22 @@ export class EquipeDoBox {
           if (vem) {
             // fora do caminho: os das rodas um passo para fora, os do macaco do lado da garagem
             const [f, l, o] = L[j]
-            lugar = j < 4 ? [f, Math.sign(l) * (EQUIPE.ladoRoda + EQUIPE.espera), o] : [j === 4 ? pose.a + 1 : -pose.b - 0.8, G * (EQUIPE.ladoRoda + EQUIPE.espera), -G * Math.PI / 2]
+            lugar = j < 4 ? [f, Math.sign(l) * (EQUIPE.ladoRoda + EQUIPE.espera), o] : [f, G * EQUIPE.esperaMacaco, -G * Math.PI / 2]
             pe.acao = j < 4 ? "espera" : null
           } else if (vaiTrocar && g.agora) {
-            const [l, acao, a] = noServico(j, pose.a, pose.b, g.agora.o, g.agora.u, G)
+            const [l, acao, a] = noServico(j, pose.a, pose.b, g.agora.o, g.agora.u, G, (c?.largura ?? ABASTECE.largura) / 2)
             lugar = l; pe.acao = acao; ag = a
           } else if (c?.fase !== "fica") pe.acao = j < 4 ? "espera" : null
           const [f, l, o] = lugar, cs = Math.cos(pose.psi), sn = Math.sin(pose.psi)
           tx = pose.x + cs * f - sn * l; ty = pose.y + sn * f + cs * l; tf = pose.psi + o
-        } else if (c && !foi) { tx = pe.x; ty = pe.y; tf = pe.face; pe.acao = j < 4 ? "espera" : null } // esperando o carro sair
+        } else if (c && !foi) { [tx, ty] = ondeParou(pe); tf = pe.face; pe.acao = j < 4 ? "espera" : null } // esperando o carro sair
         else { [tx, ty, tf] = this.naPorta(g.s, j); vel = EQUIPE.volta }
+        // o da mangueira, com o tanque cheio, puxa o bico e dá o passo para trás num tranco: a
+        // bomba para ~0,13 s antes do fim da troca de pneus e o passo tem de caber ali
+        // (abastecimento.test.ts); o resto da equipe anda com rampa (ANDAR)
+        const puxa = j === ABASTECEDOR && vaiTrocar && T > 0 && !enchendo
+        if (andar(pe, tx, ty, vel, dt, puxa)) mexeu = true
         const dx = tx - pe.x, dy = ty - pe.y, d = Math.hypot(dx, dy)
-        const anda = Math.min(d, vel * dt)
-        if (anda > 1e-4) { pe.x += (dx / d) * anda; pe.y += (dy / d) * anda; pe.passo += anda * 3.4; mexeu = true }
-        pe.anda = dt > 0 ? anda / dt : 0
         // de longe olha para onde anda; chegando, para onde o lugar manda
         const olha = d > 0.4 ? Math.atan2(dy, dx) : tf
         const vira = giro(pe.face, olha)
@@ -623,16 +740,20 @@ export class EquipeDoBox {
         const agacha = chegou ? ag : 0
         if (pe.agacha !== agacha) { pe.agacha += Math.sign(agacha - pe.agacha) * Math.min(Math.abs(agacha - pe.agacha), dt * 4); mexeu = true }
       })
-      // o macaco: sobe com a equipe no lugar e fica em cima a parada toda; desce de uma vez no fim
+      // o macaco: sobe com a equipe no lugar e fica em cima a parada toda; no fim solta e o carro
+      // cai com a gravidade (antes descia num quadro só)
       const alvo = vaiTrocar && (g.ergue > 0 || prontos >= EQUIPE.pessoas - 1) ? EQUIPE.ergue : 0
       const antes = g.ergue
-      g.ergue = alvo > g.ergue ? Math.min(alvo, g.ergue + (EQUIPE.ergue / EQUIPE.sobe) * dt) : alvo
+      if (alvo > g.ergue) { g.ergue = Math.min(alvo, g.ergue + (EQUIPE.ergue / EQUIPE.sobe) * dt); g.queda = 0 }
+      else if (alvo < g.ergue) { g.queda += GRAVIDADE * dt; g.ergue = Math.max(alvo, g.ergue - g.queda * dt) }
+      else g.queda = 0
       if (g.ergue !== antes) mexeu = true
       if (c?.fase === "fica" && prontos > 0) mexeu = true // a festa não para
       if (vaiTrocar) mexeu = true // as ferramentas não param
       this.ouvirBomba(g, T)
     })
-    if (this.partes.length && (mexeu || this.festa(carros))) this.posar(carros)
+    this.dtPose = dt
+    if (this.partes.length && (mexeu || this.bracosMexendo || this.festa(carros))) this.posar(carros)
   }
 
   /** As rodas na troca de pneus: a velha sai do cubo e a nova entra (pela fração do serviço). */
@@ -804,7 +925,22 @@ export class EquipeDoBox {
   }
 
   /** As matrizes de cada parte de cada mecânico, das ferramentas e das peças. */
+  /**
+   * O ombro `n` indo para a pose `alvo` (BRACOS), no passo de agora: devolve onde ele está. Na
+   * primeira vez vai direto (montando a cena).
+   */
+  private seguirBraco(n: number, alvo: number): number {
+    const antes = this.ombros[n], dt = this.dtPose
+    if (!Number.isFinite(antes)) { this.ombros[n] = alvo; return alvo }
+    const B = BRACOS, passo = Math.max(-B.teto * dt, Math.min(B.teto * dt, (alvo - antes) * Math.min(1, B.segue * dt)))
+    const agora = antes + passo
+    this.ombros[n] = agora
+    if (Math.abs(alvo - agora) > 1e-3) this.bracosMexendo = true
+    return agora
+  }
+
   private posar(carros: readonly CarroNoBox[]) {
+    this.bracosMexendo = false
     const [coxas, canelas, troncos, cabecas, bracos, viseiras, faixas, rostos] = this.partes, p = this.p, t = this.t
     this.garagens.forEach((g, k) => {
       const c = carros.find((x) => x.quem === g.quem)
@@ -828,12 +964,14 @@ export class EquipeDoBox {
           const { a1, joelho, a2 } = pernaNaPose(quadril, ag, s * balanco, lado)
           this.parte(coxas, 2 * u + lado, 0, quadril, s * 0.11, a1)
           this.parte(canelas, 2 * u + lado, PERNA.coxa * Math.sin(a1), joelho, s * 0.11, a2)
-          let ombro: number
+          // treme: a vibração da ferramenta, rápida demais para o braço seguir (entra por cima da pose)
+          let ombro: number, treme = 0
           if (j === ABASTECEDOR) {
             // o bico na mão direita: encaixado na boca (o braço firme, tremendo de leve com a bomba)
             // ou carregado baixo; a esquerda segura a mangueira. Ele não larga o bico nem na festa
             const encaixado = pe.acao === "mangueira" && parado
-            ombro = lado ? (encaixado ? ABASTECE.ombro + 0.012 * Math.sin(t * 41) : 0.45 - 0.5 * balanco) : encaixado ? 0.7 : 0.25 - s * balanco
+            ombro = lado ? (encaixado ? ABASTECE.ombro : 0.45 - 0.5 * balanco) : encaixado ? 0.7 : 0.25 - s * balanco
+            if (lado && encaixado) treme = 0.012 * Math.sin(t * 41)
             if (lado) ferramenta = BICO
           } else if (venceu && parado) ombro = 2.8 + 0.15 * Math.sin(t * 6 + j)
           else if (festa && parado) ombro = 1.25 + 0.3 * Math.sin(t * 14 + j + lado * Math.PI) // aplaudindo
@@ -842,7 +980,8 @@ export class EquipeDoBox {
             // fim a mão livre sobe: a roda dele está pronta
             const bate = u0 < RODA.solta || (u0 >= RODA.entrou && u0 < RODA.aperta) ? 0.05 * Math.sin(t * 70) : 0
             const pronto = u0 >= RODA.aperta || g.agora?.o !== "pneus"
-            ombro = u0 >= RODA.solta && u0 < RODA.entrou ? 1.05 : !lado && pronto ? 2.75 : 1.25 + bate
+            ombro = u0 >= RODA.solta && u0 < RODA.entrou ? 1.05 : !lado && pronto ? 2.75 : 1.25
+            if (ombro === 1.25) treme = bate
             if (lado) ferramenta = 0
           } else if (a === "carrega") ombro = 0.95 + 0.25 * (pneuNaMao(u0)?.pe ?? 0) // as duas mãos no pneu
           else if (a === "macaco") ombro = 0.8 // segurando o macaco
@@ -855,6 +994,7 @@ export class EquipeDoBox {
             ombro = m.carrega ? Math.max(0.55, Math.min(1.9, 1.4 + 1.3 * m.mao.h)) : -s * balanco
           }
           else { ombro = -s * balanco; if (lado && a === "espera") ferramenta = 0 }
+          ombro = this.seguirBraco(2 * u + lado, ombro) + treme
           this.parte(bracos, 2 * u + lado, 0, 1.36 - 0.42 * ag, s * 0.265, ombro)
           if (lado) mao = ombro
         }
@@ -935,6 +1075,9 @@ export class EquipeDoBox {
   }
 }
 
+/** A bandeirada: rad que a haste vai para cada lado, a fração disso que vem do ombro, e s até o movimento abrir todo. */
+export const BANDEIRA = { lado: 0.9, ombro: 0.35, comeca: 0.6 }
+
 /** Textura quadriculada da bandeira (6 × 4 casas). */
 function texBandeira(): CanvasTexture {
   const cv = document.createElement("canvas"); cv.width = 96; cv.height = 64
@@ -952,6 +1095,10 @@ export class Bandeirada {
   private haste = new Group()
   private pano: Mesh<PlaneGeometry>
   private base: Float32Array
+  /** O braço erguido do fiscal (a haste vai na mão dele) e o ângulo dele parado. */
+  private braco: Group | null
+  private bracoBase = 0
+  /** s desde que a bandeira apareceu (zera quando some). */
   private t = 0
 
   constructor(p: Pista, pit: Pit) {
@@ -967,32 +1114,42 @@ export class Bandeirada {
     const fiscal = montarPiloto(0xff7a00, 0xf4f4f4, "aceno")
     fiscal.position.y = 1.1
     this.grupo.add(fiscal)
-    // a haste sai da mão erguida; o pano preso no alto dela
-    this.haste.position.set(0.5, 1.1 + 2.0, 0.1)
+    // a haste vai na mão do braço erguido (o ombro balança junto com a bandeira); antes ela
+    // girava solta no ar em cima de um braço parado
+    this.braco = ((fiscal.userData.bracos as Group[] | undefined) ?? [])[0] ?? null
+    if (this.braco) { this.bracoBase = this.braco.rotation.z; this.haste.position.set(0, -0.6, 0.1); this.braco.add(this.haste) }
+    else this.haste.position.set(0.5, 1.1 + 2.0, 0.1)
     const vara = new Mesh(new CylinderGeometry(0.025, 0.025, 1.4, 6).translate(0, 0.7, 0), new MeshLambertMaterial({ color: 0x3b3b3b }))
     this.haste.add(vara)
     const geo = new PlaneGeometry(1.1, 0.75, 10, 1).translate(0.55, 1.4 - 0.375, 0)
     this.pano = new Mesh(geo, new MeshBasicMaterial({ map: texBandeira(), side: DoubleSide }))
     this.base = Float32Array.from(geo.attributes.position.array as Float32Array)
     this.haste.add(this.pano)
-    this.grupo.add(this.haste)
+    if (!this.braco) this.grupo.add(this.haste)
+    this.grupo.visible = false
+    this.passo(true, 0)
     this.grupo.visible = false
   }
 
   /** Agita a bandeira (`ligada`) ou esconde o fiscal. */
   passo(ligada: boolean, dt: number) {
     this.grupo.visible = ligada
-    if (!ligada) return
+    if (!ligada) { this.t = 0; return }
     this.t += dt
-    const t = this.t
-    // o oito no ar: a haste vai de um lado a outro e balança para a frente e para trás
-    this.haste.rotation.z = 0.25 + 0.9 * Math.sin(t * 4.2)
-    this.haste.rotation.x = 0.35 * Math.sin(t * 8.4)
+    const t = this.t, k = suave(t / BANDEIRA.comeca)
+    // o oito no ar: a haste vai de um lado a outro (0,9 rad, um terço disso no ombro) e balança
+    // para a frente e para trás; começa parada e abre o movimento em BANDEIRA.comeca s
+    const lado = BANDEIRA.lado * k * Math.sin(t * 4.2)
+    if (this.braco) {
+      this.braco.rotation.z = this.bracoBase + BANDEIRA.ombro * lado
+      this.haste.rotation.z = 0.25 - this.bracoBase + (1 - BANDEIRA.ombro) * lado
+    } else this.haste.rotation.z = 0.25 + lado
+    this.haste.rotation.x = 0.35 * k * Math.sin(t * 8.4)
     // o pano ondula, mais na ponta solta
     const pos = this.pano.geometry.attributes.position, a = pos.array as Float32Array
     for (let v = 0; v < pos.count; v++) {
       const x = this.base[3 * v]
-      a[3 * v + 2] = this.base[3 * v + 2] + Math.sin(x * 6 - t * 14) * 0.09 * x
+      a[3 * v + 2] = this.base[3 * v + 2] + Math.sin(x * 6 - t * 14) * 0.09 * x * (0.35 + 0.65 * k)
     }
     pos.needsUpdate = true
   }

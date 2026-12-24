@@ -52,6 +52,12 @@ const BOX = { antes: 1.5, freia: 2.8, sai: 4, espera: 1.5, kmh: PIT.limite }
 /** O tanque da cena do abastecimento (dono, 24/12: "o número subindo"): de 11,4 até 26,2 L. */
 export const ABASTECE_VITRINE = { de: 11.4, ate: 26.2 }
 
+/**
+ * A câmera da chegada: m do carro (no máximo), m antes da mureta, altura, meia abertura do arco
+ * (rad, a partir de olhar de lado) e a rapidez do vai e vem (rad/s).
+ */
+export const CHEGADA = { raio: 9, folga: 0.8, alto: 3.5, arco: 1.2, vel: 0.25 }
+
 const i0 = (p: Pista, s: number) => ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
 
 /** O carro batido de cada parada: a frente e o lado esquerdo amassados, a traseira de leve e a roda da frente esquerda torta e furada. */
@@ -176,8 +182,10 @@ export class VitrineAnimacoes {
       } else if (u < chega + troca) { s = vaga; v = 0; fase = "troca"; feito = u - chega } else {
         // pronto: o carro sai consertado como a equipe deixou
         if (!this.consertou) { concluirParada(this.plano, c.dano); this.consertou = true }
-        const f = Math.min(1, (u - chega - troca) / B.sai)
-        s = vaga + 0.5 * v0 * B.sai * f * f; v = v0 * f; fase = "sai"
+        // acelera até o limitador e segue nele: antes parava a 44 m, no meio do quadro, e na volta
+        // seguinte sumia de lá
+        const d = u - chega - troca, f = Math.min(1, d / B.sai)
+        s = vaga + 0.5 * v0 * B.sai * f * f + v0 * Math.max(0, d - B.sai); v = v0 * f; fase = "sai"
       }
       i = this.por(s, lado, v)
       const abastece = id === "abastece"
@@ -191,9 +199,7 @@ export class VitrineAnimacoes {
     } else if (id === "chegada") {
       i = this.por(vaga, lado, 0)
       this.lista.push({ quem: -1, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase: "fica", venceu: true })
-      // a câmera dá a volta devagar
-      const a = this.t * 0.25, m = pontoLateral(p, i, lado)
-      olhar = { de: [m.x + Math.cos(a) * 9, m.y + Math.sin(a) * 9, p.z[i] + 3.5], para: [m.x, m.y, p.z[i] + 0.8], fov: 50 }
+      olhar = this.voltaNaChegada(i, lado)
     } else if (id === "bandeira" || id === "torcida" || id === "festa") {
       // uma volta curta pela reta: o carro passa pela linha a 180 km/h e some de novo
       const v = 50, s = ((this.t * v) % 500) - 250
@@ -252,6 +258,22 @@ export class VitrineAnimacoes {
     this.som?.atualizar(c, { gas: c.vx > 1 ? 0.9 : 0, zebra: 0, grama: 0, brita: 0, impacto: 0, raspa: 0, ar: c.vx })
     this.letreiro(hud, id === "volante" ? `volante ${Math.round((this.c3.volanteNaMao ?? 0) * 180 / Math.PI)}° · rodas ${Math.round(c.delta * 180 / Math.PI)}°` : id === "capotar" ? "esta pista não tem salsicha" : extra)
     return i
+  }
+
+  /**
+   * A câmera da chegada: vai e volta devagar num arco do lado da pit lane, de trás do carro até a
+   * frente dele, olhando para a garagem. Antes ela dava a volta inteira a 9 m do carro e metade
+   * do tempo ficava dentro das garagens (a porta fica a ~2,2 m do carro) e passava pela tela da
+   * mureta; agora o raio cabe entre o carro e a mureta (CHEGADA.folga m antes dela).
+   */
+  private voltaNaChegada(i: number, lado: number): Olhar {
+    const p = this.p, pit = p.pit!, C = CHEGADA, m = pontoLateral(p, i, lado)
+    const r = Math.min(C.raio, Math.abs(lado) - (pit.mureta + PIT.meiaMureta) - C.folga)
+    const a = C.arco * Math.sin(this.t * C.vel), h = p.rumo[i], fora = -pit.lado
+    // para fora (o lado da pista) e ao longo da pista
+    const nx = -Math.sin(h) * fora, ny = Math.cos(h) * fora, tx = Math.cos(h), ty = Math.sin(h)
+    const x = m.x + r * (Math.cos(a) * nx + Math.sin(a) * tx), y = m.y + r * (Math.cos(a) * ny + Math.sin(a) * ty)
+    return { de: [x, y, p.z[i] + C.alto], para: [m.x, m.y, p.z[i] + 0.8], fov: 50 }
   }
 
   /** O nome da cena e as teclas, no alto da tela. */
