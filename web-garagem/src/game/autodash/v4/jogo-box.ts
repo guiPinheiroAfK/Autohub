@@ -245,7 +245,9 @@ export function carrosNoBox(jg: Jogo): CarroNoBox[] {
   let venceu = "", melhor = Infinity
   for (const [nome, t] of jg.corrida?.chegada ?? []) if (t < melhor) { melhor = t; venceu = nome }
   const por = (quem: number, c: Carro, vaga: number, fase: FaseNoBox | null, nome: string, plano: PlanoDaParada | null = null, falta = 0, composto = c.pneu?.composto) => {
-    if (fase) out.push({ quem, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase, venceu: nome === venceu, plano: fase === "troca" ? plano : null, feito: plano ? plano.total - falta : 0, composto })
+    if (fase) out.push({ quem, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase, venceu: nome === venceu, plano: fase === "troca" ? plano : null, feito: plano ? plano.total - falta : 0, composto,
+      // o homem da mangueira (equipe3d.ts): só quem gasta combustível, na boca do tanque deste carro
+      abastece: quem < 0 && c.combustivel !== undefined && w.box.tanque !== undefined, carro: c.def.id, largura: c.def.largura })
   }
   const fase = (b: ParadaRival, s: number): FaseNoBox | null =>
     b.fase === "troca" ? (b.fica ? "fica" : "troca") : b.fase === "sai" ? "sai" : b.vaga - s < EQUIPE_SAI && b.vaga - s > -PIT.folgaBox ? "vem" : null

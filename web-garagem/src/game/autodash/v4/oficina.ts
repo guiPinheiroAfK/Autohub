@@ -54,6 +54,16 @@ export function planoDaParada(temPneu: boolean, d: Dano | undefined, servico: Se
   return { servico, passos, total: t, ...(litros > 0 ? { litros } : {}) }
 }
 
+/**
+ * O abastecimento (dono, 24/12: "só falta animação abastecendo, o número subindo"): a bomba
+ * corre desde que o carro para, na vazão de COMBUSTIVEL, junto com o resto do serviço. s que
+ * leva (0 sem litros).
+ */
+export const tempoDoAbastecimento = (plano: PlanoDaParada) => (plano.litros ?? 0) / COMBUSTIVEL.vazao
+
+/** Litros que já entraram `feito` s depois de parar: sobem na vazão da bomba até o pedido. */
+export const litrosPostos = (plano: PlanoDaParada, feito: number) => Math.min(plano.litros ?? 0, Math.max(0, feito) * COMBUSTIVEL.vazao)
+
 /** No fim da parada, o dano como a equipe deixou (o pneu novo é de quem chama: o composto muda). */
 export function concluirParada(plano: PlanoDaParada, d: Dano | undefined) {
   if (!d) return

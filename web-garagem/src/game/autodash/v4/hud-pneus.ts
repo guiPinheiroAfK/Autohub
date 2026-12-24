@@ -77,6 +77,31 @@ function escolhaDaParada(x: CanvasRenderingContext2D, L: number, e: EstadoPneus)
   x.restore()
 }
 
+/** Litros com a vírgula decimal: 26,2. */
+export const litrosNaTela = (l: number) => l.toFixed(1).replace(".", ",")
+
+/**
+ * "ABASTECENDO 11,4 → 26,2 L" (dono, 24/12: "o número subindo"): de quanto o tanque já tem até
+ * onde a equipe enche; cheio, "TANQUE 26,2 L". `de`: os litros quando o carro parou; `posto`:
+ * os que já entraram; `litros`: o pedido.
+ */
+export function textoDoAbastecimento(de: number, posto: number, litros: number): string {
+  return posto >= litros - 1e-6 ? `TANQUE ${litrosNaTela(de + litros)} L` : `ABASTECENDO ${litrosNaTela(de + posto)} → ${litrosNaTela(de + litros)} L`
+}
+
+/** O texto do abastecimento e a barra dele embaixo, enchendo da esquerda (centrado em `cx`, o alto do texto em `y`). */
+function barraDoAbastecimento(x: CanvasRenderingContext2D, cx: number, y: number, de: number, posto: number, litros: number) {
+  const W = 170, H = 6, u = Math.min(1, posto / litros), cheio = u >= 1 - 1e-6
+  x.save()
+  x.textAlign = "center"; x.textBaseline = "alphabetic"
+  x.font = "bold 12px system-ui"; x.fillStyle = cheio ? COR.bom : "#fbbf24"
+  x.fillText(textoDoAbastecimento(de, posto, litros), cx, y + 12)
+  x.shadowBlur = 0
+  x.fillStyle = "rgba(17,24,39,.85)"; x.beginPath(); x.roundRect(cx - W / 2, y + 18, W, H, 3); x.fill()
+  if (u > 0) { x.fillStyle = cheio ? COR.bom : "#fbbf24"; x.beginPath(); x.roundRect(cx - W / 2, y + 18, Math.max(H, W * u), H, 3); x.fill() }
+  x.restore()
+}
+
 /** Cor de uma roda pelo desgaste: verde, amarela no meio, laranja perto do penhasco, vermelha passada dele. */
 const corDaRoda = (d: number) => (d < 0.35 ? COR.bom : d < 0.6 ? COR.aviso : d < PNEU_GASTO.penhasco ? "#fb923c" : COR.ruim)
 
@@ -164,6 +189,7 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
     const pneus = b.plano?.passos.some((p) => p.o === "pneus")
     if (e.pneu && pneus) x.fillText(`entra o ${COMPOSTOS[b.trocar].nome.toLowerCase()}${b.plano?.servico === "pneus" ? " · a lataria fica" : ""}`, L / 2, my + 18)
+    if (b.abastece && b.plano?.litros) barraDoAbastecimento(x, L / 2, my + (e.pneu && pneus ? 34 : 16), b.abastece.de, b.abastece.posto, b.plano.litros)
   } else if (b.naPit) {
     x.font = "bold 18px system-ui"; x.fillStyle = b.limitador ? "#fb923c" : "#e5e7eb"
     x.fillText(b.limitador ? `LIMITADOR ${PIT.limite} km/h` : "PIT LANE", L / 2, my)

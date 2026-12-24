@@ -21,13 +21,20 @@
 // A bandeira quadriculada: um fiscal em cima do muro, logo antes da linha, do lado oposto aos
 // boxes, agita a bandeira desde que o primeiro recebe a bandeirada.
 //
-// Peso: os 42 mecânicos são 8 InstancedMesh (coxas, canelas, tronco, capacete, braços, viseira,
-// faixas e rosto), as ferramentas 3 (pistola, chave, martelo), as peças 3 (painel, tampa, asa) e
-// os pneus do chão 2: 16 chamadas. As
+// O abastecimento (dono, 24/12: "só falta animação abastecendo, o número subindo"): um sétimo
+// mecânico, o da mangueira, espera ao lado da bomba no fundo da garagem. Com combustível na
+// prova, ele sai com a equipe, vai até a boca do tanque (do lado de cada carro, BOCA_DO_TANQUE),
+// encaixa o bico e segura enquanto a bomba corre (oficina.ts, tempoDoAbastecimento), junto com a
+// troca de pneu; acabou, solta e dá um passo para trás. A mangueira vai da mão dele ao chão e
+// pelo chão até a bomba (por trás do carro, quando a boca fica do lado de lá).
+//
+// Peso: os 49 mecânicos são 8 InstancedMesh (coxas, canelas, tronco, capacete, braços, viseira,
+// faixas e rosto), as ferramentas 4 (pistola, chave, martelo e o bico da mangueira), as peças 3
+// (painel, tampa, asa), os pneus do chão 2, a mangueira 1 e as bombas 1: 19 chamadas. As
 // matrizes só sobem para a placa de vídeo quando alguém se mexe.
 import {
   BoxGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial,
-  PlaneGeometry, RingGeometry, type Scene, SphereGeometry, type BufferGeometry,
+  PlaneGeometry, Quaternion, RingGeometry, type Scene, SphereGeometry, Vector3, type BufferGeometry,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { DANO, type Dano, ZONAS_DANO, novoDano } from "./dano"
@@ -68,7 +75,7 @@ export function pernaNaPose(quadril: number, ag: number, anda: number, lado: num
 
 /** Tons de pele dos mecânicos (o rosto aberto no capacete). */
 const PELES = [0xf1c7a5, 0xd9a47c, 0xa8724d, 0x7a4b2f, 0xe8b894, 0xc68b5f]
-import { type PlanoDaParada, type Tarefa, servicoEm } from "./oficina"
+import { type PlanoDaParada, type Tarefa, servicoEm, tempoDoAbastecimento } from "./oficina"
 import { COMPOSTOS, type Composto } from "./pneus"
 import { alturaNaPista } from "./fitas-da-pista"
 import { type CoresMinhas, identidade } from "./garagens3d"
@@ -100,7 +107,55 @@ export interface CarroNoBox {
   feito?: number
   /** O composto dos pneus novos (a faixa na cor dele, pneus.ts). */
   composto?: Composto
+  /**
+   * A prova tem combustível: o da mangueira sai com a equipe e espera o carro na boca do tanque.
+   * Sem isso, ele só sai quando a parada começa com litros no plano (e corre até o carro).
+   */
+  abastece?: boolean
+  /** O id do carro (CarroDef.id): o lado da boca do tanque (BOCA_DO_TANQUE). */
+  carro?: string
+  /** m de largura do carro (CarroDef.largura): até onde o bico entra. */
+  largura?: number
 }
+
+/** Onde fica a boca do tanque: `lado` +1 à esquerda do carro, -1 à direita; `atras` m à frente do eixo de trás. */
+export interface BocaDoTanque { lado: 1 | -1; atras: number }
+
+/**
+ * A boca do tanque de cada carro (o id sem o acerto: "zenite-1-asa-baixa" é "zenite"). Na
+ * lateral, atrás da cabine e à frente da roda de trás, onde o carro de corrida tem o engate
+ * rápido: longe o bastante da roda para o mecânico do pneu de trás trabalhar. Quem não está na
+ * tabela usa a padrão, atrás à esquerda.
+ */
+export const BOCA_PADRAO: BocaDoTanque = { lado: 1, atras: 0.95 }
+export const BOCA_DO_TANQUE: Record<string, BocaDoTanque> = {
+  carcara: { lado: 1, atras: 0.95 }, tormenta: { lado: -1, atras: 0.95 }, sucuarana: { lado: 1, atras: 1.0 },
+  brasa: { lado: -1, atras: 1.0 }, cangaceiro: { lado: 1, atras: 0.9 }, zenite: { lado: -1, atras: 1.05 },
+  estrela: { lado: 1, atras: 1.05 }, raijin: { lado: -1, atras: 0.9 }, hayate: { lado: -1, atras: 0.9 },
+  kitsune: { lado: 1, atras: 0.9 }, taifu: { lado: 1, atras: 0.9 }, oni: { lado: -1, atras: 0.9 },
+  faisca: { lado: 1, atras: 0.85 }, tropeiro: { lado: -1, atras: 0.95 },
+}
+export const bocaDoTanque = (id?: string): BocaDoTanque => (id && BOCA_DO_TANQUE[id.split("-")[0]]) || BOCA_PADRAO
+
+/**
+ * O mecânico da mangueira: o ombro com o bico encaixado (rad, para a frente) e o bico (m, e
+ * rad abaixo da horizontal), quanto ele entra na boca, o passo para trás depois de soltar, e
+ * onde ficam ele e a bomba na garagem (m: x de um lado ao outro, z da porta para dentro; longe
+ * do carrinho, dos pneus nas mantas e dos monitores de garagens3d.ts).
+ */
+export const ABASTECE = { ombro: 1.0, bico: 0.45, inclina: 0.5, entra: 0.06, recua: 0.55, espera: [1.7, 2.5], bomba: [2.6, 2.6], largura: 1.9 } as const
+/** m do braço, do ombro à mão (o mesmo das ferramentas), e a altura do ombro em pé. */
+const BRACO = 0.58, OMBRO = 1.36
+/** Do corpo do mecânico até a ponta do bico encaixado: m para a frente e altura. */
+export const PONTA_DO_BICO = {
+  frente: BRACO * Math.sin(ABASTECE.ombro) + ABASTECE.bico * Math.cos(ABASTECE.inclina),
+  alto: OMBRO - BRACO * Math.cos(ABASTECE.ombro) - ABASTECE.bico * Math.sin(ABASTECE.inclina),
+}
+/** m de lado do braço direito (o do bico): ele fica deslocado ao longo do carro para o bico cair na boca. */
+const OMBRO_LADO = 0.265
+
+/** m do meio do carro até onde o da mangueira fica com o bico encaixado. */
+export const ladoDoAbastecedor = (largura: number = ABASTECE.largura) => largura / 2 - ABASTECE.entra + PONTA_DO_BICO.frente
 
 export const EQUIPE = {
   /** Mecânicos por garagem: as quatro rodas, o macaco da frente e o de trás. */
@@ -126,6 +181,10 @@ export const EQUIPE = {
   /** m antes da linha de chegada em que fica o fiscal da bandeirada. */
   antesDaLinha: 7,
 }
+
+/** Gente em cada garagem: os seis da troca e, por último (o índice EQUIPE.pessoas), o da mangueira. */
+export const NA_GARAGEM = EQUIPE.pessoas + 1
+const ABASTECEDOR = EQUIPE.pessoas
 
 /**
  * Pneus (fração do serviço, 2,6 s como uma parada de verdade; dono, 15/12: "parece que eles só
@@ -158,7 +217,7 @@ export function pneuNaMao(u: number): { f: number; l: number; h: number; pe: num
 }
 
 /** O que cada um faz agora: a ferramenta na mão e a pose dos braços. */
-type Acao = "espera" | "roda" | "carrega" | "macaco" | "chave" | "painel" | "martelo" | "asa" | null
+type Acao = "espera" | "roda" | "carrega" | "macaco" | "chave" | "painel" | "martelo" | "asa" | "mangueira" | "bico" | null
 
 /** m que a roda está fora do cubo na fração `u` da troca de pneus (sai, fica fora, entra). */
 function rodaFora(u: number): number {
@@ -234,10 +293,62 @@ interface Garagem {
   pneuU: number
   /** Onde ficaram os pneus velhos no chão (a pose do carro quando saíram); somem quando a equipe volta. */
   velhos: { x: number; y: number; psi: number; a: number; b: number } | null
+  /** O da mangueira está fora com o carro nesta passagem (abasteceu ou a prova tem combustível). */
+  abasteceu: boolean
+  /** O bico encaixado na boca agora, a bomba já borbulhando (som) e o clique de soltar já tocado. */
+  engatado: boolean
+  borbulha: boolean
+  soltou: boolean
+  /** Onde fica a bomba (física) e onde o da mangueira espera ao lado dela. */
+  bomba: { x: number; y: number; psi: number }
+  /** Por onde a mangueira passa no chão quando a boca fica do lado de lá do carro (atrás dele); null: reta até a bomba. */
+  desvio: { x: number; y: number } | null
 }
 
-/** Um barulho da equipe para o som tocar (som-do-box.ts): onde (física: x, y) e o quê. */
-export interface SomDaEquipe { tipo: "parafusa" | "martela"; x: number; y: number }
+/**
+ * Um barulho da equipe para o som tocar (som-do-box.ts): onde (física: x, y) e o quê. A bomba
+ * borbulha `dur` s (o que falta do abastecimento) e o bico estala ao soltar.
+ */
+export interface SomDaEquipe { tipo: "parafusa" | "martela" | "abastece" | "solta"; x: number; y: number; dur?: number }
+
+/** O eixo do cilindro da mangueira (o y do Three). */
+const CIMA = new Vector3(0, 1, 0)
+
+/**
+ * O bico da mangueira no "braço" (a origem no ombro, a mão em -0,58 no y, como as ferramentas):
+ * o punho preto na mão e o tubo de metal com o engate amarelo na ponta. O tubo sai da mão
+ * `ABASTECE.inclina` abaixo da horizontal quando o ombro está em `ABASTECE.ombro`: encaixado,
+ * a ponta cai em PONTA_DO_BICO.
+ */
+function bicoDaMangueira(): BufferGeometry {
+  const A = ABASTECE, a = A.ombro + A.inclina, dx = Math.cos(a), dy = -Math.sin(a), r = Math.PI / 2 - a
+  const ao = (g: BufferGeometry, t: number) => g.rotateZ(r).translate(dx * t, -BRACO + dy * t, 0)
+  return mergeGeometries([
+    pintada(new BoxGeometry(0.06, 0.15, 0.06).translate(0, -BRACO + 0.02, 0), 0x16171a),
+    pintada(ao(new CylinderGeometry(0.03, 0.035, A.bico - 0.08, 8), (A.bico - 0.08) / 2), 0xb8bcc4),
+    pintada(ao(new CylinderGeometry(0.055, 0.055, 0.09, 10), A.bico - 0.045), 0xf2c12e),
+  ], false)!
+}
+
+/**
+ * A bomba de combustível da garagem: a base, o tanque prateado com a faixa amarela, o visor
+ * dos litros virado para a pit lane (+x), o mastro com o braço que segura a mangueira e o rolo
+ * dela no lado.
+ */
+function bombaDeCombustivel(): BufferGeometry {
+  const escuro = 0x2b2f36, ferro = 0x4b5563
+  return mergeGeometries([
+    pintada(new BoxGeometry(0.75, 0.06, 0.75).translate(0, 0.03, 0), escuro),
+    pintada(new CylinderGeometry(0.3, 0.3, 1.35, 14).translate(0, 0.735, 0), 0xcfd4da),
+    pintada(new CylinderGeometry(0.305, 0.305, 0.12, 14).translate(0, 1.05, 0), 0xfacc15),
+    pintada(new CylinderGeometry(0.32, 0.32, 0.06, 14).translate(0, 1.44, 0), escuro),
+    pintada(new BoxGeometry(0.04, 0.22, 0.24).translate(0.3, 0.8, 0), 0x111827),
+    pintada(new BoxGeometry(0.01, 0.1, 0.17).translate(0.322, 0.82, 0), 0x22c55e),
+    pintada(new BoxGeometry(0.06, 0.9, 0.06).translate(0, 1.92, 0), ferro),
+    pintada(new BoxGeometry(0.6, 0.05, 0.05).translate(0.3, 2.35, 0), ferro),
+    pintada(new CylinderGeometry(0.22, 0.22, 0.1, 12).rotateX(Math.PI / 2).translate(0, 0.6, 0.36), 0x1c1d21),
+  ], false)!
+}
 
 const giro = (de: number, para: number) => Math.atan2(Math.sin(para - de), Math.cos(para - de))
 /** m do eixo de trás até o meio da asa (para onde vão os dois de trás). */
@@ -246,7 +357,8 @@ const ASA_F = -0.35
 const idx = (p: Pista, s: number) => ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
 
 /** As ferramentas na mão (uma InstancedMesh por tipo, nesta ordem). */
-const FERRAMENTAS = ["pistola", "chave", "martelo"] as const
+const FERRAMENTAS = ["pistola", "chave", "martelo", "bico"] as const
+const BICO = FERRAMENTAS.indexOf("bico")
 
 /**
  * A equipe do box de todas as garagens. Sem cena (testes), só a conta de onde cada um está.
@@ -261,6 +373,17 @@ export class EquipeDoBox {
   private pecas: InstancedMesh[] = []
   /** Os pneus no chão: os novos (com a faixa do composto) esperando e os velhos largados. */
   private chao: InstancedMesh[] = []
+  /** A mangueira (três trechos por garagem: da bomba ao desvio, ao pé do mecânico e à mão dele) e as bombas. */
+  private mangueira: InstancedMesh | null = null
+  private bombas: InstancedMesh | null = null
+  private v1 = new Vector3()
+  private v2 = new Vector3()
+  private v3 = new Vector3()
+  private v4 = new Vector3()
+  private meio = new Vector3()
+  private escala = new Vector3()
+  private eixo = new Vector3()
+  private gira = new Quaternion()
   private m = new Matrix4()
   private b = new Matrix4()
   private q = new Matrix4()
@@ -275,8 +398,12 @@ export class EquipeDoBox {
   constructor(p: Pista, pit: Pit, doJogador: number, cena?: Scene, minhas: CoresMinhas | null = null) {
     this.p = p; this.pit = pit
     this.garagens = pit.garagens.map((s) => {
-      const g: Garagem = { s, pessoas: [], parou: null, ergue: 0, quem: NaN, plano: null, feito: 0, agora: null, fora: new Float32Array(4), novas: [false, false, false, false], esconde: [false, false, false, false], asaU: -1, asaLado: pit.lado, mao: null, pneuU: -1, velhos: null }
-      for (let j = 0; j < EQUIPE.pessoas; j++) {
+      const [bx, by, bf] = this.naGaragem(s, ABASTECE.bomba[0], ABASTECE.bomba[1])
+      const g: Garagem = {
+        s, pessoas: [], parou: null, ergue: 0, quem: NaN, plano: null, feito: 0, agora: null, fora: new Float32Array(4), novas: [false, false, false, false], esconde: [false, false, false, false], asaU: -1, asaLado: pit.lado, mao: null, pneuU: -1, velhos: null,
+        abasteceu: false, engatado: false, borbulha: false, soltou: false, bomba: { x: bx, y: by, psi: bf }, desvio: null,
+      }
+      for (let j = 0; j < NA_GARAGEM; j++) {
         const [x, y, face] = this.naPorta(s, j)
         g.pessoas.push({ x, y, face, passo: 0, agacha: 0, anda: 0, acao: null })
       }
@@ -287,9 +414,22 @@ export class EquipeDoBox {
 
   /** O lugar de espera do mecânico `j` na garagem de `s`: em fila logo dentro da porta, olhando para a pit lane. */
   private naPorta(s: number, j: number): [number, number, number] {
+    // o da mangueira espera ao lado da bomba, mais para dentro; a fila dos seis fica como era
+    if (j === ABASTECEDOR) return this.naGaragem(s, ABASTECE.espera[0], ABASTECE.espera[1])
     const p = this.p, L = this.pit.lado, i = idx(p, s + (j - (EQUIPE.pessoas - 1) / 2) * EQUIPE.fila)
     const q = pontoLateral(p, i, L * (portaDasGaragens(p) + EQUIPE.dentro))
     const h = p.rumo[i]
+    return [q.x, q.y, Math.atan2(-L * Math.cos(h), L * Math.sin(h))]
+  }
+
+  /**
+   * Um ponto da garagem de `s` nas medidas de garagens3d.ts (x de um lado ao outro, z da porta
+   * para dentro), olhando para a pit lane. O +x da garagem anda contra a pista do lado esquerdo
+   * (porNaPorta gira meia volta).
+   */
+  private naGaragem(s: number, x: number, z: number): [number, number, number] {
+    const p = this.p, L = this.pit.lado, i = idx(p, s + x * (L === 1 ? -1 : 1))
+    const q = pontoLateral(p, i, L * (portaDasGaragens(p) + z)), h = p.rumo[i]
     return [q.x, q.y, Math.atan2(-L * Math.cos(h), L * Math.sin(h))]
   }
 
@@ -360,6 +500,45 @@ export class EquipeDoBox {
     if (this.sons.length > 16) this.sons.splice(0, this.sons.length - 16) // ninguém lendo (sem som)
   }
 
+  /**
+   * A bomba: começa a borbulhar quando o bico encaixa (o que falta do abastecimento) e o bico
+   * estala quando o tanque enche ou a parada acaba antes. `T`: s do abastecimento desta parada.
+   */
+  private ouvirBomba(g: Garagem, T: number) {
+    const onde = g.parou
+    if (g.engatado && !g.borbulha && onde && T > g.feito) {
+      this.sons.push({ tipo: "abastece", x: onde.x, y: onde.y, dur: T - g.feito })
+      g.borbulha = true
+    }
+    const acabou = !g.plano || g.feito >= T
+    if (g.borbulha && !g.soltou && acabou) {
+      if (onde) this.sons.push({ tipo: "solta", x: onde.x, y: onde.y })
+      g.soltou = true
+    }
+    if (!g.plano) { g.borbulha = false; g.soltou = false }
+  }
+
+  /**
+   * Onde o da mangueira fica com o carro na vaga (m para a frente, m para a esquerda, para onde
+   * olha, no carro): esperando um passo para fora do caminho, encaixado na boca do tanque (de
+   * frente para o carro, o braço direito, o do bico, na altura dela) ou, cheio, um passo para
+   * trás. Com o lado do carro em serviço na lateral, ele fica um tico mais para fora (o painel
+   * novo está lá), com o bico encostado nele.
+   */
+  private lugarDoAbastecedor(g: Garagem, c: CarroNoBox, pose: { x: number; y: number; psi: number; a: number; b: number }, vem: boolean, enchendo: boolean): Lugar {
+    const boca = bocaDoTanque(c.carro), s = boca.lado
+    const f = -pose.b + boca.atras + s * OMBRO_LADO
+    // a boca do lado de lá da garagem: a mangueira dá a volta por trás do carro (não passa por baixo)
+    if (s !== this.pit.lado) {
+      const cs = Math.cos(pose.psi), sn = Math.sin(pose.psi), atras = -pose.b - EQUIPE.macacoTras - 0.9
+      g.desvio = { x: pose.x + cs * atras, y: pose.y + sn * atras }
+    } else g.desvio = null
+    const painel = g.agora?.o === (s > 0 ? "esquerda" : "direita")
+    let l = vem ? EQUIPE.ladoRoda + EQUIPE.espera + 0.35 : ladoDoAbastecedor(c.largura) + (painel ? 0.35 : 0)
+    if (!vem && !enchendo) l += ABASTECE.recua
+    return [f, s * l, -s * Math.PI / 2]
+  }
+
   passo(carros: readonly CarroNoBox[], dt: number) {
     this.t += dt
     const ordem: Record<FaseNoBox, number> = { troca: 0, fica: 1, sai: 2, vem: 3 }
@@ -380,7 +559,12 @@ export class EquipeDoBox {
       this.rodas(g)
       // o carro saiu da vaga: a equipe volta para dentro
       const foi = !c || (c.fase === "sai" && (!g.parou || Math.hypot(c.x - g.parou.x, c.y - g.parou.y) > EQUIPE.livre))
-      if (foi) { g.parou = null; g.velhos = null }
+      if (foi) { g.parou = null; g.velhos = null; g.abasteceu = false; g.desvio = null }
+      // o da mangueira: sai com a equipe quando a prova tem combustível, ou quando a parada pede litros
+      const T = g.plano ? tempoDoAbastecimento(g.plano) : 0
+      if (vaiTrocar && T > 0) g.abasteceu = true
+      const comMangueira = !!c && !foi && c.fase !== "fica" && (!!c.abastece || g.abasteceu)
+      const enchendo = vaiTrocar && g.feito < T
       // os pneus velhos: largados no chão quando saem do cubo, ficam lá até a equipe voltar
       if (c && vaiTrocar && g.pneuU >= RODA.larga && !g.velhos) g.velhos = { x: c.x, y: c.y, psi: c.psi, a: c.a, b: c.b }
       // onde o carro está (ou vai parar): o próprio carro, ou a vaga enquanto ele vem
@@ -397,10 +581,20 @@ export class EquipeDoBox {
       // o lado da garagem, na esquerda do carro (+) ou na direita (-)
       const G = this.pit.lado
       let prontos = 0
+      g.engatado = false
       g.pessoas.forEach((pe, j) => {
         let tx: number, ty: number, tf: number, vel = EQUIPE.corre, ag = 0
         pe.acao = null
-        if (pose && L) {
+        if (j === ABASTECEDOR) {
+          // com a mangueira: até a boca do tanque e de volta à bomba (o bico sempre na mão)
+          const lugar = comMangueira && pose ? this.lugarDoAbastecedor(g, c!, pose, vem, enchendo) : null
+          if (lugar) {
+            const [f, l, o] = lugar, cs = Math.cos(pose!.psi), sn = Math.sin(pose!.psi)
+            tx = pose!.x + cs * f - sn * l; ty = pose!.y + sn * f + cs * l; tf = pose!.psi + o
+          } else if (comMangueira) { tx = pe.x; ty = pe.y; tf = pe.face } // esperando o carro sair
+          else { [tx, ty, tf] = this.naPorta(g.s, j); vel = EQUIPE.volta }
+          pe.acao = enchendo && lugar ? "mangueira" : "bico"
+        } else if (pose && L) {
           let lugar: Lugar = L[j]
           if (vem) {
             // fora do caminho: os das rodas um passo para fora, os do macaco do lado da garagem
@@ -424,7 +618,8 @@ export class EquipeDoBox {
         const vira = giro(pe.face, olha)
         if (Math.abs(vira) > 1e-3) { pe.face += vira * Math.min(1, dt * 9); mexeu = true }
         const chegou = d < 0.35
-        if (chegou) prontos++
+        if (chegou && j < EQUIPE.pessoas) prontos++ // o macaco espera os seis, não o da mangueira
+        if (j === ABASTECEDOR && chegou && pe.acao === "mangueira") g.engatado = true
         const agacha = chegou ? ag : 0
         if (pe.agacha !== agacha) { pe.agacha += Math.sign(agacha - pe.agacha) * Math.min(Math.abs(agacha - pe.agacha), dt * 4); mexeu = true }
       })
@@ -435,6 +630,7 @@ export class EquipeDoBox {
       if (g.ergue !== antes) mexeu = true
       if (c?.fase === "fica" && prontos > 0) mexeu = true // a festa não para
       if (vaiTrocar) mexeu = true // as ferramentas não param
+      this.ouvirBomba(g, T)
     })
     if (this.partes.length && (mexeu || this.festa(carros))) this.posar(carros)
   }
@@ -460,7 +656,7 @@ export class EquipeDoBox {
   private festa(carros: readonly CarroNoBox[]) { return carros.some((c) => c.fase === "fica") }
 
   private montar(cena: Scene, doJogador: number, minhas: CoresMinhas | null) {
-    const n = this.garagens.length * EQUIPE.pessoas
+    const n = this.garagens.length * NA_GARAGEM
     // o macacão da equipe inteiro (pernas, tronco e braços na cor dela), com a faixa na cor de
     // destaque na cintura e as botas escuras; o capacete preto com a viseira fumê, como a equipe
     // de box de verdade (dono, 15/12: "deixar os mecânicos mais style"; 16/12: "capacete branco é
@@ -516,8 +712,8 @@ export class EquipeDoBox {
     const cor = new Color()
     GARAGENS.equipes.forEach((equipe, k) => {
       const id = identidade(equipe, doJogador, minhas)
-      for (let j = 0; j < EQUIPE.pessoas; j++) {
-        const u = k * EQUIPE.pessoas + j
+      for (let j = 0; j < NA_GARAGEM; j++) {
+        const u = k * NA_GARAGEM + j
         const [coxas, canelas, troncos, cascos, bracos, , faixas, rostos] = this.partes
         troncos.setColorAt(u, cor.setHex(id.corpo))
         cascos.setColorAt(u, cor.setHex(CAPACETE))
@@ -533,6 +729,7 @@ export class EquipeDoBox {
       pistola: ferro(0xf2c12e, new BoxGeometry(0.1, 0.12, 0.13).translate(0, -0.64, 0), new BoxGeometry(0.06, 0.2, 0.06).translate(0, -0.78, 0), new BoxGeometry(0.05, 0.12, 0.05).translate(0, -0.6, -0.09)),
       chave: ferro(0xc3c7ce, new BoxGeometry(0.035, 0.34, 0.06).translate(0, -0.74, 0)),
       martelo: ferro(0x6b7280, new BoxGeometry(0.035, 0.36, 0.035).translate(0, -0.74, 0), new BoxGeometry(0.16, 0.07, 0.07).translate(0.04, -0.9, 0)),
+      bico: { geo: bicoDaMangueira(), mat: new MeshLambertMaterial({ vertexColors: true }) },
     }
     this.ferramentas = FERRAMENTAS.map((f) => new InstancedMesh(feitas[f].geo, feitas[f].mat, n))
     // as peças novas que a equipe põe no carro: o painel do lado (cinza de primer, sem pintar), a
@@ -561,8 +758,49 @@ export class EquipeDoBox {
     const faixa = new InstancedMesh(new RingGeometry(0.22, 0.3, 24).rotateX(-Math.PI / 2).translate(0, 0.137, 0), new MeshLambertMaterial(), R4)
     for (let n = 0; n < R4; n++) faixa.setColorAt(n, cor.setHex(0xfacc15))
     this.chao = [pneu, faixa]
-    for (const m of [...this.partes, ...this.ferramentas, ...this.pecas, ...this.chao]) { m.frustumCulled = false; cena.add(m) }
+    // a mangueira (preta, três trechos por garagem) e a bomba de cada garagem, ao lado da porta,
+    // parada no lugar dela: as matrizes das bombas sobem uma vez só
+    this.mangueira = new InstancedMesh(new CylinderGeometry(0.03, 0.03, 1, 6), new MeshLambertMaterial({ color: 0x1c1d21 }), 3 * G)
+    const bombas = new InstancedMesh(bombaDeCombustivel(), new MeshLambertMaterial({ vertexColors: true }), G)
+    this.garagens.forEach((g, k) => {
+      this.b.makeRotationY(g.bomba.psi).setPosition(g.bomba.x, alturaNaPista(this.p, g.bomba.x, g.bomba.y), -g.bomba.y)
+      bombas.setMatrixAt(k, this.b)
+    })
+    this.bombas = bombas
+    for (const m of this.todas()) { m.frustumCulled = false; cena.add(m) }
     this.posar([])
+  }
+
+  /** Todas as malhas da equipe (para pôr na cena, subir as matrizes e destruir). */
+  private todas(): InstancedMesh[] {
+    return [...this.partes, ...this.ferramentas, ...this.pecas, ...this.chao, ...(this.mangueira ? [this.mangueira] : []), ...(this.bombas ? [this.bombas] : [])]
+  }
+
+  /**
+   * A mangueira de uma garagem: da bomba pelo chão (por trás do carro, quando a boca fica do lado
+   * de lá) até o pé do mecânico, e dali até a mão dele, no bico. `mao`: o ângulo do ombro direito.
+   */
+  private posarMangueira(g: Garagem, k: number, pe: Pessoa, mao: number) {
+    const M = this.mangueira
+    if (!M) return
+    const p = this.p, ag = pe.agacha
+    const naMao = this.v1.set(BRACO * Math.sin(mao), OMBRO - 0.42 * ag - BRACO * Math.cos(mao), OMBRO_LADO).applyMatrix4(this.b)
+    const noPe = this.v2.set(-0.35, 0, 0.15).applyMatrix4(this.b)
+    noPe.y = alturaNaPista(p, noPe.x, -noPe.z) + 0.03
+    const bomba = this.v4.set(g.bomba.x, alturaNaPista(p, g.bomba.x, g.bomba.y) + 0.03, -g.bomba.y)
+    const meio = g.desvio ? this.v3.set(g.desvio.x, alturaNaPista(p, g.desvio.x, g.desvio.y) + 0.03, -g.desvio.y) : this.v3.addVectors(bomba, noPe).multiplyScalar(0.5)
+    this.trecho(M, 3 * k, bomba, meio)
+    this.trecho(M, 3 * k + 1, meio, noPe)
+    this.trecho(M, 3 * k + 2, noPe, naMao)
+  }
+
+  /** Um trecho reto da mangueira de `de` a `ate` (o cilindro de 1 m esticado entre os dois). */
+  private trecho(M: InstancedMesh, n: number, de: Vector3, ate: Vector3) {
+    const d = this.eixo.subVectors(ate, de), len = d.length()
+    if (len < 1e-3) { M.setMatrixAt(n, this.zero); return }
+    this.gira.setFromUnitVectors(CIMA, d.divideScalar(len))
+    this.m.compose(this.meio.addVectors(de, ate).multiplyScalar(0.5), this.gira, this.escala.set(1, len, 1))
+    M.setMatrixAt(n, this.m)
   }
 
   /** As matrizes de cada parte de cada mecânico, das ferramentas e das peças. */
@@ -573,7 +811,7 @@ export class EquipeDoBox {
       const festa = c?.fase === "fica", venceu = festa && !!c?.venceu
       const u0 = g.agora?.u ?? 0
       g.pessoas.forEach((pe, j) => {
-        const u = k * EQUIPE.pessoas + j, ag = pe.agacha
+        const u = k * NA_GARAGEM + j, ag = pe.agacha
         const parado = pe.anda < 0.2
         // pula (o vencedor) quando chegou ao carro
         const pulo = venceu && parado ? 0.22 * Math.abs(Math.sin(t * 6 + j * 0.9)) : 0
@@ -591,7 +829,13 @@ export class EquipeDoBox {
           this.parte(coxas, 2 * u + lado, 0, quadril, s * 0.11, a1)
           this.parte(canelas, 2 * u + lado, PERNA.coxa * Math.sin(a1), joelho, s * 0.11, a2)
           let ombro: number
-          if (venceu && parado) ombro = 2.8 + 0.15 * Math.sin(t * 6 + j)
+          if (j === ABASTECEDOR) {
+            // o bico na mão direita: encaixado na boca (o braço firme, tremendo de leve com a bomba)
+            // ou carregado baixo; a esquerda segura a mangueira. Ele não larga o bico nem na festa
+            const encaixado = pe.acao === "mangueira" && parado
+            ombro = lado ? (encaixado ? ABASTECE.ombro + 0.012 * Math.sin(t * 41) : 0.45 - 0.5 * balanco) : encaixado ? 0.7 : 0.25 - s * balanco
+            if (lado) ferramenta = BICO
+          } else if (venceu && parado) ombro = 2.8 + 0.15 * Math.sin(t * 6 + j)
           else if (festa && parado) ombro = 1.25 + 0.3 * Math.sin(t * 14 + j + lado * Math.PI) // aplaudindo
           else if (a === "roda") {
             // a pistola na porca (treme apertando e soltando); com a roda fora, as mãos nela; no
@@ -623,11 +867,13 @@ export class EquipeDoBox {
           if (n === ferramenta) this.parte(f, u, 0, 1.36 - 0.42 * ag, 0.265, mao)
           else f.setMatrixAt(u, this.zero)
         })
+        if (j === ABASTECEDOR) this.posarMangueira(g, k, pe, mao)
       })
       this.posarPecas(g, k, c)
       this.posarPneus(g, k, c)
     })
-    for (const m of [...this.partes, ...this.ferramentas, ...this.pecas, ...this.chao]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true }
+    // as bombas não se mexem: as matrizes delas já subiram ao montar
+    for (const m of this.todas()) { if (m === this.bombas) continue; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true }
   }
 
   /** As peças novas no carro durante o serviço da zona delas; escondidas fora dele. */
@@ -684,8 +930,8 @@ export class EquipeDoBox {
   }
 
   destruir() {
-    for (const m of [...this.partes, ...this.ferramentas, ...this.pecas, ...this.chao]) { m.removeFromParent(); m.geometry.dispose(); (m.material as MeshLambertMaterial).dispose(); m.dispose() }
-    this.partes = []; this.ferramentas = []; this.pecas = []; this.chao = []
+    for (const m of this.todas()) { m.removeFromParent(); m.geometry.dispose(); (m.material as MeshLambertMaterial).dispose(); m.dispose() }
+    this.partes = []; this.ferramentas = []; this.pecas = []; this.chao = []; this.mangueira = null; this.bombas = null
   }
 }
 

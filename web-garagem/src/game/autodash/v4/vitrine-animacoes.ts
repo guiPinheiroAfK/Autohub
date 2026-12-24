@@ -2,7 +2,7 @@
 // todas as animações novas? Que aí nós vamos cuidando dos detalhes").
 //
 // F8 numa corrida (pista com boxes) para o jogo e abre a vitrine: cada cena repete sozinha, com
-// a câmera parada no lugar certo, para olhar com calma. ← e → (ou 1 a 6) trocam de cena; F8 ou
+// a câmera parada no lugar certo, para olhar com calma. ← e → (ou 1 a 9) trocam de cena; F8 ou
 // Esc voltam para a corrida do ponto em que ela parou. O carro da vitrine é uma cópia: a física
 // da corrida não é tocada.
 import { type Carro, type CarroDef, type Comando, HZ, novoCarro } from "./carro"
@@ -16,7 +16,8 @@ import type { CarroNoBox, FaseNoBox } from "./equipe3d"
 import { EQUIPE } from "./equipe3d"
 import { PIT, faixaTrabalho } from "./pit"
 import { type Dano, novoDano } from "./dano"
-import { type PlanoDaParada, concluirParada, planoDaParada } from "./oficina"
+import { type PlanoDaParada, concluirParada, litrosPostos, planoDaParada } from "./oficina"
+import { textoDoAbastecimento } from "./hud-pneus"
 import { type Pista, pontoLateral, projetar } from "./pista"
 import { lerPiloto } from "./traje"
 import type { NoPodio } from "./podio"
@@ -28,6 +29,7 @@ import type { VisualCarro } from "./visual"
 export const CENAS_ANIMACAO = [
   { id: "box", nome: "Parada: arrumar tudo", dica: "frente, lateral, traseira e por fim os pneus" },
   { id: "pneus", nome: "Parada: só pneus", dica: "a roda torta sai e a nova entra; a lataria fica" },
+  { id: "abastece", nome: "Parada com abastecimento", dica: "a mangueira encaixa na boca do tanque e os litros sobem junto com a troca de pneus" },
   { id: "chegada", nome: "Chegada ao box no fim", dica: "a equipe do vencedor recebe o carro" },
   { id: "bandeira", nome: "Bandeirada", dica: "o fiscal agita a bandeira na linha" },
   { id: "torcida", nome: "Torcida", dica: "levanta quando o carro passa" },
@@ -47,6 +49,8 @@ const CAPOTA = { ciclo: 7, folga: 1.3, frente: 12 }
  * em `freia` s, a equipe faz o serviço, ele sai acelerando por `sai` s e a cena espera `espera` s.
  */
 const BOX = { antes: 1.5, freia: 2.8, sai: 4, espera: 1.5, kmh: PIT.limite }
+/** O tanque da cena do abastecimento (dono, 24/12: "o número subindo"): de 11,4 até 26,2 L. */
+export const ABASTECE_VITRINE = { de: 11.4, ate: 26.2 }
 
 const i0 = (p: Pista, s: number) => ((Math.round(s / (p.comprimento / p.n)) % p.n) + p.n) % p.n
 
@@ -150,18 +154,20 @@ export class VitrineAnimacoes {
       const j = i0(p, vaga + frente), q = pontoLateral(p, j, lado - pit.lado * fora), m = pontoLateral(p, i0(p, vaga), lado)
       return { de: [q.x, q.y, p.z[j] + alto], para: [m.x, m.y, p.z[j] + mira], fov: 50 }
     }
-    if (id === "box" || id === "pneus") {
+    let extra = ""
+    if (id === "box" || id === "pneus" || id === "abastece") {
       // o carro batido do jeito da cena; a parada é a que o jogo faria com ele
       const B = BOX, v0 = B.kmh / 3.6, freia = (v0 * B.freia) / 2
       if (this.ciclo < 0 || !this.plano) {
         if (!c.dano) c.dano = novoDano()
-        bater(c.dano, id === "pneus")
-        this.plano = planoDaParada(true, c.dano, id === "pneus" ? "pneus" : "tudo")
+        bater(c.dano, id !== "box")
+        const A = ABASTECE_VITRINE
+        this.plano = planoDaParada(true, c.dano, id === "box" ? "tudo" : "pneus", id === "abastece" ? A.ate - A.de : 0)
       }
       const troca = this.plano.total, chega = B.antes + B.freia, ciclo = chega + troca + B.sai + B.espera
       const n = Math.floor(this.t / ciclo), u = this.t - n * ciclo
       // a cada volta da cena o carro chega batido de novo
-      if (n !== this.ciclo) { this.ciclo = n; this.consertou = false; bater(c.dano!, id === "pneus") }
+      if (n !== this.ciclo) { this.ciclo = n; this.consertou = false; bater(c.dano!, id !== "box") }
       let s: number, v: number, fase: FaseNoBox, feito = 0
       if (u < B.antes) { s = vaga - freia - v0 * (B.antes - u); v = v0; fase = "vem" } else if (u < chega) {
         // freia por igual até parar na vaga
@@ -174,7 +180,13 @@ export class VitrineAnimacoes {
         s = vaga + 0.5 * v0 * B.sai * f * f; v = v0 * f; fase = "sai"
       }
       i = this.por(s, lado, v)
-      this.lista.push({ quem: -1, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase, plano: fase === "troca" ? this.plano : null, feito })
+      const abastece = id === "abastece"
+      this.lista.push({ quem: -1, x: c.x, y: c.y, psi: c.psi, a: c.def.a, b: c.def.b, vaga, fase, plano: fase === "troca" ? this.plano : null, feito, abastece, carro: c.def.id, largura: c.def.largura })
+      // os litros subindo como no HUD da corrida (hud-pneus.ts)
+      if (abastece && this.plano.litros) {
+        const posto = fase === "vem" ? 0 : fase === "troca" ? litrosPostos(this.plano, feito) : this.plano.litros
+        extra = textoDoAbastecimento(ABASTECE_VITRINE.de, posto, this.plano.litros)
+      }
       olhar = daVaga(-9, 5.5, 3.2)
     } else if (id === "chegada") {
       i = this.por(vaga, lado, 0)
@@ -230,7 +242,7 @@ export class VitrineAnimacoes {
     } else {
       i = this.por(-200, 0, 0) // fora da vista do pódio
     }
-    if (id !== "box" && id !== "pneus" && c.dano) c.dano = undefined
+    if (id !== "box" && id !== "pneus" && id !== "abastece" && c.dano) c.dano = undefined
     this.c3.olharDe = olhar
     this.c3.desenharRivais([], dt)
     this.c3.desenharBox(this.lista, bandeira, dt)
@@ -238,7 +250,7 @@ export class VitrineAnimacoes {
     // o ouvido na câmera da cena: na torcida e na bandeirada o carro chega, passa e vai embora
     if (this.som) { this.ouvido.daCamera(this.c3.camera, dt); this.som.ouvir(this.ouvido.de(c)) }
     this.som?.atualizar(c, { gas: c.vx > 1 ? 0.9 : 0, zebra: 0, grama: 0, brita: 0, impacto: 0, raspa: 0, ar: c.vx })
-    this.letreiro(hud, id === "volante" ? `volante ${Math.round((this.c3.volanteNaMao ?? 0) * 180 / Math.PI)}° · rodas ${Math.round(c.delta * 180 / Math.PI)}°` : id === "capotar" ? "esta pista não tem salsicha" : "")
+    this.letreiro(hud, id === "volante" ? `volante ${Math.round((this.c3.volanteNaMao ?? 0) * 180 / Math.PI)}° · rodas ${Math.round(c.delta * 180 / Math.PI)}°` : id === "capotar" ? "esta pista não tem salsicha" : extra)
     return i
   }
 
@@ -251,7 +263,7 @@ export class VitrineAnimacoes {
     x.fillText(`${k + 1}/${CENAS_ANIMACAO.length} · ${c.nome}`, 30 * e, 26 * e)
     x.fillStyle = "#c7ccd4"; x.font = `500 ${15 * e}px system-ui, sans-serif`
     x.fillText(c.dica, 30 * e, 56 * e)
-    x.fillText(`← → (ou 1 a ${CENAS_ANIMACAO.length}) troca de cena · F8 ou Esc volta para a corrida`, 30 * e, 80 * e)
+    x.fillText(`← → (ou 1 a ${Math.min(9, CENAS_ANIMACAO.length)}) troca de cena · F8 ou Esc volta para a corrida`, 30 * e, 80 * e)
     if (extra) { x.fillStyle = "#fbbf24"; x.fillText(extra, 30 * e, 104 * e) }
   }
 

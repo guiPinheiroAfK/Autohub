@@ -59,10 +59,10 @@ describe("a equipe do box", () => {
     expect(e.ergueDe(-1)).toBe(0)
     expect(outra.pessoas.map((x) => x.x)).toEqual(antes)
   })
-  it("com cena: 8 chamadas para as 42 pessoas, 3 para as ferramentas, 3 para as peças e 2 para os pneus no chão", () => {
+  it("com cena: 8 chamadas para as 49 pessoas, 4 para as ferramentas (com o bico), 3 para as peças, 2 para os pneus no chão, a mangueira e as bombas", () => {
     const s = new Scene()
     new EquipeDoBox(p, pit, -1, s)
-    expect(s.children).toHaveLength(16)
+    expect(s.children).toHaveLength(19)
   })
   // dono, 16/12: "por que eles enfiam os pés dentro do pneu quando fazem a troca"
   it("ajoelhado na roda, os pés não passam do joelho para dentro do carro e ficam no chão", () => {

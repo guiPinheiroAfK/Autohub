@@ -9,7 +9,7 @@ import { type Composto, PNEU_GASTO, pneuDoBox } from "./pneus"
 import { DANO, bater, pedrada, zonaDa } from "./dano"
 import { CAPOTAR, type Capotagem, comecar, naSalsicha, passoCapotar, tropeco } from "./capotar"
 import { DETALHES } from "./detalhes3d"
-import { type PlanoDaParada, type Servico, concluirParada, planoDaParada } from "./oficina"
+import { type PlanoDaParada, type Servico, concluirParada, litrosPostos, planoDaParada } from "./oficina"
 import { type VentoDef, ventoEm } from "./vento"
 
 export const FANTASMA_HZ = 20
@@ -137,6 +137,11 @@ export interface Box {
   plano: PlanoDaParada | null
   /** Litros até onde a equipe enche o tanque na parada (o que falta da prova; jogo-box.ts). Sem ele, não abastece. */
   tanque?: number
+  /**
+   * O abastecimento da parada em andamento (null sem litros): quantos litros havia quando o carro
+   * parou e quantos já entraram. O tanque sobe aos poucos, na vazão da bomba (oficina.ts).
+   */
+  abastece?: { de: number; posto: number } | null
 }
 
 export const novoBox = (trocar: Composto = "medio"): Box => ({ naPit: false, limitador: false, troca: 0, trocar, trocas: 0, trocou: false, parado: false, servico: "tudo", plano: null })
@@ -177,11 +182,17 @@ function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
     // a equipe segura o carro no macaco até acabar
     b.troca -= dt
     c.vx = 0; c.vy = 0; c.r = 0
+    // os litros sobem durante a parada (dono, 24/12: "o número subindo"), não de uma vez no fim;
+    // a soma é a mesma, e no último passo entra o que faltava
+    const ab = b.abastece
+    if (ab && c.combustivel !== undefined) {
+      const ja = litrosPostos(b.plano!, b.plano!.total - Math.max(0, b.troca))
+      c.combustivel += ja - ab.posto; ab.posto = ja
+    }
     if (b.troca <= 0) {
       b.troca = 0
       const pneus = b.plano!.passos.some((x) => x.o === "pneus")
       if (c.pneu && pneus) c.pneu = pneuDoBox(b.trocar, w.pista.comprimento)
-      if (c.combustivel !== undefined) c.combustivel += b.plano!.litros ?? 0
       concluirParada(b.plano!, c.dano); b.trocas++; b.trocou = true
     }
     return comandoDoBox(cmd, 0, 1)
@@ -191,6 +202,7 @@ function noBoxDosPneus(w: Mundo, cmd: Comando, dt: number): Comando {
   const litros = c.combustivel !== undefined && b.tanque !== undefined ? Math.max(0, b.tanque - c.combustivel) : 0
   if ((c.pneu || c.dano || litros > 0) && b.parado && !b.trocou) {
     b.plano = planoDaParada(!!c.pneu, c.dano, b.servico, litros); b.troca = b.plano.total
+    b.abastece = litros > 0 ? { de: c.combustivel!, posto: 0 } : null
     if (b.troca > 0) return comandoDoBox(cmd, 0, 1)
     b.trocou = true
   }
