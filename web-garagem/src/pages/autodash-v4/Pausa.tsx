@@ -75,6 +75,7 @@ export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVolt
             <CamposOpcoes o={estado.opcoes} toque={toque} aoMudar={(opcoes) => troca({ opcoes })} />
           </div>
         )}
+        {estado.demonstracao && <Item onClick={() => { troca({ demonstracao: true }); aoContinuar() }} tecla="F9">Demonstração do bot (assistir tudo)</Item>}
         {estado.bancada && <Item onClick={() => setAberta((a) => (a === "bancada" ? null : "bancada"))} aria-expanded={aberta === "bancada"} tecla="F7">Bancada do carro (testes) {aberta === "bancada" ? "▴" : "▾"}</Item>}
         {aberta === "bancada" && (
           <div className="my-1 flex flex-col gap-1 rounded-xl border border-border p-2">
