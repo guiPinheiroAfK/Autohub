@@ -295,7 +295,9 @@ export class Cena3D {
     const corChao = corMedia(grama, amb.sol.forca)
     definirReflexo({ zenite: amb.zenite, horizonte: amb.horizonte, morro: amb.morro, chao: escurecer(corChao, 0.7) })
     // com relevo, o terreno em volta acompanha a pista e o plano fica embaixo, no horizonte
-    this.terreno = montarTerreno(pista, grama, amb.vales?.(pista) ?? [])
+    // dentro de casa (quarto, subsolo) não há morro nem terreno em volta (estudo 19): a malha fica
+    // escondida, não nula, para o plano de fundo não subir e cobrir os andares do subsolo
+    this.terreno = montarTerreno(pista, grama, amb.vales?.(pista) ?? [], 30, { morros: !amb.interior, malha: !amb.interior })
     // a neve devolve quase toda a luz: com o sol fraco do céu fechado ficava cinza-barro; um
     // brilho próprio (a mesma textura) a deixa branca sem apagar o relevo pintado
     const brilhoDaNeve = (m: MeshLambertMaterial) => { if (neve) { m.emissive.setHex(0x8a919b); m.emissiveMap = m.map } return m }
@@ -735,6 +737,8 @@ export class Cena3D {
       if (!g) return
       this.assentar(g, c.x, c.y, c.psi, is[k] ?? 0)
       amassarCarro(g, this.equipe ? this.equipe.danoNaTela(k, c.dano) : c.dano)
+      // a fumaça na cor da receita do rival (estudo 19; sem cor, a branca de sempre)
+      this.particulas.tingirFumaca(c, (g.userData.corFumaca as readonly [number, number, number] | null | undefined) ?? null)
       if (!this.emReplay) this.particulas.fumacaDoBurnout(c, h, g.position.y) // o burnout do rival da arrancada
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
       posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano, this.equipe?.rodasDe(k))

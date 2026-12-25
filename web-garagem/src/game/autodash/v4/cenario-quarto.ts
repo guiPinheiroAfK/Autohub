@@ -35,16 +35,6 @@ export const QUARTO = {
   chao: -0.12,
 }
 
-/** O chão em volta do traçado: o terreno do relevo (morros) não é de dentro de casa. */
-export function esconderTerreno(s: Scene) {
-  for (const o of s.children) {
-    if (!(o instanceof Mesh) || o.geometry instanceof PlaneGeometry || !o.geometry.index) continue
-    const m = o.material as MeshLambertMaterial
-    // a malha do terreno (terreno.ts): a única com o recuo de polígono 1/1 e a textura do chão
-    if (m.polygonOffset && m.polygonOffsetFactor === 1 && m.polygonOffsetUnits === 1 && m.map) o.visible = false
-  }
-}
-
 /** A noite lá fora, vista pela janela: céu, lua, os prédios do bairro com janela acesa. */
 function texJanela(): CanvasTexture {
   const cv = document.createElement("canvas"); cv.width = 256; cv.height = 256
@@ -68,7 +58,6 @@ const ARTES = [
 ] as const
 
 export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x: number, y: number) => boolean)[] {
-  esconderTerreno(s)
   const Q = QUARTO, rnd = sorteio(1964), viz = vizinhanca(p)
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
   for (let i = 0; i < p.n; i++) { x0 = Math.min(x0, p.x[i]); x1 = Math.max(x1, p.x[i]); y0 = Math.min(y0, p.y[i]); y1 = Math.max(y1, p.y[i]) }

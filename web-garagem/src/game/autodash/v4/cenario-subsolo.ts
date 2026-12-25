@@ -13,7 +13,6 @@ import {
 import { type Pista, pontoLateral } from "./pista"
 import { type Altura, sorteio, texHalo } from "./cenario-pecas"
 import { atlasDeLetreiros, carroParado, deFrente, guardarSocorro, naRua, quadroDoAtlas, vizinhanca } from "./cenario-cidade"
-import { esconderTerreno } from "./cenario-quarto"
 import { SOCORRO, bloco, cilindro, juntar } from "./posto-guincho3d"
 import { texPisoGaragem } from "./texturas"
 
@@ -40,7 +39,6 @@ const COR_DO_ANDAR = [0x2f7fd6, 0x2fae5a, 0xf08a24]
 const andarDe = (z: number) => (z > -2 ? 0 : z > -6 ? 1 : 2)
 
 export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: number) => boolean)[] {
-  esconderTerreno(s)
   const G = SUBSOLO, rnd = sorteio(1313), viz = vizinhanca(p), o = new Object3D(), cor = new Color()
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
   for (let i = 0; i < p.n; i++) { x0 = Math.min(x0, p.x[i]); x1 = Math.max(x1, p.x[i]); y0 = Math.min(y0, p.y[i]); y1 = Math.max(y1, p.y[i]) }
