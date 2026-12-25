@@ -318,9 +318,12 @@ export function animarPodio(g: Group, t: number) {
   // o balanço começa de parado: no primeiro quadro o braço do 2º e do 3º pulava até 0,16 rad (o
   // seno já começava na fase de cada um)
   const B = PODIO.bracos, v = Math.min(1, Math.max(0, t / B.comeca)), entra = v * v * (3 - 2 * v)
-  for (const [k, p] of (g.userData.pilotos as Group[]).entries()) {
-    for (const b of (p.userData.bracos as Group[] | undefined) ?? []) {
-      const s = Math.sign(b.rotation.z) || 1
+  // (por índice: o `entries()` criava o iterador e a dupla a cada quadro)
+  const pilotos = g.userData.pilotos as Group[]
+  for (let k = 0; k < pilotos.length; k++) {
+    const bracos = pilotos[k].userData.bracos as Group[] | undefined
+    if (bracos) for (let n = 0; n < bracos.length; n++) {
+      const b = bracos[n], s = Math.sign(b.rotation.z) || 1
       b.rotation.z = s * (Math.PI - 0.45 + B.balanco * entra * Math.sin(t * B.vel + k))
     }
   }

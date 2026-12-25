@@ -203,7 +203,7 @@ export function passoDaTroca(s: MaoNaTroca, jeito: Jeito, marcha: number, ax: nu
       const u = suave(s.t / K.tranco)
       if (jeito === "h") {
         // pela grade: volta ao neutro, vai de lado e engata (um terço cada)
-        const [f0, l0] = s.de2, [f1, l1] = s.para2
+        const f0 = s.de2[0], l0 = s.de2[1], f1 = s.para2[0], l1 = s.para2[1] // (por índice: nada novo por quadro)
         s.alavanca = s.t < K.tranco / 3 ? f0 * (1 - suave((3 * s.t) / K.tranco)) : s.t < (2 * K.tranco) / 3 ? 0 : f1 * suave((3 * s.t) / K.tranco - 2)
         s.lado = s.t < K.tranco / 3 ? l0 : s.t < (2 * K.tranco) / 3 ? l0 + (l1 - l0) * suave((3 * s.t) / K.tranco - 1) : l1
       } else s.alavanca = s.sentido * u

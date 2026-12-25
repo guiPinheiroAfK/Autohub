@@ -12,7 +12,7 @@ import {
 } from "three"
 import { type Pista, pontoLateral } from "./pista"
 import { type Altura, sorteio, texHalo } from "./cenario-pecas"
-import { atlasDeLetreiros, carroParado, deFrente, guardarSocorro, naRua, quadroDoAtlas, vizinhanca } from "./cenario-cidade"
+import { atlasDeLetreiros, carroParado, deFrente, emBlocos, guardarSocorro, naRua, quadroDoAtlas, vizinhanca } from "./cenario-cidade"
 import { SOCORRO, bloco, cilindro, juntar } from "./posto-guincho3d"
 import { texPisoGaragem } from "./texturas"
 
@@ -117,11 +117,28 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
 
   // ── pilares na grade, onde cabem (fora da faixa do guincho e longe da pista); o pé pintado com a cor do andar ──
   const pilares: { x: number; y: number; chao: number; teto: number }[] = []
-  for (let x = W + G.pilar / 2; x < E; x += G.pilar) for (let y = S + G.pilar / 2; y < N; y += G.pilar) {
-    let ok = true
-    for (const [a, b] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) if (!sc.cabe(x + a * 1.2, y + b * 1.2)) ok = false
-    if (!ok || noPatio(x, y)) continue
-    pilares.push({ x, y, chao: chaoEm(x, y), teto: tetoEm(x, y) })
+  // os pilares pela casa da grade (otimização, estudo 19): "tem pilar a menos de r m daqui" olha
+  // só as casas vizinhas, em vez da lista toda (que era varrida a cada vaga e no bloqueio)
+  const naGrade = new Map<number, (typeof pilares)[number]>(), x0p = W + G.pilar / 2, y0p = S + G.pilar / 2
+  let kx = 0
+  for (let x = x0p; x < E; x += G.pilar, kx++) {
+    let ky = 0
+    for (let y = y0p; y < N; y += G.pilar, ky++) {
+      let ok = true
+      for (const [a, b] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) if (!sc.cabe(x + a * 1.2, y + b * 1.2)) ok = false
+      if (!ok || noPatio(x, y)) continue
+      const q = { x, y, chao: chaoEm(x, y), teto: tetoEm(x, y) }
+      pilares.push(q); naGrade.set(kx * 65536 + ky, q)
+    }
+  }
+  /** Tem pilar com |dx| e |dy| abaixo de `r` (< meio passo da grade) de (x, y)? O mesmo que varrer a lista. */
+  const pilarPerto = (x: number, y: number, r: number) => {
+    const cx = Math.round((x - x0p) / G.pilar), cy = Math.round((y - y0p) / G.pilar)
+    for (let a = cx - 1; a <= cx + 1; a++) for (let b = cy - 1; b <= cy + 1; b++) {
+      const q = a >= 0 && b >= 0 ? naGrade.get(a * 65536 + b) : undefined
+      if (q && Math.abs(q.x - x) < r && Math.abs(q.y - y) < r) return true
+    }
+    return false
   }
   if (pilares.length) {
     const corpo = new InstancedMesh(new BoxGeometry(2 * G.meioPilar, 1, 2 * G.meioPilar).translate(0, 0.5, 0), new MeshLambertMaterial({ color: 0xb9bcc1 }), pilares.length)
@@ -144,7 +161,7 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
         const q = pontoLateral(p, i + a * V.larg * 0.45, lado * (d0 + V.fundo / 2 + b * V.fundo * 0.45))
         if (!sc.cabe(q.x, q.y) || noPatio(q.x, q.y)) ok = false
       }
-      if (!ok || pilares.some((q) => Math.abs(q.x - meio.x) < 2 && Math.abs(q.y - meio.y) < 2)) continue
+      if (!ok || pilarPerto(meio.x, meio.y, 2)) continue
       const z = chaoEm(meio.x, meio.y) + G.abaixo
       // a faixa da vaga (de um lado) e o fim dela, no chão
       pinturas.push(new PlaneGeometry(0.12, V.fundo).rotateX(-Math.PI / 2).applyMatrix4(naRua(p, i - V.larg / 2, lado * (d0 + V.fundo / 2), z + 0.02 - G.abaixo)))
@@ -162,11 +179,8 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
       carros.push({ m: new Matrix4().makeRotationY(Math.PI / 2 + (rnd() - 0.5) * 0.08).setPosition(x, chaoEm(x, y), -y), cor: [0x64748b, 0x0ea5e9, 0xe2e8f0, 0x1f2937, 0xb91c1c, 0xf8fafc, 0x84cc16][Math.floor(rnd() * 7)] })
     }
   }
-  if (carros.length) {
-    const m = new InstancedMesh(carroParado(), new MeshLambertMaterial({ vertexColors: true }), carros.length)
-    carros.forEach((c, k) => { m.setMatrixAt(k, c.m); m.setColorAt(k, cor.setHex(c.cor)) })
-    s.add(m)
-  }
+  // em blocos pelo chão: os de fora da câmera não vão para a placa (cenario-cidade.ts, emBlocos)
+  if (carros.length) emBlocos(s, carroParado(), new MeshLambertMaterial({ vertexColors: true }), carros)
 
   // ── tubos de luz fria no teto, por cima de cada trecho, e a luz que eles jogam no chão ──
   const pocas: Matrix4[] = [], halos: number[] = []
@@ -246,5 +260,5 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
 
   if (fixas.length) s.add(new Mesh(juntar(fixas), new MeshLambertMaterial({ vertexColors: true })))
   if (luzes.length) s.add(new Mesh(juntar(luzes), new MeshBasicMaterial({ vertexColors: true })))
-  return [duro, sc.bloqueio, (x, y) => pilares.some((q) => Math.abs(q.x - x) < 1.5 && Math.abs(q.y - y) < 1.5)]
+  return [duro, sc.bloqueio, (x, y) => pilarPerto(x, y, 1.5)]
 }

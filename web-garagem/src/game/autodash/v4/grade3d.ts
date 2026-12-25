@@ -10,7 +10,7 @@
 import { BoxGeometry, CapsuleGeometry, Color, CylinderGeometry, type BufferGeometry, Group, InstancedMesh, Matrix4, MeshLambertMaterial, SphereGeometry } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { pintarVertices } from "./feicao"
-import { pernaNaPose } from "./equipe3d"
+import { type PoseDaPerna, pernaNaPose } from "./equipe3d"
 
 export const GRADE = {
   /** m/s saindo (um trote: a largada não espera), m/s² de arrancar e frear, e m do carro em que ficam (frente, esquerda; olhando para ele). */
@@ -29,6 +29,8 @@ export class PessoalDoGrid {
   readonly grupo = new Group()
   readonly gente: Gente[] = []
   private partes: InstancedMesh[] = []
+  /** Rascunho da perna (pernaNaPose): nada novo por pessoa por quadro. */
+  private readonly perna: PoseDaPerna = { a1: 0, joelho: 0, a2: 0, pe: 0, chao: 0 }
   private m = new Matrix4()
   private b = new Matrix4()
   private q = new Matrix4()
@@ -84,7 +86,7 @@ export class PessoalDoGrid {
     if (this.saindo === null) return
     this.grupo.visible = perto
     if (!perto || dt <= 0) return
-    const [coxas, canelas, corpos, bracos] = this.partes
+    const P = this.partes, coxas = P[0], canelas = P[1], corpos = P[2], bracos = P[3] // (por índice: nada novo por quadro)
     for (let k = 0; k < this.gente.length; k++) {
       const g = this.gente[k], alvo = g.caminho[0]
       if (alvo) {
@@ -106,7 +108,7 @@ export class PessoalDoGrid {
       const balanco = Math.sin(g.passo) * Math.min(0.6, g.v * 0.25)
       this.b.makeRotationY(g.face).setPosition(g.x, chao(g.x, g.y), -g.y)
       for (let lado = 0; lado < 2; lado++) {
-        const s = lado ? 1 : -1, p = pernaNaPose(0.8, 0, s * balanco, lado)
+        const s = lado ? 1 : -1, p = pernaNaPose(0.8, 0, s * balanco, lado, this.perna)
         this.parte(coxas, 2 * k + lado, 0, 0.8, s * 0.11, p.a1)
         this.parte(canelas, 2 * k + lado, 0.37 * Math.sin(p.a1), p.joelho, s * 0.11, p.a2)
         this.parte(bracos, 2 * k + lado, 0, 1.36, s * 0.265, -s * balanco)

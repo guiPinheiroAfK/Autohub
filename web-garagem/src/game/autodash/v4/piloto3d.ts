@@ -327,7 +327,7 @@ export function animarPiloto(g: Group, c: Pick<Carro, "def" | "ax" | "ay" | "cam
   for (let h: 0 | 1 = 0; h < 2; h = (h + 1) as 0 | 1) {
     const m = v.maos[h], outra = v.maos[1 - h], livre = outra.modo === "aro"
     if (m.modo === "aro") {
-      const psi = m.pega + th, [lo, hi] = V.alcance[h], casa = V.pegada[h]
+      const psi = m.pega + th, lo = V.alcance[h][0], hi = V.alcance[h][1], casa = V.pegada[h] // (por índice: a desestruturação criava o iterador a cada quadro)
       if ((psi > hi || psi < lo) && livre) {
         m.modo = "repega"; m.t = 0; m.de = psi; m.para = casa + (psi > hi ? -V.adiante : V.adiante) - th; m.sobe = V.repega + V.repegaPorRad * Math.abs(m.para + th - psi); v.repegas++
       } else if (livre && Math.abs(th) < V.volta.meio && Math.abs(w) < V.volta.devagar && Math.abs(psi - casa) > V.volta.longe) {

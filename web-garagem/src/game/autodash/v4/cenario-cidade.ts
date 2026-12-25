@@ -9,7 +9,7 @@
 // verdade (janela, vitrine, lâmpada e neon são cor própria do material; a luz no chão é mancha
 // aditiva; o brilho, halo aditivo).
 import {
-  AdditiveBlending, BoxGeometry, type BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, type Scene, SRGBColorSpace,
+  AdditiveBlending, BoxGeometry, type BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, type Scene, SRGBColorSpace,
 } from "three"
 import { pintarVertices } from "./feicao"
 import { type Pista, pontoLateral } from "./pista"
@@ -35,10 +35,26 @@ export function vizinhanca(p: Pista): Vizinhanca {
   return {
     perto(x, y, raio = 80) {
       const n = Math.ceil(raio / CEL), ix = Math.floor(x / CEL), iy = Math.floor(y / CEL)
-      let melhor = -1, d2 = raio * raio
-      for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {
+      let melhor = -1, d2 = raio * raio, ma = 0, mb = 0
+      // de dentro para fora, anel por anel (otimização, estudo 19): achado um ponto mais perto que
+      // o anel seguinte pode ter, para. Empate fica com o que a varredura da grade inteira (a de
+      // -n a n, b de -n a n, a lista em ordem) achava primeiro: o resultado é o mesmo de antes
+      const olha = (a: number, b: number) => {
         const l = celulas.get(chave(ix + a, iy + b))
-        if (l) for (const i of l) { const d = (p.x[i] - x) ** 2 + (p.y[i] - y) ** 2; if (d < d2) { d2 = d; melhor = i } }
+        if (l) for (const i of l) {
+          const d = (p.x[i] - x) ** 2 + (p.y[i] - y) ** 2
+          if (d < d2 || (d === d2 && melhor >= 0 && (a < ma || (a === ma && (b < mb || (b === mb && i < melhor)))))) { d2 = d; melhor = i; ma = a; mb = b }
+        }
+      }
+      for (let r = 0; r <= n; r++) {
+        if (r === 0) olha(0, 0)
+        else for (let a = -r; a <= r; a++) {
+          if (a === -r || a === r) for (let b = -r; b <= r; b++) olha(a, b)
+          else { olha(a, -r); olha(a, r) }
+        }
+        // o anel r + 1 fica a mais de r × CEL do ponto (margem para o arredondamento do floor)
+        const fora = r * CEL - 1e-6
+        if (melhor >= 0 && fora > 0 && d2 < fora * fora) break
       }
       if (melhor < 0) return null
       const h = p.rumo[melhor]
@@ -94,6 +110,37 @@ export function carroParado(): BufferGeometry {
     bloco(2.0, 0.1, 1.62, -0.2, 1.52, 0, 0xffffff),
     roda(-1.35, 0.82), roda(1.35, 0.82), roda(-1.35, -0.82), roda(1.35, -0.82),
   ])
+}
+
+/**
+ * Muitas instâncias iguais repartidas em até `max` blocos pelo chão (otimização, estudo 19): uma
+ * `InstancedMesh` por bloco, com a mesma geometria e o mesmo material (o mesmo programa de shader).
+ * Numa só, a esfera envolvente pegava a pista inteira e todas iam para a placa em todo quadro;
+ * em blocos, os que ficam fora da câmera saem pelo frustum. Mesmas matrizes e cores: o desenho
+ * na tela é o mesmo, com até `max − 1` chamadas a mais.
+ */
+export function emBlocos(s: Scene, geo: BufferGeometry, mat: Material, itens: readonly { m: Matrix4; cor?: number }[], max = 6): InstancedMesh[] {
+  if (!itens.length) return []
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+  for (const it of itens) { const e = it.m.elements; x0 = Math.min(x0, e[12]); x1 = Math.max(x1, e[12]); z0 = Math.min(z0, e[14]); z1 = Math.max(z1, e[14]) }
+  // a grade de blocos segue o formato da área (o lado mais comprido leva mais cortes)
+  const lx = Math.max(1, x1 - x0), lz = Math.max(1, z1 - z0)
+  let nx = 1, nz = 1, melhor = Infinity
+  for (let a = 1; a <= max; a++) {
+    const b = Math.floor(max / a), nota = -a * b * 10 + Math.abs(Math.log((lx / a) / (lz / b))) // mais blocos, depois os mais quadrados
+    if (nota < melhor) { melhor = nota; nx = a; nz = b }
+  }
+  const bloco = (e: Float32Array | number[]) => Math.min(nx - 1, Math.floor((e[12] - x0) / lx * nx)) + nx * Math.min(nz - 1, Math.floor((e[14] - z0) / lz * nz))
+  const porBloco = new Map<number, (typeof itens)[number][]>()
+  for (const it of itens) { const k = bloco(it.m.elements); let l = porBloco.get(k); if (!l) { l = []; porBloco.set(k, l) } l.push(it) }
+  const cor = new Color(), malhas: InstancedMesh[] = []
+  for (const l of porBloco.values()) {
+    const m = new InstancedMesh(geo, mat, l.length)
+    l.forEach((it, k) => { m.setMatrixAt(k, it.m); if (it.cor !== undefined) m.setColorAt(k, cor.setHex(it.cor)) })
+    m.computeBoundingSphere()
+    s.add(m); malhas.push(m)
+  }
+  return malhas
 }
 
 /**
@@ -224,16 +271,20 @@ export function cidade(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     s.add(m)
   }
 
-  // ── vitrines acesas no térreo, viradas para a rua (cor própria por instância) ──
+  // ── vitrines acesas no térreo, viradas para a rua (cor própria) ──
+  // (na malha das luzes, de cor por vértice: era uma InstancedMesh do tamanho da pista, que nunca
+  // saía pelo frustum; juntas, a mesma cor e o mesmo lugar, com uma chamada a menos. Otimização, estudo 19)
   if (fachadas.length) {
-    const m = new InstancedMesh(new BoxGeometry(1, 3, 0.3).translate(0, 1.6, 0), new MeshBasicMaterial({ color: 0xffffff }), fachadas.length)
     const tons = [0xffe2a8, 0xfff1cf, 0xcfe8ff, 0xffc78a, 0xf7d0ff, 0xb8ffd9, 0x4a5368]
-    fachadas.forEach((f, k) => {
+    for (const f of fachadas) {
       const q = pontoLateral(p, f.i, f.lado * (f.dist - 0.1))
       o.position.set(q.x, alt(q.x, q.y), -q.y); o.rotation.set(0, p.rumo[f.i], 0); o.scale.set(f.larg * 0.8, 1, 1); o.updateMatrix()
-      m.setMatrixAt(k, o.matrix); m.setColorAt(k, cor.setHex(tons[Math.floor(rnd() * tons.length)]).multiplyScalar(0.85))
-    })
-    s.add(m)
+      cor.setHex(tons[Math.floor(rnd() * tons.length)]).multiplyScalar(0.85)
+      const g = new BoxGeometry(1, 3, 0.3).translate(0, 1.6, 0).applyMatrix4(o.matrix), n = g.getAttribute("position").count, c = new Float32Array(3 * n)
+      for (let k = 0; k < n; k++) { c[3 * k] = cor.r; c[3 * k + 1] = cor.g; c[3 * k + 2] = cor.b }
+      g.setAttribute("color", new Float32BufferAttribute(c, 3))
+      luzes.push(g)
+    }
   }
 
   // ── letreiros de neon: uma malha (atlas) e o halo de cada um em outra ──
@@ -267,9 +318,12 @@ export function cidade(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
   }
   if (postes.length) {
     const A = C.altoPoste, B = C.braco
+    // a haste e a lâmpada vão nas malhas juntadas (fixas e luzes, cor por vértice): eram duas
+    // InstancedMesh do tamanho da pista; o mesmo desenho com duas chamadas a menos (estudo 19)
     const haste = juntar([new CylinderGeometry(0.1, 0.16, A, 6).translate(0, A / 2, 0), new BoxGeometry(0.1, 0.1, B).translate(0, A - 0.1, B / 2)])
-    const hastes = new InstancedMesh(haste, new MeshLambertMaterial({ color: 0x2f343d }), postes.length)
-    const cabecas = new InstancedMesh(new BoxGeometry(0.9, 0.18, 0.4), new MeshBasicMaterial({ color: 0xfff0d0 }), postes.length)
+    pintarVertices(haste, 0x2f343d)
+    const cabeca = new BoxGeometry(0.9, 0.18, 0.4)
+    pintarVertices(cabeca, 0xfff0d0)
     const halo = texHalo()
     const poca = new InstancedMesh(new CircleGeometry(1, 24).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: halo, color: 0xffd79a, transparent: true, opacity: 0.42, blending: AdditiveBlending, depthWrite: false }), postes.length)
     poca.renderOrder = -1 // no chão, antes da sombra dos carros (como a linha)
@@ -277,13 +331,13 @@ export function cidade(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     postes.forEach((q, k) => {
       const pe = pontoLateral(p, q.i, q.lado * (p.muro + 0.8)), cab = pontoLateral(p, q.i, q.lado * (p.muro + 0.8 - B)), h = alt(pe.x, pe.y)
       // o braço sai para +z local; a instância gira para ele apontar para a pista
-      o.position.set(pe.x, h, -pe.y); o.rotation.set(0, p.rumo[q.i] + (q.lado > 0 ? 0 : Math.PI), 0); o.scale.setScalar(1); o.updateMatrix(); hastes.setMatrixAt(k, o.matrix)
-      o.position.set(cab.x, h + A - 0.28, -cab.y); o.updateMatrix(); cabecas.setMatrixAt(k, o.matrix)
+      o.position.set(pe.x, h, -pe.y); o.rotation.set(0, p.rumo[q.i] + (q.lado > 0 ? 0 : Math.PI), 0); o.scale.setScalar(1); o.updateMatrix(); fixas.push(haste.clone().applyMatrix4(o.matrix))
+      o.position.set(cab.x, h + A - 0.28, -cab.y); o.updateMatrix(); luzes.push(cabeca.clone().applyMatrix4(o.matrix))
       o.position.set(cab.x, p.z[q.i] + 0.06, -cab.y); o.scale.set(8, 1, 8); o.updateMatrix(); poca.setMatrixAt(k, o.matrix)
       pontos.push(cab.x, h + A - 0.45, -cab.y)
     })
     const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(pontos, 3))
-    s.add(hastes, cabecas, poca, new Points(g, new PointsMaterial({ map: halo, color: 0xffd79a, size: 5, sizeAttenuation: true, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false })))
+    s.add(poca, new Points(g, new PointsMaterial({ map: halo, color: 0xffd79a, size: 5, sizeAttenuation: true, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false })))
   }
 
   // ── no asfalto: faixa de pedestre antes de cada esquina e bueiros ──
@@ -373,13 +427,10 @@ export function cidade(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     carros.push({ m, cor: [0x64748b, 0x0ea5e9, 0x84cc16, 0xec4899, 0xe2e8f0, 0x7c3aed, 0x1f2937][Math.floor(rnd() * 7)], luz: false })
   }
   if (carros.length) {
-    const m = new InstancedMesh(carroParado(), new MeshLambertMaterial({ vertexColors: true }), carros.length)
-    carros.forEach((c, k) => {
-      m.setMatrixAt(k, c.m); m.setColorAt(k, cor.setHex(c.cor))
-      // no viaduto o trânsito anda: farol na frente e lanterna atrás (cor própria)
-      if (c.luz) for (const [x, cl] of [[2.16, 0xfff4d6], [-2.16, 0xff2a2a]] as const) for (const zz of [-0.6, 0.6]) luzes.push(bloco(0.05, 0.18, 0.35, x, 0.75, zz, cl).applyMatrix4(c.m))
-    })
-    s.add(m)
+    // em blocos pelo chão: os de fora da câmera não vão para a placa (emBlocos)
+    emBlocos(s, carroParado(), new MeshLambertMaterial({ vertexColors: true }), carros)
+    // no viaduto o trânsito anda: farol na frente e lanterna atrás (cor própria)
+    for (const c of carros) if (c.luz) for (const [x, cl] of [[2.16, 0xfff4d6], [-2.16, 0xff2a2a]] as const) for (const zz of [-0.6, 0.6]) luzes.push(bloco(0.05, 0.18, 0.35, x, 0.75, zz, cl).applyMatrix4(c.m))
   }
 
   // ── a calçada com o mobiliário: ponto de ônibus, banca, lixeira e hidrante, onde cabe ──
