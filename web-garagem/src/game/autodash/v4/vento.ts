@@ -5,6 +5,7 @@
 // Efeito no carro (carro.ts): arrasto e asa pelo ar relativo (vento contra tira
 // velocidade de reta e dá mais carga; a favor, o contrário) e um empurrão de lado.
 import type { Ar } from "./carro"
+import { INTERIORES, type PistaDef } from "./pista"
 
 export interface VentoDef {
   rumo: number     // rad, para onde o ar anda (0 = +x)
@@ -15,6 +16,9 @@ export interface VentoDef {
 
 /** O vento do jogo: brisa de ~18 km/h com rajadas até ~32 km/h. */
 export const VENTO_PADRAO: VentoDef = { rumo: 2.2, media: 5, rajada: 4, giro: 0.35 }
+
+/** O vento de cada pista: dentro de casa (quarto, subsolo: estudo 19) não venta. */
+export const ventoDaPista = (p: PistaDef): VentoDef | null => (INTERIORES.has(p.ambiente ?? "dia") ? null : VENTO_PADRAO)
 
 /** Vento no instante `t` (s). Com `em`, escreve nele (o passo de 240 Hz não cria objeto). */
 export function ventoEm(v: VentoDef, t: number, em?: Ar): Ar {

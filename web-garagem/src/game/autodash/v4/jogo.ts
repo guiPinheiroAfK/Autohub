@@ -47,7 +47,7 @@ import { SomMotor, descreverMotor } from "./som"
 import { CARROS, nomeDaClasse } from "./carros"
 import { type Setores, novosSetores, passoSetores, zerarVolta } from "./setores"
 import { type Amostra, type Telemetria, descartarVolta, gravar, lerVolta, novaTelemetria } from "./telemetria"
-import { VENTO_PADRAO } from "./vento"
+import { ventoDaPista } from "./vento"
 import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial, pilotoDeDrift, pilotoDeTeste, posicionar } from "./drift-tutorial"
 import { type Escola, PISTA_ESCOLA, novaEscola, passoEscola } from "./escola"
 import { type Arrancada, type EventoArrancada, PISTA_ARRANCADA, preparado, type RecordeArrancada, RivalArrancada, burnoutNaArrancada, comandoDaArrancada, esquentarPneu, novaArrancada, semReNaArrancada } from "./arrancada"
@@ -911,7 +911,7 @@ export class JogoV4 {
     // na arrancada o carro é o preparado (arrancada.ts: pneu de arrancada e motor mais forte)
     const w = this.temDrift ? novoMundo(this.pista, defDrift(this.def, this.traseira), null) : novoMundo(this.pista, this.arrancada ? preparado(this.def) : this.def, fantasma)
     if (this.temDrift) w.rodouEm = Infinity // no drift rodar é manobra: sem o aviso RODOU
-    w.vento = VENTO_PADRAO
+    w.vento = ventoDaPista(this.pista.def)
     w.carro.cambio.manual = this.sequencial
     w.carro.cambio.comEmbreagem = this.comEmbreagem
     return w

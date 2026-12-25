@@ -444,8 +444,9 @@ export class Cena3D {
     pe.renderOrder = -1
     s.add(pe)
     if (!naArrancada && !naRodovia) { this.luzes = montarPortico(s, pista); this.paineis = new PaineisDeBandeira(this.pista); s.add(this.paineis.grupo) }
-    // a tela de proteção em cima do muro (tela3d.ts), menos na frente das garagens
-    if (!naArrancada && !naRodovia) {
+    // a tela de proteção em cima do muro (tela3d.ts), menos na frente das garagens; dentro de casa
+    // (quarto, subsolo) não tem: a borda do autorama e a parede bastam
+    if (!naArrancada && !naRodovia && !amb.interior) {
       const passoTela = pista.comprimento / pista.n, L = pista.comprimento
       // a abertura do fiscal da bandeirada (equipe3d.ts): ele sobe no muro do lado oposto aos boxes
       const doFiscal = (i: number, lado: number) => !!pista.pit && lado === -pista.pit.lado && Math.abs(((i * passoTela + EQUIPE.antesDaLinha + L / 2) % L) - L / 2) < 2.5
