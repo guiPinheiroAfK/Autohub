@@ -55,19 +55,32 @@ const SEM_TOQUE: ToqueMuro = { vn: 0, encostou: false, raspa: 0, x: 0, y: 0, nx:
 
 const CANTOS = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const
 
+// O toque de rascunho (estudo 20, frente D): encostado, cada passo de 240 Hz criava um ToqueMuro
+// novo. Quem chama lê na hora e não guarda o objeto (mundo, rivais, tráfego, polícia, sala), como
+// já era com o SEM_TOQUE; a `proj` nova continua um objeto próprio (ela fica no mundo).
+const TOQUE: ToqueMuro = { vn: 0, encostou: true, raspa: 0, x: 0, y: 0, nx: 0, ny: 0, proj: null }
+// a meia diagonal do carro (o canto mais de fora) por física: o Math.hypot punha um número novo
+// por passo; guardado, é o mesmo número
+const DIAGONAL = new WeakMap<Carro["def"], number>()
+function meiaDiagonal(d: Carro["def"]) {
+  let r = DIAGONAL.get(d)
+  if (r === undefined) { r = Math.hypot(d.comprimento / 2, d.largura / 2); DIAGONAL.set(d, r) }
+  return r
+}
+
 /**
  * Segura o carro dentro do muro. Usa a direção da pista no centro do carro para todos os
  * cantos (no lado de dentro de uma curva muito fechada o erro chega a ~0,5 m; aceitável).
  */
 export function segurarNoMuro(p: Pista, c: Carro, proj: Projecao, dt = 1 / HZ): ToqueMuro {
-  const d = c.def, hl = d.comprimento / 2, hw = d.largura / 2
+  const diag = meiaDiagonal(c.def)
   // longe do muro: nem o canto mais de fora alcança
-  if (Math.abs(proj.lado) + Math.hypot(hl, hw) < p.muro - MURO.encosta) {
+  if (Math.abs(proj.lado) + diag < p.muro - MURO.encosta) {
     // a mureta da pit lane (pit.ts): um muro baixo no meio da faixa, dos dois lados
     const pit = p.pit
     if (!pit || !temMureta(pit, proj.s)) return SEM_TOQUE
     const de = proj.lado * pit.lado // > 0 do lado da pit lane
-    if (Math.abs(de - pit.mureta) > Math.hypot(hl, hw) + PIT.meiaMureta + MURO.encosta) return SEM_TOQUE
+    if (Math.abs(de - pit.mureta) > diag + PIT.meiaMureta + MURO.encosta) return SEM_TOQUE
     // do lado da pista a mureta fica para fora (como o muro); do lado da pit lane, para dentro
     const fora = de < pit.mureta
     return encostar(p, c, proj, dt, fora ? pit.lado : -pit.lado, fora ? pit.mureta - PIT.meiaMureta : -(pit.mureta + PIT.meiaMureta))
@@ -122,5 +135,7 @@ function encostar(p: Pista, c: Carro, proj: Projecao, dt: number, sg: number, li
   if (v > 1e-6) { const k = Math.max(0, v - a * dt) / v; gx *= k; gy *= k }
   c.vx = gx * cp + gy * sp; c.vy = -gx * sp + gy * cp
 
-  return { vn: Math.max(0, vn), encostou: true, raspa: Math.abs(vt), x: c.x + rx, y: c.y + ry, nx, ny, proj: novo }
+  const t = TOQUE
+  t.vn = Math.max(0, vn); t.raspa = Math.abs(vt); t.x = c.x + rx; t.y = c.y + ry; t.nx = nx; t.ny = ny; t.proj = novo
+  return t
 }

@@ -1,47 +1,55 @@
 // A aba Mecânica (estudo 19, frente 4, etapa 2): o efeito medido de cada peça e o dinamômetro.
 // Reaproveitável na loja da carreira com `SECOES_MECANICA`/`grupoDe` (medir-pecas.ts).
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useSyncExternalStore } from "react"
 import { type CarroDef } from "@/game/autodash/v4/carro"
 import { medirDino } from "@/game/autodash/v4/bancada"
-import { efeitoDaPeca, medirVolta, soComAPeca, voltaGuardada } from "@/game/autodash/v4/medir-pecas"
+import { assinarMedidas, efeitoGuardado, pedirMedidas, soComAPeca, todasAsPecas, versaoDasMedidas, voltaGuardada } from "@/game/autodash/v4/medir-pecas"
 import { type GrupoPrep } from "@/game/autodash/v4/preparacao"
 import { cn } from "@/lib/utils"
 
 const virgula = (n: number, casas: number) => n.toFixed(casas).replace(".", ",").replace("-", "−")
 const pct = (f: number) => (Math.abs(f) < 0.005 ? null : `${f > 0 ? "+" : ""}${virgula(f * 100, 0)}%`)
 const seg = (s: number, casas = 2) => (Math.abs(s) < 10 ** -casas / 2 ? "±0" : `${s > 0 ? "+" : ""}${virgula(s, casas)} s`)
+const metros = (m: number) => `${m > 0 ? "+" : "−"}${virgula(Math.abs(m), 1)} m`
+
+// as outras peças do carro, para medir de fundo ao abrir a aba (uma lista por carro de fábrica)
+const outrasDe = new WeakMap<CarroDef, CarroDef[]>()
+const outras = (base: CarroDef) => { let l = outrasDe.get(base); if (!l) { l = todasAsPecas(base); outrasDe.set(base, l) } return l }
 
 /**
- * O efeito da peça sozinha no carro de fábrica (medir-pecas.ts): torque, 0–100, máxima e frenagem
- * na hora; a volta do piloto no Autódromo de Teste logo depois (uns décimos de segundo, sem travar
- * a tela). Verde é melhor, laranja é pior.
+ * O efeito da peça sozinha no carro de fábrica (medir-pecas.ts): torque, 0–100, máxima e
+ * frenagens, e a volta do piloto no Autódromo de Teste. Nada é medido no clique (estudo 20,
+ * frente D): a tela pede e mostra "medindo…" enquanto a conta roda em fatias nos intervalos do
+ * navegador; ao abrir a aba, as outras peças do carro também vão sendo medidas, e a troca já sai
+ * com o número. Verde é melhor, laranja é pior.
  */
 export function EfeitoDaPeca({ base, grupo, k }: { base: CarroDef; grupo: GrupoPrep; k: number }) {
-  const e = useMemo(() => (k ? efeitoDaPeca(base, grupo, k) : null), [base, grupo, k])
-  const [volta, setVolta] = useState<number | null | undefined>(undefined)
-  useEffect(() => {
-    if (!k) return
-    const com = soComAPeca(base, grupo, k), ja = voltaGuardada(base), jb = voltaGuardada(com)
-    if (ja !== undefined && jb !== undefined) { setVolta(ja === null || jb === null ? null : jb - ja); return }
-    setVolta(undefined)
-    // fora do quadro do clique: a volta medida leva uns décimos (só a primeira vez de cada peça)
-    const h = setTimeout(() => { const a = medirVolta(base), b = medirVolta(com); setVolta(a === null || b === null ? null : b - a) }, 60)
-    return () => clearTimeout(h)
-  }, [base, grupo, k])
-  if (!e) return null
+  // a cada medida pronta a versão muda e o componente lê de novo o que está guardado
+  useSyncExternalStore(assinarMedidas, versaoDasMedidas)
+  const com = useMemo(() => (k ? soComAPeca(base, grupo, k) : null), [base, grupo, k])
+  useEffect(() => { pedirMedidas(base, com ? [com] : [], !!com, outras(base)) }, [base, com])
+  if (!com) return null
+  const e = efeitoGuardado(base, com)
+  const va = voltaGuardada(base), vb = voltaGuardada(com)
+  const volta = va === undefined || vb === undefined ? undefined : va === null || vb === null ? null : vb - va
   const itens: { t: string; bom: boolean | null }[] = []
-  const tq = pct(e.torque), cv = pct(e.cv)
-  if (tq) itens.push({ t: `torque ${tq}`, bom: e.torque > 0 })
-  if (cv && cv !== tq) itens.push({ t: `potência ${cv}`, bom: e.cv > 0 })
-  if (Math.abs(e.zeroCem) >= 0.005) itens.push({ t: `0–100 ${seg(e.zeroCem)}`, bom: e.zeroCem < 0 })
-  if (Math.abs(e.maxima) >= 0.5) itens.push({ t: `máxima ${e.maxima > 0 ? "+" : "−"}${Math.round(Math.abs(e.maxima))} km/h`, bom: e.maxima > 0 })
-  if (Math.abs(e.freio) >= 0.1) itens.push({ t: `frenagem ${e.freio > 0 ? "+" : "−"}${virgula(Math.abs(e.freio), 1)} m`, bom: e.freio < 0 })
+  if (e) {
+    const tq = pct(e.torque), cv = pct(e.cv)
+    if (tq) itens.push({ t: `torque ${tq}`, bom: e.torque > 0 })
+    if (cv && cv !== tq) itens.push({ t: `potência ${cv}`, bom: e.cv > 0 })
+    if (Math.abs(e.zeroCem) >= 0.005) itens.push({ t: `0–100 ${seg(e.zeroCem)}`, bom: e.zeroCem < 0 })
+    if (Math.abs(e.maxima) >= 0.5) itens.push({ t: `máxima ${e.maxima > 0 ? "+" : "−"}${Math.round(Math.abs(e.maxima))} km/h`, bom: e.maxima > 0 })
+    if (Math.abs(e.freio) >= 0.1) itens.push({ t: `frenagem 100–0 ${metros(e.freio)}`, bom: e.freio < 0 })
+    if (Math.abs(e.freioAlto) >= 0.1) itens.push({ t: `frenagem 200–80 ${metros(e.freioAlto)}`, bom: e.freioAlto < 0 })
+  }
   return (
     <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] tabular-nums">
-      {itens.map((i) => <span key={i.t} className={cn(i.bom ? "text-green" : "text-amber")}>{i.t}</span>)}
-      <span className={cn(volta === undefined || volta === null || Math.abs(volta) < 0.005 ? "text-muted-foreground" : volta < 0 ? "text-green" : "text-amber")}>
-        volta {volta === undefined ? "medindo…" : volta === null ? "—" : seg(volta)}
-      </span>
+      {e ? itens.map((i) => <span key={i.t} className={cn(i.bom ? "text-green" : "text-amber")}>{i.t}</span>) : <span className="text-muted-foreground">medindo…</span>}
+      {e && (
+        <span className={cn(volta === undefined || volta === null || Math.abs(volta) < 0.005 ? "text-muted-foreground" : volta < 0 ? "text-green" : "text-amber")}>
+          volta {volta === undefined ? "medindo…" : volta === null ? "—" : seg(volta)}
+        </span>
+      )}
     </span>
   )
 }

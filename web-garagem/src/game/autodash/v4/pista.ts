@@ -596,9 +596,11 @@ export interface Projecao { i: number; s: number; lado: number; rumo: number }
 /**
  * Onde o ponto (px, py) está na pista: amostra mais próxima, distância ao longo da
  * volta (s) e distância lateral com sinal (> 0 à esquerda). `dica` é a amostra do
- * quadro anterior: a busca é local, então custa pouco.
+ * quadro anterior: a busca é local, então custa pouco. Com `em`, escreve nele em vez de criar
+ * outra (estudo 20: o passo de 240 Hz pode reaproveitar a projeção do carro; quem guarda a de
+ * antes para comparar não pode passar a mesma).
  */
-export function projetar(p: Pista, px: number, py: number, dica = -1): Projecao {
+export function projetar(p: Pista, px: number, py: number, dica = -1, em?: Projecao): Projecao {
   let melhor = 0, d2 = Infinity
   if (dica < 0) {
     for (let i = 0; i < p.n; i++) { const d = (p.x[i] - px) ** 2 + (p.y[i] - py) ** 2; if (d < d2) { d2 = d; melhor = i } }
@@ -618,8 +620,9 @@ export function projetar(p: Pista, px: number, py: number, dica = -1): Projecao 
   // não é o comprimento. Com i·PASSO, quando as amostras somavam mais que a volta, o fim
   // dava s além do comprimento, o resto jogava para perto de 0 e o carro "cruzava a linha"
   // antes dela: uma volta de 0,05 s valia recorde (estudo 11-pistas-longas.md)
-  const s = (i + ao / PASSO) * (p.comprimento / p.n)
-  return { i, s: (s % p.comprimento + p.comprimento) % p.comprimento, lado, rumo: h }
+  const s = (i + ao / PASSO) * (p.comprimento / p.n), sv = (s % p.comprimento + p.comprimento) % p.comprimento
+  if (em) { em.i = i; em.s = sv; em.lado = lado; em.rumo = h; return em }
+  return { i, s: sv, lado, rumo: h }
 }
 
 /** Ponto da linha central deslocado `lado` metros para a esquerda, na amostra i. */

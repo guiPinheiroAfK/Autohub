@@ -53,11 +53,19 @@ export const PESOS_PREP: readonly PecaPrep[] = [
   peca("alivio", "Alívio", "sem banco de trás e forro: -5% de peso", 0.95),
   peca("pelado", "Pelado", "bancos concha, vidro de policarbonato: -10% de peso", 0.9),
 ]
-/** Freios: fator da força máxima. */
+/**
+ * Freios: fator da força máxima. O texto diz o medido (estudo 20, frente D): o ABS para no que o
+ * pneu aguenta, então de 100 a 0 km/h o freio de fábrica já chega ao limite e nenhum encurta
+ * (≤0,1 m em todos os carros); só no alto, com a asa apertando o pneu, sobra força: de 200 a
+ * 80 km/h o Esportivo encurta de 0,3% (ESTRELA) a 3,3% (ONI 77,5 → 74,9 m) e o Corrida quase nada
+ * a mais (ONI 73,9 m, o que mais ganha: 4,6%, ~1 m além do Esportivo; CARCARÁ 69,3 → 67,2 → 66,5 m).
+ * Não há fade no modelo: em 8 freadas seguidas de 200 a 80 a distância cresce o mesmo (~0,3–1 m,
+ * é o pneu esquentando) com qualquer um. Sem ABS, mais força trava mais cedo e freia mais longe.
+ */
 export const FREIOS_PREP: readonly PecaPrep[] = [
   peca("original", "Original", "o freio de fábrica", 1),
-  peca("esportivo", "Esportivo", "pastilha e disco maiores: +8% de freio", 1.08),
-  peca("corrida", "Corrida", "pinças de seis pistões: +15% de freio", 1.15),
+  peca("esportivo", "Esportivo", "pastilha e disco maiores (+8% de força): de 200 a 80 km/h freia até 3,5% mais curto; de 100 a 0, igual (o pneu é o limite)", 1.08),
+  peca("corrida", "Corrida", "pinças de seis pistões (+15% de força): de 200 a 80 km/h até 5% mais curto, quase nada além do Esportivo; de 100 a 0, igual; sem ABS trava mais cedo", 1.15),
 ]
 
 /**
