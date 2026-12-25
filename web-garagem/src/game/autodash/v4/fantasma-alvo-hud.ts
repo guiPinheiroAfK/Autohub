@@ -17,6 +17,28 @@ export interface EstadoRelogio {
   medalha: Medalha | null
   /** A última linha do placar final (vazia no toque, que tem botão). */
   rodape: string
+  /** Quanto cada medalha paga agora (prova.ts premioRelogio), ou sem ele fora da carreira. */
+  premio?: Readonly<Record<Medalha | "sem", number>>
+}
+
+/**
+ * O prêmio de cada medalha menos o que uma tentativa de antes da mesma prova já pagou (`pago`):
+ * os valores da prova são contados do começo dela, e a carreira só paga a melhora.
+ */
+export function descontarPago(premio: Readonly<Record<Medalha | "sem", number>> | undefined, pago: Medalha | "sem" | null) {
+  if (!premio || pago === null) return premio
+  const ja = premio[pago], menos = (v: number) => Math.max(0, v - ja)
+  return { ouro: menos(premio.ouro), prata: menos(premio.prata), bronze: menos(premio.bronze), sem: menos(premio.sem) }
+}
+
+const reais = (v: number) => `R$ ${v.toLocaleString("pt-BR")}`
+
+/** A linha do prêmio no placar: o que esta medalha pagou, ou o que o ouro ainda paga. */
+export function linhaDoPremio(medalha: Medalha | null, premio: Readonly<Record<Medalha | "sem", number>> | undefined): string {
+  if (!premio) return "A medalha decide o prêmio: ouro paga tudo"
+  const ganhou = premio[medalha ?? "sem"], ouro = premio.ouro
+  const resto = medalha !== "ouro" && ouro > ganhou ? ` · o ouro paga ${reais(ouro)}` : ""
+  return ganhou > 0 ? `Prêmio: ${reais(ganhou)}${resto}` : `Esse prêmio você já recebeu${resto}`
 }
 
 export function desenharRelogio(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoRelogio) {
@@ -52,6 +74,6 @@ function placarFinal(x: CanvasRenderingContext2D, L: number, e: EstadoRelogio) {
   if (r.alvo !== null) x.fillText(`Alvo (ouro): ${volta(r.alvo)}${melhor !== null ? ` · você: ${dif(melhor - r.alvo)} s` : ""}`, L / 2, py + 120)
   x.fillText(r.feitas.map((t, k) => `${k + 1}ª ${t === null ? "inválida" : volta(t)}`).join(" · "), L / 2, py + 140)
   x.fillStyle = "rgba(229,231,235,.75)"; x.font = "12px system-ui"
-  x.fillText("A medalha decide o prêmio: ouro paga tudo", L / 2, py + 160)
+  x.fillText(linhaDoPremio(e.medalha, e.premio), L / 2, py + 160)
   x.fillText(e.rodape, L / 2, py + 186)
 }

@@ -622,7 +622,7 @@ export function passoTransito(tr: Transito, p: Pista, ar: Ar | null, dt: number,
     const cmd = dirigir(p, tr, k)
     k.freando = cmd.freio > 0.12 || velocidade(c) < 0.5
     passoCarro(c, cmd, superficie(p, k.proj, fora), dt, ar, chaoDaPista(p, k.proj, c))
-    k.proj = projetar(p, c.x, c.y, k.proj.i)
+    k.proj = projetar(p, c.x, c.y, k.proj.i, k.proj)
     const m = segurarNoMuro(p, c, k.proj, dt)
     if (m.proj) k.proj = m.proj
     k.impacto = Math.max(k.impacto, m.vn)

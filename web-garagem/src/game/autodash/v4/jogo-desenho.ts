@@ -32,7 +32,7 @@ import { CHAVE_VIU_TECLAS, gravar as salvar } from "./salvos"
 import type { JogoV4 as Jogo } from "./jogo"
 import { GUINCHO, media } from "./jogo"
 import { deltaPara, melhorDoRelogio } from "./fantasma-alvo"
-import { desenharRelogio } from "./fantasma-alvo-hud"
+import { descontarPago, desenharRelogio } from "./fantasma-alvo-hud"
 import { metas } from "./medalhas"
 
 /** A última linha do placar final dos modos que repetem: na carreira, Enter volta para ela. */
@@ -226,7 +226,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
     const r = jg.relogio, m = melhorDoRelogio(r)
     desenharRelogio(jg.hud, hc.width, hc.height, {
       r, delta: r.fantasma && jg.fantasmaLigado ? deltaPara(r.fantasma, tv, w.proj.s) : null, medalha: r.fim ? metas(jg.pista.def.id, jg.carro.id, m).tem : null,
-      rodape: jg.rodape("Enter volta para a carreira"),
+      rodape: jg.rodape("Enter volta para a carreira"), premio: descontarPago(jg.opcoes.prova?.premioRelogio, jg.relogioPago),
     })
   }
   if (jg.escola) desenharEscola(jg.hud, hc.width, hc.height, jg.escola, w.t, jg.cmdEscola, jg.rodape("Enter repete a lição · R volta ao começo · Esc lobby"))

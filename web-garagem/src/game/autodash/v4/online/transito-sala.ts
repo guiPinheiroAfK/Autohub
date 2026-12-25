@@ -172,7 +172,7 @@ export class TransitoRecebido {
         // batido aqui: escorrega pela física, freando, até a versão do dono mandar de novo
         c.solto -= dt
         passoCarro(q, { volante: 0, angulo: 0, gas: 0, freio: 0.3, mao: false }, superficie(p, k.proj, false), dt, null, chaoDaPista(p, k.proj, q))
-        k.proj = projetar(p, q.x, q.y, k.proj.i)
+        k.proj = projetar(p, q.x, q.y, k.proj.i, k.proj)
         const m = segurarNoMuro(p, q, k.proj, dt)
         if (m.proj) k.proj = m.proj
         c.es = difS(k.proj.s - c.s, L); c.el = k.proj.lado - c.lado; c.er = curto(q.psi - k.proj.rumo - c.drumo)

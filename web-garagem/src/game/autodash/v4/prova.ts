@@ -43,6 +43,8 @@ export interface Prova {
   daCarreira?: boolean
   /** Evento avulso da carreira (id do calendário): o resultado vai para ela, não para o campeonato. */
   evento?: string
+  /** Contra o relógio da carreira: quanto cada medalha paga agora (R$; 0 = já recebido). */
+  premioRelogio?: Readonly<Record<"ouro" | "prata" | "bronze" | "sem", number>>
   /** O nitro comprado na carreira vale nesta prova (só em evento que deixa). */
   nitro?: boolean
   /** Eliminação: a cada volta do líder, o último sai (carreira-provas.ts quemSai). */

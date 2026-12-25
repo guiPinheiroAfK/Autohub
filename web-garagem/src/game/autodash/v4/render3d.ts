@@ -45,8 +45,8 @@ import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posar
 import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
 import { type OuvirPlateia, animoDaPlateia, pertoDaPlateia } from "./plateia"
 import { CORES, VISUAL_PADRAO, type VisualCarro, coresDe, normalizarVisual } from "./visual"
-import { PASSO, type Pista, pontoLateral, projetar } from "./pista"
-import { naFrenteDasGaragens, portaDasGaragens } from "./pit"
+import { PASSO, type Pista, type Projecao, pontoLateral, projetar } from "./pista"
+import { muroDoLado, naFrenteDasGaragens, portaDasGaragens } from "./pit"
 import { amassarCarro } from "./amassado"
 import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox, type SomDaEquipe } from "./equipe3d"
 import { Torcida, assentosDaCena } from "./torcida3d"
@@ -84,6 +84,9 @@ const FACHO_PERTO = 90
 const PILOTO_PERTO = 40
 /** m da câmera até onde a batida de um rival solta destroços (mais longe não se vê e gastaria o pool). */
 export const DESTROCOS_PERTO = 140
+
+/** m de folga entre a câmera de trás e o muro (estudo 21: antes ela passava por ele na curva). */
+export const CAMERA_NO_MURO = 0.5
 
 
 
@@ -524,6 +527,8 @@ export class Cena3D {
   reiniciarGrade() { if (this.grade) { this.grade.saindo = null; this.grade.grupo.visible = false } }
   /** A vitrine recomeça a cena da batida: as peças do chão somem. */
   limparDestrocos() { this.destrocos.limpar() }
+  /** Quantos rivais a cena tem montados (a vitrine F8 usa o 1º na batida de rival). */
+  get quantosRivais() { return this.rivais.length }
 
   luzesLargada(acesas: number) {
     this.luzesAcesas = acesas
@@ -578,7 +583,7 @@ export class Cena3D {
 
   /** O carro saltou: a câmera corta para trás dele em vez de correr até lá. */
   corte(psi: number) {
-    this.camPos.set(0, 0, 0)
+    this.camPos.set(0, 0, 0); this.dicaCam = -1
     this.camRumo = psi
     this.particulas.soltarRodas()
   }
@@ -921,6 +926,21 @@ export class Cena3D {
     orientarSombra(g, this.sol, this.chao)
   }
   private dicaChao = 0
+  private dicaCam = -1
+  private readonly projCam: Projecao = { i: 0, s: 0, lado: 0, rumo: 0 }
+  /**
+   * A câmera de trás (Three) do lado de dentro do muro: na curva, atrás do carro, ela passava
+   * pela parede e a tela mostrava o muro por dentro. Puxa para `CAMERA_NO_MURO` m antes dele,
+   * pela normal da pista (o mesmo jeito de `chao`); do lado do box, o muro é o de lá.
+   */
+  private dentroDoMuro(v: Vector3) {
+    const p = this.pista, pr = projetar(p, v.x, -v.z, this.dicaCam, this.projCam)
+    this.dicaCam = pr.i
+    const sg = Math.sign(pr.lado) || 1, lim = (p.pit ? muroDoLado(p, pr.s, sg) : p.muro) - CAMERA_NO_MURO
+    if (Math.abs(pr.lado) <= lim) return
+    const puxa = sg * lim - pr.lado
+    v.x -= Math.sin(pr.rumo) * puxa; v.z -= Math.cos(pr.rumo) * puxa
+  }
   /**
    * Põe um ponto da sombra (Three) no chão: além do muro ele para no pé do muro (fora, o
    * terreno é mais baixo e a mancha flutuaria); a altura é a de `alturaNaPista`.
@@ -1095,6 +1115,7 @@ export class Cena3D {
     if (capo) { const cp = Math.cos(c.psi), sp = Math.sin(c.psi); alvo.set(c.x - cp * atras, alto + zCam, -(c.y - sp * atras)) }
     this.camPos.lerp(alvo, capo ? 1 : Math.min(1, dt * 12))
     if (this.camPos.lengthSq() === 0) this.camPos.copy(alvo)
+    if (!capo) this.dentroDoMuro(this.camPos)
     this.camera.position.copy(this.camPos)
     // câmera livre: gira a posição de sempre em volta do carro (em zero é a de sempre, sem pulo)
     if (!this.orbitaLivre) { const k = Math.exp(-ORBITA.volta * Math.min(dt, 0.1)); this.orbitaGiro *= k; this.orbitaAlto *= k }

@@ -57,7 +57,7 @@ const CANTOS = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const
 
 // O toque de rascunho (estudo 20, frente D): encostado, cada passo de 240 Hz criava um ToqueMuro
 // novo. Quem chama lê na hora e não guarda o objeto (mundo, rivais, tráfego, polícia, sala), como
-// já era com o SEM_TOQUE; a `proj` nova continua um objeto próprio (ela fica no mundo).
+// já era com o SEM_TOQUE; a `proj` empurrada do muro é escrita na própria projeção do carro (estudo 21).
 const TOQUE: ToqueMuro = { vn: 0, encostou: true, raspa: 0, x: 0, y: 0, nx: 0, ny: 0, proj: null }
 // a meia diagonal do carro (o canto mais de fora) por física: o Math.hypot punha um número novo
 // por passo; guardado, é o mesmo número
@@ -112,7 +112,7 @@ function encostar(p: Pista, c: Carro, proj: Projecao, dt: number, sg: number, li
   if (pen < -MURO.encosta) return SEM_TOQUE
 
   let novo: Projecao | null = null
-  if (pen > 0) { c.x -= nx * pen; c.y -= ny * pen; novo = projetar(p, c.x, c.y, proj.i) }
+  if (pen > 0) { c.x -= nx * pen; c.y -= ny * pen; novo = projetar(p, c.x, c.y, proj.i, proj) }
 
   // velocidade do canto, no mundo
   let gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp

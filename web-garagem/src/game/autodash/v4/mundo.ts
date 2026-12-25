@@ -244,7 +244,7 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   else passoCarro(c, p.pit ? noBoxDosPneus(w, cmd, dt) : cmd, superficie(p, w.proj, grama), dt, w.vento ? w.ar : null, chaoDaPista(p, w.proj, c))
   w.t += dt
   if (w.alarme > 0) w.alarme -= dt
-  w.proj = projetar(p, c.x, c.y, w.proj.i)
+  w.proj = projetar(p, c.x, c.y, w.proj.i, w.proj)
   if (!c.capota) tropecar(w, grama && superficie(p, w.proj, grama) === BRITA && !w.naBrita)
   w.naBrita = grama && superficie(p, w.proj, grama) === BRITA
 

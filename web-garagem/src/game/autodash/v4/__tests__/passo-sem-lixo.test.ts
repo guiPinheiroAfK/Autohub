@@ -186,6 +186,8 @@ describe("o passo de física quase não aloca", () => {
     expect(hyp).toBe(0)
     expect(m.de("estercoMax <- passoCarro") + m.de("sobraDoPneu <- passoCarro") + m.de("guardaDoAbs <- passoCarro") + m.de("formaPneu <- passoCarro") + m.de("eixoEm <- passoCarro")).toBe(0)
     expect(muro).toBeLessThan(1)
+    // estudo 21: o passo escreve na própria projeção (eram 104 B por passo)
+    expect(m.de("projetar <- passoMundo")).toBeLessThan(8)
     // (os totais só no console: dependem do nível do JIT em que o V8 está; o de cima não)
   }, 60000)
 

@@ -597,8 +597,8 @@ export interface Projecao { i: number; s: number; lado: number; rumo: number }
  * Onde o ponto (px, py) está na pista: amostra mais próxima, distância ao longo da
  * volta (s) e distância lateral com sinal (> 0 à esquerda). `dica` é a amostra do
  * quadro anterior: a busca é local, então custa pouco. Com `em`, escreve nele em vez de criar
- * outra (estudo 20: o passo de 240 Hz pode reaproveitar a projeção do carro; quem guarda a de
- * antes para comparar não pode passar a mesma).
+ * outra: o passo de 240 Hz do jogador, dos rivais, do tráfego, da polícia e da arrancada passa a
+ * própria projeção (estudo 21). Quem guarda a de antes para comparar não pode passar a mesma.
  */
 export function projetar(p: Pista, px: number, py: number, dica = -1, em?: Projecao): Projecao {
   let melhor = 0, d2 = Infinity

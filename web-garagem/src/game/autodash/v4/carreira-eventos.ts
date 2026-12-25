@@ -59,6 +59,19 @@ export const eventoPorId = (c: Carreira, id: string) => eventosDaTemporada(c).fi
 /** R$ que o evento paga com a nota (1 = vencer, ouro) no carro em que se corre. */
 export const premioDoEvento = (ev: EventoCarreira, nota: number, carro: string | null) => Math.round(ev.premio * PESO_CLASSE[classeDo(carro)] * nota / 50) * 50
 
+/** A nota do contra o relógio pela medalha da melhor volta (sem medalha ainda paga um pouco). */
+export const NOTA_RELOGIO = { ouro: 1, prata: 0.6, bronze: 0.35, sem: 0.1 } as const
+
+/**
+ * Quanto cada medalha do contra o relógio paga agora (estudo 21): só o que falta receber, como
+ * `pagarNota` (repetir a mesma medalha não paga de novo). Vai na prova para o placar mostrar o R$.
+ */
+export function premiosDoRelogio(c: Carreira, ev: EventoCarreira): Record<keyof typeof NOTA_RELOGIO, number> {
+  const feito = c.feitos[ev.id], antes = feito?.nota ?? 0
+  const falta = (nota: number) => (feito && nota <= antes ? 0 : Math.max(0, premioDoEvento(ev, nota, c.atual) - premioDoEvento(ev, antes, c.atual)))
+  return { ouro: falta(NOTA_RELOGIO.ouro), prata: falta(NOTA_RELOGIO.prata), bronze: falta(NOTA_RELOGIO.bronze), sem: falta(NOTA_RELOGIO.sem) }
+}
+
 /** O multiplicador de prêmio das copas da carreira (a temporada e a classe do carro). */
 export const premioDaCopaNaCarreira = (c: Carreira, carro: string | null) => dificuldade(c.temporada).premio * PESO_CLASSE[classeDo(carro)] * COPA_NA_CARREIRA
 
@@ -101,7 +114,7 @@ export function provaDoEvento(c: Carreira, ev: EventoCarreira, acerto: string, s
     modo: "corrida", titulo: `Carreira · ${ev.nome}`, linha: `${NOME_TIPO[ev.tipo]} · ${ev.pista ? nomePista(ev.pista) : REGRA_TIPO[ev.tipo]}`,
     carro, acerto, clima: { estacao: "pista", tempo: ev.tempo }, semente, evento: ev.id, ...daCarreira(c), ...(ev.nitro ? { nitro: true } : {}),
   }
-  if (ev.tipo === "relogio") return { ...base, modo: "relogio", pista: ev.pista, linha: `Três voltas no ${nomePista(ev.pista)} contra o fantasma do ouro: ouro paga tudo` }
+  if (ev.tipo === "relogio") return { ...base, modo: "relogio", pista: ev.pista, linha: `Três voltas no ${nomePista(ev.pista)} contra o fantasma do ouro: ouro paga tudo`, premioRelogio: premiosDoRelogio(c, ev) }
   if (ev.tipo === "drift") return { ...base, modo: "drift", linha: "Três voltas no Parque de Drift: 25 mil pontos pagam tudo" }
   if (ev.tipo === "arrancada") return { ...base, modo: "arrancada", linha: "402 m contra um rival: ganhar paga" }
   const corrida: Prova = { ...base, pista: ev.pista, nivel: ev.nivel, voltas: ev.voltas, quantos: ev.quantos, folgaRivais: ev.folga, campeonato: true }
@@ -259,7 +272,7 @@ export function registrarProva(c: Carreira, prova: Prova, f: Feito): Saida {
   let nota = -1, texto = "", fato: Fato | null = null
   if (ev.tipo === "relogio" && f.tipo === "volta" && f.pista === ev.pista) {
     const m = metas(f.pista, f.carro, f.tempo).tem
-    nota = m === "ouro" ? 1 : m === "prata" ? 0.6 : m === "bronze" ? 0.35 : 0.1
+    nota = NOTA_RELOGIO[m ?? "sem"]
     texto = m ? `volta de ${m}` : "volta sem medalha"
   } else if (ev.tipo === "drift" && f.tipo === "drift") {
     nota = NOTA_DRIFT.find(([p]) => f.pontos >= p)?.[1] ?? -1

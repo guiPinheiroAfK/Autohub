@@ -1185,10 +1185,27 @@ sumir também ao tocar em Escola ou Carreira, se 3 voltas é o certo no contra o
 fantasma do ouro parece natural, o mão sobre mão (e se o protótipo devia cruzar os braços como
 na F1), o dedo na borboleta.
 
-**Ficou para depois:**
-- `projetar` ainda aloca 104 B por passo por carro: quem chama (`mundo.ts`, `rivais.ts`,
-  `trafego.ts`, `policia.ts`, `arrancada.ts`) precisa passar a projeção atual em `em`;
-- a batida dos rivais é vista pelo tranco no desenho, não pelo `r.impacto` do jogo;
-- o placar do contra o relógio não mostra o valor em R$ (chega pelos cartões de sempre);
-- na chuva o alvo é o ouro do seco;
-- não há cena de batida de rival no F8.
+**Ficou para depois:** resolvido no estudo 21 (seção seguinte).
+
+## Feito em 25/12 (noite): estudo 21, as sobras
+
+- **Lixo por passo:** o jogador, os rivais, o tráfego, a polícia, a arrancada e o muro escrevem
+  na própria projeção (`projetar(..., em)`): o `projetar` do passo foi de 104 B para ~1 B e o
+  passo inteiro de ~890 para ~800 B, idêntico bit a bit (teste `passo-sem-lixo`).
+- **Placar do contra o relógio:** mostra o R$ que a medalha pagou ("Prêmio: R$ …") e o que o
+  ouro ainda paga; o que já foi recebido aparece como tal. Recomeçar a mesma prova desconta o
+  que a tentativa de antes pagou (cada volta vale na carreira na hora).
+- **Cena 14 do F8, "Batida de rival":** o 1º rival da prova pega o muro a 90 km/h e solta as
+  lascas na cor dele; sem rivais na prova, a cena avisa. Teste: o detector do tranco vê uma
+  batida só, no toque.
+- **Câmera de trás:** para a 0,5 m do muro (do lado do box, o muro de lá) em vez de passar por
+  ele na curva.
+- **Visto e não mudado:** a batida dos rivais segue pelo tranco (vale também no replay, no online
+  e no espectador, onde não há `r.impacto`); a chuva no contra o relógio não acontece: o evento
+  da carreira é sempre seco.
+
+**Falta o dono ver:** a câmera de trás encostada no muro numa curva de verdade (só o código e os
+testes viram) e a cena da batida de rival.
+
+**Ficou para depois:** a aba da asa parada no desenho, a capotagem sem interpolar, o mecânico
+da asa entrando ~0,3 m na quina.

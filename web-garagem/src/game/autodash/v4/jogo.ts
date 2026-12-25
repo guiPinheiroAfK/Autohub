@@ -17,7 +17,7 @@ import { ESCALA, decidirEscala, novaEscala } from "./escala"
 import { type CameraEspectador, Espectador, type PilotoNaPista } from "./espectador"
 import type { Orbita } from "./camera-replay"
 import { type Largada, novaLargada, presa } from "./largada"
-import { type Medalha } from "./medalhas"
+import { type Medalha, metas } from "./medalhas"
 import { NOME_NIVEL, fatorPara } from "./ritmo"
 import { PINTURAS } from "./modelo"
 import { lerVisual, salvarVisual } from "./visual"
@@ -53,7 +53,7 @@ import { type Escola, PISTA_ESCOLA, novaEscola, passoEscola } from "./escola"
 import { type Arrancada, type EventoArrancada, PISTA_ARRANCADA, preparado, type RecordeArrancada, RivalArrancada, burnoutNaArrancada, comandoDaArrancada, esquentarPneu, novaArrancada, semReNaArrancada } from "./arrancada"
 import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, passoDrift } from "./drift"
 import { type Feito, type Prova, acabouAProva, relogioDaCarreira, seguirNoFim } from "./prova"
-import { type ProvaRelogio, fantasmaDoAlvo, novaProvaRelogio } from "./fantasma-alvo"
+import { type ProvaRelogio, fantasmaDoAlvo, melhorDoRelogio, melhorMedalha, novaProvaRelogio } from "./fantasma-alvo"
 import { CORRIDA, type Corrida, type Resultado, EU, abandonar, passoCorrida, infracoes } from "./corrida"
 import { acelerarParada, quemSai } from "./carreira-provas"
 import { type BandeiraNaTela } from "./hud-corrida"
@@ -363,6 +363,8 @@ export class JogoV4 {
   desafio: DesafioNoJogo | null = null
   /** O contra o relógio da carreira (fantasma-alvo.ts): as voltas pedidas e o fantasma do alvo, à parte do seu recorde. */
   relogio: ProvaRelogio | null = null
+  /** A melhor medalha das tentativas de antes desta mesma prova do relógio (já paga na carreira). */
+  relogioPago: Medalha | "sem" | null = null
   /** Corrida ao vivo (E2): os outros jogadores no lugar dos rivais. */
   online: CorridaOnline | null = null
   private versaoOnline = -1
@@ -695,7 +697,10 @@ export class JogoV4 {
    */
   private criarRelogio() {
     const r = relogioDaCarreira(this.opcoes.prova)
-    if (!r) { this.relogio = null; return }
+    if (!r) { this.relogio = null; this.relogioPago = null; return }
+    // a tentativa de antes já pagou o que fez (cada volta vale na hora): o placar desconta
+    const antes = this.relogio, m = antes ? melhorDoRelogio(antes) : null
+    if (antes?.feitas.length) this.relogioPago = melhorMedalha(this.relogioPago, m !== null ? metas(this.pista.def.id, this.carro.id, m).tem ?? "sem" : null)
     const fator = r.alvo !== null ? fatorPara(this.pista.def.id, this.carro.id, r.alvo) ?? 1 : 1
     // o fantasma é o mesmo a cada tentativa: só a contagem zera
     const fantasma = this.relogio?.fantasma ?? (r.alvo !== null ? fantasmaDoAlvo(this.pista, this.def, r.alvo, fator) : null)

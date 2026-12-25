@@ -297,7 +297,7 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     // limite vai com √ da aderência). Lido no asfalto, não na grama: fora ele só volta.
     if (c.pneu && !grama) r.mente.pneu = Math.sqrt(aderenciaDoPneu(c.pneu, sup))
     passoCarro(c, cmd, sup, dt, ar, chaoDaPista(p, r.proj, c))
-    r.proj = projetar(p, c.x, c.y, r.proj.i)
+    r.proj = projetar(p, c.x, c.y, r.proj.i, r.proj)
     const m = segurarNoMuro(p, c, r.proj, dt)
     if (m.proj) r.proj = m.proj
     // a batida amassa o rival também (dano.ts; o carro dele só tem dano se a prova liga)

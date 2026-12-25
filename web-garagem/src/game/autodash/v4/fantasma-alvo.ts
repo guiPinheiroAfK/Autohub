@@ -7,6 +7,7 @@
 import type { CarroDef } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { FANTASMA_HZ, type Fantasma } from "./mundo"
+import type { Medalha } from "./medalhas"
 import type { Pista } from "./pista"
 
 /** A velocidade mínima (m/s) do perfil na conta do tempo: nenhum trecho fica parado. */
@@ -86,4 +87,13 @@ export function deltaPara(f: Fantasma, tv: number | null, s: number): number | n
   if (hi < 1 || f.s[hi] < s) return null
   while (lo < hi) { const m = (lo + hi) >> 1; if (f.s[m] < s) lo = m + 1; else hi = m }
   return tv - lo / FANTASMA_HZ
+}
+
+const ORDEM_MEDALHA = { sem: 0, bronze: 1, prata: 2, ouro: 3 } as const
+
+/** A melhor de duas medalhas ("sem" = volta válida sem medalha; null = nenhuma volta). */
+export function melhorMedalha(a: Medalha | "sem" | null, b: Medalha | "sem" | null): Medalha | "sem" | null {
+  if (a === null) return b
+  if (b === null) return a
+  return ORDEM_MEDALHA[b] > ORDEM_MEDALHA[a] ? b : a
 }
