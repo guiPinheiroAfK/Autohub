@@ -26,6 +26,9 @@ const EMOCAO = {
  */
 const BURNOUT_FUMACA = { gira: 3, ate: 8, porS: 110, vida: 3.4, cresce: 2.4, alfa: 1.3 }
 
+/** Os tons de sempre (sem lista nova por partícula): a fumaça do pneu, a do burnout e a poeira da brita. */
+const BRANCA = [0.85, 0.85, 0.85] as const, BRANCA_BURNOUT = [0.93, 0.93, 0.95] as const, POEIRA = [0.8, 0.7, 0.54] as const
+
 /** Toda fumaça nasce assim: apagada, aparecendo em `s` segundos, e com `tam` vezes o tamanho de sempre. */
 export const FUMACA_NASCE = { s: 0.15, tam: 0.45 }
 
@@ -262,6 +265,8 @@ export class Particulas {
    * largada). Usa as partículas da fumaça, com pouca opacidade (`fumacaAlfa`).
    */
   vaporDoEscape(c: Carro, g: Group, h: number) {
+    // a cor da fumaça do pneu da receita (estudo 19, modelo.ts `corFumaca`): o render passa o carro aqui a cada quadro
+    this.tons.set(c, (g.userData.corFumaca as readonly [number, number, number] | null | undefined) ?? null)
     this.calor = aquecerEscape(this.calor, c.cambio.rpm, c.def.motor.rpmCorte, this.gas, velocidade(c), h)
     const taxa = vaporDoEscape(this.calor, velocidade(c))
     this.vaporSobra = taxa > 0 ? this.vaporSobra + taxa * h : 0
@@ -330,13 +335,17 @@ export class Particulas {
       V[q * 3] = -cp * tras - sp * abre; V[q * 3 + 1] = 0.3 + Math.random() * 0.6; V[q * 3 + 2] = sp * tras - cp * abre
       this.fumacaVida[q] = this.fumacaMax[q] = B.vida * (0.8 + Math.random() * 0.4)
       this.fumacaCresce[q] = B.cresce
-      this.fumacaTom.set([0.93, 0.93, 0.95], q * 3)
+      this.fumacaTom.set(this.tons.get(c) ?? BRANCA_BURNOUT, q * 3)
       this.fumacaAlfa[q] = B.alfa
     }
     this.queimando.set(c, sobra)
   }
   /** Partícula que sobrou de cada carro no burnout (a fração de um quadro para o outro). */
   private queimando = new WeakMap<Carro, number>()
+  /** A cor da fumaça do pneu de cada carro (estudo 19); sem ela, a branca de sempre. */
+  private tons = new WeakMap<Carro, readonly [number, number, number] | null>()
+  /** Muda a cor da fumaça do pneu de um carro (null volta à branca). */
+  tingirFumaca(c: Carro, cor: readonly [number, number, number] | null) { this.tons.set(c, cor) }
 
   soltarFumaca(c: Carro, h: number, z: number) {
     this.fumacaDoBurnout(c, h, z)
@@ -360,7 +369,8 @@ export class Particulas {
       const gx = (c.vx * cp - c.vy * sp) * 0.15, gy = (c.vx * sp + c.vy * cp) * 0.15
       V[q * 3] = gx + (Math.random() - 0.5) * 2; V[q * 3 + 1] = 0.8 + Math.random() * 0.8; V[q * 3 + 2] = -gy + (Math.random() - 0.5) * 2
       this.fumacaVida[q] = this.fumacaMax[q] = EMOCAO.fumacaVida; this.fumacaCresce[q] = 0
-      const tom = this.brita > 0.4 ? [0.8, 0.7, 0.54] : this.spray && spray > forca ? this.spray : [0.85, 0.85, 0.85]
+      // a poeira da brita e a água da chuva continuam da cor delas; só a fumaça do pneu tinge
+      const tom = this.brita > 0.4 ? POEIRA : this.spray && spray > forca ? this.spray : (this.tons.get(c) ?? BRANCA)
       this.fumacaTom.set(tom, q * 3)
       this.fumacaAlfa[q] = 1
     }
