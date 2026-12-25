@@ -200,7 +200,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
       corrida: c, zoom: jg.zoomHud, t: w.t, comAviso: !!jg.avisoNaTela, foraDaLinha: w.voltaIni === null,
       volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
       penal: penalidade(c, w.cortes), bandeira: jg.bandeiraNaTela(), resultado: c.fase === "fim" ? jg.resultadoDaCorrida() : null,
-      rodape: jg.rodape(jg.etapaValeu ? "Enter segue para a tabela" : jg.opcoes.prova ? "Enter tenta de novo · Esc lobby" : "Enter corre de novo (com classificação) · Esc lobby"),
+      rodape: jg.rodape(jg.etapaValeu ? (jg.opcoes.prova?.daCarreira ? "Enter volta para a carreira" : "Enter segue para a tabela") : jg.opcoes.prova ? "Enter tenta de novo · Esc lobby" : "Enter corre de novo (com classificação) · Esc lobby"),
     })
     if (w.carro.pneu || w.carro.dano) {
       jg.avisoDeBox()

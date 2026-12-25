@@ -9,7 +9,7 @@ import { type PlanoDaParada } from "./oficina"
 import { PIT, entre, vagaDe } from "./pit"
 import { distanciaCorrida } from "./disputa"
 import { novoBox } from "./mundo"
-import { PASSO } from "./pista"
+import { INTERIORES, PASSO } from "./pista"
 import { type Telemetria } from "./telemetria"
 import { EU } from "./corrida"
 import { TEMPO_FISICA, climaDe, molhado, novoTempo } from "./clima"
@@ -95,6 +95,8 @@ export function prepararTempo(jg: Jogo) {
   const c = sala ? climaDe(sala.estacao, sala.tempo) : climaDe()
   const p = jg.opcoes.prova?.clima
   jg.clima = p ? climaDe(p.estacao, p.tempo) : jg.opcoes.desafio || jg.opcoes.tutorial || jg.opcoes.escola ? { estacao: c.estacao, tempo: "seco" } : c
+  // dentro de casa não chove (estudo 19): a chuva salva no lobby vale só nas pistas de fora
+  if (INTERIORES.has(jg.pista.def.ambiente ?? "dia")) jg.clima = { estacao: jg.clima.estacao, tempo: "seco" }
   // o "Vai chover" na sala: o dono decide a chuva e manda a todos (quadroOnline)
   jg.pista.tempo = novoTempo(jg.pista, jg.clima.tempo, jg.clima.muda, jg.semente ?? 1)
   jg.radioChuva = { veio: false, molhou: false, secou: false }; jg.choveu = false

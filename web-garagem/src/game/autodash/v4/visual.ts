@@ -953,6 +953,8 @@ export interface VisualCarro {
   kit: number      // índice de KITS
   capo: number     // índice de CAPOS
   adesivo: number  // índice de ADESIVOS
+  /** Só em memória, nunca gravado: o adesivo do patrocinador da carreira (prova.ts `adesivo`). */
+  patrocinador?: { texto: string; cor: number; fundo: number }
   /** Número na porta (0 a 99; 0 = sem). */
   numero: number
   /** Pintura de equipe: índice de `EQUIPES`, ou -1 = nenhuma (vale a cor e o adesivo). */

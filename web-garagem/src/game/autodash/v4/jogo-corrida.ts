@@ -5,7 +5,7 @@ import { novoControle } from "./controle"
 import { novaLargada, passoLargada, presa } from "./largada"
 import { MEDALHAS, ganhou } from "./medalhas"
 import { type Nivel, fatorPara, temposDosRivais } from "./ritmo"
-import { VISUAL_PADRAO, formaDoCarro } from "./visual"
+import { VISUAL_PADRAO, esteticaSorteada, formaDoCarro } from "./visual"
 import { CONTATO, RIVAIS, VISUAIS_RIVAIS, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
 import { BOX_RIVAL, naJanela, paradaFinal, passoDoBox } from "./boxRival"
 import { comandar } from "./piloto"
@@ -116,9 +116,11 @@ export function criarRivais(jg: Jogo, daGrade = false) {
   const montados = jg.rivais.map((r) => {
     const c = CARROS.find((x) => x.id === r.idCarro) ?? jg.carro
     const k = RIVAIS.findIndex((q) => q.nome === r.nome), estilo = VISUAIS_RIVAIS[k] ?? {}
+    // a estética de cada rival (rodas, kit, neon, fumaça: estudo 19) sai da semente dele, sempre a mesma;
+    // o estilo fixo do rival (asa, adesivo, equipe) vem por cima
     // a dupla da mesma equipe do jogador pinta com a reserva (pit.ts equipeVisivel), como a garagem dela
     const equipe = equipeVisivel(estilo.equipe ?? -1, jg.visual.equipe)
-    return { nome: r.nome, pintura: r.pintura, def: c.def, visual: { ...VISUAL_PADRAO, ...estilo, equipe, forma: formaDoCarro(c.id), pintura: r.pintura, numero: r.numero } }
+    return { nome: r.nome, pintura: r.pintura, def: c.def, visual: { ...VISUAL_PADRAO, ...esteticaSorteada(k + 2), ...estilo, equipe, forma: formaDoCarro(c.id), pintura: r.pintura, numero: r.numero } }
   })
   jg.carrosDosRivais = new Map(montados.map((m) => [m.nome, m]))
   jg.cena.montarRivais(montados)

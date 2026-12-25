@@ -140,6 +140,8 @@ export type MudancaPausa = Partial<Pick<EstadoPausa, "camera" | "tc" | "abs" | "
 
 /** O que os botões de toque precisam saber (TelaJogo pergunta umas vezes por segundo). */
 export interface EstadoToque {
+  /** O botão do nitro (só com garrafa e gás). */
+  nitro?: boolean
   /** Câmbio na mão do jogador: aparecem os botões de marcha. */
   manual: boolean
   embreagem: boolean
@@ -244,7 +246,11 @@ export class JogoV4 {
   teclasAuto = this.mostrarTeclas
   som: SomMotor | null = null
   /** Receita do desenho do carro atual (visual.ts), salva por carro; a pintura (V) mora nela. */
-  get visual() { return lerVisual(this.carro.id) }
+  get visual() {
+    const v = lerVisual(this.carro.id), p = this.opcoes.prova?.adesivo
+    // na carreira, o adesivo do patrocinador vai no carro (estudo 19); fora dela, a receita pura
+    return p ? { ...v, patrocinador: p } : v
+  }
   aviso: { titulo: string; linha: string; t: number; dura?: number } | null = null
   chave: string
   chaveTel: string
