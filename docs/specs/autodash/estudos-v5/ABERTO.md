@@ -1,4 +1,4 @@
-# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 23/12)
+# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 25/12)
 
 Junta o "em aberto" de cada sessão. Os detalhes estão nas seções do `../PROTOTIPO-V4.md`.
 Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
@@ -1124,3 +1124,43 @@ corrida parados ou no meio da pit lane") e pediu: "pode começar pelos bots e dp
 - a câmera de trás não tem colisão com o muro;
 - a capotagem é desenhada sem interpolar entre passos da física;
 - o mecânico da asa ainda entra ~0,3 m na quina do carro por ~0,2 s (a troca de asa é rápida demais).
+
+## Feito em 25/12: outro nível (plano no estudo 19)
+
+- **Pistas novas** (sem box): Circuito do Centro (rua à noite, ~1,85 km, túnel, viaduto, neon de
+  marcas inventadas), Autorama do Quarto (1,35 km, rampa de livros, debaixo da cama) e Garagem do
+  Subsolo (três andares, espirais). Dentro de casa não chove nem tem morro; a faixa até o muro é
+  calçada. O desafio do dia só sorteia as novas a partir de 01/01/2027.
+- **Carreira:** temporadas de 12 semanas, 9 tipos de evento (copa, prova, eliminação, contra o
+  relógio, duelo, arrancada, drift, resistência, noite na cidade), 11 rivais com nome e arquirrival
+  com aposta de carro, 10 níveis, patrocínio com metas e adesivo no carro, engenheiro, reparo
+  (fiado se faltar), caixa de mensagens e o hub novo. Save antigo migrado.
+- **Estética:** 8 rodas, cor do aro e da pinça, kits avulsos (widebody, splitter, difusor), 8
+  aerofólios, perolizado, cromo, flocos, teto em duas cores, 5 envelopes, neon, vidro fumê, fumaça
+  colorida, ponteiras e placa. Pior caso ≤13 chamadas e ≤4962 triângulos; rival ≤7.
+- **Mecânica:** turbo, suspensão, diferencial, embreagem/volante do motor, aero e nitro (tecla
+  "/", botão N₂O no celular), dinamômetro na bancada e a aba Mecânica com o efeito medido de cada
+  peça. Com tudo Original a volta é idêntica bit a bit.
+- **Animações:** braços que seguem o volante e trocam de pegada, troca de marcha no H, na alavanca
+  sequencial e na borboleta (com tranco do corpo e da câmera), macaco de alavanca e semáforo do
+  box, champanhe no pódio, destroços e faíscas, pessoal saindo do grid, chama azul do nitro.
+- **Otimização:** Subsolo −26% e Centro −29% de triângulos por quadro; menos lixo por quadro na
+  equipe, cabine, grid e pódio.
+
+**Falta o dono ver:**
+- a cara das três pistas novas (neon, escala do quarto, se o subsolo fica escuro demais);
+- a graça e o ritmo da carreira (XP e dinheiro só foram medidos em simulação);
+- o shader da pintura nova (envelopes, perolizado, cromo) e as faixas, que mudaram um pouco;
+- o som do turbo e do nitro, a força da garrafa recarregável;
+- os braços, o tranco da troca de marcha (`TRANCO_CAMERA`) e quem troca na borboleta ou na
+  alavanca (`JEITO_DE_TROCAR`, troca3d.ts);
+- o freio "Corrida" diz +15% de força mas quase não encurta a frenagem (o carro é limitado pela
+  aderência): mudar o texto ou o número;
+- as luzes de largada (0,6 s entre luzes; na F1 é 1 s).
+
+**Ficou para depois:**
+- o contra o relógio não tem fantasma do tempo-alvo e não acaba sozinho;
+- só o carro do jogador solta destroços;
+- na cabine as mãos ficam presas no aro (cruzam no grampo); o dedo da borboleta não é peça à parte;
+- a medida rápida da aba Mecânica ainda roda no clique (~0,5 s na primeira vez com tudo trocado);
+- ~1,6 KB por passo de física em código antigo (`passoCarro`, `encostar`, `projetar`).

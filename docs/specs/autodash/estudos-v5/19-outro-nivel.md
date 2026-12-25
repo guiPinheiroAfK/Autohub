@@ -1,5 +1,7 @@
 # Outro nível: carreira, pistas de cidade e de quarto, peças e animações
 
+Status: concluído em 25/12 (o que ficou em aberto está em `ABERTO.md`, "Feito em 25/12").
+
 Pedido do dono em 24/12:
 
 > "vamos polir TUDO, quero que você suba o nível do carreira (suba mesmo, outro nível), quero tracks
