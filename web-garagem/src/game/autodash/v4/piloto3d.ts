@@ -9,7 +9,7 @@ import { BoxGeometry, type BufferAttribute, type BufferGeometry, CylinderGeometr
 import type { Carro } from "./carro"
 import { peca, pintarVertices } from "./feicao"
 import { giroDoCarro } from "./volante"
-import { type Jeito, type MaoNaTroca, TROCA, jeitoDe, novaMaoNaTroca, passoDaTroca } from "./troca3d"
+import { type Jeito, type MaoNaTroca, type MaoNoAro, PEGADA, TROCA, jeitoDe, novaMaoNaTroca, novaMaoNoAro, passoDaTroca, passoDasMaos, psiDaMao, saiDaMao } from "./troca3d"
 
 /** O centro do capacete no chassi (m): x para a frente, y do chão, z com a esquerda em -z. */
 export interface Assento { x: number; y: number; z: number }
@@ -115,9 +115,9 @@ export function mostrarPiloto(g: Group, visivel: boolean) {
 // Referências da vida real usadas nos números:
 // - volante: carro de rua 900° de batente a batente (13:1), num grampo de ~12 m de raio o volante
 //   vai a ~160–180°; GT 540°, protótipo 360° (volante.ts). Mão rápida corrigindo: ~900°/s;
-// - pegada: as mãos ficam em "9 e 15" e acompanham o aro até cruzar o braço (~110–120° de
-//   volante); passando disso, uma solta e pega de novo mais adiante (a troca de pegada de quem
-//   vira muito, "shuffle"), em ~0,25 s, sempre pelo lado de dentro do aro;
+// - pegada: as mãos ficam em "9 e 15" e acompanham o aro; no grampo é mão sobre mão (troca3d.ts,
+//   PEGADA): a que passa do meio-dia solta e pega embaixo, a que passa do seis pega em cima, uma
+//   por vez, em ~0,25–0,4 s, pelo lado de dentro do aro, e nenhuma cruza o eixo do volante;
 // - câmbio (troca3d.ts, cada carro com o seu jeito): no H e na alavanca sequencial a mão sai do
 //   volante, engata e volta (H ~0,45 s; motorista comum leva 0,5–1 s, piloto 0,3 s); na
 //   borboleta a mão não sai, o dedo puxa;
@@ -131,17 +131,10 @@ export const PILOTO_VIVO = {
   volante: { rapidez: (900 * Math.PI) / 180, atraso: 0.05 },
   /** Centro e raio do aro (m do capacete), e a inclinação dele (rad, o alto para a frente). */
   aro: { x: 0.45, y: -0.3, raio: 0.1475, deita: 0.4 },
-  /** Até onde cada mão alcança no aro (rad das 12 h, + para a esquerda): a esquerda e a direita. */
-  alcance: [[-(30 * Math.PI) / 180, (200 * Math.PI) / 180], [-(200 * Math.PI) / 180, (30 * Math.PI) / 180]] as const,
   /** A pegada de sempre (9 e 15 h). */
   pegada: [Math.PI / 2, -Math.PI / 2] as const,
-  /**
-   * Troca de pegada: s para soltar e pegar (mais `repegaPorRad` por rad de aro percorrido), quanto
-   * à frente ela pega (rad) e quanto a mão sai do aro (m) no meio do caminho.
-   */
-  repega: 0.2, repegaPorRad: 0.06, adiante: Math.PI / 3, sai: 0.06,
-  /** De volta à pegada de sempre: com o volante perto do meio (rad), girando devagar (rad/s) e a mão longe dela (rad). */
-  volta: { meio: 0.35, devagar: 1.5, longe: 0.45 },
+  /** Troca de pegada (troca3d.ts, PEGADA): s para soltar e pegar, mais por rad de caminho, e quanto a mão sai do aro (m) no meio dele. */
+  repega: PEGADA.repega, repegaPorRad: PEGADA.porRad, sai: 0.06,
   /** m do aro ao centro da luva, para o lado do piloto (a luva nunca entra no aro). */
   afasta: 0.035,
   /**
@@ -178,8 +171,6 @@ const OMBRO_P = [[0, -0.21, -0.17], [0, -0.21, 0.17]] as const
 const COTOVELO_P = [[0.18, -0.4, -0.2], [0.18, -0.4, 0.2]] as const
 const MAO_P = [[PILOTO_VIVO.aro.x - 0.03, PILOTO_VIVO.aro.y + 0.04, -0.14], [PILOTO_VIVO.aro.x - 0.03, PILOTO_VIVO.aro.y + 0.04, 0.14]] as const
 
-/** O que cada mão faz: no aro, trocando de pegada, ou no câmbio (só a direita; troca3d.ts). `sobe`: s da troca de pegada; `de`: de onde a pegada saiu (rad). */
-type Mao = { modo: "aro" | "repega" | "cambio"; pega: number; t: number; de: number; para: number; sobe: number; ida: number }
 
 /** O estado do piloto vivo de um carro (em `userData.pilotoVivo`). */
 export interface PilotoVivo {
@@ -189,7 +180,8 @@ export interface PilotoVivo {
   a: Vector3
   giro: number; esterco: number; def: string
   volante: number
-  maos: [Mao, Mao]
+  /** O que cada mão faz (troca3d.ts): no aro, no ar trocando de pegada, ou fora (a direita no câmbio; `de`: de onde ela saiu). */
+  maos: [MaoNoAro, MaoNoAro]
   /** A mão que troca de marcha (troca3d.ts): o jeito do carro, a fase, a alavanca, as borboletas e o tranco do corpo. */
   troca: MaoNaTroca
   cabeca: { gira: number; inclina: number; acena: number }
@@ -201,7 +193,6 @@ export interface PilotoVivo {
   versao: number
 }
 
-const suaveP = (u: number) => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v) }
 /** Vai até `alvo` com atraso `tau` s e no máximo `rapidez` por s (derivada limitada: sem pulo). */
 const seguir = (x: number, alvo: number, tau: number, rapidez: number, dt: number) => {
   const p = (alvo - x) * Math.min(1, dt / tau)
@@ -227,10 +218,9 @@ function prepararPiloto(g: Group, def: Carro["def"]): PilotoVivo | null {
   for (let v = c0; v < c1; v++) for (let e = 0; e < 3; e++) { mn[e] = Math.min(mn[e], pos[3 * v + e]); mx[e] = Math.max(mx[e], pos[3 * v + e]) }
   const a = new Vector3((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2)
   const giro = giroDoCarro(def)
-  const mao = (h: 0 | 1): Mao => ({ modo: "aro", pega: PILOTO_VIVO.pegada[h], t: 0, de: 0, para: 0, sobe: 0, ida: 0 })
   const v3 = () => new Vector3()
   return {
-    ini: p.ini, n, pos, nor, faixas, a, giro, esterco: def.esterco, def: def.id, volante: 0, maos: [mao(0), mao(1)], troca: novaMaoNaTroca(jeitoDe(def, false)),
+    ini: p.ini, n, pos, nor, faixas, a, giro, esterco: def.esterco, def: def.id, volante: 0, maos: [novaMaoNoAro(0, Math.PI / 2), novaMaoNoAro(1, Math.PI / 2)], troca: novaMaoNaTroca(jeitoDe(def, false)),
     cabeca: { gira: 0, inclina: 0, acena: 0 }, tronco: { lado: 0, frente: 0 }, mao: [v3(), v3()], cotovelo: [v3(), v3()], ombro: [v3(), v3()], repegas: 0, trocas: 0, cliques: 0, versao: -1,
   }
 }
@@ -319,25 +309,15 @@ export function animarPiloto(g: Group, c: Pick<Carro, "def" | "ax" | "ay" | "cam
   // esquerda está firme no aro; na borboleta as mãos ficam e o dedo puxa
   const K = V.cambio, L = K.alavanca, tr = v.troca, mDir = v.maos[1]
   _v.set(v.a.x + L[0], v.a.y + L[1], v.a.z + L[2])
-  passoDaTroca(tr, jeito ?? jeitoDe(c.def, c.cambio.comEmbreagem), c.cambio.marcha, c.ax, dt, v.maos[0].modo === "aro" && mDir.modo !== "repega", v.mao[1].distanceTo(_v), troca)
-  if (tr.fase !== "aro" && mDir.modo !== "cambio") { mDir.modo = "cambio"; mDir.de = mDir.pega + th }
-  else if (tr.fase === "aro" && mDir.modo === "cambio") { mDir.modo = "aro"; mDir.pega = V.pegada[1] - th }
+  passoDaTroca(tr, jeito ?? jeitoDe(c.def, c.cambio.comEmbreagem), c.cambio.marcha, c.ax, dt, v.maos[0].modo === "aro" && mDir.modo !== "solta", v.mao[1].distanceTo(_v), troca)
+  if (tr.fase !== "aro" && mDir.modo === "aro") { mDir.modo = "fora"; mDir.de = mDir.pega + th }
+  else if (tr.fase === "aro" && mDir.modo === "fora") { mDir.modo = "aro"; mDir.pega = V.pegada[1] - th }
+  // voltando, a mão mira a pegada de sempre: se outra troca a chamar de volta já no fim do
+  // caminho (o rumo em zero), ela parte dali, e não de onde saiu da primeira vez (era um estalo)
+  if (mDir.modo === "fora" && tr.fase === "volta") mDir.de = V.pegada[1]
   v.trocas = tr.trocas; v.cliques = tr.cliques
-  // as mãos no aro: cada uma acompanha até onde alcança; passando, solta e pega mais adiante (uma por vez)
-  for (let h: 0 | 1 = 0; h < 2; h = (h + 1) as 0 | 1) {
-    const m = v.maos[h], outra = v.maos[1 - h], livre = outra.modo === "aro"
-    if (m.modo === "aro") {
-      const psi = m.pega + th, lo = V.alcance[h][0], hi = V.alcance[h][1], casa = V.pegada[h] // (por índice: a desestruturação criava o iterador a cada quadro)
-      if ((psi > hi || psi < lo) && livre) {
-        m.modo = "repega"; m.t = 0; m.de = psi; m.para = casa + (psi > hi ? -V.adiante : V.adiante) - th; m.sobe = V.repega + V.repegaPorRad * Math.abs(m.para + th - psi); v.repegas++
-      } else if (livre && Math.abs(th) < V.volta.meio && Math.abs(w) < V.volta.devagar && Math.abs(psi - casa) > V.volta.longe) {
-        m.modo = "repega"; m.t = 0; m.de = psi; m.para = casa - th; m.sobe = V.repega + V.repegaPorRad * Math.abs(casa - psi); v.repegas++
-      }
-    } else if (m.modo === "repega") {
-      m.t += dt
-      if (m.t >= m.sobe) { m.modo = "aro"; m.pega = m.para }
-    }
-  }
+  // as mãos no aro: mão sobre mão no grampo, uma por vez (troca3d.ts)
+  v.repegas += passoDasMaos(v.maos, Math.PI / 2, th, w, dt)
   // cabeça: olha a tangência da curva à frente e inclina para dentro; o tronco vai com a inércia
   const C = V.cabeca, k = Math.abs(curva), olhar = Math.acos(1 / (1 + C.beira * k)) * C.pescoco
   const gy = c.ay / 9.81, gx = c.ax / 9.81
@@ -361,9 +341,8 @@ export function animarPiloto(g: Group, c: Pick<Carro, "def" | "ax" | "ay" | "cam
       pontoDoAro(a, m.pega + th, V.afasta, H)
       // na borboleta o dedo puxa: a mão vem um pouco para o piloto
       if (tr.borboleta[h] > 0) H.addScaledVector(NORMAL_DO_ARO, K.dedo * tr.borboleta[h])
-    } else if (m.modo === "repega") {
-      const u = m.t / m.sobe, psi = m.de + (m.para + th - m.de) * suaveP(u)
-      pontoDoAro(a, psi, V.afasta + V.sai * Math.sin(Math.PI * Math.min(1, u)), H)
+    } else if (m.modo === "solta") {
+      pontoDoAro(a, psiDaMao(m, th), V.afasta + V.sai * saiDaMao(m), H)
     } else {
       // do aro (de onde a pegada saiu na ida; na volta, a pegada de sempre) à bola da alavanca,
       // por dentro; na bola, ela anda com a alavanca (para trás sobe, para a frente reduz)

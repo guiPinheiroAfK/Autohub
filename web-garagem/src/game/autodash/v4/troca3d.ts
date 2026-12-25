@@ -232,6 +232,89 @@ export function passoDaTroca(s: MaoNaTroca, jeito: Jeito, marcha: number, ax: nu
   return s
 }
 
+// ————————————————————————————————————————————————————————————————————————————————————————
+// As mãos no aro (estudo 20, frente C: "as mãos não cruzam no grampo"). Antes cada mão seguia o
+// aro até ~200° e só então trocava de pegada, e pegava de novo bem onde a outra estava: no
+// grampo os braços se cruzavam. Agora é a pegada de quem vira muito ("mão sobre mão"):
+// - a mão que sobe por cima do aro solta ao passar do meio-dia e volta a pegar embaixo, no lado
+//   dela (para empurrar de novo); a que desce solta passando do seis e pega de novo em cima;
+// - uma mão por vez: com a outra no ar (ou no câmbio), a que está no aro segura até o limite e
+//   dali o aro escorrega por ela (como quem deixa o volante deslizar), sem cruzar o eixo;
+// - a mão no ar mira um ponto parado no espaço (não o aro que gira): pega o aro que estiver lá.
+// Ângulos em rad das 12 h, medidos "do lado da mão" (a esquerda conta para a esquerda, a direita
+// para a direita): 0 é o meio-dia, π/2 a pegada de 9 e 15, π o seis.
+
+const RAD = Math.PI / 180
+
+/** Os números da pegada (rad do lado da mão, e s). */
+export const PEGADA = {
+  /** Passando disto a mão solta: por cima (o meio-dia) e por baixo (um pouco depois do seis). */
+  cima: 10 * RAD, baixo: 190 * RAD,
+  /** Até onde a mão vai no aro esperando a outra pegar: daí o aro escorrega (o eixo nunca é cruzado além disto). */
+  limite: [-20 * RAD, 208 * RAD] as const,
+  /**
+   * Onde ela pega de novo: a que passou por cima pega embaixo, a que passou por baixo pega em cima
+   * (longe o bastante da outra parada no limite: ~35–40° de aro, uns 9 cm, a largura de uma mão).
+   */
+  pegaEmbaixo: 112 * RAD, pegaEmCima: 55 * RAD,
+  /** s para soltar e pegar (mais `porRad` por rad de caminho; ~0,25–0,4 s, a mão rápida de quem dirige). */
+  repega: 0.2, porRad: 0.06,
+  /** De volta à pegada de sempre: com o volante perto do meio (rad), girando devagar (rad/s) e a pegada no volante longe dela (rad). */
+  volta: { meio: 0.35, devagar: 1.5, longe: 0.3 },
+}
+
+/** Uma mão no aro: pegando, no ar (trocando de pegada) ou fora (no câmbio). */
+export interface MaoNoAro {
+  modo: "aro" | "solta" | "fora"
+  /** A pegada no volante (rad das 12 h no volante, + para a esquerda). */
+  pega: number
+  /** No ar: s andados e a duração; de onde saiu e onde pega (rad das 12 h no espaço, + para a esquerda). */
+  t: number; dur: number; de: number; para: number
+}
+
+/** `h`: 0 a esquerda, 1 a direita; `casa`: a pegada de sempre (rad do lado da mão). */
+export function novaMaoNoAro(h: 0 | 1, casa: number): MaoNoAro {
+  return { modo: "aro", pega: (h === 0 ? 1 : -1) * casa, t: 0, dur: 0, de: 0, para: 0 }
+}
+
+/** Onde a mão está agora no aro (rad das 12 h no espaço, + para a esquerda), com o volante em `th`. */
+export function psiDaMao(m: MaoNoAro, th: number): number {
+  return m.modo === "solta" ? m.de + (m.para - m.de) * suave(m.t / m.dur) : m.pega + th
+}
+
+/** Quanto a mão no ar está longe do aro (0 pegando, 1 no meio do caminho). */
+export const saiDaMao = (m: MaoNoAro) => (m.modo === "solta" ? Math.sin(Math.PI * Math.min(1, m.t / m.dur)) : 0)
+
+/**
+ * Um quadro das duas mãos no aro. `casa`: a pegada de sempre (rad do lado da mão); `th`: o
+ * volante (rad, + para a esquerda); `w`: a rapidez dele (rad/s). Devolve quantas soltaram agora.
+ */
+export function passoDasMaos(maos: readonly [MaoNoAro, MaoNoAro], casa: number, th: number, w: number, dt: number): number {
+  const P = PEGADA, L = P.limite
+  let soltou = 0
+  for (let h = 0; h < 2; h++) {
+    const m = maos[h], outra = maos[1 - h], s = h === 0 ? 1 : -1
+    if (m.modo === "solta") {
+      m.t += dt
+      if (m.t >= m.dur) { m.modo = "aro"; m.pega = m.para - th }
+      continue
+    }
+    // no limite o aro escorrega pela mão (no câmbio também: ela volta para onde dá)
+    let a = s * (m.pega + th)
+    if (a > L[1]) { a = L[1]; m.pega = s * a - th } else if (a < L[0]) { a = L[0]; m.pega = s * a - th }
+    if (m.modo !== "aro" || outra.modo !== "aro") continue
+    let alvo = NaN
+    if (a > P.baixo) alvo = P.pegaEmCima
+    else if (a < P.cima) alvo = P.pegaEmbaixo
+    else if (Math.abs(th) < P.volta.meio && Math.abs(w) < P.volta.devagar && Math.abs(s * m.pega - casa) > P.volta.longe) alvo = casa
+    if (!Number.isNaN(alvo)) {
+      m.modo = "solta"; m.t = 0; m.de = s * a; m.para = s * alvo; m.dur = P.repega + P.porRad * Math.abs(alvo - a)
+      soltou++
+    }
+  }
+  return soltou
+}
+
 /** A mão chegou na manopla: começa o tranco da próxima troca da fila. */
 function comecarTranco(s: MaoNaTroca, jeito: Jeito) {
   s.fase = "tranco"; s.t = 0

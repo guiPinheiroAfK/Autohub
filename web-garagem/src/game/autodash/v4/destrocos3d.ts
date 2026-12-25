@@ -9,11 +9,16 @@
 // - as faíscas: o metal raspando no asfalto ou no muro solta fagulhas que vivem ~0,3–0,5 s,
 //   caem com a gravidade e esfriam de amarelo a vermelho até apagar.
 // Tudo nasce num pool fixo (nada novo por quadro): a peça mais velha dá lugar à nova.
+//
+// Os rivais também soltam (estudo 20, frente C): o mesmo pool serve a cena toda (as mesmas duas
+// chamadas, nenhuma por rival). O jogo não conta ao desenho a batida do rival, então a cena a
+// vê pelo tranco: a velocidade que muda de uma vez num quadro (`RastroDeBatida`); a freada mais
+// forte tira ~0,5 m/s num quadro, a batida que solta peça tira 9 m/s ou mais.
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Points, PointsMaterial, Quaternion, Vector3 } from "three"
 
 export const DESTROCOS = {
   /** Peças no pool e faíscas no pool. */
-  pecas: 40, faiscas: 220,
+  pecas: 64, faiscas: 320,
   /** Restituição e atrito no quique, giro que sobra a cada quique, e abaixo de que m/s a peça deita e para. */
   quica: 0.32, atrito: 0.5, giroQuica: 0.6, para: 0.35,
   /** s que a peça fica no chão antes de sumir, e o arrasto do ar (1/s). */
@@ -27,6 +32,40 @@ export const DESTROCOS = {
 }
 
 const G = 9.81
+
+/** A batida do rival vista pelo tranco: quanto do salto de velocidade é a batida, e o limite de salto de posição (m) que é teleporte (box, guincho, rebobinar). */
+export const TRANCO_RIVAL = { parte: 0.75, teleporte: 2.5, meiaLargura: 0.9 }
+
+/** O que a cena lembra de um carro para ver a batida dele pelo tranco (um por rival, criado uma vez). */
+export interface RastroDeBatida {
+  tem: boolean
+  /** A velocidade (m/s) e a posição (Three) do quadro de antes. */
+  vx: number; vz: number; x: number; z: number
+  /** Da última batida vista: a normal para fora dela e o ponto de contato. */
+  nx: number; nz: number; px: number; pz: number
+  /** Quinas da capotagem já vistas. */
+  quinas: number
+}
+
+export const novoRastro = (): RastroDeBatida => ({ tem: false, vx: 0, vz: 0, x: 0, z: 0, nx: 0, nz: 0, px: 0, pz: 0, quinas: 0 })
+
+/**
+ * Um quadro de `h` s do carro em (x, z) a (vx, vz) m/s (Three): o tamanho da batida (m/s, como o
+ * `impacto` do jogo), 0 sem batida. A batida empurra o carro para longe do que ele bateu: a
+ * normal é o rumo do salto de velocidade, e o contato fica meia largura atrás dela.
+ */
+export function batidaPeloTranco(r: RastroDeBatida, x: number, z: number, vx: number, vz: number, h: number): number {
+  const T = TRANCO_RIVAL, tinha = r.tem, dvx = vx - r.vx, dvz = vz - r.vz
+  const andou = Math.hypot(x - r.x, z - r.z), espera = 0.5 * (Math.hypot(vx, vz) + Math.hypot(r.vx, r.vz)) * h
+  r.tem = true; r.vx = vx; r.vz = vz; r.x = x; r.z = z
+  // o primeiro quadro, e o carro que sumiu e apareceu em outro lugar, não batem
+  if (!tinha || Math.abs(andou - espera) > T.teleporte) return 0
+  const dv = Math.hypot(dvx, dvz)
+  if (dv < 1e-6) return 0
+  r.nx = dvx / dv; r.nz = dvz / dv
+  r.px = x - r.nx * T.meiaLargura; r.pz = z - r.nz * T.meiaLargura
+  return dv * T.parte
+}
 
 /** Sorteio repetível (o mesmo replay solta as mesmas peças). */
 function sorteio(semente: number) {

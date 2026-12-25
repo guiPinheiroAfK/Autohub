@@ -7,7 +7,7 @@ import { linhaDoDRS, retaDoDRS, zonaDeDRS } from "./drs3d"
 import { CHAMA_NITRO, chamaDoNitro, estouroNaReducao } from "./efeitos-carro"
 import { definirReflexo, escurecer } from "./reflexo"
 import { Particulas } from "./particulas3d"
-import { Destrocos } from "./destrocos3d"
+import { Destrocos, type RastroDeBatida, batidaPeloTranco, novoRastro } from "./destrocos3d"
 import { GRADE, PessoalDoGrid } from "./grade3d"
 import { LinhaDeCorrida } from "./linha3d"
 import { Retrovisor } from "./retrovisor3d"
@@ -82,6 +82,8 @@ const CARROS_COM_SINAL = 64, SINAL_LONGE = 260
 const FACHO_PERTO = 90
 /** m da câmera até onde o piloto do rival mexe os braços (mais longe, atrás do vidro, não se vê). */
 const PILOTO_PERTO = 40
+/** m da câmera até onde a batida de um rival solta destroços (mais longe não se vê e gastaria o pool). */
+export const DESTROCOS_PERTO = 140
 
 
 
@@ -665,6 +667,7 @@ export class Cena3D {
       // o amigo da sala com o macacão dele (traje.ts); os rivais ficam com o de fábrica
       if (q.piloto) vestirPiloto(g, coresDoPiloto(q.piloto, coresDe(q.visual ?? { ...VISUAL_PADRAO, pintura: q.pintura })))
       if (this.escuro) { const f = farois(this.defRivais[k], false); g.userData.facho = f; g.add(f) }
+      g.userData.rastro = novoRastro() // a batida dele vista pelo tranco (destrocos3d.ts)
       this.scene.add(g)
       return g
     })
@@ -738,6 +741,7 @@ export class Cena3D {
       if (!g) return
       this.assentar(g, c.x, c.y, c.psi, is[k] ?? 0)
       amassarCarro(g, this.equipe ? this.equipe.danoNaTela(k, c.dano) : c.dano)
+      this.destrocosDoRival(c, g, h)
       // a fumaça na cor da receita do rival (estudo 19; sem cor, a branca de sempre)
       this.particulas.tingirFumaca(c, (g.userData.corFumaca as readonly [number, number, number] | null | undefined) ?? null)
       if (!this.emReplay) this.particulas.fumacaDoBurnout(c, h, g.position.y) // o burnout do rival da arrancada
@@ -763,6 +767,28 @@ export class Cena3D {
       this.brilhoRivais?.posar(k, g, this.defRivais[k] ?? this.def)
     })
     this.brilhoRivais?.pronto()
+  }
+
+  /**
+   * Os destroços de um rival (estudo 20, frente C): a batida forte, vista pelo tranco, solta
+   * lascas na cor dele, cacos e faísca no mesmo pool do jogador (nenhuma chamada a mais); capotando,
+   * as quinas e o teto raspando. Só perto da câmera (de longe não se vê e gastaria o pool); no
+   * replay nada solta.
+   */
+  private destrocosDoRival(c: Carro, g: Group, h: number) {
+    const r = g.userData.rastro as RastroDeBatida | undefined
+    if (!r) return
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi), vx = c.vx * cp - c.vy * sp, vz = -(c.vx * sp + c.vy * cp)
+    const forca = forcaDaBatida(batidaPeloTranco(r, g.position.x, g.position.z, vx, vz, h))
+    const perto = g.visible && g.position.distanceToSquared(this.camera.position) < DESTROCOS_PERTO * DESTROCOS_PERTO
+    const k = c.capota, quinas = k ? k.batidas : 0
+    if (perto && !this.emReplay) {
+      const cor = (g.userData.pintura as { tinta?: MeshPhongMaterial } | undefined)?.tinta?.color.getHex() ?? 0xb0b0b0
+      if (forca > 0) this.destrocos.batida(r.px, g.position.y + 0.3, r.pz, vx, vz, r.nx, r.nz, forca, cor)
+      if (k && quinas > r.quinas) this.destrocos.batida(g.position.x, g.position.y, g.position.z, vx, vz, 0, 0, 0.55, cor)
+      if (k && !k.parado && Math.cos(k.fi) < 0.5) this.destrocos.raspar(g.position.x, this.alturaEm(c.x, c.y, this.dicaChao), g.position.z, vx, vz, h)
+    }
+    r.quinas = quinas
   }
 
   /**

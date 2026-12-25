@@ -17,13 +17,17 @@
 // a alavanca existe (H ou sequencial) e anda com a mão; as borboletas ficam atrás do volante e
 // giram com ele, com o clique visível; as mãos e os antebraços são peças à parte, que o quadro
 // (`animarCabine`) põe no aro ou na manopla. A cabine fica em 10 chamadas no máximo.
+//
+// No grampo (estudo 20, frente C): mão sobre mão, como no piloto de fora (troca3d.ts, PEGADA),
+// sem os braços se cruzarem; e o indicador de cada mão é uma peça dela (os vértices andam, sem
+// chamada a mais) que estica até a borboleta e puxa no clique.
 
 import { BoxGeometry, BufferAttribute, type BufferGeometry, CylinderGeometry, Euler, Group, Matrix4, Mesh, MeshLambertMaterial, Quaternion, TorusGeometry, Vector3 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Carro, CarroDef } from "./carro"
 import { type Classe, GARAGEM } from "./carros"
 import { PainelDeBordo, type TemaPainel } from "./painel3d"
-import { type Jeito, type MaoNaTroca, jeitoDe, jeitoDoCarro, novaMaoNaTroca, passoDaTroca } from "./troca3d"
+import { type Jeito, type MaoNaTroca, type MaoNoAro, jeitoDe, jeitoDoCarro, novaMaoNaTroca, novaMaoNoAro, passoDaTroca, passoDasMaos, psiDaMao, saiDaMao } from "./troca3d"
 
 export type EstiloCabine = "rua" | "gt" | "prototipo"
 
@@ -260,6 +264,8 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
     for (let k = 0; k < 4; k++) m.caixa(luva, 0.05, 0.018, 0.062 - 0.004 * Math.abs(k - 1), -0.012, 0.034 - k * 0.0225, 0, 0, 0, 0.12)
     m.caixa(luva, 0.03, 0.02, 0.05, -0.022, 0.045, -lado * 0.034, lado * 0.5)
     m.caixa(destaque, 0.06, 0.022, 0.058, -0.012, -0.056, lado * 0.004, 0, 0, -0.2)
+    // o indicador, por último (os vértices dele andam: `posarDedo`), deitado no eixo x da origem
+    m.geo(luva, new BoxGeometry(1, 1, 1).translate(0.5, 0, 0).scale(DEDO.comprimento, 0.015, 0.017))
     const malha = m.malha(vc); coluna.add(malha); maoMalhas.push(malha)
     // o antebraço: do punho (a origem) até o cotovelo, esticado pelo quadro
     const ab = new Mesh(new BoxGeometry(1, 0.065, 0.07).translate(0.5, 0, 0), manga); coluna.add(ab); antebracos.push(ab)
@@ -286,7 +292,7 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
   g.userData.volante = volante
   g.userData.olho = olho
   g.userData.cabine = cab
-  g.userData.viva = cabineViva(def, cab, coluna, volante, maoMalhas, antebracos, alavanca, al.bola, borboletas, maos, alturaMaos)
+  g.userData.viva = cabineViva(def, cab, coluna, volante, maoMalhas, antebracos, alavanca, al.bola, borboletas, maos, alturaMaos, borb)
   posarCabine(g.userData.viva as CabineViva)
   return g
 }
@@ -317,12 +323,29 @@ export interface CabineViva {
   troca: MaoNaTroca
   /** Onde estão agora (na coluna): as mãos e a bola da alavanca (os testes olham). */
   mao: [Vector3, Vector3]; bolaAgora: Vector3
+  /** As mãos no aro (troca3d.ts): a pegada, o ar e o câmbio; a pegada de sempre (rad do lado da mão) e o raio dela. */
+  aro: [MaoNoAro, MaoNoAro]; casa: number; raio: number
+  /** O formato do aro (o raio muda com o ângulo: o GT é cortado embaixo, o protótipo é retangular). */
+  estilo: EstiloCabine
+  /** O volante do quadro de antes (rad, + para a esquerda) e trocas de pegada (os testes contam). */
+  th: number; repegas: number
+  /** O que cada mão já desenhou (o ângulo, o tempo no ar e o dedo): parada, não refaz. */
+  feitoMao: Float64Array
+  /** O indicador de cada mão: a pose de fábrica (no eixo x), a junta e a ponta na borboleta (na mão), quanto está esticado e o que já foi desenhado. */
+  dedo: { ini: number; pos: Float32Array; nor: Float32Array; junta: Vector3; ponta: [Vector3, Vector3]; estica: [number, number]; feito: [number, number] }
 }
+
+/**
+ * O indicador da borboleta: m de comprimento, onde fica a junta dele na mão (a origem é o meio da
+ * pegada; x para trás do aro, y para o alto do volante), quanto o dedo dobra puxando (rad) e
+ * por s para esticar (a mão perto da pegada de sempre num carro de borboleta) ou recolher.
+ */
+export const DEDO = { comprimento: 0.085, junta: [-0.02, 0.038, 0] as const, puxa: 0.55, rapidez: 6, perto: 0.3 }
 
 /** A alavanca gira até isto (rad) no tranco, e de lado na grade do H. */
 export const ALAVANCA_CABINE = { curso: 0.22, lado: 0.16, borboleta: 0.3, dedo: 0.008 }
 
-function cabineViva(def: CarroDef, cab: Cabine, coluna: Group, volante: Group, maos: Mesh[], antebracos: Mesh[], alavanca: Group, bola: Vector3, borboletas: Group[], z: number, y: number): CabineViva {
+function cabineViva(def: CarroDef, cab: Cabine, coluna: Group, volante: Group, maos: Mesh[], antebracos: Mesh[], alavanca: Group, bola: Vector3, borboletas: Group[], z: number, y: number, borb: { x: number; y: number; z: number }): CabineViva {
   const daCabine = coluna.matrix.clone().invert(), qColuna = coluna.quaternion.clone().invert()
   const naColuna = (p: Vector3) => p.clone().applyMatrix4(daCabine)
   const pega = [new Vector3(0, y, -z), new Vector3(0, y, z)] as [Vector3, Vector3]
@@ -337,8 +360,14 @@ function cabineViva(def: CarroDef, cab: Cabine, coluna: Group, volante: Group, m
   const qAlavanca = qColuna.clone().multiply(new Quaternion().setFromRotationMatrix(base))
   const sobreBola = new Vector3(0, 0.045, 0).applyQuaternion(qColuna)
   const bojo = new Vector3(-0.05, 0.03, 0).applyQuaternion(qColuna)
-  const doCarro = jeitoDoCarro(def)
+  const doCarro = jeitoDoCarro(def), casa = Math.atan2(z, y)
+  // o indicador: os vértices dele são os últimos da mão; a ponta vai à borboleta do lado (na mão)
+  const P = maos[0].geometry.getAttribute("position"), N = maos[0].geometry.getAttribute("normal"), nd = 24, ini = P.count - nd
+  const pos = Float32Array.from((P.array as Float32Array).subarray(3 * ini)), nor = Float32Array.from((N.array as Float32Array).subarray(3 * ini))
+  const ponta = [0, 1].map((h) => new Vector3(borb.x + 0.01, borb.y - y, (h === 0 ? -1 : 1) * (borb.z - z))) as [Vector3, Vector3]
   return {
+    aro: [novaMaoNoAro(0, casa), novaMaoNoAro(1, casa)], casa, raio: Math.hypot(z, y), estilo: cab.estilo, th: 0, repegas: 0, feitoMao: new Float64Array(6).fill(Number.NaN),
+    dedo: { ini, pos, nor, junta: new Vector3(...DEDO.junta), ponta, estica: [0, 0], feito: [NaN, NaN] },
     def, doCarro, temAlavanca: cab.estilo !== "prototipo", coluna, volante, maos: maos as [Mesh, Mesh], antebracos: antebracos as [Mesh, Mesh], alavanca, bola,
     borboletas: borboletas as [Group, Group], pega, cotovelo, cotoveloNaAlavanca, qAlavanca, sobreBola, bojo, daCabine, troca: novaMaoNaTroca(jeitoDe(def, false)),
     mao: [new Vector3(), new Vector3()], bolaAgora: naColuna(bolaNaCabine),
@@ -347,25 +376,52 @@ function cabineViva(def: CarroDef, cab: Cabine, coluna: Group, volante: Group, m
 
 // rascunhos (nada novo por quadro)
 const _qv = new Quaternion(), _qb = new Quaternion(), _qm = new Quaternion(), _pv = new Vector3(), _pw = new Vector3(), _cot = new Vector3(), _pu = new Vector3()
-const EIXO_X = new Vector3(1, 0, 0), EIXO_Y = new Vector3(0, 1, 0)
+const _qd = new Quaternion(), _qe = new Quaternion(), _md = new Matrix4(), _dd = new Vector3(), _dc = new Vector3()
+const EIXO_X = new Vector3(1, 0, 0), EIXO_Y = new Vector3(0, 1, 0), PARA_O_PILOTO = new Vector3(-1, 0, 0)
 /** O punho, na mão (a origem é a pegada): onde o antebraço começa. */
 const PUNHO = new Vector3(-0.012, -0.056, 0)
+/** O indicador recolhido: para baixo, por cima do aro, junto dos outros dedos (na mão). */
+const DEDO_RECOLHIDO = new Vector3(0.25, -1, 0).normalize()
+/** Quanto a mão no ar sai do aro para o lado do piloto (m), no meio do caminho. */
+const SAI = 0.05
+
+/** O raio do aro no ângulo `psi` (rad das 12 h): redondo, cortado embaixo (GT) ou retangular (protótipo). */
+function raioDoAro(st: CabineViva, psi: number): number {
+  if (st.estilo === "rua") return st.raio
+  const c = Math.cos(psi), s = Math.abs(Math.sin(psi))
+  if (st.estilo === "gt") return c < -Math.cos(Math.PI * 0.2) ? st.raio * Math.cos(Math.PI * 0.2) / -c : st.raio
+  // as pegas dos lados e as travessas de cima e de baixo (0,088 m do meio)
+  return Math.min(s > 1e-6 ? st.raio / s : Infinity, Math.abs(c) > 1e-6 ? 0.088 / Math.abs(c) : Infinity)
+}
+
+/** O ponto do aro no ângulo `psi` (rad das 12 h no espaço, + para a esquerda), na coluna: x = 0 é o plano do aro. */
+export function pontoDoAroCabine(st: CabineViva, psi: number, out: Vector3): Vector3 {
+  const r = raioDoAro(st, psi)
+  return out.set(0, r * Math.cos(psi), -r * Math.sin(psi))
+}
 
 /** Põe as mãos, os antebraços, a alavanca e as borboletas onde o relógio da troca diz. */
 export function posarCabine(st: CabineViva) {
-  const tr = st.troca, A = ALAVANCA_CABINE
+  const tr = st.troca, A = ALAVANCA_CABINE, th = -st.volante.rotation.x
   // a alavanca: para trás (+) gira o alto para −x; de lado, o alto para +z
   st.alavanca.rotation.set(tr.lado * A.lado, 0, tr.alavanca * A.curso)
   st.alavanca.updateMatrix()
   st.bolaAgora.copy(st.bola).applyMatrix4(st.alavanca.matrix).applyMatrix4(st.daCabine)
-  _qv.setFromAxisAngle(EIXO_X, st.volante.rotation.x)
   for (let h = 0; h < 2; h++) {
-    const lado = h === 0 ? -1 : 1, malha = st.maos[h], puxa = tr.borboleta[h]
-    // no aro: vai com o volante (o dedo da borboleta puxa a mão um tico para o piloto)
-    _pv.copy(st.pega[h]); _pv.x -= A.dedo * puxa; _pv.applyQuaternion(_qv)
+    const lado = h === 0 ? -1 : 1, malha = st.maos[h], m = st.aro[h], puxa = m.modo === "aro" ? tr.borboleta[h] : 0
+    // no aro (ou no ar, trocando de pegada): o ponto do aro e a mão virada como o aro ali; o
+    // dedo da borboleta puxa a mão um tico para o piloto
+    const solta = m.modo === "solta", psi = solta ? psiDaMao(m, th) : m.pega + th, u = h === 1 ? tr.rumo : 0, t = solta ? m.t : -1
+    // parada no aro (o volante e a pegada iguais, sem dedo nem câmbio mexendo): nada a refazer
+    const F = st.feitoMao, o = 3 * h
+    if (u === 0 && F[o] === psi && F[o + 1] === t && F[o + 2] === puxa) { posarDedo(st, h, puxa); continue }
+    F[o] = psi; F[o + 1] = t; F[o + 2] = puxa
+    pontoDoAroCabine(st, psi, _pv)
+    if (solta) _pv.x -= SAI * saiDaMao(m)
+    else if (puxa > 0) _pv.x -= A.dedo * puxa
+    _qv.setFromAxisAngle(EIXO_X, -(psi + lado * st.casa))
     _qm.copy(_qv)
     if (puxa > 0) _qm.multiply(_qb.setFromAxisAngle(EIXO_Y, -lado * 0.18 * puxa))
-    const u = h === 1 ? tr.rumo : 0
     if (u > 0) {
       // para a manopla, por dentro (do lado do piloto) e um pouco por cima
       _pw.copy(st.bolaAgora).add(st.sobreBola)
@@ -385,7 +441,36 @@ export function posarCabine(st: CabineViva) {
     ab.position.copy(_pu); ab.quaternion.setFromUnitVectors(EIXO_X, _pw.divideScalar(comp)); ab.scale.set(comp, 1, 1)
     // a borboleta: a ponta vem para o piloto (gira no lado de dentro)
     st.borboletas[h].rotation.y = -lado * A.borboleta * puxa
+    posarDedo(st, h, puxa)
   }
+}
+
+/** O indicador da mão `h`: entre recolhido e esticado até a borboleta, dobrando com `puxa` (só mexe nos vértices se mudou). */
+export function posarDedo(st: CabineViva, h: number, puxa: number) {
+  const D = st.dedo, e = D.estica[h], chave = e + 2 * puxa
+  if (chave === D.feito[h]) return
+  D.feito[h] = chave
+  // a direção: recolhido ou da junta até a ponta na borboleta; dobra puxando (a ponta vem para o piloto)
+  _dd.subVectors(D.ponta[h], D.junta).normalize()
+  _qd.setFromUnitVectors(EIXO_X, DEDO_RECOLHIDO)
+  _qe.setFromUnitVectors(EIXO_X, _dd)
+  _qd.slerp(_qe, e)
+  if (puxa > 0) {
+    // puxando: a ponta vem para o piloto (−x), girando em volta da junta
+    _dd.set(1, 0, 0).applyQuaternion(_qd)
+    _dc.crossVectors(_dd, PARA_O_PILOTO)
+    const l = _dc.length()
+    if (l > 1e-6) _qd.premultiply(_qb.setFromAxisAngle(_dc.divideScalar(l), DEDO.puxa * puxa * e))
+  }
+  _md.makeRotationFromQuaternion(_qd).setPosition(D.junta)
+  const g = st.maos[h].geometry, P = g.getAttribute("position") as BufferAttribute, N = g.getAttribute("normal") as BufferAttribute
+  const pa = P.array as Float32Array, na = N.array as Float32Array, el = _md.elements
+  for (let k = 0; k < D.pos.length; k += 3) {
+    const x = D.pos[k], y = D.pos[k + 1], z = D.pos[k + 2], nx = D.nor[k], ny = D.nor[k + 1], nz = D.nor[k + 2], o = 3 * D.ini + k
+    pa[o] = el[0] * x + el[4] * y + el[8] * z + el[12]; pa[o + 1] = el[1] * x + el[5] * y + el[9] * z + el[13]; pa[o + 2] = el[2] * x + el[6] * y + el[10] * z + el[14]
+    na[o] = el[0] * nx + el[4] * ny + el[8] * nz; na[o + 1] = el[1] * nx + el[5] * ny + el[9] * nz; na[o + 2] = el[2] * nx + el[6] * ny + el[10] * nz
+  }
+  P.needsUpdate = true; N.needsUpdate = true
 }
 
 /**
@@ -400,11 +485,26 @@ export function animarCabine(g: Group, c: Pick<Carro, "def" | "cambio" | "ax">, 
   dt = Math.max(0, Math.min(dt, 1 / 20))
   const j = jeito ?? jeitoDe(c.def, c.cambio.comEmbreagem), tr = st.troca
   _pw.copy(st.bolaAgora).add(st.sobreBola)
-  passoDaTroca(tr, j, c.cambio.marcha, c.ax, dt, true, st.mao[1].distanceTo(_pw))
+  // a direita só vai à alavanca com a esquerda firme no aro e ela mesma fora do ar
+  const esq = st.aro[0], dir = st.aro[1] // (por índice: a desestruturação criava o iterador a cada quadro)
+  passoDaTroca(tr, j, c.cambio.marcha, c.ax, dt, esq.modo === "aro" && dir.modo !== "solta", st.mao[1].distanceTo(_pw))
+  if (tr.fase !== "aro" && dir.modo === "aro") dir.modo = "fora"
+  else if (tr.fase === "aro" && dir.modo === "fora") dir.modo = "aro"
+  // as mãos no aro: mão sobre mão no grampo (troca3d.ts); o volante já girou (render3d)
+  const th = -st.volante.rotation.x, w = dt > 0 ? (th - st.th) / dt : 0
+  st.th = th
+  st.repegas += passoDasMaos(st.aro, st.casa, th, w, dt)
+  // o indicador estica até a borboleta com a mão na pegada de sempre, e recolhe no resto
+  const borb = st.doCarro === "borboleta" || j === "borboleta"
+  for (let h = 0; h < 2; h++) {
+    if (!borb && st.dedo.estica[h] === 0) continue
+    const m = st.aro[h], perto = borb && m.modo === "aro" && Math.abs((h === 0 ? 1 : -1) * (m.pega + th) - st.casa) < DEDO.perto
+    const e = st.dedo.estica[h], alvo = perto ? 1 : 0
+    st.dedo.estica[h] = e + Math.max(-DEDO.rapidez * dt, Math.min(DEDO.rapidez * dt, alvo - e))
+  }
   if (!desenha) return tr.tranco
   // a alavanca aparece em toda cabine que tem (e no protótipo só se trocar nela); as borboletas, no carro que tem e quando troca nelas
   st.alavanca.visible = st.temAlavanca || j !== "borboleta"
-  const borb = st.doCarro === "borboleta" || j === "borboleta"
   st.borboletas[0].visible = st.borboletas[1].visible = borb
   posarCabine(st)
   return tr.tranco
