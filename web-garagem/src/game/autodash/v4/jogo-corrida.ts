@@ -66,17 +66,20 @@ export function criarRivais(jg: Jogo, daGrade = false) {
   const ref0 = jg.mundo.melhor ?? MEDALHAS[pista]?.[carro]?.ouro ?? null
   const ref = ref0 !== null ? ref0 * (1 + (jg.opcoes.prova?.folgaRivais ?? 0)) : null
   const naTabela = ref !== null
-  const n = prova?.quantos ?? lerQuantosRivais()
+  // rivais nomeados (a carreira: o duelo, a aposta): só eles, cada um no carro dele se for da classe
+  const lista = prova?.quem ? RIVAIS.filter((r) => prova.quem!.includes(r.nome)) : RIVAIS
+  const n = prova?.quem ? lista.length : prova?.quantos ?? lerQuantosRivais()
   const daClasse = CARROS.filter((c) => c.classe === jg.carro.classe), eu = daClasse.indexOf(jg.carro)
-  const carroDo = (k: number) => daClasse[(eu + 1 + k) % daClasse.length]
+  const doRival = (k: number) => daClasse.find((c) => c.id === prova?.carrosRivais?.[lista[k]?.nome])
+  const carroDo = (k: number) => doRival(k) ?? daClasse[(eu + 1 + k) % daClasse.length]
   // no campeonato a ordem dos rivais muda de etapa para etapa (campeonato.ts)
   const tempos = (nv: Nivel, r: number, q: number) => { const t = temposDosRivais(nv, r, q); return prova?.campeonato ? temposDaEtapa(t, prova.semente ?? 0) : t }
   const quais = nivel && naTabela
     ? tempos(nivel, ref, n).map((T, k) => {
       const c = carroDo(k)
-      return { ...RIVAIS[k], idCarro: c.id, def: c.def, fator: fatorPara(pista, c.id, T) ?? RIVAIS[k].fator }
+      return { ...lista[k], idCarro: c.id, def: c.def, fator: fatorPara(pista, c.id, T) ?? lista[k].fator }
     })
-    : RIVAIS.slice(0, n)
+    : lista.slice(0, n)
   const semente = prova?.semente ?? jg.semente ?? hashSemente(pista, carro, ++jg.corridas)
   // o safety car: na corrida solo com voltas e rivais, e na sala de corrida com voltas (o mesmo
   // carro, branco com a barra de luzes; na sala só o dono decide)

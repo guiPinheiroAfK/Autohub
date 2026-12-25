@@ -29,7 +29,7 @@ interface Props {
   escola?: boolean
   arrancada?: boolean
   evento?: boolean
-  /** Prova marcada (campeonato ou desafio do dia) e, no segundo caso, a meta. */
+  /** Prova marcada (campeonato, carreira ou desafio do dia) e, no último caso, a meta. */
   prova?: Prova
   desafioDoDia?: DesafioDoDia
   /** Enter depois da etapa do campeonato. */
@@ -52,7 +52,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
   const provaInicial = useRef(prova)
   const seguir = useRef(aoSeguir)
   useEffect(() => { seguir.current = aoSeguir }, [aoSeguir])
-  const { avisos, tirar, aoFeito, aoEtapa } = useFeitos(desafioDoDia)
+  const { avisos, tirar, aoFeito, aoEtapa } = useFeitos(desafioDoDia, prova)
   const [pausa, setPausa] = useState<EstadoPausa | null>(null)
   const [replay, setReplay] = useState<SalaDeReplay | null>(null)
   const [filtro, setFiltro] = useState<Filtro>("nenhum")

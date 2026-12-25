@@ -1,55 +1,134 @@
-import { useMemo, useState } from "react"
-import { Banknote, Car, Lock, Trophy, Wrench } from "lucide-react"
-import { COPAS, FOLGA_CARREIRA, acabou, copaDe, gravarCampeonato, lerCampeonato, novoCampeonato } from "@/game/autodash/v4/campeonato"
-import {
-  CARREIRA, CARROS_CARREIRA, type Carreira as Car3D, PESO_COPA, PESO_NIVEL, comprarCarro, copaAberta, gravarCarreira, instalarPeca, lerCarreira, novaCarreira,
-  precoDaPeca, precoDoCarro, prepDe, premioDaCopa, premioDaEtapa, reais, temPeca, venderCarro,
-} from "@/game/autodash/v4/carreira"
-import { CARROS, nomeDaClasse } from "@/game/autodash/v4/carros"
+import { useState } from "react"
+import { Banknote, CalendarDays, Car, Handshake, History, House, ListOrdered, Mail, TriangleAlert, Wrench } from "lucide-react"
+import { acabou, copaDe, gravarCampeonato, lerCampeonato } from "@/game/autodash/v4/campeonato"
+import { CARREIRA, type Carreira as Car3D, type Retrospectiva as Retro, gravarCarreira, lerCarreira, novaCarreira, reais } from "@/game/autodash/v4/carreira"
+import { precoDoReparo } from "@/game/autodash/v4/carreira-equipe"
+import { apostar, boasVindas, copaDoEvento, fecharCopa, fecharTemporada, largar, provaDoEvento } from "@/game/autodash/v4/carreira-eventos"
+import { naoLidas } from "@/game/autodash/v4/carreira-mensagens"
+import { patrocinadorDe } from "@/game/autodash/v4/carreira-patrocinio"
+import { type EventoCarreira, anoDa, eventosDaTemporada, nivelDe, progressoDoNivel, proximoEvento, tituloDoNivel } from "@/game/autodash/v4/carreira-temporada"
+import { CARROS } from "@/game/autodash/v4/carros"
 import type { Escolhas } from "@/game/autodash/v4/lobby"
-import { GRUPOS_PREP, fichaDoCarro, preparar, temPreparacao } from "@/game/autodash/v4/preparacao"
-import { NIVEIS, NOME_NIVEL, type Nivel } from "@/game/autodash/v4/ritmo"
+import type { Prova } from "@/game/autodash/v4/prova"
 import { cn } from "@/lib/utils"
-import { FichaPrep } from "./Garagem"
 import { Janela } from "./Janela"
 import { BOTAO_FORTE, BOTAO_LEVE } from "./estilo"
-import { OPCAO_COMPACTA, Seletor } from "./Seletor"
+import { CartaoEvento, Calendario } from "./carreira/Calendario"
+import { Barra, Caixa } from "./carreira/comum"
+import { TOQUE, andarNoHub, css } from "./carreira/hub"
+import { Equipe } from "./carreira/Equipe"
+import { Mensagens } from "./carreira/Mensagens"
+import { Loja, Oficina } from "./carreira/Oficina"
+import { Historico, Retrospectiva, Tabela } from "./carreira/Tabela"
 
-type Aba = "copas" | "oficina" | "loja"
-const carroDe = (id: string) => CARROS.find((c) => c.id === id)!
+type Aba = "inicio" | "calendario" | "oficina" | "loja" | "equipe" | "mensagens" | "tabela" | "historico"
+const ABAS: readonly [Aba, string, typeof House][] = [
+  ["inicio", "Início", House], ["calendario", "Calendário", CalendarDays], ["oficina", "Garagem", Wrench], ["loja", "Concessionária", Car],
+  ["equipe", "Patrocínio e equipe", Handshake], ["mensagens", "Mensagens", Mail], ["tabela", "Tabela e rivais", ListOrdered], ["historico", "Temporadas", History],
+]
+const nomeCarro = (id: string | null) => CARROS.find((x) => x.id === id)?.nome ?? ""
+
+interface Props {
+  escolhas: Escolhas
+  /** Abre a janela do campeonato (a tabela da copa da carreira em andamento). */
+  aoCampeonato: () => void
+  /** Corre a próxima etapa da copa gravada (a página monta a prova dela). */
+  aoEtapa: () => void
+  /** Corre um evento avulso da carreira. */
+  aoProva: (p: Prova) => void
+  aoFechar: () => void
+}
 
 /**
- * A carreira (carreira.ts): o dinheiro, as copas que já abriram, a oficina (as peças compradas de
- * cada carro seu) e a concessionária. A copa em si corre no Campeonato de sempre.
+ * A carreira (dono, 24/12: "suba o nível do carreira, suba mesmo"): o hub da temporada, com a
+ * próxima prova, o calendário, o dinheiro, o nível, o patrocínio, a garagem, a caixa de mensagens e
+ * a tabela; no fim do ano, a retrospectiva. As copas correm no Campeonato de sempre; os outros
+ * eventos vão direto para a pista. No celular as abas rolam de lado e tudo tem 44 px no dedo; no
+ * controle, a cruz anda entre os botões (comum.tsx andarNoHub) e A confirma.
  */
-export function Carreira({ escolhas, aoCampeonato, aoFechar }: { escolhas: Escolhas; aoCampeonato: () => void; aoFechar: () => void }) {
-  const [c, setC] = useState(lerCarreira)
-  const [aba, setAba] = useState<Aba>(() => (c && c.carros.length ? "copas" : "loja"))
+export function Carreira({ escolhas, aoCampeonato, aoEtapa, aoProva, aoFechar }: Props) {
+  // a copa da carreira que acabou (o jogo grava a última etapa): ao abrir, fecha o evento dela se
+  // ainda não fechou (de novo não muda nada: fecharCopa não conta duas vezes)
+  const [c, setC] = useState(() => {
+    const x = lerCarreira(), cp = lerCampeonato()
+    if (!x || !cp?.carreira || !cp.evento || !acabou(cp) || x.feitos[cp.evento]) return x
+    const n = fecharCopa(x, cp).carreira
+    gravarCarreira(n)
+    return n
+  })
+  const [aba, setAba] = useState<Aba>(() => (c && c.carros.length ? "inicio" : "loja"))
+  const [retro, setRetro] = useState<Retro | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
   const troca = (n: Car3D | null) => { if (!n) return; gravarCarreira(n); setC(n) }
+
+  const camp = lerCampeonato()
+
+  if (!c) return <Janela titulo="Carreira" aoFechar={aoFechar} className="w-[min(46rem,94vw)]"><Comeco aoComecar={() => { troca(boasVindas(novaCarreira())); setAba("loja") }} /></Janela>
+
+  const copaAtiva = camp && !acabou(camp) ? camp : null
+  const copaEm = copaAtiva?.carreira && copaAtiva.evento ? copaAtiva.evento : null
+  const ocupada = !!copaAtiva
+  const correr = (ev: EventoCarreira, aposta?: string) => {
+    setAviso(null)
+    if (ev.tipo === "copa") {
+      if (copaEm === ev.id) { aoEtapa(); return }
+      if (ocupada) { setAviso("Há uma copa em andamento: termine ou desista dela no Campeonato."); return }
+    }
+    let base: Car3D | null = c
+    if (ev.tipo === "aposta" && aposta && ev.rival) base = apostar(c, ev.rival, aposta)
+    const n = base && largar(base, ev)
+    if (!n) { setAviso("Não deu para largar: falta a inscrição ou um carro."); return }
+    troca(n)
+    const semente = Math.floor(Math.random() * 2 ** 31)
+    if (ev.tipo === "copa") { gravarCampeonato(copaDoEvento(n, ev, escolhas.acerto, semente)); aoEtapa(); return }
+    aoProva(provaDoEvento(n, ev, escolhas.acerto, semente))
+  }
+  const fecharAno = () => { const r = fecharTemporada(c); troca(r.carreira); setRetro(r.retro) }
+
+  const nivel = nivelDe(c.xp), prog = progressoDoNivel(c.xp), cartas = naoLidas(c)
+  const pat = c.patrocinio?.temporada === c.temporada ? patrocinadorDe(c.patrocinio.id) : null
   return (
-    <Janela titulo="Carreira" aoFechar={aoFechar} className="w-[min(46rem,94vw)]">
-      {!c ? <Comeco aoComecar={() => { troca(novaCarreira()); setAba("loja") }} /> : (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
+    <Janela titulo={`Carreira · Temporada ${c.temporada} (${anoDa(c.temporada)})`} aoFechar={aoFechar} className="w-[min(62rem,96vw)]">
+      {retro ? <Retrospectiva r={retro} aoSeguir={() => { setRetro(null); setAba("inicio") }} /> : (
+        <div className="flex flex-col gap-3" onKeyDown={andarNoHub}>
+          {/* o painel de cima: dinheiro, nível, patrocínio e o carro */}
+          <div className="grid gap-2 sm:grid-cols-[auto_1fr_auto]">
+            <div className="flex flex-col justify-center">
               <div className="text-[11px] uppercase tracking-[0.12em] text-faint-foreground">Na conta</div>
               <div className="flex items-center gap-2 font-display text-2xl font-bold tabular-nums"><Banknote className="size-6 text-green" />{reais(c.dinheiro)}</div>
+              {c.divida > 0 && <div className="text-[12px] text-red-400">Dívida na oficina: {reais(c.divida)} (sai dos próximos prêmios)</div>}
             </div>
-            <div role="tablist" className="flex gap-1">
-              {([["copas", "Copas", Trophy], ["oficina", "Oficina", Wrench], ["loja", "Concessionária", Car]] as const).map(([id, nome, Icone]) => (
-                <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={cn(BOTAO_LEVE, aba === id && "border-red-500/60 text-foreground")}>
-                  <Icone className="size-4" />{nome}
-                </button>
-              ))}
+            <div className="flex min-w-0 flex-col justify-center gap-1 sm:px-3">
+              <div className="flex items-baseline justify-between gap-2 text-[13px]"><b>Nível {nivel} · {tituloDoNivel(nivel)}</b><span className="text-[11px] tabular-nums text-muted-foreground">{prog.proximo ? `${c.xp} / ${prog.proximo} XP` : `${c.xp} XP`}</span></div>
+              <Barra fracao={prog.fracao} rotulo="Reputação até o próximo nível" />
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+              {pat ? <span className="rounded-md px-2 py-0.5 font-display font-black tracking-wide" style={{ color: css(pat.cor), background: css(pat.fundo) }}>{pat.nome.toUpperCase()}</span> : <span className="text-muted-foreground">Sem patrocinador</span>}
+              {c.atual && <span className="text-muted-foreground">· {nomeCarro(c.atual)}{c.dano[c.atual] ? <TriangleAlert className="ml-1 inline size-3.5 text-amber-400" aria-label="amassado" /> : null}</span>}
             </div>
           </div>
-          {aba === "copas" && <Copas c={c} escolhas={escolhas} aoTrocar={troca} aoCampeonato={aoCampeonato} aoLoja={() => setAba("loja")} />}
+
+          <div role="tablist" aria-label="Carreira" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
+            {ABAS.map(([id, nome, Icone]) => (
+              <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)} className={cn(BOTAO_LEVE, TOQUE, "shrink-0", aba === id && "border-red-500/60 text-foreground")}>
+                <Icone className="size-4" />{nome}{id === "mensagens" && cartas > 0 && <span className="rounded-full bg-red-600 px-1.5 text-[11px] font-bold text-white">{cartas}</span>}
+              </button>
+            ))}
+          </div>
+
+          {aviso && <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[13px]">{aviso}</p>}
+          {aba === "inicio" && <Inicio c={c} aoCorrer={correr} copaEm={copaEm} ocupada={ocupada} aoCampeonato={aoCampeonato} aoAba={setAba} />}
+          {aba === "calendario" && <Calendario c={c} aoCorrer={correr} copaEm={copaEm} ocupada={ocupada} aoFecharTemporada={fecharAno} />}
           {aba === "oficina" && <Oficina c={c} aoTrocar={troca} aoLoja={() => setAba("loja")} />}
           {aba === "loja" && <Loja c={c} aoTrocar={troca} />}
-          {c.extrato.length > 0 && (
+          {aba === "equipe" && <Equipe c={c} aoTrocar={troca} />}
+          {aba === "mensagens" && <Mensagens c={c} aoTrocar={troca} />}
+          {aba === "tabela" && <Tabela c={c} />}
+          {aba === "historico" && <Historico c={c} />}
+          {c.extrato.length > 0 && aba === "inicio" && (
             <details className="text-[12px] text-muted-foreground">
-              <summary className="cursor-pointer">Últimos ganhos</summary>
-              <ul className="mt-1 flex flex-col gap-0.5">{c.extrato.map((g, k) => <li key={k} className="flex justify-between gap-3"><span>{g.oque}</span><span className="tabular-nums text-green">+{reais(g.quanto)}</span></li>)}</ul>
+              <summary className="cursor-pointer">Extrato</summary>
+              <ul className="mt-1 flex flex-col gap-0.5">{c.extrato.map((g, k) => <li key={k} className="flex justify-between gap-3"><span>{g.oque}</span><span className={cn("tabular-nums", g.quanto >= 0 ? "text-green" : "text-red-400")}>{g.quanto >= 0 ? "+" : "−"}{reais(Math.abs(g.quanto))}</span></li>)}</ul>
             </details>
           )}
         </div>
@@ -58,126 +137,62 @@ export function Carreira({ escolhas, aoCampeonato, aoFechar }: { escolhas: Escol
   )
 }
 
+/** A primeira página: a próxima prova em destaque, a copa em andamento, o reparo e o que vem depois. */
+function Inicio({ c, aoCorrer, copaEm, ocupada, aoCampeonato, aoAba }: { c: Car3D; aoCorrer: (ev: EventoCarreira, aposta?: string) => void; copaEm: string | null; ocupada: boolean; aoCampeonato: () => void; aoAba: (a: Aba) => void }) {
+  const prox = (copaEm && eventosDaTemporada(c).find((e) => e.id === copaEm)) || proximoEvento(c)
+  const andamento = lerCampeonato(), copa = andamento && !acabou(andamento) ? andamento : null
+  const depois = eventosDaTemporada(c).filter((e) => e.id !== prox?.id && !c.feitos[e.id]).slice(0, 4)
+  const reparo = c.atual ? precoDoReparo(c, c.atual) : 0
+  if (!c.carros.length) return <p className="text-[14px]">Sem carro ainda. <button type="button" onClick={() => aoAba("loja")} className="underline">Compre o primeiro na concessionária.</button></p>
+  return (
+    <div className="grid gap-3 lg:grid-cols-[1.3fr_1fr]">
+      <div className="flex flex-col gap-3">
+        <Caixa titulo="Próxima prova">
+          {prox ? <CartaoEvento c={c} ev={prox} aoCorrer={aoCorrer} copaEm={copaEm} ocupada={ocupada} grande /> : <p className="text-[13px] text-muted-foreground">Nada aberto agora. Suba de nível ou feche a temporada no calendário.</p>}
+        </Caixa>
+        {copa && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[13px]">
+            <span>{copa.carreira ? "Copa da carreira" : "Copa fora da carreira"}: <b>{copaDe(copa).nome}</b>, etapa {copa.resultados.length + 1} de {copaDe(copa).etapas.length}.</span>
+            <button type="button" onClick={aoCampeonato} className={cn(BOTAO_LEVE, TOQUE)}>Ver a tabela da copa</button>
+          </div>
+        )}
+        {reparo > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[13px]">
+            <span><TriangleAlert className="mr-1 inline size-4 text-amber-400" />O {nomeCarro(c.atual)} está amassado: o reparo de {reais(reparo)} sai antes da próxima largada.</span>
+            <button type="button" onClick={() => aoAba("oficina")} className={cn(BOTAO_LEVE, TOQUE)}>Garagem</button>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-col gap-3">
+        <Caixa titulo="Depois" extra={<button type="button" onClick={() => aoAba("calendario")} className="text-[12px] text-muted-foreground underline">calendário</button>}>
+          <ul className="flex flex-col gap-1 text-[13px]">
+            {depois.map((e) => <li key={e.id} className="flex justify-between gap-2"><span>{e.nome}</span><span className="text-[12px] text-faint-foreground">nível {e.nivelMin}</span></li>)}
+            {!depois.length && <li className="text-muted-foreground">Fim do calendário.</li>}
+          </ul>
+        </Caixa>
+        <Caixa titulo="Mensagens" extra={<button type="button" onClick={() => aoAba("mensagens")} className="text-[12px] text-muted-foreground underline">todas</button>}>
+          <ul className="flex flex-col gap-1.5 text-[12px]">
+            {c.caixa.slice(0, 3).map((m) => <li key={m.id} className={cn("leading-snug", !m.lida && "font-semibold")}><span className="text-faint-foreground">{m.nome}:</span> {m.titulo}</li>)}
+            {!c.caixa.length && <li className="text-muted-foreground">Nada ainda.</li>}
+          </ul>
+        </Caixa>
+      </div>
+    </div>
+  )
+}
+
 function Comeco({ aoComecar }: { aoComecar: () => void }) {
   return (
     <div className="flex flex-col gap-3 text-[14px]">
-      <p>Você começa com <b>{reais(CARREIRA.inicial)}</b> e sem carro. Compre o primeiro na concessionária e corra as copas do campeonato.</p>
+      <p>Você começa com <b>{reais(CARREIRA.inicial)}</b> e sem carro. Compre o primeiro na concessionária e corra a temporada.</p>
       <ul className="list-disc pl-5 text-[13px] text-muted-foreground">
-        <li>Cada etapa paga pela sua posição, e o troféu da copa paga um prêmio a mais. Rivais mais difíceis e copas mais longas pagam mais.</li>
-        <li>O dinheiro compra outros carros e as peças da oficina (motor, câmbio, pneus, peso e freios), carro por carro.</li>
-        <li>As copas abrem em ordem: um pódio na anterior abre a seguinte.</li>
+        <li>Cada temporada tem um calendário: copas por pontos, provas únicas, eliminação, contra o relógio, duelos, arrancada, drift, resistência e a noite no Centro.</li>
+        <li>Posição, ultrapassagem limpa, volta rápida e prova sem batida dão reputação. O nível abre eventos, peças e carros.</li>
+        <li>Patrocinadores pagam por meta e põem o adesivo no carro. Um engenheiro melhor deixa a parada mais curta. Batida custa reparo.</li>
+        <li>Os rivais têm nome e jeito. O que mais te ganhar vira o arquirrival, e no fim do ano dá para apostar o carro.</li>
         <li>As peças da carreira são só dela. A aba Mecânica da Garagem continua livre no resto do jogo.</li>
       </ul>
-      <button type="button" data-foco onClick={aoComecar} className={cn(BOTAO_FORTE, "justify-center")}>COMEÇAR A CARREIRA</button>
-    </div>
-  )
-}
-
-function Copas({ c, escolhas, aoTrocar, aoCampeonato, aoLoja }: { c: Car3D; escolhas: Escolhas; aoTrocar: (c: Car3D) => void; aoCampeonato: () => void; aoLoja: () => void }) {
-  const [id, setId] = useState(() => [...COPAS].reverse().find((x) => copaAberta(c, x.id))?.id ?? COPAS[0].id)
-  const [nivel, setNivel] = useState<Nivel>("pareo")
-  const andamento = lerCampeonato(), ocupado = andamento && !acabou(andamento) ? andamento : null
-  if (!c.carros.length) return <p className="text-[14px]">Sem carro ainda. <button type="button" onClick={aoLoja} className="underline">Compre o primeiro na concessionária.</button></p>
-  const comecar = () => {
-    gravarCampeonato(novoCampeonato({ copa: id, carro: c.atual!, acerto: escolhas.acerto, nivel, quantos: escolhas.quantos, classificacao: false, semente: Math.floor(Math.random() * 2 ** 31), carreira: true }))
-    aoCampeonato()
-  }
-  return (
-    <div className="flex flex-col gap-4">
-      {ocupado && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[13px]">
-          <span>{ocupado.carreira ? "Copa da carreira em andamento" : "Há uma copa fora da carreira em andamento"}: <b>{copaDe(ocupado).nome}</b>, etapa {ocupado.resultados.length + 1}.</span>
-          <button type="button" data-foco onClick={aoCampeonato} className={BOTAO_LEVE}>Abrir a copa</button>
-        </div>
-      )}
-      <div role="radiogroup" aria-label="Copa" className="grid gap-2 sm:grid-cols-3">
-        {COPAS.map((x, k) => {
-          const aberta = copaAberta(c, x.id), ativa = x.id === id, melhor = c.melhor[x.id]
-          return (
-            <button
-              key={x.id} type="button" role="radio" aria-checked={ativa} disabled={!aberta} onClick={() => setId(x.id)}
-              className={cn("flex flex-col items-start gap-1 rounded-xl border p-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50", ativa ? "border-red-500/60 bg-red-500/10" : "border-border bg-surface hover:border-border-strong")}
-            >
-              <span className="flex w-full items-center justify-between font-display text-[15px] font-bold">{x.nome}{!aberta ? <Lock className="size-4 text-faint-foreground" /> : melhor ? <span className="text-[12px] text-amber-400">{melhor}º</span> : null}</span>
-              <span className="text-[12px] text-muted-foreground">{aberta ? `${x.etapas.length} etapas · ×${PESO_COPA[x.id] ?? 1} no prêmio${FOLGA_CARREIRA[x.id] ? " · rivais mais calmos" : ""}` : `Pódio na ${COPAS[k - 1].nome} abre esta`}</span>
-            </button>
-          )
-        })}
-      </div>
-      <Seletor nome="Rivais" valor={nivel} aoMudar={setNivel} classeOpcao={OPCAO_COMPACTA}
-        opcoes={NIVEIS.map((n) => ({ valor: n, rotulo: `${NOME_NIVEL[n]} ×${PESO_NIVEL[n]}` }))}
-        dica={`Vencer uma etapa paga ${reais(premioDaEtapa(0, false, id, nivel))}; o título, mais ${reais(premioDaCopa(1, id, nivel))}.`} />
-      <Seletor nome="Carro" valor={c.atual} aoMudar={(v) => aoTrocar({ ...c, atual: v })} classeOpcao={OPCAO_COMPACTA}
-        opcoes={c.carros.map((x) => ({ valor: x as string | null, rotulo: `${carroDe(x).nome}${temPreparacao(prepDe(c, x)) ? " ★" : ""}` }))}
-        dica="★: com peças da oficina. Os rivais correm com os outros carros da mesma classe, de fábrica." />
-      <button type="button" data-foco disabled={!!ocupado} onClick={comecar} className={cn(BOTAO_FORTE, "justify-center")}>
-        COMEÇAR A {(COPAS.find((x) => x.id === id) ?? COPAS[0]).nome.toUpperCase()}
-      </button>
-    </div>
-  )
-}
-
-function Oficina({ c, aoTrocar, aoLoja }: { c: Car3D; aoTrocar: (c: Car3D) => void; aoLoja: () => void }) {
-  const [id, setId] = useState(c.atual ?? c.carros[0])
-  const [certeza, setCerteza] = useState(false)
-  const carro = id ? carroDe(id) : null
-  const prep = id ? prepDe(c, id) : null
-  const fichas = useMemo(() => (carro && prep ? { fabrica: fichaDoCarro(carro.def), agora: fichaDoCarro(preparar(carro.def, prep)) } : null), [carro, prep])
-  if (!carro || !prep || !fichas) return <p className="text-[14px]">Sem carro ainda. <button type="button" onClick={aoLoja} className="underline">Compre o primeiro na concessionária.</button></p>
-  const andamento = lerCampeonato(), naCopa = !!andamento?.carreira && !acabou(andamento) && andamento.carro === carro.id
-  return (
-    <div className="flex flex-col gap-3">
-      <Seletor nome="Carro" valor={id} aoMudar={(v) => { setId(v); setCerteza(false) }} classeOpcao={OPCAO_COMPACTA} opcoes={c.carros.map((x) => ({ valor: x, rotulo: carroDe(x).nome }))} />
-      {GRUPOS_PREP.map((g) => (
-        <div key={g.chave} className="flex flex-col gap-1">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-faint-foreground">{g.nome}</div>
-          <div className="flex flex-wrap gap-1.5">
-            {g.pecas.map((p, k) => {
-              const posta = (prep[g.chave] ?? 0) === k, tem = temPeca(c, carro.id, g.chave, k), preco = precoDaPeca(carro, g.chave, k)
-              const pode = posta || tem || c.dinheiro >= preco
-              return (
-                <button
-                  key={p.id} type="button" title={p.resumo} disabled={!pode || posta} onClick={() => aoTrocar(instalarPeca(c, carro, g.chave, k)!)}
-                  className={cn("flex flex-col items-start rounded-lg border px-2.5 py-1 text-left text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-default", posta ? "border-red-500/60 bg-red-500/10 text-foreground" : "border-border bg-surface hover:border-border-strong", !pode && "opacity-50")}
-                >
-                  <span className="font-semibold">{p.nome}</span>
-                  <span className={cn("tabular-nums", posta ? "text-muted-foreground" : tem ? "text-green" : "text-muted-foreground")}>{posta ? "instalada" : tem ? "comprada" : reais(preco)}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      ))}
-      <FichaPrep fabrica={fichas.fabrica} agora={fichas.agora} preparado={temPreparacao(prep)} nota="Na carreira, os rivais correm com os outros carros da mesma classe, de fábrica. Peça comprada fica guardada: voltar ao Original e pôr de novo não custa nada." />
-      <div className="flex justify-end">
-        <button
-          type="button" disabled={c.carros.length < 2 || naCopa} onClick={() => (certeza ? aoTrocar(venderCarro(c, carro)!) : setCerteza(true))} className={BOTAO_LEVE}
-          title={c.carros.length < 2 ? "É o seu único carro" : naCopa ? "Está correndo uma copa" : undefined}
-        >
-          {certeza ? `Vender mesmo por ${reais(precoDoCarro(carro) * CARREIRA.revenda)}? As peças vão junto` : `Vender (${reais(precoDoCarro(carro) * CARREIRA.revenda)})`}
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function Loja({ c, aoTrocar }: { c: Car3D; aoTrocar: (c: Car3D) => void }) {
-  return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      {[...CARROS_CARREIRA].sort((a, b) => precoDoCarro(a) - precoDoCarro(b)).map((x) => {
-        const preco = precoDoCarro(x), tem = c.carros.includes(x.id), pode = !tem && c.dinheiro >= preco
-        return (
-          <div key={x.id} className={cn("flex items-center justify-between gap-2 rounded-xl border px-3 py-2", tem ? "border-green/40 bg-green/5" : "border-border bg-surface")}>
-            <div className="min-w-0">
-              <div className="font-display text-[14px] font-bold">{x.nome}</div>
-              <div className="text-[12px] text-muted-foreground">{nomeDaClasse(x)} · <span className="tabular-nums">{reais(preco)}</span></div>
-            </div>
-            {tem ? <span className="text-[12px] font-semibold text-green">Na garagem</span> : (
-              <button type="button" disabled={!pode} onClick={() => aoTrocar(comprarCarro(c, x)!)} className={BOTAO_LEVE}>Comprar</button>
-            )}
-          </div>
-        )
-      })}
+      <button type="button" data-foco onClick={aoComecar} className={cn(BOTAO_FORTE, TOQUE, "justify-center")}>COMEÇAR A CARREIRA</button>
     </div>
   )
 }

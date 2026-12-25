@@ -6,6 +6,7 @@ import { type DesafioDoDia, desafioDe, diaDe } from "@/game/autodash/v4/desafio-
 import { PISTA_PARQUE } from "@/game/autodash/v4/drift"
 import { type Escolhas, type ModoLobby, escolherModo, gravarEscolhas, lerEscolhas, modoNaPista } from "@/game/autodash/v4/lobby"
 import { PISTAS } from "@/game/autodash/v4/pista"
+import type { Prova } from "@/game/autodash/v4/prova"
 import type { Nivel } from "@/game/autodash/v4/ritmo"
 import type { Margens } from "@/game/autodash/v4/vitrine"
 import { lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
@@ -49,6 +50,9 @@ interface Props {
   aoDesafioDoDia: (d: DesafioDoDia) => void
   /** Abre já na tabela do campeonato (voltou de uma etapa). */
   naTabela?: boolean
+  /** Abre já no hub da carreira (voltou de uma prova dela), e corre um evento dela. */
+  naCarreira?: boolean
+  aoProva: (p: Prova) => void
 }
 
 type NomeJanela = "recordes" | "comandos" | "controles" | "garagem" | "campeonato" | "conquistas" | "carreira"
@@ -66,9 +70,9 @@ const DEITADO: Margens = { esquerda: 0, direita: 0, topo: 95, base: 0 }
  * alto, as opções em abas e o CORRER sempre à vista. No PC cabe numa tela; no celular empilha e
  * rola. Cada troca grava na hora as chaves que o jogo lê (salvos.ts).
  */
-export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela }: Props) {
+export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela, naCarreira, aoProva }: Props) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
-  const [janela, setJanela] = useState<NomeJanela | null>(naTabela ? "campeonato" : null)
+  const [janela, setJanela] = useState<NomeJanela | null>(naCarreira ? "carreira" : naTabela ? "campeonato" : null)
   const [aba, setAba] = useState<Aba>("prova")
   const [doDia] = useState(() => desafioDe(diaDe()))
   const toque = useToque(), larga = useMedia(TELA_LARGA), baixa = useMedia(TELA_BAIXA)
@@ -207,7 +211,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
                   : e.modo === "escola" ? <PainelEscola />
                   : <PainelTutorial />)}
                 {aba === "carro" && <PainelCarro {...doLobby} pintura={pintura} aoPintar={trocarPintura} aoGaragem={() => setJanela("garagem")} />}
-                {aba === "clima" && <PainelClima e={e} mudar={mudar} sempreNoite={naPista && pista.ambiente === "porto"} />}
+                {aba === "clima" && <PainelClima e={e} mudar={mudar} ambiente={naPista ? pista.ambiente : undefined} />}
                 {aba === "direcao" && <PainelDirecao e={e} mudar={mudar} />}
               </div>
             </section>
@@ -232,7 +236,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
       <div className="sempre-escuro">
         {janela === "garagem" && <Garagem carro={carro.id} aoFechar={fechar} />}
         {janela === "campeonato" && <Campeonato escolhas={e} aoCorrer={aoEtapa} aoFechar={fechar} />}
-        {janela === "carreira" && <Carreira escolhas={e} aoCampeonato={() => setJanela("campeonato")} aoFechar={fechar} />}
+        {janela === "carreira" && <Carreira escolhas={e} aoCampeonato={() => setJanela("campeonato")} aoEtapa={aoEtapa} aoProva={aoProva} aoFechar={fechar} />}
         {janela === "conquistas" && <Conquistas aoFechar={fechar} />}
         {janela === "recordes" && <Recordes aoFechar={fechar} />}
         {janela === "controles" && (

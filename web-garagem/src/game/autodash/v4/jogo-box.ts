@@ -39,7 +39,7 @@ export function regras(jg: Jogo): { pneus: boolean; dano: boolean; combustivel: 
   if (!jg.voltasComPneu() || jg.online?.rodovia) return { pneus: false, dano: false, combustivel: false }
   const sala = jg.online?.sessao.cfg
   // o combustível (carro.ts COMBUSTIVEL): opção do lobby na corrida solo com voltas (na sala, não)
-  return sala ? { pneus: sala.pneus, dano: sala.dano, combustivel: false } : { pneus: true, dano: true, combustivel: !!jg.corrida?.voltas && !jg.desafio && lerCombustivel() }
+  return sala ? { pneus: sala.pneus, dano: sala.dano, combustivel: false } : { pneus: true, dano: true, combustivel: !!jg.corrida?.voltas && !jg.desafio && (jg.opcoes.prova?.combustivel ?? lerCombustivel()) }
 }
 
 /** Litros até onde a equipe enche o tanque: o que falta da prova do jogador, com a sobra (carro.ts `litrosPara`). */

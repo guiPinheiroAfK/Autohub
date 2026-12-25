@@ -53,7 +53,8 @@ import { type Escola, PISTA_ESCOLA, novaEscola, passoEscola } from "./escola"
 import { type Arrancada, type EventoArrancada, PISTA_ARRANCADA, preparado, type RecordeArrancada, RivalArrancada, burnoutNaArrancada, comandoDaArrancada, esquentarPneu, novaArrancada, semReNaArrancada } from "./arrancada"
 import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, passoDrift } from "./drift"
 import type { Feito, Prova } from "./prova"
-import { CORRIDA, type Corrida, type Resultado, EU, passoCorrida, infracoes } from "./corrida"
+import { CORRIDA, type Corrida, type Resultado, EU, abandonar, passoCorrida, infracoes } from "./corrida"
+import { acelerarParada, quemSai } from "./carreira-provas"
 import { type BandeiraNaTela } from "./hud-corrida"
 import { type FaseSafetyCar, type SafetyCar, estadoDoSC, naPistaSC } from "./safetycar"
 import { type NaPista, novasBandeiras } from "./bandeiras"
@@ -481,7 +482,16 @@ export class JogoV4 {
   }
 
   /** Conta um feito para a página (conquistas e metas). Com o piloto de teste dirigindo, não vale. */
-  fez(f: Feito) { if (!this.demo) this.opcoes.aoFeito?.(f) }
+  fez(f: Feito) {
+    if (this.demo) return
+    // prova da carreira: o dano, as paradas e a melhor volta vão junto (reparo, parada obrigatória e retrospectiva)
+    if (f.tipo === "corrida" && this.opcoes.prova?.daCarreira) {
+      const v = this.mundo.voltas
+      this.opcoes.aoFeito?.({ ...f, dano: this.danoDoCarro() ?? 0, paradas: this.mundo.box.trocas, melhorVolta: v.length ? Math.min(...v) : null })
+      return
+    }
+    this.opcoes.aoFeito?.(f)
+  }
 
   /**
    * Sala ao vivo com a aba escondida (dono, 10/12: a amiga entrou, marcou pronto e "não estava na
@@ -1117,8 +1127,8 @@ export class JogoV4 {
     if (this.opcoes?.online || this.opcoes?.desafio) return base
     // a etapa da carreira traz as peças compradas lá (carreira.ts); fora dela, as da Garagem.
     // Na carreira o nitro fica na garagem (só em evento que deixa: a frente da carreira liga)
-    const daProva = this.opcoes?.prova?.prep
-    return preparar(base, daProva ? semNitro(daProva) : lerPreparacao(this.carro.id))
+    const prova = this.opcoes?.prova, daProva = prova?.prep
+    return preparar(base, daProva ? (prova.nitro ? daProva : semNitro(daProva)) : lerPreparacao(this.carro.id))
   }
 
   get ladoArrancada(): 1 | -1 { return mArr.ladoArrancada(this) }
@@ -1270,6 +1280,8 @@ export class JogoV4 {
       if (this.bancadaUsou && w.voltaIni !== null) w.invalida = true
       this.passoDRSJogador(cmd)
       passoMundo(w, cmd)
+      // o engenheiro da carreira (carreira-equipe): a equipe dele troca mais rápido
+      if (w.box.troca > 0 && this.opcoes.prova?.equipe) acelerarParada(w.box, dt, this.opcoes.prova.equipe)
       if (w.cortes > cortesAntes) {
         this.som?.evento("corte"); this.legenda("corte")
         // a primeira infração da corrida é a bandeira preta e branca (corrida.ts `advertencias`)
@@ -1300,6 +1312,7 @@ export class JogoV4 {
       if (this.corrida && this.corrida.inicio !== null && (this.corrida.fase === "corrida" || (this.corrida.fase === "fim" && this.corrida.chegada.size <= this.rivais.length))) {
         const c = this.corrida, fase = c.fase
         passoCorrida(c, w.t, this.pista.comprimento, this.naCorridaDoPasso(), w.cortes)
+        if (this.opcoes.prova?.eliminacao && c.fase === "corrida") this.eliminar(c)
         if (fase === "corrida" && c.fase === "fim") this.bandeirada()
         else if (c.fase === "corrida") { this.sonsDaCorrida(w.t); this.passoBandeirasCorrida(w.t) }
       } else if (!this.corrida && !segura && this.bandeirasValem) this.passoBandeirasCorrida(w.t)
@@ -1475,6 +1488,19 @@ export class JogoV4 {
   fimDoTransito() { return mTra.fimDoTransito(this) }
 
   falarEngenheiro(ref: Telemetria["melhor"]) { return mBox.falarEngenheiro(this, ref) }
+
+  /**
+   * Eliminação da carreira (carreira-provas.ts quemSai): a cada volta do líder sai o último. O rival
+   * eliminado some da pista como o guinchado; o jogador eliminado recebe a bandeirada ali.
+   */
+  private eliminar(c: Corrida) {
+    const fora = quemSai(c, this.naCorridaDoPasso(), this.pista.comprimento)
+    if (!fora) return
+    abandonar(c, fora)
+    const r = fora === EU ? null : this.rivais.find((x) => x.nome === fora)
+    if (r) { r.guinchado = true; r.carro.x += 1e5; r.carro.vx = 0; r.carro.vy = 0; r.carro.r = 0 }
+    this.aviso = { titulo: fora === EU ? "Eliminado" : `${fora} eliminado`, linha: fora === EU ? "Você era o último quando o líder fechou a volta" : "O último de cada volta sai da prova", t: performance.now() }
+  }
 
   /** O dano de 0 a 1 (1: quebrou), ou null sem dano nesta prova. */
   danoDoCarro() { const d = this.mundo.carro.dano; return d ? Math.min(1, totalDano(d) / DANO.fora) : null }

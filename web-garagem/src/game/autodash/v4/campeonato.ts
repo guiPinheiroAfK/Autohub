@@ -23,6 +23,9 @@ export const COPAS: readonly Copa[] = [
   { id: "estreia", nome: "Copa Estreia", resumo: "três pistas, tempo firme", etapas: [etapa("proto-1"), etapa("litoral-longo"), etapa("planalto")] },
   { id: "chuvas", nome: "Copa das Águas", resumo: "quatro pistas, duas na chuva", etapas: [etapa("litoral-longo", "nublado"), etapa("porto", "chuva"), etapa("serra-longa", "chuva"), etapa("internacional")] },
   { id: "brasil", nome: "Grande Prêmio", resumo: "as sete pistas, a última com 8 voltas", etapas: [etapa("proto-1"), etapa("porto"), etapa("litoral-longo"), etapa("sertao"), etapa("serra-longa", "nublado"), etapa("planalto", "chuva"), etapa("internacional", "seco", 8)] },
+  // as pistas novas (dono, 24/12: "tracks mais diversas, tipo cidade ou quartos"; estudo 19, frente 1)
+  { id: "urbana", nome: "Copa Asfalto Urbano", resumo: "rua, estacionamento e de volta à rua", etapas: [etapa("centro"), etapa("subsolo"), etapa("centro", "chuva")] },
+  { id: "miniatura", nome: "Copa Miniatura", resumo: "o autorama do quarto, de dia e de noite", etapas: [etapa("quarto"), etapa("quarto", "nublado"), etapa("subsolo")] },
 ]
 
 /**
@@ -30,7 +33,7 @@ export const COPAS: readonly Copa[] = [
  * sem recorde do jogador a referência é o ouro, e o páreo já pedia o ouro na Copa Estreia (dono,
  * 23/12: "a primeira copa é MUITO difícil"). 3% são ~2 s numa volta de 70 s.
  */
-export const FOLGA_CARREIRA: Record<string, number> = { estreia: 0.03, chuvas: 0.015, brasil: 0 }
+export const FOLGA_CARREIRA: Record<string, number> = { estreia: 0.03, chuvas: 0.015, brasil: 0, urbana: 0.01, miniatura: 0.02 }
 
 /** Pontos por posição; daí para trás, zero. Quem abandona não pontua. */
 export const PONTOS: readonly number[] = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]
@@ -49,6 +52,14 @@ export interface Campeonato {
   resultados: ResultadoEtapa[]
   /** Copa da carreira (carreira.ts): paga por etapa e usa as peças compradas lá. */
   carreira?: boolean
+  /** O evento do calendário da carreira que esta copa é (carreira-temporada.ts): no fim, ele fecha. */
+  evento?: string
+  /** A folga dos rivais desta copa na carreira (a temporada sobe a dificuldade); sem ela, `FOLGA_CARREIRA`. */
+  folga?: number
+  /** Multiplicador do prêmio da carreira (temporada e classe do carro). */
+  premio?: number
+  /** O nitro comprado na carreira vale nas etapas desta copa. */
+  nitro?: boolean
 }
 
 export const copaDe = (c: Campeonato): Copa => COPAS.find((x) => x.id === c.copa) ?? COPAS[0]
@@ -103,7 +114,10 @@ export function proximaProva(c: Campeonato, prep?: Preparacao): Prova | null {
     modo: "corrida", titulo: `${copa.nome} · etapa ${k + 1} de ${copa.etapas.length}`, linha: PISTAS.find((p) => p.id === e.pista)?.nome ?? e.pista,
     carro: c.carro, acerto: c.acerto, pista: e.pista, clima: { estacao: "pista", tempo: e.tempo }, nivel: c.nivel, voltas: e.voltas, quantos: c.quantos,
     grade: c.classificacao ? undefined : gradeInvertida(c), semente: hashSemente(c.semente, k), campeonato: true,
-    ...(c.carreira ? { prep: prep ?? { motor: 0, cambio: 0, pneu: 0, peso: 0, freio: 0 }, folgaRivais: FOLGA_CARREIRA[copa.id] ?? 0, titulo: `Carreira · ${copa.nome} · etapa ${k + 1} de ${copa.etapas.length}` } : {}),
+    ...(c.carreira ? {
+      prep: prep ?? { motor: 0, cambio: 0, pneu: 0, peso: 0, freio: 0 }, folgaRivais: c.folga ?? FOLGA_CARREIRA[copa.id] ?? 0, titulo: `Carreira · ${copa.nome} · etapa ${k + 1} de ${copa.etapas.length}`,
+      daCarreira: true, ...(c.nitro ? { nitro: true } : {}),
+    } : {}),
   }
 }
 
