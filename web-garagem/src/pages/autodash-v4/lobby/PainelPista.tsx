@@ -16,7 +16,7 @@ import { SeletorDano } from "./SeletorDano"
 const NOME_LARGADA = { sorteio: "Sorteio", pole: "Pole", meio: "Meio", ultimo: "Último" } as const
 /** Uma linha do que cada escolha faz (estudo 20: nada escondido só no `title`). */
 const DICA_LARGADA = {
-  sorteio: "A posição no grid sai no sorteio.",
+  sorteio: "A posição na grade sai no sorteio.",
   pole: "Você larga na frente de todos.",
   meio: "Você larga no meio do pelotão.",
   ultimo: "Você larga em último: tem que passar todo mundo.",
@@ -122,7 +122,7 @@ function OpcoesCorrida({ e, mudar, nivel, aoEvento }: Pick<Props, "e" | "mudar" 
         <Seletor
           nome="Classificação" valor={e.classificacao} aoMudar={(v) => mudar({ classificacao: v })} classeOpcao={OPCAO_COMPACTA}
           opcoes={[{ valor: true, rotulo: "Com" }, { valor: false, rotulo: "Sem" }]}
-          dica={e.classificacao ? "Antes da corrida, as voltas lançadas montam o grid." : "Direto no grid, na posição escolhida em Largada."}
+          dica={e.classificacao ? "Antes da corrida, as voltas lançadas montam a grade." : "Direto na grade, na posição escolhida em Largada."}
         />
       )}
       {e.voltas > 0 && !e.classificacao && (

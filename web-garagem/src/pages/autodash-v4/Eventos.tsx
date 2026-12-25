@@ -16,7 +16,7 @@ export function CartaoCarreira({ aoCarreira }: { aoCarreira: () => void }) {
   const [car] = useState(lerCarreira)
   return (
     <section aria-label={car ? "Sua carreira" : "Comece aqui"}>
-      <span aria-hidden className={cn(ROTULO_BLOCO, "mb-1 block", !car && "text-red-300")}>{car ? "Sua carreira" : "Comece aqui"}</span>
+      <h2 className={cn(ROTULO_BLOCO, "mb-1 block", !car && "text-red-300")}>{car ? "Sua carreira" : "Comece aqui"}</h2>
       <button
         type="button" onClick={aoCarreira} data-linha
         className="group flex w-full items-center gap-3 rounded-2xl border border-red-500/50 bg-gradient-to-br from-red-950/95 via-[#1a0c0e]/95 to-[#121317]/95 px-3.5 py-3 text-left shadow-lg shadow-red-950/40 outline-none backdrop-blur transition hover:border-red-400 focus-visible:ring-2 focus-visible:ring-red-500 lg:flex-col lg:items-stretch lg:gap-2"
@@ -51,7 +51,7 @@ export function Eventos({ desafio, aoCampeonato, aoDesafio, aoConquistas }: Prop
   const lugar = copa ? tabela(copa).findIndex((l) => l.eu) + 1 : 0
   return (
     <section aria-label="Eventos">
-      <span aria-hidden className={cn(ROTULO_BLOCO, "mb-1 block")}>Eventos</span>
+      <h2 className={cn(ROTULO_BLOCO, "mb-1 block")}>Eventos</h2>
       <div className="grid gap-1.5 sm:grid-cols-3 lg:grid-cols-1">
         <Cartao Icone={Trophy} titulo="Campeonato" onClick={aoCampeonato}>
           {!copa ? "Copa avulsa: etapas, pontos e troféu." : acabou(copa) ? `${copaDe(copa).nome}: ${posicaoFinal(copa)}º lugar` : `${copaDe(copa).nome}: etapa ${copa.resultados.length + 1} de ${copaDe(copa).etapas.length}${copa.resultados.length ? `, você em ${lugar}º` : ""}`}

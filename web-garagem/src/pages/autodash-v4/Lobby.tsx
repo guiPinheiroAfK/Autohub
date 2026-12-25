@@ -89,7 +89,8 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
   const [doDia] = useState(() => desafioDe(diaDe()))
   // lido uma vez, antes de qualquer troca gravar as escolhas (que contam como "já jogou")
   const [boasVindas, setBoasVindas] = useState(mostrarBoasVindas)
-  const fecharFaixa = () => { fecharBoasVindas(); setBoasVindas(false) }
+  // o X some junto com a faixa: o foco volta ao CORRER em vez de cair no body
+  const fecharFaixa = () => { fecharBoasVindas(); setBoasVindas(false); setTimeout(() => correr.current?.focus({ preventScroll: true }), 0) }
   const toque = useToque(), larga = useMedia(TELA_LARGA), baixa = useMedia(TELA_BAIXA)
   usePadMenu(true)
   const correr = useRef<HTMLButtonElement>(null)

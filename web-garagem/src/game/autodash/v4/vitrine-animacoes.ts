@@ -39,7 +39,7 @@ export const CENAS_ANIMACAO = [
   { id: "capotar", nome: "Capotagem", dica: "escorrega de lado, tropeça na salsicha e rola (física de verdade)" },
   { id: "volante", nome: "Volante no cockpit", dica: "gira como um volante de verdade: rua 900°, GT 540°, protótipo 360°" },
   { id: "piloto", nome: "Piloto ao volante", dica: "braços no aro, troca de pegada no grampo, mão no câmbio e a cabeça na tangência" },
-  { id: "largada", nome: "Largada", dica: "as cinco luzes acendem e o pessoal sai do grid antes de apagarem" },
+  { id: "largada", nome: "Largada", dica: "as cinco luzes acendem e o pessoal sai da grade antes de apagarem" },
   { id: "batida", nome: "Batida no muro", dica: "lascas e cacos quicam no asfalto, faísca e a fumaça do motor" },
   { id: "freio", nome: "Freio quente", dica: "de 250 a 70 km/h: o disco da frente passa de 500 °C e brilha" },
   { id: "alavanca", nome: "Sequencial na alavanca", dica: "de dentro: puxa para trás sobe, empurra para a frente reduz; na freada a mão fica na alavanca" },

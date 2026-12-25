@@ -1,5 +1,7 @@
 # Estudo 20 — finalizar o jogo (25/12/2026)
 
+Status: concluído em 25/12 (o que ficou está em `ABERTO.md`, "Feito em 25/12 (tarde)").
+
 Pedido do dono (25/12): "Faça TUDO que for possível ou necessário/interessante, deixa o lobby legal,
 bem funcional e fácil de entender, usa o 5.6 e vamos finalizar esse game".
 

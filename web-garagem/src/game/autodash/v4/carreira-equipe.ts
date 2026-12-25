@@ -23,7 +23,7 @@ export const ENGENHEIROS: readonly Engenheiro[] = [
   { nome: "Zé da Chave", equipe: 1, preco: 0, nivel: 1, resumo: "O mecânico do bairro: faz o básico, sem pressa." },
   { nome: "Lúcia Andrade", equipe: 1.2, preco: 7000, nivel: 2, resumo: "Engenheira de pista: parada 20% mais rápida e dica de acerto." },
   { nome: "Takeshi Ono", equipe: 1.4, preco: 18000, nivel: 4, resumo: "Veio da categoria de cima: parada 40% mais rápida." },
-  { nome: "Equipe Sabiá", equipe: 1.7, preco: 40000, nivel: 6, resumo: "Equipe completa de box, treinada: a parada mais rápida do grid." },
+  { nome: "Equipe Sabiá", equipe: 1.7, preco: 40000, nivel: 6, resumo: "Equipe completa de box, treinada: a parada mais rápida da grade." },
 ]
 
 export const engenheiroDe = (c: Carreira): Engenheiro => ENGENHEIROS[c.engenheiro] ?? ENGENHEIROS[0]
