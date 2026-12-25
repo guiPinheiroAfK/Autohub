@@ -18,7 +18,7 @@ import { type CameraEspectador, Espectador, type PilotoNaPista } from "./especta
 import type { Orbita } from "./camera-replay"
 import { type Largada, novaLargada, presa } from "./largada"
 import { type Medalha } from "./medalhas"
-import { NOME_NIVEL } from "./ritmo"
+import { NOME_NIVEL, fatorPara } from "./ritmo"
 import { PINTURAS } from "./modelo"
 import { lerVisual, salvarVisual } from "./visual"
 import { type Rival, type Toque } from "./rivais"
@@ -52,7 +52,8 @@ import { type Tutorial, PISTA_PATIO, mostrarComoFaz, novoTutorial, passoTutorial
 import { type Escola, PISTA_ESCOLA, novaEscola, passoEscola } from "./escola"
 import { type Arrancada, type EventoArrancada, PISTA_ARRANCADA, preparado, type RecordeArrancada, RivalArrancada, burnoutNaArrancada, comandoDaArrancada, esquentarPneu, novaArrancada, semReNaArrancada } from "./arrancada"
 import { type Drift, PISTA_PARQUE, type RecordeDrift, defDrift, faltaDe, passoDrift } from "./drift"
-import type { Feito, Prova } from "./prova"
+import { type Feito, type Prova, acabouAProva, relogioDaCarreira, seguirNoFim } from "./prova"
+import { type ProvaRelogio, fantasmaDoAlvo, novaProvaRelogio } from "./fantasma-alvo"
 import { CORRIDA, type Corrida, type Resultado, EU, abandonar, passoCorrida, infracoes } from "./corrida"
 import { acelerarParada, quemSai } from "./carreira-provas"
 import { type BandeiraNaTela } from "./hud-corrida"
@@ -132,6 +133,10 @@ export interface EstadoPausa {
   /** Um volante de verdade ligado (volante.ts): a assistida não mexe na direção. */
   volante?: boolean
   opcoes: Opcoes
+  /** Prova da carreira: o menu volta para o hub dela (no meio da prova, desistindo). */
+  carreira?: boolean
+  /** A prova já acabou e Enter segue (etapa ou carreira): recomeçar não vale mais. */
+  segue?: boolean
 }
 
 /** O que o menu de pausa muda sem sair da corrida. */
@@ -356,6 +361,8 @@ export class JogoV4 {
   readonly opcoes: OpcoesJogo
   /** Fantasma do amigo (separado de `mundo.fantasma`, que é o seu recorde). */
   desafio: DesafioNoJogo | null = null
+  /** O contra o relógio da carreira (fantasma-alvo.ts): as voltas pedidas e o fantasma do alvo, à parte do seu recorde. */
+  relogio: ProvaRelogio | null = null
   /** Corrida ao vivo (E2): os outros jogadores no lugar dos rivais. */
   online: CorridaOnline | null = null
   private versaoOnline = -1
@@ -436,6 +443,7 @@ export class JogoV4 {
     this.telemetria = this.lerTelemetria()
     this.setores = novosSetores(this.pista.comprimento)
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
+    this.criarRelogio()
     if (this.tutorial) posicionar(this.mundo, this.tutorial)
     if (this.escola) this.porNaAula()
     this.leve = graficosLeves(this.opcoesAparelho, aparelhoDeToque())
@@ -674,8 +682,32 @@ export class JogoV4 {
 
   acaoToque(a: AcaoToque) { return mEnt.acaoToque(this, a) }
 
-  get etapaValeu() { return mEnt.etapaValeu(this) }
+  /**
+   * A etapa do campeonato já valeu, ou a prova da carreira acabou (estudo 20): Enter segue (para a
+   * tabela ou o hub da carreira) e a prova não recomeça.
+   */
+  get etapaValeu() { return seguirNoFim(this.opcoes.prova, this.acabou, mEnt.etapaValeu(this)) }
   recomecarOuSeguir() { return mEnt.recomecarOuSeguir(this) }
+
+  /**
+   * O contra o relógio da carreira (estudo 20, frente B): o fantasma do tempo-alvo (o ouro) pela
+   * linha de corrida e as voltas pedidas; no fim, o resultado e Enter volta para a carreira.
+   */
+  private criarRelogio() {
+    const r = relogioDaCarreira(this.opcoes.prova)
+    if (!r) { this.relogio = null; return }
+    const fator = r.alvo !== null ? fatorPara(this.pista.def.id, this.carro.id, r.alvo) ?? 1 : 1
+    // o fantasma é o mesmo a cada tentativa: só a contagem zera
+    const fantasma = this.relogio?.fantasma ?? (r.alvo !== null ? fantasmaDoAlvo(this.pista, this.def, r.alvo, fator) : null)
+    this.relogio = novaProvaRelogio(r.alvo, r.voltas, fantasma)
+  }
+
+  /** A última volta pedida do relógio fechou: a chegada (o placar fica no HUD). */
+  fimDoRelogio() {
+    const r = this.relogio!
+    this.som?.evento("chegada"); this.legenda("chegada")
+    console.info(`[V4] relógio da carreira ${this.pista.def.id}: ${r.feitas.map((t) => (t === null ? "inválida" : t.toFixed(3))).join(" · ")}${r.alvo !== null ? ` · alvo ${r.alvo.toFixed(3)}` : ""}`)
+  }
 
   /** px dos botões do canto de baixo à direita (o HUD desvia deles), ou 0 sem toque. */
   toquePx = 0
@@ -763,6 +795,7 @@ export class JogoV4 {
       bancada: this.podeBancada, demonstracao: this.podeDemonstracao || !!this.demonstracao, melhor: this.mundo.melhor, fantasma: this.fantasmaLigado, linha: this.cena.linhaVisivel, som: this.som ? !this.som.mudo : ler(CHAVE_MUDO) !== "1",
       online: !!this.online, replay: this.temReplay, rebobinar: this.podeRebobinar && this.fotos.pode(this.mundo.t) ? { resta: this.usosRestantes } : false, camera: this.cena.modoCamera, tc: nivelTc(this.ajudas), abs: this.ajudas.abs, contra: this.ajudas.contra, volante: this.leitorPad.tipo === "volante" || this.leitorPad.tipo === "volante-sem-calibrar",
       retrovisor: this.cena.retrovisorLigado, opcoes: this.opcoesAparelho,
+      carreira: !!this.opcoes.prova?.daCarreira, segue: this.etapaValeu,
     }
   }
 
@@ -999,6 +1032,7 @@ export class JogoV4 {
     this.criarTransito()
     this.criarDrift()
     this.criarArrancada()
+    this.criarRelogio()
     if (this.tutorial) {
       this.pararDemo()
       // Enter: a lição de agora de novo (no fim, o tutorial do começo); o relógio do mundo zerou
@@ -1350,13 +1384,10 @@ export class JogoV4 {
   /**
    * A prova acabou para o jogador (dono, 08/12: "quando você termina os modos ele não termina de
    * verdade, dá para correr infinitamente"): a bandeirada da corrida (e da sala ao vivo), a 3ª volta
-   * do drift e do trânsito, os 402 m da arrancada. A sessão livre não acaba.
+   * do drift e do trânsito, os 402 m da arrancada (com o carro parado: o paraquedas e o freio são da
+   * prova), as voltas do relógio da carreira. A sessão livre não acaba (prova.ts acabouAProva).
    */
-  get acabou(): boolean {
-    return this.corrida?.fase === "fim" || !!this.drift?.fim || !!this.placar?.fim
-      || this.arrancada?.fase === "fim" // a arrancada acaba com o carro parado depois da chegada (o paraquedas e o freio são da prova)
-      || !!this.online?.terminou
-  }
+  get acabou(): boolean { return acabouAProva(this) }
 
   /** Na sala cada um tem a garagem da sua vez (o id), para não pararem um dentro do outro. */
   vagaNaSala(pit: Pit, id: number) {

@@ -34,6 +34,7 @@ import { CHAVE_HISTORICO, CHAVE_VOLTAS, MAX_HISTORICO, MAX_VOLTAS, gravar as sal
 import type { JogoV4 as Jogo } from "./jogo"
 import { FIM_DE_PROVA, GUINCHO, JOGO_PODIO, arredondar } from "./jogo"
 import { ROTEIRO } from "./guincho3d"
+import { contarVolta } from "./fantasma-alvo"
 
 /**
  * Rivais do zero (O troca o nível; recomeçar também os põe de volta no lugar). Cada um é
@@ -483,4 +484,6 @@ export function cruzouLinha(jg: Jogo, fechou: boolean, melhorAntes: number | nul
   console.info(`[V4] ${jg.pista.def.id} ${jg.idAcerto} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
   // a 2ª volta de classificação fechou: o tempo fica na tela um instante e o carro vai para a grade
   if (daClass) jg.irParaGradeEm = w.t + 2.5
+  // o contra o relógio da carreira: a última volta pedida fecha a prova (estudo 20, frente B)
+  if (jg.relogio && contarVolta(jg.relogio, w.ultima, w.ultimaValida)) jg.fimDoRelogio()
 }

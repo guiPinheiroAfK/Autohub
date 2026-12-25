@@ -101,7 +101,7 @@ export function provaDoEvento(c: Carreira, ev: EventoCarreira, acerto: string, s
     modo: "corrida", titulo: `Carreira · ${ev.nome}`, linha: `${NOME_TIPO[ev.tipo]} · ${ev.pista ? nomePista(ev.pista) : REGRA_TIPO[ev.tipo]}`,
     carro, acerto, clima: { estacao: "pista", tempo: ev.tempo }, semente, evento: ev.id, ...daCarreira(c), ...(ev.nitro ? { nitro: true } : {}),
   }
-  if (ev.tipo === "relogio") return { ...base, modo: "relogio", pista: ev.pista, linha: `Contra o seu fantasma no ${nomePista(ev.pista)}: ouro paga tudo` }
+  if (ev.tipo === "relogio") return { ...base, modo: "relogio", pista: ev.pista, linha: `Três voltas no ${nomePista(ev.pista)} contra o fantasma do ouro: ouro paga tudo` }
   if (ev.tipo === "drift") return { ...base, modo: "drift", linha: "Três voltas no Parque de Drift: 25 mil pontos pagam tudo" }
   if (ev.tipo === "arrancada") return { ...base, modo: "arrancada", linha: "402 m contra um rival: ganhar paga" }
   const corrida: Prova = { ...base, pista: ev.pista, nivel: ev.nivel, voltas: ev.voltas, quantos: ev.quantos, folgaRivais: ev.folga, campeonato: true }

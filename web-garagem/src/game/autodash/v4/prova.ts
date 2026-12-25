@@ -5,7 +5,7 @@
 // E `Feito`: o que aconteceu numa prova, contado uma vez, para quem dá conquista ou cobra meta.
 import type { Estacao, Tempo } from "./clima"
 import type { VoltasCorrida } from "./corrida"
-import type { Medalha } from "./medalhas"
+import { MEDALHAS, type Medalha } from "./medalhas"
 import type { Nivel } from "./ritmo"
 import type { QuantosRivais } from "./rivais"
 import type { ViaTransito } from "./salvos"
@@ -85,3 +85,40 @@ export type Feito =
   | { tipo: "sala" }
   | { tipo: "campeonato"; copa: string; pos: number }
   | { tipo: "desafio"; seguidos: number }
+
+// ---------- o fim da prova (estudo 20, frente B) ----------
+
+/** Voltas do contra o relógio da carreira quando o evento não diz (a melhor delas vale). */
+export const VOLTAS_RELOGIO = 3
+
+/** O contra o relógio da carreira: as voltas pedidas e o alvo (o ouro, que paga tudo). Outras provas: null. */
+export function relogioDaCarreira(p: Prova | undefined): { voltas: number; alvo: number | null } | null {
+  if (!p?.daCarreira || p.modo !== "relogio") return null
+  return { voltas: p.voltas || VOLTAS_RELOGIO, alvo: (p.pista ? MEDALHAS[p.pista]?.[p.carro]?.ouro : undefined) ?? null }
+}
+
+/** O que diz se a prova acabou para o jogador, em cada modo (jogo.ts `acabou`). */
+export interface EstadoDoFim {
+  corrida?: { fase: string } | null
+  drift?: { fim: unknown } | null
+  /** O do trânsito: `fim` é o motivo (texto) ou null. */
+  placar?: { fim: unknown } | null
+  arrancada?: { fase: string } | null
+  relogio?: { fim: boolean } | null
+  online?: { terminou: boolean } | null
+}
+
+/**
+ * A prova acabou para o jogador: a bandeirada da corrida (e da sala ao vivo), a 3ª volta do drift
+ * e do trânsito, os 402 m da arrancada e as voltas do contra o relógio da carreira. A sessão
+ * livre não acaba.
+ */
+export const acabouAProva = (e: EstadoDoFim) =>
+  e.corrida?.fase === "fim" || !!e.drift?.fim || !!e.placar?.fim || e.arrancada?.fase === "fim" || !!e.relogio?.fim || !!e.online?.terminou
+
+/**
+ * Enter (ou o botão) no fim: a etapa do campeonato segue para a tabela e toda prova da carreira
+ * volta para o hub dela (a de corrida, o relógio, o drift e a arrancada), em vez de correr de novo.
+ */
+export const seguirNoFim = (p: Prova | undefined, acabou: boolean, corridaNoFim: boolean) =>
+  (!!p?.campeonato && corridaNoFim) || (!!p?.daCarreira && acabou)

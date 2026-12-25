@@ -69,7 +69,7 @@ export const REGRA_TIPO: Record<TipoEvento, string> = {
   copa: "Várias etapas, pontos por posição e troféu no fim.",
   unica: "Uma corrida, paga pela posição.",
   eliminacao: "A cada volta do líder, o último sai da prova.",
-  relogio: "Sozinho contra o seu fantasma: a medalha decide o prêmio. Dá para tentar de novo.",
+  relogio: "Três voltas sozinho contra o fantasma do ouro: a medalha decide o prêmio. Dá para tentar de novo.",
   duelo: "Você contra um rival, ninguém mais na pista.",
   arrancada: "402 m lado a lado. Ganhar paga; dá para tentar de novo.",
   drift: "Três voltas no Parque: os pontos decidem o prêmio. Dá para tentar de novo.",
