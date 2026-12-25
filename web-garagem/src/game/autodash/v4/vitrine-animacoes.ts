@@ -20,6 +20,7 @@ import { type PlanoDaParada, concluirParada, litrosPostos, planoDaParada } from 
 import { textoDoAbastecimento } from "./hud-pneus"
 import { type Pista, pontoLateral, projetar } from "./pista"
 import { lerPiloto } from "./traje"
+import { LARGADA } from "./largada"
 import type { NoPodio } from "./podio"
 import type { Cena3D } from "./render3d"
 import type { SomMotor } from "./som"
@@ -27,17 +28,24 @@ import { OuvidoDaCamera } from "./som-de-fora"
 import type { VisualCarro } from "./visual"
 
 export const CENAS_ANIMACAO = [
-  { id: "box", nome: "Parada: arrumar tudo", dica: "frente, lateral, traseira e por fim os pneus" },
+  { id: "box", nome: "Parada: arrumar tudo", dica: "o macaco de alavanca levanta, frente, lateral, traseira, pneus e o semáforo verde" },
   { id: "pneus", nome: "Parada: só pneus", dica: "a roda torta sai e a nova entra; a lataria fica" },
   { id: "abastece", nome: "Parada com abastecimento", dica: "a mangueira encaixa na boca do tanque e os litros sobem junto com a troca de pneus" },
   { id: "chegada", nome: "Chegada ao box no fim", dica: "a equipe do vencedor recebe o carro" },
   { id: "bandeira", nome: "Bandeirada", dica: "o fiscal agita a bandeira na linha" },
   { id: "torcida", nome: "Torcida", dica: "levanta quando o carro passa" },
   { id: "festa", nome: "Torcida na festa", dica: "a arquibancada comemora o fim da prova" },
-  { id: "podio", nome: "Pódio", dica: "papel picado e os braços erguidos" },
+  { id: "podio", nome: "Pódio", dica: "troféu erguido, a garrafa chacoalha e estoura o champanhe, papel picado" },
   { id: "capotar", nome: "Capotagem", dica: "escorrega de lado, tropeça na salsicha e rola (física de verdade)" },
   { id: "volante", nome: "Volante no cockpit", dica: "gira como um volante de verdade: rua 900°, GT 540°, protótipo 360°" },
+  { id: "piloto", nome: "Piloto ao volante", dica: "braços no aro, troca de pegada no grampo, mão no câmbio e a cabeça na tangência" },
+  { id: "largada", nome: "Largada", dica: "as cinco luzes acendem e o pessoal sai do grid antes de apagarem" },
+  { id: "batida", nome: "Batida no muro", dica: "lascas e cacos quicam no asfalto, faísca e a fumaça do motor" },
+  { id: "freio", nome: "Freio quente", dica: "de 250 a 70 km/h: o disco da frente passa de 500 °C e brilha" },
 ] as const
+
+/** Os ciclos das cenas novas (s): a largada (luzes a cada LARGADA.intervalo), a batida e a freada. */
+export const CENAS_NOVAS = { largada: 9, batida: 6, bateEm: 1.2, freio: { acelera: 2.5, freia: 2.6, de: 250 / 3.6, ate: 70 / 3.6 } }
 
 /** O carro solto: a capotagem é só a física (capotar.ts). */
 const SOLTO: Comando = { volante: 0, angulo: 0, gas: 0, freio: 0, mao: false }
@@ -102,6 +110,10 @@ export class VitrineAnimacoes {
     // a câmera de dentro esconde a carroceria: nas outras cenas, quem estava no cockpit vê de trás
     this.c3.modoCamera = CENAS_ANIMACAO[this.cena].id === "volante" ? 3 : this.modoAntes === 3 ? 0 : this.modoAntes
     this.c3.volanteNaMao = null
+    this.uAntes = 0
+    this.carro.cambio.manual = false
+    if (CENAS_ANIMACAO[this.cena].id === "largada") this.c3.reiniciarGrade()
+    if (CENAS_ANIMACAO[this.cena].id !== "largada") this.c3.luzesLargada(0)
     if (CENAS_ANIMACAO[this.cena].id === "podio") this.c3.mostrarPodio(this.top)
     else this.c3.esconderPodio()
   }
@@ -132,6 +144,9 @@ export class VitrineAnimacoes {
   private mundo: Mundo | null = null
   private sobra = 0
   private onde = 0
+  /** O tempo do ciclo no quadro anterior (para saber quando ele recomeça) e o metro da freada. */
+  private uAntes = 0
+  private sFreio = 0
 
   /** Põe o carro por dentro da curva, de lado para a salsicha, rápido o bastante para capotar. */
   private montarCapotagem(): boolean {
@@ -245,10 +260,66 @@ export class VitrineAnimacoes {
       const alvo = Math.max(-d.esterco, Math.min(d.esterco, Math.atan(L * p.k[i])))
       c.delta += Math.max(-2.6 * dt, Math.min(2.6 * dt, alvo - c.delta))
       this.c3.volanteNaMao = (c.delta / d.esterco) * giroDoCarro(d) / 2
+    } else if (id === "piloto") {
+      // na curva mais fechada, devagar e mudando de velocidade (o câmbio troca), vista da janela
+      let fechada = 0
+      for (let k = 0; k < p.n; k++) if (Math.abs(p.k[k]) > Math.abs(p.k[fechada])) fechada = k
+      const v = 14 + 7 * Math.sin(this.t * 0.9), s = (fechada * (p.comprimento / p.n) - 60 + this.t * 16) % p.comprimento
+      i = this.por(s, 0, v)
+      c.cambio.manual = true
+      const d = c.def, L = d.a + d.b, alvo = Math.max(-d.esterco, Math.min(d.esterco, Math.atan(L * p.k[i])))
+      c.delta += Math.max(-2.6 * dt, Math.min(2.6 * dt, alvo - c.delta))
+      c.ay = v * v * p.k[i]; c.ax = 2 * 7 * 0.9 * Math.cos(this.t * 0.9)
+      this.c3.volanteNaMao = (c.delta / d.esterco) * giroDoCarro(d) / 2
+      // a câmera do lado do piloto (a esquerda do carro), um pouco à frente, na altura da janela
+      const cp = Math.cos(c.psi), sp = Math.sin(c.psi), z = p.z[i]
+      olhar = { de: [c.x + cp * 1.2 - sp * 2.6, c.y + sp * 1.2 + cp * 2.6, z + 1.45], para: [c.x + cp * 0.2 - sp * 0.3, c.y + sp * 0.2 + cp * 0.3, z + 0.95], fov: 45 }
+      extra = `volante ${Math.round((this.c3.volanteNaMao ?? 0) * 180 / Math.PI)}° · ${c.cambio.marcha}ª`
+    } else if (id === "largada") {
+      // o carro no grid; as luzes acendem a cada LARGADA.intervalo, apagam e ele sai
+      const N = CENAS_NOVAS, u = this.t % N.largada
+      if (u < this.uAntes) this.c3.reiniciarGrade()
+      this.uAntes = u
+      const acesas = Math.min(LARGADA.luzes, Math.floor(u / LARGADA.intervalo)), apaga = LARGADA.luzes * LARGADA.intervalo + 0.8
+      this.c3.luzesLargada(u < apaga ? acesas : 0)
+      const d = Math.max(0, u - apaga), v = Math.min(40, 6 * d)
+      i = this.por(-12 + 3 * d * d, 0, v)
+      const j = i0(p, 14), q = pontoLateral(p, j, p.meia - 1.5)
+      olhar = { de: [q.x, q.y, p.z[j] + 2.4], para: [c.x, c.y, p.z[j] + 0.8], fov: 55 }
+      extra = u < apaga ? `${acesas} luz${acesas === 1 ? "" : "es"}` : "apagou: vai!"
+    } else if (id === "batida") {
+      // a 90 km/h rente ao muro; a lateral pega nele, solta peças e o carro perde velocidade
+      const N = CENAS_NOVAS, u = this.t % N.batida, lado = p.pit ? -p.pit.lado : 1
+      if (u < this.uAntes) { c.dano = undefined; this.c3.limparDestrocos() }
+      const bateu = u >= N.bateEm
+      if (bateu && this.uAntes < N.bateEm) {
+        if (!c.dano) c.dano = novoDano()
+        c.dano.frente = 0.5; c.dano[lado > 0 ? "esquerda" : "direita"] = 0.6
+        const m = pontoLateral(p, i0(p, 120 + 25 * N.bateEm), lado * p.muro)
+        this.c3.sentir(0, 0, 22, undefined, 0, 8, { x: m.x, y: m.y })
+      }
+      this.uAntes = u
+      const v = bateu ? Math.max(0, 25 - 9 * (u - N.bateEm)) : 25
+      const s = 120 + (bateu ? 25 * N.bateEm + 25 * (u - N.bateEm) - 4.5 * (u - N.bateEm) ** 2 : 25 * u)
+      i = this.por(Math.min(s, 120 + 25 * N.bateEm + 34), lado * (p.muro - 1.1), v)
+      const j = i0(p, 120 + 25 * N.bateEm - 14), q = pontoLateral(p, j, -lado * (p.meia - 1))
+      olhar = { de: [q.x, q.y, p.z[j] + 3], para: [c.x, c.y, p.z[j] + 0.6], fov: 50 }
+    } else if (id === "freio") {
+      // acelera até 250 km/h e freia forte até 70: o disco esquenta na freada (freio3d.ts)
+      const F = CENAS_NOVAS.freio, u = this.t % (F.acelera + F.freia)
+      const freando = u >= F.acelera, f = freando ? (u - F.acelera) / F.freia : 0
+      const v = freando ? F.de + (F.ate - F.de) * f : F.ate + (F.de - F.ate) * (u / F.acelera)
+      this.sFreio += v * dt
+      i = this.por(this.sFreio % p.comprimento, 0, v)
+      c.ax = freando ? -(F.de - F.ate) / F.freia : (F.de - F.ate) / F.acelera
+      const cp = Math.cos(c.psi), sp = Math.sin(c.psi), z = p.z[i], a = c.def.a
+      olhar = { de: [c.x + cp * (a + 1.6) - sp * 2.2, c.y + sp * (a + 1.6) + cp * 2.2, z + 0.7], para: [c.x + cp * a - sp * 0.8, c.y + sp * a + cp * 0.8, z + 0.35], fov: 40 }
+      extra = `${Math.round(v * 3.6)} km/h${freando ? " · freando" : ""}`
     } else {
       i = this.por(-200, 0, 0) // fora da vista do pódio
     }
-    if (id !== "box" && id !== "pneus" && id !== "abastece" && c.dano) c.dano = undefined
+    if (id !== "box" && id !== "pneus" && id !== "abastece" && id !== "batida" && c.dano) c.dano = undefined
+    if (id !== "piloto" && id !== "freio") { c.ay = 0; c.ax = 0 }
     this.c3.olharDe = olhar
     this.c3.desenharRivais([], dt)
     this.c3.desenharBox(this.lista, bandeira, dt)
@@ -291,6 +362,8 @@ export class VitrineAnimacoes {
 
   sair() {
     this.c3.modoCamera = this.modoAntes
+    this.c3.luzesLargada(0)
+    this.carro.cambio.manual = false
     this.c3.volanteNaMao = null
     this.som?.ouvir(null)
     this.c3.olharDe = null

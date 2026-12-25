@@ -156,7 +156,7 @@ describe("a bandeirada", () => {
     expect(Math.abs(ang() - 0.25)).toBeLessThan(0.01)
     let pior = 0, antes = ang(), maior = 0
     for (let k = 0; k < 120; k++) { b.passo(true, DT); pior = Math.max(pior, Math.abs(ang() - antes)); antes = ang(); maior = Math.max(maior, Math.abs(ang() - 0.25)) }
-    expect(pior).toBeLessThan(BANDEIRA.lado * 4.2 * DT * 1.6)
+    expect(pior).toBeLessThan(BANDEIRA.lado * BANDEIRA.vel * DT * 1.6)
     expect(maior).toBeGreaterThan(BANDEIRA.lado * 0.9)
     // sumiu e voltou: começa de novo parada (antes voltava no meio do balanço)
     b.passo(false, DT); b.passo(true, DT)
@@ -197,7 +197,7 @@ describe("a fumaça", () => {
 describe("a vitrine", () => {
   const cena = () => {
     const vistos: { de: number[] }[] = []
-    const c = { set olharDe(o: { de: number[] } | null) { if (o) vistos.push(o) }, desenharRivais() {}, desenhar() {}, desenharBox() {}, mostrarPodio() {}, esconderPodio() {}, modoCamera: 0, volanteNaMao: null } as unknown as Cena3D
+    const c = { set olharDe(o: { de: number[] } | null) { if (o) vistos.push(o) }, desenharRivais() {}, desenhar() {}, desenharBox() {}, mostrarPodio() {}, esconderPodio() {}, luzesLargada() {}, reiniciarGrade() {}, limparDestrocos() {}, sentir() {}, modoCamera: 0, volanteNaMao: null } as unknown as Cena3D
     return { c, vistos }
   }
   const hud = { canvas: { width: 800, height: 600 }, clearRect() {}, fillRect() {}, fillText() {} } as unknown as CanvasRenderingContext2D
