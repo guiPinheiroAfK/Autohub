@@ -4,7 +4,7 @@
 // número da temporada e da carreira (carreira.ts).
 // A Copa Estreia abre todo ano e fica mansa (dono, 23/12: "a primeira copa é MUITO difícil").
 import type { Carreira } from "./carreira"
-import { CARROS_CARREIRA, anotar, precoDoCarro } from "./carreira"
+import { CARREIRA, CARROS_CARREIRA, anotar, precoDoCarro } from "./carreira"
 import { COPAS } from "./campeonato"
 import type { CarroV4, Classe } from "./carros"
 import type { Tempo } from "./clima"
@@ -220,16 +220,23 @@ export function podeFechar(c: Carreira): { pronta: boolean; antes: boolean } {
 
 /**
  * O estoque da temporada: cada carro tem ~60% de chance de estar na loja naquele ano (sai da
- * semente), e o carro mais barato de rua está sempre (ninguém fica sem ter o que comprar). Um carro
+ * semente), o carro mais barato de rua está sempre (ninguém fica sem ter o que comprar) e há pelo
+ * menos `ESTOQUE_MINIMO` que cabem no dinheiro do começo. Um carro
  * do estoque está em oferta, com desconto.
  */
 export function estoque(t: number): { carros: CarroV4[]; oferta: string | null } {
   const barato = [...CARROS_CARREIRA].sort((a, b) => precoDoCarro(a) - precoDoCarro(b))[0]
-  const carros = CARROS_CARREIRA.filter((c) => c === barato || hashSemente(t, c.id, "estoque") % 10 < 6)
+  // pelo menos três que cabem no dinheiro do começo, todo ano (na 1ª temporada o sorteio deixava só
+  // o FAÍSCA: o primeiro carro não era escolha); quais três também sai da semente
+  const cabem = CARROS_CARREIRA.filter((c) => precoDoCarro(c) <= CARREIRA.inicial)
+    .sort((a, b) => hashSemente(t, a.id, "cabe") - hashSemente(t, b.id, "cabe")).slice(0, ESTOQUE_MINIMO)
+  const carros = CARROS_CARREIRA.filter((c) => c === barato || cabem.includes(c) || hashSemente(t, c.id, "estoque") % 10 < 6)
   const caros = carros.filter((c) => c !== barato)
   return { carros, oferta: caros.length ? caros[hashSemente(t, "oferta") % caros.length].id : null }
 }
 export const DESCONTO_OFERTA = 0.15
+/** Quantos carros que cabem no dinheiro do começo a loja tem, no mínimo, em cada temporada. */
+export const ESTOQUE_MINIMO = 3
 
 export function precoNaLoja(t: number, carro: CarroV4): number {
   return Math.round(precoDoCarro(carro) * (estoque(t).oferta === carro.id ? 1 - DESCONTO_OFERTA : 1))

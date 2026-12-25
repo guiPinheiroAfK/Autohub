@@ -124,6 +124,8 @@ describe("carreira: reputação e níveis", () => {
     const anos = Array.from({ length: 8 }, (_, k) => estoque(k + 1).carros.map((x) => x.id).join())
     expect(new Set(anos).size).toBeGreaterThan(1)
     for (let t = 1; t <= 8; t++) expect(estoque(t).carros).toContain(barato)
+    // o primeiro carro é escolha: todo ano há pelo menos três que cabem no dinheiro do começo
+    for (let t = 1; t <= 20; t++) expect(estoque(t).carros.filter((x) => precoDoCarro(x) <= CARREIRA.inicial).length).toBeGreaterThanOrEqual(3)
   })
 })
 
