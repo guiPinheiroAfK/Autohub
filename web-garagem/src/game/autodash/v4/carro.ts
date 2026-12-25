@@ -10,6 +10,7 @@ import { DRS_FISICA, arrastoDoDRS } from "./drs"
 import type { Capotagem } from "./capotar"
 import { type Pneu, aderenciaDoPneu, aquecimentoDoCarro, gastar } from "./pneus"
 import { DANO, type Dano, arrastoDano, destruido, gripEixo, motorDano, puxaDano } from "./dano"
+import { type Nitro, passoNitro } from "./nitro"
 import { type Cambio, EMBREAGEM, LIMITADOR, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor, reducao, vMaxLimitador } from "./motor"
 
 export const G = 9.81
@@ -19,6 +20,14 @@ export const G = 9.81
  * que sobra com a roda de dentro no ar (ela ainda gira a outra um pouco).
  */
 export const ABERTO = { bitola: 0.85, minimo: 0.3 }
+/**
+ * Diferencial travado (a peça "Diferencial", preparacao.ts; 24/12): as duas rodas do eixo com motor
+ * giram juntas. Na curva a de fora quer andar mais que a de dentro (o giro × a bitola), e o pneu
+ * raspa contra isso: um momento contra o giro do carro, de até `momento` × a aderência do eixo ×
+ * meia bitola, cheio quando a diferença chega a `cheio` (fração da velocidade). Com o eixo
+ * patinando (no drift, no gás) as duas já escorregam e ele some: o carro segura o drift.
+ */
+export const TRAVADO = { momento: 0.12, cheio: 0.08 }
 export const HZ = 240 // passos de física por segundo (fixo: tempo e fantasma não dependem da máquina)
 
 /** 0..1 com começo e fim macios (0 abaixo de 0, 1 acima de 1). */
@@ -72,6 +81,15 @@ export interface CarroDef {
    * descarrega: acelerando de lado a roda de dentro patina e o carro não sai (ABERTO).
    */
   diferencial?: "aberto" | "autoblocante"
+  /** Por cima do autoblocante, o eixo com motor travado (TRAVADO). Sem dizer, nada muda. */
+  diferencialTravado?: boolean
+  /** O nitro (nitro.ts, a peça "Nitro"): a garrafa. Sem ele, nada muda. */
+  nitro?: Nitro
+  /**
+   * A suspensão da peça (preparacao.ts): a rolagem da carroceria e o pulo na zebra, frações das de
+   * fábrica. Só o desenho lê (suspensao3d.ts/render3d.ts); a física já vem na `altura` e no `equilibrio`.
+   */
+  suspensao?: { rolagem: number; pulo: number }
   /** O híbrido (preparacao.ts, a peça "Híbrido"): o motor elétrico e a bateria. Sem ele, nada muda. */
   hibrido?: Hibrido
   largura: number    // m (desenho e muro)
@@ -159,7 +177,8 @@ const RPM = 60 / (2 * Math.PI)
 /** Soltou a embreagem: o motor e as rodas se juntam, e o giro a mais vai para a roda. */
 function juntarEmbreagem(c: Carro, vRola: number) {
   const m = c.def.motor, cb = c.cambio, k = reducao(m, cb.marcha), r = m.raioRoda
-  const vMotor = cb.rpm / RPM / k * r, im = RODA.motor * k * k
+  // (o volante do motor mais leve da peça "Embreagem" tem menos giro para dar: motor.ts, `volante`)
+  const vMotor = cb.rpm / RPM / k * r, im = (m.volante ? RODA.motor * m.volante : RODA.motor) * k * k
   cb.rpmSoltou = cb.rpm
   const v = (im * vMotor + RODA.rodas * c.vRoda!) / (im + RODA.rodas)
   if (v > c.vRoda!) { c.vRoda = v; if (v - vRola > RODA.pega) c.girando = true }
@@ -191,6 +210,8 @@ export interface Comando {
   estabilidade?: boolean
   /** Usa o motor elétrico do híbrido (sem `def.hibrido`, nada). */
   ers?: boolean
+  /** Abre o nitro (nitro.ts; sem `def.nitro`, nada). */
+  nitro?: boolean
   /** Controle de largada (motor.ts, LARGADA): parado com freio e gás, o giro fica no de largada. */
   lancar?: boolean
   /**
@@ -252,6 +273,10 @@ export interface Carro {
   bateria?: number
   /** 0..1: quanto o motor elétrico empurrou neste passo (HUD e som). */
   eletrico?: number
+  /** s de nitro na garrafa (só com `def.nitro`). */
+  nitro?: number
+  /** O nitro abriu neste passo: a chama azul no escape (o desenho lê), o chiado (som.ts) e o HUD. */
+  nitroAceso?: boolean
 }
 
 /**
@@ -263,7 +288,7 @@ export interface Carro {
 export const VACUO = { arrasto: 0.3, carga: 0.25 }
 
 export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
-  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta), capota: null, ...(def.hibrido ? { bateria: def.hibrido.kj, eletrico: 0 } : {}) }
+  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta), capota: null, ...(def.hibrido ? { bateria: def.hibrido.kj, eletrico: 0 } : {}), ...(def.nitro ? { nitro: def.nitro.carga, nitroAceso: false } : {}) }
 }
 
 /**
@@ -502,7 +527,9 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     const muda = noCorte ? Q.esquenta : c.cambio.rpm < Q.giro * d.motor.rpmCorte ? -Q.esfria : 0
     c.motorCalor = Math.min(Q.max, Math.max(0, (c.motorCalor ?? 0) + muda * dt))
   }
-  const motor = forcaMotor * fatorDoPeso(c) * fatorDoCalor(c)
+  // o nitro (nitro.ts): com o botão e o pé no fundo, o torque cresce enquanto a garrafa tem gás
+  const comNitro = d.nitro ? forcaMotor * passoNitro(c, d.nitro, !!cmd.nitro && !embreado, gasDoMotor, beta, dt) : forcaMotor
+  const motor = comNitro * fatorDoPeso(c) * fatorDoCalor(c)
     + (d.hibrido ? passoHibrido(c, !!cmd.ers && !embreado, cmd.freio > 0 ? 0 : cmd.gas, cmd.freio, Math.max(0, c.vx), dt) : 0)
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = (cmd.travaLinha ? 0 : -freio * (1 - d.freioFrente)) + motor * (1 - tf)
@@ -608,7 +635,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     else if (c.girando) {
       const k = reducao(d.motor, c.cambio.marcha), r = d.motor.raioRoda
       const ligado = !cmd.embreagem && !lancar && c.cambio.trocando === 0
-      const massa = ((ligado ? RODA.motor * k * k : 0) + RODA.rodas) / (r * r)
+      const massa = ((ligado ? (d.motor.volante ? RODA.motor * d.motor.volante : RODA.motor) * k * k : 0) + RODA.rodas) / (r * r)
       c.vRoda! += (pedeM - (trasMotor ? fxR : fxF)) / massa * dt
       // a roda alcançou o chão e o motor cabe no pneu: rola de novo
       if (c.vRoda! - vChao <= Math.max(RODA.pega, RODA.kPico * Math.abs(vChao)) && pedeM <= capM) { c.girando = false; c.vRoda = vChao }
@@ -626,7 +653,14 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const lateral = 0.5 * RHO * (VENTO_LATERAL.cya - d.cda) * wy * Math.abs(wy)
   const fx = fxR + fxF * cosD - fyF * sinD - arrasto * ux - (vel > 0.01 ? rola * c.vx / vel : 0) + gx
   const fy = fyR + fyF * cosD + fxF * sinD - arrasto * uy + lateral - (vel > 0.01 ? rola * c.vy / vel : 0) + gy
-  const mz = d.a * (fyF * cosD + fxF * sinD) - d.b * fyR + VENTO_LATERAL.xcp * lateral
+  let mz = d.a * (fyF * cosD + fxF * sinD) - d.b * fyR + VENTO_LATERAL.xcp * lateral
+  // diferencial travado (TRAVADO): o eixo com motor que não patina raspa contra o giro do carro
+  if (d.diferencialTravado && vel > 1.5) {
+    const meia = d.largura * ABERTO.bitola / 2, dif = Math.abs(c.r) * 2 * meia / Math.max(Math.abs(c.vx), 2)
+    const cheio = Math.min(1, dif / TRAVADO.cheio)
+    const raspa = (tf < 1 && !eR.sat && !desR ? capR : 0) + (tf > 0 && !eF.sat ? capF : 0)
+    mz -= Math.sign(c.r) * TRAVADO.momento * raspa * cheio * meia
+  }
 
   c.ax = fx / m
   c.ay = fy / m

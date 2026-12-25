@@ -13,7 +13,8 @@ import type { AcaoToque, EstadoToque } from "./jogo"
 
 export function tecla(jg: Jogo, e: KeyboardEvent) {
   // os números pela tecla física: com Shift (o freio de mão) o 3 chegava como "#" e o piloto de teste não ligava
-  const desce = e.type === "keydown", k = /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key.toLowerCase()
+  // (e o "?" é o "/" do nitro com o Shift do freio de mão apertado)
+  const desce = e.type === "keydown", k0 = /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key.toLowerCase(), k = k0 === "?" ? "/" : k0
   // o navegador só deixa tocar som depois de um gesto: o motor nasce na primeira tecla,
   // qualquer uma (antes só nas de ação, e quem só pilotava nunca ouvia nada)
   if (desce) jg.criarSom()
@@ -56,6 +57,7 @@ export function tecla(jg: Jogo, e: KeyboardEvent) {
   if (acao) {
     e.preventDefault()
     if (ehSinal(acao)) jg.sinalizar(acao, desce, "tecla", e.repeat)
+    else if (acao === "nitro") jg.nitroTecla = desce
     else if (acao === "sobe" || acao === "reduz") {
       if (desce && !e.repeat) { jg.acao = { nome: (jg.rotulos[acao].split(" / ")[0] ?? "").toUpperCase(), t: performance.now() }; jg.trocarMarcha(acao === "sobe" ? 1 : -1) }
     } else jg.teclas[acao] = desce
@@ -138,6 +140,9 @@ export function sinalToque(jg: Jogo, a: AcaoSinal, desce: boolean) {
 export function lerPad(jg: Jogo) {
   const { cmd, acoes } = jg.leitorPad.ler()
   jg.pad = cmd
+  // o botão do nitro (controles.ts): `segura` lê qualquer ação pelo botão escolhido; o tipo dela
+  // em gamepad.ts ainda é só o dos sinais
+  jg.nitroPad = !jg.pausado && jg.leitorPad.segura("nitro" as AcaoSinal)
   if (jg.leitorPad.ativo) jg.criarSom()
   for (const a of acoes) {
     if (jg.sala) continue

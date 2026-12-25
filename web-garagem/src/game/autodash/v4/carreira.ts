@@ -43,6 +43,13 @@ export const PRECO_PECA: Record<GrupoPrep, readonly number[]> = {
   peso: [0, 3500, 8000],
   freio: [0, 2500, 5500],
   hibrido: [0, 12000, 26000],
+  // os grupos de 24/12 (preparacao.ts): o turbo grande e o nitro são os sonhos caros da garagem
+  turbo: [0, 7000, 11000, 18000],
+  suspensao: [0, 3500, 8500, 5000],
+  diferencial: [0, 1500, 4500, 6000],
+  embreagem: [0, 3000, 6500],
+  aero: [0, 3000, 4000, 6500],
+  nitro: [0, 6000, 10000, 15000],
 }
 /** As peças de carro mais caro custam mais (o turbo de um protótipo não é o de um hatch). */
 export const PECA_DA_CLASSE: Record<Classe, number> = { rua: 1, gt: 2, prototipo: 3.5 }

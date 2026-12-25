@@ -1,5 +1,6 @@
 // AutoDash V4 — o protótipo jogável: laço em passo fixo, teclado, fantasma salvo e desenho.
-import { lerPreparacao, preparar } from "./preparacao"
+import { lerPreparacao, preparar, semNitro } from "./preparacao"
+import { encherNitro } from "./nitro"
 import { PoseDeDesenho } from "./pose-de-desenho"
 import { registroControle } from "./registro-controle"
 import { type AcaoControle, ACOES, type AcaoSinal, mapaTeclas, rotuloAcao } from "./controles"
@@ -204,6 +205,8 @@ export class JogoV4 {
   hud: CanvasRenderingContext2D
   ct = novoControle()
   teclas: Teclas = { esq: false, dir: false, gas: false, freio: false, mao: false, embreagem: false }
+  /** O botão do nitro (controles.ts, `nitro`) segurado na tecla e no controle (jogo-entrada.ts). */
+  nitroTecla = false; nitroPad = false
   ajudas: Ajudas = lerAjudas()
   fantasmaLigado = true
   pausado = false
@@ -677,7 +680,7 @@ export class JogoV4 {
     if (m.abs !== undefined) this.ajudas.abs = m.abs
     if (m.contra !== undefined) this.ajudas.contra = m.contra
     // a bancada pelo menu (o celular não tem F7): abre o painel e aplica o item
-    if (m.bancada !== undefined && this.podeBancada) { this.bancada ??= novaBancada(); this.teclaDaBancada(m.bancada) }
+    if (m.bancada !== undefined && this.podeBancada) { this.bancada ??= novaBancada(this.defOriginal); this.teclaDaBancada(m.bancada) }
     if (m.demonstracao) this.alternarDemonstracao()
     if (m.tc !== undefined || m.abs !== undefined || m.contra !== undefined) gravarAjudas(this.ajudas)
     if (m.opcoes) {
@@ -1112,8 +1115,10 @@ export class JogoV4 {
   defDoCarro() {
     const base = this.defOriginal
     if (this.opcoes?.online || this.opcoes?.desafio) return base
-    // a etapa da carreira traz as peças compradas lá (carreira.ts); fora dela, as da Garagem
-    return preparar(base, this.opcoes?.prova?.prep ?? lerPreparacao(this.carro.id))
+    // a etapa da carreira traz as peças compradas lá (carreira.ts); fora dela, as da Garagem.
+    // Na carreira o nitro fica na garagem (só em evento que deixa: a frente da carreira liga)
+    const daProva = this.opcoes?.prova?.prep
+    return preparar(base, daProva ? semNitro(daProva) : lerPreparacao(this.carro.id))
   }
 
   get ladoArrancada(): 1 | -1 { return mArr.ladoArrancada(this) }
@@ -1239,6 +1244,8 @@ export class JogoV4 {
       if (segura) { cmd = { ...cmd, freio: 1 }; this.mundo.carro.cambio.re = false } // preso no freio até as luzes apagarem (o gás só ronca); a ré não engata no grid
       // na arrancada, depois da saída: o freio leve e o freio de mão puxa o paraquedas
       if (this.arrancada && !acabou) { const ev: EventoArrancada[] = []; cmd = comandoDaArrancada(this.arrancada, this.mundo.carro, cmd, ev); this.sonsDaArrancada(ev) }
+      // o nitro (nitro.ts): o botão próprio, só no carro com a garrafa
+      if (this.mundo.carro.def.nitro) cmd.nitro = !acabou && !this.autopiloto && !this.demo && (this.nitroTecla || this.nitroPad)
       this.freando = cmd.freio > 0.05
       this.gas = cmd.gas
       this.cmd = cmd
@@ -1302,7 +1309,7 @@ export class JogoV4 {
       // quem está assistindo termina de ver: o pódio espera ele voltar
       if (this.podioEm !== null && w.t >= this.podioEm && !this.espectador) { this.podioEm = null; this.subirAoPodio() }
       if (acabou) continue // depois da chegada nada conta: nem volta, nem setor, nem telemetria
-      if (w.voltaIni !== antes) this.cruzouLinha(antes !== null, melhorAntes)
+      if (w.voltaIni !== antes) { encherNitro(w.carro); this.cruzouLinha(antes !== null, melhorAntes) }
       else if (passoSetores(this.setores, sAntes, w.proj.s, w.t, w.invalida)?.cor === "roxo") this.som?.aviso("roxo")
       if (w.voltaIni !== null) {
         const c = w.carro
@@ -1601,7 +1608,7 @@ export class JogoV4 {
   get podeBancada() { return !this.online && !this.opcoes.prova && !this.desafio && !this.sala }
   alternarBancada() {
     if (this.bancada) { this.bancada = null; return }
-    if (this.podeBancada) this.bancada = novaBancada()
+    if (this.podeBancada) this.bancada = novaBancada(this.defOriginal)
   }
   teclaDaBancada(tecla: string): boolean {
     if (!this.bancada || aplicarBancada(this.bancada, this.mundo, tecla) === null) return false

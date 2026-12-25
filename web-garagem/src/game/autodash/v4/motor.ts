@@ -29,6 +29,11 @@ export interface MotorDef {
   freioMotor: number    // N·m que o motor segura sem gás (no corte)
   /** Turbo (11/12): a curva é a de pressão cheia; sem pressão o motor entrega só `minimo` dela. */
   turbo?: Turbo
+  /**
+   * A inércia do volante do motor, fração da de fábrica (a peça "Embreagem", preparacao.ts; sem
+   * dizer, 1): mais leve, o giro sobe e cai mais rápido e o tranco da embreagem tem menos energia.
+   */
+  volante?: number
 }
 
 /**
@@ -183,7 +188,7 @@ function passoRe(m: MotorDef, cb: Cambio, vx: number, gas: number, dt: number): 
   if (cb.trocando > 0) cb.trocando = Math.max(0, cb.trocando - dt)
   const k = reducaoRe(m) / m.raioRoda * m.rendimento
   const alvo = Math.max(m.rpmLenta + (gas > 0 && Math.abs(vx) < 2 ? 2000 * gas : 0), Math.abs(vx) / m.raioRoda * reducaoRe(m) * RAD)
-  cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * 18)
+  cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * 18 / (m.volante ?? 1))
   cb.cortou = false
   if (cb.trocando > 0) return 0
   if (gas > 0) {
@@ -285,13 +290,14 @@ export function passoMotor(m: MotorDef, cb: Cambio, vx: number, gas: number, dt:
   // na troca o giro acompanha a roda; parado com gás, sobe devagar (embreagem)
   // `rodaPropria` (carro.ts, RODA): o tranco já foi para a roda ao soltar, e `vx` é o giro dela
   const agarrando = !rodaPropria && cb.kick > 0 && cb.rpm > alvo
-  cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * (agarrando ? EMBREAGEM.agarra : cb.trocando > 0 ? 25 : 18))
+  // (o volante do motor mais leve sobe e cai o giro mais rápido; sem a peça, ÷ 1)
+  cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * (agarrando ? EMBREAGEM.agarra : cb.trocando > 0 ? 25 : 18) / (m.volante ?? 1))
   cb.cortou = false
   const k = reducao(m, cb.marcha) / m.raioRoda * m.rendimento
   const sopro = passoTurbo(m, cb, gas, dt)
   if (cb.trocando > 0) return 0
   // logo depois de soltar a embreagem, o giro que cai vira torque na roda (clutch kick)
-  const kick = !rodaPropria && cb.kick > 0 && antes > cb.rpm ? EMBREAGEM.inercia * ((antes - cb.rpm) / RAD) / dt * k : 0
+  const kick = !rodaPropria && cb.kick > 0 && antes > cb.rpm ? EMBREAGEM.inercia * (m.volante ?? 1) * ((antes - cb.rpm) / RAD) / dt * k : 0
   if (gas > 0) {
     if (cb.rpm >= m.rpmCorte) { cb.cortou = true; return kick }
     const segura = m.longa ? Math.min(1, Math.max(0, (vMaxLimitador(m) - LIMITADOR.antes + LIMITADOR.faixa - v) / LIMITADOR.faixa)) : 1
@@ -321,7 +327,7 @@ function motorSolto(m: MotorDef, cb: Cambio, v: number, gas: number, dt: number)
   }
   cb.pedido = 0; cb.trocando = 0
   const alvo = cb.lancando ? giroDeLargada(m) : m.rpmLenta + (m.rpmCorte + 200 - m.rpmLenta) * gas
-  cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * EMBREAGEM.solto)
+  cb.rpm += (alvo - cb.rpm) * Math.min(1, dt * EMBREAGEM.solto / (m.volante ?? 1))
   cb.cortou = cb.rpm >= m.rpmCorte
   if (cb.cortou) cb.rpm = m.rpmCorte - 150
   // segurando a largada o turbo enche (o giro está acima de onde ele começa)

@@ -6,7 +6,11 @@
 // reserva ou cheio, o motor quente) e o painel mostra os números ao vivo. As luzes de troca e a
 // chama no escape já estão sempre lá. Com a bancada usada, nenhuma volta vale recorde.
 // Fora da sala ao vivo, da carreira e do desafio (lá o carro é o do campeonato).
-import { COMBUSTIVEL, type Carro, escalaDoCombustivel, fatorDoCalor, fatorDoPeso } from "./carro"
+// O dinamômetro (24/12, as peças novas): a curva de torque e de potência do carro de fábrica
+// (com o acerto) e a de agora, uma por cima da outra, ao lado do painel.
+import { COMBUSTIVEL, type Carro, type CarroDef, escalaDoCombustivel, fatorDoCalor, fatorDoPeso } from "./carro"
+import { type MotorDef, torque } from "./motor"
+import { fracaoDoNitro } from "./nitro"
 import { novoDano } from "./dano"
 import { type Mundo } from "./mundo"
 import { DADOS_HIBRIDO, HIBRIDOS_PREP } from "./preparacao"
@@ -17,9 +21,42 @@ export interface Bancada {
   recado: string; ate: number
   /** Já mexeu no carro: as voltas não valem mais recorde. */
   usou: boolean
+  /** O carro de fábrica (com o acerto, sem as peças): o "antes" do dinamômetro. */
+  base?: CarroDef
+  /** As curvas do dinamômetro, feitas uma vez por motor (o desenho só lê). */
+  dino?: { de: MotorDef; para: MotorDef; antes: Dino; agora: Dino }
 }
 
-export const novaBancada = (): Bancada => ({ recado: "", ate: 0, usou: false })
+export const novaBancada = (base?: CarroDef): Bancada => ({ recado: "", ate: 0, usou: false, ...(base ? { base } : {}) })
+
+/** Uma curva do dinamômetro: o giro, o torque (N·m, turbo cheio) e a potência (cv) em cada ponto. */
+export interface Dino { rpm: number[]; nm: number[]; cv: number[]; maxNm: number; maxCv: number; rpmCv: number }
+
+/** Quantos pontos o dinamômetro mede, da lenta ao corte. */
+export const PONTOS_DINO = 40
+
+/**
+ * O motor no dinamômetro: o torque com o turbo cheio (como no rolo, pé no fundo e esperando a
+ * pressão) e a potência (cv = N·m × rpm ÷ 7023). Os números são os do jogo (a curva da corrida).
+ */
+export function medirDino(m: MotorDef, pontos = PONTOS_DINO): Dino {
+  const rpm: number[] = [], nm: number[] = [], cv: number[] = []
+  let maxNm = 0, maxCv = 0, rpmCv = m.rpmLenta
+  for (let i = 0; i < pontos; i++) {
+    const r = m.rpmLenta + (m.rpmCorte - m.rpmLenta) * i / (pontos - 1), t = torque(m, r), p = t * r / 7023
+    rpm.push(r); nm.push(t); cv.push(p)
+    if (t > maxNm) maxNm = t
+    if (p > maxCv) { maxCv = p; rpmCv = r }
+  }
+  return { rpm, nm, cv, maxNm, maxCv, rpmCv }
+}
+
+/** As curvas para o carro de agora (refeitas só quando o motor muda: a tecla 1, outra peça). */
+export function dinoDe(b: Bancada, c: Carro) {
+  const de = b.base?.motor ?? c.def.motor, para = c.def.motor
+  if (!b.dino || b.dino.de !== de || b.dino.para !== para) b.dino = { de, para, antes: medirDino(de), agora: medirDino(para) }
+  return b.dino
+}
 
 /** As teclas da bancada, na ordem do painel. */
 export const ITENS_BANCADA = [
@@ -97,6 +134,9 @@ export function linhasDaBancada(c: Carro): string[] {
   l.push(c.combustivel !== undefined ? `Combustível: ${c.combustivel.toFixed(1)} L · força ${Math.round(fatorDoPeso(c) * 100)}% pelo peso` : "Combustível: desligado (teclas 4 e 5)")
   l.push(c.motorCalor !== undefined ? `Motor: ${grausDoMotor(c.motorCalor)} °C · força ${Math.round(fatorDoCalor(c) * 100)}%` : "Motor: sem a conta (tecla 6)")
   l.push(`Giro: ${Math.round(c.cambio.rpm)} rpm · ${c.cambio.marcha}ª · luzes de troca em cima da marcha`)
+  const m = c.def.motor
+  if (m.turbo) l.push(`Turbo: pressão ${Math.round(c.cambio.pressao * 100)}% · enche de ${m.turbo.entra} rpm, atraso ${m.turbo.atraso.toFixed(2)} s`)
+  if (c.def.nitro) l.push(`Nitro: ${Math.round(fracaoDoNitro(c) * 100)}% (${(c.nitro ?? 0).toFixed(1)} s)${c.nitroAceso ? " · aceso" : ""} · +${Math.round(c.def.nitro.ganho * 100)}% de torque`)
   return l
 }
 
@@ -119,5 +159,39 @@ export function desenharBancada(x: CanvasRenderingContext2D, H: number, b: Banca
   if (b.ate > t) { y += 6; x.fillStyle = "#4ade80"; x.font = "bold 11px system-ui"; x.fillText(b.recado, x0 + 10, y, larg - 20); y += 14 }
   x.fillStyle = "rgba(229,231,235,.55)"; x.font = "10px system-ui"
   x.fillText(b.usou ? "Mexeu no carro: as voltas não valem recorde." : "A chama: tire o pé com o giro alto.", x0 + 10, y0 + alto - 8)
+  desenharDino(x, dinoDe(b, c), x0 + larg + 8, y0, c.cambio.rpm)
   x.restore()
+}
+
+/**
+ * O dinamômetro: torque (laranja) e potência (azul), o de fábrica tracejado e apagado, o de agora
+ * cheio; a linha branca é o giro de agora. Em cima, os picos e a diferença.
+ */
+function desenharDino(x: CanvasRenderingContext2D, d: NonNullable<Bancada["dino"]>, x0: number, y0: number, rpm: number) {
+  const larg = 230, alto = 150, gx = x0 + 30, gy = y0 + 30, gl = larg - 40, ga = alto - 48
+  x.fillStyle = "rgba(10,12,18,.82)"; x.fillRect(x0, y0, larg, alto)
+  x.strokeStyle = "#f59e0b"; x.lineWidth = 1; x.strokeRect(x0 + 0.5, y0 + 0.5, larg - 1, alto - 1)
+  const { antes, agora } = d
+  const r0 = Math.min(antes.rpm[0], agora.rpm[0]), r1 = Math.max(antes.rpm[antes.rpm.length - 1], agora.rpm[agora.rpm.length - 1])
+  const maxNm = Math.max(antes.maxNm, agora.maxNm) * 1.08, maxCv = Math.max(antes.maxCv, agora.maxCv) * 1.08
+  const px = (r: number) => gx + gl * (r - r0) / Math.max(1, r1 - r0)
+  const linha = (dn: Dino, v: number[], max: number, cor: string, tracejado: boolean) => {
+    x.strokeStyle = cor; x.lineWidth = tracejado ? 1 : 1.8; x.setLineDash(tracejado ? [3, 3] : [])
+    x.beginPath()
+    for (let i = 0; i < dn.rpm.length; i++) { const X = px(dn.rpm[i]), Y = gy + ga - ga * v[i] / max; if (i) x.lineTo(X, Y); else x.moveTo(X, Y) }
+    x.stroke()
+  }
+  x.strokeStyle = "rgba(229,231,235,.15)"; x.setLineDash([]); x.strokeRect(gx, gy, gl, ga)
+  linha(antes, antes.nm, maxNm, "rgba(251,146,60,.55)", true); linha(antes, antes.cv, maxCv, "rgba(96,165,250,.55)", true)
+  linha(agora, agora.nm, maxNm, "#fb923c", false); linha(agora, agora.cv, maxCv, "#60a5fa", false)
+  x.setLineDash([])
+  if (rpm >= r0 && rpm <= r1) { x.strokeStyle = "rgba(255,255,255,.6)"; x.beginPath(); x.moveTo(px(rpm), gy); x.lineTo(px(rpm), gy + ga); x.stroke() }
+  const dif = (a: number, b: number) => { const p = Math.round((b / a - 1) * 100); return p ? ` (${p > 0 ? "+" : ""}${p}%)` : "" }
+  x.textAlign = "left"; x.font = "bold 12px system-ui"; x.fillStyle = "#f59e0b"; x.fillText("DINAMÔMETRO", x0 + 10, y0 + 16)
+  x.font = "10px system-ui"
+  x.fillStyle = "#fb923c"; x.fillText(`${Math.round(agora.maxNm)} N·m${dif(antes.maxNm, agora.maxNm)}`, x0 + 96, y0 + 13)
+  x.fillStyle = "#60a5fa"; x.fillText(`${Math.round(agora.maxCv)} cv a ${Math.round(agora.rpmCv / 100) * 100}${dif(antes.maxCv, agora.maxCv)}`, x0 + 96, y0 + 25)
+  x.fillStyle = "rgba(229,231,235,.6)"
+  x.fillText(`${Math.round(r0)}`, gx, gy + ga + 12); x.textAlign = "right"; x.fillText(`${Math.round(r1)} rpm`, gx + gl, gy + ga + 12)
+  x.textAlign = "left"; x.fillText("tracejado: de fábrica · cheio: agora", x0 + 10, y0 + alto - 6)
 }
