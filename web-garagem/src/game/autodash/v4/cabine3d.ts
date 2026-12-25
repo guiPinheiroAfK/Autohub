@@ -10,13 +10,20 @@
 //
 // Cada carro escolhe o forro, os bancos, a cor de destaque (gaiola, botões, costura), o macacão do
 // piloto e o painel de instrumentos (ponteiro em arco ou barra digital, e a cor da luz). As peças
-// de um material viram uma malha só: a cabine inteira fica em ~10 chamadas de desenho.
+// paradas viram uma malha só, pintada por vértice (a cor de cada material vai no vértice), e o
+// volante outra: sobra chamada para o que se mexe.
+//
+// A troca de marcha por dentro (dono, 24/12: "sentir como se fosse um piloto de vdd"; troca3d.ts):
+// a alavanca existe (H ou sequencial) e anda com a mão; as borboletas ficam atrás do volante e
+// giram com ele, com o clique visível; as mãos e os antebraços são peças à parte, que o quadro
+// (`animarCabine`) põe no aro ou na manopla. A cabine fica em 10 chamadas no máximo.
 
-import { BoxGeometry, type BufferGeometry, CylinderGeometry, Euler, Group, type Material, Matrix4, Mesh, MeshLambertMaterial, Quaternion, TorusGeometry, Vector3 } from "three"
+import { BoxGeometry, BufferAttribute, type BufferGeometry, CylinderGeometry, Euler, Group, Matrix4, Mesh, MeshLambertMaterial, Quaternion, TorusGeometry, Vector3 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import type { CarroDef } from "./carro"
+import type { Carro, CarroDef } from "./carro"
 import { type Classe, GARAGEM } from "./carros"
 import { PainelDeBordo, type TemaPainel } from "./painel3d"
+import { type Jeito, type MaoNaTroca, jeitoDe, jeitoDoCarro, novaMaoNaTroca, passoDaTroca } from "./troca3d"
 
 export type EstiloCabine = "rua" | "gt" | "prototipo"
 
@@ -78,28 +85,42 @@ export function cabineDe(def: CarroDef): Cabine {
   return { estilo: c ? ESTILO[c.classe] : "rua", ...((c && CABINES[c.id]) ?? PADRAO) }
 }
 
-/** Junta as peças por material: uma malha (uma chamada) por material. */
+/**
+ * Junta as peças numa malha só (uma chamada): cada peça leva a cor do "material" dela pintada
+ * nos vértices, e a malha usa um Lambert branco que lê essas cores (o mesmo tom de antes).
+ */
 class Pecas {
-  private readonly mapa = new Map<Material, BufferGeometry[]>()
+  private readonly gs: BufferGeometry[] = []
   private readonly alvo: Group
   constructor(alvo: Group) { this.alvo = alvo }
   /** Uma caixa de w×h×d em (x, y, z), girada (x, y, z) antes de ir para lá. */
-  caixa(m: Material, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) {
-    this.por(m).push(new BoxGeometry(w, h, d).applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(rx, ry, rz))).translate(x, y, z))
+  caixa(m: MeshLambertMaterial, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) {
+    this.geo(m, new BoxGeometry(w, h, d).applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(rx, ry, rz))).translate(x, y, z))
   }
   /** Um tubo de raio r de `a` até `b`. */
-  tubo(m: Material, a: Vector3, b: Vector3, r: number) {
+  tubo(m: MeshLambertMaterial, a: Vector3, b: Vector3, r: number) {
     const d = b.clone().sub(a), q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.clone().normalize())
     const c = a.clone().add(b).multiplyScalar(0.5)
-    this.por(m).push(new CylinderGeometry(r, r, d.length(), 8).applyQuaternion(q).translate(c.x, c.y, c.z))
+    this.geo(m, new CylinderGeometry(r, r, d.length(), 8).applyQuaternion(q).translate(c.x, c.y, c.z))
   }
-  geo(m: Material, g: BufferGeometry) { this.por(m).push(g) }
-  private por(m: Material) { let l = this.mapa.get(m); if (!l) this.mapa.set(m, l = []); return l }
-  montar() {
-    for (const [m, gs] of this.mapa) this.alvo.add(new Mesh(gs.length === 1 ? gs[0] : mergeGeometries(gs)!, m))
-    this.mapa.clear()
+  geo(m: MeshLambertMaterial, g: BufferGeometry) {
+    const n = g.getAttribute("position").count, cor = new Float32Array(3 * n), { r, g: gg, b } = m.color
+    for (let k = 0; k < n; k++) { cor[3 * k] = r; cor[3 * k + 1] = gg; cor[3 * k + 2] = b }
+    g.setAttribute("color", new BufferAttribute(cor, 3))
+    this.gs.push(g)
   }
+  /** A malha pintada (sem pôr em lugar nenhum). */
+  malha(m: MeshLambertMaterial): Mesh {
+    const g = this.gs.length === 1 ? this.gs[0] : mergeGeometries(this.gs)!
+    if (this.gs.length > 1) for (const x of this.gs) x.dispose()
+    this.gs.length = 0
+    return new Mesh(g, m)
+  }
+  montar(m: MeshLambertMaterial) { this.alvo.add(this.malha(m)) }
 }
+
+/** O Lambert que lê a cor de cada vértice (as peças pintadas de `Pecas`). */
+const pintado = () => new MeshLambertMaterial({ vertexColors: true })
 
 /**
  * O protótipo aberto (dono, 21/12: "a interna do zênite… me incomoda"): antes era uma caixa com
@@ -107,7 +128,7 @@ class Pecas {
  * do carro e o que se vê em volta é a própria lataria (capô, para-lamas, espelhos: render3d.ts,
  * `verPorFora`); aqui só o que falta nela: o forro do vão, o painel baixo e os botões.
  */
-function vaoDoBanco(p: Pecas, olho: Vector3, m: Record<"painel" | "preto" | "destaque" | "faixa" | "forro", Material>) {
+function vaoDoBanco(p: Pecas, olho: Vector3, m: Record<"painel" | "preto" | "destaque" | "faixa" | "forro", MeshLambertMaterial>) {
   const x = olho.x, z = olho.z
   p.caixa(m.preto, 1.1, 0.03, 0.42, x + 0.1, 0.24, z) // o assoalho
   p.caixa(m.painel, 0.1, 0.34, 0.42, x + 0.62, 0.46, z) // a parede da frente do vão
@@ -162,8 +183,7 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
       for (const z of [-0.08, 0.08]) p.caixa(preto, 0.02, 0.05, 0.1, frente - 0.002, 0.75, z)
       p.caixa(painel, 0.3, 0.26, 0.24, frente - 0.12, 0.6, 0)
       p.caixa(forro, 0.75, 0.16, 0.22, olho.x + 0.1, 0.5, 0)
-      p.tubo(preto, new Vector3(olho.x + 0.22, 0.58, 0), new Vector3(olho.x + 0.18, 0.76, 0), 0.012)
-      p.caixa(destaque, 0.05, 0.05, 0.05, olho.x + 0.18, 0.78, 0)
+      // (a alavanca, que se mexe, vem depois: `alavancaDe`)
       p.caixa(banco, 0.5, 0.12, 0.46, olho.x - 0.05, 0.5, 0.34)
       p.caixa(banco, 0.12, 0.6, 0.46, olho.x - 0.3, 0.8, 0.34, 0, 0, -0.15)
     } else {
@@ -183,27 +203,25 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
       p.caixa(preto, 0.05, 0.2, 0.26, frente - 0.02, 0.7, 0.04)
       for (let k = 0; k < 6; k++) p.caixa(k === 0 ? vermelho : destaque, 0.02, 0.03, 0.04, frente - 0.05, 0.74 - Math.floor(k / 3) * 0.07, -0.04 + (k % 3) * 0.08)
       p.caixa(forro, 0.75, 0.2, 0.2, olho.x + 0.1, 0.52, 0)
-      if (cab.estilo === "gt") {
-        // alavanca sequencial à direita do volante
-        p.tubo(preto, new Vector3(olho.x + 0.32, 0.6, -0.08), new Vector3(olho.x + 0.26, 0.86, -0.1), 0.014)
-        p.caixa(destaque, 0.05, 0.08, 0.05, olho.x + 0.26, 0.88, -0.1)
-      }
     }
   }
-  p.montar()
+  const vc = pintado()
+  p.montar(vc)
 
   // o volante (gira em x) e as mãos do piloto (dono, 09/12: "não tem mão de motorista")
-  const volante = new Group(), v = new Pecas(volante), luva = lambert(0x3b3e45), manga = lambert(cab.macacao)
+  const volante = new Group(), v = new Pecas(volante), luva = lambert(0x3b3e45), manga = new MeshLambertMaterial({ color: cab.macacao })
   let maos = 0.145, alturaMaos = 0.09
+  /** As borboletas: o centro (no volante) e o lado de dentro, onde ficam presas. */
+  let borb = { x: 0.035, y: 0.04, z: 0.11 }
   if (cab.estilo === "prototipo") {
-    // retangular: duas pegas, as travessas, os botões dos lados e as borboletas atrás; a tela
-    // dos instrumentos vai no meio do volante, como no protótipo de verdade (logo abaixo)
+    // retangular: duas pegas, as travessas e os botões dos lados (as borboletas atrás vêm à
+    // parte, para o clique); a tela dos instrumentos vai no meio do volante, como no protótipo
+    // de verdade (logo abaixo)
     for (const z of [-0.15, 0.15]) v.caixa(aro, 0.045, 0.2, 0.045, 0, 0, z)
     v.caixa(preto, 0.03, 0.025, 0.34, 0, 0.088, 0); v.caixa(preto, 0.03, 0.025, 0.34, 0, -0.088, 0)
     v.caixa(preto, 0.02, 0.1, 0.22, 0.012, 0, 0)
     for (let k = 0; k < 4; k++) v.caixa(destaque, 0.01, 0.014, 0.014, -0.012, -0.06, -0.075 + k * 0.05)
-    for (const z of [-0.1, 0.1]) v.caixa(destaque, 0.012, 0.08, 0.05, 0.03, 0.02, z)
-    maos = 0.15; alturaMaos = 0
+    maos = 0.15; alturaMaos = 0; borb = { x: 0.03, y: 0.02, z: 0.1 }
   } else if (cab.estilo === "gt") {
     // de corrida: aro cortado embaixo, a reta no lugar, e o miolo de botões
     const arco = new TorusGeometry(0.16, 0.026, 8, 24, Math.PI * 1.6).rotateZ(-Math.PI * 0.3).rotateY(Math.PI / 2)
@@ -220,24 +238,32 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
     for (const ang of [0, Math.PI / 2, -Math.PI / 2]) v.caixa(preto, 0.02, 0.17, 0.04, 0, -Math.cos(ang) * 0.085, -Math.sin(ang) * 0.085, ang)
     v.caixa(preto, 0.04, 0.09, 0.11, 0, -0.01, 0)
     v.caixa(destaque, 0.01, 0.03, 0.05, -0.022, -0.005, 0)
-    v.caixa(destaque, 0.03, 0.05, 0.03, 0, 0.17, 0)
+    v.caixa(destaque, 0.03, 0.05, 0.03, 0, 0.17, 0) // a faixa do meio-dia: mostra o giro
   }
-  // cada mão: a palma escura, os quatro dedos fechados na pega, o polegar por dentro e o punho
-  // na cor de destaque (dono, 21/12: eram dois blocos)
+  v.montar(vc)
+  // as borboletas: presas pelo lado de dentro, a ponta vem para o piloto no clique
+  const borboletas: Group[] = []
   for (const lado of [-1, 1]) {
-    const z = lado * maos
-    v.caixa(preto, 0.055, 0.085, 0.06, 0, alturaMaos, z)
-    for (let k = 0; k < 4; k++) v.caixa(luva, 0.05, 0.018, 0.062 - 0.004 * Math.abs(k - 1), -0.012, alturaMaos + 0.034 - k * 0.0225, z, 0, 0, 0.12)
-    v.caixa(luva, 0.03, 0.02, 0.05, -0.022, alturaMaos + 0.045, z - lado * 0.034, lado * 0.5)
-    v.caixa(destaque, 0.06, 0.022, 0.058, -0.012, alturaMaos - 0.056, z + lado * 0.004, 0, 0, -0.2)
+    const b = new Pecas(new Group())
+    b.caixa(destaque, 0.012, 0.08, 0.05, 0, 0, lado * 0.025)
+    const piv = new Group(); piv.position.set(borb.x, borb.y, lado * (borb.z - 0.025)); piv.add(b.malha(vc))
+    volante.add(piv); borboletas.push(piv)
   }
-  v.montar()
   const coluna = new Group(); coluna.position.set(olho.x + 0.46, olho.y - (cab.aberto ? 0.25 : 0.3), olho.z); coluna.rotation.z = -0.45 // o rosto do volante olha para o motorista, um pouco para cima
-  // os antebraços ficam na coluna, que não gira, descendo para o colo: presos ao volante eles
-  // subiam na tela a cada curva (dono, 09/12)
-  const bracos = new Pecas(coluna)
-  for (const lado of [-1, 1]) bracos.caixa(manga, 0.26, 0.065, 0.07, -0.16, alturaMaos - 0.15, lado * (maos + 0.015), 0, 0, -0.35)
-  bracos.montar()
+  coluna.updateMatrix()
+  // cada mão: a palma escura, os quatro dedos fechados na pega, o polegar por dentro e o punho
+  // na cor de destaque (dono, 21/12: eram dois blocos); a origem é o meio da pegada
+  const maoMalhas: Mesh[] = [], antebracos: Mesh[] = []
+  for (const lado of [-1, 1]) {
+    const m = new Pecas(new Group())
+    m.caixa(preto, 0.055, 0.085, 0.06, 0, 0, 0)
+    for (let k = 0; k < 4; k++) m.caixa(luva, 0.05, 0.018, 0.062 - 0.004 * Math.abs(k - 1), -0.012, 0.034 - k * 0.0225, 0, 0, 0, 0.12)
+    m.caixa(luva, 0.03, 0.02, 0.05, -0.022, 0.045, -lado * 0.034, lado * 0.5)
+    m.caixa(destaque, 0.06, 0.022, 0.058, -0.012, -0.056, lado * 0.004, 0, 0, -0.2)
+    const malha = m.malha(vc); coluna.add(malha); maoMalhas.push(malha)
+    // o antebraço: do punho (a origem) até o cotovelo, esticado pelo quadro
+    const ab = new Mesh(new BoxGeometry(1, 0.065, 0.07).translate(0.5, 0, 0), manga); coluna.add(ab); antebracos.push(ab)
+  }
   // os instrumentos (painel3d.ts) atrás do volante, sob a aba, virados para o motorista
   // (~20° abaixo do olhar: entre o aro e o miolo do volante, como num carro)
   const instrumentos = new PainelDeBordo(cab.instrumentos)
@@ -251,8 +277,135 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
   }
   g.userData.painel = instrumentos
   coluna.add(volante); g.add(coluna)
+  // a alavanca do câmbio (H ou sequencial): presa embaixo, gira para trás e para a frente (e de lado no H)
+  const al = alavancaDe(cab, olho), alavanca = new Group(), pa = new Pecas(new Group())
+  alavanca.position.copy(al.base)
+  pa.tubo(preto, new Vector3(), al.topo, al.estilo === "gt" ? 0.014 : 0.012)
+  pa.caixa(destaque, 0.05, al.estilo === "gt" ? 0.08 : 0.05, 0.05, al.bola.x, al.bola.y, al.bola.z)
+  alavanca.add(pa.malha(vc)); g.add(alavanca)
   g.userData.volante = volante
   g.userData.olho = olho
   g.userData.cabine = cab
+  g.userData.viva = cabineViva(def, cab, coluna, volante, maoMalhas, antebracos, alavanca, al.bola, borboletas, maos, alturaMaos)
+  posarCabine(g.userData.viva as CabineViva)
   return g
+}
+
+/** Onde fica a alavanca de cada jeito de cabine (m do chassi): a base, e o alto do cabo e o meio da bola (da base). */
+function alavancaDe(cab: Cabine, olho: Vector3) {
+  if (cab.estilo === "rua") return { estilo: "rua", base: new Vector3(olho.x + 0.22, 0.58, 0), topo: new Vector3(-0.04, 0.18, 0), bola: new Vector3(-0.04, 0.2, 0) }
+  if (cab.estilo === "gt") return { estilo: "gt", base: new Vector3(olho.x + 0.32, 0.6, -0.08), topo: new Vector3(-0.06, 0.26, -0.02), bola: new Vector3(-0.06, 0.28, -0.02) }
+  // o protótipo só mostra a dele quando a vitrine força a alavanca: no banco, à direita
+  return { estilo: "prototipo", base: new Vector3(olho.x + 0.28, olho.y - 0.45, olho.z + 0.25), topo: new Vector3(-0.04, 0.2, 0.01), bola: new Vector3(-0.04, 0.22, 0.01) }
+}
+
+/** O que se mexe na cabine (em `userData.viva`), na coluna do volante (que não gira). */
+export interface CabineViva {
+  def: CarroDef
+  /** O jeito do carro (sem a embreagem) e se a cabine tem alavanca de verdade. */
+  doCarro: "alavanca" | "borboleta"; temAlavanca: boolean
+  coluna: Group; volante: Group
+  maos: [Mesh, Mesh]; antebracos: [Mesh, Mesh]
+  alavanca: Group; bola: Vector3
+  borboletas: [Group, Group]
+  /** A pegada de cada mão no volante (m, no volante), o cotovelo no aro e o da direita na alavanca (na coluna). */
+  pega: [Vector3, Vector3]; cotovelo: [Vector3, Vector3]; cotoveloNaAlavanca: Vector3
+  /** A mão na manopla: a volta dela (na coluna) e onde a palma fica (m acima da bola, na coluna). */
+  qAlavanca: Quaternion; sobreBola: Vector3; bojo: Vector3
+  /** Da cabine para a coluna. */
+  daCabine: Matrix4
+  troca: MaoNaTroca
+  /** Onde estão agora (na coluna): as mãos e a bola da alavanca (os testes olham). */
+  mao: [Vector3, Vector3]; bolaAgora: Vector3
+}
+
+/** A alavanca gira até isto (rad) no tranco, e de lado na grade do H. */
+export const ALAVANCA_CABINE = { curso: 0.22, lado: 0.16, borboleta: 0.3, dedo: 0.008 }
+
+function cabineViva(def: CarroDef, cab: Cabine, coluna: Group, volante: Group, maos: Mesh[], antebracos: Mesh[], alavanca: Group, bola: Vector3, borboletas: Group[], z: number, y: number): CabineViva {
+  const daCabine = coluna.matrix.clone().invert(), qColuna = coluna.quaternion.clone().invert()
+  const naColuna = (p: Vector3) => p.clone().applyMatrix4(daCabine)
+  const pega = [new Vector3(0, y, -z), new Vector3(0, y, z)] as [Vector3, Vector3]
+  // o cotovelo no aro: ~0,28 m para o lado do piloto, na altura do miolo (como antes); na
+  // alavanca o da direita vai para trás e um pouco para fora da bola
+  const cotovelo = [new Vector3(-0.282, y - 0.105, -(z + 0.015)), new Vector3(-0.282, y - 0.105, z + 0.015)] as [Vector3, Vector3]
+  alavanca.updateMatrix()
+  const bolaNaCabine = bola.clone().applyMatrix4(alavanca.matrix)
+  const cotoveloNaAlavanca = naColuna(bolaNaCabine.clone().add(new Vector3(-0.27, 0.08, -0.04)))
+  // a mão por cima da manopla: a palma (o x da mão) para baixo e os dedos (o y) para a frente
+  const base = new Matrix4().makeBasis(new Vector3(0, -1, 0), new Vector3(1, 0, 0), new Vector3(0, 0, 1))
+  const qAlavanca = qColuna.clone().multiply(new Quaternion().setFromRotationMatrix(base))
+  const sobreBola = new Vector3(0, 0.045, 0).applyQuaternion(qColuna)
+  const bojo = new Vector3(-0.05, 0.03, 0).applyQuaternion(qColuna)
+  const doCarro = jeitoDoCarro(def)
+  return {
+    def, doCarro, temAlavanca: cab.estilo !== "prototipo", coluna, volante, maos: maos as [Mesh, Mesh], antebracos: antebracos as [Mesh, Mesh], alavanca, bola,
+    borboletas: borboletas as [Group, Group], pega, cotovelo, cotoveloNaAlavanca, qAlavanca, sobreBola, bojo, daCabine, troca: novaMaoNaTroca(jeitoDe(def, false)),
+    mao: [new Vector3(), new Vector3()], bolaAgora: naColuna(bolaNaCabine),
+  }
+}
+
+// rascunhos (nada novo por quadro)
+const _qv = new Quaternion(), _qb = new Quaternion(), _qm = new Quaternion(), _pv = new Vector3(), _pw = new Vector3(), _cot = new Vector3(), _pu = new Vector3()
+const EIXO_X = new Vector3(1, 0, 0), EIXO_Y = new Vector3(0, 1, 0)
+/** O punho, na mão (a origem é a pegada): onde o antebraço começa. */
+const PUNHO = new Vector3(-0.012, -0.056, 0)
+
+/** Põe as mãos, os antebraços, a alavanca e as borboletas onde o relógio da troca diz. */
+export function posarCabine(st: CabineViva) {
+  const tr = st.troca, A = ALAVANCA_CABINE
+  // a alavanca: para trás (+) gira o alto para −x; de lado, o alto para +z
+  st.alavanca.rotation.set(tr.lado * A.lado, 0, tr.alavanca * A.curso)
+  st.alavanca.updateMatrix()
+  st.bolaAgora.copy(st.bola).applyMatrix4(st.alavanca.matrix).applyMatrix4(st.daCabine)
+  _qv.setFromAxisAngle(EIXO_X, st.volante.rotation.x)
+  for (let h = 0; h < 2; h++) {
+    const lado = h === 0 ? -1 : 1, malha = st.maos[h], puxa = tr.borboleta[h]
+    // no aro: vai com o volante (o dedo da borboleta puxa a mão um tico para o piloto)
+    _pv.copy(st.pega[h]); _pv.x -= A.dedo * puxa; _pv.applyQuaternion(_qv)
+    _qm.copy(_qv)
+    if (puxa > 0) _qm.multiply(_qb.setFromAxisAngle(EIXO_Y, -lado * 0.18 * puxa))
+    const u = h === 1 ? tr.rumo : 0
+    if (u > 0) {
+      // para a manopla, por dentro (do lado do piloto) e um pouco por cima
+      _pw.copy(st.bolaAgora).add(st.sobreBola)
+      // (o rumo já vem suave do relógio da troca)
+      _pv.lerp(_pw, u).addScaledVector(st.bojo, Math.sin(Math.PI * u))
+      _qm.slerp(st.qAlavanca, u)
+    }
+    malha.position.copy(_pv); malha.quaternion.copy(_qm)
+    st.mao[h].copy(_pv)
+    // o antebraço do punho ao cotovelo (o da direita vai junto para a alavanca)
+    _pu.copy(PUNHO).applyQuaternion(_qm).add(_pv)
+    _cot.copy(st.cotovelo[h])
+    if (u > 0) _cot.lerp(st.cotoveloNaAlavanca, u)
+    const ab = st.antebracos[h]
+    _pw.subVectors(_cot, _pu)
+    const comp = _pw.length()
+    ab.position.copy(_pu); ab.quaternion.setFromUnitVectors(EIXO_X, _pw.divideScalar(comp)); ab.scale.set(comp, 1, 1)
+    // a borboleta: a ponta vem para o piloto (gira no lado de dentro)
+    st.borboletas[h].rotation.y = -lado * A.borboleta * puxa
+  }
+}
+
+/**
+ * Um quadro da cabine (com ela à vista, `desenha`; fora, só o relógio anda para não ter troca
+ * velha ao entrar): a mão que troca (troca3d.ts) no jeito do carro (ou no `jeito` forçado pela
+ * vitrine), a alavanca e as borboletas. O volante já girou (render3d). Devolve o tranco do corpo
+ * (de −1 a 1, > 0 para a frente) para a câmera sentir a troca.
+ */
+export function animarCabine(g: Group, c: Pick<Carro, "def" | "cambio" | "ax">, dt: number, desenha: boolean, jeito: Jeito | null = null): number {
+  const st = g.userData.viva as CabineViva | undefined
+  if (!st) return 0
+  dt = Math.max(0, Math.min(dt, 1 / 20))
+  const j = jeito ?? jeitoDe(c.def, c.cambio.comEmbreagem), tr = st.troca
+  _pw.copy(st.bolaAgora).add(st.sobreBola)
+  passoDaTroca(tr, j, c.cambio.marcha, c.ax, dt, true, st.mao[1].distanceTo(_pw))
+  if (!desenha) return tr.tranco
+  // a alavanca aparece em toda cabine que tem (e no protótipo só se trocar nela); as borboletas, no carro que tem e quando troca nelas
+  st.alavanca.visible = st.temAlavanca || j !== "borboleta"
+  const borb = st.doCarro === "borboleta" || j === "borboleta"
+  st.borboletas[0].visible = st.borboletas[1].visible = borb
+  posarCabine(st)
+  return tr.tranco
 }

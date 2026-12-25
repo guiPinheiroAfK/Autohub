@@ -42,10 +42,20 @@ export const CENAS_ANIMACAO = [
   { id: "largada", nome: "Largada", dica: "as cinco luzes acendem e o pessoal sai do grid antes de apagarem" },
   { id: "batida", nome: "Batida no muro", dica: "lascas e cacos quicam no asfalto, faísca e a fumaça do motor" },
   { id: "freio", nome: "Freio quente", dica: "de 250 a 70 km/h: o disco da frente passa de 500 °C e brilha" },
+  { id: "alavanca", nome: "Sequencial na alavanca", dica: "de dentro: puxa para trás sobe, empurra para a frente reduz; na freada a mão fica na alavanca" },
+  { id: "borboleta", nome: "Borboleta no volante", dica: "de dentro: a direita sobe, a esquerda reduz; as borboletas giram com o volante" },
 ] as const
 
 /** Os ciclos das cenas novas (s): a largada (luzes a cada LARGADA.intervalo), a batida e a freada. */
 export const CENAS_NOVAS = { largada: 9, batida: 6, bateEm: 1.2, freio: { acelera: 2.5, freia: 2.6, de: 250 / 3.6, ate: 70 / 3.6 } }
+
+/**
+ * As cenas da troca de marcha de dentro (troca3d.ts): acelera de `de` a `ate` em `acelera` s
+ * (as subidas, uma a uma), freia forte em `freia` s (as reduções em sequência) e roda `roda` s.
+ */
+export const CENAS_TROCA = { acelera: 6, freia: 1.8, roda: 1.5, de: 50 / 3.6, ate: 190 / 3.6 }
+/** As cenas vistas do banco (câmera 3). */
+const DE_DENTRO = new Set(["volante", "alavanca", "borboleta"])
 
 /** O carro solto: a capotagem é só a física (capotar.ts). */
 const SOLTO: Comando = { volante: 0, angulo: 0, gas: 0, freio: 0, mao: false }
@@ -108,8 +118,10 @@ export class VitrineAnimacoes {
     this.ciclo = -1
     this.mundo = null
     // a câmera de dentro esconde a carroceria: nas outras cenas, quem estava no cockpit vê de trás
-    this.c3.modoCamera = CENAS_ANIMACAO[this.cena].id === "volante" ? 3 : this.modoAntes === 3 ? 0 : this.modoAntes
+    const idCena = CENAS_ANIMACAO[this.cena].id
+    this.c3.modoCamera = DE_DENTRO.has(idCena) ? 3 : this.modoAntes === 3 ? 0 : this.modoAntes
     this.c3.volanteNaMao = null
+    this.c3.trocaForcada = idCena === "alavanca" ? "alavanca" : idCena === "borboleta" ? "borboleta" : null
     this.uAntes = 0
     this.carro.cambio.manual = false
     if (CENAS_ANIMACAO[this.cena].id === "largada") this.c3.reiniciarGrade()
@@ -275,6 +287,19 @@ export class VitrineAnimacoes {
       const cp = Math.cos(c.psi), sp = Math.sin(c.psi), z = p.z[i]
       olhar = { de: [c.x + cp * 1.2 - sp * 2.6, c.y + sp * 1.2 + cp * 2.6, z + 1.45], para: [c.x + cp * 0.2 - sp * 0.3, c.y + sp * 0.2 + cp * 0.3, z + 0.95], fov: 45 }
       extra = `volante ${Math.round((this.c3.volanteNaMao ?? 0) * 180 / Math.PI)}° · ${c.cambio.marcha}ª`
+    } else if (id === "alavanca" || id === "borboleta") {
+      // do banco: acelera trocando para cima, freia forte reduzindo em sequência e roda; o
+      // volante segue a pista (o jeito da troca é forçado pela cena: c3.trocaForcada)
+      const T = CENAS_TROCA, u = this.t % (T.acelera + T.freia + T.roda)
+      const v = u < T.acelera ? T.de + (T.ate - T.de) * (u / T.acelera) : u < T.acelera + T.freia ? T.ate + (T.de - T.ate) * ((u - T.acelera) / T.freia) : T.de
+      this.sFreio += v * dt
+      i = this.por(this.sFreio % p.comprimento, 0, v)
+      c.ax = u < T.acelera ? (T.ate - T.de) / T.acelera : u < T.acelera + T.freia ? -(T.ate - T.de) / T.freia : 0
+      c.ay = v * v * p.k[i]
+      const d = c.def, L = d.a + d.b, alvo = Math.max(-d.esterco, Math.min(d.esterco, Math.atan(L * p.k[i])))
+      c.delta += Math.max(-2.6 * dt, Math.min(2.6 * dt, alvo - c.delta))
+      this.c3.volanteNaMao = (c.delta / d.esterco) * giroDoCarro(d) / 2
+      extra = `${c.cambio.marcha}ª · ${Math.round(v * 3.6)} km/h · ${u < T.acelera ? "subindo" : u < T.acelera + T.freia ? "freando e reduzindo" : "rodando"}`
     } else if (id === "largada") {
       // o carro no grid; as luzes acendem a cada LARGADA.intervalo, apagam e ele sai
       const N = CENAS_NOVAS, u = this.t % N.largada
@@ -319,7 +344,7 @@ export class VitrineAnimacoes {
       i = this.por(-200, 0, 0) // fora da vista do pódio
     }
     if (id !== "box" && id !== "pneus" && id !== "abastece" && id !== "batida" && c.dano) c.dano = undefined
-    if (id !== "piloto" && id !== "freio") { c.ay = 0; c.ax = 0 }
+    if (id !== "piloto" && id !== "freio" && id !== "alavanca" && id !== "borboleta") { c.ay = 0; c.ax = 0 }
     this.c3.olharDe = olhar
     this.c3.desenharRivais([], dt)
     this.c3.desenharBox(this.lista, bandeira, dt)
@@ -365,6 +390,7 @@ export class VitrineAnimacoes {
     this.c3.luzesLargada(0)
     this.carro.cambio.manual = false
     this.c3.volanteNaMao = null
+    this.c3.trocaForcada = null
     this.som?.ouvir(null)
     this.c3.olharDe = null
     this.c3.esconderPodio()

@@ -34,7 +34,8 @@ import { montarTela } from "./tela3d"
 import { lerHora, lerNevoa } from "./hora"
 import { type Clima, TEMPO_FISICA, climaDe } from "./clima"
 import { Precipitacao, montarEstacao, quedaDo } from "./estacao3d"
-import type { Cabine } from "./cabine3d"
+import { type Cabine, animarCabine } from "./cabine3d"
+import type { Jeito } from "./troca3d"
 import { animarPiloto, mostrarPiloto, vestirPiloto } from "./piloto3d"
 import { type VisualPiloto, coresDoPiloto, lerPiloto } from "./traje"
 import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
@@ -98,6 +99,9 @@ const PILOTO_PERTO = 40
  *   assistida o ângulo certo é pequeno (4° a 6° em alta) e some na tela.
  */
 /** O muro entre a pista e o box (m): o concreto e a tela de proteção por cima, até `tela`. */
+
+/** A cabeça sente a troca de marcha no cockpit (troca3d.ts, tranco de −1 a 1): m para a frente e rad de aceno por unidade. */
+export const TRANCO_CAMERA = { anda: 0.012, acena: 0.02 }
 
 /** O volante do cockpit (render3d, girarVolante): até 900°/s, com 50 ms de atraso. */
 export const VOLANTE_MAO = { rapidez: 900 * Math.PI / 180, atraso: 0.05 }
@@ -523,6 +527,8 @@ export class Cena3D {
 
   /** A câmera do replay neste quadro (camera-replay.ts); null: a do jogo. */
   olharDe: Olhar | null = null
+  /** Força o jeito de trocar de marcha do piloto (a vitrine: "Sequencial na alavanca", "Borboleta no volante"); null, o do carro. */
+  trocaForcada: Jeito | null = null
   /**
    * Volante de verdade (volante.ts): o ângulo do volante do carro (rad, > 0 à esquerda), igual ao
    * da mão. Com ele, o volante do cockpit e as rodas da frente mostram o ângulo real, não o
@@ -973,7 +979,8 @@ export class Cena3D {
     esquentarFreios(g, c, h)
     // o piloto vivo (piloto3d.ts): os braços no volante que as rodas mostram, a mão no câmbio
     // (manual) e a cabeça na tangência da curva ~1 s à frente
-    animarPiloto(g, c, this.volanteNaMao !== null ? c.delta : rodaNaTela(c), this.curvaAFrente(i, velocidade(c)), h, true, c.cambio.manual)
+    // (troca no sequencial e no automático: na alavanca ou na borboleta, troca3d.ts)
+    animarPiloto(g, c, this.volanteNaMao !== null ? c.delta : rodaNaTela(c), this.curvaAFrente(i, velocidade(c)), h, true, true, this.trocaForcada)
     // carroceria: rola para fora da curva e mergulha na freada, numa mola que passa um
     // pouco do ponto (é aí que a inércia aparece). Esquerda da física é -z no Three.
     const ch = g.userData.chassi as Group
@@ -1109,8 +1116,12 @@ export class Cena3D {
       this.camera.quaternion.copy(this.q).multiply(this.qv.setFromEuler(this.eu.set(0, -Math.PI / 2 + this.olhar, 0)))
       this.camera.rotateX(-VISTA.dentro.olhaBaixo)
       ;(this.cockpit.userData.volante as Group).rotation.x = -this.girarVolante(this.volanteNaMao ?? rodaNaTela(c) * 4.5, dt)
+      // as mãos, a alavanca e as borboletas (cabine3d.ts); a cabeça sente o tranco da troca
+      const tranco = animarCabine(this.cockpit, c, dt, true, this.trocaForcada)
+      this.camera.translateZ(-TRANCO_CAMERA.anda * tranco); this.camera.rotateX(-TRANCO_CAMERA.acena * tranco)
       fov = VISTA.dentro.fov + abre * 0.6
     }
+    if (!dentro || vista) animarCabine(this.cockpit, c, dt, false, this.trocaForcada)
     // guinchado: a câmera sai do carro e mostra o resgate de fora (a da física ficava olhando a
     // pista vazia enquanto o guindaste levava o carro: dono, 09/12)
     const resgate = this.resgates.de(c)
