@@ -16,7 +16,7 @@ describe("o Circuito do Sertão", () => {
   const p = montarPista(PISTA_SERTAO)
 
   it("é a sétima pista, com uns 4,1 km e a Reta do Açude de quase 900 m", () => {
-    expect(PISTAS.at(-1)?.id).toBe("sertao")
+    expect(PISTAS[6]?.id).toBe("sertao") // as pistas de rua e de interior (estudo 19) vêm depois
     expect(p.comprimento).toBeGreaterThan(4000)
     expect(p.comprimento).toBeLessThan(4400)
     const acude = p.retas.find((r) => r.nome === "Reta do Açude")!

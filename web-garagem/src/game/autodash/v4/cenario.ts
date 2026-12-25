@@ -36,11 +36,12 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
     const f = Math.min(1, Math.max(0, (d - amb.neblina[0]) / (amb.neblina[1] - amb.neblina[0])))
     return { cor: new Color(corChao).lerp(new Color(amb.horizonte), f).getHex(), largura }
   }
-  s.add(
+  // dentro de casa (Quarto, Subsolo) a parede é o horizonte: sem morro nem nuvem
+  if (!amb.interior) s.add(
     morros(cx, cy, rLonge, amb.morroLonge, hLonge, 3, amb.aspero, predios, pe(rLonge, hLonge), amb.chapada),
     morros(cx, cy, rPerto, amb.morro, hPerto, 11, amb.aspero * 0.6, predios, pe(rPerto, hPerto), amb.chapada),
   )
-  if (amb.nuvens) s.add(nuvens(cx, cy, raio + 600, amb))
+  if (amb.nuvens && !amb.interior) s.add(nuvens(cx, cy, raio + 600, amb))
   const evitar: ((x: number, y: number) => boolean)[] = [], manchas: Mancha[] = []
   if (amb.extras) evitar.push(...amb.extras(s, p, alt, manchas, amb.sol.pos, !!amb.escuro, amb.clima ?? climaDe("pista", "seco")))
   // a mata ao longe, entre as árvores da beira e o pé dos morros (o plano deixa de ser vazio)
@@ -74,7 +75,7 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
 
   // pneus empilhados por fora das curvas fechadas, encostados no muro
   const pneus: { x: number; y: number; z: number }[] = []
-  for (const c of p.curvas) {
+  for (const c of amb.interior ? [] : p.curvas) {
     if (c.raio > 120) continue
     for (let i = c.ini - 20; i < c.fim + 10; i += 2) {
       for (const camada of [0, 1]) {
@@ -101,7 +102,7 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   const rnd = sorteio(23), postes: BufferGeometry[] = [], porMarca: BufferGeometry[][] = MARCAS.map(() => [])
   const pl = new Object3D()
   let n = 0
-  for (let i = 30; i < p.n; i += 90) {
+  for (let i = 30; i < (amb.interior ? 0 : p.n); i += 90) {
     if (Math.abs(p.k[i]) > 1 / 300) continue
     const lado = rnd() < 0.5 ? -1 : 1, q = pontoLateral(p, i, lado * (p.muro + 3))
     if (!livre(p, q.x, q.y, p.muro + 2) || naFrenteDasGaragens(p.pit, i * (p.comprimento / p.n), lado, 8)) continue
@@ -120,7 +121,7 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   const pano = new PlaneGeometry(1.8, 1.1, 6, 1).translate(0.9, 0, 0) // presa no mastro pela ponta
   const mastro = new CylinderGeometry(0.06, 0.08, 8, 6)
   const matMastro = new MeshLambertMaterial({ color: 0xd1d5db })
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < (amb.interior ? 0 : 4); k++) {
     const i = (k * 18 + 10) % p.n, lado = k % 2 ? 1 : -1
     const q = pontoLateral(p, i, lado * (p.muro + 2))
     const m = new Mesh(mastro, matMastro); m.position.set(q.x, p.z[i] + 4, -q.y)
@@ -129,7 +130,7 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   }
   // mais vida (estudo 01): torcida na grade da largada e balões ao longe, de dia
   if (amb.boxes !== false) { const t = torcida(p); if (t) s.add(t) }
-  if (!amb.escuro) s.add(baloes(cx, cy, raio))
+  if (!amb.escuro && !amb.interior) s.add(baloes(cx, cy, raio))
   return { ceu: ceuM, bandeiras, evitar: (x, y) => evitar.some((f) => f(x, y)), manchas }
 }
 
