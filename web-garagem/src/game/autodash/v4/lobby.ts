@@ -9,7 +9,11 @@ import { CARROS, type CarroV4, type Classe, GARAGEM } from "./carros"
 import { type Hora, gravarHora, gravarNevoa, lerHora, lerNevoa } from "./hora"
 import { type Estacao, type Tempo, gravarEstacao, gravarTempo, lerEstacao, lerTempo } from "./clima"
 import { MEDALHAS, MEDALHAS_CLASSE, type Medalha, medalhaDaClasse, metas } from "./medalhas"
-import { PISTAS, type PistaDef, montarPista } from "./pista"
+import { type NomeAmbiente, PISTAS, type PistaDef, montarPista } from "./pista"
+import { lerCampeonato } from "./campeonato"
+import { lerCarreira } from "./carreira"
+import { lerProgresso } from "./conquistas"
+import { lerNotas } from "./escola"
 import { type Nivel } from "./ritmo"
 import { type PosicaoLargada, type QuantosRivais } from "./rivais"
 import { gravarComClassificacao, gravarRegraDRS, lerComClassificacao, lerRegraDRS,
@@ -274,3 +278,51 @@ export const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`
 
 /** Metros como o lobby escreve: 3,42 km. */
 export const km = (m: number) => `${(m / 1000).toFixed(2).replace(".", ",")} km`
+
+// ---------- a organização do lobby (estudo 20, frente A: "fácil de entender") ----------
+
+/**
+ * Os modos em dois grupos, na ordem de `MODOS_LOBBY` (← → anda pelos sete de uma vez): o que
+ * corre e o que ensina. Sete numa grade de seis deixava a Escola sozinha numa linha (25/12).
+ */
+export const GRUPOS_MODOS: readonly { nome: string; modos: readonly ModoLobby[] }[] = [
+  { nome: "Corrida rápida", modos: ["corrida", "relogio", "drift", "transito", "arrancada"] },
+  { nome: "Aprender", modos: ["tutorial", "escola"] },
+]
+
+/**
+ * O lugar e a luz de cada ambiente, numa linha (o cartão da pista). `Record` no tipo inteiro:
+ * ambiente novo sem texto não compila.
+ */
+export const NOME_AMBIENTE: Record<NomeAmbiente, string> = {
+  dia: "autódromo · dia claro",
+  serra: "morro · tarde",
+  porto: "rua · noite",
+  litoral: "praia · pôr do sol",
+  rodovia: "rodovia",
+  sertao: "sertão · sol a pino",
+  cidade: "cidade · noite",
+  quarto: "dentro de casa · autorama",
+  subsolo: "garagem coberta · luz de tubo",
+}
+export const ambienteDe = (p: PistaDef) => NOME_AMBIENTE[p.ambiente ?? "dia"]
+
+/** Colunas das miniaturas de pista: duas fileiras parelhas (10 pistas: 5 + 5; 11 no Drift: 6 + 5), até 8 por fileira. */
+export const colunasPistas = (n: number) => (n <= 6 ? Math.max(1, n) : Math.min(8, Math.ceil(n / 2)))
+
+/** A faixa "Primeira vez?" do lobby: fechou uma vez, não volta. */
+export const CHAVE_BOAS_VINDAS = "autodash_v4_boas_vindas"
+
+/**
+ * Já jogou? Qualquer save conta: o lobby já gravou as escolhas (todo CORRER grava), carreira,
+ * copa, nota da escola, conquista ou volta salva. Quem já jogou nunca vê a faixa.
+ */
+export function jaJogou(): boolean {
+  if (ler(CHAVE_MODO_LOBBY) !== null || lerCarreira() || lerCampeonato()) return true
+  if (Object.keys(lerNotas()).length || Object.keys(lerProgresso().ganhas).length) return true
+  return VARIANTES.some((v) => PISTAS.some((p) => recorde(p.id, v.idFisica) !== null))
+}
+
+/** A faixa aparece só na primeira visita, e enquanto não for fechada. */
+export const mostrarBoasVindas = () => ler(CHAVE_BOAS_VINDAS) !== "1" && !jaJogou()
+export const fecharBoasVindas = () => { gravar(CHAVE_BOAS_VINDAS, "1") }

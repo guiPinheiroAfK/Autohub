@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
+import { ArrowRight } from "lucide-react"
 import { AutoDashEngine } from "@/game/autodash"
 
 /** AutoDash — minigame de corrida (tela cheia imersiva, fora do Layout). */
@@ -29,13 +30,20 @@ export default function AutoDashPage() {
       >
         ← sair
       </Link>
+      {/* o cartão do 3D (estudo 20: a V4 só se achava pela URL); só no menu, correndo o canto é do HUD */}
       {noMenu && (
         <Link
           to="/autodash/v4"
-          className="absolute right-3 top-3 flex items-center gap-2 rounded-xl bg-gradient-to-b from-red-500 to-red-700 px-4 py-2.5 font-display text-[15px] font-bold italic text-white shadow-lg shadow-red-950/50 outline-none ring-1 ring-inset ring-white/20 transition hover:from-red-400 hover:to-red-600 focus-visible:ring-4 focus-visible:ring-red-300"
+          className="group absolute right-3 top-3 flex max-w-[min(20rem,calc(100vw-7rem))] items-center gap-3 rounded-2xl bg-gradient-to-br from-red-600 to-red-800 px-4 py-2.5 text-white shadow-lg shadow-red-950/50 outline-none ring-1 ring-inset ring-white/20 transition hover:from-red-500 hover:to-red-700 focus-visible:ring-4 focus-visible:ring-red-300"
         >
-          AUTODASH 3D
-          <span className="rounded bg-black/35 px-1.5 py-0.5 text-[10px] font-bold not-italic tracking-widest">BETA</span>
+          <span className="min-w-0">
+            <span className="flex items-center gap-2 font-display text-[15px] font-bold italic">
+              AUTODASH 3D
+              <span className="rounded bg-black/35 px-1.5 py-0.5 text-[10px] font-bold not-italic tracking-widest">BETA</span>
+            </span>
+            <span className="mt-0.5 block text-[11px] leading-snug text-white/85">Carreira, dez pistas, drift e corrida com amigos</span>
+          </span>
+          <ArrowRight className="size-5 shrink-0 transition group-hover:translate-x-0.5" aria-hidden />
         </Link>
       )}
     </div>

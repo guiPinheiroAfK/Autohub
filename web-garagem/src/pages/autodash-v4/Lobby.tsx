@@ -4,7 +4,7 @@ import { ArrowLeft, Gamepad2, Keyboard, Paintbrush, Trophy } from "lucide-react"
 import { CARROS, CARRO_PADRAO, PICAPE } from "@/game/autodash/v4/carros"
 import { type DesafioDoDia, desafioDe, diaDe } from "@/game/autodash/v4/desafio-do-dia"
 import { PISTA_PARQUE } from "@/game/autodash/v4/drift"
-import { type Escolhas, type ModoLobby, escolherModo, gravarEscolhas, lerEscolhas, modoNaPista } from "@/game/autodash/v4/lobby"
+import { type Escolhas, type ModoLobby, escolherModo, fecharBoasVindas, gravarEscolhas, lerEscolhas, modoNaPista, mostrarBoasVindas } from "@/game/autodash/v4/lobby"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import type { Prova } from "@/game/autodash/v4/prova"
 import type { Nivel } from "@/game/autodash/v4/ritmo"
@@ -18,12 +18,13 @@ import { Comandos } from "./Comandos"
 import { Conquistas } from "./Conquistas"
 import { Controles } from "./Controles"
 import { BOTAO_FORTE } from "./estilo"
-import { Eventos } from "./Eventos"
+import { CartaoCarreira, Eventos } from "./Eventos"
 import { NomeCarro } from "./FichaCarro"
 import { Garagem } from "./Garagem"
 import { Janela } from "./Janela"
 import { Amigos } from "./lobby/Amigos"
 import { BarraModos } from "./lobby/BarraModos"
+import { BoasVindas } from "./lobby/BoasVindas"
 import { FilaCarros } from "./lobby/FilaCarros"
 import { andarNasLinhas, vizinho } from "./lobby/linhas"
 import { MODO } from "./lobby/modos"
@@ -60,21 +61,35 @@ const ABAS = ["prova", "carro", "clima", "direcao"] as const
 type Aba = (typeof ABAS)[number]
 const NOME_ABA: Record<Aba, string> = { prova: "Prova", carro: "Carro", clima: "Clima", direcao: "Direção" }
 
-/** O que os painéis cobrem do palco (px), para o carro ficar no meio do vão. */
-const COBERTO: Margens = { esquerda: 290, direita: 450, topo: 130, base: 150 }
-const LIVRE: Margens = { esquerda: 0, direita: 0, topo: 150, base: 0 }
-const DEITADO: Margens = { esquerda: 0, direita: 0, topo: 95, base: 0 }
+/**
+ * O que os painéis cobrem do palco (px), para o carro ficar no meio do vão (o nome do carro, como
+ * antes, fica por cima do alto do carro e não conta). PC: a coluna da carreira (15,5rem), a das
+ * opções (26rem), no alto o cabeçalho e os modos com o rótulo dos grupos (~150), e embaixo a
+ * fila de carros. Celular: o palco é só a faixa sob o cabeçalho (os modos saíram de cima dele no
+ * estudo 20), então só o cabeçalho cobre.
+ */
+const COBERTO: Margens = { esquerda: 290, direita: 450, topo: 150, base: 150 }
+/** No PC, com a faixa de primeira vez embaixo do nome do carro: o carro desce para o vão que sobra. */
+const COBERTO_FAIXA: Margens = { ...COBERTO, topo: 320 }
+const LIVRE: Margens = { esquerda: 0, direita: 0, topo: 64, base: 0 }
+const DEITADO: Margens = { esquerda: 0, direita: 0, topo: 60, base: 0 }
 
 /**
- * Lobby da V4 (estudo 03-lobby.md; refeito em 12/12): a garagem 3D atrás de tudo, os modos no
- * alto, as opções em abas e o CORRER sempre à vista. No PC cabe numa tela; no celular empilha e
- * rola. Cada troca grava na hora as chaves que o jogo lê (salvos.ts).
+ * Lobby da V4 (estudo 03-lobby.md; refeito em 12/12 e no estudo 20): a garagem 3D atrás de
+ * tudo e uma ordem só de leitura, para quem chega pela primeira vez: a Carreira em destaque
+ * ("comece aqui"), depois a corrida rápida (os modos, com o grupo Aprender), as opções em abas
+ * e o CORRER sempre à vista, e os eventos e os amigos. No PC cabe numa tela (a carreira, os
+ * eventos e os amigos na coluna da esquerda); no celular empilha e rola. Cada troca grava na
+ * hora as chaves que o jogo lê (salvos.ts).
  */
 export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela, naCarreira, aoProva }: Props) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
   const [janela, setJanela] = useState<NomeJanela | null>(naCarreira ? "carreira" : naTabela ? "campeonato" : null)
   const [aba, setAba] = useState<Aba>("prova")
   const [doDia] = useState(() => desafioDe(diaDe()))
+  // lido uma vez, antes de qualquer troca gravar as escolhas (que contam como "já jogou")
+  const [boasVindas, setBoasVindas] = useState(mostrarBoasVindas)
+  const fecharFaixa = () => { fecharBoasVindas(); setBoasVindas(false) }
   const toque = useToque(), larga = useMedia(TELA_LARGA), baixa = useMedia(TELA_BAIXA)
   usePadMenu(true)
   const correr = useRef<HTMLButtonElement>(null)
@@ -144,43 +159,56 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
     setAba("prova")
   }
   const doLobby = { e, mudar, carro }
+  /** Direto para a Escola (da faixa de primeira vez): grava o modo, como o CORRER faria. */
+  const irEscola = () => { gravarEscolhas({ ...e, ...escolherModo("escola", e.rivais ?? nivel) }); aoEscola() }
+  // `key={janela}`: relidos quando uma janela fecha (a carreira, a copa e as conquistas mudam lá dentro)
   const social = (
     <>
-      <Eventos key={janela} desafio={doDia} aoCampeonato={() => setJanela("campeonato")} aoCarreira={() => setJanela("carreira")} aoDesafio={() => aoDesafioDoDia(doDia)} aoConquistas={() => setJanela("conquistas")} />
+      <Eventos key={janela} desafio={doDia} aoCampeonato={() => setJanela("campeonato")} aoDesafio={() => aoDesafioDoDia(doDia)} aoConquistas={() => setJanela("conquistas")} />
       <Amigos conta={conta} />
     </>
   )
+  const faixa = boasVindas && <BoasVindas aoEscola={irEscola} aoCarreira={() => setJanela("carreira")} aoFechar={fecharFaixa} />
 
   return (
     <>
       <div onKeyDown={andarNasLinhas(ir)} className="sempre-escuro relative flex min-h-dvh flex-col bg-[#0b0c0f] font-sans text-foreground lg:h-dvh lg:min-h-0 lg:overflow-hidden">
         {/* o palco: no PC é o fundo da tela inteira; no celular, uma faixa no alto */}
-        <div className="absolute inset-x-0 top-0 h-[24rem] sm:h-[26rem] lg:h-full [@media(max-height:480px)]:max-lg:h-[17rem]">
-          {visual && <PreviaCarro def={carro.def} visual={visual} rotulo={`${carro.nome} em exposição, girando`} className="aspect-auto h-full rounded-none bg-[#0b0c0f]" margens={larga ? COBERTO : baixa ? DEITADO : LIVRE} />}
+        <div className="absolute inset-x-0 top-0 h-[17.5rem] sm:h-[21rem] lg:h-full [@media(max-height:480px)]:max-lg:h-[12.5rem]">
+          {visual && <PreviaCarro def={carro.def} visual={visual} rotulo={`${carro.nome} em exposição, girando`} className="aspect-auto h-full rounded-none bg-[#0b0c0f]" margens={larga ? (boasVindas ? COBERTO_FAIXA : COBERTO) : baixa ? DEITADO : LIVRE} />}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b0c0f] via-transparent via-25% to-transparent" />
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-[#0b0c0f] via-[#0b0c0f]/70 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#0b0c0f] via-[#0b0c0f]/70 to-transparent lg:h-40" />
         </div>
 
         <header className="relative z-10 flex shrink-0 items-center gap-0.5 px-3 py-2 sm:px-4 lg:gap-1 lg:px-6">
-          <h1 className="mr-auto flex items-center gap-2 whitespace-nowrap font-display text-[17px] font-black uppercase italic tracking-tight text-white sm:text-xl">
+          <h1 className="mr-auto flex items-center gap-2 whitespace-nowrap font-display text-[16px] font-black uppercase italic tracking-tight text-white sm:text-xl">
             <span>Auto<span className="text-red-500">Dash</span> 3D</span>
-            <span className="rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold not-italic tracking-widest">Beta</span>
+            <span className="hidden rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold not-italic tracking-widest sm:inline">Beta</span>
           </h1>
-          <NoCabecalho Icone={Paintbrush} nome="Garagem" onClick={() => setJanela("garagem")} />
-          <NoCabecalho Icone={Trophy} nome="Recordes" onClick={() => setJanela("recordes")} />
-          <NoCabecalho Icone={Gamepad2} nome="Controles e som" onClick={() => setJanela("controles")} />
-          <NoCabecalho Icone={Keyboard} nome="Como jogar" onClick={() => setJanela("comandos")} />
+          <NoCabecalho Icone={Paintbrush} nome="Garagem" curto="Garagem" onClick={() => setJanela("garagem")} />
+          <NoCabecalho Icone={Trophy} nome="Recordes" curto="Recordes" onClick={() => setJanela("recordes")} />
+          <NoCabecalho Icone={Gamepad2} nome="Controles e som" curto="Ajustes" onClick={() => setJanela("controles")} />
+          <NoCabecalho Icone={Keyboard} nome="Como jogar" curto="Ajuda" onClick={() => setJanela("comandos")} />
           <Link to="/autodash" title="Voltar ao AutoDash 2D" className={NO_CABECALHO}><ArrowLeft className="size-4" /><span className="sr-only lg:not-sr-only">AutoDash 2D</span></Link>
         </header>
 
-        {/* o miolo não segura o ponteiro: onde não há painel, arrastar gira o carro */}
+        {/* o miolo não segura o ponteiro: onde não há painel, arrastar gira o carro. A ordem do
+            código é a do celular (de cima para baixo); no PC cada bloco vai para a sua célula */}
         <main className="pointer-events-none relative z-10 flex min-h-0 flex-1 flex-col gap-3 px-3 *:pointer-events-auto sm:px-4 lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)_26rem] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-x-5 lg:px-6 lg:pb-5">
-          <div className="lg:col-span-3"><BarraModos valor={e.modo} aoMudar={trocarModo} /></div>
-
-          <div className="pointer-events-none! flex h-[13.5rem] flex-col sm:h-[17rem] lg:col-span-2 lg:h-auto lg:min-h-0 lg:gap-4 [@media(max-height:480px)]:max-lg:h-[9rem]">
-            <NomeCarro carro={carro} className="pt-1 lg:pt-2" />
-            {larga && <div className="pointer-events-auto flex min-h-0 w-[15.5rem] flex-col gap-2 overflow-y-auto [scrollbar-width:none]">{social}</div>}
+          {/* o vão do palco, com o nome do carro (no PC, o meio da tela; a faixa de primeira vez fica ali) */}
+          <div className="pointer-events-none! flex h-[13.5rem] flex-col sm:h-[17rem] lg:col-start-2 lg:row-start-2 lg:h-auto lg:min-h-0 lg:gap-3 [@media(max-height:480px)]:max-lg:h-[9rem]">
+            <NomeCarro carro={carro} className="pt-1 lg:pt-0" />
+            {larga && faixa && <div className="pointer-events-auto max-w-[28rem]">{faixa}</div>}
           </div>
+          {!larga && faixa}
+
+          {/* comece aqui: a carreira; no PC a coluna inteira da esquerda, com os eventos e os amigos */}
+          <div className="flex flex-col gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto lg:[scrollbar-width:none]">
+            <CartaoCarreira key={janela} aoCarreira={() => setJanela("carreira")} />
+            {larga && social}
+          </div>
+
+          <div className="lg:col-span-2 lg:col-start-2 lg:row-start-1"><BarraModos valor={e.modo} aoMudar={trocarModo} /></div>
 
           <div className="min-w-0 lg:col-span-2 lg:col-start-1 lg:row-start-3 lg:self-end">
             <FilaCarros valor={carro.id} visual={visual} comPicape={e.modo === "arrancada"} aoMudar={(v) => mudar(v === PICAPE.id ? { picape: true } : { carro: v })} />
@@ -216,7 +244,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
               </div>
             </section>
 
-            {!larga && <div className="pointer-events-auto flex flex-col gap-2">{social}</div>}
+            {!larga && <div className="pointer-events-auto flex flex-col gap-3">{social}</div>}
 
             <div className="pointer-events-auto sticky bottom-0 z-10 -mx-3 bg-gradient-to-t from-[#0b0c0f] via-[#0b0c0f]/95 to-transparent px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-4 sm:-mx-4 sm:px-4 lg:static lg:m-0 lg:bg-none lg:p-0">
               <button
@@ -258,7 +286,16 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
 
 const NO_CABECALHO = "flex min-h-10 min-w-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-medium text-white/70 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-red-500"
 
-/** Um item do cabeçalho: ícone e nome (só o ícone quando a tela aperta; o nome fica para o leitor de tela). */
-function NoCabecalho({ Icone, nome, onClick }: { Icone: typeof Trophy; nome: string; onClick: () => void }) {
-  return <button type="button" title={nome} onClick={onClick} className={NO_CABECALHO}><Icone className="size-4" /><span className="sr-only lg:not-sr-only">{nome}</span></button>
+/**
+ * Um item do cabeçalho: ícone e nome. Na tela estreita, o nome curto embaixo do ícone (estudo 20:
+ * nada só no `title`); no PC, o nome inteiro ao lado.
+ */
+function NoCabecalho({ Icone, nome, curto, onClick }: { Icone: typeof Trophy; nome: string; curto: string; onClick: () => void }) {
+  return (
+    <button type="button" title={nome} aria-label={nome} onClick={onClick} className={cn(NO_CABECALHO, "flex-col gap-0.5 px-1.5 lg:flex-row lg:gap-1.5 lg:px-2.5")}>
+      <Icone className="size-4" />
+      <span aria-hidden className="text-[9px] leading-none text-white/60 lg:hidden">{curto}</span>
+      <span aria-hidden className="hidden lg:inline">{nome}</span>
+    </button>
+  )
 }
