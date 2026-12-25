@@ -403,8 +403,12 @@ export function chaoDaPista(p: Pista, proj: Projecao, c: Carro): Chao | null {
 /** Onde fica o ponto (x, y) ao longo do carro: m à frente do centro (< 0 para trás). */
 export const aoLongo = (c: Carro, x: number, y: number) => (x - c.x) * Math.cos(c.psi) + (y - c.y) * Math.sin(c.psi)
 
-/** Pista de rua (Porto): em volta do asfalto há calçada até o muro, não grama. */
-export const temCalcada = (p: Pista) => p.def.ambiente === "porto"
+/**
+ * Pista de rua ou coberta: em volta do asfalto há chão duro até o muro, não grama. O Porto e o
+ * Centro têm calçada, o Quarto o plástico do autorama e o Subsolo o piso da garagem (estudo 19).
+ */
+const COM_CALCADA: ReadonlySet<string> = new Set(["porto", "cidade", "quarto", "subsolo"])
+export const temCalcada = (p: Pista) => COM_CALCADA.has(p.def.ambiente ?? "dia")
 
 /** O carro está na área de escape asfaltada (pista.ts ESCAPE), por fora da curva? */
 export const naAreaDeEscape = (p: Pista, proj: Projecao) => p.escape[proj.i] !== 0 && Math.sign(proj.lado) === p.escape[proj.i]

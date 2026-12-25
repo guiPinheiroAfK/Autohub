@@ -4,7 +4,7 @@ import { type InstancedMesh, Matrix4, Scene, Vector3 } from "three"
 import { beforeAll, describe, expect, it } from "vitest"
 import { ambienteDe } from "../ambiente"
 import { type Area, ENTORNO, Entorno, TELA, areaAoLado, naArea, noMapa } from "../entorno3d"
-import { PISTAS, montarPista } from "../pista"
+import { INTERIORES, PISTAS, montarPista } from "../pista"
 
 beforeAll(() => {
   const base = { createLinearGradient: () => ({ addColorStop() {} }), measureText: () => ({ width: 200 }) }
@@ -34,6 +34,8 @@ describe("entorno da pista", () => {
   PISTAS.forEach((def, k) => {
     it(`${def.nome}: nada em cima da pista nem uma coisa em cima da outra`, () => {
       const { p, e } = montar(k)
+      // no Quarto e no Subsolo (estudo 19) não há torre, telão nem estacionamento: nada a conferir
+      if (INTERIORES.has(def.ambiente ?? "dia")) { expect(e.areas).toHaveLength(0); return }
       expect(e.areas.length).toBeGreaterThan(3)
       for (const a of e.areas) {
         // além do muro de todo trecho da pista

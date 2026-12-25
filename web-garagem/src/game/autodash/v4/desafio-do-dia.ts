@@ -4,7 +4,7 @@ import { CARROS, type CarroV4 } from "./carros"
 import { EU, tempoCorrida } from "./corrida"
 import { hashSemente } from "./disputa"
 import { MEDALHAS, type Medalha } from "./medalhas"
-import { PISTAS } from "./pista"
+import { INTERIORES, PISTAS, type PistaDef } from "./pista"
 import type { Feito, ModoProva, Prova } from "./prova"
 import { RIVAIS } from "./rivais"
 import { gravar, ler } from "./salvos"
@@ -39,10 +39,20 @@ function modoDoDia(dia: string): ModoProva {
   return MODOS[Math.round(Date.UTC(a, m - 1, d) / 864e5) % MODOS.length]
 }
 
+/**
+ * O dia em que o Centro, o Quarto e o Subsolo (estudo 19) entram no sorteio. Antes dele, o sorteio
+ * é o das 7 pistas de antes: o desafio de um dia não troca no meio dele (o deploy é antes desta
+ * data) e os dias passados continuam os mesmos. Se o deploy passar dela, mova a data junto.
+ */
+export const DIA_DAS_PISTAS_NOVAS = "2027-01-01"
+const PISTAS_ANTES = PISTAS.slice(0, 7) // as de antes do estudo 19, na ordem (a lista só cresce no fim)
+/** As pistas do sorteio do dia (o "aaaa-mm-dd" compara como texto). */
+export const pistasDoDia = (dia: string): readonly PistaDef[] => (dia < DIA_DAS_PISTAS_NOVAS ? PISTAS_ANTES : PISTAS)
+
 export function desafioDe(dia: string): DesafioDoDia {
   const sorte = (nome: string, n: number) => hashSemente(dia, nome) % n
   const um = <T>(nome: string, lista: readonly T[]): T => lista[sorte(nome, lista.length)]
-  const modo = modoDoDia(dia), pista = um("pista", PISTAS), carro: CarroV4 = um("carro", CARROS)
+  const modo = modoDoDia(dia), pista = um("pista", pistasDoDia(dia)), carro: CarroV4 = um("carro", CARROS)
   const base = { dia, modo }
   const prova = (titulo: string, linha: string, resto: Partial<Prova> = {}): Prova => ({ modo, titulo: `Desafio do dia · ${titulo}`, linha, carro: carro.id, clima: { estacao: "pista", tempo: "seco" }, semente: hashSemente(dia), ...resto })
 
@@ -53,7 +63,8 @@ export function desafioDe(dia: string): DesafioDoDia {
     return { ...base, titulo: `Volta de ${alvo}`, meta, prova: prova(titulo, meta, { pista: pista.id }), cumpriu: (f) => f.tipo === "volta" && f.pista === pista.id && f.carro === carro.id && f.tempo <= t }
   }
   if (modo === "corrida") {
-    const alvo = 1 + sorte("posicao", 3), molhado = sorte("chuva", 3) === 0, rivais = RIVAIS.slice(0, 5).map((r) => r.nome)
+    // em casa (o Quarto, o Subsolo) não chove
+    const alvo = 1 + sorte("posicao", 3), molhado = sorte("chuva", 3) === 0 && !INTERIORES.has(pista.ambiente ?? "dia"), rivais = RIVAIS.slice(0, 5).map((r) => r.nome)
     const meta = `${alvo === 1 ? "Vença" : `Chegue entre os ${alvo} primeiros`} em 3 voltas no ${pista.nome}${molhado ? ", na chuva" : ""}, largando em último, de ${carro.nome}.`
     return {
       ...base, titulo: "De trás para a frente", meta,

@@ -32,11 +32,23 @@ function ruido(x: number, y: number) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
 }
 
+/** Num interior (o Quarto, o Subsolo: estudo 19) o chão é do cenário: sem morros e sem a malha. */
+export interface OpcoesTerreno {
+  /** Morros além do muro (padrão: sim). Sem eles o chão só acompanha a pista. */
+  morros?: boolean
+  /**
+   * Mostrar a malha (padrão: sim). Com `false` ela vem escondida (visible = false), não null: o
+   * plano de fundo continua indo para `base`, abaixo do andar mais fundo, e não corta o subsolo.
+   */
+  malha?: boolean
+}
+
 /**
  * Monta o terreno. `vales`: pontos onde o chão desce em vez de subir (o leito do rio),
- * com o raio da baixada.
+ * com o raio da baixada. `opcoes`: ver OpcoesTerreno (o padrão é o terreno de sempre).
  */
-export function montarTerreno(p: Pista, grama: Texture | null, vales: { x: number; y: number }[] = [], raioVale = 30): Terreno {
+export function montarTerreno(p: Pista, grama: Texture | null, vales: { x: number; y: number }[] = [], raioVale = 30, opcoes: OpcoesTerreno = {}): Terreno {
+  const comMorros = opcoes.morros !== false
   if (p.plana) return { altura: () => 0, base: 0, malha: null }
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, zMin = Infinity
   for (let i = 0; i < p.n; i++) {
@@ -67,7 +79,7 @@ export function montarTerreno(p: Pista, grama: Texture | null, vales: { x: numbe
     const perto = exato + (sz / sw - exato) * suave(T.exato[0], T.exato[1], d)
     let vale = 0
     for (const q of vx) { const dv = Math.hypot(q.x - x, q.y - y); if (dv < raioVale * 2) vale = Math.max(vale, 1 - suave(raioVale * 0.6, raioVale * 2, dv)) }
-    const morro = T.morro * suave(T.morroIni, T.morroCheio, d) * (0.65 * ruido(x / 140, y / 140) + 0.35 * ruido(x / 45 + 7, y / 45 + 3))
+    const morro = !comMorros ? 0 : T.morro * suave(T.morroIni, T.morroCheio, d) * (0.65 * ruido(x / 140, y / 140) + 0.35 * ruido(x / 45 + 7, y / 45 + 3))
     const chao = perto + morro * (1 - vale) - 3 * vale * suave(T.morroIni - 6, T.morroIni + 10, d)
     const alt = chao + (base - chao) * suave(T.longe[0], T.longe[1], d) - T.abaixo * (1 - suave(0, 6, d))
     // a malha é interpolada entre nós a `celula` m: um nó perto do muro que puxa a altura
@@ -96,5 +108,6 @@ export function montarTerreno(p: Pista, grama: Texture | null, vales: { x: numbe
   g.computeVertexNormals()
   // a pista ganha do chão onde os dois quase se encostam
   const malha = new Mesh(g, new MeshLambertMaterial({ map: grama, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }))
+  if (opcoes.malha === false) malha.visible = false
   return { altura, base, malha }
 }

@@ -46,6 +46,13 @@ export interface PistaDef {
 
 /** Os ambientes que existem (o desenho de cada um fica em `cenario.ts`, AMBIENTES). */
 export type NomeAmbiente = "dia" | "serra" | "porto" | "litoral" | "rodovia" | "sertao" | "cidade" | "quarto" | "subsolo"
+/**
+ * Os ambientes de lugar fechado (estudo 19): sem céu, então sem chuva, estação, névoa nem hora. Aqui
+ * (e não só no `interior` de ambiente.ts) para o lobby saber sem carregar os cenários.
+ */
+export const INTERIORES: ReadonlySet<NomeAmbiente> = new Set<NomeAmbiente>(["quarto", "subsolo"])
+/** Os de hora fixa (`horaFixa` em ambiente.ts): o lobby não deixa escolher a hora. */
+export const HORA_FIXA: ReadonlySet<NomeAmbiente> = new Set<NomeAmbiente>(["porto", "cidade", "quarto", "subsolo"])
 
 export interface Curva { nome: string; ini: number; fim: number; raio: number; lado: 1 | -1 }
 export interface Trecho { nome: string; ini: number; fim: number } // reta com nome, em amostras

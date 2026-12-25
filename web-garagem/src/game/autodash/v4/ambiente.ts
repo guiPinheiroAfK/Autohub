@@ -10,8 +10,8 @@ import { litoral } from "./cenario-litoral"
 import { porto } from "./cenario-porto"
 import { sertao } from "./cenario-sertao"
 import { cidade } from "./cenario-cidade"
-import { quarto } from "./cenario-quarto"
-import { subsolo } from "./cenario-subsolo"
+import { QUARTO, quarto } from "./cenario-quarto"
+import { SUBSOLO, subsolo } from "./cenario-subsolo"
 
 export const CEU = { zenite: 0x4f8fd6, horizonte: 0xcfe4f4, morro: 0x7f9fae, morroLonge: 0xa9c2cf }
 
@@ -66,6 +66,8 @@ export interface Ambiente extends Luz {
    * lugar do terreno. A hora, a névoa e o céu do clima não mudam a luz de dentro.
    */
   interior?: boolean
+  /** Pé-direito (m acima da pista) de um interior coberto: nada mais alto nasce embaixo do teto. */
+  teto?: number
 }
 
 export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
@@ -140,7 +142,7 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
   // (o quarto inteiro cabe na vista); o "horizonte" é a cor das paredes
   quarto: {
     zenite: 0x3b3346, horizonte: 0x5e4c40, morro: 0x5e4c40, morroLonge: 0x5e4c40,
-    alturaMorro: [0, 0], distanciaMorro: [600, 900], aspero: 0, silhueta: "predios", interior: true,
+    alturaMorro: [0, 0], distanciaMorro: [600, 900], aspero: 0, silhueta: "predios", interior: true, teto: QUARTO.teto,
     sol: { cor: 0xffd49a, forca: 1.55, pos: [-320, 300, 260] }, ceuLuz: 0xffe3c4, chaoLuz: 0x6a4428, hemisferio: 1.05, ambiente: 0.38,
     neblina: [700, 2200], arvores: 0, copa: 0x2f6b2f, nuvem: 0xffffff, nuvens: 0,
     chao: "taco", alcanceArvores: 0, boxes: false, muro: [0xe8561c, 0xf08a24], extras: quarto,
@@ -150,7 +152,7 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
   // concreto cinza, e a névoa escura fechando o fundo do andar. Faróis acesos (escuro)
   subsolo: {
     zenite: 0x1b1e23, horizonte: 0x23272d, morro: 0x23272d, morroLonge: 0x23272d,
-    alturaMorro: [0, 0], distanciaMorro: [600, 900], aspero: 0, silhueta: "predios", interior: true,
+    alturaMorro: [0, 0], distanciaMorro: [600, 900], aspero: 0, silhueta: "predios", interior: true, teto: SUBSOLO.alto,
     sol: { cor: 0xe2efff, forca: 0.95, pos: [240, 600, 170] }, ceuLuz: 0xd2e2ff, chaoLuz: 0x3c3e43, hemisferio: 1.15, ambiente: 0.46,
     neblina: [70, 420], arvores: 0, copa: 0x2f6b2f, nuvem: 0x23272d, nuvens: 0,
     chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0xf1c21b, 0x26282c], extras: subsolo,

@@ -13,6 +13,7 @@
 // desenho: a física não vê nada daqui.
 import { BoxGeometry, type BufferGeometry, CanvasTexture, CylinderGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace, type Scene } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { AMBIENTES } from "./ambiente"
 import { passarela } from "./cenario-litoral"
 import type { Altura } from "./cenario-pecas"
 import { type Area, areaAoLado, cabe, naArea } from "./entorno3d"
@@ -234,8 +235,11 @@ export class Detalhes {
     const fixas: BufferGeometry[] = [...salsichas(p), ...tecpro(p, temMuro)]
     const luzes: BufferGeometry[] = []
     if (p.pit) this.dosBoxes(p, p.pit, alt, ocupado, fixas, luzes)
-    this.daColuna(s, p, alt, ocupado, fixas)
-    if (!passarelaJa) {
+    // num interior (estudo 19) nada passa do teto: a coluna de 13 m só onde ela cabe, e a passarela
+    // (que é de autódromo) nunca. Lido aqui, na montagem: o ambiente não muda depois
+    const amb = AMBIENTES[p.def.ambiente ?? "dia"], teto = amb?.teto ?? Infinity
+    if (DETALHES.coluna.alto + 1 < teto) this.daColuna(s, p, alt, ocupado, fixas)
+    if (!passarelaJa && !amb?.interior) {
       const i = lugarDaPassarela(p)
       // os dois pilares (a 2 m do muro) não podem cair em cima de nada
       const pilares = [-1, 1].map((l) => pontoLateral(p, i ?? 0, l * (p.muro + 2)))

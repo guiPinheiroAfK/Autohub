@@ -351,8 +351,11 @@ export class Entorno {
     const material = new MeshLambertMaterial({ vertexColors: true })
     const fixas: BufferGeometry[] = []
     if (p.pit) fixas.push(...paddock(p, p.pit, doJogador, alt, ocupado, postas))
-    fixas.push(...torres(p, alt, ocupado, postas))
-    const tv = teloes(p, alt, ocupado, postas)
+    // num interior (o quarto, o subsolo: estudo 19) não há torre de TV, telão nem helicóptero: não
+    // cabem embaixo do teto e não fazem sentido dentro de casa
+    const dentro = amb.interior === true
+    if (!dentro) fixas.push(...torres(p, alt, ocupado, postas))
+    const tv = dentro ? { partes: [], telas: [] } : teloes(p, alt, ocupado, postas)
     fixas.push(...tv.partes)
     if (!cidade) {
       const e = estacionamentos(p, alt, ocupado, postas, rnd)
@@ -374,7 +377,7 @@ export class Entorno {
       this.pontos.frustumCulled = false
       s.add(this.pontos)
     }
-    if (!amb.escuro) this.montarHeli(s, p, material)
+    if (!amb.escuro && !dentro) this.montarHeli(s, p, material)
   }
 
   private montarRoda(s: Scene, p: Pista, alt: Altura, ocupado: (x: number, y: number) => boolean, postas: Area[], material: MeshLambertMaterial, fixas: BufferGeometry[]) {
