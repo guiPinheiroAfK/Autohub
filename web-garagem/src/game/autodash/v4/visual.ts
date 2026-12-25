@@ -100,7 +100,7 @@ export const ASAS = [
   { id: "pato", nome: "Pato", dy: 0, corda: 1.4, envergadura: 1, suporte: 0, tipo: "pato" },
   { id: "pescoco", nome: "Pescoço de cisne", dy: 0.14, corda: 1.05, envergadura: 1.02, suporte: 1.3, tipo: "pescoco" },
   { id: "biplano", nome: "Dois andares", dy: 0.06, corda: 0.95, envergadura: 1, suporte: 1.2, tipo: "dupla" },
-  { id: "enorme", nome: "Time attack", dy: 0.34, corda: 1.35, envergadura: 1.08, suporte: 2.1, tipo: "postes" },
+  { id: "enorme", nome: "Volta rápida", dy: 0.34, corda: 1.35, envergadura: 1.08, suporte: 2.1, tipo: "postes" },
 ] as const
 /** O tipo de asa que a receita pede: o do aerofólio novo, ou o da inspiração do carro. */
 export const tipoDaAsa = (asa: (typeof ASAS)[number], inspiracao: Estilo["asa"]): Estilo["asa"] | "pato" | "pescoco" => ("tipo" in asa ? asa.tipo : inspiracao)
@@ -115,7 +115,7 @@ export const KITS = [
   { id: "original", nome: "Original", labio: 0, saia: false, alarga: 0, difusor: false, canard: false },
   { id: "rua", nome: "Rua", labio: 0.08, saia: true, alarga: 0, difusor: false, canard: false },
   { id: "largo", nome: "Widebody", labio: 0.1, saia: true, alarga: 0.09, difusor: true, canard: false },
-  { id: "ataque", nome: "Time attack", labio: 0.24, saia: true, alarga: 0.05, difusor: true, canard: true },
+  { id: "ataque", nome: "Volta rápida", labio: 0.24, saia: true, alarga: 0.05, difusor: true, canard: true },
 ] as const
 
 /** Capô: liso, com tomada de ar (na cor do carro), com respiros ou de carbono. */
@@ -1059,7 +1059,7 @@ export const PRONTOS: readonly { nome: string; disciplina: string | null; dica: 
   pronto("Rali", "Rali", { pintura: 1, detalhe: 5, acabamento: "brilhante", aro: 0, corAro: 3, asa: 1, kit: 1, capo: 2, adesivo: 3, numero: 7, equipe: -1, painel: 4, parabrisa: 1, farol: 1, extras: bits("lameiros", "faroletes", "tomadaTeto"), altura: 3 }, "placa de porta, lameiros, faroletes e carro alto"),
   pronto("Drift", "Drift", { pintura: 11, detalhe: 6, acabamento: "brilhante", aro: 2, corAro: 2, asa: 2, kit: 2, capo: 3, adesivo: 6, numero: 0, equipe: -1, parabrisa: 2, extras: bits("ganchos"), altura: 2, letraPneu: 1, vidro: 1 }, "stance com cambagem, widebody e letras no pneu"),
   pronto("Stock", "Stock", { pintura: 2, detalhe: 0, acabamento: "brilhante", aro: 3, corAro: 1, asa: 3, kit: 1, capo: 0, adesivo: 4, numero: 46, equipe: -1, painel: 5, parabrisa: 2, altura: 1 }, "número grande na porta e no teto"),
-  pronto("Time attack", "Time attack", { pintura: 8, detalhe: 4, acabamento: "fosco", aro: 1, corAro: 1, asa: 2, kit: 3, capo: 3, adesivo: 6, numero: 21, equipe: -1, painel: 0, parabrisa: 2, extras: bits("ganchos", "tomadaTeto"), altura: 1, letraPneu: 2 }, "asa alta, canards, ganchos e letras amarelas"),
+  pronto("Volta rápida", "Volta rápida", { pintura: 8, detalhe: 4, acabamento: "fosco", aro: 1, corAro: 1, asa: 2, kit: 3, capo: 3, adesivo: 6, numero: 21, equipe: -1, painel: 0, parabrisa: 2, extras: bits("ganchos", "tomadaTeto"), altura: 1, letraPneu: 2 }, "asa alta, canards, ganchos e letras amarelas"),
   pronto("Clássico", null, { pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1 }),
   pronto("Furtivo", null, { pintura: 6, detalhe: 8, acabamento: "fosco", aro: 3, corAro: 1, asa: 1, kit: 1, capo: 3, adesivo: 0, numero: 0, equipe: -1, vidro: 1, altura: 1 }),
   pronto("Prata e ouro", null, { pintura: 7, detalhe: 6, acabamento: "metalico", aro: 1, corAro: 2, asa: 2, kit: 0, capo: 0, adesivo: 3, numero: 0, equipe: -1 }),

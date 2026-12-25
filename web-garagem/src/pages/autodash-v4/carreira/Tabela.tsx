@@ -46,7 +46,7 @@ export function Tabela({ c }: { c: Carreira }) {
                   <span className="size-3 shrink-0 rounded-full ring-1 ring-white/20" style={{ background: css(corDoRival(p.id)) }} aria-hidden />
                   <span className="font-display text-[14px] font-bold">{p.nome}</span>
                   <span className="text-[12px] text-muted-foreground">“{p.apelido}”</span>
-                  {eh && <Flame className="ml-auto size-4 text-red-400" aria-label="arquirrival" />}
+                  {eh && <Flame className="ml-auto size-4 text-red-400" role="img" aria-label="arquirrival" />}
                 </div>
                 <p className="text-[12px] text-muted-foreground"><b className="text-foreground">{p.personalidade}</b>: {JEITO_DA_PERSONALIDADE[p.personalidade]}. {equipeDoRival(p.id) ?? ""} · {nomeCarro(p.carros[classe])}</p>
                 <p className="text-[12px] italic text-muted-foreground">“{p.frase}”</p>

@@ -104,7 +104,7 @@ export function Carreira({ escolhas, aoCampeonato, aoEtapa, aoProva, aoFechar }:
             </div>
             <div className="flex flex-wrap items-center gap-2 text-[12px]">
               {pat ? <span className="rounded-md px-2 py-0.5 font-display font-black tracking-wide" style={{ color: css(pat.cor), background: css(pat.fundo) }}>{pat.nome.toUpperCase()}</span> : <span className="text-muted-foreground">Sem patrocinador</span>}
-              {c.atual && <span className="text-muted-foreground">· {nomeCarro(c.atual)}{c.dano[c.atual] ? <TriangleAlert className="ml-1 inline size-3.5 text-amber-400" aria-label="amassado" /> : null}</span>}
+              {c.atual && <span className="text-muted-foreground">· {nomeCarro(c.atual)}{c.dano[c.atual] ? <TriangleAlert className="ml-1 inline size-3.5 text-amber-400" role="img" aria-label="amassado" /> : null}</span>}
             </div>
           </div>
 
@@ -143,7 +143,7 @@ function Inicio({ c, aoCorrer, copaEm, ocupada, aoCampeonato, aoAba }: { c: Car3
   const andamento = lerCampeonato(), copa = andamento && !acabou(andamento) ? andamento : null
   const depois = eventosDaTemporada(c).filter((e) => e.id !== prox?.id && !c.feitos[e.id]).slice(0, 4)
   const reparo = c.atual ? precoDoReparo(c, c.atual) : 0
-  if (!c.carros.length) return <p className="text-[14px]">Sem carro ainda. <button type="button" onClick={() => aoAba("loja")} className="underline">Compre o primeiro na concessionária.</button></p>
+  if (!c.carros.length) return <p className="text-[14px]">Sem carro ainda. <button type="button" onClick={() => aoAba("loja")} className={cn("underline", TOQUE)}>Compre o primeiro na concessionária.</button></p>
   return (
     <div className="grid gap-3 lg:grid-cols-[1.3fr_1fr]">
       <div className="flex flex-col gap-3">
@@ -164,13 +164,13 @@ function Inicio({ c, aoCorrer, copaEm, ocupada, aoCampeonato, aoAba }: { c: Car3
         )}
       </div>
       <div className="flex flex-col gap-3">
-        <Caixa titulo="Depois" extra={<button type="button" onClick={() => aoAba("calendario")} className="text-[12px] text-muted-foreground underline">calendário</button>}>
+        <Caixa titulo="Depois" extra={<button type="button" onClick={() => aoAba("calendario")} className={cn("text-[12px] text-muted-foreground underline", TOQUE)}>calendário</button>}>
           <ul className="flex flex-col gap-1 text-[13px]">
             {depois.map((e) => <li key={e.id} className="flex justify-between gap-2"><span>{e.nome}</span><span className="text-[12px] text-faint-foreground">nível {e.nivelMin}</span></li>)}
             {!depois.length && <li className="text-muted-foreground">Fim do calendário.</li>}
           </ul>
         </Caixa>
-        <Caixa titulo="Mensagens" extra={<button type="button" onClick={() => aoAba("mensagens")} className="text-[12px] text-muted-foreground underline">todas</button>}>
+        <Caixa titulo="Mensagens" extra={<button type="button" onClick={() => aoAba("mensagens")} className={cn("text-[12px] text-muted-foreground underline", TOQUE)}>todas</button>}>
           <ul className="flex flex-col gap-1.5 text-[12px]">
             {c.caixa.slice(0, 3).map((m) => <li key={m.id} className={cn("leading-snug", !m.lida && "font-semibold")}><span className="text-faint-foreground">{m.nome}:</span> {m.titulo}</li>)}
             {!c.caixa.length && <li className="text-muted-foreground">Nada ainda.</li>}

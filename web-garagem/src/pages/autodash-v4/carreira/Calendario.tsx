@@ -43,10 +43,10 @@ export function CartaoEvento({ c, ev, aoCorrer, copaEm, ocupada, grande }: Omit<
             <Icone className="size-4 shrink-0 text-amber-500" />{ev.nome}
           </div>
         </div>
-        {fim ? <CheckCircle2 className="size-5 shrink-0 text-green" aria-label="feito" /> : trava && !continua ? <Lock className="size-4 shrink-0 text-faint-foreground" aria-label="trancado" /> : null}
+        {fim ? <CheckCircle2 className="size-5 shrink-0 text-green" role="img" aria-label="feito" /> : trava && !continua ? <Lock className="size-4 shrink-0 text-faint-foreground" role="img" aria-label="trancado" /> : null}
       </div>
       <p className="text-[12px] leading-snug text-muted-foreground">
-        {ev.pista ? `${nomePista(ev.pista)}` : ""}{ev.pista && ev.tipo !== "relogio" ? ` · ${ev.voltas} voltas` : ""}{ev.tempo === "chuva" && <CloudRain className="ml-1 inline size-3.5" aria-label="chuva" />}
+        {ev.pista ? `${nomePista(ev.pista)}` : ""}{ev.pista && ev.tipo !== "relogio" ? ` · ${ev.voltas} voltas` : ""}{ev.tempo === "chuva" && <CloudRain className="ml-1 inline size-3.5" role="img" aria-label="chuva" />}
         {ev.pista ? " · " : ""}{REGRA_TIPO[ev.tipo]}
       </p>
       {rival && <p className="text-[12px] text-muted-foreground">Contra <b className="text-foreground">{rival.nome}</b> “{rival.apelido}”, {rival.personalidade}.</p>}

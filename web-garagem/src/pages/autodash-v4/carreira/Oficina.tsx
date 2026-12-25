@@ -22,7 +22,7 @@ export function Oficina({ c, aoTrocar, aoLoja }: DaAba & { aoLoja: () => void })
   const carro = id ? carroDe(id) : null
   const prep = id ? prepDe(c, id) : null
   const fichas = useMemo(() => (carro && prep ? { fabrica: fichaDoCarro(carro.def), agora: fichaDoCarro(preparar(carro.def, prep)) } : null), [carro, prep])
-  if (!carro || !prep || !fichas) return <p className="text-[14px]">Sem carro ainda. <button type="button" onClick={aoLoja} className="underline">Compre o primeiro na concessionária.</button></p>
+  if (!carro || !prep || !fichas) return <p className="text-[14px]">Sem carro ainda. <button type="button" onClick={aoLoja} className={cn("underline", TOQUE)}>Compre o primeiro na concessionária.</button></p>
   const nivel = nivelDe(c.xp), dano = c.dano[carro.id] ?? 0, reparo = precoDoReparo(c, carro.id)
   const andamento = lerCampeonato(), naCopa = !!andamento?.carreira && !acabou(andamento) && andamento.carro === carro.id
   const naAposta = c.aposta?.carro === carro.id
@@ -36,11 +36,12 @@ export function Oficina({ c, aoTrocar, aoLoja }: DaAba & { aoLoja: () => void })
           ? <button type="button" disabled={naCopa} onClick={() => aoTrocar({ ...c, atual: carro.id })} className={cn(BOTAO_LEVE, TOQUE)}>Correr com o {carro.nome}</button>
           : <span className="text-[12px] font-semibold text-green">É o carro da próxima prova</span>}
         {dano > 0 && (
-          <button type="button" onClick={() => aoTrocar(consertar(c, carro.id))} className={cn(BOTAO_LEVE, TOQUE)} title="O que faltar de dinheiro fica fiado e sai dos próximos prêmios">
+          <button type="button" onClick={() => aoTrocar(consertar(c, carro.id))} className={cn(BOTAO_LEVE, TOQUE)}>
             <Wrench className="size-4" />Consertar {Math.round(dano * 100)}% de dano · {reais(reparo)}{reparo > c.dinheiro ? " (parte fiado)" : ""}
           </button>
         )}
       </div>
+      {dano > 0 && reparo > c.dinheiro && <p className="text-[12px] text-muted-foreground">O que faltar de dinheiro fica fiado e sai dos próximos prêmios.</p>}
       {GRUPOS_PREP.map((g) => (
         <div key={g.chave} className="flex flex-col gap-1">
           <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-faint-foreground">{g.nome}</div>
@@ -50,13 +51,14 @@ export function Oficina({ c, aoTrocar, aoLoja }: DaAba & { aoLoja: () => void })
               const aberta = tem || nivel >= pede, pode = posta || tem || (aberta && c.dinheiro >= preco)
               return (
                 <button
-                  key={p.id} type="button" title={p.resumo} disabled={!pode || posta} onClick={() => { const n = instalarPeca(c, carro, g.chave, k); if (n) aoTrocar(n) }}
+                  key={p.id} type="button" disabled={!pode || posta} onClick={() => { const n = instalarPeca(c, carro, g.chave, k); if (n) aoTrocar(n) }}
                   className={cn("flex flex-col items-start rounded-lg border px-2.5 py-1 text-left text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-default", TOQUE, posta ? "border-red-500/60 bg-red-500/10 text-foreground" : "border-border bg-surface hover:border-border-strong", !pode && "opacity-50")}
                 >
                   <span className="font-semibold">{p.nome}</span>
                   <span className={cn("flex items-center gap-1 tabular-nums", posta ? "text-muted-foreground" : tem ? "text-green" : "text-muted-foreground")}>
                     {posta ? "instalada" : tem ? "comprada" : !aberta ? <><Lock className="size-3" />nível {pede}</> : reais(preco)}
                   </span>
+                  <span className="text-[11px] leading-snug text-muted-foreground">{p.resumo}</span>
                 </button>
               )
             })}
@@ -64,13 +66,13 @@ export function Oficina({ c, aoTrocar, aoLoja }: DaAba & { aoLoja: () => void })
         </div>
       ))}
       <FichaPrep fabrica={fichas.fabrica} agora={fichas.agora} preparado={temPreparacao(prep)} nota="Peça comprada fica guardada: voltar ao Original e pôr de novo não custa nada. O nitro só vale nos eventos que liberam." />
-      <div className="flex justify-end">
+      <div className="flex flex-col items-end gap-1">
         <button
           type="button" disabled={c.carros.length < 2 || naCopa} onClick={() => { if (!certeza) { setCerteza(true); return } const n = venderCarro(c, carro); if (n) { aoTrocar(n); setId(n.atual ?? n.carros[0]); setCerteza(false) } }} className={cn(BOTAO_LEVE, TOQUE)}
-          title={c.carros.length < 2 ? "É o seu único carro" : naCopa ? "Está correndo uma copa" : undefined}
         >
           {certeza ? `Vender mesmo por ${reais(precoDoCarro(carro) * CARREIRA.revenda)}? As peças vão junto${naAposta ? " e a aposta cai" : ""}` : `Vender (${reais(precoDoCarro(carro) * CARREIRA.revenda)})`}
         </button>
+        {(c.carros.length < 2 || naCopa) && <span className="text-[11px] text-muted-foreground">{c.carros.length < 2 ? "É o seu único carro: não dá para vender." : "Está correndo uma copa com ele."}</span>}
       </div>
     </div>
   )
@@ -96,8 +98,8 @@ export function Loja({ c, aoTrocar }: DaAba) {
                   </div>
                 </div>
                 {tem ? <span className="text-[12px] font-semibold text-green">Na garagem</span> : (
-                  <button type="button" disabled={!!trava} title={trava ?? undefined} onClick={() => { const n = comprarNaLoja(c, x); if (n) aoTrocar(n) }} className={cn(BOTAO_LEVE, TOQUE)}>
-                    {trava && trava !== "Falta dinheiro" ? <><Lock className="size-3.5" />{naLoja ? trava : "Sem estoque"}</> : "Comprar"}
+                  <button type="button" disabled={!!trava} onClick={() => { const n = comprarNaLoja(c, x); if (n) aoTrocar(n) }} className={cn(BOTAO_LEVE, TOQUE)}>
+                    {trava ? <>{trava !== "Falta dinheiro" && <Lock className="size-3.5" />}{naLoja || trava === "Falta dinheiro" ? trava : "Sem estoque"}</> : "Comprar"}
                   </button>
                 )}
               </div>

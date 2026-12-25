@@ -188,7 +188,7 @@ describe("o orçamento e o quadro", () => {
       // forçando o outro jeito (a vitrine), continua no orçamento
       for (const j of ["alavanca", "borboleta"] as const) { animarCabine(g, car, DT, true, j); expect(desenhos(g).n, `${c.id} ${j}`).toBeLessThanOrEqual(10) }
     }
-    console.info(`cabines (chamadas/malhas triângulos): ${medidas.join(" · ")}`)
+    if (process.env.MOSTRAR) console.info(`cabines (chamadas/malhas triângulos): ${medidas.join(" · ")}`)
   })
 
   it("o carro do jogador e o rival seguem no orçamento (o piloto de fora não ganhou peça)", () => {

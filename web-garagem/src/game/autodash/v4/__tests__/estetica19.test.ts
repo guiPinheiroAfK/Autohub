@@ -198,7 +198,7 @@ describe("orçamento (estudo 19)", () => {
       expect(p.chamadas, c.id).toBeLessThanOrEqual(15)
       expect(p.triangulos, c.id).toBeLessThanOrEqual(5000)
     }
-    console.log("pior caso (chamadas/triângulos):", medidas.join(", "))
+    if (process.env.MOSTRAR) console.log("pior caso (chamadas/triângulos):", medidas.join(", "))
     expect(JSON.stringify(CARRO_TESTE)).toBe(antes) // a física não sabe da estética
   }, 240_000)
 
