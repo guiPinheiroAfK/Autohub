@@ -7,9 +7,10 @@
 //   B/○: embreagem · RB/R1 sobe marcha · LB/L1 reduz (liga o câmbio sequencial). Esses mudam
 //   nos controles personalizados (controles.ts); os de baixo ficam fixos.
 //   Start/Options: pausa · Y/△: volta para a pista · X/□: câmera · Back/Share: recomeça
-//   (o híbrido e o DRS também mudam: X/□ e R3, no padrão)
+//   (o híbrido e o DRS também mudam: X/□ e R3, no padrão; o nitro não tem botão de fábrica: todos
+//   já são de alguém, e o jogador escolhe um em Controles)
 
-import { ACOES_SINAL, type AcaoSinal, CONTROLES_PADRAO, type Controles } from "./controles"
+import { ACOES_SINAL, type AcaoControle, type AcaoSinal, CONTROLES_PADRAO, type Controles } from "./controles"
 import { registroControle } from "./registro-controle"
 import { type MapaVolante, ehVolante, lerVolante, mapaSemCalibrar, suavizar } from "./volante"
 
@@ -114,8 +115,8 @@ export class LeitorPad {
     return { x: e(0), y: e(1), olhaX: e(2), olhaY: e(3) }
   }
 
-  /** O botão da ação está apertado agora? (buzina e farol valem enquanto seguram) */
-  segura(a: AcaoSinal): boolean { const i = this.botoes[a]; return i !== null && !!this.antes[i] }
+  /** O botão da ação está apertado agora? (buzina, farol e o nitro valem enquanto seguram) */
+  segura(a: AcaoControle): boolean { const i = this.botoes[a]; return i !== null && !!this.antes[i] }
 
   ler(): { cmd: Analogico | null; acoes: AcaoPad[] } {
     const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : []

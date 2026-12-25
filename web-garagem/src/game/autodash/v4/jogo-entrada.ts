@@ -140,9 +140,8 @@ export function sinalToque(jg: Jogo, a: AcaoSinal, desce: boolean) {
 export function lerPad(jg: Jogo) {
   const { cmd, acoes } = jg.leitorPad.ler()
   jg.pad = cmd
-  // o botão do nitro (controles.ts): `segura` lê qualquer ação pelo botão escolhido; o tipo dela
-  // em gamepad.ts ainda é só o dos sinais
-  jg.nitroPad = !jg.pausado && jg.leitorPad.segura("nitro" as AcaoSinal)
+  // o botão do nitro (controles.ts): segurado no botão que o jogador escolheu
+  jg.nitroPad = !jg.pausado && jg.leitorPad.segura("nitro")
   if (jg.leitorPad.ativo) jg.criarSom()
   for (const a of acoes) {
     if (jg.sala) continue
@@ -172,6 +171,8 @@ export function lerPad(jg: Jogo) {
  */
 export function tocar(jg: Jogo, tecla: keyof Teclas, apertada: boolean) {
   if (apertada) jg.criarSom()
+  // o nitro do toque segura o mesmo botão da tecla (jogo.ts lê `nitroTecla`); solto vale mesmo pausado
+  if (tecla === "nitro") { jg.nitroTecla = apertada && !jg.pausado; return }
   if (jg.pausado) return
   jg.teclas[tecla] = apertada
 }
@@ -213,7 +214,10 @@ export function volanteDoToque(jg: Jogo, v: number | null) {
   a.volante = v
 }
 
-export function estadoToque(jg: Jogo): EstadoToque {
+/** O estado do toque com o botão do nitro: a garrafa no carro e com gás (Toque.tsx mostra o botão). */
+export type EstadoToqueComNitro = EstadoToque & { nitro?: boolean }
+
+export function estadoToque(jg: Jogo): EstadoToqueComNitro {
   return {
     manual: jg.sequencial, embreagem: jg.comEmbreagem, alerta: jg.sinais.alerta, seta: jg.sinais.seta, arrancada: !!jg.arrancada,
     pneu: jg.mundo.carro.pneu && jg.pista.pit ? COMPOSTOS[jg.mundo.box.trocar].nome : null,
@@ -221,5 +225,6 @@ export function estadoToque(jg: Jogo): EstadoToque {
     box: !!jg.ofertaBox && !jg.boxChamado, piloto: !!jg.tutorial || !!jg.drift,
     fim: jg.acabou && !jg.online, segue: jg.etapaValeu, assistir: jg.podeAssistir, assistindo: !!jg.espectador,
     hibrido: !!jg.mundo.carro.def.hibrido && (jg.mundo.carro.bateria ?? 0) > 0, drs: jg.drs.liberado || jg.drs.aberta,
+    nitro: !!jg.mundo.carro.def.nitro && (jg.mundo.carro.nitro ?? 0) > 0 && !jg.acabou,
   }
 }

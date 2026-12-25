@@ -3,7 +3,7 @@ import { AlertTriangle, Car, CircleDot, Flag, Gauge, HardHat, Paintbrush, Rotate
 import { leituraPintura } from "@/game/autodash/cosmetic/contraste"
 import { CARRO_PADRAO, GARAGEM } from "@/game/autodash/v4/carros"
 import { hex } from "@/game/autodash/v4/lobby"
-import { AJUSTES_FINOS, GRUPOS_PREP, type Preparacao, fichaDoCarro, gravarPreparacao, lerPreparacao, preparar, temPreparacao } from "@/game/autodash/v4/preparacao"
+import { AJUSTES_FINOS, type Preparacao, fichaDoCarro, gravarPreparacao, lerPreparacao, preparar, temPreparacao } from "@/game/autodash/v4/preparacao"
 import { PELES, type VisualPiloto, lerPiloto, salvarPiloto } from "@/game/autodash/v4/traje"
 import {
   ACABAMENTOS, ADESIVOS, ALARGADORES, ALTURAS, AROS, ASAS, CAPOS, CORES_ARO, CORES_PINCA, CREDITOS_MALHA, DIFUSORES, ENVELOPES, EQUIPES, ESTETICA19_PADRAO, EXTRAS, FAROIS, FORMAS,
@@ -16,6 +16,8 @@ import { Janela } from "./Janela"
 import { PreviaCarro } from "./PreviaCarro"
 import { BOTAO_FORTE } from "./estilo"
 import { Seletor } from "./Seletor"
+import { EfeitoDaPeca, MiniDino } from "./MecanicaPrep"
+import { SECOES_MECANICA, grupoDe } from "@/game/autodash/v4/medir-pecas"
 
 const Bola = ({ cor, nome }: { cor: number; nome: string }) => (
   <span className="block size-5 rounded-full border border-black/30" style={{ background: hex(cor) }}><span className="sr-only">{nome}</span></span>
@@ -110,7 +112,10 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
     gravarPreparacao(carro.id, n)
     return n
   })
-  const fichas = useMemo(() => ({ fabrica: fichaDoCarro(carro.def), agora: fichaDoCarro(preparar(carro.def, prep)) }), [carro, prep])
+  const defAgora = useMemo(() => preparar(carro.def, prep), [carro, prep])
+  const fichas = useMemo(() => ({ fabrica: fichaDoCarro(carro.def), agora: fichaDoCarro(defAgora) }), [carro, defAgora])
+  /** O título da seção em cima da primeira linha dela (a aba Mecânica, em seções). */
+  const secao = (nome: string) => <h3 className="mb-1 mt-2 border-b border-border pb-1 text-[12px] font-bold uppercase tracking-[0.14em] text-foreground">{nome}</h3>
   const conteudo: Record<Aba, Linha[]> = {
     estilo: [
       (ref, nav) => <Cartoes ref={ref} aoNavegar={nav} nome="Disciplinas" valor={prontoAtual} aoMudar={usarPronto}
@@ -240,14 +245,30 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
         opcoes={PELES.map((p, i) => ({ valor: i, titulo: p.nome, rotulo: <Bola cor={p.cor} nome={p.nome} /> }))}
         dica={`${PELES[piloto.pele].nome} · o piloto está ao lado do carro, e sobe assim no pódio`} />,
     ],
+    // estudo 19, frente 4: em seções, cada peça com o efeito dela sozinha no carro de fábrica, medido
+    // (medir-pecas.ts: a ficha, a máxima, o dinamômetro e uma volta do piloto)
     mecanica: [
-      ...GRUPOS_PREP.map((g): Linha => (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome={g.nome} valor={prep[g.chave] ?? 0} aoMudar={(i) => preparar1({ [g.chave]: i })}
-        opcoes={g.pecas.map((x, i) => ({ valor: i, rotulo: x.nome }))} dica={g.pecas[prep[g.chave] ?? 0].resumo} />),
+      ...SECOES_MECANICA.flatMap((sc) => sc.grupos.map((chave, j): Linha => (ref, nav) => {
+        const g = grupoDe(chave), k = prep[chave] ?? 0
+        return (
+          <>
+            {j === 0 && secao(sc.nome)}
+            <Seletor ref={ref} aoNavegar={nav} nome={g.nome} valor={k} aoMudar={(i) => preparar1({ [chave]: i })}
+              opcoes={g.pecas.map((x, i) => ({ valor: i, rotulo: x.nome, titulo: x.resumo }))}
+              dica={<>{g.pecas[k].resumo}<EfeitoDaPeca base={carro.def} grupo={chave} k={k} /></>} />
+          </>
+        )
+      })),
       // o acerto fino (preparacao.ts AJUSTES_FINOS): passos em volta do de fábrica, de graça
-      ...AJUSTES_FINOS.map((a): Linha => (ref, nav) => <Seletor ref={ref} aoNavegar={nav} nome={a.nome} valor={prep[a.chave] ?? 0} aoMudar={(i) => preparar1({ [a.chave]: i })}
-        classeOpcao="min-w-7 justify-center px-2 py-1 text-[12px]"
-        opcoes={Array.from({ length: 2 * a.max + 1 }, (_, k) => k - a.max).map((n) => ({ valor: n, rotulo: n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0" }))}
-        dica={a.dica(prep[a.chave] ?? 0)} />),
+      ...AJUSTES_FINOS.map((a, j): Linha => (ref, nav) => (
+        <>
+          {j === 0 && secao("Acerto fino")}
+          <Seletor ref={ref} aoNavegar={nav} nome={a.nome} valor={prep[a.chave] ?? 0} aoMudar={(i) => preparar1({ [a.chave]: i })}
+            classeOpcao="min-w-7 justify-center px-2 py-1 text-[12px]"
+            opcoes={Array.from({ length: 2 * a.max + 1 }, (_, k) => k - a.max).map((n) => ({ valor: n, rotulo: n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0" }))}
+            dica={a.dica(prep[a.chave] ?? 0)} />
+        </>
+      )),
     ],
   }
   const atuais = conteudo[aba]
@@ -318,6 +339,8 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
           <div role="tabpanel" aria-label={ABAS.find((a) => a.id === aba)!.nome} className="flex flex-col gap-2 pr-1 lg:max-h-[min(34rem,58vh)] lg:overflow-y-auto">
             {(aba === "pintura" || aba === "decoracao" || aba === "estilo") && avisoEquipe}
             {aba === "mecanica" && <FichaPrep fabrica={fichas.fabrica} agora={fichas.agora} preparado={temPreparacao(prep)} />}
+            {aba === "mecanica" && <MiniDino fabrica={carro.def} agora={defAgora} />}
+            {aba === "mecanica" && <p className="text-[11px] text-muted-foreground">Embaixo de cada peça: o efeito dela sozinha no carro de fábrica, medido (a volta é a do piloto de teste no Autódromo de Teste). Verde ganha, laranja perde.</p>}
             {atuais.map((f, i) => <div key={`${aba}-${i}`}>{f(linha(i + 1), navegar(i + 1))}</div>)}
           </div>
 
