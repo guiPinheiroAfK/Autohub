@@ -261,7 +261,8 @@ export class Abertura {
   static async abrir(canvas: HTMLCanvasElement, leve: boolean): Promise<Abertura> {
     const [{ Cena3D }, { SomMotor }, { OuvidoDaCamera }, { climaDe }] = await Promise.all([import("./render3d"), import("./som"), import("./som-de-fora"), import("./clima")])
     const pista = montarPista(PISTA_SHIBUYA), heroi = CARROS.find((c) => c.id === ELENCO[HEROI].id)!
-    const cena = new Cena3D(canvas, pista, heroi.def, visualDoElenco(HEROI), climaDe("verao", "seco"), leve)
+    // na chuva (estudo 22, dono: "faróis que iluminam e passam pela chuva [...] pode deixar a animação de entrada bem zika"): só o desenho, a física do filme segue seca
+    const cena = new Cena3D(canvas, pista, heroi.def, visualDoElenco(HEROI), climaDe("verao", "chuva"), leve)
     cena.entrarNoReplay() // sem traçado, retrovisor, guincho nem pódio: só o filme
     cena.montarRivais(ELENCO.flatMap((e, k) => (k === HEROI ? [] : [{ nome: e.nome, pintura: visualDoElenco(k).pintura, def: CARROS.find((c) => c.id === e.id)!.def, visual: visualDoElenco(k) }])))
     const a = Abertura.naCena(cena, pista, new OuvidoDaCamera())

@@ -7,6 +7,7 @@ import { MEDALHAS, ganhou } from "./medalhas"
 import { type Nivel, fatorPara, temposDosRivais } from "./ritmo"
 import { VISUAL_PADRAO, esteticaSorteada, formaDoCarro } from "./visual"
 import { CONTATO, RIVAIS, VISUAIS_RIVAIS, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
+import { lerJeitoDosRivais } from "./opcoes"
 import { BOX_RIVAL, naJanela, paradaFinal, passoDoBox } from "./boxRival"
 import { comandar } from "./piloto"
 import { PIT, entre, equipeVisivel, faixaTrabalho } from "./pit"
@@ -35,6 +36,8 @@ import type { JogoV4 as Jogo } from "./jogo"
 import { FIM_DE_PROVA, GUINCHO, JOGO_PODIO, arredondar } from "./jogo"
 import { ROTEIRO } from "./guincho3d"
 import { contarVolta } from "./fantasma-alvo"
+import { cerimoniaAtiva } from "./fim-de-corrida"
+import { tocarDoFim } from "./som-champanhe"
 
 /**
  * Rivais do zero (O troca o nível; recomeçar também os põe de volta no lugar). Cada um é
@@ -99,7 +102,8 @@ export function criarRivais(jg: Jogo, daGrade = false) {
     casa = casaNaGrade(jg.corrida)
     naCasa = quais.map((q) => { const g = casaDaGrade(grade.findIndex((x) => x.nome === q.nome)); return { ...q, adiante: g.s, lado: g.lado } })
   }
-  jg.rivais = nivel ? novosRivais(jg.pista, jg.carro.def, naCasa, semente, true) : []
+  // o estilo dos rivais (estudo 22): a prova marcada diz o dela; a corrida avulsa, o do lobby
+  jg.rivais = nivel ? novosRivais(jg.pista, jg.carro.def, naCasa, semente, true, prova ? prova.rivais : lerJeitoDosRivais()) : []
   const regras = jg.regras()
   if (regras.pneus) for (const r of jg.rivais) r.carro.pneu = novoPneu(jg.pneuDoRival(r.nome), jg.pista.comprimento)
   // o evento: todo mundo larga com o pneu de quem já andou 3 voltas forte (cada rival um pouco diferente)
@@ -144,9 +148,11 @@ export function criarBotsOnline(jg: Jogo) {
   const quais = bots.map((j, k) => {
     const base = RIVAIS.find((q) => q.nome === j.nome) ?? RIVAIS[k % RIVAIS.length], g = casaDaGrade(s.casa(j.id))
     const def = defDoJogador(j.idFisica) ?? jg.def
-    return { ...base, def, idCarro: carro, adiante: g.s, lado: g.lado, fator: (tempos && fatorPara(pista, carro, tempos[k])) ?? base.fator }
+    // no sorteio cada bot tem o carro dele (estudo 22); na sala comum é o mesmo da sala
+    const dele = j.carro || carro
+    return { ...base, def, idCarro: dele, adiante: g.s, lado: g.lado, fator: (tempos && fatorPara(pista, dele, tempos[k])) ?? base.fator }
   })
-  jg.rivais = novosRivais(jg.pista, jg.def, quais, hashSemente(pista, carro, s.largada?.sorte ?? 0), true)
+  jg.rivais = novosRivais(jg.pista, jg.def, quais, hashSemente(pista, carro, s.largada?.sorte ?? 0), true, s.cfg.rivais)
   // as regras da sala valem para os bots também (eram só dos jogadores): o pneu gasta (e o
   // "Vai chover" os manda ao box buscar o de chuva) e as batidas amassam
   const regras = jg.regras()
@@ -209,15 +215,31 @@ export function irParaGrade(jg: Jogo) {
   else jg.aviso = { titulo: `Classificação: P${casa + 1} de ${c.grade.length}`, linha: c.melhorClass === null ? "Sem volta válida: larga em último" : `Sua melhor: ${tempoCorrida(c.melhorClass)} · ${c.voltas} voltas, valendo`, t: performance.now() }
 }
 
+/** As corridas cuja cerimônia já passou na tela (voltar de assistir os outros vai direto ao pódio). */
+const CERIMONIAS_VISTAS = new WeakSet<object>()
+
 /**
  * Pódio (lote 4): 3 s depois da bandeirada do jogador, os três primeiros (pelo resultado de
- * agora; quem não chegou entra pelo tempo estimado) sobem no pódio com os seus carros.
+ * agora; quem não chegou entra pelo tempo estimado) sobem no pódio com os seus carros. Desde o
+ * estudo 22 (frente 7) é a cerimônia inteira (fim-de-corrida.ts): a volta de desaceleração na TV,
+ * a entrada no parque fechado, a festa e o pódio com o champanhe; qualquer tecla ou toque pula.
  */
 export function subirAoPodio(jg: Jogo) {
   if (!jg.corrida) return
   const r = jg.resultadoDaCorrida()
   const top = r.slice(0, 3).map((x): NoPodio | undefined => x.eu ? { nome: "VOCÊ", def: jg.def, visual: jg.visual, piloto: lerPiloto() } : jg.carrosDosRivais.get(x.nome))
-  jg.cena.mostrarPodio(top.filter((x): x is NoPodio => !!x))
+  const visto = CERIMONIAS_VISTAS.has(jg.corrida)
+  CERIMONIAS_VISTAS.add(jg.corrida)
+  jg.cena.mostrarPodio(top.filter((x): x is NoPodio => !!x), { pulavel: true, desde: visto ? "podio" : "chegada" })
+}
+
+/** Os sons da cerimônia (a rolha, o jato, a torcida), ouvidos da câmera dela. */
+function sonsDoFim(jg: Jogo) {
+  const fim = cerimoniaAtiva(), som = jg.som
+  if (!fim || !fim.nSons) return
+  if (!som) { fim.nSons = 0; return }
+  const cam = jg.cena.camera.position
+  fim.tirarSons((s) => tocarDoFim(som, s, cam.x, cam.z))
 }
 
 export function resultadoDaCorrida(jg: Jogo): Resultado[] {
@@ -237,11 +259,10 @@ export function fecharCorrida(jg: Jogo): Resultado[] {
 
 /** O jogador recebeu a bandeirada: o som da melhor volta se ganhou, e a linha do registro. */
 export function bandeirada(jg: Jogo) {
-  if (jg.rivais.length && !jg.online) {
-    // com pit lane e pneus, a volta de desaceleração acaba no box (dono, 08/12: a saída da pista ao acabar a partida)
-    if (jg.pista.pit && jg.mundo.carro.pneu) jg.voltaDeVoltaAte = jg.mundo.t + JOGO_PODIO.voltaDeVolta
-    else jg.podioEm = jg.mundo.t + JOGO_PODIO.espera
-  }
+  // a cerimônia (fim-de-corrida.ts) mostra a volta de desaceleração e a entrada na pit lane na TV;
+  // o carro de verdade segue sozinho para a garagem por trás (dono, 08/12: a saída da pista ao
+  // acabar a partida). Antes, com pit lane e pneus, o pódio esperava ele chegar ao box (até 45 s)
+  if (jg.rivais.length && !jg.online) jg.podioEm = jg.mundo.t + JOGO_PODIO.espera
   const c = jg.corrida!, r = jg.fecharCorrida()
   const pos = r.findIndex((x) => x.eu) + 1, eu = r[pos - 1]
   jg.som?.evento("chegada"); jg.legenda("chegada")
@@ -255,6 +276,7 @@ export function bandeirada(jg: Jogo) {
  * resultado fica na tela (Enter corre de novo).
  */
 export function desacelerar(jg: Jogo): Comando {
+  sonsDoFim(jg)
   const w = jg.mundo, c = w.carro, p = jg.pista, i = w.proj.i, v = velocidade(c)
   c.cambio.manual = false; c.cambio.re = false // o automático cuida das marchas (o recomeçar devolve o câmbio do jogador)
   // corrida com pit lane: a volta de desaceleração acaba na garagem, como a dos rivais (dono,

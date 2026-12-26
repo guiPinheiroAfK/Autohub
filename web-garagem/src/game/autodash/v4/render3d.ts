@@ -39,10 +39,12 @@ import type { Jeito } from "./troca3d"
 import { animarPiloto, mostrarPiloto, vestirPiloto } from "./piloto3d"
 import { type VisualPiloto, coresDoPiloto, lerPiloto } from "./traje"
 import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
+import { ChuvaNaPista, luzesNaChuvaNa } from "./molhado3d"
 import { ALERTA, SEM_SINAIS, type Sinais } from "./sinais"
 import { LuzesSinais } from "./sinais3d"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
 import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
+import { type Cerimonia, type OpcoesFim, montarCerimonia } from "./fim-de-corrida"
 import { type OuvirPlateia, animoDaPlateia, pertoDaPlateia } from "./plateia"
 import { CORES, VISUAL_PADRAO, type VisualCarro, coresDe, normalizarVisual } from "./visual"
 import { PASSO, type Pista, type Projecao, pontoLateral, projetar } from "./pista"
@@ -255,6 +257,10 @@ export class Cena3D {
   private queda: Precipitacao | null = null
   /** As gotas e o limpador no para-brisa, de dentro, na chuva e na neve (parabrisa3d.ts). */
   private parabrisa: ParaBrisaMolhado | null = null
+  /** A película de água, as luzes na chuva e os focos da chuva (molhado3d.ts, estudo 22). */
+  private chuvaNaPista!: ChuvaNaPista
+  /** As luzes na chuva cuidam do halo dos faróis (sem os Points de antes). */
+  private haloNaChuva = false
   /** O material da borda das vagas do jogador (pisca). */
   private destaqueVaga: MeshBasicMaterial | null = null
 
@@ -439,7 +445,7 @@ export class Cena3D {
     const assentos = assentosDaCena(s).filter((_, k) => !leve || k % 3 === 0)
     if (assentos.length) { this.torcida = new Torcida(assentos, pista, 31, clima); s.add(this.torcida.malha) }
     const queda = muda ? "chuva" : quedaDo(clima)
-    if (queda) this.queda = new Precipitacao(s, queda, !!amb.escuro)
+    if (queda) this.queda = new Precipitacao(s, queda, !!amb.escuro, leve)
     this.spray = chuva || muda ? SPRAY.chuva : neve ? SPRAY.neve : null
     // sombras pintadas (estudo 05, passos 2 e 3): árvores, pneus e passarela numa malha só,
     // e a faixa escura ao pé do muro em outra (sem shadow map)
@@ -468,17 +474,28 @@ export class Cena3D {
     this.escuro = !!amb.escuro
     this.facho = fachoAlto(def, this.escuro); this.carro.add(this.facho)
     this.luzesSinais = new LuzesSinais(CARROS_COM_SINAL, haloDeFarol(), this.escuro); s.add(this.luzesSinais.grupo)
-    if (amb.escuro) this.carro.add(farois(def)) // à noite, o facho dos faróis no chão (estudo 01, mais vida)
+    // na chuva o halo dos faróis vem das luzes na chuva (molhado3d.ts): sem o brilho de antes
+    this.haloNaChuva = !!amb.escuro && luzesNaChuvaNa(pista.def.id, chuva || muda)
+    if (amb.escuro) this.carro.add(farois(def, !this.haloNaChuva)) // à noite, o facho dos faróis no chão (estudo 01, mais vida)
     vestirPiloto(this.carro, coresDoPiloto(lerPiloto(), coresDe(visual)))
     this.cockpit = montarCockpit(def); this.cockpit.visible = false
     ;(this.carro.userData.chassi as Group).add(this.cockpit)
     // na chuva e na neve, de dentro: as gotas (ou flocos) no vidro e o limpador (parabrisa3d.ts)
     const vidro = this.cockpit.userData.parabrisa as Vidro | null
-    if ((chuva || neve || muda) && vidro) { this.parabrisa = new ParaBrisaMolhado(vidro, neve, !!amb.escuro); this.parabrisa.grupo.visible = true; this.cockpit.add(this.parabrisa.grupo) }
+    if ((chuva || neve || muda) && vidro) { this.parabrisa = new ParaBrisaMolhado(vidro, neve, !!amb.escuro, !leve); this.parabrisa.grupo.visible = true; this.cockpit.add(this.parabrisa.grupo) }
     // o retrovisor depois de tudo montado: ele separa as peças miúdas do cenário (some longe no espelho)
     this.retrovisor = new Retrovisor(this.renderer, s, pista, [this.ceu, this.linha.mesh])
     s.add(this.fantasma, this.carro)
+    // a película de água no asfalto e as luzes na chuva (molhado3d.ts), com a cena toda montada
+    this.chuvaNaPista = new ChuvaNaPista({
+      cena: s, asfalto: matAsfalto, seco: !(chuva || muda), amb, pista: pista.def.id, molhavel: chuva || muda, leve,
+      chao: (x, z) => this.terreno.altura(x, -z), carro: this.carro, def, rivais: () => this.rivais, defRivais: () => this.defRivais,
+      queda: () => (this.queda && quedaDo(clima) !== "neve" ? this.queda : null), parabrisa: () => this.parabrisa, cockpit: this.cockpit, vidro, sol: this.luzSol, ceu: this.ceu,
+    })
   }
+
+  /** A vitrine (F8, "Chuva de verdade"): chuva e noite por cima de qualquer prova, só no desenho. */
+  chuvaDeVitrine(ligar: boolean, noite = true) { this.chuvaNaPista.forcar(ligar, noite) }
 
   /** Lista o cenário parado e pequeno (antes de entrarem carros, linha e partículas). */
 
@@ -676,7 +693,7 @@ export class Cena3D {
       this.scene.add(g)
       return g
     })
-    if (this.escuro && quais.length) { this.brilhoRivais = new BrilhoRivais(quais.length); this.scene.add(this.brilhoRivais.pontos) }
+    if (this.escuro && quais.length && !this.haloNaChuva) { this.brilhoRivais = new BrilhoRivais(quais.length); this.scene.add(this.brilhoRivais.pontos) }
   }
 
   /**
@@ -1207,7 +1224,8 @@ export class Cena3D {
       this.queda.atualizar(h, this.camera.position, this.ar, tp?.forca ?? 0.5, cai)
       this.queda.obj.visible = coberto < 1 && cai > 0
     }
-    if (this.parabrisa && this.cockpit.visible) this.parabrisa.atualizar(h, tp?.forca ?? 0.5, coberto > 0.5, cai)
+    if (this.parabrisa && this.cockpit.visible) this.parabrisa.atualizar(h, tp?.forca ?? 0.5, coberto > 0.5, cai, v, this.ayS)
+    this.chuvaNaPista.quadro(h, this.camera, tp ? tp.molhada : this.spray === SPRAY.chuva ? 1 : 0, tp ? tp.forca * cai : this.spray === SPRAY.chuva ? 0.5 : 0, coberto > 0.5, this.cockpit.visible, this.ar, v, this.ayS)
     if (tp?.roteiro) this.molharAsfalto(tp.molhada)
     // só na câmera de trás do carro: quem cola na traseira não tapa a vista
     const deTras = !capo && !dentro && !vista && !resgate && !this.podio && !this.olharDe
@@ -1245,8 +1263,15 @@ export class Cena3D {
    * quem vem pela pista, e esconde os carros da corrida. A câmera passa a balançar na frente
    * dele (`olharPodio`) até `esconderPodio`.
    */
-  mostrarPodio(top: readonly NoPodio[]) {
+  mostrarPodio(top: readonly NoPodio[], fim?: Omit<OpcoesFim, "pista" | "leve">) {
     this.esconderPodio()
+    // o fim de corrida de cinema (fim-de-corrida.ts, estudo 22): o palco se põe sozinho na pista
+    if (fim) {
+      const g = montarCerimonia(top, { ...fim, pista: this.pista, leve: this.leve })
+      this.scene.add(g)
+      this.podio = g; this.podioT = 0
+      return
+    }
     const p = this.pista, i = Math.round(40 / PASSO) % p.n, h = p.rumo[i]
     const g = montarPodio(top)
     g.position.set(p.x[i], p.z[i], -p.y[i])
@@ -1258,6 +1283,7 @@ export class Cena3D {
 
   esconderPodio() {
     if (!this.podio) return
+    ;(this.podio.userData.cerimonia as Cerimonia | undefined)?.destruir()
     this.scene.remove(this.podio); soltar(this.podio)
     this.podio = null
     this.carro.visible = true
@@ -1270,10 +1296,20 @@ export class Cena3D {
   private olharPodio(h: number) {
     const g = this.podio!, c = PODIO.cam
     this.podioT += h
-    animarPodio(g, this.podioT)
+    const fim = g.userData.cerimonia as Cerimonia | undefined
+    if (fim) fim.quadro(this.podioT)
+    else animarPodio(g, this.podioT)
     this.carro.visible = false; this.fantasma.visible = false; this.cockpit.visible = false; this.linha.mesh.visible = false
     this.verPorFora(true)
     for (const r of this.rivais) r.visible = false
+    if (fim) {
+      // a câmera do roteiro (os cortes de cada etapa)
+      this.camera.position.copy(fim.de); this.camPos.copy(fim.de)
+      this.camera.up.set(0, 1, 0)
+      this.camera.lookAt(fim.para)
+      if (Math.abs(this.camera.fov - fim.fov) > 0.05 || this.camera.near !== 0.3) { this.camera.fov = fim.fov; this.camera.near = 0.3; this.camera.updateProjectionMatrix() }
+      return
+    }
     const a = c.balanco * Math.sin(this.podioT * c.vel)
     // um pouco mais longe no começo: a câmera chega perto do pódio nos primeiros segundos
     const d = c.dist + 10 * Math.exp(-this.podioT * 0.8)
@@ -1285,6 +1321,7 @@ export class Cena3D {
 
   destruir() {
     this.parabrisa?.destruir()
+    this.chuvaNaPista.destruir()
     soltar(this.scene)
     this.retrovisor.destruir()
     this.renderer.dispose()

@@ -2,11 +2,13 @@
 // 18/12 e as estações de 08/12; o dono pediu (19/12) que as estações ornassem com o que veio
 // depois: na chuva as gotas vão juntando no vidro e o limpador passa e limpa; na neve, flocos.
 //
-// Uma malha (o vidro, com um shader que sabe onde o limpador acabou de passar) e as duas palhetas.
-// Nada disso existe no seco nem nas câmeras de fora.
+// Duas malhas: o vidro (as gotas são todas do shader, que sabe onde o limpador acabou de passar:
+// estudo 22, frente 6) e as duas palhetas juntas. Nada disso existe no seco nem nas câmeras de fora.
 import {
-  BoxGeometry, CanvasTexture, Group, Mesh, MeshLambertMaterial, PlaneGeometry, RepeatWrapping, ShaderMaterial, Vector2, type Vector3,
+  BoxGeometry, type BufferGeometry, type Camera, Color, Float32BufferAttribute, FramebufferTexture, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector2,
+  Vector3, type WebGLRenderer,
 } from "three"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 
 export interface Vidro { base: Vector3; topo: Vector3; largura: number }
 
@@ -43,28 +45,32 @@ export function desdeQuePassou(ang: number, tau: number, ida: number, ciclo: num
   return tau - t2
 }
 
-function texGotas(neve: boolean): CanvasTexture {
-  const cv = document.createElement("canvas"); cv.width = cv.height = 256
-  const x = cv.getContext("2d")!
-  let s = 9
-  const a = () => ((s = (s * 16807) % 2147483647) / 2147483647)
-  for (let k = 0; k < (neve ? 160 : 260); k++) {
-    const cx = a() * 256, cy = a() * 256, r = neve ? 2 + a() * 6 : 2 + a() * a() * 9
-    const g = x.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 0, cx, cy, r)
-    if (neve) { g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(0.6, "rgba(240,245,250,.8)"); g.addColorStop(1, "rgba(220,230,240,0)") }
-    else { g.addColorStop(0, "rgba(240,246,252,.9)"); g.addColorStop(0.5, "rgba(170,185,200,.5)"); g.addColorStop(0.82, "rgba(25,32,42,.6)"); g.addColorStop(1, "rgba(25,32,42,0)") }
-    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill()
-    if (!neve && r > 4 && a() < 0.5) { // um risco escorrido abaixo das gotas maiores
-      x.fillStyle = "rgba(170,185,200,.25)"; x.fillRect(cx - 0.6, cy, 1.2, 6 + a() * 14)
-    }
-  }
-  const t = new CanvasTexture(cv)
-  t.wrapS = t.wrapT = RepeatWrapping
-  return t
+/**
+ * As gotas no vidro (estudo 22, frente 6; dono, 26/12: "mais real, chuva de vdd, não aquele png, e
+ * com limpador de vdd"). Tudo no shader, sem textura parada. Medidas em m no plano do vidro:
+ * - `paradas`: as gotículas que caem e ficam (célula de `cel` m, raio de `raio` da célula);
+ * - `escorre`: as gotas grandes que correm, numa grade de `cel` m que anda com a água: paradas, a
+ *   gota desce devagar (`desce` m/s, aos trancos); rápido, o vento a empurra para cima (`sobe` m/s
+ *   de `de` a `ate` m/s do carro) e a curva para o lado (`lado` m/s por m/s²); atrás dela fica o
+ *   rastro com gotículas;
+ * - uma gota só existe se caiu depois da última passada da palheta (`desde()`): a palheta limpa e a
+ *   chuva volta a encher sozinha; cada gotícula vive LIMPADOR.enche × `enche` s (na neve, encheNeve)
+ *   e cai de novo, e a gota que escorre, `vida` s;
+ * - `veu`: s do filme de água que a borracha deixa e evapora; `empurra`: a faixa de água na frente
+ *   da palheta (rad⁻¹: quanto mais, mais fina);
+ * - `refrata`: px (fração da altura da tela) que a lente da gota desloca o que está atrás (cópia do
+ *   quadro; no Gráficos Leve, um fundo falso: céu embaixo e chão em cima, a lente invertida).
+ * Na neve as paradas são flocos que derretem em `derrete` da vida e viram gota.
+ */
+export const GOTAS = {
+  paradas: { cel: 0.026, raio: [0.15, 0.4] as const, densidade: 0.7 },
+  escorre: { cel: [0.07, 0.16] as const, densidade: 0.5, vida: 4.5, desce: 0.035, sobe: 0.45, de: 8, ate: 30, lado: 0.004 },
+  enche: 1.85, veu: 0.35, empurra: 40, refrata: 0.035, derrete: 0.6,
+  /** As cores do fundo falso (céu, chão), de dia e de noite. */
+  falso: { dia: [0xa9b4bf, 0x3b3f45] as const, noite: [0x1d2230, 0x0a0b0e] as const },
 }
 
 const FRAG = /* glsl */ `
-  uniform sampler2D uGotas;
   uniform vec2 uTam;
   uniform vec2 uPiv0;
   uniform vec2 uPiv1;
@@ -72,10 +78,23 @@ const FRAG = /* glsl */ `
   uniform float uTau;
   uniform float uIda;
   uniform float uCiclo;
-  uniform float uEnche;
   uniform float uForca;
   uniform float uLuz;
-  uniform vec2 uRepete;
+  uniform float uT;
+  uniform float uVida1;
+  uniform float uFluxo;
+  uniform float uDeriva;
+  uniform float uVelY;
+  uniform float uAng;
+  uniform float uGira;
+  uniform float uNeve;
+  uniform float uUsaQuadro;
+  uniform sampler2D uQuadro;
+  uniform vec2 uOrigem;
+  uniform vec2 uTamQuadro;
+  uniform float uRefrPx;
+  uniform vec3 uCeu;
+  uniform vec3 uChao;
   varying vec2 vUv;
   float desde(vec2 p, vec2 piv) {
     vec2 d = p - piv;
@@ -86,13 +105,91 @@ const FRAG = /* glsl */ `
     if (uTau < t2) return uTau - t1;
     return uTau - t2;
   }
+  // a sorte de cada célula (repete a cada 256 células: a água que anda dá a volta sem pular)
+  vec4 sorte(vec2 c) {
+    c = mod(c, 256.0);
+    return fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(57.3, 97.1)))) * 43758.5453);
+  }
+  // a faixa de água empurrada na frente da palheta (o lado para onde ela vai)
+  float naFrente(vec2 p, vec2 piv) {
+    vec2 d = p - piv;
+    if (length(d) > uR || d.y < -0.01) return 0.0;
+    float a = (atan(d.y, d.x) - uAng) * uGira;
+    return a > 0.0 ? exp(-a * ${GOTAS.empurra.toFixed(1)}) : 0.0;
+  }
   void main() {
     vec2 p = vUv * uTam;
     float s = min(desde(p, uPiv0), desde(p, uPiv1));
-    vec4 g = texture2D(uGotas, vUv * uRepete);
-    float a = g.a * clamp(s / uEnche, 0.0, 1.0) * uForca;
-    if (a < 0.01) discard;
-    gl_FragColor = vec4(g.rgb * uLuz, a);
+    vec2 n = vec2(0.0);   // a lente: para onde a gota entorta o que está atrás
+    float cob = 0.0;      // quanto do pixel é água
+    float neve = 0.0;     // quanto é floco (ainda não derreteu)
+
+    // 1. as gotículas que caem e ficam (na neve, flocos que derretem)
+    vec2 g1 = p / ${GOTAS.paradas.cel.toFixed(3)};
+    vec2 id1 = floor(g1), f1 = fract(g1) - 0.5;
+    vec4 h1 = sorte(id1);
+    float vida1 = uVida1;
+    float idade1 = fract(uT / vida1 + h1.z) * vida1;
+    float vivo1 = step(idade1, s) * step(h1.w, uForca * ${GOTAS.paradas.densidade.toFixed(2)});
+    float r1 = mix(${GOTAS.paradas.raio[0].toFixed(2)}, ${GOTAS.paradas.raio[1].toFixed(2)}, h1.x * h1.y);
+    vec2 d1 = f1 - (h1.xy - 0.5) * 0.5;
+    float q1 = length(d1) / r1;
+    if (uNeve > 0.5) q1 /= 0.8 + 0.2 * sin(atan(d1.y, d1.x) * 6.0 + h1.z * 6.28); // o floco é estrelado
+    float m1 = vivo1 * (1.0 - smoothstep(0.75, 1.0, q1)) * smoothstep(0.0, 0.15, idade1);
+    n += d1 / r1 * m1;
+    cob = max(cob, m1);
+    neve = uNeve * m1 * (1.0 - smoothstep(${GOTAS.derrete.toFixed(2)}, 1.0, idade1 / vida1));
+
+    // 2. as gotas que escorrem, com o rastro (na neve, poucas: a água do floco derretido)
+    vec2 cel = vec2(${GOTAS.escorre.cel[0].toFixed(3)}, ${GOTAS.escorre.cel[1].toFixed(3)});
+    vec2 g2 = vec2(p.x + uDeriva, p.y - uFluxo) / cel;
+    vec2 id2 = floor(g2), f2 = fract(g2) - 0.5;
+    vec4 h2 = sorte(id2 + 17.0);
+    float vida2 = ${GOTAS.escorre.vida.toFixed(2)};
+    float idade2 = fract(uT / vida2 + h2.z) * vida2;
+    float vivo2 = step(idade2, s) * step(h2.w, uForca * ${GOTAS.escorre.densidade.toFixed(2)} * (1.0 - 0.7 * uNeve));
+    vivo2 *= smoothstep(0.0, 0.2, idade2) * (1.0 - smoothstep(vida2 * 0.85, vida2, idade2));
+    float zig = 0.1 * sin(f2.y * 4.0 + h2.z * 6.28);
+    vec2 cab = vec2((h2.x - 0.5) * 0.5, -0.25 + 0.5 * h2.y);
+    vec2 d2 = (f2 - cab - vec2(zig, 0.0)) * cel;          // em m
+    float r2 = 0.005 + 0.004 * h2.w;
+    float q2 = length(d2 * vec2(1.0, 0.8)) / r2;
+    float m2 = vivo2 * (1.0 - smoothstep(0.8, 1.0, q2));
+    n += d2 / r2 * m2;
+    cob = max(cob, m2);
+    // o rastro: atrás da gota (contra o sentido em que ela anda), fino, só onde ela já passou depois da palheta
+    float sentido = uVelY >= 0.0 ? 1.0 : -1.0;
+    float atras = (cab.y - f2.y) * sentido * cel.y;       // m atrás da cabeça
+    float compR = cel.y * 0.4 * clamp(abs(uVelY) * 3.0 + 0.3, 0.0, 1.0);
+    float tR = vivo2 * step(0.0, atras) * (1.0 - smoothstep(0.0, compR, atras)) * step(atras / max(abs(uVelY), 0.02), s);
+    float lado = abs(d2.x);
+    float fio = tR * (1.0 - smoothstep(0.0, r2 * 0.35, lado)) * 0.5;
+    // as gotículas que o rastro deixa
+    float gg = fract(atras / 0.011 + h2.x * 3.0) - 0.5;
+    float gota = tR * (1.0 - smoothstep(0.18, 0.42, length(vec2(lado / (r2 * 0.6), gg * 2.0)))) * step(0.004, atras);
+    cob = max(cob, max(fio, gota * 0.9));
+    n += vec2(d2.x / r2, gg) * gota * 0.6;
+
+    // 3. a palheta: o filme que ela deixa e a água que ela empurra
+    float veu = 1.0 - smoothstep(0.0, ${GOTAS.veu.toFixed(2)}, s);
+    float frente = max(naFrente(p, uPiv0), naFrente(p, uPiv1)) * step(0.001, abs(uGira)) * uForca;
+    cob = max(cob, max(veu * 0.25, frente * 0.8));
+    n += vec2(0.0, frente * 0.5) + veu * 0.1 * vec2(sin(p.x * 90.0), cos(p.y * 70.0));
+
+    if (cob < 0.01) discard;
+    // o que se vê através da água: a cópia do quadro deslocada pela lente (imagem invertida) ou o fundo falso
+    vec3 fundo;
+    if (uUsaQuadro > 0.5) {
+      vec2 sc = (gl_FragCoord.xy - uOrigem - n * uRefrPx) / uTamQuadro;
+      fundo = texture2D(uQuadro, clamp(sc, vec2(0.001), vec2(0.999))).rgb;
+    } else {
+      fundo = mix(uChao, uCeu, clamp(0.5 - n.y * 0.6, 0.0, 1.0));
+    }
+    float borda = smoothstep(0.45, 1.0, length(n));
+    float brilho = pow(max(0.0, dot(normalize(n + vec2(1e-4)), vec2(-0.45, 0.89))), 6.0) * borda;
+    vec3 cor = fundo * (1.0 - 0.5 * borda) + vec3(0.35 * brilho) * uLuz;
+    cor = mix(cor, vec3(0.93, 0.95, 0.98) * uLuz, neve);
+    gl_FragColor = vec4(cor, clamp(cob, 0.0, 1.0) * (uUsaQuadro > 0.5 ? 0.97 : 0.8));
   }
 `
 const VERT = /* glsl */ `
@@ -101,30 +198,82 @@ const VERT = /* glsl */ `
 `
 
 /**
+ * As duas palhetas numa malha (uma chamada; eram duas): braço, mola e borracha de cada uma, giradas
+ * no vertex shader pelo mesmo ângulo, cada uma no pivô dela (`aQual` 0 ou 1).
+ */
+const VERT_PALHETA = /* glsl */ `
+  attribute float aQual;
+  uniform float uAng;
+  uniform vec2 uPiv0;
+  uniform vec2 uPiv1;
+  varying float vLuz;
+  void main() {
+    float c = cos(uAng), s = sin(uAng);
+    vec2 piv = mix(uPiv0, uPiv1, aQual);
+    vec3 q = vec3(c * position.x - s * position.y + piv.x, s * position.x + c * position.y + piv.y, position.z);
+    vLuz = 0.35 + 0.65 * max(0.0, normal.z);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.0);
+  }
+`
+const FRAG_PALHETA = /* glsl */ `
+  uniform float uLuz;
+  varying float vLuz;
+  void main() { gl_FragColor = vec4(vec3(0.07, 0.075, 0.08) * vLuz * uLuz + vec3(0.015), 1.0); }
+`
+
+/** Uma palheta deitada em +x a partir do pivô: a mola no pivô, o braço até a ponta e a borracha. */
+function pecasDaPalheta(R: number, qual: number): BufferGeometry[] {
+  const pecas = [
+    new BoxGeometry(0.04, 0.04, 0.026).translate(0, 0, 0.013), // a mola no pivô
+    new BoxGeometry(R * 0.97, 0.011, 0.009).translate(R * 0.485, 0, 0.016), // o braço
+    new BoxGeometry(R * 0.68, 0.02, 0.012).translate(R * 0.64, -0.004, 0.006), // a borracha
+    new BoxGeometry(R * 0.68, 0.006, 0.02).translate(R * 0.64, 0.006, 0.012), // a lâmina de cima da borracha
+  ]
+  for (const g of pecas) g.setAttribute("aQual", new Float32BufferAttribute(new Float32Array(g.getAttribute("position").count).fill(qual), 1))
+  return pecas
+}
+
+/**
  * O vidro molhado de uma cabine (`cabine.userData.parabrisa`). Vai no grupo da cabine: rola e
- * mergulha com o carro e só aparece quando ela aparece.
+ * mergulha com o carro e só aparece quando ela aparece. `refrata`: as gotas mostram a cópia do
+ * quadro deslocada (gráfico normal); sem, um fundo falso (Leve).
  */
 export class ParaBrisaMolhado {
   readonly grupo = new Group()
   private readonly mat: ShaderMaterial
-  private readonly palhetas: Group[] = []
+  private readonly matPalhetas: ShaderMaterial
+  private readonly palhetas: Mesh
   private tau = 0
   private ida: number = LIMPADOR.ida[0]
   private ciclo: number = LIMPADOR.ida[0] + LIMPADOR.pausa[0]
   private readonly neve: boolean
+  /** A água que anda no vidro (m, com a volta a cada 256 células) e o ângulo da palheta no quadro antes. */
+  private fluxo = 0
+  private deriva = 0
+  private angAntes: number = LIMPADOR.de
+  private t = 0
+  private refrata: boolean
+  private quadro: FramebufferTexture | null = null
+  private readonly cantos = [new Vector3(), new Vector3(), new Vector3(), new Vector3()]
+  private readonly tela = new Vector2()
+  private readonly vidro: Mesh
 
-  constructor(v: Vidro, neve: boolean, escuro = false) {
+  constructor(v: Vidro, neve: boolean, escuro = false, refrata = false) {
     this.neve = neve
+    this.refrata = refrata
     const W = v.largura, dx = v.base.x - v.topo.x, dy = v.topo.y - v.base.y, H = Math.hypot(dx, dy)
     // pivôs das palhetas embaixo (em metros no plano do vidro, da beira esquerda), e o comprimento
     const piv0 = new Vector2(W * 0.1, 0), piv1 = new Vector2(W * 0.55, 0), R = Math.min(W * 0.48, H * 0.95)
-    const tex = texGotas(neve)
+    const [ceu, chao] = escuro ? GOTAS.falso.noite : GOTAS.falso.dia
     this.mat = new ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
       uniforms: {
-        uGotas: { value: tex }, uTam: { value: new Vector2(W, H) }, uPiv0: { value: piv0 }, uPiv1: { value: piv1 }, uR: { value: R },
-        uTau: { value: 0 }, uIda: { value: this.ida }, uCiclo: { value: this.ciclo }, uEnche: { value: neve ? LIMPADOR.encheNeve : LIMPADOR.enche },
-        uForca: { value: 0 }, uLuz: { value: escuro ? 0.45 : 1 }, uRepete: { value: new Vector2(W / 0.6, H / 0.6) },
+        uTam: { value: new Vector2(W, H) }, uPiv0: { value: piv0 }, uPiv1: { value: piv1 }, uR: { value: R },
+        uTau: { value: 0 }, uIda: { value: this.ida }, uCiclo: { value: this.ciclo },
+        uForca: { value: 0 }, uLuz: { value: escuro ? 0.45 : 1 }, uT: { value: 0 }, uVida1: { value: (neve ? LIMPADOR.encheNeve : LIMPADOR.enche) * GOTAS.enche }, uFluxo: { value: 0 }, uDeriva: { value: 0 }, uVelY: { value: -GOTAS.escorre.desce },
+        uAng: { value: LIMPADOR.de }, uGira: { value: 0 }, uNeve: { value: neve ? 1 : 0 },
+        uUsaQuadro: { value: 0 }, uQuadro: { value: null }, uOrigem: { value: new Vector2() }, uTamQuadro: { value: new Vector2(1, 1) }, uRefrPx: { value: 20 },
+        uCeu: { value: new Color(ceu) }, uChao: { value: new Color(chao) },
       },
     })
     // o vidro: um plano no espaço dele (x na largura, y subindo o vidro, normal +z), virado para o
@@ -135,29 +284,78 @@ export class ParaBrisaMolhado {
     plano.rotation.y = -Math.PI / 2
     const vidro = new Mesh(new PlaneGeometry(W, H), this.mat)
     vidro.renderOrder = 2
+    // a cópia do quadro sai na hora de desenhar o vidro: o mundo e a chuva de fora já estão na tela
+    vidro.onBeforeRender = (r, _s, cam) => this.copiar(r, cam)
     plano.add(vidro)
-    // as palhetas: braço preto do pivô até a ponta, rente ao vidro e por cima das gotas que empurra
-    const braco = new BoxGeometry(R, 0.018, 0.012).translate(R / 2, 0, 0)
-    const preto = new MeshLambertMaterial({ color: 0x111111 })
-    for (const pv of [piv0, piv1]) {
-      const g = new Group(); g.position.set(pv.x - W / 2, pv.y - H / 2 + 0.01, 0.004)
-      g.add(new Mesh(braco, preto))
-      plano.add(g); this.palhetas.push(g)
-    }
+    this.vidro = vidro
+    // as palhetas: rente ao vidro e por cima das gotas que empurram
+    this.matPalhetas = new ShaderMaterial({
+      vertexShader: VERT_PALHETA, fragmentShader: FRAG_PALHETA,
+      uniforms: {
+        uAng: { value: LIMPADOR.de }, uLuz: { value: escuro ? 0.6 : 1 },
+        uPiv0: { value: new Vector2(piv0.x - W / 2, piv0.y - H / 2 + 0.01) }, uPiv1: { value: new Vector2(piv1.x - W / 2, piv1.y - H / 2 + 0.01) },
+      },
+    })
+    const geo = mergeGeometries([...pecasDaPalheta(R, 0), ...pecasDaPalheta(R * 0.94, 1)], false)!
+    this.palhetas = new Mesh(geo, this.matPalhetas)
+    this.palhetas.position.z = 0.004
+    this.palhetas.frustumCulled = false
+    plano.add(this.palhetas)
     deitado.add(plano)
     this.grupo.add(deitado)
     this.grupo.visible = false
   }
 
   /**
+   * A cópia do que já foi desenhado, só no retângulo do vidro na tela (o vidro de dentro quase não
+   * mexe na tela: a textura só muda de tamanho se o vidro passar dela). Falhou, segue com o fundo falso.
+   */
+  private copiar(r: WebGLRenderer, cam: Camera) {
+    const u = this.mat.uniforms
+    if (!this.refrata || r.getRenderTarget() !== null || (u.uForca.value as number) < 0.02) { u.uUsaQuadro.value = 0; return }
+    try {
+      const buf = r.getDrawingBufferSize(this.tela), W = buf.x, H = buf.y
+      const g = this.vidro.geometry as PlaneGeometry, a = g.parameters.width / 2, b = g.parameters.height / 2
+      let x0 = W, y0 = H, x1 = 0, y1 = 0, atras = false
+      for (let k = 0; k < 4; k++) {
+        const c = this.cantos[k].set(k & 1 ? a : -a, k & 2 ? b : -b, 0).applyMatrix4(this.vidro.matrixWorld).project(cam)
+        if (c.z > 1) atras = true
+        const px = (c.x * 0.5 + 0.5) * W, py = (c.y * 0.5 + 0.5) * H
+        x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py)
+      }
+      if (atras) { x0 = 0; y0 = 0; x1 = W; y1 = H }
+      const folga = 16
+      x0 = Math.max(0, Math.floor(x0 - folga)); y0 = Math.max(0, Math.floor(y0 - folga))
+      x1 = Math.min(W, Math.ceil(x1 + folga)); y1 = Math.min(H, Math.ceil(y1 + folga))
+      if (x1 - x0 < 8 || y1 - y0 < 8) { u.uUsaQuadro.value = 0; return }
+      // a textura em degraus de 64 px: muda pouco, e nunca maior que a tela
+      const tw = Math.min(W, Math.ceil((x1 - x0) / 64) * 64), th = Math.min(H, Math.ceil((y1 - y0) / 64) * 64)
+      const q = this.quadro
+      if (!q || q.image.width < tw || q.image.height < th || q.image.width > tw * 1.6 || q.image.height > th * 1.6) {
+        q?.dispose()
+        this.quadro = new FramebufferTexture(tw, th)
+      }
+      const t = this.quadro!, ox = Math.min(x0, W - t.image.width), oy = Math.min(y0, H - t.image.height)
+      ;(u.uOrigem.value as Vector2).set(ox, oy)
+      r.copyFramebufferToTexture(t, (u.uOrigem.value as Vector2))
+      u.uQuadro.value = t
+      ;(u.uTamQuadro.value as Vector2).set(t.image.width, t.image.height)
+      u.uRefrPx.value = H * GOTAS.refrata
+      u.uUsaQuadro.value = 1
+    } catch { this.refrata = false; u.uUsaQuadro.value = 0 }
+  }
+
+  /**
    * Um quadro: `forca` (0..1) quanta chuva cai; `coberto` no túnel não chove (as gotas ficam,
    * o limpador para no próximo descanso). Na garoa o limpador dá uma passada e espera; na
-   * pancada, vai e volta sem parar. `cai` (0..1): no "Vai chover" seco, nada no vidro.
+   * pancada, vai e volta sem parar. `cai` (0..1): no "Vai chover" seco, nada no vidro. `vel` (m/s)
+   * e `lateral` (m/s²) do carro: rápido, a água sobe e abre para o lado da curva.
    */
-  atualizar(dt: number, forca: number, coberto = false, cai = 1) {
+  atualizar(dt: number, forca: number, coberto = false, cai = 1, vel = 0, lateral = 0) {
     if (cai < 0.05) coberto = true
-    const L = LIMPADOR, f = coberto ? 0 : Math.min(1, Math.max(0, forca))
+    const L = LIMPADOR, E = GOTAS.escorre, f = coberto ? 0 : Math.min(1, Math.max(0, forca))
     this.tau += dt
+    this.t += dt
     if (this.tau >= this.ciclo) {
       // o próximo ciclo segue a chuva de agora (na neve, sempre o ritmo do meio)
       const k = this.neve ? 0.5 : f
@@ -165,15 +363,32 @@ export class ParaBrisaMolhado {
       this.ida = L.ida[0] + (L.ida[1] - L.ida[0]) * k
       this.ciclo = this.ida + L.pausa[0] + (L.pausa[1] - L.pausa[0]) * k
     }
+    // a água no vidro: parado desce aos trancos; rápido o vento a leva para cima e a curva, para o lado
+    const rapido = Math.min(1, Math.max(0, (vel - E.de) / (E.ate - E.de))), suave = rapido * rapido * (3 - 2 * rapido)
+    const tranco = 0.5 + 0.5 * Math.sin(this.t * 1.7) ** 2
+    const velY = (-E.desce * tranco * (1 - suave) + E.sobe * suave) * (this.neve ? 0.4 : 1)
+    const volta = (x: number, m: number) => ((x % m) + m) % m
+    this.fluxo = volta(this.fluxo + velY * dt, E.cel[1] * 256)
+    this.deriva = volta(this.deriva + Math.max(-0.12, Math.min(0.12, lateral * E.lado)) * suave * dt, E.cel[0] * 256)
     const u = this.mat.uniforms
     u.uTau.value = this.tau; u.uIda.value = this.ida; u.uCiclo.value = this.ciclo
-    u.uForca.value += ((this.neve ? 0.9 : 0.35 + 0.65 * f) * Math.min(1, cai) - u.uForca.value) * Math.min(1, dt * 0.5)
+    u.uT.value = this.t; u.uFluxo.value = this.fluxo; u.uDeriva.value = this.deriva; u.uVelY.value = velY
+    u.uForca.value += ((this.neve ? 0.9 : 0.35 + 0.65 * f) * Math.min(1, cai) - (u.uForca.value as number)) * Math.min(1, dt * 0.5)
     const ang = anguloDoLimpador(this.tau, this.ida)
-    for (const g of this.palhetas) g.rotation.z = ang
+    u.uAng.value = ang
+    u.uGira.value = ang > this.angAntes + 1e-5 ? 1 : ang < this.angAntes - 1e-5 ? -1 : 0
+    this.angAntes = ang
+    this.matPalhetas.uniforms.uAng.value = ang
   }
 
+  /** As chamadas de desenho que o para-brisa custa de dentro (o vidro e as palhetas). */
+  get chamadas() { return 2 }
+
   destruir() {
-    (this.mat.uniforms.uGotas.value as CanvasTexture).dispose()
+    this.quadro?.dispose()
     this.mat.dispose()
+    this.matPalhetas.dispose()
+    this.vidro.geometry.dispose()
+    this.palhetas.geometry.dispose()
   }
 }

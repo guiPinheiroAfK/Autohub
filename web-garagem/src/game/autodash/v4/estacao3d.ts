@@ -5,9 +5,9 @@
 // Tudo instanciado (uma chamada de desenho por tipo de peça) e as partículas numa caixa que
 // anda com a câmera: o custo não cresce com o tamanho da pista.
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, IcosahedronGeometry, InstancedMesh,
-  LineBasicMaterial, LineSegments, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, type Scene, SphereGeometry, TorusGeometry,
-  DoubleSide, type Vector3,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, IcosahedronGeometry,
+  InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, type Scene,
+  ShaderMaterial, SphereGeometry, TorusGeometry, DoubleSide, Vector3,
 } from "three"
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js"
 import type { Clima } from "./clima"
@@ -226,45 +226,182 @@ function texFloco(): CanvasTexture {
 }
 
 /**
+ * A chuva de verdade (estudo 22, frente 6; dono, 26/12: "chuva de vdd, não aquele png" e "faróis
+ * que iluminam e passam pela chuva com aquela sensação"). Antes eram 2400 linhas de 1 px mexidas
+ * na CPU; agora cada gota é um risco (dois triângulos) que o vertex shader põe na caixa em volta da
+ * câmera, deita pela velocidade da gota menos a da câmera (a 200 km/h o risco quase deita na
+ * direção do carro: é isso que vende a velocidade) e acende quando cai dentro do facho de um dos
+ * `focos` faróis mais perto. Zero conta por gota na CPU, uma chamada de desenho.
+ *
+ * `n` riscos no gráfico normal; no Leve `leve` (2000 triângulos: com os riscos das luzes, o mesmo
+ * tanto de primitivas das 2400 linhas de antes). `caixa`: meia largura e meia altura (m). `exposicao`: s de "obturador" (o
+ * comprimento do risco é a velocidade relativa vezes isso, até `maxRisco` m). `perto`: m em volta
+ * do olho sem gota (de dentro, `pertoDentro`: a chuva não atravessa o vidro).
+ */
+export const CHUVA3D = {
+  n: 4200, leve: 1000, caixa: [24, 12] as const, exposicao: 0.022, maxRisco: 2.2,
+  perto: 0.6, pertoDentro: 1.6, largura: 0.0035, focos: 4,
+  /** Cor e opacidade da gota sem luz, de dia e de noite (de noite ela some no escuro e o farol a acende). */
+  dia: { cor: [0.78, 0.82, 0.87], alfa: 0.36 }, noite: { cor: [0.42, 0.47, 0.56], alfa: 0.16 },
+}
+
+const VERT_CHUVA = /* glsl */ `
+  attribute vec4 aSemente;
+  uniform vec3 uCaixa;
+  uniform vec3 uDesloc;
+  uniform vec3 uVelRel;
+  uniform float uPerto;
+  uniform float uLargura;
+  uniform float uExpo;
+  uniform float uMaxRisco;
+  uniform vec3 uCor;
+  uniform float uAlfa;
+  uniform vec3 uFocoPos[${CHUVA3D.focos}];
+  uniform vec3 uFocoDir[${CHUVA3D.focos}];
+  uniform vec3 uFocoCor[${CHUVA3D.focos}];
+  varying vec3 vCor;
+  varying float vAlfa;
+  varying vec2 vQ;
+  void main() {
+    vec3 c2 = 2.0 * uCaixa;
+    // 7 velocidades de queda (0,85 a 1,15): múltiplos de 1/20, e a queda acumulada dá a volta em
+    // 20 caixas, então nenhuma gota pula quando ela dá a volta
+    float fator = 0.85 + 0.05 * floor(aSemente.w * 7.0);
+    vec3 bruto = aSemente.xyz * c2 + vec3(uDesloc.x, -uDesloc.y * fator, uDesloc.z);
+    vec3 p = mod(bruto - cameraPosition + uCaixa, c2) - uCaixa + cameraPosition;
+    vec3 rel = p - cameraPosition;
+    float dist = length(rel);
+    vec3 cauda = uVelRel * uExpo;
+    float lc = length(cauda);
+    if (lc > uMaxRisco) cauda *= uMaxRisco / lc;
+    vec3 lado = cross(cauda, rel);
+    float ll = length(lado);
+    lado = ll > 1e-5 ? lado / ll : vec3(1.0, 0.0, 0.0);
+    // ~1 px de largura perto e longe (mais fino que isso pisca)
+    float larg = uLargura * (1.0 + dist * 0.25);
+    vec3 w = p - cauda * position.y + lado * position.x * larg;
+    // a gota dentro do facho de um farol acende (luz caindo com a distância, como o facho)
+    vec3 luz = vec3(0.0);
+    for (int i = 0; i < ${CHUVA3D.focos}; i++) {
+      vec3 d = p - uFocoPos[i];
+      float dd = length(d) + 1e-3;
+      float cone = smoothstep(0.86, 0.97, dot(d / dd, uFocoDir[i]));
+      luz += uFocoCor[i] * cone / (1.0 + 0.012 * dd * dd);
+    }
+    float some = smoothstep(uPerto, uPerto + 0.8, dist) * (1.0 - smoothstep(uCaixa.x * 0.7, uCaixa.x, dist));
+    // a Tatarchuk (2006): a chuva certa fica fraca demais; puxar o aceso para o branco, como no cinema
+    vCor = uCor + luz * 2.4;
+    vAlfa = (uAlfa + min(1.0, dot(luz, vec3(0.4))) * 0.85) * some;
+    vQ = position.xy;
+    gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+  }
+`
+const FRAG_CHUVA = /* glsl */ `
+  varying vec3 vCor;
+  varying float vAlfa;
+  varying vec2 vQ;
+  void main() {
+    float a = vAlfa * (1.0 - vQ.x * vQ.x) * (1.0 - 0.65 * vQ.y);
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(min(vCor, vec3(1.0)), a);
+  }
+`
+
+/** O material e a malha da chuva em riscos (uma chamada); `n` gotas, sementes fixas. */
+export function malhaDaChuva(n: number, escuro: boolean): Mesh {
+  const g = new InstancedBufferGeometry()
+  g.setAttribute("position", new Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], 3))
+  g.setIndex([0, 2, 1, 1, 2, 3])
+  const sem = new Float32Array(n * 4)
+  const r = sorteio(4242)
+  for (let k = 0; k < sem.length; k++) sem[k] = r()
+  g.setAttribute("aSemente", new InstancedBufferAttribute(sem, 4))
+  g.instanceCount = n
+  const C = CHUVA3D, tom = escuro ? C.noite : C.dia
+  const focos = () => Array.from({ length: C.focos }, () => new Vector3())
+  const mat = new ShaderMaterial({
+    vertexShader: VERT_CHUVA, fragmentShader: FRAG_CHUVA, transparent: true, depthWrite: false, side: DoubleSide,
+    uniforms: {
+      uCaixa: { value: new Vector3(C.caixa[0], C.caixa[1], C.caixa[0]) }, uDesloc: { value: new Vector3() }, uVelRel: { value: new Vector3(0, -QUEDA.chuva.vel, 0) },
+      uPerto: { value: C.perto }, uLargura: { value: C.largura }, uExpo: { value: C.exposicao }, uMaxRisco: { value: C.maxRisco },
+      uCor: { value: new Vector3(...tom.cor) }, uAlfa: { value: tom.alfa },
+      uFocoPos: { value: focos() }, uFocoDir: { value: focos() }, uFocoCor: { value: focos() },
+    },
+  })
+  const m = new Mesh(g, mat)
+  m.frustumCulled = false
+  return m
+}
+
+/**
  * As partículas numa caixa em volta da câmera: quem sai por um lado volta pelo outro (a chuva
- * não acaba nunca e não custa mais numa pista longa). A chuva são riscos (o caminho de uma
- * gota em ~40 ms, inclinados pelo vento); o resto, pontos que balançam ao cair.
+ * não acaba nunca e não custa mais numa pista longa). A chuva são riscos no shader (`malhaDaChuva`);
+ * o resto, pontos que balançam ao cair.
  */
 export class Precipitacao {
-  readonly obj: LineSegments | Points
+  readonly obj: Mesh | Points
   private readonly tipo: Queda
   private readonly pos: Float32Array
   private readonly fase: Float32Array
   private t = 0
   private iniciou = false
+  /** A chuva: quantas gotas no total, a queda e o vento acumulados e a velocidade da câmera (m/s, suavizada). */
+  private readonly nChuva: number
+  private readonly desloc = new Vector3()
+  private readonly velCam = new Vector3()
+  private readonly camAntes = new Vector3()
+  private temCam = false
+  /** De dentro do carro: a caixa começa depois do vidro (render3d liga junto com a cabine). */
+  dentro = false
 
-  constructor(s: Scene, tipo: Queda, escuro = false) {
+  constructor(s: Scene, tipo: Queda, escuro = false, leve = false) {
     this.tipo = tipo
     const d = QUEDA[tipo], n = d.n
+    if (tipo === "chuva") {
+      this.nChuva = leve ? CHUVA3D.leve : CHUVA3D.n
+      this.pos = new Float32Array(0); this.fase = new Float32Array(0)
+      this.obj = malhaDaChuva(this.nChuva, escuro)
+      s.add(this.obj)
+      return
+    }
+    this.nChuva = 0
     this.fase = new Float32Array(n).map(() => Math.random() * 6.3)
     const g = new BufferGeometry()
-    if (tipo === "chuva") {
-      this.pos = new Float32Array(n * 2 * 3)
-      g.setAttribute("position", new BufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage))
-      this.obj = new LineSegments(g, new LineBasicMaterial({ color: escuro ? 0x8a9ab8 : 0xc4d0dc, transparent: true, opacity: escuro ? 0.35 : 0.42, depthWrite: false }))
-    } else {
-      this.pos = new Float32Array(n * 3)
-      g.setAttribute("position", new BufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage))
-      const cores = new Float32Array(n * 3), cor = new Color()
-      const paleta = tipo === "folhas" ? [0xc2410c, 0xea580c, 0xd97706, 0xb45309] : tipo === "petalas" ? [0xf9a8d4, 0xfbcfe8, 0xfce7f3] : [0xffffff]
-      for (let k = 0; k < n; k++) cor.setHex(paleta[k % paleta.length]).toArray(cores, k * 3)
-      g.setAttribute("color", new BufferAttribute(cores, 3))
-      this.obj = new Points(g, new PointsMaterial({ size: d.tam, map: texFloco(), vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true, opacity: tipo === "neve" ? 0.95 : 0.9 }))
-    }
+    this.pos = new Float32Array(n * 3)
+    g.setAttribute("position", new BufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage))
+    const cores = new Float32Array(n * 3), cor = new Color()
+    const paleta = tipo === "folhas" ? [0xc2410c, 0xea580c, 0xd97706, 0xb45309] : tipo === "petalas" ? [0xf9a8d4, 0xfbcfe8, 0xfce7f3] : [0xffffff]
+    for (let k = 0; k < n; k++) cor.setHex(paleta[k % paleta.length]).toArray(cores, k * 3)
+    g.setAttribute("color", new BufferAttribute(cores, 3))
+    this.obj = new Points(g, new PointsMaterial({ size: d.tam, map: texFloco(), vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true, opacity: tipo === "neve" ? 0.95 : 0.9 }))
     this.obj.frustumCulled = false
     s.add(this.obj)
   }
 
+  /**
+   * Os faróis que acendem a chuva (no máximo CHUVA3D.focos; os outros apagados): posição, direção
+   * (unitária) e cor já com a força. Só na chuva.
+   */
+  focar(k: number, px: number, py: number, pz: number, dx: number, dy: number, dz: number, r: number, g: number, b: number) {
+    if (this.tipo !== "chuva" || k >= CHUVA3D.focos) return
+    const u = (this.obj.material as ShaderMaterial).uniforms
+    ;(u.uFocoPos.value as Vector3[])[k].set(px, py, pz)
+    ;(u.uFocoDir.value as Vector3[])[k].set(dx, dy, dz)
+    ;(u.uFocoCor.value as Vector3[])[k].set(r, g, b)
+  }
+
+  /** Apaga os faróis da chuva a partir do `k` (os que não acharam carro neste quadro). */
+  apagarFocos(k = 0) {
+    if (this.tipo !== "chuva") return
+    const cor = (this.obj.material as ShaderMaterial).uniforms.uFocoCor.value as Vector3[]
+    for (let j = k; j < cor.length; j++) cor[j].set(0, 0, 0)
+  }
+
   /** Espalha na caixa em volta de `cam` (na primeira vez e depois de um resgate longe). */
   private espalhar(cam: Vector3) {
-    const d = QUEDA[this.tipo], [L, A] = d.caixa, n = d.n, passo = this.tipo === "chuva" ? 6 : 3
+    const d = QUEDA[this.tipo], [L, A] = d.caixa, n = d.n
     for (let k = 0; k < n; k++) {
-      const o = k * passo
+      const o = k * 3
       this.pos[o] = cam.x + (Math.random() * 2 - 1) * L
       this.pos[o + 1] = cam.y + (Math.random() * 2 - 1) * A
       this.pos[o + 2] = cam.z + (Math.random() * 2 - 1) * L
@@ -277,17 +414,17 @@ export class Precipitacao {
    * `cai` (0..1) tira gotas no "Vai chover" (0: seco, nenhuma).
    */
   atualizar(dt: number, cam: Vector3, ar: { x: number; y: number }, forca: number, cai = 1) {
+    if (this.tipo === "chuva") { this.chover(dt, cam, ar, forca, cai); return }
     const d = QUEDA[this.tipo], [L, A] = d.caixa, n = d.n, P = this.pos
     if (!this.iniciou || Math.abs(P[1] - cam.y) > A * 3 || Math.abs(P[0] - cam.x) > L * 4) { this.espalhar(cam); this.iniciou = true }
     this.t += dt
     const vivos = Math.round(n * (0.3 + 0.7 * Math.min(1, Math.max(0, forca))) * Math.min(1, Math.max(0, cai)))
-    const chuva = this.tipo === "chuva", passo = chuva ? 6 : 3
-    const vx = ar.x * (chuva ? 0.5 : 0.35), vz = -ar.y * (chuva ? 0.5 : 0.35)
+    const vx = ar.x * 0.35, vz = -ar.y * 0.35
     for (let k = 0; k < vivos; k++) {
-      const o = k * passo, f = this.fase[k]
+      const o = k * 3, f = this.fase[k]
       const bal = d.balanco ? Math.sin(this.t * 1.3 + f) * d.balanco : 0
       P[o] += (vx + bal) * dt
-      P[o + 1] -= d.vel * (chuva ? 0.85 + 0.3 * ((f * 7) % 1) : 0.7 + 0.6 * ((f * 7) % 1)) * dt
+      P[o + 1] -= d.vel * (0.7 + 0.6 * ((f * 7) % 1)) * dt
       P[o + 2] += (vz + (d.balanco ? Math.cos(this.t * 1.1 + f * 1.7) * d.balanco * 0.6 : 0)) * dt
       // de volta para a caixa
       if (P[o + 1] < cam.y - A) P[o + 1] += 2 * A
@@ -296,21 +433,41 @@ export class Precipitacao {
       else if (P[o] > cam.x + L) P[o] -= 2 * L
       if (P[o + 2] < cam.z - L) P[o + 2] += 2 * L
       else if (P[o + 2] > cam.z + L) P[o + 2] -= 2 * L
-      if (chuva) { // o risco: a gota e onde ela estava ~40 ms antes
-        P[o + 3] = P[o] - vx * 0.04; P[o + 4] = P[o + 1] + d.vel * 0.04; P[o + 5] = P[o + 2] - vz * 0.04
-      }
     }
-    this.obj.geometry.setDrawRange(0, chuva ? vivos * 2 : vivos)
+    this.obj.geometry.setDrawRange(0, vivos)
     // só sobe para a placa de vídeo o trecho vivo (na chuva fraca, ~70% do buffer fica parado)
     const pos = this.obj.geometry.getAttribute("position") as BufferAttribute
-    pos.clearUpdateRanges(); pos.addUpdateRange(0, (chuva ? vivos * 2 : vivos) * 3)
+    pos.clearUpdateRanges(); pos.addUpdateRange(0, vivos * 3)
     pos.needsUpdate = true
+  }
+
+  /**
+   * A chuva em riscos: só uniforms. A queda e o vento acumulam aqui (com a volta na caixa, sem
+   * perder precisão com o tempo) e a velocidade da câmera sai da diferença de posição, suavizada
+   * (um resgate ou a troca de câmera que pula dezenas de metros não vira um risco gigante).
+   */
+  private chover(dt: number, cam: Vector3, ar: { x: number; y: number }, forca: number, cai: number) {
+    const C = CHUVA3D, u = (this.obj.material as ShaderMaterial).uniforms, vel = QUEDA.chuva.vel
+    const vivos = Math.round(this.nChuva * (0.3 + 0.7 * Math.min(1, Math.max(0, forca))) * Math.min(1, Math.max(0, cai)))
+    ;(this.obj.geometry as InstancedBufferGeometry).instanceCount = vivos
+    const vx = ar.x * 0.5, vz = -ar.y * 0.5, L2 = 2 * C.caixa[0], A2 = 2 * C.caixa[1]
+    const d = this.desloc
+    d.x = (d.x + vx * dt) % L2; d.z = (d.z + vz * dt) % L2
+    d.y = (d.y + vel * dt) % (20 * A2)
+    if (this.temCam && dt > 0) {
+      const ix = (cam.x - this.camAntes.x) / dt, iy = (cam.y - this.camAntes.y) / dt, iz = (cam.z - this.camAntes.z) / dt
+      if (ix * ix + iy * iy + iz * iz < 120 * 120) { const k = Math.min(1, dt * 12); this.velCam.x += (ix - this.velCam.x) * k; this.velCam.y += (iy - this.velCam.y) * k; this.velCam.z += (iz - this.velCam.z) * k }
+    }
+    this.camAntes.copy(cam); this.temCam = true
+    ;(u.uDesloc.value as Vector3).copy(d)
+    ;(u.uVelRel.value as Vector3).set(vx - this.velCam.x, -vel - this.velCam.y, vz - this.velCam.z)
+    u.uPerto.value = this.dentro ? C.pertoDentro : C.perto
   }
 
   destruir() {
     this.obj.geometry.dispose()
-    const m = this.obj.material as PointsMaterial | LineBasicMaterial
-    if ("map" in m && m.map) m.map.dispose()
+    const m = this.obj.material as PointsMaterial | ShaderMaterial
+    if (m instanceof PointsMaterial && m.map) m.map.dispose()
     m.dispose()
   }
 }
