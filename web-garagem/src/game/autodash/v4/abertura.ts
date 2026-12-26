@@ -128,6 +128,15 @@ export function centroDoCruzamento(p: Pista): { x: number; y: number; rumo: numb
   return { x: p.x[c.ini] + Math.cos(h) * d, y: p.y[c.ini] + Math.sin(h) * d, rumo: h }
 }
 
+/** O voo do helicóptero da primeira tomada: o giro em volta da praça (rad), o raio e a altura (m), do começo ao fim. */
+export const VOO = { giro0: Math.PI * 0.85, giro: 0.55, raio: [78, 52], alto: [58, 28] } as const
+
+/** Onde o helicóptero está na fração `u` da tomada (o cenário de Shibuya não põe prédio alto no caminho dele). */
+export function pontoDoVoo(v: { x: number; y: number; rumo: number }, u: number): [number, number, number] {
+  const a = v.rumo + VOO.giro0 + u * VOO.giro, r = VOO.raio[0] + (VOO.raio[1] - VOO.raio[0]) * u, h = VOO.alto[0] + (VOO.alto[1] - VOO.alto[0]) * u
+  return [v.x + Math.cos(a) * r, v.y + Math.sin(a) * r, h]
+}
+
 /** O que a câmera guarda entre um quadro e outro da mesma tomada (o ponto fixo, o rumo suave). */
 export interface Memoria { k: number; fixo: [number, number, number] | null; rumo: number; lado: number }
 export const novaMemoria = (): Memoria => ({ k: -1, fixo: null, rumo: NaN, lado: 1 })
@@ -161,9 +170,9 @@ export function olharDaTomada(tm: Tomada, k: number, u: number, p: Pista, cs: re
   switch (tm.tipo) {
     case "cidade": {
       // do alto, girando devagar em volta da praça, descendo enquanto o pelotão chega
-      const v = centroDoCruzamento(p), a = v.rumo + Math.PI * 0.85 + u * 0.55, r = 78 - 26 * u, h = 58 - 30 * u
+      const v = centroDoCruzamento(p)
       const para: Olhar["para"] = [v.x - Math.cos(v.rumo) * 18 * u, v.y - Math.sin(v.rumo) * 18 * u, 0]
-      return { de: [v.x + Math.cos(a) * r, v.y + Math.sin(a) * r, h], para, fov: 52 - 8 * u }
+      return { de: pontoDoVoo(v, u), para, fov: 52 - 8 * u }
     }
     case "rasante": {
       // no chão, na beira, 50 m adiante de onde o herói estava: o pelotão vem e passa raspando

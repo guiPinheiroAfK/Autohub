@@ -15,6 +15,7 @@ import { superficie, temCalcada } from "../mundo"
 import { HORA_FIXA, PISTAS, PISTA_SHIBUYA, type Pista, montarPista, pontoLateral, projetar } from "../pista"
 import { FATORES, ritmoDe, tempoDoPiloto } from "../ritmo"
 import { definirReflexo } from "../reflexo"
+import { pontoDoVoo } from "../abertura"
 
 beforeAll(() => {
   const ctx = new Proxy({}, { get: (_t, k) => (k === "measureText" ? () => ({ width: 100 }) : k === "createRadialGradient" || k === "createLinearGradient" ? () => ({ addColorStop: () => {} }) : k === "createImageData" ? (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) : () => {}), set: () => true })
@@ -169,6 +170,30 @@ describe("Shibuya: o cenário", () => {
     // a primeira fileira fica a uns 20 m; a 2ª passa dos 35, a 3ª dos 55
     expect(alem(35)).toBeGreaterThan(longe.length * 0.3)
     expect(alem(55)).toBeGreaterThan(longe.length * 0.12)
+    // e o resto da cidade até perto da silhueta (dono: "quando a câmera sobe... tem um vazio ali")
+    expect(alem(150)).toBeGreaterThan(150)
+    expect(alem(300)).toBeGreaterThan(20)
+  }, 30_000)
+  it("o helicóptero da abertura voa por cima da praça sem atravessar prédio", () => {
+    const { p, s } = cenaDe("shibuya"), v = verticeDoCruzamento(p)!
+    const batidas: string[] = []
+    s.traverse((o) => {
+      if (!(o instanceof InstancedMesh) || o.count < 20) return
+      o.geometry.computeBoundingBox()
+      const alto = o.geometry.boundingBox!.max.y, m = new Matrix4()
+      for (let k = 0; k < o.count; k++) {
+        o.getMatrixAt(k, m)
+        const e = m.elements, x = e[12], y = -e[14], larg = Math.hypot(e[0], e[1], e[2]), fundo = Math.hypot(e[8], e[9], e[10])
+        const ux = e[0] / larg, uy = -e[2] / larg
+        for (let u = 0; u <= 1; u += 0.02) {
+          const [cx, cy, ch] = pontoDoVoo(v, u), dx = cx - x, dy = cy - y
+          const a = Math.abs(dx * ux + dy * uy) - larg / 2, b = Math.abs(-dx * uy + dy * ux) - fundo / 2
+          // a câmera (com 3 m de folga) dentro da caixa do prédio
+          if (a < 3 && b < 3 && ch < e[13] + alto + 3) { batidas.push(`u=${u.toFixed(2)} prédio ${alto} m a ${Math.hypot(dx, dy).toFixed(0)} m`); break }
+        }
+      }
+    })
+    expect(batidas).toEqual([])
   }, 30_000)
   it("gente anda nas calçadas e atravessa as faixas do Cruzamento no sinal, sem passar pela pista nem por dentro de prédio", () => {
     const { p, s } = cenaDe("shibuya"), v = verticeDoCruzamento(p)!

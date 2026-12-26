@@ -71,6 +71,8 @@ export interface Ambiente extends Luz {
   teto?: number
   /** As cores do neon que a lataria reflete (reflexo.ts): a rua de Shibuya no lugar dos morros. */
   neonNoReflexo?: readonly number[]
+  /** Sem a tela de proteção em cima do muro (tela3d.ts): a rua aberta, só a barreira. */
+  semTela?: boolean
 }
 
 export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
@@ -151,6 +153,7 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     sol: { cor: 0xc8b8ff, forca: 0.62, pos: [-200, 420, 160] }, ceuLuz: 0x7a5cc0, chaoLuz: 0x35223f, hemisferio: 1.35, ambiente: 0.44,
     neblina: [120, 760], arvores: 0, copa: 0x1d3a2a, nuvem: 0x3a2a60, nuvens: 0,
     chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0xe4e6ea, 0xd3192c], extras: toquio,
+    semTela: true,
     neonNoReflexo: [0xff2d95, 0x00d1ff, 0xb04bff, 0xff3f5e, 0x3fe0ff, 0xffd23f, 0xff8a1f],
     hora: "noite", horaFixa: true, escuro: true,
   },

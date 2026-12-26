@@ -23,6 +23,7 @@ import { FAIXA_LIVRE, atlasDeLetreiros, carroParado, deFrente, emBlocos, guardar
 import { bloco, cilindro, juntar } from "./posto-guincho3d"
 import { texFachadaNoite } from "./texturas"
 import type { Andar } from "./torcida3d"
+import { pontoDoVoo } from "./abertura"
 
 /** Letreiros de neon na fachada (marcas inventadas ou palavras comuns) e a cor do tubo. */
 export const NEON_TOQUIO = [
@@ -71,6 +72,12 @@ export const TOQUIO = {
   becos: 0.1,
   /** Letreiro no alto das fileiras de trás (por cima da primeira, o paredão de neon empilhado). */
   noAlto: 0.6,
+  /**
+   * O resto da cidade, das fileiras até a silhueta: m da pista onde começa e até onde vai, o lado
+   * da quadra (m), a fração das quadras com prédio, o lado (m) de cada prédio, a partir de que
+   * distância só nascem os altos, e de quantas em quantas amostras da pista se mede a distância.
+   */
+  longe: { de: 62, ate: 360, quadra: 32, ocupa: 0.62, lado: [12, 22] as const, alto: 170, amostra: 8, livreNoCruzamento: 140 },
   /** A luz vermelha que pisca no teto dos prédios a partir desta altura (m). */
   pisca: 54,
   /** Gente andando na calçada: chance de cada fachada ter gente, m/s mínimo e máximo. */
@@ -259,6 +266,9 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     const g = new BoxGeometry(1, h, 1).translate(0, h / 2, 0)
     const uv = g.getAttribute("uv") as BufferAttribute
     for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) * h / T.andar / 8)
+    // sem a face de baixo (encostada no chão, ninguém vê): 2 triângulos a menos em cada prédio
+    const ix = g.getIndex()!.array, sem = [...Array.from(ix).slice(0, 18), ...Array.from(ix).slice(24)]
+    g.setIndex(sem); g.clearGroups()
     return { h, g, lista: [] as { x: number; y: number; rumo: number; larg: number; fundo: number; cor: number }[] }
   })
   const CORES = [0x6c6f8c, 0x7d7590, 0x5e6a86, 0x8a8296, 0x4f5874, 0x9a90a2, 0x585070]
@@ -273,9 +283,21 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
   const rnd2 = sorteio(2613)
   const ds = p.comprimento / p.n
   const pertoDoCruzamento = (x: number, y: number) => !!v && Math.hypot(x - v.x, y - v.y) < T.perto
-  const porPredio = (k: number, x: number, y: number, rumo: number, larg: number, fundo: number) => {
+  // o caminho do helicóptero da abertura (abertura.ts): prédio de trás nenhum fica mais alto que ele ali
+  const voo = v ? Array.from({ length: 21 }, (_, k) => pontoDoVoo(v, k / 20)) : []
+  const tetoNoVoo = (x: number, y: number, raio: number) => {
+    let teto = Infinity
+    for (const [cx, cy, ch] of voo) if (Math.hypot(x - cx, y - cy) < raio + 16) teto = Math.min(teto, ch - 6)
+    return teto
+  }
+  const porPredio = (k0: number, x: number, y: number, rumo: number, larg: number, fundo: number) => {
+    let k = k0
+    const teto = tetoNoVoo(x, y, Math.hypot(larg, fundo) / 2)
+    while (k >= 0 && T.predios[k] > teto) k--
+    if (k < 0) return false
     tipos[k].lista.push({ x, y, rumo, larg, fundo, cor: CORES[Math.floor(rnd2() * CORES.length)] })
     chaos.push({ x, y, ux: Math.cos(rumo), uy: Math.sin(rumo), larg, fundo })
+    return T.predios[k]
   }
   /** As fileiras de trás da quadra (i, lado), a partir de `d0` m da pista, atrás de um prédio de `hFrente` m. */
   const fileirasDeTras = (i: number, lado: number, d0: number, hFrente: number, perto: boolean) => {
@@ -289,9 +311,10 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
       const j = i + Math.round((rnd2() - 0.5) * 6 / ds)
       const c = pontoLateral(p, j, lado * (d + fundo / 2)), h = p.rumo[((j % p.n) + p.n) % p.n]
       if (!cabeRet(c.x, c.y, h, larg, fundo)) return
-      porPredio(k, c.x, c.y, h, larg, fundo)
-      deTras.push({ i: j, lado, dist: d, larg, h: T.predios[k], naFrente: alto })
-      alto = Math.max(alto, T.predios[k])
+      const hp = porPredio(k, c.x, c.y, h, larg, fundo)
+      if (hp === false) return
+      deTras.push({ i: j, lado, dist: d, larg, h: hp, naFrente: alto })
+      alto = Math.max(alto, hp)
       d += fundo
     }
   }
@@ -307,6 +330,8 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     let k = 0, acc = T.chance[0]
     while (r > acc && k < 3) acc += T.chance[++k]
     if (perto) k = Math.max(2, k)
+    // no caminho do helicóptero da abertura o prédio fica mais baixo que ele
+    for (const teto = tetoNoVoo(c.x, c.y, Math.hypot(larg, fundo) / 2); k > 0 && T.predios[k] > teto;) k--
     const corDaFrente = CORES[Math.floor(rnd() * CORES.length)]
     // o beco: a quadra reta fica sem o prédio da frente, e a vista entra até as fileiras de trás
     if (!perto && !comVaga && Math.abs(p.k[i]) < 1 / 400 && rnd2() < T.becos) {
@@ -319,6 +344,35 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     fachadas.push({ i, lado, dist, larg, h: T.predios[k], perto })
     if (comVaga) vagas.push({ i, lado, dist: lim + 1.4 })
     fileirasDeTras(i, lado, dist + fundo, T.predios[k], perto)
+  }
+  // ── o resto da cidade: do fim das fileiras até a silhueta do horizonte, quadras de prédios por
+  // toda parte (dono, 26/12: "quando a câmera sobe de Shibuya... tem um vazio ali na cidade") ──
+  {
+    const F = T.longe, amostras: number[] = []
+    for (let i = 0; i < p.n; i += F.amostra) amostras.push(i)
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+    for (const i of amostras) { x0 = Math.min(x0, p.x[i]); x1 = Math.max(x1, p.x[i]); y0 = Math.min(y0, p.y[i]); y1 = Math.max(y1, p.y[i]) }
+    for (let gx = x0 - F.ate; gx <= x1 + F.ate; gx += F.quadra) for (let gy = y0 - F.ate; gy <= y1 + F.ate; gy += F.quadra) {
+      const x = gx + (rnd2() - 0.5) * F.quadra * 0.5, y = gy + (rnd2() - 0.5) * F.quadra * 0.5
+      let d = Infinity, perto = 0
+      for (const i of amostras) { const dd = (p.x[i] - x) ** 2 + (p.y[i] - y) ** 2; if (dd < d) { d = dd; perto = i } }
+      d = Math.sqrt(d)
+      if (d < F.de || d > F.ate || rnd2() > F.ocupa) continue
+      // em volta do Cruzamento fica o voo do helicóptero da abertura (abertura.ts, raio de 78 m a 58 m de altura)
+      if (!cabe(x, y) || (v && Math.hypot(x - v.x, y - v.y) < F.livreNoCruzamento)) continue
+      const larg = F.lado[0] + rnd2() * (F.lado[1] - F.lado[0]), fundo = F.lado[0] + rnd2() * (F.lado[1] - F.lado[0])
+      const h = p.rumo[perto], ux = Math.cos(h), uy = Math.sin(h)
+      // não entra em prédio de fileira (os cantos e o meio)
+      let livre = true
+      for (const [a, b] of [[0, 0], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) {
+        const px = x + ux * a * larg - uy * b * fundo, py = y + uy * a * larg + ux * b * fundo
+        if (chaos.some((c) => { const dx = px - c.x, dy = py - c.y; if (Math.abs(dx) > 35 || Math.abs(dy) > 35) return false; return Math.abs(dx * c.ux + dy * c.uy) < c.larg / 2 + 1 && Math.abs(-dx * c.uy + dy * c.ux) < c.fundo / 2 + 1 })) { livre = false; break }
+      }
+      if (!livre) continue
+      // mais longe, mais alto (o miolo de Tóquio sobe para o horizonte)
+      const k = d > F.alto ? (rnd2() < 0.55 ? 3 : 2) : (rnd2() < 0.5 ? 2 : 1 + Math.floor(rnd2() * 3))
+      porPredio(Math.min(3, k), x, y, h, larg, fundo)
+    }
   }
   const matPredio = new MeshLambertMaterial({ map: fachada, emissiveMap: acesas, emissive: 0xffffff })
   for (const t of tipos) {
@@ -405,7 +459,8 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
   }
 
   // ── os becos: varais de lâmpadas de través, o chão aceso lá dentro e um letreiro de pé na entrada ──
-  const lampada = new OctahedronGeometry(0.15, 0)
+  // a lâmpada do varal: um losango de frente para a rua (2 triângulos; o octaedro gastava 8)
+  const lampada = new PlaneGeometry(0.22, 0.22).rotateZ(Math.PI / 4)
   const gentePara: Vector3[] = [], girosPara: number[] = [], andam: (Andar | null)[] = []
   for (const bc of becos) {
     const z0 = zDe(bc.i), h = p.rumo[((bc.i % p.n) + p.n) % p.n]
