@@ -1,10 +1,10 @@
-// AutoDash V4 — HUD dos pneus (pneus.ts) e da pit lane (pit.ts), na mesma escala do HUD de
-// sempre (960×540): o composto e quanto resta dele, à direita; e no meio, dentro da pit lane,
-// o limitador, a troca e o pneu que vai entrar.
+// AutoDash V4 — HUD da pit lane (pit.ts), na mesma escala do HUD de sempre (960×540): no meio,
+// dentro da pit lane, o limitador, a troca e o pneu que vai entrar. O composto e o desgaste de
+// cada roda ficam no carrinho do estado do carro (hud-estado.ts).
 import { COR } from "./acessivel"
 import type { Box } from "./mundo"
 import { noCanto } from "./hud-zoom"
-import { type Dano, pastilhaGasta, totalDano } from "./dano"
+import { type Dano, pastilhaGasta } from "./dano"
 import { PIT } from "./pit"
 import { desenharGuincho } from "./hud-guincho"
 import type { GuinchoNaTela } from "./resgate3d"
@@ -12,10 +12,10 @@ import { NOME_SERVICO, type Tarefa, planoDaParada, servicoEm } from "./oficina"
 
 /** O nome de cada serviço da parada, no alto do HUD enquanto a equipe trabalha. */
 const NOME_TAREFA: Record<Tarefa, string> = { pneus: "TROCANDO PNEUS", frente: "ARRUMANDO A FRENTE", traseira: "ARRUMANDO A TRASEIRA", esquerda: "LATERAL ESQUERDA", direita: "LATERAL DIREITA", combustivel: "ABASTECENDO" }
-import { COMPOSTOS, type Pneu, TEMPERATURA, calorDe, fatorDoDesgaste, PNEU_GASTO } from "./pneus"
+import { COMPOSTOS, type Pneu } from "./pneus"
 
 export interface EstadoPneus {
-  /** Celular deitado: o pneu cresce da direita e a pit lane do alto no meio (hud-zoom.ts). */
+  /** Celular deitado: a pit lane cresce do alto no meio (hud-zoom.ts). */
   zoom?: number
   /** Sem pneu (sala com pneus desligados e dano ligado): só o dano e a pit lane. */
   pneu?: Pneu
@@ -25,7 +25,7 @@ export interface EstadoPneus {
   /** Tecla que troca o pneu da parada. */
   tecla: string
   /** Depois da bandeirada: a volta de desaceleração termina no box. */
-  /** Dano das batidas (dano.ts): o carrinho das quatro zonas ao lado do pneu. */
+  /** Dano das batidas (dano.ts): a oferta do box e o tempo da parada (o carrinho é hud-estado.ts). */
   dano?: Dano
   /** O aviso "ir ao box?" (5 aceita) está na tela. */
   ofertaBox?: boolean
@@ -105,74 +105,15 @@ function barraDoAbastecimento(x: CanvasRenderingContext2D, cx: number, y: number
   x.restore()
 }
 
-/** Cor de uma roda pelo desgaste: verde, amarela no meio, laranja perto do penhasco, vermelha passada dele. */
-const corDaRoda = (d: number) => (d < 0.35 ? COR.bom : d < 0.6 ? COR.aviso : d < PNEU_GASTO.penhasco ? "#fb923c" : COR.ruim)
-
-/** Cor da temperatura (pneus.ts TEMPERATURA): azul frio, null na janela boa, vermelha quente. */
-const corDoCalor = (t: number | undefined) => (t === undefined ? null : t < TEMPERATURA.janela[0] ? "#38bdf8" : t > TEMPERATURA.janela[1] ? "#ef4444" : null)
-
-/** Cor de uma zona: verde inteira, amarela amassada, vermelha destruída. */
-const corDaZona = (v: number) => (v < 0.05 ? COR.bom : v < 0.5 ? COR.aviso : COR.ruim)
-
+/**
+ * A pit lane, no meio do alto da tela (o limitador, a troca, a escolha da parada, o chamado ao box
+ * e o guincho). O pneu e o dano, que ficavam aqui à direita, foram para o carrinho do estado do
+ * carro (hud-estado.ts, dono 26/12: "tipo o que fizemos pro carro").
+ */
 export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number, e: EstadoPneus) {
   const s = H / 540, L = W / s
   x.save(); x.scale(s, s)
   x.shadowColor = "rgba(0,0,0,.7)"; x.shadowBlur = 6
-  // o pneu: um anel na cor do composto, a letra e a barra do que resta
-  const cx = L - 54, cy = 262
-  x.save(); noCanto(x, L, cy, e.zoom)
-  x.textAlign = "center"
-  if (e.pneu) {
-    const c = COMPOSTOS[e.pneu.composto], resta = 1 - e.pneu.desgaste
-    x.lineWidth = 6; x.strokeStyle = "#111827"; x.beginPath(); x.arc(cx, cy, 17, 0, 7); x.stroke()
-    x.lineWidth = 3; x.strokeStyle = c.cor; x.beginPath(); x.arc(cx, cy, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * resta); x.stroke()
-    x.font = "bold 15px system-ui"; x.fillStyle = c.cor; x.textAlign = "center"; x.textBaseline = "middle"
-    x.fillText(c.letra, cx, cy + 1)
-    x.textBaseline = "alphabetic"
-    x.font = "bold 10px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText(`${c.nome.toUpperCase()} ${Math.round(resta * 100)}%`, cx, cy + 32)
-    // passou do penhasco: o aviso de que o pneu acabou
-    if (e.pneu.desgaste > PNEU_GASTO.penhasco) {
-      x.fillStyle = COR.ruim
-      x.fillText(`ADERÊNCIA ${Math.round(fatorDoDesgaste(e.pneu.desgaste) * 100)}%`, cx, cy + 44)
-    } else {
-      // a temperatura: frio (saindo do box) ou quente (escorregando demais)
-      const t = calorDe(e.pneu), cor = t === null ? null : corDoCalor(t)
-      if (t !== null && cor) { x.fillStyle = cor; x.fillText(t < TEMPERATURA.janela[0] ? "PNEU FRIO" : "PNEU QUENTE", cx, cy + 44) }
-    }
-  }
-  // um carrinho visto de cima à esquerda do pneu: cada lado na cor do dano da sua zona, e cada
-  // roda na cor do desgaste dela, com o que resta ao lado (dono, 09/12: "ver qual pneu está sofrendo")
-  if (e.dano || e.pneu) {
-    const d = e.dano, dx = cx - 74, w = 14, h = 26
-    x.shadowBlur = 0
-    x.fillStyle = "#1f2937"; x.fillRect(dx - w / 2, cy - h / 2, w, h)
-    if (d) {
-      x.fillStyle = corDaZona(d.frente); x.fillRect(dx - w / 2, cy - h / 2 - 3, w, 4)
-      x.fillStyle = corDaZona(d.traseira); x.fillRect(dx - w / 2, cy + h / 2 - 1, w, 4)
-      x.fillStyle = corDaZona(d.esquerda); x.fillRect(dx - w / 2 - 3, cy - h / 2, 4, h)
-      x.fillStyle = corDaZona(d.direita); x.fillRect(dx + w / 2 - 1, cy - h / 2, 4, h)
-    }
-    if (e.pneu) {
-      x.font = "bold 9px system-ui"; x.textBaseline = "middle"
-      e.pneu.rodas.forEach((g, k) => {
-        const dir = k % 2 === 1, rx = dx + (dir ? 1 : -1) * (w / 2 + 6), ry = cy + (k < 2 ? -h / 2 + 5 : h / 2 - 5)
-        const furo = !!d?.furos?.[k]
-        x.fillStyle = "#111827"; x.beginPath(); x.arc(rx, ry, 5.5, 0, 7); x.fill()
-        const quente = corDoCalor(e.pneu!.calor?.[k])
-        if (quente) { x.lineWidth = 1.6; x.strokeStyle = quente; x.beginPath(); x.arc(rx, ry, 6.3, 0, 7); x.stroke() }
-        x.fillStyle = furo ? "#7f1d1d" : corDaRoda(g); x.beginPath(); x.arc(rx, ry, 4.2, 0, 7); x.fill()
-        x.textAlign = dir ? "left" : "right"; x.fillStyle = furo ? COR.ruim : corDaRoda(g)
-        x.fillText(furo ? "FURO" : `${Math.round((1 - g) * 100)}`, rx + (dir ? 8 : -8), ry)
-      })
-      x.textBaseline = "alphabetic"; x.textAlign = "center"
-    }
-    x.shadowBlur = 6
-    const t = d ? totalDano(d) : 0
-    if (t >= 0.01) { x.font = "bold 10px system-ui"; x.fillStyle = corDaZona(t); x.fillText(`DANO ${Math.round(t * 100)}%`, dx, cy + 32) }
-  }
-
-  x.restore()
   // a pit lane, no meio
   const b = e.box, my = 168
   noCanto(x, L / 2, 0, e.zoom)
