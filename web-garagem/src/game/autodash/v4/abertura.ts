@@ -180,10 +180,11 @@ export function olharDaTomada(tm: Tomada, k: number, u: number, p: Pista, cs: re
       return { de: dentro(p, i, [c.x + fx * 2.25 - fy * 0.5, c.y + fy * 2.25 + fx * 0.5, z + 0.4]), para: [c.x + fx * 30, c.y + fy * 30, z + 0.9], fov: 74 }
     case "travelling": {
       // de lado, andando junto e ficando um pouco para trás: o carro inteiro de perfil
+      // a câmera parte do próprio carro (ao longo do rumo suave e de través dele), não da amostra
+      // da pista: presa nas amostras ela andava aos saltos de 1 m e o carro tremia na tela (dono, 26/12)
       if (corte) m.lado = lc >= 0 ? -1 : 1
-      const lat = Math.max(-(p.muro - LEGAL), Math.min(p.muro - LEGAL, lc + m.lado * 5.2))
-      const j = (i + Math.round((2.5 - 4.5 * u) / PASSO) + n) % n, q = pontoLateral(p, j, lat)
-      return { de: [q.x, q.y, (p.z[j] ?? 0) + 0.95], para: [c.x + rx * 0.4, c.y + ry * 0.4, z + 0.6], fov: 42 }
+      const lat = Math.max(-(p.muro - LEGAL), Math.min(p.muro - LEGAL, lc + m.lado * 5.2)) - lc, a = 2.5 - 4.5 * u
+      return { de: [c.x + rx * a - ry * lat, c.y + ry * a + rx * lat, z + 0.95], para: [c.x + rx * 0.4, c.y + ry * 0.4, z + 0.6], fov: 42 }
     }
     case "roda": {
       // a roda da frente de perto: o aro grande, a pinça colorida, o pneu de perfil baixo
@@ -244,6 +245,10 @@ export class Abertura {
   private readonly memoria = novaMemoria()
   private t = 0
   private sobra = 0
+  /** x, y e psi de cada carro antes do último passo e no passo de agora (o desenho interpola entre os dois). */
+  private readonly antes = new Float64Array(3 * ELENCO.length)
+  private readonly agora = new Float64Array(3 * ELENCO.length)
+  private temAntes = false
   private som: Som | null = null
   private criarSom: (() => Som) | null = null
   private ouvido: Ouvido
@@ -290,11 +295,23 @@ export class Abertura {
   quadro(dt: number): QuadroAbertura {
     const h = Math.min(1 / 15, Math.max(0, dt))
     this.sobra += h
-    const cs = this.carros
+    const cs = this.carros, an = this.antes
     while (this.sobra >= 1 / HZ) {
       this.sobra -= 1 / HZ
+      for (let k = 0; k < cs.length; k++) { an[3 * k] = cs[k].x; an[3 * k + 1] = cs[k].y; an[3 * k + 2] = cs[k].psi }
       passoElenco(this.rivais, this.pista, this.longe, cs)
     }
+    // o desenho fica entre o passo de antes e o de agora (a física a 240 Hz, a tela a 60 ou 144):
+    // sem isso o carro andava 1 ou 2 passos por quadro, alternando, e tremia na câmera parada
+    const f = this.sobra * HZ
+    for (let k = 0; k < cs.length; k++) {
+      const c = cs[k], ag = this.agora
+      ag[3 * k] = c.x; ag[3 * k + 1] = c.y; ag[3 * k + 2] = c.psi
+      if (!this.temAntes) continue
+      const dp = Math.atan2(Math.sin(c.psi - an[3 * k + 2]), Math.cos(c.psi - an[3 * k + 2]))
+      c.x = an[3 * k] + (c.x - an[3 * k]) * f; c.y = an[3 * k + 1] + (c.y - an[3 * k + 1]) * f; c.psi = c.psi - dp * (1 - f)
+    }
+    this.temAntes = true
     this.t += h
     for (let k = 0, o = 0; k < this.rivais.length; k++) {
       this.is[k] = this.rivais[k].proj.i
@@ -307,6 +324,8 @@ export class Abertura {
     c.sentir(0, 0, 0)
     c.desenharRivais(this.outros, h, this.isOutros)
     c.desenhar(heroi.carro, heroi.carro.ax < -3, null, h, heroi.proj.i)
+    // a física segue de onde estava, não do ponto desenhado
+    for (let k = 0, ag = this.agora; k < cs.length; k++) { cs[k].x = ag[3 * k]; cs[k].y = ag[3 * k + 1]; cs[k].psi = ag[3 * k + 2] }
     this.ouvir(h)
     return { t: this.t, tomada, k, u, titulo: brilhoDoTitulo(this.t), fim: this.t >= DURACAO, kmh: Math.round(velocidade(cs[tomada.alvo]) * 3.6) }
   }

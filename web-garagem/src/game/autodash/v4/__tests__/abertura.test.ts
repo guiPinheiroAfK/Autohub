@@ -132,6 +132,34 @@ describe("abertura: na cena", () => {
   }, 30_000)
 })
 
+describe("abertura: sem tremer (dono, 26/12: \"o carro roxo fica tremendo na animação\")", () => {
+  it("a 144 quadros/s o herói anda por igual na tela e a câmera de lado vai junto, sem saltos de 1 m", () => {
+    const desenhado: { x: number; y: number }[] = [], olhares: { de: number[]; tipo: string }[] = []
+    const cena = {
+      olharDe: null as unknown as { de: number[] }, camera: null,
+      sentir() {}, desenhar(c: { x: number; y: number }) { desenhado.push({ x: c.x, y: c.y }) }, desenharRivais() {}, tamanho() {}, encerrar() {},
+    }
+    const a = Abertura.naCena(cena as unknown as Cena3D, montarPista(PISTA_SHIBUYA), new OuvidoDaCamera())
+    let q = a.quadro(0)
+    while (!q.fim) { q = a.quadro(1 / 144); olhares.push({ de: [...cena.olharDe.de], tipo: q.tomada.tipo }) }
+    const passos: number[] = [], rel: number[] = []
+    for (let k = 2; k < desenhado.length; k++) {
+      const o = olhares[k - 1], o0 = olhares[k - 2]
+      if (o.tipo !== o0.tipo) continue
+      passos.push(Math.hypot(desenhado[k].x - desenhado[k - 1].x, desenhado[k].y - desenhado[k - 1].y))
+      if (o.tipo === "travelling") {
+        // o carro visto da câmera: quanto muda de um quadro para o outro
+        const ax = desenhado[k].x - o.de[0], ay = desenhado[k].y - o.de[1], bx = desenhado[k - 1].x - o0.de[0], by = desenhado[k - 1].y - o0.de[1]
+        rel.push(Math.hypot(ax - bx, ay - by))
+      }
+    }
+    // o passo do herói de um quadro para o seguinte quase não muda (antes alternava 1 e 2 passos de física)
+    for (let k = 1; k < passos.length; k++) expect(Math.abs(passos[k] - passos[k - 1])).toBeLessThan(0.03)
+    expect(rel.length).toBeGreaterThan(500)
+    expect(Math.max(...rel)).toBeLessThan(0.08)
+  }, 30_000)
+})
+
 describe("abertura: só abre sozinha uma vez", () => {
   it("sem a marca, não viu; depois de ver, a marca fica (prefixo autodash_v4_)", () => {
     const a = memoria()
