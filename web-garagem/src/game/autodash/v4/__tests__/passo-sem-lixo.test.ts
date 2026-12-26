@@ -93,7 +93,7 @@ function bagunca(p: Pista, def: ReturnType<typeof carroDe>, semente: number, seg
 
 /** Os rivais (o passo deles projeta e encosta no muro igual), largando parados da grade. */
 function rivais(p: Pista, segundos: number) {
-  const im = new Impressao(), rs = novosRivais(p, carroDe("carcara"), undefined, 7, true)
+  const im = new Impressao(), rs = novosRivais(p, carroDe("carcara"), undefined, 7, true, "educados") // o bot de antes, bit a bit (estudo 22)
   for (let q = 0; q < segundos * HZ; q++) {
     passoRivais(rs, p, null, 1 / HZ)
     for (const r of rs) { im.carro(r.carro); im.n(r.proj.s); im.n(r.proj.lado) }

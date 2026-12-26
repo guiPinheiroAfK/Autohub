@@ -111,6 +111,111 @@ export const DISPUTA = {
   aliviaPressao: 0.93, // correção de um erro com alguém a menos de 1 s atrás: só tira o pé
 }
 
+// ---------- estudo 22: os rivais que jogam duro ----------
+//
+// Dono, 26/12: "Quero bots mais realistas, menos honestos, podem empurrar, ultrapassar, movimento
+// perigosos que me forcem". E o limite: "eles não podem ficar nessas de se bater na sacanagem, ou
+// simplesmente te empurrarem pra fora da grama". Então cada truque aqui tem a sua trava: o empurrão
+// só alinhado e na reta, o aperto deixa sempre um carro de largura, a freada de teste dá tempo de
+// reação. Quem passa do limite assim mesmo leva a penalidade da direção de prova (corrida.ts).
+
+/** O nível dos rivais no lobby: o de hoje, o que joga duro e o que faz tudo. */
+export type JeitoDosRivais = "educados" | "duros" | "sujos"
+export const JEITO_DOS_RIVAIS_PADRAO: JeitoDosRivais = "duros"
+export const JEITOS_DOS_RIVAIS: readonly { id: JeitoDosRivais; rotulo: string; dica: string }[] = [
+  { id: "educados", rotulo: "Educados", dica: "deixam espaço, cedem e não encostam" },
+  { id: "duros", rotulo: "Duros", dica: "fecham a porta, espremem na saída, mergulham na freada e encostam no vácuo" },
+  { id: "sujos", rotulo: "Sujos", dica: "tudo isso, mais zigue-zague na reta e freada de teste" },
+]
+
+/** O estilo de cada piloto (a personalidade da carreira vira isto na pista). */
+export type Estilo = "limpo" | "duro" | "sujo" | "kamikaze"
+
+/** O que ele faz além do educado. */
+export interface Repertorio {
+  /** Encosta no para-choque de quem vai na frente, no vácuo e na reta (bump draft). */
+  empurra: boolean
+  /** Chance de, ao começar um ataque, frear tarde de propósito na curva dele (o erro "freiaTarde"). */
+  mergulho: number
+  /** Espreme na saída da curva, deixando ao outro só a largura de um carro até a borda. */
+  espreme: boolean
+  /** Mudanças de linha para defender numa reta (−1: a regra de antes, só com agressão ≥ 0,5). */
+  bloqueios: number
+  /** Atacado por dentro, cede a entrada e volta por dentro na saída (cross-over). */
+  cruza: boolean
+  /** Freada de teste em quem cola atrás (só os sujos, no nível "sujos"). */
+  freadaTeste: boolean
+  /** s de rancor depois de levar um toque do jogador. */
+  rancor: number
+  /** Alcance do ataque (× o de sempre): o kamikaze tenta de mais longe. */
+  alcance: number
+  /** Somado à agressão do jeito (ataca de mais longe e emparelha mais perto). */
+  agressao: number
+}
+
+/** O bot de antes do estudo 22: o nível "educados" e quem não tem estilo (o treino da escola). */
+export const EDUCADO: Repertorio = { empurra: false, mergulho: 0, espreme: false, bloqueios: -1, cruza: false, freadaTeste: false, rancor: DISPUTA.bravo, alcance: 1, agressao: 0 }
+
+export const REPERTORIO: Record<Estilo, Repertorio> = {
+  limpo: { ...EDUCADO, bloqueios: 1, cruza: true },
+  duro: { ...EDUCADO, empurra: true, mergulho: 0.12, espreme: true, bloqueios: 1, cruza: true, rancor: 30, agressao: 0 },
+  sujo: { ...EDUCADO, empurra: true, mergulho: 0.15, espreme: true, bloqueios: 2, cruza: true, freadaTeste: true, rancor: 60, agressao: 0.1 },
+  // o kamikaze não bate de propósito: ele arrisca (mergulha mais, de mais longe) e erra mais
+  kamikaze: { ...EDUCADO, empurra: true, mergulho: 0.35, espreme: true, bloqueios: 1, cruza: false, rancor: 30, alcance: 1.25, agressao: 0.15 },
+}
+
+/**
+ * O repertório pelo estilo e pelo nível: "educados" é o bot de antes para todos; "duros" tira do
+ * sujo o zigue-zague e a freada de teste (vira duro); "sujos" sobe um degrau o limpo e o duro.
+ */
+export function repertorioDe(estilo: Estilo | undefined, nivel: JeitoDosRivais): Repertorio {
+  if (!estilo || nivel === "educados") return EDUCADO
+  if (nivel === "duros") return REPERTORIO[estilo === "sujo" ? "duro" : estilo]
+  return REPERTORIO[estilo === "limpo" ? "duro" : estilo === "duro" ? "sujo" : estilo]
+}
+
+/** Os números dos truques (estudo 22; medidos em duros.test.ts). */
+export const DUROS = {
+  desde: 30,           // s de corrida antes de qualquer truque (como o vácuo dos rivais: o bolo da largada)
+  // empurrão de vácuo
+  empurraV: 1.2,       // m/s a mais que o da frente no encosto (abaixo de 2: raspão)
+  empurraAproxima: 0.35, // ... mais isto por m de espaço até lá (chega rápido e tira o pé, como o teto de seguir)
+  empurraGap: 30,      // m entre para-choques, no máximo (de onde ele começaria o ataque)
+  empurraLadoIni: 1,   // m de desalinhamento lateral para começar (ele se alinha atrás)
+  empurraLado: 0.5,    // m de desalinhamento, no máximo, para chegar de fato (fora disso o toque roda o outro)
+  empurraRumo: 0.07,   // sen do ângulo entre os dois carros, no máximo (4°)
+  empurraVMin: 25,     // m/s: só embalado
+  empurraReta: 150,    // m de reta adiante, sem curva nem freada
+  empurraSolta: 0.1,   // m entre para-choques: encostou (a projeção na pista não chega a zero)
+  empurraFreia: 3,     // m/s²: o da frente freando mais que isto (não só tirando o pé), solta na hora
+  empurraMax: 6,       // s indo encostar, no máximo (depois ataca)
+  empurraFim: 60,      // m de reta que ainda precisa haver para seguir com o empurrão
+  empurraChance: 0.35, // na hora de atacar, com tudo isso valendo: encosta antes
+  empurraNao: 4,       // s até sortear de novo quando não deu
+  empurraEspera: [6, 14] as const, // s até o próximo
+  // mergulho escolhido
+  mergulhoLimite: 0.99, // fração do limite do pneu que o mergulho pede na freada (o erro de sempre pede até 1,02)
+  mergulhoErra: 0.3,   // dos mergulhos, quantos passam do limite (o erro "freiaTarde" inteiro)
+  // espremer
+  folgaAperto: 0.25,   // m entre as laterais quando ele espreme (era `folgaLado`)
+  sobraAperto: 0.4,    // m além da largura do outro que ele deixa até a borda do asfalto (nunca menos)
+  // bloqueio em zigue-zague
+  zigueMin: 1,         // m de lado em que o de trás precisa estar para o segundo movimento
+  bloqueioFolga: 1,    // s além do tempo do movimento antes de o de trás chegar (senão é bloqueio tardio)
+  // cruzar a linha
+  cruzaRecua: 0.96,    // fração do alvo antes do ápice, cedendo a entrada
+  cruzaDentro: 1.3,    // m para dentro na saída
+  // freada de teste
+  checaGap: 15,        // m entre os centros: o de trás a pelo menos isto
+  checaGapMax: 28,     //   ... e a no máximo isto (longe, não é teste de ninguém)
+  checaFecha: 2,       // m/s: o de trás se aproximando a no máximo isto
+  checaQueda: 2.5,     // m/s que ele tira
+  checaDur: 0.5,       // s
+  checaChance: 0.02,   // por decisão (20 Hz)
+  checaEspera: [40, 70] as const, // s até a próxima
+  checaAborta: 10,     // m: o de trás chegou mais perto que isto, solta o freio
+}
+
 /** A personalidade (estudo 08, passo 6). O `ritmo` é o fator do rival (Rival.fator). */
 export interface Jeito {
   /** Desvio do ritmo por curva, sorteado por volta (fração: 0,003 = 0,3%). */
@@ -131,6 +236,8 @@ export interface Jeito {
    * linha nas retas, colados no mesmo risco (o dono, 08/12). 0 ou ausente: não vagueia.
    */
   vagueia?: number
+  /** O estilo (estudo 22): o repertório que ele usa conforme o nível dos rivais. Sem ele, o educado. */
+  estilo?: Estilo
 }
 
 export interface Tracado { entrada: number; apice: number; saida: number; amp: number }
@@ -250,6 +357,34 @@ export interface Mente {
   piloto: Piloto
   /** O carro visto pelo piloto: a projeção com o deslocamento já descontado. */
   vista: Pilotado
+  // estudo 22: o repertório e o estado de cada truque (campos fixos: nada novo por passo)
+  rep: Repertorio
+  /** Quem ele vai encostar no vácuo agora (null nenhum) e s até poder de novo. */
+  empurra: Corredor | null
+  empurraEspera: number
+  /** Empurrões que ele deu (para medir). */
+  empurroes: number
+  /** s que ainda faltam da freada de teste, a velocidade dela e s até a próxima. */
+  checa: number
+  vCheca: number
+  checaEspera: number
+  checagens: number
+  /** Cruzando a linha: até onde (amostra; −1 nenhum), o lado de dentro e de quem. */
+  cruzaAte: number
+  cruzaLado: number
+  cruzaDe: Corredor | null
+  /** O ataque em curso já sorteou o mergulho (um sorteio por ataque). */
+  mergulhoSorteado: boolean
+  /** Mergulhos tardios de propósito e apertos na saída (para medir). */
+  mergulhos: number
+  apertos: number
+  /** Fração do alvo cruzando a linha (1 sem cruzar). */
+  recua: number
+  /** Espremendo alguém agora (para contar cada aperto uma vez). */
+  apertou: boolean
+  /** O empurrão em curso já chegou no para-choque (para contar cada um uma vez) e quando começou (passo). */
+  encostou: boolean
+  empurraIni: number
 }
 
 // ---------- sorteio com semente (mulberry32), sem Math.random ----------
@@ -267,6 +402,18 @@ function sortear(m: Mente): number {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
+
+/**
+ * Sorteio tático (estudo 22): da semente do rival, do passo e de um rótulo, sem mexer na sequência
+ * de `sortear` (constância e erros seguem iguais) e sem texto nem objeto (roda a 20 Hz).
+ */
+function rolar(m: Mente, rotulo: number): number {
+  let t = (m.sementeTracado ^ Math.imul(m.passo + 1, 0x9e3779b1) ^ Math.imul(rotulo, 0x85ebca6b)) >>> 0
+  t = Math.imul(t ^ (t >>> 15), t | 1)
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+const entreOs = (u: number, [a, b]: readonly [number, number]) => a + (b - a) * u
 
 // ---------- o que é fixo por trajeto e perfil (guardado) ----------
 
@@ -363,9 +510,9 @@ function totalDe(o: Corredor, L: number) {
 
 /**
  * A mente de um rival. `v` é o perfil no fator dele, `semente` a da corrida misturada com o
- * nome (hashSemente), `desloc` onde ele larga em relação à linha.
+ * nome (hashSemente), `desloc` onde ele larga em relação à linha, `nivel` o dos rivais (estudo 22).
  */
-export function novaMente(t: Trajeto, v: Float64Array, fator: number, jeito: Jeito, semente: number, carro: Carro, desloc = 0): Mente {
+export function novaMente(t: Trajeto, v: Float64Array, fator: number, jeito: Jeito, semente: number, carro: Carro, desloc = 0, nivel: JeitoDosRivais = JEITO_DOS_RIVAIS_PADRAO): Mente {
   const kap = curvaturas(t), { curvas, prox } = curvasDoPerfil(v, kap)
   const m: Mente = {
     jeito, estado: "livre", desloc, deslocAlvo: 0, ladoAtaque: 0, atacado: null, ataqueIni: 0, ataqueAte: 0, lim: 4, ladoDesvio: 0, ladoVai: 0, obstaculo: null, porFora: false, frente: null, adiante: [], perto: [], solto: 0, defesas: 0, cautela: 0, andou: 0, bravo: 0, pressao: false,
@@ -374,6 +521,9 @@ export function novaMente(t: Trajeto, v: Float64Array, fator: number, jeito: Jei
     trajeto: t, v, kap, curvas, prox, fator,
     piloto: { trajeto: t, alvo: () => 0 },
     vista: { carro, proj: { i: 0, s: 0, lado: 0, rumo: 0 } },
+    rep: repertorioDe(jeito.estilo, nivel),
+    empurra: null, empurraEspera: 0, empurroes: 0, checa: 0, vCheca: 0, checaEspera: 0, checagens: 0,
+    cruzaAte: -1, cruzaLado: 0, cruzaDe: null, mergulhoSorteado: false, mergulhos: 0, apertos: 0, recua: 1, apertou: false, encostou: false, empurraIni: 0,
   }
   m.piloto.alvo = (_w, k) => alvoDaMente(m, k)
   novaVolta(m)
@@ -523,7 +673,8 @@ function ladoAlvo(m: Mente, k: number, desloc: number, lim: number) {
  */
 export function alvoDaMente(m: Mente, k: number): number {
   const base = alvoBase(m, k)
-  let v = base * (1 + m.mergulho)
+  // cruzando a linha, ele cede a entrada (`recua`, < 1 só até o ápice)
+  let v = base * (1 + m.mergulho) * m.recua
   if (Math.abs(m.desloc) > 0.3 || m.porFora) {
     // fora da linha a faixa que sobra é mais estreita e a curva fica mais fechada: perde
     // velocidade quem anda deslocado de verdade (pouco). Emparelhado, a curva é de quem está
@@ -543,12 +694,17 @@ export function alvoDaMente(m: Mente, k: number): number {
       v = Math.min(v, Math.sqrt(vq * vq + Math.max(2 * a * j, queda)))
     }
   }
+  // a freada de teste (estudo 22): um teto curto, abaixo da velocidade de quando começou
+  if (m.checa > 0) v = Math.min(v, m.vCheca)
   if (m.teto === Infinity) return v
   // o teto adiante: lá ele vai estar mais perto do outro (que anda vF enquanto ele anda v),
   // então o teto cai com a distância e o piloto já vê a freada que precisa
   const N = m.v.length, dist = ((k - m.iTeto) % N + N) % N
   const vv = Math.max(m.teto, 1), fecha = Math.max(0, 1 - m.vF / vv)
   const gap = m.gap - dist * fecha
+  // indo encostar no vácuo (estudo 22), nos próximos metros da reta ele passa do próprio perfil (que é
+  // sem vácuo: sem isto ele tirava o pé atrás do outro e nunca chegava)
+  if (m.empurra && dist < 40) v = Math.max(v, m.tetoMin)
   return Math.min(v, Math.max(m.tetoMin, gap > 0 ? Math.sqrt(m.vF * m.vF * m.aEu / m.aF + 2 * m.aEu * gap) : Math.max(0, m.vF - 2)))
 }
 
@@ -579,6 +735,19 @@ function fimDaProxima(m: Mente, i: number): number {
   return (i + 200) % N
 }
 
+/**
+ * Entre o ápice da curva e 30 m depois da saída dela (a saída, onde se espreme): o lado de dentro
+ * dessa curva (+1 esquerda, −1 direita), ou 0 fora disso.
+ */
+function curvaSaindo(m: Mente, i: number): number {
+  const N = m.v.length, n = m.curvas.length
+  if (!n) return 0
+  const c = m.curvas[m.prox[i]]
+  if (amostrasAte(c.fim, i, N) <= amostrasAte(c.apice, i, N)) return c.sinal
+  const cp = m.curvas[(m.prox[i] - 1 + n) % n]
+  return amostrasDesde(cp.fim, i, N) < 30 ? cp.sinal : 0
+}
+
 /** Lado de dentro da curva em que ele está ou que chega nos próximos 60 m (0 na reta). */
 function curvaJa(m: Mente, i: number): number {
   const N = m.v.length
@@ -596,8 +765,9 @@ function curvaJa(m: Mente, i: number): number {
 export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: Pista) {
   const D = DISPUTA, L = p.comprimento, t = m.trajeto, N = t.x.length, i = eu.proj.i
   const v = velocidade(eu.carro), hw = eu.carro.def.largura / 2, lim = p.meia - hw - D.borda
-  // tocado pelo jogador há pouco: mais agressivo por `bravo` s (estudo 12, mais vida)
-  const comp = eu.carro.def.comprimento, J = m.bravo > 0 ? { ...m.jeito, agressao: Math.min(1, m.jeito.agressao + DISPUTA.bravoMais) } : m.jeito
+  // tocado pelo jogador há pouco: mais agressivo por `bravo` s (estudo 12, mais vida); e o
+  // repertório do estudo 22 soma a dele (um número, sem copiar o jeito a 20 Hz)
+  const comp = eu.carro.def.comprimento, agressao = Math.min(1, m.jeito.agressao + m.rep.agressao + (m.bravo > 0 ? DISPUTA.bravoMais : 0))
   m.lim = lim
   m.mergulha = false
   const meuTotal = totalDe(eu, L)
@@ -640,6 +810,10 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
   m.frente = frente
   const kAqui = Math.abs(m.kap[i])
   if (kAqui > D.curvaK) m.defesas = 0
+  // estudo 22: nenhum truque com amarela, safety car ou no bolo da largada
+  const truques = m.rep !== EDUCADO && !m.amarela && !m.fila && m.andou > DUROS.desde
+  empurrao(m, eu, truques ? frente : null, dsFrente, v, i)
+  freadaDeTeste(m, eu, truques ? atras : null, dsAtras, frente ? dsFrente : Infinity, v, i)
 
   // ceder: o líder chegando atrás, uma volta à frente (bandeira azul) — abre para o outro lado
   if (lider) {
@@ -679,10 +853,14 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
   // amarela: ali não se ultrapassa (pacote 3, 20/12; até aqui só o jogador levava a penalidade)
   if (m.amarela && m.atacado) { m.atacado = null; m.ladoAtaque = 0 }
 
+  // cruzar a linha (estudo 22): atacado por dentro e emparelhado por fora, cede a entrada e volta
+  // por dentro na saída, atrás do outro (que abre para a zebra de fora)
+  if (cruzar(m, eu, truques, i, L, N, comp)) return
+
   // atacar: preso atrás de alguém mais lento, perto, e cabe ao lado dele. Começado, o
   // ataque segue do mesmo lado até passar, ficar para trás ou dar `ataqueMax` s.
-  const alcance = D.ataque * (0.6 + 0.8 * J.agressao)
-  const margem = D.margem0 + (D.margem1 - D.margem0) * J.agressao
+  const alcance = D.ataque * (0.6 + 0.8 * agressao) * m.rep.alcance
+  const margem = D.margem0 + (D.margem1 - D.margem0) * agressao
   const lugar = (o: Corredor, s: number) => Math.max(-D.deslocMax, Math.min(D.deslocMax, o.proj.lado - t.n[o.proj.i] + s * margem))
   if (m.atacado) {
     const o = m.atacado, ds = difS(o.proj.s - eu.proj.s, L)
@@ -695,6 +873,11 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
     if (ds < -(comp + D.emparelha + D.limpo) || ds > alcance * 1.5 || m.cautela > 0 || (m.passo - m.ataqueIni) / 240 > D.ataqueMax ||
       !m.perto.includes(o) || acabou) {
       m.atacado = null; m.ladoAtaque = 0
+    } else if (truques && kAqui < D.retaK && mesmaFaixa(eu, o, Math.abs(o.proj.lado - eu.proj.lado)) && querEmpurrar(m, eu, o, ds, v, i)) {
+      // saiu da curva ainda atrás dele, na faixa dele e chegando: encosta antes de sair para passar
+      m.atacado = null; m.ladoAtaque = 0; m.estado = "segue"
+      m.deslocAlvo = Math.max(-D.deslocMax, Math.min(D.deslocMax, o.proj.lado - t.n[i]))
+      return
     } else {
       // na reta acompanha o outro; na curva mantém a faixa
       // (sem cruzar a frente de quem está no canto: com o vácuo e o ataque em qualquer reta, ir
@@ -709,22 +892,31 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
       const dl = Math.abs(o.proj.lado - eu.proj.lado)
       m.mergulha = !mesmaFaixa(eu, o, dl) && (ehRival(o) || dl > separacao(eu, o) + 0.4)
       m.mergulhoMax = Math.min(ehRival(o) ? D.mergulho : D.mergulhoJogador, mergulhoQueCabe(m.fator))
+      // o mergulho de propósito (estudo 22): já na outra faixa, uma vez por ataque, ele decide frear
+      // tarde demais na curva do ataque. É o erro "freiaTarde" de sempre, agora escolhido: às vezes
+      // passa, às vezes passa reto
+      if (m.mergulha && !m.mergulhoSorteado && truques && m.rep.mergulho > 0 && dl > separacao(eu, o) + 0.3) {
+        m.mergulhoSorteado = true
+        if (rolar(m, 3) < m.rep.mergulho) mergulharTarde(m, i)
+      }
       return
     }
   }
   // começa só na reta: pelo lado de dentro da próxima curva, se ela está perto; numa reta
   // longa, pelo lado em que ele já está (no vácuo, emparelha antes da freada)
   const dentro = kAqui < D.curvaK ? (ladoDeDentro(m, i) || (frente ? Math.sign(eu.proj.lado - frente.proj.lado) || 1 : 0)) : 0
-  if (frente && dsFrente < alcance && m.cautela <= 0 && dentro !== 0 && !m.amarela) {
+  // (indo encostar no vácuo, o ataque espera o toque: primeiro o empurrão, depois a passada)
+  if (frente && dsFrente < alcance && m.cautela <= 0 && dentro !== 0 && !m.amarela && m.empurra !== frente) {
     const vF = vAoLongo(frente)
     const segurado = alvoBase(m, frente.proj.i) > vF + D.preso || m.teto < alvoBase(m, i) - 0.5
     if (segurado && v > vF - 2) {
+      if (truques && querEmpurrar(m, eu, frente, dsFrente, v, i)) { m.estado = "segue"; m.deslocAlvo = Math.max(-D.deslocMax, Math.min(D.deslocMax, frente.proj.lado - t.n[i])); return }
       for (const s of [dentro, -dentro]) {
         const alvo = lugar(frente, s)
         // cabe? (dentro do asfalto onde o outro está, e longe dele o bastante)
         if (Math.abs(ladoAlvo(m, frente.proj.i, alvo, m.lim) - frente.proj.lado) < D.faixa) continue
         if (fecha(m, eu, s, L, comp)) continue
-        m.deslocAlvo = alvo; m.ladoAtaque = s; m.atacado = frente; m.ataqueIni = m.passo; m.estado = "ataca"
+        m.deslocAlvo = alvo; m.ladoAtaque = s; m.atacado = frente; m.ataqueIni = m.passo; m.estado = "ataca"; m.mergulhoSorteado = false
         m.ataqueAte = fimDaProxima(m, i)
         return
       }
@@ -732,18 +924,43 @@ export function decidir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: P
   }
 
   // defender: alguém chegando atrás numa reta, antes da freada; um movimento só
-  if (m.estado === "defende" && kAqui < D.curvaK) return // segura o movimento até a curva
-  const podeDefender = J.agressao >= 0.5 ? 1 : 0
+  // quantas mudanças de linha por reta: a regra de antes (só quem tem agressão ≥ 0,5, uma), ou o
+  // repertório (estudo 22: uma para todos, duas para os sujos)
+  const podeDefender = m.rep.bloqueios >= 0 && truques ? m.rep.bloqueios : agressao >= 0.5 ? 1 : 0
+  if (m.estado === "defende" && kAqui < D.curvaK) {
+    // zigue-zague: o de trás trocou de lado e ainda está fora do canto; o segundo movimento vai para
+    // lá, também antes da freada e sem cruzar a frente de ninguém
+    if (truques && m.defesas < podeDefender && atras && dsAtras > comp + D.zona && dsAtras < D.defende && kAqui < D.retaK) {
+      const s = Math.sign(atras.proj.lado - eu.proj.lado)
+      if (s !== 0 && s !== Math.sign(m.deslocAlvo) && Math.abs(atras.proj.lado - eu.proj.lado) > DUROS.zigueMin &&
+        alvoBase(m, (i + 60) % N) > 0.95 * v && !fecha(m, eu, s, L, comp) && !tarde(atras, dsAtras, v, comp)) { m.deslocAlvo = s * D.defesaMov; m.defesas++ }
+    }
+    return // segura o movimento até a curva
+  }
   if (atras && dsAtras < D.defende && vAoLongo(atras) > v + 0.5 && m.defesas < podeDefender && kAqui < D.retaK) {
     const semFreada = alvoBase(m, (i + 60) % N) > 0.95 * v
     const dentro = ladoDeDentro(m, i)
-    if (semFreada && dentro !== 0 && !fecha(m, eu, dentro, L, comp)) {
+    // (com o repertório, nunca o bloqueio tardio: o de trás chegando forte não tem mais onde ir)
+    if (semFreada && dentro !== 0 && !fecha(m, eu, dentro, L, comp) && !(truques && tarde(atras, dsAtras, v, comp))) {
       m.deslocAlvo = dentro * D.defesaMov; m.defesas++; m.estado = "defende"
       return
     }
   }
   m.deslocAlvo = 0 // nada a fazer: volta para a linha, devagar
   m.estado = frente ? "segue" : "livre"
+  // indo encostar no vácuo: alinha atrás dele
+  const f = m.empurra
+  if (f) m.deslocAlvo = Math.max(-D.deslocMax, Math.min(D.deslocMax, f.proj.lado - t.n[i]))
+}
+
+/**
+ * Bloqueio tardio (estudo 22): o de trás chega no para-choque antes de o movimento de defesa acabar,
+ * com folga de `DUROS.bloqueioFolga` s. Mudar de linha ali é jogar o carro na frente dele.
+ */
+function tarde(a: Corredor, dsA: number, v: number, comp: number) {
+  const fecha = vAoLongo(a) - v
+  if (fecha <= 0) return false
+  return (dsA - comp) / fecha < DISPUTA.defesaMov / DISPUTA.vLado + DUROS.bloqueioFolga
 }
 
 /** Mudar para o lado `s` fecharia alguém emparelhado desse lado? */
@@ -755,6 +972,106 @@ function fecha(m: Mente, eu: Corredor, s: number, L: number, comp: number) {
     if (Math.sign(o.proj.lado - eu.proj.lado) === s && Math.abs(o.proj.lado - eu.proj.lado) < separacao(eu, o) + 1.5) return true
   }
   return false
+}
+
+// ---------- os truques do estudo 22 (decididos a 20 Hz) ----------
+
+/** Reta adiante: sem curva e sem freada por `m` metros a partir de i (a v de agora). */
+function retaLimpa(m: Mente, i: number, metros: number, v: number) {
+  const N = m.v.length
+  for (let j = 0; j <= metros; j += 6) {
+    const k = (i + j) % N
+    if (Math.abs(m.kap[k]) > DISPUTA.retaK || alvoBase(m, k) < 0.97 * v) return false
+  }
+  return true
+}
+
+/**
+ * Empurrão de vácuo (bump draft): chegando em `f` na reta, em vez de sair para passar ele às vezes
+ * encosta o para-choque, a no máximo `empurraV` a mais, e só depois ataca. Alinhado e de frente com
+ * traseira o impulso vai na direção do carro e não gira ninguém; na freada, na curva ou com o da
+ * frente freando, não. Aqui ele só segue com o empurrão começado (`querEmpurrar` começa).
+ */
+function empurrao(m: Mente, eu: Corredor, f: Corredor | null, dsF: number, v: number, i: number) {
+  if (!m.empurra) return
+  const U = DUROS
+  // (e não fica nisso: sem chegar em `empurraMax` s, desiste e ataca)
+  const ok = m.empurra === f && m.cautela <= 0 && v > U.empurraVMin && f.carro.ax > -U.empurraFreia && (m.passo - m.empurraIni) / 240 < U.empurraMax &&
+    dsF - (eu.carro.def.comprimento + f.carro.def.comprimento) / 2 < U.empurraGap && Math.abs(f.proj.lado - eu.proj.lado) < 1.2 &&
+    Math.abs(Math.sin(f.carro.psi - eu.carro.psi)) < U.empurraRumo && retaLimpa(m, i, U.empurraFim, v)
+  if (!ok) { m.empurra = null; m.empurraEspera = Math.max(m.empurraEspera, 2) }
+}
+
+/** Na hora de atacar `f`: um sorteio (um por chegada) para encostar nele antes. */
+function querEmpurrar(m: Mente, eu: Corredor, f: Corredor, dsF: number, v: number, i: number): boolean {
+  const U = DUROS
+  if (!m.rep.empurra || m.empurraEspera > 0 || m.cautela > 0 || v < U.empurraVMin || f.carro.ax < -1) return false
+  if (dsF - (eu.carro.def.comprimento + f.carro.def.comprimento) / 2 > U.empurraGap || Math.abs(f.proj.lado - eu.proj.lado) > U.empurraLadoIni) return false
+  if (Math.abs(Math.sin(f.carro.psi - eu.carro.psi)) > U.empurraRumo || (ehRival(f) && (f as { mente: Mente }).mente.estado === "desvia")) return false
+  if (!retaLimpa(m, i, U.empurraReta, v)) return false
+  if (rolar(m, 1) < U.empurraChance) { m.empurra = f; m.encostou = false; m.empurraIni = m.passo; return true }
+  m.empurraEspera = U.empurraNao // não deu: ataca, e só tenta de novo daqui a pouco
+  return false
+}
+
+/**
+ * Freada de teste (brake check), só no repertório sujo: na reta, com alguém colado atrás na mesma
+ * faixa mas ainda a `checaGap` m ou mais e chegando devagar, ele tira `checaQueda` m/s por
+ * `checaDur` s. O de trás tem mais de 1 s para reagir; chegou perto demais, ele solta o freio.
+ */
+function freadaDeTeste(m: Mente, eu: Corredor, a: Corredor | null, dsA: number, dsF: number, v: number, i: number) {
+  const U = DUROS
+  if (m.checa > 0 && (!a || dsA < U.checaAborta)) m.checa = 0
+  if (!a || !m.rep.freadaTeste || m.checa > 0 || m.checaEspera > 0) return
+  if (dsA < U.checaGap || dsA > U.checaGapMax || vAoLongo(a) - v > U.checaFecha || Math.abs(a.proj.lado - eu.proj.lado) > 1.6) return
+  if (dsF < 40 || m.estado === "ataca" || Math.abs(m.kap[i]) > DISPUTA.retaK || !retaLimpa(m, i, U.empurraReta, v)) return
+  if (rolar(m, 2) >= U.checaChance) return
+  m.checa = U.checaDur; m.vCheca = Math.max(0, v - U.checaQueda); m.checagens++
+  m.checaEspera = entreOs(rolar(m, 4), U.checaEspera)
+}
+
+/**
+ * Cruzar a linha (cross-over). Começa emparelhado por fora com quem está por dentro na curva que
+ * vem: até o ápice ele cede (`cruzaRecua`); passado o ápice, com o outro já à frente, vai para
+ * dentro (`cruzaDentro`) e sai da curva por baixo dele. Devolve true enquanto segura o deslocamento.
+ */
+function cruzar(m: Mente, eu: Corredor, truques: boolean, i: number, L: number, N: number, comp: number): boolean {
+  const D = DISPUTA
+  if (m.cruzaAte >= 0) {
+    const o = m.cruzaDe
+    if (!o || !truques || difS((m.cruzaAte - i) * (L / N), L) < 0 || !m.perto.includes(o)) { m.cruzaAte = -1; m.cruzaDe = null; m.recua = 1; return false }
+    const c = m.curvas[m.prox[i]], saindo = amostrasAte(c.fim, i, N) <= amostrasAte(c.apice, i, N)
+    const ds = difS(o.proj.s - eu.proj.s, L)
+    m.recua = !saindo && Math.abs(ds) < comp + D.emparelha ? DUROS.cruzaRecua : 1
+    if (saindo && ds > comp + 1 && !fecha(m, eu, m.cruzaLado, L, comp)) m.deslocAlvo = m.cruzaLado * DUROS.cruzaDentro
+    else if (!saindo) m.deslocAlvo = m.desloc // até o ápice, onde está
+    m.estado = "segue"
+    return true
+  }
+  if (!truques || !m.rep.cruza || !m.porFora || m.atacado) return false
+  const dentro = curvaJa(m, i)
+  if (dentro === 0) return false
+  for (const o of m.perto) {
+    if (Math.abs(difS(o.proj.s - eu.proj.s, L)) > comp + D.emparelha || Math.sign(o.proj.lado - eu.proj.lado) !== dentro) continue
+    m.cruzaAte = fimDaProxima(m, i); m.cruzaLado = dentro; m.cruzaDe = o
+    return false
+  }
+  return false
+}
+
+/** O mergulho escolhido: o erro "freiaTarde" na curva que vem (se ainda dá tempo e não há outro em curso). */
+function mergulharTarde(m: Mente, i: number) {
+  const e = m.erro, N = m.v.length
+  if (e.ativo || !m.curvas.length) return
+  const ci = m.prox[i], c = m.curvas[ci]
+  // longe o bastante do ápice para o erro começar inteiro (ERROS.freiaTarde.mais[0], mais a folga)
+  const ate = amostrasAte(c.apice, i, N)
+  if (ate < -ERROS.freiaTarde.mais[0] + 30 || ate > 400) return
+  e.curva = ci; e.tipo = "freiaTarde"; e.u = -1; e.decidido = false
+  // quase sempre no limite do próprio pneu (o perfil a 100%); às vezes (`mergulhoErra`) além, com o
+  // pedido errado sorteado na volta, e aí ele passa reto
+  if (rolar(m, 6) >= DUROS.mergulhoErra) e.mais = Math.min(e.mais, DUROS.mergulhoLimite / Math.sqrt(Math.min(1, m.fator)))
+  m.mergulhos++
 }
 
 // ---------- conduzir (240 Hz) ----------
@@ -793,6 +1110,11 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
     if (!m.mergulha && m.mergulhoMax === D.mergulhoJogador) m.mergulho = 0 }
   m.andou += dt
   if (m.bravo > 0) m.bravo -= dt
+  if (m.rep !== EDUCADO) {
+    if (m.empurraEspera > 0) m.empurraEspera -= dt
+    if (m.checa > 0) m.checa -= dt
+    if (m.checaEspera > 0) m.checaEspera -= dt
+  }
 
   // deslocamento: vai para o alvo devagar (mais o erro de zebra, se for a hora dele)
   const desviando = m.estado === "desvia"
@@ -823,9 +1145,14 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
   m.estado = m.estado === "lado" ? "segue" : m.estado
   m.porFora = false
   let aperto = Infinity // espremido contra a borda por quem vai na frente: a velocidade dele
+  // espremer na saída (estudo 22): passado o ápice, ele pode chegar mais perto de quem vem por fora
+  const fora = m.rep.espreme && !m.amarela && !m.fila && m.andou > DUROS.desde ? -curvaSaindo(m, i) : 0, espreme = fora !== 0
+  let apertou = false
   for (const o of m.perto) {
     const ds = Math.abs(difS(o.proj.s - eu.proj.s, L))
-    if (ds > comp + D.zona) continue
+    // (quem ele vai encostar no vácuo está alinhado na frente dele, não ao lado: abrir dele tirava o
+    // alinhamento e o toque pegava de quina)
+    if (ds > comp + D.zona || o === m.empurra) continue
     const dl = eu.proj.lado - o.proj.lado, s = Math.sign(dl) || 1
     const junto = ds <= comp + D.emparelha
     // no canto (logo à frente ou logo atrás, de lado): não chega mais perto do que já está
@@ -836,7 +1163,17 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
     // na curva fechada o lado medido em pontos diferentes da pista engana: o bico de quem vem
     // atrás varre ds²·κ/2 para o lado de fora (no grampo da Serra, 4 m atrás são 0,4 m)
     const sep = separacao(eu, o) + 0.5 * ds * ds * Math.abs(m.kap[i])
-    const minimo = o.proj.lado + s * (junto ? sep : Math.min(sep, Math.abs(dl)))
+    let minimo = o.proj.lado + s * (junto ? sep : Math.min(sep, Math.abs(dl)))
+    // o outro por fora e com o bico atrás do meu: sobra entre nós só `folgaAperto`, mas ele fica com
+    // a largura dele e `sobraAperto` até a borda do asfalto, nunca menos (dono: "não podem te
+    // empurrar pra fora da grama")
+    if (espreme && junto && s === -fora && difS(o.proj.s - eu.proj.s, L) < -0.3 * comp) {
+      const ma = meiaLargura(eu), mo = meiaLargura(o)
+      const perto = o.proj.lado + s * (ma + mo + DUROS.folgaAperto + 0.5 * ds * ds * Math.abs(m.kap[i]))
+      const sobra = p.meia - 2 * mo - DUROS.sobraAperto - ma // até aqui do centro, para o lado dele
+      minimo = s > 0 ? Math.max(perto, -sobra) : Math.min(perto, sobra)
+      apertou = true
+    }
     if (s * (lado - minimo) < 0) {
       // o mínimo do lado dele; anda para lá no máximo vAfasta (e nunca no sentido do outro)
       const quer = minimo - t.n[i]
@@ -850,6 +1187,8 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
       if (Math.abs(lado) >= lim - 0.05 && s * (lado - minimo) < 0 && difS(o.proj.s - eu.proj.s, L) > 0) aperto = Math.min(aperto, Math.max(0, vAoLongo(o)))
     }
   }
+  if (apertou && !m.apertou) m.apertos++
+  m.apertou = apertou
   // o deslocamento não passa da borda (senão ele "enrola" além do asfalto)
   m.desloc = lado - t.n[i]
 
@@ -880,6 +1219,19 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
     if (teto < m.teto) { m.teto = teto; m.gap = gap; m.vF = vF; m.aF = aF; m.aEu = aEu; m.iTeto = i; m.tetoMin = passo ? D.passo : 0 }
   }
   if (aperto - 5 < m.teto) { m.teto = Math.max(0, aperto - 5); m.gap = 0; m.vF = aperto - 3; m.aF = D.freada; m.aEu = D.freada; m.iTeto = i; m.tetoMin = 0 }
+  // o empurrão de vácuo: colado em quem ele vai encostar, o teto não desce de `empurraV` acima dele.
+  // Encostou (ou o outro freou, ou a curva chegou), acabou e espera o próximo
+  const f = m.empurra
+  if (f) {
+    const folga = difS(f.proj.s - eu.proj.s, L) - (comp + f.carro.def.comprimento) / 2
+    // (conta o empurrão quando os para-choques já estão a meio metro: daí o embalo encosta)
+    if (folga < 0.5 && !m.encostou) { m.encostou = true; m.empurroes++ }
+    if (folga < DUROS.empurraSolta || f.carro.ax < -DUROS.empurraFreia || naCurva) {
+      m.empurra = null; m.empurraEspera = entreOs(rolar(m, 5), DUROS.empurraEspera)
+    } else if (aperto === Infinity && Math.abs(f.proj.lado - eu.proj.lado) < DUROS.empurraLado && Math.abs(Math.sin(f.carro.psi - c.psi)) < DUROS.empurraRumo) {
+      m.tetoMin = Math.max(m.tetoMin, Math.max(0, vAoLongo(f)) + DUROS.empurraV + DUROS.empurraAproxima * folga)
+    }
+  }
 
   const vp = m.vista.proj
   vp.i = i; vp.s = eu.proj.s; vp.rumo = eu.proj.rumo
@@ -942,8 +1294,15 @@ export function livreAtras(p: Pista, i: number, eu: Carro, todos: readonly Corre
 /** Avisa a mente de um toque (o rival alivia e não ataca por `DISPUTA.cautela` s). */
 export function tocou(m: Mente) { m.cautela = DISPUTA.cautela; m.ladoAtaque = 0; m.atacado = null }
 
-/** Levou um toque do jogador: fica bravo (mais agressivo) por `DISPUTA.bravo` s. */
-export function irritou(m: Mente) { m.bravo = DISPUTA.bravo }
+/**
+ * Levou um toque do jogador: fica bravo (mais agressivo) por `s` s. Sem dizer, o rancor do
+ * repertório dele (estudo 22: `DISPUTA.bravo` no educado e no limpo, voltas inteiras no duro e no
+ * sujo). A carreira pode largar com ele já bravo (rancor de outra corrida).
+ */
+export function irritou(m: Mente, s = m.rep.rancor) { m.bravo = Math.max(m.bravo, s) }
+
+/** Freando de teste agora (para a direção de prova: quem bate atrás dele não leva a culpa). */
+export const freandoDeTeste = (m: Mente) => m.checa > 0
 
 /** Metros percorridos desde a largada (voltas inteiras somadas): a ordem da corrida. */
 export function distanciaCorrida(o: Corredor, L: number): number { return totalDe(o, L) }

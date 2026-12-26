@@ -29,7 +29,7 @@ import { defNoTempo } from "./clima"
 import { segurarNoMuro } from "./bordas"
 import { aoLongo, chaoDaPista, superficie } from "./mundo"
 import { DANO, bater, destruido, zonaDa } from "./dano"
-import { type Corredor, type Jeito, type Mente, conduzir, difS, hashSemente, livreAtras, novaMente, vacuoAtras } from "./disputa"
+import { type Corredor, type Jeito, type JeitoDosRivais, JEITO_DOS_RIVAIS_PADRAO, type Mente, conduzir, difS, hashSemente, livreAtras, novaMente, vacuoAtras } from "./disputa"
 import { type Piloto, comandar } from "./piloto"
 import { PASSO, type Pista, type Projecao, projetar } from "./pista"
 
@@ -77,21 +77,24 @@ export interface Rival {
  * rápido. Largam em fila dupla, o mais rápido atrás (grade invertida: assim há disputa nas
  * primeiras voltas, e não uma perseguição de carros espalhados pela pista).
  * ROCHA ataca de longe e defende; VIDAL é constante e quase não erra; KATO erra.
+ * O `estilo` (estudo 22) diz o que cada um faz quando os rivais não são "educados": ROCHA e SOUZA
+ * são os sujos, PRADO e TANAKA os kamikazes, KATO, BRAGA e MORI os duros e o resto, limpo
+ * (a personalidade de carreira-rivais.ts).
  */
 export const RIVAIS: readonly RivalDef[] = [
-  { nome: "ROCHA", numero: 7, fator: 0.86, pintura: 1, adiante: 40, lado: -2.2, jeito: { constancia: 0.006, erro: 0.1, agressao: 0.9, linha: { entrada: 0.8, apice: 0, saida: 0.6, amp: 0.35 }, vagueia: 1.6 } },
-  { nome: "VIDAL", numero: 22, fator: 0.83, pintura: 2, adiante: 52, lado: 2.2, jeito: { constancia: 0.003, erro: 0.03, agressao: 0.4, linha: { entrada: 0.2, apice: -0.1, saida: 0.2, amp: 0.3 }, vagueia: 0.5 } },
-  { nome: "KATO", numero: 11, fator: 0.8, pintura: 4, adiante: 64, lado: -2.2, jeito: { constancia: 0.015, erro: 0.3, agressao: 0.6, linha: { entrada: 0, apice: -0.8, saida: 0.3, amp: 0.45 }, vagueia: 1.8 } },
+  { nome: "ROCHA", numero: 7, fator: 0.86, pintura: 1, adiante: 40, lado: -2.2, jeito: { constancia: 0.006, erro: 0.1, agressao: 0.9, linha: { entrada: 0.8, apice: 0, saida: 0.6, amp: 0.35 }, vagueia: 1.6, estilo: "sujo" } },
+  { nome: "VIDAL", numero: 22, fator: 0.83, pintura: 2, adiante: 52, lado: 2.2, jeito: { constancia: 0.003, erro: 0.03, agressao: 0.4, linha: { entrada: 0.2, apice: -0.1, saida: 0.2, amp: 0.3 }, vagueia: 0.5, estilo: "limpo" } },
+  { nome: "KATO", numero: 11, fator: 0.8, pintura: 4, adiante: 64, lado: -2.2, jeito: { constancia: 0.015, erro: 0.3, agressao: 0.6, linha: { entrada: 0, apice: -0.8, saida: 0.3, amp: 0.45 }, vagueia: 1.8, estilo: "duro" } },
   // estudo 12: até 7 na pista (lobby). Cada um com o seu jeito de errar, atacar e fazer a curva
-  { nome: "BRAGA", numero: 5, fator: 0.84, pintura: 5, adiante: 76, lado: 2.2, jeito: { constancia: 0.004, erro: 0.08, agressao: 0.7, linha: { entrada: 0.4, apice: -0.3, saida: 0.4, amp: 0.3 }, vagueia: 1.2 } },
-  { nome: "NUNES", numero: 31, fator: 0.82, pintura: 3, adiante: 88, lado: -2.2, jeito: { constancia: 0.008, erro: 0.15, agressao: 0.3, linha: { entrada: 0.1, apice: -0.5, saida: 0.1, amp: 0.35 }, vagueia: 0.8 } },
-  { nome: "IKEDA", numero: 18, fator: 0.85, pintura: 10, adiante: 100, lado: 2.2, jeito: { constancia: 0.002, erro: 0.05, agressao: 0.5, linha: { entrada: 0.5, apice: 0, saida: 0.3, amp: 0.2 }, vagueia: 0.4 } },
-  { nome: "SOUZA", numero: 9, fator: 0.81, pintura: 6, adiante: 112, lado: -2.2, jeito: { constancia: 0.012, erro: 0.2, agressao: 0.8, linha: { entrada: 0.6, apice: -0.2, saida: 0.5, amp: 0.4 }, vagueia: 1.6 } },
+  { nome: "BRAGA", numero: 5, fator: 0.84, pintura: 5, adiante: 76, lado: 2.2, jeito: { constancia: 0.004, erro: 0.08, agressao: 0.7, linha: { entrada: 0.4, apice: -0.3, saida: 0.4, amp: 0.3 }, vagueia: 1.2, estilo: "duro" } },
+  { nome: "NUNES", numero: 31, fator: 0.82, pintura: 3, adiante: 88, lado: -2.2, jeito: { constancia: 0.008, erro: 0.15, agressao: 0.3, linha: { entrada: 0.1, apice: -0.5, saida: 0.1, amp: 0.35 }, vagueia: 0.8, estilo: "limpo" } },
+  { nome: "IKEDA", numero: 18, fator: 0.85, pintura: 10, adiante: 100, lado: 2.2, jeito: { constancia: 0.002, erro: 0.05, agressao: 0.5, linha: { entrada: 0.5, apice: 0, saida: 0.3, amp: 0.2 }, vagueia: 0.4, estilo: "limpo" } },
+  { nome: "SOUZA", numero: 9, fator: 0.81, pintura: 6, adiante: 112, lado: -2.2, jeito: { constancia: 0.012, erro: 0.2, agressao: 0.8, linha: { entrada: 0.6, apice: -0.2, saida: 0.5, amp: 0.4 }, vagueia: 1.6, estilo: "sujo" } },
   // 06/12 (pedido do dono: "mais NPCs na corrida"): até 11
-  { nome: "MORI", numero: 3, fator: 0.83, pintura: 9, adiante: 124, lado: 2.2, jeito: { constancia: 0.003, erro: 0.06, agressao: 0.6, linha: { entrada: 0.3, apice: -0.2, saida: 0.4, amp: 0.25 }, vagueia: 1.0 } },
-  { nome: "PRADO", numero: 27, fator: 0.82, pintura: 11, adiante: 136, lado: -2.2, jeito: { constancia: 0.01, erro: 0.18, agressao: 0.85, linha: { entrada: 0.7, apice: -0.1, saida: 0.6, amp: 0.45 }, vagueia: 1.7 } },
-  { nome: "LIMA", numero: 44, fator: 0.81, pintura: 7, adiante: 148, lado: 2.2, jeito: { constancia: 0.006, erro: 0.12, agressao: 0.35, linha: { entrada: 0.2, apice: -0.4, saida: 0.2, amp: 0.3 }, vagueia: 0.7 } },
-  { nome: "TANAKA", numero: 88, fator: 0.8, pintura: 0, adiante: 160, lado: -2.2, jeito: { constancia: 0.014, erro: 0.25, agressao: 0.65, linha: { entrada: 0.5, apice: -0.6, saida: 0.4, amp: 0.4 }, vagueia: 1.7 } },
+  { nome: "MORI", numero: 3, fator: 0.83, pintura: 9, adiante: 124, lado: 2.2, jeito: { constancia: 0.003, erro: 0.06, agressao: 0.6, linha: { entrada: 0.3, apice: -0.2, saida: 0.4, amp: 0.25 }, vagueia: 1.0, estilo: "duro" } },
+  { nome: "PRADO", numero: 27, fator: 0.82, pintura: 11, adiante: 136, lado: -2.2, jeito: { constancia: 0.01, erro: 0.18, agressao: 0.85, linha: { entrada: 0.7, apice: -0.1, saida: 0.6, amp: 0.45 }, vagueia: 1.7, estilo: "kamikaze" } },
+  { nome: "LIMA", numero: 44, fator: 0.81, pintura: 7, adiante: 148, lado: 2.2, jeito: { constancia: 0.006, erro: 0.12, agressao: 0.35, linha: { entrada: 0.2, apice: -0.4, saida: 0.2, amp: 0.3 }, vagueia: 0.7, estilo: "limpo" } },
+  { nome: "TANAKA", numero: 88, fator: 0.8, pintura: 0, adiante: 160, lado: -2.2, jeito: { constancia: 0.014, erro: 0.25, agressao: 0.65, linha: { entrada: 0.5, apice: -0.6, saida: 0.4, amp: 0.4 }, vagueia: 1.7, estilo: "kamikaze" } },
 ]
 
 /**
@@ -180,9 +183,9 @@ export const JEITO_PADRAO: Jeito = { constancia: 0.005, erro: 0.1, agressao: 0.5
  * Os rivais da corrida. `semente` decide a personalidade em cada volta (a mesma semente dá a
  * mesma corrida). Sem `lado`, o rival larga na linha de corrida. `parada`: largam parados
  * (grade do jogo, `naGrade`) e cada um espera a sua reação depois do verde; sem ela, largada
- * lançada (já andando a 80% do perfil).
+ * lançada (já andando a 80% do perfil). `nivel`: o dos rivais (estudo 22; a prova ou o lobby dizem).
  */
-export function novosRivais(p: Pista, def: CarroDef, quais: readonly RivalDef[] = RIVAIS, semente = 1, parada = false): Rival[] {
+export function novosRivais(p: Pista, def: CarroDef, quais: readonly RivalDef[] = RIVAIS, semente = 1, parada = false, nivel: JeitoDosRivais = JEITO_DOS_RIVAIS_PADRAO): Rival[] {
   const t = linhaGuardada(p) // uma vez por pista: recomeçar não recalcula
   return quais.map((q) => {
     const dq = q.def ?? def
@@ -193,7 +196,7 @@ export function novosRivais(p: Pista, def: CarroDef, quais: readonly RivalDef[] 
     const carro = novoCarro(dq, p.x[i] - Math.sin(h) * lado, p.y[i] + Math.cos(h) * lado, h)
     if (!parada) carro.vx = v[i] * 0.8 // já andando: largada lançada
     const espera = parada ? REACAO.min + (REACAO.max - REACAO.min) * (hashSemente(semente, q.nome, "reacao") / 4294967296) : 0
-    const mente = novaMente(t, v, q.fator, q.jeito ?? JEITO_PADRAO, hashSemente(semente, q.nome), carro, lado - t.n[i])
+    const mente = novaMente(t, v, q.fator, q.jeito ?? JEITO_PADRAO, hashSemente(semente, q.nome), carro, lado - t.n[i], nivel)
     return {
       nome: q.nome, numero: q.numero ?? 0, idCarro: q.idCarro, carro, proj: projetar(p, carro.x, carro.y, i), pintura: q.pintura, fator: q.fator, parado: 0, impacto: 0,
       piloto: { trajeto: t, alvo: (_w, k) => v[k] }, mente, muros: 0, saidas: 0, resgates: 0, naGrama: false, noMuro: false, espera,
