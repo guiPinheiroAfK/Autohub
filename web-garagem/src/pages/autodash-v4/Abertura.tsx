@@ -13,7 +13,9 @@ import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
  * com som); quem abriu o endereço direto vê "toque para começar" (o toque liga o som e o filme).
  */
 export function Abertura({ aoFim }: { aoFim: () => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
+  // o canvas nasce dentro do efeito, um por montagem: no modo estrito do React o efeito roda duas vezes,
+  // e o `fechar` da primeira (forceContextLoss) matava o contexto do canvas que a segunda usava (tela branca)
+  const palco = useRef<HTMLDivElement>(null)
   const filme = useRef<Filme | null>(null)
   const fim = useRef(aoFim)
   fim.current = aoFim
@@ -41,8 +43,11 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
       }
       raf = requestAnimationFrame(quadro)
     }
+    const canvas = document.createElement("canvas")
+    canvas.className = "absolute inset-0 h-full w-full"
+    palco.current?.appendChild(canvas)
     import("@/game/autodash/v4/abertura")
-      .then(({ Abertura: A }) => A.abrir(canvas.current!, leve))
+      .then(({ Abertura: A }) => A.abrir(canvas, leve))
       .then((f) => {
         if (!vivo) { f.fechar(); return }
         filme.current = f
@@ -61,6 +66,7 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
       cancelAnimationFrame(raf)
       removeEventListener("resize", ajustar)
       filme.current?.fechar(); filme.current = null
+      canvas.remove()
     }
     // a abertura monta uma vez (comecar e sair só leem refs)
   }, [])
@@ -102,7 +108,7 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
       role="dialog"
       aria-label="Abertura do AutoDash: corrida de noite em Shibuya"
     >
-      <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
+      <div ref={palco} className="absolute inset-0" />
       {/* as faixas de cinema */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[9vh] bg-black" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[9vh] bg-black" />
