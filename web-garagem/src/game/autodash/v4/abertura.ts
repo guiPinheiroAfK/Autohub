@@ -79,26 +79,29 @@ export interface Tomada {
  * - depois a corrida como antes: as Esquinas, a Viela do Neon de lente longa, o escape estourando
  *   na redução da Curva do Trilho (37,4 s), a perseguição, a de TV na chicane, a alavanca reduzindo
  *   para a Esquina da Estação (51,4 e 52,9 s) e a grua com o nome do jogo.
+ * As durações em terços de segundo são tempos da trilha (musica-abertura.ts, 180 BPM, um compasso
+ * = 4/3 s): os cortes grandes caem nos tempos e compassos dela (a banda da primeira faixa entra no
+ * corte para a reta, a segunda entra no corte para a perseguição e bate o acorde final no título).
  */
 export const ROTEIRO: readonly Tomada[] = [
   { tipo: "pneu", dura: 4.3, alvo: 0 },
   { tipo: "volante", dura: 1, alvo: 0 },
   { tipo: "reta", dura: 3, alvo: 0 },
-  { tipo: "cambio", dura: 2.1, alvo: 0 },
-  { tipo: "rasante", dura: 1.6, alvo: 0 },
-  { tipo: "cidade", dura: 5.5, alvo: 0 },
-  { tipo: "porta", dura: 1.2, alvo: 0, par: 2 },
-  { tipo: "tandem", dura: 1.1, alvo: 0, par: 2 },
-  { tipo: "topo", dura: 1.4, alvo: 0, par: 2 },
-  { tipo: "parachoque", dura: 2.8, alvo: 0 },
-  { tipo: "travelling", dura: 4.5, alvo: 0, letreiro: true },
+  { tipo: "cambio", dura: 7 / 3, alvo: 0 },
+  { tipo: "rasante", dura: 4 / 3, alvo: 0 },
+  { tipo: "cidade", dura: 16 / 3, alvo: 0 },
+  { tipo: "porta", dura: 4 / 3, alvo: 0, par: 2 },
+  { tipo: "tandem", dura: 4 / 3, alvo: 0, par: 2 },
+  { tipo: "topo", dura: 4 / 3, alvo: 0, par: 2 },
+  { tipo: "parachoque", dura: 8 / 3, alvo: 0 },
+  { tipo: "travelling", dura: 14 / 3, alvo: 0, letreiro: true },
   { tipo: "roda", dura: 3, alvo: 2, letreiro: true },
-  { tipo: "reta", dura: 4.3, alvo: 0 }, // a Viela do Neon, de lente longa
-  { tipo: "escape", dura: 3.4, alvo: 0 }, // a freada da Curva do Trilho: ele reduz e o escape estoura
+  { tipo: "reta", dura: 13 / 3, alvo: 0 }, // a Viela do Neon, de lente longa
+  { tipo: "escape", dura: 3, alvo: 0 }, // a freada da Curva do Trilho: ele reduz e o escape estoura
   { tipo: "perseguicao", dura: 4, alvo: 1, letreiro: true },
-  { tipo: "tv", dura: 4.4, alvo: 3, letreiro: true },
-  { tipo: "rasante", dura: 3.5, alvo: 0 },
-  { tipo: "cambio", dura: 2.6, alvo: 0 }, // a redução para a Esquina da Estação, a mão na alavanca
+  { tipo: "tv", dura: 13 / 3, alvo: 3, letreiro: true },
+  { tipo: "rasante", dura: 11 / 3, alvo: 0 },
+  { tipo: "cambio", dura: 8 / 3, alvo: 0 }, // a redução para a Esquina da Estação, a mão na alavanca
   { tipo: "grua", dura: 8.5, alvo: 0 },
 ]
 export const DURACAO = ROTEIRO.reduce((s, t) => s + t.dura, 0)

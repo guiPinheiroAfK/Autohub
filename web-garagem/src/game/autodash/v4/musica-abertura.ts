@@ -1,4 +1,15 @@
-// AutoDash V4 — a trilha da abertura de Shibuya. Dono, 26/12: "sabe o que ta faltando? um rockzao",
+// AutoDash V4 — a trilha da abertura de Shibuya.
+//
+// Desde 26/12 (dono: "a música não ficou boa [...] cadê o rock de vdd, guitarras com sons reais!!!")
+// a abertura toca duas gravações de metal de verdade que o dono escolheu no Pixabay (licença do
+// Pixabay: livre em jogo, sem atribuição obrigatória; o crédito fica em public/autodash/som/CREDITOS.md):
+// "Aggressive Metal Music (Metalize)" (Strawberry_Candy) na primeira metade e "Metal - Metal Music"
+// (JonasBlakewood) no fim, misturadas no tempo do filme (TRILHA, trilhaDaAbertura, MusicaDaAbertura,
+// no fim do arquivo). As duas andam a 180 BPM (medido: um compasso = 4/3 s), e os cortes grandes do
+// ROTEIRO caem nos tempos delas. A partitura sintetizada abaixo (PartituraSintetizada) fica de
+// reserva: toca só se as gravações não baixarem ou não decodificarem.
+//
+// A partitura sintetizada. Dono, 26/12: "sabe o que ta faltando? um rockzao",
 // e depois: "quero uma track mais pesada, pique metal agressivo [...] nu metal junto com dream
 // theater [...] Mais triste, não esse riff feliz aí não, 0 0 0 6, bem essa quebrada saca", e por
 // fim: "Falta música mais bruta". Então: ganho alto em dois estágios, chug curto cortado seco,
@@ -291,10 +302,11 @@ interface Cadeias {
 }
 
 /**
- * A música da abertura tocada no Web Audio, guiada pelo tempo do filme. `tocar` no gesto do
- * jogador, `em(t)` a cada quadro, `calar` quando ele pula, `fechar` ao desmontar.
+ * A partitura sintetizada tocada no Web Audio, guiada pelo tempo do filme (a reserva de
+ * MusicaDaAbertura, quando as gravações não chegam). `tocar` no gesto do jogador, `em(t)` a cada
+ * quadro, `calar` quando ele pula, `fechar` ao desmontar.
  */
-export class MusicaDaAbertura {
+export class PartituraSintetizada {
   private ctx: AudioContext
   private proprio: boolean
   private notas = partitura()
@@ -620,6 +632,279 @@ export class MusicaDaAbertura {
         r.onended = () => g.disconnect()
         return
       }
+    }
+  }
+}
+
+// ── as gravações (desde 26/12)
+
+/**
+ * As duas faixas, recortadas e baixadas a uns -16,6 LUFS (as originais vêm masterizadas a -6,5 LUFS,
+ * picos em 0 dBFS; os arquivos ficam com pico em -8,3 dBFS) em public/autodash/musica/. Medido nos
+ * arquivos (s do arquivo; ffmpeg, mesma grade de 180 BPM nas duas):
+ * - A, "Aggressive Metal Music (Metalize)", recortada de 6,4 a 44,4 s da original: a intro que
+ *   cresce (o chimbal subindo) e a banda inteira entrando de uma vez em `entrada`; 24 compassos
+ *   depois, em `fimDaFrase`, a virada de frase (a pancada com prato que abre a frase seguinte).
+ * - B, "Metal - Metal Music", recortada de 11,5 s da original até o fim: o fim da intro baixa e o
+ *   "riser", a banda inteira em `entrada`, e o acorde final (a última pancada, que soa e morre) em
+ *   `acordeFinal`, 17,3 s (13 compassos) depois.
+ */
+export const TRILHA = {
+  bpm: 180,
+  a: { arquivo: "abertura-a-metalize.mp3", entrada: 5.395, fimDaFrase: 37.395 },
+  b: { arquivo: "abertura-b-metal.mp3", entrada: 0.94, acordeFinal: 18.24, duracao: 20.19 },
+  /** Volume das gravações (× o volume pedido): -16,6 LUFS no arquivo; ajustar aqui de ouvido. */
+  ganho: 1.3,
+  /** s de subida no começo do filme (a intro da A entra já tocando). */
+  entraA: 0.8,
+  /** s que a pancada da virada da A soa antes de soltar, e o soltar (sem estalo). */
+  seguraA: 0.15, soltaA: 0.12,
+  /** s da B antes da entrada dela (o fim da intro e o "riser"), e a subida desse pedaço. */
+  antesB: 2 / 3, entraB: 0.25,
+  /** Descompasso (s) entre o filme e as gravações que faz recomeçar as faixas no ponto certo. */
+  folga: 0.15,
+}
+
+/** Um pedaço de uma faixa no tempo do filme. */
+export interface Trecho {
+  faixa: 0 | 1
+  /** s do filme em que o pedaço começa, e em que ponto do arquivo (s) a faixa está nesse instante. */
+  de: number
+  arquivo: number
+  /** s do filme em que ele acaba (o fim do soltar). */
+  ate: number
+  /** s de subida no começo e de descida no fim (0: acaba sozinho, com o arquivo). */
+  entra: number
+  solta: number
+}
+
+/**
+ * A mistura das duas faixas, tirada do ROTEIRO (se o filme mudar, ela vai junto):
+ * - A desde o começo, com a banda entrando no corte seco para a reta (o pneu e o volante ficam com
+ *   a intro crescendo);
+ * - a troca no escape: a A acaba na pancada da virada de frase dela (24 compassos depois da entrada),
+ *   junto com o estouro do escape (~37,4 s), e solta seco; ficam o motor e o estouro;
+ * - a B entra com o fim da intro dela dois tempos antes do corte para a perseguição, e a banda cai
+ *   inteira no corte; o acorde final dela bate no nome do jogo, na grua, e soa até morrer.
+ */
+export function marcosDaTrilha() {
+  const inicio: number[] = []
+  let s = 0
+  for (const tm of ROTEIRO) { inicio.push(s); s += tm.dura }
+  const de = (tipo: TipoTomada, senao: number) => { const k = ROTEIRO.findIndex((t) => t.tipo === tipo); return k < 0 ? senao : inicio[k] }
+  const kGrua = ROTEIRO.findIndex((t) => t.tipo === "grua")
+  const grua = de("grua", DURACAO - 8.5)
+  const titulo = grua + TITULO_EM * (kGrua < 0 ? DURACAO - grua : ROTEIRO[kGrua].dura)
+  const reta = de("reta", 5.3)
+  /** s do arquivo A em que o filme está em 0. */
+  const arquivoA = TRILHA.a.entrada - reta
+  const troca = TRILHA.a.fimDaFrase - arquivoA
+  const entradaB = de("perseguicao", troca + 1.5)
+  const acordeFinal = entradaB + TRILHA.b.acordeFinal - TRILHA.b.entrada
+  return { reta, arquivoA, troca, entradaB, acordeFinal, titulo, grua, fim: DURACAO }
+}
+
+/** Os pedaços das faixas no tempo do filme (puro). */
+export function trilhaDaAbertura(): readonly Trecho[] {
+  const m = marcosDaTrilha(), T = TRILHA
+  const deB = m.entradaB - T.antesB, arquivoB = T.b.entrada - T.antesB
+  return [
+    { faixa: 0, de: 0, arquivo: m.arquivoA, ate: m.troca + T.seguraA + T.soltaA, entra: T.entraA, solta: T.soltaA },
+    { faixa: 1, de: deB, arquivo: arquivoB, ate: deB + T.b.duracao - arquivoB, entra: T.entraB, solta: 0 },
+  ]
+}
+
+/** Onde as gravações ficam (o `public/` do Vite). */
+export const urlDaTrilha = (arq: string) => `${import.meta.env?.BASE_URL ?? "/"}autodash/musica/${arq}`
+
+let baixando: Promise<readonly ArrayBuffer[] | null> | null = null
+/**
+ * Baixa as duas faixas (uma vez só; a abertura chama assim que monta, antes do gesto, pra elas já
+ * estarem aqui quando o filme começar). Falhou: `null`, e a próxima chamada tenta de novo.
+ */
+export function carregarFaixasDaAbertura(): Promise<readonly ArrayBuffer[] | null> {
+  if (baixando) return baixando
+  const um = (arq: string) => fetch(urlDaTrilha(arq)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+  const p: Promise<readonly ArrayBuffer[] | null> = Promise.all([um(TRILHA.a.arquivo), um(TRILHA.b.arquivo)]).catch(() => {
+    if (baixando === p) baixando = null
+    return null
+  })
+  baixando = p
+  return p
+}
+
+/** O decodeAudioData das duas formas (a de promessa e a de callback, do Safari velho). */
+function decodificar(ctx: AudioContext, b: ArrayBuffer): Promise<AudioBuffer> {
+  return new Promise((ok, erro) => {
+    const p = ctx.decodeAudioData(b, ok, erro) as Promise<AudioBuffer> | undefined
+    if (p && typeof p.then === "function") p.then(ok, erro)
+  })
+}
+
+/**
+ * A música da abertura, guiada pelo tempo do filme: as duas gravações (trilhaDaAbertura) e, se
+ * elas não vierem, a partitura sintetizada. `tocar` no gesto do jogador, `em(t)` a cada quadro,
+ * `calar` quando ele pula, `fechar` ao desmontar. Se o filme começar antes de as faixas
+ * decodificarem, elas entram atrasadas já no ponto certo do filme.
+ */
+export class MusicaDaAbertura {
+  private ctx: AudioContext
+  private proprio: boolean
+  private buffers: AudioBuffer[] | null = null
+  private falhou = false
+  private sint: PartituraSintetizada | null = null
+  private mestre: GainNode | null = null
+  private fontes: { src: AudioBufferSourceNode; g: GainNode }[] = []
+  private trechos = trilhaDaAbertura()
+  /** O tempo do contexto em que o filme estaria em 0. */
+  private origem = 0
+  private tocando = false
+  private volume = 1
+  private ultimoT = 0
+  /** Resolve quando as faixas decodificaram (ou falharam e a partitura assumiu). */
+  readonly pronta: Promise<void>
+  /** Para os testes: cada faixa agendada (qual, quando no contexto, de que ponto do arquivo). */
+  aoTocarFaixa?: (faixa: number, quando: number, arquivo: number) => void
+
+  constructor(ctx?: AudioContext, faixas: Promise<readonly ArrayBuffer[] | null> = carregarFaixasDaAbertura()) {
+    this.proprio = !ctx
+    this.ctx = ctx ?? new AudioContext()
+    this.pronta = faixas
+      // cópia: decodeAudioData esvazia o ArrayBuffer, e o baixado serve pra próxima vez que a abertura abrir
+      .then((bs) => (bs && bs.length >= 2 ? Promise.all(bs.map((b) => decodificar(this.ctx, b.slice(0)))) : null))
+      .catch(() => null)
+      .then((bufs) => {
+        if (bufs) this.buffers = bufs
+        else this.falhou = true
+        if (!this.tocando) return
+        if (bufs) this.agendar(this.ctx.currentTime - this.origem)
+        else this.reserva()
+      })
+  }
+
+  /** Está tocando as gravações (e não a partitura sintetizada). */
+  get gravada() { return !!this.buffers && !this.sint }
+
+  tocar(volume: number) {
+    if (this.tocando) return
+    const ctx = this.ctx
+    void ctx.resume?.()?.catch?.(() => {})
+    this.volume = Math.max(0, Math.min(1, volume))
+    this.tocando = true
+    this.origem = ctx.currentTime + 0.05
+    this.ultimoT = 0
+    if (this.buffers) this.agendar(0)
+    else if (this.falhou) this.reserva()
+  }
+
+  /** O filme está em `tFilme` s: se ele se desgarrou das faixas, elas recomeçam no ponto dele. */
+  em(tFilme: number) {
+    if (!this.tocando) return
+    this.ultimoT = tFilme
+    if (this.sint) { this.sint.em(tFilme); return }
+    const agora = this.ctx.currentTime
+    // ainda baixando: só acompanha o filme (as faixas entram no ponto certo quando chegarem)
+    if (!this.buffers) { this.origem = agora - tFilme; return }
+    const fim = Math.max(...this.trechos.map((t) => t.ate))
+    if (tFilme < fim && Math.abs(agora - this.origem - tFilme) > TRILHA.folga) {
+      // a aba parou, o aparelho engasgou ou o filme pulou: recomeça as faixas onde o filme está
+      this.parar(0.03)
+      this.origem = agora - tFilme
+      this.agendar(tFilme)
+    }
+  }
+
+  /** Abaixa em `seg` s e para (o jogador pulou). */
+  calar(seg = 0.6) {
+    this.tocando = false
+    this.sint?.calar(seg)
+    const g = this.mestre?.gain
+    if (!g) return
+    const agora = this.ctx.currentTime, s = Math.max(0.01, seg)
+    g.cancelScheduledValues(agora)
+    g.setValueAtTime(g.value, agora)
+    g.linearRampToValueAtTime(0, agora + s)
+    for (const f of this.fontes) { try { f.src.stop(agora + s + 0.05) } catch { /* já parou */ } }
+  }
+
+  fechar() {
+    this.tocando = false
+    this.parar(0)
+    this.sint?.fechar()
+    this.sint = null
+    try { this.mestre?.disconnect() } catch { /* já solto */ }
+    this.mestre = null
+    if (this.proprio) void this.ctx.close?.()?.catch?.(() => {})
+  }
+
+  /** As gravações não vieram: a partitura sintetizada assume, no ponto em que o filme está. */
+  private reserva() {
+    if (this.sint) return
+    const s = new PartituraSintetizada(this.ctx)
+    this.sint = s
+    s.tocar(this.volume)
+    s.em(Math.max(this.ultimoT, this.ctx.currentTime - this.origem))
+  }
+
+  private saida(): GainNode {
+    if (this.mestre) return this.mestre
+    const ctx = this.ctx
+    const g = ctx.createGain()
+    g.gain.value = this.volume * TRILHA.ganho
+    // um limitador por garantia (os arquivos têm pico em -8 dBFS; com o ganho, ainda sobra folga)
+    const lim = ctx.createDynamicsCompressor()
+    lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12
+    g.connect(lim).connect(ctx.destination)
+    this.mestre = g
+    return g
+  }
+
+  /** Para as fontes tocando, descendo em `seg` s (sem estalo). */
+  private parar(seg: number) {
+    const agora = this.ctx.currentTime
+    for (const { src, g } of this.fontes) {
+      try {
+        g.gain.cancelScheduledValues(agora)
+        g.gain.setValueAtTime(g.gain.value, agora)
+        g.gain.linearRampToValueAtTime(0, agora + seg + 0.005)
+        src.stop(agora + seg + 0.01)
+      } catch { /* já parou */ }
+    }
+    this.fontes = []
+  }
+
+  /** Agenda cada pedaço que ainda não acabou em `t0` s do filme (os do futuro já ficam marcados). */
+  private agendar(t0: number) {
+    const bufs = this.buffers
+    if (!bufs) return
+    const ctx = this.ctx, agora = ctx.currentTime, saida = this.saida()
+    for (const tr of this.trechos) {
+      const buf = bufs[tr.faixa]
+      if (!buf || tr.ate <= t0 + 0.02) continue
+      const q = Math.max(agora, this.origem + Math.max(tr.de, t0))
+      const filme = q - this.origem, arquivo = tr.arquivo + (filme - tr.de)
+      if (arquivo >= buf.duration - 0.02) continue
+      const fimQ = this.origem + tr.ate
+      const src = ctx.createBufferSource(), g = ctx.createGain()
+      src.buffer = buf
+      src.connect(g).connect(saida)
+      // do começo do pedaço, a subida dele; pegando no meio (recomeço), só uma subida curta
+      const sobe = filme <= tr.de + 0.01 ? tr.entra : 0.03
+      g.gain.setValueAtTime(0, q)
+      g.gain.linearRampToValueAtTime(1, q + Math.max(0.005, sobe))
+      if (tr.solta > 0) {
+        g.gain.setValueAtTime(1, Math.max(q + sobe + 0.005, fimQ - tr.solta))
+        g.gain.linearRampToValueAtTime(0, Math.max(q + sobe + 0.01, fimQ))
+      }
+      src.start(q, Math.max(0, arquivo))
+      src.stop(Math.max(q + 0.02, fimQ) + 0.02)
+      const f = { src, g }
+      src.onended = () => {
+        try { g.disconnect() } catch { /* já solto */ }
+        this.fontes = this.fontes.filter((x) => x !== f)
+      }
+      this.fontes.push(f)
+      this.aoTocarFaixa?.(tr.faixa, q, arquivo)
     }
   }
 }

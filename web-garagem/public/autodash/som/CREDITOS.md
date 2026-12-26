@@ -45,4 +45,16 @@ com as medidas do VQ35DE e 6 em linha com as do RB26DETT; arquivos `.mr` em
 | `sim-boxer6-gt3` | Boxer 6 nosso, derivado do EJ25 (seis moentes a 120°, cilindros opostos, ignição alternando as bancadas como no 911, 102 × 77,5 mm, corte 9200, simulação a 12 kHz) |
 | `sim-v6-vq35hr` | VQ35HR do 350Z, derivado nosso do V6 60° (coletores longos de mesmo comprimento num coletor só, comandos tipo Tomei 264, volante leve, admissão maior) |
 
+## Música da abertura (`public/autodash/musica/`)
+
+Duas faixas do Pixabay escolhidas pelo dono, sob a [Licença de Conteúdo do Pixabay](https://pixabay.com/service/license-summary/)
+(uso livre em jogo, sem atribuição obrigatória; o crédito fica por cortesia). Versões editadas:
+recortadas no trecho que a abertura usa, baixadas uns 9,5 dB (de -6,5 para -16,6 LUFS), MP3 estéreo
+a 160 kbps. Como elas entram no filme: `src/game/autodash/v4/musica-abertura.ts` (TRILHA).
+
+| Arquivo | Faixa | Autor | Trecho da original |
+|---|---|---|---|
+| `abertura-a-metalize.mp3` | Aggressive Metal Music (Metalize) | Strawberry_Candy (Pixabay) | 6,4 a 44,4 s |
+| `abertura-b-metal.mp3` | Metal - Metal Music | JonasBlakewood (Pixabay) | 11,5 s até o fim |
+
 Como os arquivos foram processados: `web-garagem/tools/som/README.md`.

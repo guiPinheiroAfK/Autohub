@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { type Abertura as Filme, DURACAO, ELENCO, ROTEIRO, marcarAberturaVista } from "@/game/autodash/v4/abertura"
 import { aparelhoDeToque, graficosLeves, lerOpcoes } from "@/game/autodash/v4/opcoes"
-import { MusicaDaAbertura } from "@/game/autodash/v4/musica-abertura"
+import { MusicaDaAbertura, carregarFaixasDaAbertura } from "@/game/autodash/v4/musica-abertura"
 import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
 
 /**
@@ -12,7 +12,8 @@ import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
  *
  * O navegador só toca som depois de um gesto: quem chegou clicando já fez um (o filme começa
  * com som); quem abriu o endereço direto vê "toque para começar" (o toque liga o som e o filme).
- * Por cima dos motores, o rock da abertura (musica-abertura.ts), guiado pelo tempo do filme.
+ * Por cima dos motores, o metal da abertura (duas gravações, musica-abertura.ts), guiado pelo tempo
+ * do filme; as faixas começam a baixar assim que a abertura monta, antes do gesto.
  */
 export function Abertura({ aoFim }: { aoFim: () => void }) {
   // o canvas nasce dentro do efeito, um por montagem: no modo estrito do React o efeito roda duas vezes,
@@ -31,6 +32,7 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
 
   useEffect(() => {
     let vivo = true, raf = 0, antes = 0
+    void carregarFaixasDaAbertura() // já baixando enquanto o 3D carrega (sem rede, a partitura sintetizada toca)
     const o = lerOpcoes(), leve = graficosLeves(o, aparelhoDeToque())
     const ajustar = () => filme.current?.tamanho(Math.max(320, innerWidth), Math.max(180, innerHeight))
     const quadro = (t: number) => {

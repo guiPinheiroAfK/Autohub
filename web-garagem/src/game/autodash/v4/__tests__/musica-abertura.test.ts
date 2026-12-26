@@ -1,16 +1,82 @@
-// A trilha da abertura (dono, 26/12: "um rockzao", depois "pique metal agressivo [...] mais triste
-// [...] 0 0 0 6, bem essa quebrada"): a partitura segue o ROTEIRO (a banda entra no primeiro corte
+// A trilha da abertura. Desde 26/12 (dono: "cadê o rock de vdd, guitarras com sons reais!!!") são
+// duas gravações de metal misturadas no tempo do filme: a banda da primeira entra no corte para a
+// reta, a troca fica no escape, a segunda entra no corte da perseguição e o acorde final dela bate no
+// título; os cortes grandes caem nos tempos delas; os arquivos existem e são leves; o tocador segue o
+// filme, entra atrasado no ponto certo se a decodificação demorar e, sem as gravações, toca a
+// partitura sintetizada. Essa (dono, antes: "um rockzao", "pique metal agressivo [...] mais triste
+// [...] 0 0 0 6, bem essa quebrada") segue o ROTEIRO (a banda entra no primeiro corte
 // com o riff "0 0 0 6", o bumbo dobrando os chugs, o solo só na grua, a pancada no título, acaba
 // logo depois do filme e nunca volta ao começo), e o agendador toca cada nota uma vez só, acompanha o filme quando ele se desgarra,
 // para ao calar e fecha o contexto que ele mesmo abriu.
+import { statSync, readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { DURACAO, ROTEIRO, TITULO_EM } from "../abertura"
-import { MUSICA, MusicaDaAbertura, type Nota, marcosDaMusica, partitura } from "../musica-abertura"
+import {
+  MUSICA, MusicaDaAbertura, type Nota, PartituraSintetizada, TRILHA, marcosDaMusica, marcosDaTrilha, partitura, trilhaDaAbertura,
+} from "../musica-abertura"
 
 // nada de 43 s no teste: o filme pode crescer, e a música segue o ROTEIRO
 const K_GRUA = ROTEIRO.findIndex((t) => t.tipo === "grua")
 const GRUA = ROTEIRO.slice(0, K_GRUA).reduce((s, t) => s + t.dura, 0)
 const TITULO = GRUA + TITULO_EM * ROTEIRO[K_GRUA].dura
+const INICIO = ROTEIRO.map((_, k) => ROTEIRO.slice(0, k).reduce((s, t) => s + t.dura, 0))
+const inicioDe = (tipo: string) => INICIO[ROTEIRO.findIndex((t) => t.tipo === tipo)]
+const TEMPO = 60 / TRILHA.bpm
+
+describe("musica da abertura: as gravações no filme", () => {
+  const m = marcosDaTrilha(), tr = trilhaDaAbertura()
+  const [a, b] = tr
+
+  it("a banda da primeira faixa entra no corte seco para a reta", () => {
+    const entrada = a.de + TRILHA.a.entrada - a.arquivo
+    expect(Math.abs(entrada - inicioDe("reta"))).toBeLessThanOrEqual(0.15)
+    expect(a.de).toBe(0)
+    expect(a.arquivo).toBeGreaterThanOrEqual(0) // o filme começa dentro do arquivo, na intro que cresce
+  })
+
+  it("a troca cai na tomada do escape: a A solta ali, e a B só começa depois", () => {
+    const k = ROTEIRO.findIndex((t) => t.tipo === "escape")
+    expect(m.troca).toBeGreaterThan(INICIO[k])
+    expect(a.ate).toBeLessThan(INICIO[k] + ROTEIRO[k].dura)
+    expect(a.ate - m.troca).toBeLessThan(0.5) // a pancada da virada e o soltar, curtos
+    expect(b.de).toBeGreaterThanOrEqual(a.ate) // um respiro: o motor e o estouro do escape
+    expect(m.troca).toBeCloseTo(a.de + TRILHA.a.fimDaFrase - a.arquivo, 6)
+  })
+
+  it("a banda da B cai no corte da perseguição, e o acorde final dela bate no título", () => {
+    expect(m.entradaB).toBeCloseTo(inicioDe("perseguicao"), 6)
+    expect(b.de + TRILHA.b.entrada - b.arquivo).toBeCloseTo(m.entradaB, 6)
+    expect(m.titulo).toBeCloseTo(TITULO, 6)
+    expect(Math.abs(m.acordeFinal - TITULO)).toBeLessThanOrEqual(0.5)
+    expect(m.acordeFinal).toBeGreaterThan(GRUA)
+    // e a B acaba (o acorde morrendo) antes do filme acabar ou logo depois
+    expect(b.ate).toBeLessThanOrEqual(DURACAO + 3)
+    expect(b.ate - b.de).toBeCloseTo(TRILHA.b.duracao - b.arquivo, 6)
+  })
+
+  it("os cortes grandes caem nos tempos das faixas (180 BPM)", () => {
+    const naGrade = (t: number, zero: number) => { const x = (t - zero) / TEMPO; return Math.abs(x - Math.round(x)) * TEMPO }
+    for (const tipo of ["reta", "cidade", "porta", "tandem", "travelling", "escape"]) expect(naGrade(inicioDe(tipo), m.reta), tipo).toBeLessThan(0.05)
+    for (const tipo of ["tv", "grua"]) expect(naGrade(inicioDe(tipo), m.entradaB), tipo).toBeLessThan(0.05)
+    // e a troca é o compasso cheio: 24 compassos depois da entrada da A
+    expect((m.troca - m.reta) / (4 * TEMPO)).toBeCloseTo(24, 1)
+  })
+
+  it("os arquivos existem em public/autodash/musica, são MP3 e somam menos de 1,5 MB", () => {
+    let total = 0
+    for (const arq of [TRILHA.a.arquivo, TRILHA.b.arquivo]) {
+      const u = fileURLToPath(new URL(`../../../../../public/autodash/musica/${arq}`, import.meta.url))
+      const n = statSync(u).size
+      expect(n, arq).toBeGreaterThan(100_000)
+      total += n
+      const cab = readFileSync(u).subarray(0, 3)
+      const id3 = cab.toString("latin1") === "ID3", quadro = cab[0] === 0xff && (cab[1] & 0xe0) === 0xe0
+      expect(id3 || quadro, arq).toBe(true)
+    }
+    expect(total).toBeLessThan(1.5 * 1024 * 1024)
+  })
+})
 
 describe("musica da abertura: a partitura", () => {
   const ns = partitura()
@@ -124,9 +190,9 @@ class No {
 }
 class Fonte extends No {
   frequency = new Param(); detune = new Param(); type = ""; buffer: unknown = null; loop = false
-  inicio: number | null = null; fim: number | null = null; onended: (() => void) | null = null
+  inicio: number | null = null; fim: number | null = null; onended: (() => void) | null = null; offset = 0
   constructor(private ctx: Falso) { super(); ctx.fontes.push(this) }
-  start(t = 0) { expect(this.inicio).toBeNull(); expect(t).toBeGreaterThanOrEqual(this.ctx.currentTime - 1e-9); this.inicio = t }
+  start(t = 0, offset = 0) { expect(this.inicio).toBeNull(); expect(t).toBeGreaterThanOrEqual(this.ctx.currentTime - 1e-9); this.inicio = t; this.offset = offset }
   stop(t = 0) { this.fim = t }
 }
 class Falso {
@@ -147,19 +213,27 @@ class Falso {
   createStereoPanner() { return this.no({ pan: new Param() }) }
   createDynamicsCompressor() { return this.no({ threshold: new Param(), knee: new Param(), ratio: new Param(), attack: new Param(), release: new Param() }) }
   createBuffer(_c: number, n: number) { return { getChannelData: () => new Float32Array(n) } }
+  /** As faixas de mentira: o tamanho do ArrayBuffer diz qual é (1 = A, 2 = B). */
+  decodificadas = 0
+  falhaAoDecodificar = false
+  decodeAudioData(b: ArrayBuffer) {
+    if (this.falhaAoDecodificar) return Promise.reject(new Error("formato"))
+    this.decodificadas++
+    return Promise.resolve({ duration: b.byteLength === 1 ? 38 : TRILHA.b.duracao })
+  }
   resume() { return Promise.resolve() }
   close() { this.fechado = true; return Promise.resolve() }
 }
 
 const nova = () => {
   const ctx = new Falso()
-  const m = new MusicaDaAbertura(ctx as unknown as AudioContext)
+  const m = new PartituraSintetizada(ctx as unknown as AudioContext)
   const agendados: { i: number; n: Nota; quando: number }[] = []
   m.aoAgendar = (i, n, quando) => agendados.push({ i, n, quando })
   return { ctx, m, agendados }
 }
 
-describe("musica da abertura: o agendador", () => {
+describe("musica da abertura: o agendador da partitura sintetizada", () => {
   it("o filme inteiro a 60 quadros: cada nota uma vez só, na hora certa, e nada antes da hora", () => {
     const { ctx, m, agendados } = nova()
     m.tocar(0.75)
@@ -238,7 +312,121 @@ describe("musica da abertura: o agendador", () => {
     let criado: Falso | null = null
     ;(globalThis as { AudioContext?: unknown }).AudioContext = class { constructor() { criado = new Falso(); return criado } }
     try {
-      const p = new MusicaDaAbertura()
+      const p = new PartituraSintetizada()
+      p.tocar(1); p.em(0.1); p.fechar()
+      expect(criado!.fechado).toBe(true)
+    } finally { (globalThis as { AudioContext?: unknown }).AudioContext = original }
+  })
+})
+
+// ── o tocador das gravações
+const FAIXAS: readonly ArrayBuffer[] = [new ArrayBuffer(1), new ArrayBuffer(2)]
+/** As fontes que tocam uma faixa (as da partitura tocam osciladores ou o ruído, sem `duration`). */
+const gravadas = (ctx: Falso) => ctx.fontes.filter((f) => (f.buffer as { duration?: number } | null)?.duration !== undefined)
+const tocador = (faixas: Promise<readonly ArrayBuffer[] | null> = Promise.resolve(FAIXAS)) => {
+  const ctx = new Falso()
+  const m = new MusicaDaAbertura(ctx as unknown as AudioContext, faixas)
+  const tocadas: { faixa: number; quando: number; arquivo: number }[] = []
+  m.aoTocarFaixa = (faixa, quando, arquivo) => tocadas.push({ faixa, quando, arquivo })
+  return { ctx, m, tocadas }
+}
+
+describe("musica da abertura: o tocador das gravações", () => {
+  const tr = trilhaDaAbertura()
+
+  it("decodificadas antes do gesto: as duas faixas agendadas de uma vez, cada uma no seu ponto do filme", async () => {
+    const { ctx, m, tocadas } = tocador()
+    await m.pronta
+    expect(ctx.decodificadas).toBe(2)
+    m.tocar(0.75)
+    expect(m.gravada).toBe(true)
+    expect(tocadas.map((t) => t.faixa)).toEqual([0, 1])
+    const origem = tocadas[0].quando - tr[0].de
+    tocadas.forEach((t, i) => { expect(t.quando).toBeCloseTo(origem + tr[i].de, 6); expect(t.arquivo).toBeCloseTo(tr[i].arquivo, 6) })
+    const fs = gravadas(ctx)
+    expect(fs.length).toBe(2)
+    fs.forEach((f, i) => { expect(f.offset).toBeCloseTo(tr[i].arquivo, 6); expect(f.fim!).toBeCloseTo(origem + tr[i].ate + 0.02, 6) })
+    // o filme inteiro a 60 quadros, sem desgarrar: nada é reagendado, e nada de partitura sintetizada
+    for (let t = 0; t < DURACAO + 1; t += 1 / 60) { ctx.currentTime = origem + t; m.em(t) }
+    expect(tocadas.length).toBe(2)
+    expect(ctx.fontes.length).toBe(2)
+  })
+
+  it("o filme se desgarrou (> folga): as faixas recomeçam no ponto em que o filme está", async () => {
+    const { ctx, m, tocadas } = tocador()
+    await m.pronta
+    m.tocar(1)
+    const origem = tocadas[0].quando
+    for (let t = 0; t < 10; t += 1 / 60) { ctx.currentTime = origem + t; m.em(t) }
+    expect(tocadas.length).toBe(2)
+    // a aba ficou parada: o contexto andou 3 s, o filme não
+    ctx.currentTime = origem + 13
+    m.em(10)
+    const novas = tocadas.slice(2)
+    expect(novas.map((t) => t.faixa)).toEqual([0, 1])
+    expect(novas[0].quando).toBeCloseTo(ctx.currentTime, 6)
+    expect(novas[0].arquivo).toBeCloseTo(tr[0].arquivo + 10, 6)
+    expect(novas[1].quando).toBeCloseTo(ctx.currentTime + tr[1].de - 10, 6)
+    // e as velhas pararam
+    const [velhaA, velhaB] = gravadas(ctx)
+    expect(velhaA.fim!).toBeLessThanOrEqual(ctx.currentTime + 0.05)
+    expect(velhaB.fim!).toBeLessThanOrEqual(ctx.currentTime + 0.05)
+    // dentro da folga, não mexe
+    for (let k = 1; k < 30; k++) { ctx.currentTime = origem + 13 + k / 60; m.em(10 + k / 60 - 0.1) }
+    expect(tocadas.length).toBe(4)
+    // depois da troca, recomeçar não traz a A de volta
+    ctx.currentTime = origem + 60
+    m.em(45)
+    expect(tocadas.slice(4).map((t) => t.faixa)).toEqual([1])
+    expect(tocadas.at(-1)!.arquivo).toBeCloseTo(tr[1].arquivo + 45 - tr[1].de, 6)
+  })
+
+  it("decodificou depois que o filme começou: as faixas entram atrasadas, no ponto certo", async () => {
+    let entregar: (b: readonly ArrayBuffer[]) => void = () => {}
+    const { ctx, m, tocadas } = tocador(new Promise((ok) => { entregar = ok }))
+    m.tocar(1)
+    let ultimo = 0
+    for (let t = 0; t < 3; t += 1 / 60) { ctx.currentTime = 0.05 + t; m.em(t); ultimo = t }
+    expect(tocadas.length).toBe(0)
+    expect(ctx.fontes.length).toBe(0) // esperando, sem partitura sintetizada
+    entregar(FAIXAS)
+    await m.pronta
+    expect(tocadas[0].faixa).toBe(0)
+    expect(tocadas[0].quando).toBeCloseTo(ctx.currentTime, 6)
+    expect(tocadas[0].arquivo).toBeCloseTo(tr[0].arquivo + ultimo, 6)
+    expect(tocadas[1].quando).toBeCloseTo(ctx.currentTime + tr[1].de - ultimo, 6)
+  })
+
+  it("sem as gravações (falhou o download ou a decodificação): a partitura sintetizada toca no lugar", async () => {
+    for (const caso of ["rede", "decodificar"] as const) {
+      const { ctx, m, tocadas } = tocador(caso === "rede" ? Promise.resolve(null) : Promise.resolve(FAIXAS))
+      if (caso === "decodificar") ctx.falhaAoDecodificar = true
+      m.tocar(1)
+      await m.pronta
+      for (let t = 0; t < 2; t += 1 / 60) { ctx.currentTime = 0.05 + t; m.em(t) }
+      expect(m.gravada, caso).toBe(false)
+      expect(tocadas.length, caso).toBe(0)
+      expect(ctx.fontes.length, caso).toBeGreaterThan(10) // os osciladores e o ruído das notas
+      m.fechar()
+    }
+  })
+
+  it("calar abaixa e para as faixas; fechar fecha só o contexto que ela mesma abriu", async () => {
+    const { ctx, m } = tocador()
+    await m.pronta
+    m.tocar(1)
+    ctx.currentTime = 5
+    m.calar(0.6)
+    for (const f of gravadas(ctx)) expect(f.fim!).toBeLessThanOrEqual(5 + 0.6 + 0.05 + 1e-9)
+    m.fechar()
+    expect(ctx.fechado).toBe(false)
+
+    const original = (globalThis as { AudioContext?: unknown }).AudioContext
+    let criado: Falso | null = null
+    ;(globalThis as { AudioContext?: unknown }).AudioContext = class { constructor() { criado = new Falso(); return criado } }
+    try {
+      const p = new MusicaDaAbertura(undefined, Promise.resolve(FAIXAS))
+      await p.pronta
       p.tocar(1); p.em(0.1); p.fechar()
       expect(criado!.fechado).toBe(true)
     } finally { (globalThis as { AudioContext?: unknown }).AudioContext = original }
