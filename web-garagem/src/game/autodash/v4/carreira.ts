@@ -50,8 +50,8 @@ export const PRECO_PECA: Record<GrupoPrep, readonly number[]> = {
   motor: [0, 4000, 9000, 16000],
   cambio: [0, 3000, 3000],
   pneu: [0, 2500, 6000],
-  peso: [0, 3500, 8000],
-  freio: [0, 2500, 5500],
+  peso: [0, 3500, 8000, 6000], // a gaiola (estudo 22) protege e pesa
+  freio: [0, 2500, 5500, 9000], // o Leve de corrida (estudo 22) freia mais e gasta rápido
   hibrido: [0, 12000, 26000],
   // os grupos de 24/12 (preparacao.ts): o turbo grande e o nitro são os sonhos caros da garagem
   turbo: [0, 7000, 11000, 18000],

@@ -25,6 +25,7 @@ import { naPistaSC } from "./safetycar"
 import { corDoTrecho } from "./bandeiras"
 import { naContramao } from "./trafego"
 import { desenharPneus } from "./hud-pneus"
+import { desenharEstado } from "./hud-estado"
 import { desenharBancada } from "./bancada"
 import { desenharDemonstracao } from "./demonstracao"
 import { desenharLegendas } from "./acessivel"
@@ -219,6 +220,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
         guincho: jg.destruidoEm === null ? null : Math.max(0, GUINCHO - (w.t - jg.destruidoEm)),
         resgate: jg.destruidoEm === null ? null : jg.cena.guinchoNaTela(w.carro),
       })
+      desenharEstado(jg.hud, hc.width, hc.height, w.carro, jg.zoomHud) // freio, motor e chassi (estudo 22)
     }
   }
   else if (jg.bandeirasValem || jg.scNaSalaComanda) { const b = jg.bandeiraNaTela(); if (b) desenharBandeira(jg.hud, hc.width, hc.height, b, w.t, jg.zoomHud) }

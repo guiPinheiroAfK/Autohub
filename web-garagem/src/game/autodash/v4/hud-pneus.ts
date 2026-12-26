@@ -4,7 +4,7 @@
 import { COR } from "./acessivel"
 import type { Box } from "./mundo"
 import { noCanto } from "./hud-zoom"
-import { type Dano, totalDano } from "./dano"
+import { type Dano, pastilhaGasta, totalDano } from "./dano"
 import { PIT } from "./pit"
 import { desenharGuincho } from "./hud-guincho"
 import type { GuinchoNaTela } from "./resgate3d"
@@ -200,7 +200,7 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
   } else if (e.ofertaBox && e.dano) {
     const d = e.dano, furos = d.furos.filter((f) => f).length
     x.font = "bold 18px system-ui"; x.fillStyle = "#fb923c"
-    x.fillText(furos ? (furos > 1 ? "PNEUS FURADOS" : "PNEU FURADO") : d.rodas.some((r) => r >= 0.5) ? "RODA TORTA" : "CARRO DANIFICADO", L / 2, my)
+    x.fillText(furos ? (furos > 1 ? "PNEUS FURADOS" : "PNEU FURADO") : d.rodas.some((r) => r >= 0.5) ? "RODA TORTA" : pastilhaGasta(d) ? "PASTILHA GASTA" : "CARRO DANIFICADO", L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(`5: ir ao box (${servicoDoBox(e)}) · ignore para seguir`, L / 2, my + 18)
   } else if (e.voltaDeVolta && e.temPit) {
