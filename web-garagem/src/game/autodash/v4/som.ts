@@ -62,7 +62,7 @@ export interface Ambiente {
  * menos que um tom no mesmo ganho, por isso o número maior que o do assobio antigo, 0,045);
  * `flutter` é o "tu-tu-tu" do compressor tirando o pé com pressão.
  */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.75, pneuFora: 0.75, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.5, alivio: 0.22, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, eletrico: 0.07, turbo: 0.3, flutter: 0.34, nitro: 0.16, estouro: 0.52, assoalho: 0.22, pedra: 0.1 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.5, pneuFora: 0.5, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.5, alivio: 0.22, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, eletrico: 0.07, turbo: 0.3, flutter: 0.34, nitro: 0.16, estouro: 0.52, assoalho: 0.22, pedra: 0.1 }
 
 const entre = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x))
 /** 0 na turbina pequena (enche cedo), 1 na grande (`entra` alto, enche tarde). */

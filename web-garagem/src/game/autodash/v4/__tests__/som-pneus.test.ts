@@ -27,7 +27,7 @@ describe("o canto do pneu", () => {
   let k = 7
   const ruido = Float64Array.from({ length: 2 * SR }, () => ((k = (k * 16807) % 2147483647) / 2147483647) * 2 - 1)
 
-  it("a voz nova canta ~10 dB ou mais acima da antiga, no mesmo carro de lado", () => {
+  it("a voz nova canta uns 6–10 dB acima da antiga, no mesmo carro de lado (dono, 26/12: a de +10 dB ficou \"MUITO alta\")", () => {
     // a antiga: 1100 Hz Q 9 + 2300 Hz Q 7, a 0,3 da mixagem
     const a1 = passaBanda(ruido, 1100, 9), a2 = passaBanda(ruido, 2300, 7)
     const antiga = Float64Array.from(a1, (v, i) => 0.3 * (v + a2[i]))
@@ -39,7 +39,8 @@ describe("o canto do pneu", () => {
     const nova = Float64Array.from(b1, (v, i) => MIXAGEM.pneu * (1 - V.tremulo.fundo / 2) * (v + V.segunda * b2[i] + V.tom.ganho * tri(i)))
     const ganho = db(nova) - db(antiga)
     console.log(`pneu de lado: antiga ${db(antiga).toFixed(1)} dBFS, nova ${db(nova).toFixed(1)} dBFS (+${ganho.toFixed(1)} dB; no filme, × o realce)`)
-    expect(ganho).toBeGreaterThan(10)
+    expect(ganho).toBeGreaterThan(6)
+    expect(ganho).toBeLessThan(10)
     // e não estoura (o limitador da saída fica de folga)
     expect(db(nova)).toBeLessThan(-12)
   })

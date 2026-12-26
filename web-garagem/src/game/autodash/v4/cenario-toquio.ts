@@ -59,7 +59,7 @@ export const TOQUIO = {
   /** O viaduto da Avenida Expressa. */
   expressa: { alto: 9.5, meia: 8 },
   /** A multidão do Cruzamento: gente em cada esquina da praça. */
-  gente: 55,
+  gente: 80,
   /** Quanto o véu molhado escurece o asfalto (o neon brilha mais por cima). */
   veu: 0.22,
   /**
@@ -77,13 +77,13 @@ export const TOQUIO = {
    * da quadra (m), a fração das quadras com prédio, o lado (m) de cada prédio, a partir de que
    * distância só nascem os altos, e de quantas em quantas amostras da pista se mede a distância.
    */
-  longe: { de: 62, ate: 360, quadra: 32, ocupa: 0.62, lado: [12, 22] as const, alto: 170, amostra: 8, livreNoCruzamento: 140 },
+  longe: { de: 62, ate: 360, quadra: 32, ocupa: 0.6, lado: [12, 22] as const, alto: 170, amostra: 8, livreNoCruzamento: 140 },
   /** A luz vermelha que pisca no teto dos prédios a partir desta altura (m). */
   pisca: 54,
   /** Gente andando na calçada: chance de cada fachada ter gente, m/s mínimo e máximo. */
-  calcada: { chance: 0.42, vel: [1.05, 1.6] as const },
+  calcada: { chance: 0.42, vel: [1.05, 1.6] as const, perto: 180, chancePerto: 0.9, maisPerto: 0.75 },
   /** Quem atravessa as faixas do Cruzamento quando o sinal abre: gente por faixa e m/s. */
-  travessia: { gente: 26, vel: [1.5, 1.95] as const },
+  travessia: { gente: 40, vel: [1.5, 1.95] as const },
 }
 
 /** Um quadro (dois triângulos) de `larg` × `alto`, de frente para +z (`adiante` m à frente), com a coluna `u` do atlas vertical. */
@@ -671,9 +671,11 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
   })
   const giroDe = (ax: number, ay: number, bx: number, by: number) => Math.atan2(-(bx - ax), by - ay) // o -z olha de A para B
   for (const f of fachadas) {
-    if (rnd2() > T.calcada.chance) continue
+    // perto do Cruzamento a calçada enche (dono, 26/12: "aumentar a densidade populacional em algumas regiões")
+    const cheio = v ? Math.hypot(p.x[f.i] - v.x, p.y[f.i] - v.y) < T.calcada.perto : false
+    if (rnd2() > (cheio ? T.calcada.chancePerto : T.calcada.chance)) continue
     const h = p.rumo[f.i], ux = Math.cos(h), uy = Math.sin(h), meio = f.larg * 0.45
-    for (let k = 0, nk = rnd2() < 0.35 ? 2 : 1; k < nk; k++) {
+    for (let k = 0, nk = rnd2() < (cheio ? T.calcada.maisPerto : 0.35) ? (cheio ? 3 : 2) : 1; k < nk; k++) {
       const c0 = pontoLateral(p, f.i, f.lado * (f.dist - 0.45 - rnd2() * 0.15)), sen = rnd2() < 0.5 ? 1 : -1
       if (pistaPerto(c0.x, c0.y, p.muro + 1)) continue
       const ax = c0.x - ux * meio * sen, ay = c0.y - uy * meio * sen, bx = c0.x + ux * meio * sen, by = c0.y + uy * meio * sen

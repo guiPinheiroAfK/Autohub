@@ -583,7 +583,7 @@ export interface QuadroAbertura { t: number; tomada: Tomada; k: number; u: numbe
 type Cena = import("./render3d").Cena3D
 type Som = import("./som").SomMotor
 /** × o canto dos pneus no filme (som-pneus.ts; no jogo, 1): a trilha toca por cima. */
-export const REALCE_DO_PNEU = 1.8
+export const REALCE_DO_PNEU = 1.15 // dono, 26/12: "tá MUITO alto" (era 1,8)
 type Ouvido = import("./som-de-fora").OuvidoDaCamera
 
 /**

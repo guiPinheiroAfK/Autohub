@@ -150,7 +150,7 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
         >
           AUTODASH
         </div>
-        <div className="mt-3 text-[clamp(12px,2vw,20px)] font-semibold uppercase tracking-[0.6em] text-[#9ff5ff]" style={{ textShadow: "0 0 12px #22e2ff" }}>V4 · noite de neon</div>
+        <div className="mt-3 text-[clamp(12px,2vw,20px)] font-semibold uppercase tracking-[0.6em] text-[#9ff5ff]" style={{ textShadow: "0 0 12px #22e2ff" }}>noite de neon</div>
       </div>
 
       {fase === "carregando" && <div className="absolute inset-0 flex items-center justify-center text-[13px] tracking-[0.3em] text-white/60">CARREGANDO TÓQUIO…</div>}

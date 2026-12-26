@@ -17,7 +17,8 @@ import { agudosDeFora, ganhoDeFora } from "./som-de-fora"
  */
 export const VOZ_DO_PNEU = {
   base: 900, sobe: 40, sobeAte: 650, harmonico: 2.06, q: [2.4, 3.5] as const, segunda: 0.6,
-  tom: { ganho: 0.12, cents: 30, hz: 6.5 }, tremulo: { hz: 11, fundo: 0.35 },
+  // dono, 26/12: "parece que tá falhando, como se fosse um ABS": o trêmulo quase some e a saída é mais lenta
+  tom: { ganho: 0.1, cents: 18, hz: 5 }, tremulo: { hz: 7, fundo: 0.07 }, sobeS: 0.06, soltaS: 0.28,
 }
 
 /** Quantos carros de fora cantam ao mesmo tempo (os mais altos). */
@@ -74,7 +75,7 @@ export class VozDoPneu {
    */
   soar(nivel: number, desliza: number, agudos = 18000, lado = 0) {
     const t = this.ctx.currentTime, V = VOZ_DO_PNEU, f = V.base + Math.min(V.sobeAte, desliza * V.sobe)
-    this.canto.gain.setTargetAtTime(nivel, t, nivel > this.canto.gain.value ? 0.03 : 0.09)
+    this.canto.gain.setTargetAtTime(nivel, t, nivel > this.canto.gain.value ? V.sobeS : V.soltaS)
     this.b1.frequency.setTargetAtTime(f, t, 0.05)
     this.b2.frequency.setTargetAtTime(f * V.harmonico, t, 0.05)
     this.tom.frequency.setTargetAtTime(f, t, 0.05)
