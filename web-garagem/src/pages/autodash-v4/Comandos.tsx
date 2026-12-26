@@ -11,7 +11,7 @@ const FIXAS: [string, string][] = [
   ["F8", "vitrine das animações (box, bandeirada, torcida, pódio) · ← → troca de cena"],
   ["F9", "demonstração do bot na pista livre: voltas com e sem DRS e híbrido, o guincho e as animações"],
   ["R", "volta para a pista (a volta não vale)"],
-  ["Enter", "recomeça do grid"],
+  ["Enter", "recomeça da grade"],
   ["Esc ou P", "pausa"],
   ["C", "câmera · Tab segurado olha para trás · 1 retrovisor"],
   ["G · L", "fantasma · linha de corrida"],

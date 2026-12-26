@@ -13,7 +13,7 @@ function cenaDeMentira() {
     set olharDe(o: unknown) { if (o) visto.olhar++ },
     desenharRivais() {}, desenhar() {},
     desenharBox(l: readonly CarroNoBox[], b: boolean) { visto.fases.push(l[0]?.fase ?? "-"); visto.bandeira.push(b) },
-    mostrarPodio() { visto.podio++ }, esconderPodio() {},
+    mostrarPodio() { visto.podio++ }, esconderPodio() {}, luzesLargada() {}, reiniciarGrade() {}, limparDestrocos() {}, sentir() {},
     modoCamera: 0, volanteNaMao: null as number | null,
   }
   return { c: c as unknown as Cena3D, visto }

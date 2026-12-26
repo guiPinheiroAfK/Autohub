@@ -10,6 +10,7 @@ import { DRS_FISICA, arrastoDoDRS } from "./drs"
 import type { Capotagem } from "./capotar"
 import { type Pneu, aderenciaDoPneu, aquecimentoDoCarro, gastar } from "./pneus"
 import { DANO, type Dano, arrastoDano, destruido, gripEixo, motorDano, puxaDano } from "./dano"
+import { type Nitro, passoNitro } from "./nitro"
 import { type Cambio, EMBREAGEM, LIMITADOR, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor, reducao, vMaxLimitador } from "./motor"
 
 export const G = 9.81
@@ -19,6 +20,14 @@ export const G = 9.81
  * que sobra com a roda de dentro no ar (ela ainda gira a outra um pouco).
  */
 export const ABERTO = { bitola: 0.85, minimo: 0.3 }
+/**
+ * Diferencial travado (a peça "Diferencial", preparacao.ts; 24/12): as duas rodas do eixo com motor
+ * giram juntas. Na curva a de fora quer andar mais que a de dentro (o giro × a bitola), e o pneu
+ * raspa contra isso: um momento contra o giro do carro, de até `momento` × a aderência do eixo ×
+ * meia bitola, cheio quando a diferença chega a `cheio` (fração da velocidade). Com o eixo
+ * patinando (no drift, no gás) as duas já escorregam e ele some: o carro segura o drift.
+ */
+export const TRAVADO = { momento: 0.12, cheio: 0.08 }
 export const HZ = 240 // passos de física por segundo (fixo: tempo e fantasma não dependem da máquina)
 
 /** 0..1 com começo e fim macios (0 abaixo de 0, 1 acima de 1). */
@@ -72,6 +81,15 @@ export interface CarroDef {
    * descarrega: acelerando de lado a roda de dentro patina e o carro não sai (ABERTO).
    */
   diferencial?: "aberto" | "autoblocante"
+  /** Por cima do autoblocante, o eixo com motor travado (TRAVADO). Sem dizer, nada muda. */
+  diferencialTravado?: boolean
+  /** O nitro (nitro.ts, a peça "Nitro"): a garrafa. Sem ele, nada muda. */
+  nitro?: Nitro
+  /**
+   * A suspensão da peça (preparacao.ts): a rolagem da carroceria e o pulo na zebra, frações das de
+   * fábrica. Só o desenho lê (suspensao3d.ts/render3d.ts); a física já vem na `altura` e no `equilibrio`.
+   */
+  suspensao?: { rolagem: number; pulo: number }
   /** O híbrido (preparacao.ts, a peça "Híbrido"): o motor elétrico e a bateria. Sem ele, nada muda. */
   hibrido?: Hibrido
   largura: number    // m (desenho e muro)
@@ -140,6 +158,10 @@ const SATURADO = { longitudinal: 0.9, lateral: 0.35 }
  */
 export const RODA = { desliza: 0.9, kPico: 0.1, motor: 0.25, rodas: 2.4, pega: 0.3, tc: 0.7 }
 
+// o resultado de `deslizando`, no objeto de rascunho: o passo é de 240 Hz por carro, e quem lê
+// usa na hora (estudo 20)
+const DESLIZA = { fx: 0, fy: 0, s: 0 }
+
 /**
  * Força do pneu escorregando para a frente e de lado ao mesmo tempo (a roda a `vRoda`; travada, 0):
  * o escorregamento de cada lado medido contra o do pico (`kPico` para a frente, `PNEU.picoRad` de
@@ -148,10 +170,12 @@ export const RODA = { desliza: 0.9, kPico: 0.1, motor: 0.25, rodas: 2.4, pega: 0
  */
 function deslizando(cap: number, vFrente: number, vLado: number, vRoda: number) {
   const k = (vRoda - vFrente) / Math.max(Math.abs(vFrente), Math.abs(vRoda), 0.5)
-  const sx = k / RODA.kPico, sy = vLado / Math.max(Math.abs(vFrente), 0.5) / PNEU.picoRad, s = Math.hypot(sx, sy)
-  if (s < 1e-6) return { fx: 0, fy: 0, s }
+  const sx = k / RODA.kPico, sy = vLado / Math.max(Math.abs(vFrente), 0.5) / PNEU.picoRad, s = hipot(sx, sy)
+  DESLIZA.s = s
+  if (s < 1e-6) { DESLIZA.fx = 0; DESLIZA.fy = 0; return DESLIZA }
   const f = cap * (s <= 1 ? Math.sin(s * Math.PI / 2) : 1 - (1 - RODA.desliza) * Math.min(1, (s - 1) / 2))
-  return { fx: f * sx / s, fy: -f * sy / s, s }
+  DESLIZA.fx = f * sx / s; DESLIZA.fy = -f * sy / s
+  return DESLIZA
 }
 
 const RPM = 60 / (2 * Math.PI)
@@ -159,7 +183,8 @@ const RPM = 60 / (2 * Math.PI)
 /** Soltou a embreagem: o motor e as rodas se juntam, e o giro a mais vai para a roda. */
 function juntarEmbreagem(c: Carro, vRola: number) {
   const m = c.def.motor, cb = c.cambio, k = reducao(m, cb.marcha), r = m.raioRoda
-  const vMotor = cb.rpm / RPM / k * r, im = RODA.motor * k * k
+  // (o volante do motor mais leve da peça "Embreagem" tem menos giro para dar: motor.ts, `volante`)
+  const vMotor = cb.rpm / RPM / k * r, im = (m.volante ? RODA.motor * m.volante : RODA.motor) * k * k
   cb.rpmSoltou = cb.rpm
   const v = (im * vMotor + RODA.rodas * c.vRoda!) / (im + RODA.rodas)
   if (v > c.vRoda!) { c.vRoda = v; if (v - vRola > RODA.pega) c.girando = true }
@@ -191,6 +216,8 @@ export interface Comando {
   estabilidade?: boolean
   /** Usa o motor elétrico do híbrido (sem `def.hibrido`, nada). */
   ers?: boolean
+  /** Abre o nitro (nitro.ts; sem `def.nitro`, nada). */
+  nitro?: boolean
   /** Controle de largada (motor.ts, LARGADA): parado com freio e gás, o giro fica no de largada. */
   lancar?: boolean
   /**
@@ -252,6 +279,10 @@ export interface Carro {
   bateria?: number
   /** 0..1: quanto o motor elétrico empurrou neste passo (HUD e som). */
   eletrico?: number
+  /** s de nitro na garrafa (só com `def.nitro`). */
+  nitro?: number
+  /** O nitro abriu neste passo: a chama azul no escape (o desenho lê), o chiado (som.ts) e o HUD. */
+  nitroAceso?: boolean
 }
 
 /**
@@ -263,7 +294,7 @@ export interface Carro {
 export const VACUO = { arrasto: 0.3, carga: 0.25 }
 
 export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
-  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta), capota: null, ...(def.hibrido ? { bateria: def.hibrido.kj, eletrico: 0 } : {}) }
+  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta), capota: null, ...(def.hibrido ? { bateria: def.hibrido.kj, eletrico: 0 } : {}), ...(def.nitro ? { nitro: def.nitro.carga, nitroAceso: false } : {}) }
 }
 
 /**
@@ -405,45 +436,61 @@ export const VENTO_LATERAL = { cya: 2.4, xcp: 0.25 }
 /** Vento no mundo (m/s, x e y do plano da pista): para onde o ar anda. */
 export interface Ar { x: number; y: number }
 
-// O que sobra do círculo de atrito com a curva, e quanto o ABS guarda para ela (funções soltas:
-// as setas dentro do passoCarro eram três objetos novos por carro a cada passo de 240 Hz).
-const sobraDoPneu = (cap: number, fy: number) => 0.97 * Math.sqrt(Math.max(0, cap * cap - fy * fy))
-const guardaDoAbs = (cap: number, fy: number, vol: number) => Math.max(Math.abs(fy), cap * 0.7 * Math.abs(vol))
+/**
+ * Math.hypot de dois números, a mesma conta do V8 (Chrome e Node; builtins/math.tq: normaliza pelo
+ * maior e soma os quadrados), bit a bit: conferido em 20 milhões de pares e nos casos de borda
+ * (0, −0, infinito, NaN, subnormais). O Math.hypot de verdade é uma rotina à parte que cria uma
+ * lista e um número novos a cada chamada; no passo de 240 Hz eram três por carro (estudo 20).
+ * Noutro motor (Firefox, Safari) o Math.hypot deles pode diferir disto no último bit.
+ */
+function hipot(a: number, b: number) {
+  const x = Math.abs(a), y = Math.abs(b)
+  if (x === Infinity || y === Infinity) return Infinity
+  if (x !== x || y !== y) return NaN
+  const m = x > y ? x : y
+  if (m === 0) return 0
+  const p = x / m, q = y / m
+  return Math.sqrt(p * p + q * q) * m
+}
+
+// O que sobra do círculo de atrito com a curva (0,97·√(cap² − fy²)), quanto o ABS guarda para ela
+// (o maior entre |fy| e 70% do pneu na medida do volante) e o círculo de atrito de cada eixo vão
+// por extenso dentro do passoCarro (estudo 20: como funções soltas, cada chamada punha os números
+// em caixas novas do V8 a cada passo de 240 Hz; antes ainda, eram setas, três objetos por passo).
 
 /** A força de um eixo no passo: para a frente (`fx`), o que sobra de lado (`lat`) e se saturou. */
 interface Eixo { fx: number; lat: number; sat: boolean }
 // os dois eixos de rascunho (o passo é de um carro por vez; nada guarda estes objetos)
 const EIXO_F: Eixo = { fx: 0, lat: 0, sat: false }, EIXO_R: Eixo = { fx: 0, lat: 0, sat: false }
-/** Círculo de atrito: o que vai para o freio ou o motor sai do que sobra para virar. */
-function eixoEm(e: Eixo, pede: number, cap: number): Eixo {
-  if (Math.abs(pede) <= cap) { e.fx = pede; e.lat = Math.sqrt(cap * cap - pede * pede); e.sat = false }
-  else { e.fx = Math.sign(pede) * cap * SATURADO.longitudinal; e.lat = cap * SATURADO.lateral; e.sat = true }
-  return e
-}
 
 /** Avança o carro um passo de 1/HZ s. */
 export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ, vento: Ar | null = null, chao: Chao | null = null) {
   const d = c.def, m = d.massa, L = d.a + d.b
-  const vel = Math.hypot(c.vx, c.vy)       // rapidez, para onde for (de lado também)
+  const vel = hipot(c.vx, c.vy)            // rapidez, para onde for (de lado também)
   // ar contra o carro, no corpo: a velocidade do carro menos a do vento. Sem vento é a
   // própria velocidade (a física fica igual à de antes do vento).
   const cps = Math.cos(c.psi), sps = Math.sin(c.psi)
   const wx = vento ? vento.x * cps + vento.y * sps : 0, wy = vento ? -vento.x * sps + vento.y * cps : 0
-  const ux = c.vx - wx, uy = c.vy - wy, ar = Math.hypot(ux, uy)
+  // sem vento o ar é a própria rapidez (c.vx − 0 é c.vx: o mesmo número, sem outro Math.hypot)
+  const ux = c.vx - wx, uy = c.vy - wy, ar = vento ? hipot(ux, uy) : vel
   const frente = c.vx >= 0 ? 1 : -1        // andando de ré (rodou): o volante age ao contrário
   // caixa de direção: as rodas vão até o alvo numa rapidez fixa. Contra a derrapagem
   // (volante para o lado da deriva) o limite cresce com o ângulo: dá para segurar a traseira.
-  const vol = Math.max(-1, Math.min(1, cmd.volante)), beta = deriva(c)
+  // (as contas pequenas vão por extenso no passo: chamadas soltas aqui punham cada número numa
+  // caixa nova do V8, ~1,6 KB por passo de 240 Hz; estudo 20. Mesmas contas, na mesma ordem)
+  const vol = Math.max(-1, Math.min(1, cmd.volante)), beta = vel > 1 ? Math.atan2(c.vy, c.vx) : 0 // deriva(c)
+  const eMax = Math.min(d.esterco, PNEU.picoRad * 1.2 + L * (d.mu * G * (1 + 0.5 * RHO * d.cla * vel * vel / (m * G))) / Math.max(vel * vel, 1)) // estercoMax(d, vel)
   const contra = vol !== 0 && Math.sign(vol) === Math.sign(beta) ? Math.min(1.2, Math.abs(beta)) * 1.2 : 0
   // dano (dano.ts): o lado batido, a roda torta e o pneu furado puxam o volante. O puxão é uma
   // fração do volante que a velocidade deixa (no máximo DANO.puxaMax): antes era um ângulo fixo,
   // e a 150 km/h isso era quase o volante todo, impossível de segurar no teclado (dono, 09/12)
-  const puxa = c.dano ? Math.max(-DANO.puxaMax, Math.min(DANO.puxaMax, puxaDano(c.dano) / d.esterco)) * Math.min(d.esterco, estercoMax(d, vel)) : 0
-  const alvo = (cmd.angulo !== undefined ? Math.max(-d.esterco, Math.min(d.esterco, cmd.angulo)) : vol * Math.min(d.esterco, estercoMax(d, vel) + contra)) + puxa
+  const puxa = c.dano ? Math.max(-DANO.puxaMax, Math.min(DANO.puxaMax, puxaDano(c.dano) / d.esterco)) * Math.min(d.esterco, eMax) : 0
+  const alvo = (cmd.angulo !== undefined ? Math.max(-d.esterco, Math.min(d.esterco, cmd.angulo)) : vol * Math.min(d.esterco, eMax + contra)) + puxa
   c.delta += Math.max(-RAPIDEZ_VOLANTE * dt, Math.min(RAPIDEZ_VOLANTE * dt, alvo - c.delta))
 
   // carga por eixo, com a aceleração do passo anterior
-  const mu = d.mu * sup.mu * (c.pneu ? aderenciaDoPneu(c.pneu, sup) : 1)
+  const adPneu = c.pneu ? aderenciaDoPneu(c.pneu, sup) : 1 // uma vez só: o `mu` e os dois eixos usam
+  const mu = d.mu * sup.mu * adPneu
   const transf = m * c.ax * d.altura / L
   const vac = c.vacuo ?? 0
   const aero = 0.5 * RHO * d.cla * ar * ar * (1 - VACUO.carga * vac)
@@ -455,7 +502,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const fzR = Math.max(0.1 * m * G, peso * d.a / L + transf + aero * (1 - d.aeroFrente) * atras)
   // pneu furado e roda torta tiram aderência do eixo deles (dano.ts)
   // e o desgaste de cada eixo (pneus.ts): o `mu` leva a média do carro; o eixo, a diferença para ela
-  const pF = c.pneu ? aderenciaDoPneu(c.pneu, sup, true) / aderenciaDoPneu(c.pneu, sup) : 1, pR = c.pneu ? aderenciaDoPneu(c.pneu, sup, false) / aderenciaDoPneu(c.pneu, sup) : 1
+  const pF = c.pneu ? aderenciaDoPneu(c.pneu, sup, true) / adPneu : 1, pR = c.pneu ? aderenciaDoPneu(c.pneu, sup, false) / adPneu : 1
   // (só puxando: freando, o pneu frio parava o carro depois do estágio e ele queimava)
   const frio = d.sabao ? d.sabao.mu + (1 - d.sabao.mu) * Math.min(1, c.quente ?? 0) : 1
   const sabao = d.sabao && cmd.gas > 0 && (cmd.freio === 0 || cmd.travaLinha) ? frio + (1 - frio) * suave(vel / d.sabao.ate) : 1
@@ -502,7 +549,11 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     const muda = noCorte ? Q.esquenta : c.cambio.rpm < Q.giro * d.motor.rpmCorte ? -Q.esfria : 0
     c.motorCalor = Math.min(Q.max, Math.max(0, (c.motorCalor ?? 0) + muda * dt))
   }
-  const motor = forcaMotor * fatorDoPeso(c) * fatorDoCalor(c)
+  // o nitro (nitro.ts): com o botão e o pé no fundo, o torque cresce enquanto a garrafa tem gás
+  const comNitro = d.nitro ? forcaMotor * passoNitro(c, d.nitro, !!cmd.nitro && !embreado, gasDoMotor, beta, dt) : forcaMotor
+  const fPeso = c.combustivel ? d.massa / (d.massa + c.combustivel * COMBUSTIVEL.kgPorLitro) : 1 // fatorDoPeso(c)
+  const fCalor = c.motorCalor && c.motorCalor > 1 ? 1 - MOTOR_QUENTE.perde * (c.motorCalor - 1) : 1 // fatorDoCalor(c)
+  const motor = comNitro * fPeso * fCalor
     + (d.hibrido ? passoHibrido(c, !!cmd.ers && !embreado, cmd.freio > 0 ? 0 : cmd.gas, cmd.freio, Math.max(0, c.vx), dt) : 0)
   let pedeF = -freio * d.freioFrente + motor * tf
   let pedeR = (cmd.travaLinha ? 0 : -freio * (1 - d.freioFrente)) + motor * (1 - tf)
@@ -529,10 +580,11 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   if (c.cambio.kick > 0 && motor > 0 && anda) maoLat = Math.min(maoLat, EMBREAGEM.soltaTraseira)
   // ajudas: o pedido para no que sobra do círculo de atrito com a curva
   c.ajudou = false
-  const sobra = sobraDoPneu
+  // (sobraDoPneu e guardaDoAbs por extenso: as mesmas contas, uma vez cada)
   // (de ré não: andando para trás o carro está "a 180°" e o freio de trás empurra para a frente)
   if (cmd.tc !== false && pedeR > 0 && !c.cambio.re) {
-    if (pedeR > sobra(capR, c.fyR)) { pedeR = sobra(capR, c.fyR); c.ajudou = true }
+    const sR = 0.97 * Math.sqrt(Math.max(0, capR * capR - c.fyR * c.fyR))
+    if (pedeR > sR) { pedeR = sR; c.ajudou = true }
     // controle de estabilidade: traseira saindo além de ~5°, o motor corta para segurar
     const b = Math.abs(beta)
     if (cmd.estabilidade !== false && b > 0.09 && Math.abs(c.vx) > 3) {
@@ -542,15 +594,19 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     }
   }
   // tração na frente: o controle de tração também segura a roda da frente
-  if (cmd.tc !== false && tf > 0 && pedeF > 0 && !c.cambio.re && pedeF > sobra(capF, c.fyF)) { pedeF = sobra(capF, c.fyF); c.ajudou = true }
+  if (cmd.tc !== false && tf > 0 && pedeF > 0 && !c.cambio.re) {
+    const sF = 0.97 * Math.sqrt(Math.max(0, capF * capF - c.fyF * c.fyF))
+    if (pedeF > sF) { pedeF = sF; c.ajudou = true }
+  }
   if (cmd.abs !== false && cmd.freio > 0) {
     // o ABS guarda aderência para a curva na medida do volante: dá para frear virando
     // (playtest: freando, o carro não virava, porque o freio usava o pneu inteiro)
-    if (Math.abs(pedeF) > sobra(capF, guardaDoAbs(capF, c.fyF, vol))) { pedeF = Math.sign(pedeF) * sobra(capF, guardaDoAbs(capF, c.fyF, vol)); c.ajudou = true }
+    const gF = Math.max(Math.abs(c.fyF), capF * 0.7 * Math.abs(vol)), sF = 0.97 * Math.sqrt(Math.max(0, capF * capF - gF * gF))
+    if (Math.abs(pedeF) > sF) { pedeF = Math.sign(pedeF) * sF; c.ajudou = true }
     // atrás o ABS corta antes (como o repartidor de freio): a traseira nunca trava e o
     // carro não roda freando. Com o freio de mão puxado, a traseira fica com ele (o freio
     // de mão não desliga o ABS da frente: no playtest a frente travava com Shift e S juntos)
-    const sR = 0.8 * sobra(capR, guardaDoAbs(capR, c.fyR, vol))
+    const gR = Math.max(Math.abs(c.fyR), capR * 0.7 * Math.abs(vol)), sR = 0.8 * (0.97 * Math.sqrt(Math.max(0, capR * capR - gR * gR)))
     if (!cmd.mao && !cmd.travaLinha && Math.abs(pedeR) > sR) { pedeR = Math.sign(pedeR) * sR; c.ajudou = true }
   }
 
@@ -566,8 +622,12 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // engatado e com gás, o motor não gira para trás: andando de costas (depois de rodar), a roda
   // com motor gira para a frente e o pneu raspa contra o carro até ele parar
   if (umEixo && pedeM > 0 && c.vx < -RODA.pega && !(trasMotor && travaTras)) { c.girando = true; c.vRoda = Math.max(c.vRoda!, 0) }
-  // círculo de atrito (eixoEm), nos eixos de rascunho
-  const eF = eixoEm(EIXO_F, pedeF, capF), eR = eixoEm(EIXO_R, pedeR, capR)
+  // círculo de atrito (eixoEm por extenso), nos eixos de rascunho
+  const eF = EIXO_F, eR = EIXO_R
+  if (Math.abs(pedeF) <= capF) { eF.fx = pedeF; eF.lat = Math.sqrt(capF * capF - pedeF * pedeF); eF.sat = false }
+  else { eF.fx = Math.sign(pedeF) * capF * SATURADO.longitudinal; eF.lat = capF * SATURADO.lateral; eF.sat = true }
+  if (Math.abs(pedeR) <= capR) { eR.fx = pedeR; eR.lat = Math.sqrt(capR * capR - pedeR * pedeR); eR.sat = false }
+  else { eR.fx = Math.sign(pedeR) * capR * SATURADO.longitudinal; eR.lat = capR * SATURADO.lateral; eR.sat = true }
   // patinando, o eixo com motor fica saturado (`SATURADO`) enquanto a roda gira mais que o chão,
   // mesmo que o motor já não peça além do pneu: a força vai no sentido em que a roda escorrega
   if (umEixo && c.girando && !(trasMotor && travaTras)) {
@@ -591,15 +651,15 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   let fyF = 0, fyR = 0
   if (vel > 1.5) {
     const vxa = Math.max(Math.abs(c.vx), 0.5)
-    c.alfaF = Math.atan2(c.vy + d.a * c.r, vxa) - c.delta * frente
-    c.alfaR = Math.atan2(c.vy - d.b * c.r, vxa)
-    fyF = -eF.lat * formaPneu(c.alfaF)
-    fyR = desR ? desR.fy : -eR.lat * maoLat * formaPneu(c.alfaR)
+    const alfaF = Math.atan2(c.vy + d.a * c.r, vxa) - c.delta * frente, alfaR = Math.atan2(c.vy - d.b * c.r, vxa)
+    c.alfaF = alfaF; c.alfaR = alfaR
+    fyF = -eF.lat * Math.sin(PNEU.C * Math.atan(PNEU.B * alfaF)) // formaPneu
+    fyR = desR ? desR.fy : -eR.lat * maoLat * Math.sin(PNEU.C * Math.atan(PNEU.B * alfaR))
   } else { c.alfaF = 0; c.alfaR = 0 }
   const fxF = eF.fx, fxR = desR ? desR.fx : eR.fx
   c.fyF = fyF; c.fyR = fyR
-  c.usoF = eF.sat ? 1.1 : Math.hypot(fxF, fyF) / Math.max(capF, 1)
-  c.usoR = eR.sat || desR ? 1.1 : Math.hypot(fxR, fyR) / Math.max(capR, 1)
+  c.usoF = eF.sat ? 1.1 : hipot(fxF, fyF) / Math.max(capF, 1)
+  c.usoR = eR.sat || desR ? 1.1 : hipot(fxR, fyR) / Math.max(capR, 1)
   // a roda com motor: o que o motor (e o freio) pede além do que o pneu devolve acelera motor e
   // rodas juntos; com a embreagem apertada ou na troca, só as rodas. Rolando, ela acompanha o chão
   if (umEixo) {
@@ -608,7 +668,7 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     else if (c.girando) {
       const k = reducao(d.motor, c.cambio.marcha), r = d.motor.raioRoda
       const ligado = !cmd.embreagem && !lancar && c.cambio.trocando === 0
-      const massa = ((ligado ? RODA.motor * k * k : 0) + RODA.rodas) / (r * r)
+      const massa = ((ligado ? (d.motor.volante ? RODA.motor * d.motor.volante : RODA.motor) * k * k : 0) + RODA.rodas) / (r * r)
       c.vRoda! += (pedeM - (trasMotor ? fxR : fxF)) / massa * dt
       // a roda alcançou o chão e o motor cabe no pneu: rola de novo
       if (c.vRoda! - vChao <= Math.max(RODA.pega, RODA.kPico * Math.abs(vChao)) && pedeM <= capM) { c.girando = false; c.vRoda = vChao }
@@ -626,7 +686,14 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   const lateral = 0.5 * RHO * (VENTO_LATERAL.cya - d.cda) * wy * Math.abs(wy)
   const fx = fxR + fxF * cosD - fyF * sinD - arrasto * ux - (vel > 0.01 ? rola * c.vx / vel : 0) + gx
   const fy = fyR + fyF * cosD + fxF * sinD - arrasto * uy + lateral - (vel > 0.01 ? rola * c.vy / vel : 0) + gy
-  const mz = d.a * (fyF * cosD + fxF * sinD) - d.b * fyR + VENTO_LATERAL.xcp * lateral
+  let mz = d.a * (fyF * cosD + fxF * sinD) - d.b * fyR + VENTO_LATERAL.xcp * lateral
+  // diferencial travado (TRAVADO): o eixo com motor que não patina raspa contra o giro do carro
+  if (d.diferencialTravado && vel > 1.5) {
+    const meia = d.largura * ABERTO.bitola / 2, dif = Math.abs(c.r) * 2 * meia / Math.max(Math.abs(c.vx), 2)
+    const cheio = Math.min(1, dif / TRAVADO.cheio)
+    const raspa = (tf < 1 && !eR.sat && !desR ? capR : 0) + (tf > 0 && !eF.sat ? capF : 0)
+    mz -= Math.sign(c.r) * TRAVADO.momento * raspa * cheio * meia
+  }
 
   c.ax = fx / m
   c.ay = fy / m

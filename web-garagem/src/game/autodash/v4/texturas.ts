@@ -290,8 +290,136 @@ export const texBeiraDeNeve = () => textura(64, (x, r) => {
   }
 }, 1)
 
+/**
+ * Grão de duas cores com `fillRect` (sem Path2D): as texturas das pistas novas são pintadas ao montar
+ * o cenário, e os testes do cenário rodam sem navegador (o canvas de mentira não tem Path2D).
+ */
+function pontilhar(x: CanvasRenderingContext2D, a: () => number, T: number, n: number, claro: string, escuro: string) {
+  for (const cor of [claro, escuro]) { x.fillStyle = cor; for (let k = 0; k < n / 2; k++) x.fillRect(a() * T, a() * T, 1, 1) }
+}
+
+/**
+ * Taco do Quarto (estudo 19, frente 1): tábuas de madeira no chão, na escala do brinquedo (~1:64:
+ * a tábua de 7 cm vira ~4,8 m). Cinco tábuas por ladrilho de 24 m, com emenda desencontrada, veio e
+ * a fresta escura entre elas.
+ */
+export const texTaco = () => textura(512, (x, a) => {
+  const tons = ["#9a6334", "#a86e3b", "#8c5a2f", "#b0763f", "#93602f"]
+  const L = 512 / 5
+  for (let f = 0; f < 5; f++) {
+    // a emenda de cada fileira cai num lugar diferente (o desenho de tábua corrida)
+    const corte = a() * 512
+    for (const [y0, x0, w] of [[f * L, -512 + corte, 512], [f * L, corte, 512]] as const) {
+      x.fillStyle = tons[Math.floor(a() * tons.length)]; x.fillRect(x0, y0, w, L)
+      // o veio: riscos compridos um pouco mais claros ou escuros, ao longo da tábua
+      for (let k = 0; k < 40; k++) {
+        x.fillStyle = a() > 0.5 ? "rgba(60,32,12,.18)" : "rgba(255,220,170,.10)"
+        x.fillRect(x0 + a() * w, y0 + a() * L, 30 + a() * 120, 1 + (a() > 0.8 ? 1 : 0))
+      }
+      x.fillStyle = "rgba(40,22,8,.75)"; x.fillRect(x0 + w - 2, y0, 2, L)
+    }
+    x.fillStyle = "rgba(40,22,8,.8)"; x.fillRect(0, f * L, 512, 3)
+  }
+  pontilhar(x, a, 512, 3000, "rgba(255,230,190,.12)", "rgba(50,28,10,.14)")
+}, 6000 / 24)
+
+/**
+ * O tapete do Quarto: a barra de losangos na borda e o miolo de lã com um desenho de rua (o
+ * tapete de brincar de carrinho: quadras, cruzamentos e faixa de pedestre). `repete` 1: uma
+ * vez no tapete inteiro.
+ */
+export const texTapete = () => textura(512, (x, a) => {
+  x.fillStyle = "#3f6fa8"; x.fillRect(0, 0, 512, 512)
+  x.fillStyle = "#7cb35a"; x.fillRect(40, 40, 432, 432)
+  // as ruas do tapete
+  x.fillStyle = "#5b5f66"
+  for (const k of [150, 330]) { x.fillRect(40, k, 432, 34); x.fillRect(k, 40, 34, 432) }
+  x.fillStyle = "#f4f4f4"
+  for (const k of [150, 330]) for (let q = 48; q < 472; q += 22) { x.fillRect(q, k + 16, 11, 2); x.fillRect(k + 16, q, 2, 11) }
+  // quadras com casinhas e um lago
+  const cores = ["#e2574c", "#f2c14e", "#f7f1e3", "#8e6cbd"]
+  for (let k = 0; k < 18; k++) { x.fillStyle = cores[k % 4]; x.fillRect(60 + a() * 380, 60 + a() * 380, 16, 16) }
+  x.fillStyle = "#4aa3df"; x.beginPath(); x.arc(240, 250, 38, 0, 7); x.fill()
+  // a barra: losangos na borda azul
+  x.fillStyle = "#f2c14e"
+  for (let q = 0; q < 512; q += 32) for (const [px, py] of [[q + 16, 20], [q + 16, 492], [20, q + 16], [492, q + 16]]) {
+    x.beginPath(); x.moveTo(px, py - 10); x.lineTo(px + 10, py); x.lineTo(px, py + 10); x.lineTo(px - 10, py); x.closePath(); x.fill()
+  }
+  // a lã: fiapos claros e escuros
+  pontilhar(x, a, 512, 9000, "rgba(255,255,255,.12)", "rgba(0,0,0,.14)")
+}, 1)
+
+/**
+ * A pista de autorama (Quarto): plástico cinza-chumbo com as duas fendas do carrinho (o trilho de
+ * metal dos lados de cada uma) e a emenda das peças. Na `faixa` da pista: u = lado (m), v = metro.
+ * Ladrilho: a largura inteira (10 m) por uma peça de 22 m.
+ */
+export function texAutorama(): CanvasTexture {
+  const t = textura(256, (x, a) => {
+    x.fillStyle = "#3b3e44"; x.fillRect(0, 0, 256, 256)
+    pontilhar(x, a, 256, 2500, "rgba(255,255,255,.05)", "rgba(0,0,0,.10)")
+    for (const u of [0.27, 0.73]) {
+      const c = u * 256
+      x.fillStyle = "#c9ccd1"; x.fillRect(c - 9, 0, 3, 256); x.fillRect(c + 6, 0, 3, 256) // o trilho
+      x.fillStyle = "#111215"; x.fillRect(c - 3, 0, 6, 256) // a fenda
+    }
+    x.fillStyle = "#e9e9e9"; x.fillRect(0, 0, 4, 256); x.fillRect(252, 0, 4, 256) // a borda pintada
+    // a emenda da peça (os encaixes de rabo de andorinha)
+    x.fillStyle = "#1e2024"; x.fillRect(0, 0, 256, 3)
+    for (const u of [0.12, 0.5, 0.88]) { x.fillRect(u * 256 - 8, 0, 16, 9); x.fillStyle = "#2a2d32"; x.fillRect(u * 256 - 5, 3, 10, 4); x.fillStyle = "#1e2024" }
+  }, 1)
+  t.repeat.set(1, 1)
+  return t
+}
+
+/**
+ * Fachada de prédio à noite (Circuito do Centro): o desenho (concreto, vidro, vão das janelas) e o que
+ * acende (as janelas acesas, quentes ou frias, algumas com a cortina meio fechada). 8 janelas por 8
+ * andares no ladrilho: o prédio repete o ladrilho na altura e a instância estica na largura.
+ */
+export function texFachadaNoite(): [CanvasTexture, CanvasTexture] {
+  const W = 256, H = 256
+  const cvs = [0, 1].map(() => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c })
+  const [f, e] = cvs.map((c) => c.getContext("2d")!)
+  let semente = 777
+  const a = () => ((semente = (semente * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
+  f.fillStyle = "#7a7e8a"; f.fillRect(0, 0, W, H)
+  e.fillStyle = "#000000"; e.fillRect(0, 0, W, H)
+  const quentes = ["#ffd58a", "#ffe2a8", "#fff1cf", "#ffb347"], frias = ["#a9dcff", "#cfe8ff", "#8fc7ff"]
+  for (let andar = 0; andar < 8; andar++) {
+    f.fillStyle = "rgba(40,42,50,.35)"; f.fillRect(0, andar * 32 + 28, W, 4) // a laje entre os andares
+    for (let c = 0; c < 8; c++) {
+      const x0 = c * 32 + 6, y0 = andar * 32 + 6, r = a()
+      f.fillStyle = "#1b2030"; f.fillRect(x0, y0, 20, 20)
+      f.fillStyle = "rgba(255,255,255,.08)"; f.fillRect(x0, y0, 20, 3) // reflexo no vidro
+      if (r < 0.42) {
+        const lista = a() < 0.7 ? quentes : frias
+        e.fillStyle = lista[Math.floor(a() * lista.length)]; e.fillRect(x0, y0, 20, 20)
+        if (a() < 0.35) { e.fillStyle = "#3a2a18"; e.fillRect(x0, y0, 20, 6 + a() * 8) } // a cortina
+      } else if (r < 0.52) { e.fillStyle = "#26365a"; e.fillRect(x0, y0, 20, 20) } // a tevê ligada
+    }
+  }
+  return cvs.map((c) => { const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.colorSpace = SRGBColorSpace; return t }) as [CanvasTexture, CanvasTexture]
+}
+
+/**
+ * O piso da garagem (Subsolo): concreto liso polido, mais escuro que o da rua, com mancha de óleo e
+ * marca de pneu; a faixa amarela das vagas fica nas malhas do cenário.
+ */
+export const texPisoGaragem = () => textura(512, (x, a) => {
+  x.fillStyle = "#6e7177"; x.fillRect(0, 0, 512, 512)
+  for (let k = 0; k < 40; k++) {
+    x.fillStyle = a() > 0.65 ? "rgba(20,20,24,.22)" : "rgba(210,212,220,.08)"
+    x.beginPath(); x.arc(a() * 512, a() * 512, 8 + a() * 46, 0, 7); x.fill()
+  }
+  for (let k = 0; k < 10; k++) { x.fillStyle = "rgba(25,22,20,.35)"; x.beginPath(); x.ellipse(a() * 512, a() * 512, 6 + a() * 10, 3 + a() * 6, a() * 3, 0, 7); x.fill() } // óleo
+  pontilhar(x, a, 512, 6000, "rgba(220,222,230,.18)", "rgba(30,30,34,.22)")
+  x.fillStyle = "rgba(20,20,24,.5)"
+  for (let k = 0; k < 4; k++) { x.fillRect(k * 128, 0, 2, 512); x.fillRect(0, k * 128, 512, 2) } // a junta de dilatação
+}, 6000 / 24)
+
 /** Textura do chão de cada ambiente (cenario.ts `Ambiente.chao`). */
-const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGrama, concreto: texConcreto, areia: texAreia, restinga: texRestinga, terra: texTerra }
+const TEX_CHAO: Record<Ambiente["chao"], () => CanvasTexture> = { grama: texGrama, concreto: texConcreto, areia: texAreia, restinga: texRestinga, terra: texTerra, taco: texTaco }
 
 /** O chão do ambiente no clima: a neve cobre tudo; a grama segue a estação. */
 export function texDoChao(amb: Ambiente, c: Clima): () => CanvasTexture {

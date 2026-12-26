@@ -5,7 +5,7 @@ import { novoControle } from "./controle"
 import { novaLargada, passoLargada, presa } from "./largada"
 import { MEDALHAS, ganhou } from "./medalhas"
 import { type Nivel, fatorPara, temposDosRivais } from "./ritmo"
-import { VISUAL_PADRAO, formaDoCarro } from "./visual"
+import { VISUAL_PADRAO, esteticaSorteada, formaDoCarro } from "./visual"
 import { CONTATO, RIVAIS, VISUAIS_RIVAIS, casaDaGrade, casaDoJogador, colisoes, naGrade, novosRivais, passoRivais } from "./rivais"
 import { BOX_RIVAL, naJanela, paradaFinal, passoDoBox } from "./boxRival"
 import { comandar } from "./piloto"
@@ -34,6 +34,7 @@ import { CHAVE_HISTORICO, CHAVE_VOLTAS, MAX_HISTORICO, MAX_VOLTAS, gravar as sal
 import type { JogoV4 as Jogo } from "./jogo"
 import { FIM_DE_PROVA, GUINCHO, JOGO_PODIO, arredondar } from "./jogo"
 import { ROTEIRO } from "./guincho3d"
+import { contarVolta } from "./fantasma-alvo"
 
 /**
  * Rivais do zero (O troca o nível; recomeçar também os põe de volta no lugar). Cada um é
@@ -66,17 +67,20 @@ export function criarRivais(jg: Jogo, daGrade = false) {
   const ref0 = jg.mundo.melhor ?? MEDALHAS[pista]?.[carro]?.ouro ?? null
   const ref = ref0 !== null ? ref0 * (1 + (jg.opcoes.prova?.folgaRivais ?? 0)) : null
   const naTabela = ref !== null
-  const n = prova?.quantos ?? lerQuantosRivais()
+  // rivais nomeados (a carreira: o duelo, a aposta): só eles, cada um no carro dele se for da classe
+  const lista = prova?.quem ? RIVAIS.filter((r) => prova.quem!.includes(r.nome)) : RIVAIS
+  const n = prova?.quem ? lista.length : prova?.quantos ?? lerQuantosRivais()
   const daClasse = CARROS.filter((c) => c.classe === jg.carro.classe), eu = daClasse.indexOf(jg.carro)
-  const carroDo = (k: number) => daClasse[(eu + 1 + k) % daClasse.length]
+  const doRival = (k: number) => daClasse.find((c) => c.id === prova?.carrosRivais?.[lista[k]?.nome])
+  const carroDo = (k: number) => doRival(k) ?? daClasse[(eu + 1 + k) % daClasse.length]
   // no campeonato a ordem dos rivais muda de etapa para etapa (campeonato.ts)
   const tempos = (nv: Nivel, r: number, q: number) => { const t = temposDosRivais(nv, r, q); return prova?.campeonato ? temposDaEtapa(t, prova.semente ?? 0) : t }
   const quais = nivel && naTabela
     ? tempos(nivel, ref, n).map((T, k) => {
       const c = carroDo(k)
-      return { ...RIVAIS[k], idCarro: c.id, def: c.def, fator: fatorPara(pista, c.id, T) ?? RIVAIS[k].fator }
+      return { ...lista[k], idCarro: c.id, def: c.def, fator: fatorPara(pista, c.id, T) ?? lista[k].fator }
     })
-    : RIVAIS.slice(0, n)
+    : lista.slice(0, n)
   const semente = prova?.semente ?? jg.semente ?? hashSemente(pista, carro, ++jg.corridas)
   // o safety car: na corrida solo com voltas e rivais, e na sala de corrida com voltas (o mesmo
   // carro, branco com a barra de luzes; na sala só o dono decide)
@@ -113,9 +117,11 @@ export function criarRivais(jg: Jogo, daGrade = false) {
   const montados = jg.rivais.map((r) => {
     const c = CARROS.find((x) => x.id === r.idCarro) ?? jg.carro
     const k = RIVAIS.findIndex((q) => q.nome === r.nome), estilo = VISUAIS_RIVAIS[k] ?? {}
+    // a estética de cada rival (rodas, kit, neon, fumaça: estudo 19) sai da semente dele, sempre a mesma;
+    // o estilo fixo do rival (asa, adesivo, equipe) vem por cima
     // a dupla da mesma equipe do jogador pinta com a reserva (pit.ts equipeVisivel), como a garagem dela
     const equipe = equipeVisivel(estilo.equipe ?? -1, jg.visual.equipe)
-    return { nome: r.nome, pintura: r.pintura, def: c.def, visual: { ...VISUAL_PADRAO, ...estilo, equipe, forma: formaDoCarro(c.id), pintura: r.pintura, numero: r.numero } }
+    return { nome: r.nome, pintura: r.pintura, def: c.def, visual: { ...VISUAL_PADRAO, ...esteticaSorteada(k + 2), ...estilo, equipe, forma: formaDoCarro(c.id), pintura: r.pintura, numero: r.numero } }
   })
   jg.carrosDosRivais = new Map(montados.map((m) => [m.nome, m]))
   jg.cena.montarRivais(montados)
@@ -478,4 +484,6 @@ export function cruzouLinha(jg: Jogo, fechou: boolean, melhorAntes: number | nul
   console.info(`[V4] ${jg.pista.def.id} ${jg.idAcerto} volta ${w.ultima.toFixed(3)} s${w.ultimaValida ? "" : " (inválida)"}${recorde ? " · melhor" : ""}${erros.length ? ` · ${erros.join(", ")}` : ""}`)
   // a 2ª volta de classificação fechou: o tempo fica na tela um instante e o carro vai para a grade
   if (daClass) jg.irParaGradeEm = w.t + 2.5
+  // o contra o relógio da carreira: a última volta pedida fecha a prova (estudo 20, frente B)
+  if (jg.relogio && contarVolta(jg.relogio, w.ultima, w.ultimaValida)) jg.fimDoRelogio()
 }

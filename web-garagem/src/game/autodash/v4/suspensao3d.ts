@@ -17,3 +17,27 @@ export function mola(ang: number, vel: number, alvo: number, w: number, z: numbe
 
 /** A aceleração (m/s²) virada em ângulo de desenho por g, até 1,6 g. */
 export const porG = (a: number, k: number) => Math.max(-1.6, Math.min(1.6, a / 9.81)) * k
+
+/** O estado da mola de desenho de um carro (rolagem e arfagem, ângulo e velocidade). */
+interface Molas { rol: number; rolV: number; arf: number; arfV: number }
+
+/**
+ * A carroceria de um rival (ou de quem não tem câmera presa nele) na mola de desenho, como a do
+ * jogador (estudo 19, frente 5): rola e mergulha pela aceleração da física (`ax`, `ay`), passando
+ * um pouco do ponto. Antes o rival ia direto ao ângulo: na troca de marcha e na batida, a
+ * carroceria pulava num quadro. O estado fica no próprio carro (`userData.molas`).
+ */
+export function suspender(g: { userData: Record<string, unknown> }, c: { ax: number; ay: number; def: { suspensao?: { rolagem: number } } }, h: number) {
+  const ch = g.userData.chassi as { rotation: { x: number; z: number } } | undefined
+  if (!ch) return
+  const S = SUSPENSAO, rola = rolagemDe(c.def), m = (g.userData.molas ??= { rol: porG(c.ay, rola), rolV: 0, arf: porG(c.ax, S.arfagemPorG), arfV: 0 }) as Molas
+  const r = mola(m.rol, m.rolV, porG(c.ay, rola), S.mola, S.amortece, h); m.rol = r[0]; m.rolV = r[1]
+  const a = mola(m.arf, m.arfV, porG(c.ax, S.arfagemPorG), S.mola, S.amortece, h); m.arf = a[0]; m.arfV = a[1]
+  ch.rotation.x = m.rol
+  ch.rotation.z = m.arf
+}
+
+/** A rolagem por g do carro: a peça de suspensão (preparacao.ts, `def.suspensao.rolagem`) multiplica a de fábrica; sem ela, a de fábrica. */
+export const rolagemDe = (def: { suspensao?: { rolagem: number } }) => SUSPENSAO.rolagemPorG * (def.suspensao?.rolagem ?? 1)
+/** Quanto o carro pula na zebra (o tremor da câmera): a peça (`def.suspensao.pulo`) multiplica; sem ela, 1. */
+export const puloDe = (def: { suspensao?: { pulo: number } }) => def.suspensao?.pulo ?? 1

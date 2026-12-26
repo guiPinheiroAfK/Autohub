@@ -9,6 +9,9 @@ import { leitoDoRio, serra } from "./cenario-serra"
 import { litoral } from "./cenario-litoral"
 import { porto } from "./cenario-porto"
 import { sertao } from "./cenario-sertao"
+import { cidade } from "./cenario-cidade"
+import { QUARTO, quarto } from "./cenario-quarto"
+import { SUBSOLO, subsolo } from "./cenario-subsolo"
 
 export const CEU = { zenite: 0x4f8fd6, horizonte: 0xcfe4f4, morro: 0x7f9fae, morroLonge: 0xa9c2cf }
 
@@ -30,7 +33,7 @@ export interface Ambiente extends Luz {
   aspero: number                   // 0 morro redondo, 1 serra recortada
   arvores: number; copa: number; nuvens: number
   /** Textura do chão em volta da pista (o plano, a faixa até o muro e o terreno). */
-  chao: "grama" | "concreto" | "areia" | "restinga" | "terra"
+  chao: "grama" | "concreto" | "areia" | "restinga" | "terra" | "taco"
   /** Forma das árvores: pinheiro (o padrão), palmeira (Litoral) ou a árvore baixa da caatinga (Sertão). */
   arvore?: "pinheiro" | "palmeira" | "caatinga"
   /** Morros de topo plano (as chapadas do Sertão). */
@@ -57,6 +60,14 @@ export interface Ambiente extends Luz {
   clima?: Clima
   /** Cores das copas (cada árvore sorteia uma): a estação pinta a mata. Sem: só `copa`. */
   copas?: number[]
+  /**
+   * Dentro de casa (o Quarto e o Subsolo, estudo 19): sem morro, nuvem, balão, mastro de bandeira,
+   * pneu empilhado e placa de patrocínio no chão; o cenário fecha as paredes e põe o chão dele no
+   * lugar do terreno. A hora, a névoa e o céu do clima não mudam a luz de dentro.
+   */
+  interior?: boolean
+  /** Pé-direito (m acima da pista) de um interior coberto: nada mais alto nasce embaixo do teto. */
+  teto?: number
 }
 
 export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
@@ -115,6 +126,38 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     chao: "terra", arvore: "caatinga", alcanceArvores: 170, extras: sertao, hora: "tarde",
     copas: [0x8a8a74, 0x7d7866, 0x9a927e, 0x6e7458, 0x857a62], // a seca (COPAS_CAATINGA.verao)
   },
+  // Circuito do Centro à noite (estudo 19, frente 1; "nível NFS" como régua de capricho): o céu da
+  // cidade puxa para o roxo da luz dos prédios no horizonte, a lua é o "sol" fraco e frio, e o que
+  // brilha (janelas, postes, letreiros, faróis) é cor própria do material, como na Rua do Porto
+  cidade: {
+    zenite: 0x050818, horizonte: 0x2c2350, morro: 0x0d1130, morroLonge: 0x1b1d46,
+    alturaMorro: [80, 170], distanciaMorro: [320, 650], aspero: 0, silhueta: "predios",
+    sol: { cor: 0xb4c4ff, forca: 0.7, pos: [220, 420, -180] }, ceuLuz: 0x5d68ad, chaoLuz: 0x2d2433, hemisferio: 1.3, ambiente: 0.42,
+    neblina: [150, 900], arvores: 0, copa: 0x1d3a2a, nuvem: 0x2a2a55, nuvens: 0,
+    chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0x9ea3ab, 0xd3d6db], extras: cidade,
+    hora: "noite", horaFixa: true, escuro: true,
+  },
+  // Autorama do Quarto: o quarto de noite, com o abajur aceso como "sol" (luz baixa, quente e de
+  // lado), a luz do teto apagada e o chão de taco devolvendo o tom de madeira. Sem névoa de verdade
+  // (o quarto inteiro cabe na vista); o "horizonte" é a cor das paredes
+  quarto: {
+    zenite: 0x3b3346, horizonte: 0x5e4c40, morro: 0x5e4c40, morroLonge: 0x5e4c40,
+    alturaMorro: [0, 0], distanciaMorro: [600, 900], aspero: 0, silhueta: "predios", interior: true, teto: QUARTO.teto,
+    sol: { cor: 0xffd49a, forca: 1.55, pos: [-320, 300, 260] }, ceuLuz: 0xffe3c4, chaoLuz: 0x6a4428, hemisferio: 1.05, ambiente: 0.38,
+    neblina: [700, 2200], arvores: 0, copa: 0x2f6b2f, nuvem: 0xffffff, nuvens: 0,
+    chao: "taco", alcanceArvores: 0, boxes: false, muro: [0xe8561c, 0xf08a24], extras: quarto,
+    hora: "noite", horaFixa: true,
+  },
+  // Garagem do Subsolo: luz fria de tubo vindo do teto (o "sol" quase a pino, branco-azulado), o
+  // concreto cinza, e a névoa escura fechando o fundo do andar. Faróis acesos (escuro)
+  subsolo: {
+    zenite: 0x1b1e23, horizonte: 0x23272d, morro: 0x23272d, morroLonge: 0x23272d,
+    alturaMorro: [0, 0], distanciaMorro: [600, 900], aspero: 0, silhueta: "predios", interior: true, teto: SUBSOLO.alto,
+    sol: { cor: 0xe2efff, forca: 0.95, pos: [240, 600, 170] }, ceuLuz: 0xd2e2ff, chaoLuz: 0x3c3e43, hemisferio: 1.15, ambiente: 0.46,
+    neblina: [70, 420], arvores: 0, copa: 0x2f6b2f, nuvem: 0x23272d, nuvens: 0,
+    chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0xf1c21b, 0x26282c], extras: subsolo,
+    hora: "noite", horaFixa: true, escuro: true,
+  },
 }
 
 /**
@@ -128,6 +171,8 @@ export function ambienteDe(p: Pista, hora: Hora = "pista", nevoa = false, clima:
     const { fracaoNuvens = 1, ...luz } = LUZES[hora]
     a = { ...base, estrelas: false, escuro: false, ...luz, nuvens: Math.round(base.nuvens * fracaoNuvens) }
   }
+  // dentro de casa a chuva e a névoa não fecham o céu (não se vê céu); a luz é a do ambiente
+  if (base.interior) return a
   a = comClima(a, clima)
   return nevoa ? comNevoa(a) : a
 }

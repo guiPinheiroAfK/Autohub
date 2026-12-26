@@ -6,6 +6,7 @@ import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ADVERTENCIA, TEXTO_ERRO, TEXTO_PENALIDADE, deltaFantasma, tempoDaVolta } from "./mundo"
 import { noCanto } from "./hud-zoom"
+import { fracaoDoNitro } from "./nitro"
 import { type Pista } from "./pista"
 import { type Medalha, metas } from "./medalhas"
 import { LARGADA, type Largada } from "./largada"
@@ -507,6 +508,16 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.font = "bold 9px system-ui"; x.textAlign = "left"; x.fillStyle = usando ? "#4ade80" : "rgba(229,231,235,.75)"
     x.fillText(usando ? "⚡ ELÉTRICO" : `HÍBRIDO ${Math.round(frac * 100)}%`, bx, yb + 15); x.textAlign = "right"
   }
+  // nitro (nitro.ts): a etiqueta ao lado da do ⚡ (ou da do DRS) é a própria barra: o azul enche
+  // com a garrafa; aceso, ciano cheio piscando; vazia, contorno laranja
+  if (c.def.nitro) {
+    const nx = L - 236 + (e.drsDesligado && !e.drs ? 62 : 46) + (hb ? 46 : 0), frac = fracaoDoNitro(c), aceso = !!c.nitroAceso, vazia = frac < 0.02
+    x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(nx, 404, 48, 16)
+    x.fillStyle = aceso ? `rgba(34,211,238,${0.75 + 0.25 * Math.sin(performance.now() / 45)})` : "#2563eb"; x.fillRect(nx + 1, 405, 46 * frac, 14)
+    x.strokeStyle = vazia ? "#f97316" : aceso ? "#67e8f9" : "rgba(229,231,235,.35)"; x.lineWidth = 1; x.strokeRect(nx + 0.5, 404.5, 47, 15)
+    x.fillStyle = aceso ? "#0b1220" : vazia ? "#fb923c" : "#fff"; x.font = "bold 11px system-ui"; x.textAlign = "center"
+    x.fillText("N₂O", nx + 24, 416); x.textAlign = "right"
+  }
   // combustível (carro.ts COMBUSTIVEL): os litros embaixo do modo do câmbio, à esquerda; baixo, laranja; seco, vermelho
   if (c.combustivel !== undefined) {
     const baixo = c.combustivel < COMBUSTIVEL.porVolta * 1.25, seco = c.combustivel <= 0
@@ -618,7 +629,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.textAlign = "left"; x.font = "12px system-ui"; x.fillStyle = "rgba(255,255,255,.8)"
   if (e.ajuda) {
     const r = e.rotulos
-    const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas · ${r.hibrido} híbrido · ${r.drs} DRS`, "R volta para a pista · Backspace rebobina 5 s · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", `${r.buzina} buzina · ${r.farol} farol · ${r.setaEsq} ${r.setaDir} setas · ${r.alerta} alerta · T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · 9 fps · 0 esconde isto · Esc pausa`, "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
+    const linhas = [`${r.gas} gás · ${r.freio} freio e ré · ${r.esq} ${r.dir} volante · ${r.mao} freio de mão · ${r.embreagem} embreagem · ${r.sobe} ${r.reduz} marchas · ${r.hibrido} híbrido · ${r.drs} DRS · ${r.nitro} nitro`, "R volta para a pista · Backspace rebobina 5 s · Enter recomeça · C câmera · Tab olha para trás · 1 retrovisor · G fantasma · L linha de corrida", `${r.buzina} buzina · ${r.farol} farol · ${r.setaEsq} ${r.setaDir} setas · ${r.alerta} alerta · T tração · B ABS · K direção assistida · M som · N carro · V pintura · X pista · U acerto · roda do mouse marchas · Y baixa voltas · O rivais · J telemetria · I teclas · 9 fps · 0 esconde isto · Esc pausa`, "Controle: analógico volante · gatilhos gás e freio (padrão) · Y volta à pista · X câmera · Start pausa · teclas e botões mudam em Controles, no lobby"]
     // quebra nos " · " para não passar por baixo do câmbio e do velocímetro (à direita)
     const max = L - 246 - 200, quebradas: string[] = []
     for (const l of linhas) {

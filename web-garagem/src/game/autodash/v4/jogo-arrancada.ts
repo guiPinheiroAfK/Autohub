@@ -45,7 +45,7 @@ export function passoArrancadaOnline(jg: Jogo, dt: number) {
   const outro = on.outros()[0], r = outro ? on.sessao.remotos.get(outro.id) : undefined
   let riv = { s: 0, v: 0, lado: -jg.ladoArrancada * ARRANCADA.faixa, deriva: 0, largura: w.carro.def.largura }
   if (r?.ultimo) {
-    jg.projOutro = projetar(jg.pista, r.carro.x, r.carro.y, jg.projOutro?.i ?? -1)
+    jg.projOutro = projetar(jg.pista, r.carro.x, r.carro.y, jg.projOutro?.i ?? -1, jg.projOutro ?? undefined)
     riv = medir(jg.projOutro, r.carro)
   }
   const ev = passoArrancada(a, dt, medir(w.proj, w.carro), riv, true)

@@ -80,7 +80,7 @@ describe("receita do visual", () => {
     for (const antiga of ["x", "-2", "12", "2.5", ""]) expect(lerVisual("carcara", armazem({ [CHAVE_PINTURA_ANTIGA]: antiga }))).toEqual(VISUAL_PADRAO)
     expect(normalizarVisual({ forma: "cupe", pintura: PINTURAS.length - 1, sobra: 1 })).toEqual({ ...VISUAL_PADRAO, pintura: PINTURAS.length - 1 })
     // campos novos fora da faixa ou de tipo errado voltam ao padrão, cada um por si
-    expect(normalizarVisual({ pintura: 2, detalhe: -2, acabamento: "cromado", aro: 4, corAro: 1.5, asa: "gt" })).toEqual({ ...VISUAL_PADRAO, pintura: 2 })
+    expect(normalizarVisual({ pintura: 2, detalhe: -2, acabamento: "cromado", aro: AROS.length, corAro: 1.5, asa: "gt" })).toEqual({ ...VISUAL_PADRAO, pintura: 2 })
     expect(normalizarVisual({ pintura: 2, detalhe: 11, acabamento: "fosco", aro: 3, corAro: 3, asa: 3 })).toEqual({ ...VISUAL_PADRAO, pintura: 2, detalhe: 11, acabamento: "fosco", aro: 3, corAro: 3, asa: 3 })
     // bodykit, capô, adesivo e número (06/12): receita salva antes deles carrega sem nenhum
     expect(normalizarVisual({ pintura: 2, kit: 4, capo: -1, adesivo: 1.5, numero: 100 })).toEqual({ ...VISUAL_PADRAO, pintura: 2 })
@@ -103,7 +103,7 @@ describe("carro montado pela receita", () => {
     const g = montarCarro(CARRO_TESTE, VISUAL_PADRAO, "jogador")
     const apagada = contar(g)
     expect(apagada.chamadas).toBe(6)
-    expect(apagada.triangulos).toBe(3070) // o assoalho por baixo (dono, 16/12: "os carros continuam ocos") pôs 26, e o piso de dentro saiu; a carroceria por seções (14/12) pôs 1.054: seções a cada 2% do comprimento, 13 pontos cada, e as pontas arredondadas; o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais; a faixa do capô (12, enterrada na lataria) virou adesivo em 06/12; a feição (vidros, faróis e lanternas redondos, boca) pôs 290 em 06/12, noite; o chanfro em 5 passos e o braço e o espelho dos retrovisores, 168 em 07/12; as caixas de roda (meio disco escuro e o vão até a saia), 88 em 07/12; o padrão (CARCARÁ) virou Mustang em 07/12: lábio na tampa em vez da asa nos postes, sem saia nem difusor, -56 triângulos e uma chamada a menos (sem peça de detalhe); em 14/12 o CARCARÁ ganhou a malha do Mustang low-poly (ynesolefru): 3.044 triângulos e uma chamada a menos (os retrovisores vêm na malha); em 21/12 o piloto sentado (piloto3d.ts) pôs as mesmas 168 que as faces escondidas dos aros e raios deixaram de ter
+    expect(apagada.triangulos).toBe(2974) // em 24/12 (estudo 19) a roda ficou só com a face de fora desenhada (as da esquerda viradas meia volta): -96, para caber a estética nova; antes, 3.070: o assoalho por baixo (dono, 16/12: "os carros continuam ocos") pôs 26, e o piso de dentro saiu; a carroceria por seções (14/12) pôs 1.054: seções a cada 2% do comprimento, 13 pontos cada, e as pontas arredondadas; o carro de 30 malhas tinha 1.350 triângulos à vista; a sombra em duas camadas de 2 × 2 células (B3) tem 14 a mais; a faixa do capô (12, enterrada na lataria) virou adesivo em 06/12; a feição (vidros, faróis e lanternas redondos, boca) pôs 290 em 06/12, noite; o chanfro em 5 passos e o braço e o espelho dos retrovisores, 168 em 07/12; as caixas de roda (meio disco escuro e o vão até a saia), 88 em 07/12; o padrão (CARCARÁ) virou Mustang em 07/12: lábio na tampa em vez da asa nos postes, sem saia nem difusor, -56 triângulos e uma chamada a menos (sem peça de detalhe); em 14/12 o CARCARÁ ganhou a malha do Mustang low-poly (ynesolefru): 3.044 triângulos e uma chamada a menos (os retrovisores vêm na malha); em 21/12 o piloto sentado (piloto3d.ts) pôs as mesmas 168 que as faces escondidas dos aros e raios deixaram de ter
     for (const m of g.userData.chamas as Mesh[]) m.visible = true
     const acesa = contar(g)
     expect(acesa.chamadas).toBeLessThanOrEqual(15)
@@ -112,7 +112,9 @@ describe("carro montado pela receita", () => {
 
   it("todas as combinações de acabamento, aro, cor do aro e asa: ≤ 15 chamadas, ≤ 5 mil triângulos, física intocada", () => {
     const antes = JSON.stringify(CARRO_TESTE)
-    for (const ac of ACABAMENTOS) for (let aro = 0; aro < AROS.length; aro++) for (let corAro = 0; corAro < CORES_ARO.length; corAro++) for (let asa = 0; asa < ASAS.length; asa++) {
+    // (estudo 19: 8 aros × 8 asas; o acabamento e a cor do aro não mudam a geometria, então andam junto)
+    for (let aro = 0; aro < AROS.length; aro++) for (let asa = 0; asa < ASAS.length; asa++) {
+      const ac = ACABAMENTOS[(aro + asa) % ACABAMENTOS.length], corAro = (aro * 3 + asa) % CORES_ARO.length
       const v: VisualCarro = { forma: "cupe", pintura: 4, detalhe: 9, acabamento: ac.id, aro, corAro, asa }
       const g = montarCarro(CARRO_TESTE, v, "jogador")
       for (const m of g.userData.chamas as Mesh[]) m.visible = true
@@ -147,20 +149,25 @@ describe("carro montado pela receita", () => {
     expect(JSON.stringify(CARRO_TESTE)).toBe(antes)
   }, 30000)
 
-  it("adesivo de lado: dentro da largura da carroceria e com a textura nas duas metades", () => {
-    // numa forma desenhada (na malha o adesivo vai colado na própria lataria, mais larga que as rodas)
-    const g = semMalha(() => montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, forma: SEM_MALHA, adesivo: ADESIVOS.findIndex((a) => a.id === "chamas"), numero: 7 }))
-    const m = g.userData.adesivo as Mesh, pos = m.geometry.getAttribute("position"), uv = m.geometry.getAttribute("uv")
-    let zMax = 0, vBaixo = 0, vAlto = 0
-    for (let k = 0; k < pos.count; k++) { zMax = Math.max(zMax, Math.abs(pos.getZ(k))); if (uv.getY(k) < 0.5 - 1e-6) vBaixo++; if (uv.getY(k) > 0.5 + 1e-6) vAlto++ }
-    expect(zMax).toBeLessThan(CARRO_TESTE.largura / 2) // colado na lataria, por dentro das rodas
-    expect(vBaixo).toBeGreaterThan(0); expect(vAlto).toBeGreaterThan(0)
+  it("adesivo de lado: vai na própria tinta (estudo 19), com a textura dele, sem malha a mais", () => {
+    // até 24/12 era uma malha colada por fora da lataria; agora a textura do adesivo vai no shader da tinta (envelope.ts)
+    for (const sem of [true, false]) {
+      const v = { ...VISUAL_PADRAO, forma: sem ? SEM_MALHA : "cupe", adesivo: ADESIVOS.findIndex((a) => a.id === "chamas"), numero: 7 }
+      const g = sem ? semMalha(() => montarCarro(CARRO_TESTE, v)) : montarCarro(CARRO_TESTE, v)
+      expect((g.userData.adesivo as { id: string }).id).toBe("chamas")
+      const u = (g.userData.pintura as { tinta: { userData: { pinta?: { uAd: { value: unknown }; uAdLiga: { value: number }; uAdL: { value: number }; uAdFaixa: { value: { x: number } } } } } }).tinta.userData.pinta!
+      expect(u.uAd.value).toBeTruthy(); expect(u.uAdLiga.value).toBe(1); expect(u.uAdL.value).toBeGreaterThan(3)
+      expect(u.uAdFaixa.value.x).toBe(sem ? -1e3 : 0.2) // na malha, só o lado de verdade (como o decalque)
+      // sem o adesivo nem número, a tinta é a de sempre (sem o shader)
+      const limpo = (sem ? semMalha(() => montarCarro(CARRO_TESTE, { ...v, adesivo: 0, numero: 0 })) : montarCarro(CARRO_TESTE, { ...v, adesivo: 0, numero: 0 }))
+      expect((limpo.userData.pintura as { tinta: { userData: Record<string, unknown> } }).tinta.userData.pinta).toBeUndefined()
+    }
   })
 
   it("os visuais prontos são receitas válidas e diferentes entre si", () => {
-    expect(PRONTOS).toHaveLength(12)
+    expect(PRONTOS).toHaveLength(14) // estudo 19: + Noite na cidade e Tuner
     for (const p of PRONTOS) expect(normalizarVisual({ forma: "cupe", ...p.visual })).toEqual({ forma: "cupe", ...p.visual })
-    expect(new Set(PRONTOS.map((p) => JSON.stringify(p.visual))).size).toBe(12)
+    expect(new Set(PRONTOS.map((p) => JSON.stringify(p.visual))).size).toBe(14)
     // os seis estilos por disciplina (estudo 14) vêm primeiro
     expect(PRONTOS.slice(0, 6).every((p) => p.disciplina && p.dica)).toBe(true)
   })
@@ -202,7 +209,7 @@ describe("carro montado pela receita", () => {
       malha.getMatrixAt(i, m)
       esperado.multiplyMatrices(pivos[i].matrix, rodas[i].matrix)
       m.elements.forEach((v, k) => expect(v).toBeCloseTo(esperado.elements[k], 6)) // a matriz da instância é float32
-      expect(rodas[i].rotation.z).toBe(1.7)
+      expect(rodas[i].rotation.z).toBe(i % 2 ? 1.7 : -1.7) // a da esquerda vai virada (estudo 19: o desenho só na face de fora) e gira ao contrário
     }
     expect(g.userData.raioRoda).toBe(CUPE.roda.raio)
   })
@@ -271,12 +278,13 @@ describe("pinturas de equipe (lote 4)", () => {
     const antes = JSON.stringify(CARRO_TESTE)
     for (let k = 0; k < EQUIPES.length; k++) {
       const g = montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, adesivo: ADESIVOS.findIndex((a) => a.id === "faixas"), equipe: k, numero: 12 })
-      expect((g.userData.adesivo as Mesh).userData.adesivo).toBe("equipe")
+      expect((g.userData.adesivo as { id: string }).id).toBe("equipe")
       expect(contar(g).chamadas).toBeLessThanOrEqual(15)
       expect(contar(montarCarro(CARRO_TESTE, { ...VISUAL_PADRAO, equipe: k }, "rival")).chamadas).toBeLessThanOrEqual(7)
       pintar(g, 2)
       expect((g.userData.visual as VisualCarro).equipe).toBe(-1)
-      expect((g.userData.adesivo as Mesh).visible).toBe(false)
+      expect((g.userData.adesivo as { visivel: boolean }).visivel).toBe(false)
+      expect((g.userData.pintura as { tinta: { userData: { pinta: { uAdLiga: { value: number } } } } }).tinta.userData.pinta.uAdLiga.value).toBe(0) // a lateral some da tinta
     }
     expect(JSON.stringify(CARRO_TESTE)).toBe(antes)
   })

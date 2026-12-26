@@ -13,7 +13,8 @@ import type { AcaoToque, EstadoToque } from "./jogo"
 
 export function tecla(jg: Jogo, e: KeyboardEvent) {
   // os números pela tecla física: com Shift (o freio de mão) o 3 chegava como "#" e o piloto de teste não ligava
-  const desce = e.type === "keydown", k = /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key.toLowerCase()
+  // (e o "?" é o "/" do nitro com o Shift do freio de mão apertado)
+  const desce = e.type === "keydown", k0 = /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key.toLowerCase(), k = k0 === "?" ? "/" : k0
   // o navegador só deixa tocar som depois de um gesto: o motor nasce na primeira tecla,
   // qualquer uma (antes só nas de ação, e quem só pilotava nunca ouvia nada)
   if (desce) jg.criarSom()
@@ -56,6 +57,7 @@ export function tecla(jg: Jogo, e: KeyboardEvent) {
   if (acao) {
     e.preventDefault()
     if (ehSinal(acao)) jg.sinalizar(acao, desce, "tecla", e.repeat)
+    else if (acao === "nitro") jg.nitroTecla = desce
     else if (acao === "sobe" || acao === "reduz") {
       if (desce && !e.repeat) { jg.acao = { nome: (jg.rotulos[acao].split(" / ")[0] ?? "").toUpperCase(), t: performance.now() }; jg.trocarMarcha(acao === "sobe" ? 1 : -1) }
     } else jg.teclas[acao] = desce
@@ -138,6 +140,8 @@ export function sinalToque(jg: Jogo, a: AcaoSinal, desce: boolean) {
 export function lerPad(jg: Jogo) {
   const { cmd, acoes } = jg.leitorPad.ler()
   jg.pad = cmd
+  // o botão do nitro (controles.ts): segurado no botão que o jogador escolheu
+  jg.nitroPad = !jg.pausado && jg.leitorPad.segura("nitro")
   if (jg.leitorPad.ativo) jg.criarSom()
   for (const a of acoes) {
     if (jg.sala) continue
@@ -167,6 +171,8 @@ export function lerPad(jg: Jogo) {
  */
 export function tocar(jg: Jogo, tecla: keyof Teclas, apertada: boolean) {
   if (apertada) jg.criarSom()
+  // o nitro do toque segura o mesmo botão da tecla (jogo.ts lê `nitroTecla`); solto vale mesmo pausado
+  if (tecla === "nitro") { jg.nitroTecla = apertada && !jg.pausado; return }
   if (jg.pausado) return
   jg.teclas[tecla] = apertada
 }
@@ -208,7 +214,10 @@ export function volanteDoToque(jg: Jogo, v: number | null) {
   a.volante = v
 }
 
-export function estadoToque(jg: Jogo): EstadoToque {
+/** O estado do toque com o botão do nitro: a garrafa no carro e com gás (Toque.tsx mostra o botão). */
+export type EstadoToqueComNitro = EstadoToque & { nitro?: boolean }
+
+export function estadoToque(jg: Jogo): EstadoToqueComNitro {
   return {
     manual: jg.sequencial, embreagem: jg.comEmbreagem, alerta: jg.sinais.alerta, seta: jg.sinais.seta, arrancada: !!jg.arrancada,
     pneu: jg.mundo.carro.pneu && jg.pista.pit ? COMPOSTOS[jg.mundo.box.trocar].nome : null,
@@ -216,5 +225,6 @@ export function estadoToque(jg: Jogo): EstadoToque {
     box: !!jg.ofertaBox && !jg.boxChamado, piloto: !!jg.tutorial || !!jg.drift,
     fim: jg.acabou && !jg.online, segue: jg.etapaValeu, assistir: jg.podeAssistir, assistindo: !!jg.espectador,
     hibrido: !!jg.mundo.carro.def.hibrido && (jg.mundo.carro.bateria ?? 0) > 0, drs: jg.drs.liberado || jg.drs.aberta,
+    nitro: !!jg.mundo.carro.def.nitro && (jg.mundo.carro.nitro ?? 0) > 0 && !jg.acabou,
   }
 }

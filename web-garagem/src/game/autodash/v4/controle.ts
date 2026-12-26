@@ -45,7 +45,8 @@ export interface Ajudas {
 export const HIBRIDO_AUTO = { gas: 0.9, marcha: 3 }
 export const AJUDAS_PADRAO: Ajudas = { tc: true, abs: true, contra: true }
 
-export interface Teclas { esq: boolean; dir: boolean; gas: boolean; freio: boolean; mao: boolean; embreagem?: boolean; hibrido?: boolean; drs?: boolean }
+/** `nitro`: o botão do toque (jogo-entrada.ts `tocar` o passa ao botão do nitro do jogo; lerTeclas não lê). */
+export interface Teclas { esq: boolean; dir: boolean; gas: boolean; freio: boolean; mao: boolean; embreagem?: boolean; hibrido?: boolean; drs?: boolean; nitro?: boolean }
 
 /**
  * `semRe`: o automático não engata a ré segurando o freio (no estágio da arrancada, esperando a

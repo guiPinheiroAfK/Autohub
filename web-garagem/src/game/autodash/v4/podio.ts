@@ -9,7 +9,7 @@
 // Eixos do grupo: +z é a frente (para onde o pódio olha), +y para cima, x de lado.
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, PlaneGeometry,
-  Points, PointsMaterial, SphereGeometry,
+  Matrix4, Points, PointsMaterial, SphereGeometry, Vector3,
 } from "three"
 import type { CarroDef } from "./carro"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
@@ -39,6 +39,14 @@ export const PODIO = {
   confete: { n: 350, alto: 12, cai: 1.1, largo: 11, fundo: 6 },
   /** Os braços erguidos: rad do balanço, a rapidez (rad/s) e em quantos s ele começa de parado. */
   bracos: { balanco: 0.18, vel: 5, comeca: 0.8 },
+  /**
+   * O champanhe (estudo 19, frente 5), na ordem da cerimônia de verdade: o troféu já na mão do
+   * vencedor, erguido; em `ergue` s o 2º e o 3º levantam a garrafa, de `chacoalha` s eles
+   * chacoalham (`treme` rad, `hz`), e em `estoura` s começa o jato. A garrafa de 1,5 L com ~6 bar
+   * solta o jato a ~`jato` m/s, que perde pressão em ~`acaba` s (a meia-vida do jato, com o
+   * polegar no gargalo). `gotas`: o pool do jato; `abre` rad de espalhar; `vida` s de cada gota.
+   */
+  champanhe: { ergue: 2.5, chacoalha: 3.5, estoura: 4.5, treme: 0.22, hz: 7, jato: 9, acaba: 5, gotas: 700, porS: 160, abre: 0.18, vida: 1.6, braco: 1.9 },
 }
 
 /** Papel picado caindo sobre o pódio: pontos coloridos que descem balançando e voltam lá de cima. */
@@ -169,6 +177,7 @@ export function montarPiloto(terno: number, detalhe: number, pose: PosePiloto = 
     }
     fundir(braco)
     g.add(braco)
+    g.userData.braco = [...((g.userData.braco as Group[] | undefined) ?? []), braco]
     if (ergue) g.userData.bracos = [...((g.userData.bracos as Group[] | undefined) ?? []), braco]
   }
   fundir(g)
@@ -196,6 +205,45 @@ function placa(nomes: readonly string[]): Mesh {
   const m = new Mesh(new PlaneGeometry(8, 2), new MeshBasicMaterial({ map: new CanvasTexture(cv) }))
   m.position.set(0, 3.6, -PODIO.fundo / 2 - 0.4)
   return m
+}
+
+/**
+ * O troféu (a taça de ouro, uns 45 cm): a base, a haste e a taça com as duas alças, de pé em +y.
+ * Vai de cabeça para baixo na mão erguida (o braço aponta para cima: o "baixo" do braço é o céu).
+ */
+function trofeu(): BufferGeometry {
+  return mergeGeometries([
+    new CylinderGeometry(0.07, 0.08, 0.06, 14).translate(0, 0.03, 0),
+    new CylinderGeometry(0.018, 0.025, 0.16, 10).translate(0, 0.14, 0),
+    new CylinderGeometry(0.11, 0.04, 0.2, 16, 1, true).translate(0, 0.32, 0),
+    ...[-1, 1].map((s) => new CylinderGeometry(0.012, 0.012, 0.12, 6).rotateZ(Math.PI / 2).translate(s * 0.1, 0.35, 0)),
+  ].map((x) => x.toNonIndexed()), false)!
+}
+
+/** A garrafa de champanhe (1,5 L, ~35 cm), o gargalo para −y (para fora da mão, ao longo do braço). */
+function garrafa(): BufferGeometry {
+  return mergeGeometries([
+    new CylinderGeometry(0.05, 0.05, 0.22, 12).translate(0, -0.11, 0),
+    new CylinderGeometry(0.02, 0.05, 0.08, 12).translate(0, -0.26, 0),
+    new CylinderGeometry(0.02, 0.02, 0.06, 10).translate(0, -0.33, 0),
+  ].map((x) => x.toNonIndexed()), false)!
+}
+/** m da mão à boca da garrafa (ao longo do braço). */
+const BOCA = 0.36
+
+/** O jato: gotas e espuma (pontos claros) que saem da boca da garrafa, caem e somem. */
+function montarJato(): Points {
+  const C = PODIO.champanhe, geo = new BufferGeometry()
+  geo.setAttribute("position", new BufferAttribute(new Float32Array(3 * C.gotas).fill(-999), 3))
+  geo.setAttribute("color", new BufferAttribute(new Float32Array(3 * C.gotas), 3))
+  const p = new Points(geo, new PointsMaterial({ size: 0.07, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false }))
+  p.frustumCulled = false
+  p.userData.vel = new Float32Array(3 * C.gotas)
+  p.userData.vida = new Float32Array(C.gotas)
+  p.userData.prox = 0
+  p.userData.sobra = 0
+  p.userData.antes = 0
+  return p
 }
 
 export interface NoPodio { nome: string; def: CarroDef; visual: VisualCarro; piloto?: VisualPiloto }
@@ -229,6 +277,21 @@ export function montarPodio(top: readonly NoPodio[]): Group {
     g.add(carro)
   })
   g.add(placa(top.map((q) => q.nome)))
+  // o troféu na mão direita do vencedor (erguida) e a garrafa na esquerda de cada um
+  const ouro = new MeshPhongMaterial({ color: 0xe8b81a, shininess: 110, specular: 0xfff1b0 }), vidro = new MeshPhongMaterial({ color: 0x1f4d2b, shininess: 120, specular: 0x88aa99 })
+  const garrafas: Group[] = []
+  pilotos.forEach((p, k) => {
+    const [esq, dir] = p.userData.braco as Group[]
+    if (k === 0 && dir) { const t = new Mesh(trofeu(), ouro); t.position.set(0, -0.66, 0.02); t.rotation.z = Math.PI; dir.add(t) }
+    if (esq) {
+      const b = new Group(), m = new Mesh(garrafa(), vidro)
+      b.add(m); b.position.set(0, -0.6, 0.04); esq.add(b); garrafas.push(b)
+    }
+  })
+  const jato = montarJato()
+  g.add(jato)
+  g.userData.garrafas = garrafas
+  g.userData.jato = jato
   const confete = montarConfete()
   g.add(confete)
   g.userData.confete = confete
@@ -251,13 +314,81 @@ export function animarPodio(g: Group, t: number) {
     }
     pos.needsUpdate = true
   }
+  animarChampanhe(g, t)
   // o balanço começa de parado: no primeiro quadro o braço do 2º e do 3º pulava até 0,16 rad (o
   // seno já começava na fase de cada um)
   const B = PODIO.bracos, v = Math.min(1, Math.max(0, t / B.comeca)), entra = v * v * (3 - 2 * v)
-  for (const [k, p] of (g.userData.pilotos as Group[]).entries()) {
-    for (const b of (p.userData.bracos as Group[] | undefined) ?? []) {
-      const s = Math.sign(b.rotation.z) || 1
+  // (por índice: o `entries()` criava o iterador e a dupla a cada quadro)
+  const pilotos = g.userData.pilotos as Group[]
+  for (let k = 0; k < pilotos.length; k++) {
+    const bracos = pilotos[k].userData.bracos as Group[] | undefined
+    if (bracos) for (let n = 0; n < bracos.length; n++) {
+      const b = bracos[n], s = Math.sign(b.rotation.z) || 1
       b.rotation.z = s * (Math.PI - 0.45 + B.balanco * entra * Math.sin(t * B.vel + k))
     }
   }
 }
+
+// rascunhos do jato (nada novo por quadro)
+const _boca = new Vector3(), _base = new Vector3(), _dir = new Vector3(), _inv = new Matrix4()
+let _semente = 3
+const _sorte = () => ((_semente = (_semente * 16807) % 2147483647) / 2147483647)
+
+/**
+ * O champanhe no tempo `t` do pódio: o 2º e o 3º levantam a garrafa, todos chacoalham e o jato sai
+ * da boca na direção do gargalo, perdendo força. O passo das gotas é o tempo desde a última vez.
+ */
+function animarChampanhe(g: Group, t: number) {
+  const C = PODIO.champanhe, pilotos = g.userData.pilotos as Group[] | undefined, jato = g.userData.jato as Points | undefined
+  if (!pilotos || !jato) return
+  const sobe = suave01((t - C.ergue) / (C.chacoalha - C.ergue))
+  const chacoalha = t > C.chacoalha && t < C.estoura ? C.treme * Math.sin((t - C.chacoalha) * C.hz * 2 * Math.PI) * Math.sin(Math.PI * (t - C.chacoalha) / (C.estoura - C.chacoalha)) : 0
+  pilotos.forEach((p, k) => {
+    const esq = (p.userData.braco as Group[])[0]
+    if (!esq || k === 0) return // o do vencedor já está erguido (os braços de `bracos`)
+    esq.rotation.z = -(0.1 + (C.braco - 0.1) * sobe) - chacoalha
+  })
+  const dt = Math.min(1 / 20, Math.max(0, t - (jato.userData.antes as number)))
+  jato.userData.antes = t
+  const pos = jato.geometry.getAttribute("position") as BufferAttribute, cor = jato.geometry.getAttribute("color") as BufferAttribute
+  const P = pos.array as Float32Array, Cr = cor.array as Float32Array, V = jato.userData.vel as Float32Array, vida = jato.userData.vida as Float32Array
+  if (t < 1e-6) { P.fill(-999); vida.fill(0) }
+  const forca = t > C.estoura ? Math.exp(-(t - C.estoura) / C.acaba) : 0
+  if (forca > 0.03 && dt > 0) {
+    g.updateMatrixWorld(true)
+    _inv.copy(g.matrixWorld).invert()
+    let sobra = (jato.userData.sobra as number) + C.porS * forca * dt
+    for (const b of g.userData.garrafas as Group[]) {
+      // a boca e o gargalo, no pódio
+      _base.set(0, 0, 0).applyMatrix4(b.matrixWorld).applyMatrix4(_inv)
+      _boca.set(0, -BOCA, 0).applyMatrix4(b.matrixWorld).applyMatrix4(_inv)
+      _dir.subVectors(_boca, _base).normalize()
+      for (let n = 0; n < Math.floor(sobra); n++) {
+        const k = jato.userData.prox as number
+        jato.userData.prox = (k + 1) % C.gotas
+        const v = C.jato * forca * (0.75 + 0.25 * _sorte())
+        P[3 * k] = _boca.x; P[3 * k + 1] = _boca.y; P[3 * k + 2] = _boca.z
+        V[3 * k] = (_dir.x + (_sorte() - 0.5) * 2 * C.abre) * v; V[3 * k + 1] = (_dir.y + (_sorte() - 0.5) * 2 * C.abre) * v; V[3 * k + 2] = (_dir.z + (_sorte() - 0.5) * 2 * C.abre) * v
+        vida[k] = C.vida * (0.7 + 0.3 * _sorte())
+      }
+    }
+    sobra -= Math.floor(sobra)
+    jato.userData.sobra = sobra
+  }
+  for (let k = 0; k < C.gotas; k++) {
+    if (vida[k] <= 0) continue
+    vida[k] -= dt
+    const i = 3 * k
+    // o ar freia a espuma (a gota fina perde rápido) e a gravidade puxa
+    const ar = Math.max(0, 1 - 1.2 * dt)
+    V[i] *= ar; V[i + 2] *= ar; V[i + 1] = V[i + 1] * ar - 9.81 * dt
+    P[i] += V[i] * dt; P[i + 1] += V[i + 1] * dt; P[i + 2] += V[i + 2] * dt
+    if (vida[k] <= 0 || P[i + 1] < 0) { vida[k] = 0; P[i + 1] = -999 }
+    // espuma dourada clareando até sumir
+    const u = Math.max(0, vida[k] / C.vida)
+    Cr[i] = 0.95 * u + 0.05; Cr[i + 1] = 0.9 * u + 0.05; Cr[i + 2] = 0.6 * u + 0.05
+  }
+  pos.needsUpdate = true; cor.needsUpdate = true
+}
+
+const suave01 = (u: number) => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v) }

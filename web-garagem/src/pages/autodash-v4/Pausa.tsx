@@ -51,14 +51,15 @@ export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVolt
       </p>
       <div className="mt-4 flex flex-col gap-1" onKeyDown={setas}>
         <Item autoFocus onClick={aoContinuar} icone={<Play className="size-4" />} tecla="Esc">Continuar</Item>
-        {!estado.online && <Item onClick={aoRecomecar} icone={<RotateCcw className="size-4" />}>Recomeçar</Item>}
+        {/* a prova que já valeu (etapa ou carreira) não recomeça: o resultado já foi contado */}
+        {!estado.online && !estado.segue && <Item onClick={aoRecomecar} icone={<RotateCcw className="size-4" />}>Recomeçar</Item>}
         {estado.rebobinar && estado.rebobinar.resta !== 0 && (
           <Item onClick={aoRebobinar} icone={<Rewind className="size-4" />} tecla="Backspace">
             Rebobinar 5 s{estado.rebobinar.resta !== null && <span className="text-muted-foreground"> · {estado.rebobinar.resta === 1 ? "resta 1" : `restam ${estado.rebobinar.resta}`}</span>}
           </Item>
         )}
         {estado.replay && <Item onClick={aoReplay} icone={<Clapperboard className="size-4" />} tecla="8">Replay e modo foto</Item>}
-        <Item onClick={aoVoltar} icone={<Home className="size-4" />}>{estado.online ? "Sair da corrida" : "Voltar ao lobby"}</Item>
+        <Item onClick={aoVoltar} icone={<Home className="size-4" />}>{estado.online ? "Sair da corrida" : estado.carreira ? (estado.segue ? "Voltar à carreira" : "Desistir e voltar à carreira") : "Voltar ao lobby"}</Item>
         <hr className="my-2 border-border" />
         <Chave nome="Fantasma" ligado={estado.fantasma} tecla="G" onClick={() => setEstado(alternar("fantasma"))} />
         <Chave nome="Linha de corrida" ligado={estado.linha} tecla="L" onClick={() => setEstado(alternar("linha"))} />

@@ -524,7 +524,7 @@ export class RivalArrancada {
     const cmd: Comando = v < alvo ? { volante: 0, gas: 0.18, freio: 0, mao: false, tc: false } : { volante: 0, gas: 0, freio: alvo === 0 ? 1 : 0.3, mao: false, tc: false }
     this.gas = cmd.gas
     passoCarro(c, cmd, ASFALTO, dt)
-    this.proj = projetar(this.pista, c.x, c.y, this.proj.i)
+    this.proj = projetar(this.pista, c.x, c.y, this.proj.i, this.proj)
     if (alvo === 0 && v < 0.05) { e.rivalPronto = true; a.rival.zero = this.s }
   }
 
@@ -537,7 +537,7 @@ export class RivalArrancada {
     this.gas = 1
     this.queimou += dt
     passoCarro(this.carro, cmd, ASFALTO, dt)
-    this.proj = projetar(this.pista, this.carro.x, this.carro.y, this.proj.i)
+    this.proj = projetar(this.pista, this.carro.x, this.carro.y, this.proj.i, this.proj)
   }
 
   passo(a: Arrancada, dt: number) {
@@ -563,7 +563,7 @@ export class RivalArrancada {
     const cmd: Comando = vai && !passou ? { volante, gas: gas * this.pe, freio: 0, mao: false, tc: false } : { volante, gas: 0, freio: freioDaArrancada(R, passou || !vai ? 1 : 0), mao: false, tc: false }
     this.gas = cmd.gas
     passoCarro(c, cmd, ASFALTO, dt)
-    this.proj = projetar(p, c.x, c.y, this.proj.i)
+    this.proj = projetar(p, c.x, c.y, this.proj.i, this.proj)
     if (R.saiuEm !== null && !passou) rabisco(c, R, R.s, dt)
   }
 

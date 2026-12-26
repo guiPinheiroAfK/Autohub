@@ -253,6 +253,22 @@ function pintarEquipe(
 }
 
 /**
+ * O patrocinador da carreira (carreira-patrocinio.ts, estudo 19): uma placa com o nome dele entre
+ * o número da porta e a roda de trás, nas cores do contrato. Só no carro do jogador na carreira.
+ */
+function pintarPatrocinador(
+  ctx: CanvasRenderingContext2D, p: { texto: string; cor: number; fundo: number },
+  X: (x: number) => number, Y: (y: number) => number, forma: FormaCarro, L: number,
+) {
+  const meio = cortesY(forma.perfilCorpo, 0) ?? [0.3, 0.8]
+  const cintura = meio[0] + (meio[1] - meio[0]) * 0.55, px = Math.abs(X(1) - X(0))
+  const cx = X(-L * 0.24), cy = Y(cintura - 0.1), w = 0.2 * L * px, h = 0.12 * px
+  ctx.fillStyle = css(p.fundo); ctx.fillRect(cx - w / 2, cy - h / 2, w, h)
+  ctx.font = `900 ${Math.round(0.08 * px)}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"
+  ctx.fillStyle = css(p.cor); ctx.fillText(p.texto.toUpperCase(), cx, cy + h * 0.06, w * 0.92)
+}
+
+/**
  * O adesivo colado numa malha pronta (malha.ts): as faces da lataria viradas para o lado,
  * 4 mm para fora pela normal, com o uv do mesmo jeito da placa plana (x da pele já sem o
  * `desloca`). Assim ele acompanha a curva da porta em vez de ficar numa placa reta.
@@ -286,7 +302,7 @@ function decalque(pele: BufferGeometry, L: number, yMax: number): BufferGeometry
  */
 export function adesivoLateral(forma: FormaCarro, def: CarroDef, v: VisualCarro, cor: number, px = 512, pele: BufferGeometry | null = null): Mesh | null {
   const eq = equipeDe(v), id = eq ? "equipe" : (ADESIVOS[v.adesivo]?.id ?? "nenhum")
-  if ((id === "nenhum" || id === "faixas" || id === "capo") && !(v.numero > 0)) return null
+  if ((id === "nenhum" || id === "faixas" || id === "capo") && !(v.numero > 0) && !v.patrocinador) return null
   const L = corpoDoCarro(forma, def).L, Wc = def.largura * forma.larguraCorpo
   const ys = forma.perfilCorpo.map(([, y]) => y), yMax = Math.max(...ys) + 0.02
   const w = px, h = px / 2, meia = h / 2
@@ -299,6 +315,7 @@ export function adesivoLateral(forma: FormaCarro, def: CarroDef, v: VisualCarro,
     const X = (x: number) => (0.5 + (s * x) / L) * w, Y = (y: number) => topo + (1 - y / yMax) * meia
     if (eq) pintarEquipe(ctx, eq, X, Y, forma, L)
     pintarLado(ctx, eq ? "nenhum" : id, v.numero, cor, X, Y, forma, L, v.painel)
+    if (v.patrocinador) pintarPatrocinador(ctx, v.patrocinador, X, Y, forma, L)
     ctx.restore()
   }
   const contorno = new Shape()

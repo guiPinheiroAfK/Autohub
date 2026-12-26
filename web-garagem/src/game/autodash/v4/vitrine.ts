@@ -49,6 +49,10 @@ function oficina(): Group {
 
 /** Quadros por segundo da vitrine parada (girando sozinha). */
 export const VITRINE_QPS = 30
+/** O zoom da garagem (estudo 19): o quanto a câmera chega perto (fração da distância de sempre) e o quanto se afasta. */
+export const ZOOM = { perto: 0.55, longe: 1.6 }
+/** As luzes da oficina com a garagem de noite (estudo 19: ver o neon aceso), em fração da de sempre. */
+const NOITE = { luz: 0.16, contra: 0.5 }
 
 export class Vitrine {
   private renderer: WebGLRenderer
@@ -79,6 +83,10 @@ export class Vitrine {
   /** Ângulo da volta (rad). Arrastar com o mouse gira; solto, volta a girar sozinho. */
   angulo = 0.6
   arrastando = false
+  /** A distância da câmera em fração da de sempre (pinça, roda do mouse e botões da garagem). */
+  private zoom = 1
+  /** As luzes da oficina e a força de cada uma (a noite apaga e volta a elas). */
+  private luzes: { luz: { intensity: number }; forca: number; contra: boolean }[] = []
   private readonly canvas: HTMLCanvasElement
   private def: CarroDef
   private margens: Margens
@@ -96,10 +104,11 @@ export class Vitrine {
     // 1,5 já fica nítido com o antialias (no celular e no computador), e são duas passadas por quadro
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5))
     this.cena.fog = new Fog(FUNDO, 9, 22)
-    this.cena.add(new HemisphereLight(0xdfe8ff, 0x3a3836, 1.5))
+    const ceu = new HemisphereLight(0xdfe8ff, 0x3a3836, 1.5); this.cena.add(ceu)
     const sol = new DirectionalLight(0xffffff, 2.3); sol.position.set(4, 6, 3); this.cena.add(sol)
     const contra = new DirectionalLight(0xff6b5e, 0.7); contra.position.set(-5, 2.5, -6); this.cena.add(contra)
     const foco = new SpotLight(0xfff2e0, 60, 16, 0.5, 0.6); foco.position.set(0, 8, 1.5); this.cena.add(foco)
+    this.luzes = [ceu, sol, contra, foco].map((luz) => ({ luz, forca: luz.intensity, contra: luz === contra }))
     // o chão polido: escuro e meio transparente por cima do reflexo
     const chao = new Mesh(new CircleGeometry(30, 64), new MeshLambertMaterial({ color: 0x1d1f24, transparent: true, opacity: 0.72 }))
     const disco = new Mesh(new CircleGeometry(3.4, 64), new MeshLambertMaterial({ color: 0x2b2d33, transparent: true, opacity: 0.5 }))
@@ -197,6 +206,19 @@ export class Vitrine {
     this.mundo.add(p)
   }
 
+  /** Chega perto (< 1) ou afasta (> 1) a câmera, em fração da distância de sempre; devolve o zoom que ficou. */
+  aproximar(z: number): number {
+    this.zoom = Math.min(ZOOM.longe, Math.max(ZOOM.perto, z))
+    this.enquadrar()
+    return this.zoom
+  }
+
+  /** A oficina de luz apagada (estudo 19): o neon e os faróis acesos aparecem, no carro e no chão. */
+  noite(liga: boolean) {
+    for (const l of this.luzes) l.luz.intensity = l.forca * (liga ? (l.contra ? NOITE.contra : NOITE.luz) : 1)
+    this.sujo = true
+  }
+
   /** Muda o que está coberto em volta do carro. */
   cobrir(m: Margens) { this.margens = m; this.enquadrar() }
 
@@ -207,7 +229,7 @@ export class Vitrine {
     if (!W || !H) return
     const w = Math.max(W * 0.2, W - m.esquerda - m.direita), h = Math.max(H * 0.2, H - m.topo - m.base)
     const L = this.def.comprimento, estreita = Math.max(1, 1.5 / (w / h))
-    const d = (5.6 + L * 0.45) * estreita * (H / h)
+    const d = (5.6 + L * 0.45) * estreita * (H / h) * this.zoom
     this.camera.position.set(0, 0.22 * d + 0.3, d)
     this.camera.lookAt(0, 0.55, 0)
     // o quadro desliza até o carro cair no meio do vão, sem girar a câmera

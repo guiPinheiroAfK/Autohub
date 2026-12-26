@@ -3,11 +3,13 @@ import { Camera, ChevronDown, ChevronUp, Eye, LifeBuoy, Megaphone, Pause, Rotate
 import type { Teclas } from "@/game/autodash/v4/controle"
 import type { AcaoSinal } from "@/game/autodash/v4/controles"
 import type { AcaoToque, EstadoToque } from "@/game/autodash/v4/jogo"
+import type { EstadoToqueComNitro } from "@/game/autodash/v4/jogo-entrada"
 import { ESCALA_TOQUE, type Opcoes, giroDoCelular, volanteDoDedo, volanteDoGiro } from "@/game/autodash/v4/opcoes"
 import { cn } from "@/lib/utils"
 
 interface Props {
-  estado: EstadoToque
+  /** Com `nitro` quando o jogo diz (jogo-entrada.ts, `estadoToque`). */
+  estado: EstadoToque | EstadoToqueComNitro
   opcoes: Opcoes
   tocar: (tecla: keyof Teclas, apertada: boolean) => void
   sinal: (a: AcaoSinal, desce: boolean) => void
@@ -22,7 +24,8 @@ interface Props {
  * câmera e resgate no alto. Cada botão segura uma "tecla" enquanto o dedo está nele; vários dedos
  * ao mesmo tempo valem (virar acelerando).
  */
-export function Toque({ estado: e, opcoes, tocar, sinal, volante, acao }: Props) {
+export function Toque({ estado, opcoes, tocar, sinal, volante, acao }: Props) {
+  const e: EstadoToqueComNitro = estado
   const k = ESCALA_TOQUE[opcoes.tamanho]
   // a escala é do canto em que o bloco está preso: os botões crescem para dentro da tela
   const bloco = (origem: string): CSSProperties => ({ transform: k === 1 ? undefined : `scale(${k})`, transformOrigin: origem })
@@ -54,8 +57,10 @@ export function Toque({ estado: e, opcoes, tocar, sinal, volante, acao }: Props)
           </div>
         )}
         {/* o elétrico e a asa móvel só aparecem quando valem (dono, 24/12: botão próprio para cada) */}
-        {(e.hibrido || e.drs) && (
+        {(e.hibrido || e.drs || e.nitro) && (
           <div className="flex flex-col items-center gap-2">
+            {/* o nitro (nitro.ts): só com a garrafa no carro e com gás nela */}
+            {e.nitro && <Segura rotulo="Nitro (segure, pé no fundo)" aoSegurar={(s) => tocar("nitro", s)} className="h-12 w-12 border-cyan-400 text-[11px] font-bold text-cyan-300">N₂O</Segura>}
             {e.drs && <Segura rotulo="Abrir a asa (DRS)" aoSegurar={(s) => tocar("drs", s)} className="h-12 w-12 border-green-500 text-[11px] text-green-400">DRS</Segura>}
             {e.hibrido && <Segura rotulo="Motor elétrico (segure)" aoSegurar={(s) => tocar("hibrido", s)} className="h-12 w-12 border-sky-400 text-sky-300"><Zap className="size-5" /></Segura>}
           </div>

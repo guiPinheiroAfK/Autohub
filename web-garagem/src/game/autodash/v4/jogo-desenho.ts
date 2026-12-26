@@ -31,6 +31,12 @@ import { desenharLegendas } from "./acessivel"
 import { CHAVE_VIU_TECLAS, gravar as salvar } from "./salvos"
 import type { JogoV4 as Jogo } from "./jogo"
 import { GUINCHO, media } from "./jogo"
+import { deltaPara, melhorDoRelogio } from "./fantasma-alvo"
+import { descontarPago, desenharRelogio } from "./fantasma-alvo-hud"
+import { metas } from "./medalhas"
+
+/** A última linha do placar final dos modos que repetem: na carreira, Enter volta para ela. */
+const rodapeDeNovo = (jg: Jogo, texto: string) => jg.rodape(jg.opcoes.prova?.daCarreira ? "Enter volta para a carreira" : texto)
 
 /**
  * Na corrida, a cada 0,25 s: o som de ganhar ou perder posição (só se a nova durar esse
@@ -127,7 +133,9 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
   const w = jg.mundo, tv = tempoDaVolta(w)
   // no desafio, o fantasma na pista é o do amigo
   // no trânsito o fantasma não aparece: a prova é de pontos, não de volta
-  const pose = !jg.fantasmaLigado || jg.transito || jg.temDrift ? null : jg.desafio ? jg.desafio.pose(w) : w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
+  // no contra o relógio da carreira, o do tempo-alvo (fantasma-alvo.ts) no lugar do seu recorde
+  const alvo = jg.relogio?.fantasma ?? null
+  const pose = !jg.fantasmaLigado || jg.transito || jg.temDrift || jg.relogio?.fim ? null : jg.desafio ? jg.desafio.pose(w) : alvo ? (tv !== null ? poseDoFantasma(alvo, tv) : null) : w.fantasma && tv !== null ? poseDoFantasma(w.fantasma, tv) : null
   jg.cena.luzesLargada(jg.largada && !jg.largada.apagou ? jg.largada.acesas : 0)
   const b = jg.bandeirasCorrida, L = jg.pista.comprimento
   jg.cena.paineisDeBandeira(jg.bandeirasValem && (b.amarelas.size || b.verdes.length) ? (s) => corDoTrecho(b, L, s) : () => null)
@@ -165,7 +173,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
     penalidade: w.soPenalidade ? CORRIDA.penalidade : null,
     advertencia: w.soPenalidade && !!jg.corrida && infracoes(jg.corrida, w.cortes) <= CORRIDA.advertencias,
     semVolta: jg.tutorial !== null || jg.arrancada !== null || jg.transito !== null,
-    ajudas: jg.ajudas, fantasmaLigado: jg.fantasmaLigado && !jg.desafio && !jg.transito && !jg.temDrift, pausado: jg.pausado,
+    ajudas: jg.ajudas, fantasmaLigado: jg.fantasmaLigado && !jg.desafio && !jg.transito && !jg.temDrift && !alvo, pausado: jg.pausado,
     ajuda: jg.mostrarAjuda || jg.paradoT > RESGATE.parado,
     fps: jg.mostrarFps || jg.opcoesAparelho.fps ? 1000 / media(jg.quadros) : null, msPorQuadro: media(jg.custo),
     rotulos: jg.rotulos,
@@ -185,7 +193,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
     drsNaPista: !!jg.cena.zonaDRS && !jg.arrancada, drsDesligado: !jg.online && jg.regraDRS === "desligado",
     posicoes: on || !jg.rivais.length ? null : jg.posicoes(),
     etiquetas: jg.etiquetas(),
-    fimVolta: jg.fimVolta && w.t - jg.fimVolta.t < 3.5 && !jg.placar?.fim && !jg.drift?.fim ? jg.fimVolta : null,
+    fimVolta: jg.fimVolta && w.t - jg.fimVolta.t < 3.5 && !jg.placar?.fim && !jg.drift?.fim && !jg.relogio?.fim ? jg.fimVolta : null,
     engenheiro: jg.dicaEng && w.t - jg.dicaEng.t < 6 ? jg.dicaEng : null,
     aviso: jg.avisoNaTela,
     largada: jg.largada,
@@ -200,7 +208,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
       corrida: c, zoom: jg.zoomHud, t: w.t, comAviso: !!jg.avisoNaTela, foraDaLinha: w.voltaIni === null,
       volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
       penal: penalidade(c, w.cortes), bandeira: jg.bandeiraNaTela(), resultado: c.fase === "fim" ? jg.resultadoDaCorrida() : null,
-      rodape: jg.rodape(jg.etapaValeu ? "Enter segue para a tabela" : jg.opcoes.prova ? "Enter tenta de novo · Esc lobby" : "Enter corre de novo (com classificação) · Esc lobby"),
+      rodape: jg.rodape(jg.etapaValeu ? (jg.opcoes.prova?.daCarreira ? "Enter volta para a carreira" : "Enter segue para a tabela") : jg.opcoes.prova ? "Enter tenta de novo · Esc lobby" : "Enter corre de novo (com classificação) · Esc lobby"),
     })
     if (w.carro.pneu || w.carro.dano) {
       jg.avisoDeBox()
@@ -214,10 +222,17 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
     }
   }
   else if (jg.bandeirasValem || jg.scNaSalaComanda) { const b = jg.bandeiraNaTela(); if (b) desenharBandeira(jg.hud, hc.width, hc.height, b, w.t, jg.zoomHud) }
+  if (jg.relogio) {
+    const r = jg.relogio, m = melhorDoRelogio(r)
+    desenharRelogio(jg.hud, hc.width, hc.height, {
+      r, delta: r.fantasma && jg.fantasmaLigado ? deltaPara(r.fantasma, tv, w.proj.s) : null, medalha: r.fim ? metas(jg.pista.def.id, jg.carro.id, m).tem : null,
+      rodape: jg.rodape("Enter volta para a carreira"), premio: descontarPago(jg.opcoes.prova?.premioRelogio, jg.relogioPago),
+    })
+  }
   if (jg.escola) desenharEscola(jg.hud, hc.width, hc.height, jg.escola, w.t, jg.cmdEscola, jg.rodape("Enter repete a lição · R volta ao começo · Esc lobby"))
   if (jg.tutorial) desenharTutorial(jg.hud, hc.width, hc.height, jg.tutorial, w.t, jg.rodape("Enter repete o tutorial · Esc lobby"))
-  if (jg.arrancada) desenharArrancada(jg.hud, hc.width, hc.height, { rodape: jg.rodape(jg.online ? "Esc sai da sala" : "Enter corre de novo · Esc lobby"), a: jg.arrancada, recorde: jg.recordeArrancada, novoRecorde: jg.novoRecordeArrancada, rival: jg.online?.outros()[0]?.nome ?? "RIVAL", online: !!jg.online, totalOutro: jg.totalDoOutro(), sequencial: jg.mundo.carro.cambio.manual, re: jg.mundo.carro.cambio.re, calor: jg.arrancada.estagio ? jg.calorDoPneu : undefined, burnout: temBurnout(jg.mundo.carro.def) })
-  if (jg.drift) desenharDrift(jg.hud, hc.width, hc.height, { rodape: jg.rodape("Enter corre de novo · O troca o modo · Esc lobby"), drift: jg.drift, recorde: jg.recordeDrift, novo: jg.novoRecordeDrift, t: w.t, piloto: jg.demo !== null && !jg.tutorial, bot: jg.driftDoBot, dano: jg.danoDoCarro() })
+  if (jg.arrancada) desenharArrancada(jg.hud, hc.width, hc.height, { rodape: jg.online ? jg.rodape("Esc sai da sala") : rodapeDeNovo(jg, "Enter corre de novo · Esc lobby"), a: jg.arrancada, recorde: jg.recordeArrancada, novoRecorde: jg.novoRecordeArrancada, rival: jg.online?.outros()[0]?.nome ?? "RIVAL", online: !!jg.online, totalOutro: jg.totalDoOutro(), sequencial: jg.mundo.carro.cambio.manual, re: jg.mundo.carro.cambio.re, calor: jg.arrancada.estagio ? jg.calorDoPneu : undefined, burnout: temBurnout(jg.mundo.carro.def) })
+  if (jg.drift) desenharDrift(jg.hud, hc.width, hc.height, { rodape: rodapeDeNovo(jg, "Enter corre de novo · O troca o modo · Esc lobby"), drift: jg.drift, recorde: jg.recordeDrift, novo: jg.novoRecordeDrift, t: w.t, piloto: jg.demo !== null && !jg.tutorial, bot: jg.driftDoBot, dano: jg.danoDoCarro() })
   if (jg.placar) desenharTransito(jg.hud, hc.width, hc.height, { rodape: jg.rodape("Enter corre de novo · Esc lobby"), placar: jg.placar, recorde: jg.recordeTransito, novo: jg.novoRecordeTransito, t: w.t, contramao: naContramao(w, jg.via), via: jg.via, rodadas: jg.porRodada,
     dano: jg.danoDoCarro(), policia: jg.policia,
     bloqueio: jg.transito?.bloqueios ? proximoBloqueio(jg.transito.bloqueios, jg.pista.comprimento, w.proj.s) : null,

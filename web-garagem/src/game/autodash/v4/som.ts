@@ -56,7 +56,19 @@ export interface Ambiente {
 }
 
 /** Volumes de cada camada (0..1 no mestre). */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, eletrico: 0.07, estouro: 0.42, assoalho: 0.22, pedra: 0.1 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.4, alivio: 0.3, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, eletrico: 0.07, turbo: 0.045, nitro: 0.16, estouro: 0.42, assoalho: 0.22, pedra: 0.1 }
+
+/**
+ * O assobio da turbina (24/12, as peças novas): o rotor gira com a pressão e o giro, então o tom
+ * sobe com os dois (de ~1,8 kHz vazia até ~7 kHz cheia no corte); a turbina grande (que começa a
+ * encher mais tarde, `entra` alto) é mais pesada: assobia mais grave e mais forte. Sem gás, o
+ * rotor ainda gira um pouco (some com a pressão). Volume 0..1 (vezes MIXAGEM.turbo).
+ */
+export function somDoTurbo(pressao: number, rpm: number, entra: number, gas: number): { hz: number; ganho: number } {
+  const grande = Math.max(0, Math.min(1, (entra - 2000) / 2000)) // 0 na turbina pequena, 1 na grande
+  const hz = (1800 + 5200 * pressao * Math.min(1, rpm / 7000)) * (1 - 0.25 * grande)
+  return { hz, ganho: pressao * pressao * (0.35 + 0.65 * gas) * (1 + 0.6 * grande) }
+}
 
 /**
  * O rival perto do giro do jogador (dono, 11/12, ABERTO.md: "mixagem dos rivais, frequências
@@ -161,6 +173,10 @@ export class SomMotor {
   mudo = false
   private alivios = 0
   private eletrico: { o: OscillatorNode; o2: OscillatorNode; g: GainNode } | null = null
+  /** O assobio da turbina (nasce no primeiro carro com turbo) e o chiado do nitro (no primeiro com garrafa). */
+  private turbina: { o: OscillatorNode; g: GainNode } | null = null
+  private chiadoNitro: { f: BiquadFilterNode; g: GainNode } | null = null
+  private nitroAntes = false
 
   constructor(motor: MotorV4 = MOTORES_V4[0]) {
     try {
@@ -316,6 +332,32 @@ export class SomMotor {
       set(e.o.frequency, hz, 0.05); set(e.o2.frequency, hz * 2.01, 0.05)
       set(e.g.gain, mudo * MIXAGEM.eletrico * (c.eletrico ?? 0), 0.08)
     } else if (this.eletrico) set(this.eletrico.g.gain, 0, 0.05)
+    // turbo (motor.ts): o assobio da turbina, que sobe com a pressão e o giro (a turbina grande,
+    // de `entra` alto, assobia mais grave e mais alto: somDoTurbo)
+    const tb = c.def.motor.turbo
+    if (tb) {
+      if (!this.turbina) {
+        const o = ctx.createOscillator(), g = ctx.createGain()
+        o.type = "sine"; g.gain.value = 0; o.connect(g); g.connect(this.doCarro); o.start()
+        this.turbina = { o, g }
+      }
+      const st = somDoTurbo(cb.pressao, cb.rpm, tb.entra, a.gas)
+      set(this.turbina.o.frequency, st.hz, 0.04); set(this.turbina.g.gain, mudo * MIXAGEM.turbo * st.ganho, 0.06)
+    } else if (this.turbina) set(this.turbina.g.gain, 0, 0.05)
+    // nitro (nitro.ts): abrindo, o "pssh" da válvula; aberto, o chiado do gás entrando na admissão
+    if (c.def.nitro) {
+      if (!this.chiadoNitro) {
+        const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain()
+        s.buffer = this.ruido; s.loop = true; f.type = "bandpass"; f.Q.value = 1.4; g.gain.value = 0
+        s.connect(f).connect(g).connect(this.doCarro); s.start()
+        this.chiadoNitro = { f, g }
+      }
+      const aceso = !!c.nitroAceso
+      if (aceso && !this.nitroAntes && !this.mudo) this.golpe("highpass", 3600, MIXAGEM.nitro * 1.4, 0.18)
+      set(this.chiadoNitro.f.frequency, 2600 + cb.rpm * 0.15, 0.05)
+      set(this.chiadoNitro.g.gain, mudo * MIXAGEM.nitro * (aceso ? 1 : 0), aceso ? 0.03 : 0.12)
+      this.nitroAntes = aceso
+    } else if (this.chiadoNitro) { set(this.chiadoNitro.g.gain, 0, 0.05); this.nitroAntes = false }
 
     // pneu: quando soa é com som-pneu.ts; a saída é um pouco mais lenta, para a patinada que pisca não picotar
     // o tom sobe com a borracha arrastando mais rápido (de lado, patinando ou travada)

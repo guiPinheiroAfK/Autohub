@@ -20,6 +20,7 @@ import { type PlanoDaParada, concluirParada, litrosPostos, planoDaParada } from 
 import { textoDoAbastecimento } from "./hud-pneus"
 import { type Pista, pontoLateral, projetar } from "./pista"
 import { lerPiloto } from "./traje"
+import { LARGADA } from "./largada"
 import type { NoPodio } from "./podio"
 import type { Cena3D } from "./render3d"
 import type { SomMotor } from "./som"
@@ -27,17 +28,42 @@ import { OuvidoDaCamera } from "./som-de-fora"
 import type { VisualCarro } from "./visual"
 
 export const CENAS_ANIMACAO = [
-  { id: "box", nome: "Parada: arrumar tudo", dica: "frente, lateral, traseira e por fim os pneus" },
+  { id: "box", nome: "Parada: arrumar tudo", dica: "o macaco de alavanca levanta, frente, lateral, traseira, pneus e o semáforo verde" },
   { id: "pneus", nome: "Parada: só pneus", dica: "a roda torta sai e a nova entra; a lataria fica" },
   { id: "abastece", nome: "Parada com abastecimento", dica: "a mangueira encaixa na boca do tanque e os litros sobem junto com a troca de pneus" },
   { id: "chegada", nome: "Chegada ao box no fim", dica: "a equipe do vencedor recebe o carro" },
   { id: "bandeira", nome: "Bandeirada", dica: "o fiscal agita a bandeira na linha" },
   { id: "torcida", nome: "Torcida", dica: "levanta quando o carro passa" },
   { id: "festa", nome: "Torcida na festa", dica: "a arquibancada comemora o fim da prova" },
-  { id: "podio", nome: "Pódio", dica: "papel picado e os braços erguidos" },
+  { id: "podio", nome: "Pódio", dica: "troféu erguido, a garrafa chacoalha e estoura o champanhe, papel picado" },
   { id: "capotar", nome: "Capotagem", dica: "escorrega de lado, tropeça na salsicha e rola (física de verdade)" },
   { id: "volante", nome: "Volante no cockpit", dica: "gira como um volante de verdade: rua 900°, GT 540°, protótipo 360°" },
+  { id: "piloto", nome: "Piloto ao volante", dica: "braços no aro, troca de pegada no grampo, mão no câmbio e a cabeça na tangência" },
+  { id: "largada", nome: "Largada", dica: "as cinco luzes acendem e o pessoal sai da grade antes de apagarem" },
+  { id: "batida", nome: "Batida no muro", dica: "lascas e cacos quicam no asfalto, faísca e a fumaça do motor" },
+  { id: "rival", nome: "Batida de rival", dica: "um rival a 90 km/h pega o muro: lascas na cor dele e faísca (o tranco que o jogo vê)" },
+  { id: "freio", nome: "Freio quente", dica: "de 250 a 70 km/h: o disco da frente passa de 500 °C e brilha" },
+  { id: "alavanca", nome: "Sequencial na alavanca", dica: "de dentro: puxa para trás sobe, empurra para a frente reduz; na freada a mão fica na alavanca" },
+  { id: "borboleta", nome: "Borboleta no volante", dica: "de dentro: a direita sobe, a esquerda reduz; as borboletas giram com o volante" },
 ] as const
+
+/** Os ciclos das cenas novas (s): a largada (luzes a cada LARGADA.intervalo), a batida e a freada. */
+export const CENAS_NOVAS = { largada: 9, batida: 6, bateEm: 1.2, freio: { acelera: 2.5, freia: 2.6, de: 250 / 3.6, ate: 70 / 3.6 } }
+
+/**
+ * A batida do rival (estudo 21): antes, 25 m/s rente ao muro; no toque, a frente cai a `frente`
+ * m/s e ele ganha `quica` m/s para longe do muro (o salto de velocidade que render3d vê como
+ * batida), e os dois somem no atrito em `frear` m/s² e `endireita` m/s².
+ */
+export const BATIDA_RIVAL = { antes: 25, frente: 10, quica: 10, frear: 4, endireita: 6 }
+
+/**
+ * As cenas da troca de marcha de dentro (troca3d.ts): acelera de `de` a `ate` em `acelera` s
+ * (as subidas, uma a uma), freia forte em `freia` s (as reduções em sequência) e roda `roda` s.
+ */
+export const CENAS_TROCA = { acelera: 6, freia: 1.8, roda: 1.5, de: 50 / 3.6, ate: 190 / 3.6 }
+/** As cenas vistas do banco (câmera 3). */
+const DE_DENTRO = new Set(["volante", "alavanca", "borboleta"])
 
 /** O carro solto: a capotagem é só a física (capotar.ts). */
 const SOLTO: Comando = { volante: 0, angulo: 0, gas: 0, freio: 0, mao: false }
@@ -100,8 +126,14 @@ export class VitrineAnimacoes {
     this.ciclo = -1
     this.mundo = null
     // a câmera de dentro esconde a carroceria: nas outras cenas, quem estava no cockpit vê de trás
-    this.c3.modoCamera = CENAS_ANIMACAO[this.cena].id === "volante" ? 3 : this.modoAntes === 3 ? 0 : this.modoAntes
+    const idCena = CENAS_ANIMACAO[this.cena].id
+    this.c3.modoCamera = DE_DENTRO.has(idCena) ? 3 : this.modoAntes === 3 ? 0 : this.modoAntes
     this.c3.volanteNaMao = null
+    this.c3.trocaForcada = idCena === "alavanca" ? "alavanca" : idCena === "borboleta" ? "borboleta" : null
+    this.uAntes = 0
+    this.carro.cambio.manual = false
+    if (CENAS_ANIMACAO[this.cena].id === "largada") this.c3.reiniciarGrade()
+    if (CENAS_ANIMACAO[this.cena].id !== "largada") this.c3.luzesLargada(0)
     if (CENAS_ANIMACAO[this.cena].id === "podio") this.c3.mostrarPodio(this.top)
     else this.c3.esconderPodio()
   }
@@ -111,10 +143,10 @@ export class VitrineAnimacoes {
    * (1 m um do outro) a pose é interpolada: preso neles o carro andava aos pulos (dono, 15/12: "o
    * carro fica travando, ele tinha que andar igual o carro corre normalmente").
    */
-  private por(s: number, lado: number, v: number) {
+  private por(s: number, lado: number, v: number, c = this.carro) {
     const p = this.p, passo = p.comprimento / p.n, f = s / passo - Math.floor(s / passo)
     const i = i0(p, Math.floor(s / passo) * passo), j = (i + 1) % p.n
-    const a = pontoLateral(p, i, lado), b = pontoLateral(p, j, lado), c = this.carro
+    const a = pontoLateral(p, i, lado), b = pontoLateral(p, j, lado)
     c.x = a.x + (b.x - a.x) * f; c.y = a.y + (b.y - a.y) * f
     c.psi = p.rumo[i] + Math.atan2(Math.sin(p.rumo[j] - p.rumo[i]), Math.cos(p.rumo[j] - p.rumo[i])) * f
     c.vx = v; c.vy = 0; c.r = 0
@@ -128,10 +160,16 @@ export class VitrineAnimacoes {
 
   private def: CarroDef
   private modoAntes: number
+  /** O carro do rival da cena "rival" (desenhado no lugar do 1º rival da prova) e se ele ficou na tela. */
+  private rival: Carro | null = null
+  private rivalNaTela = false
   /** A capotagem: um mundo só dela, com o carro escorregando para a salsicha. */
   private mundo: Mundo | null = null
   private sobra = 0
   private onde = 0
+  /** O tempo do ciclo no quadro anterior (para saber quando ele recomeça) e o metro da freada. */
+  private uAntes = 0
+  private sFreio = 0
 
   /** Põe o carro por dentro da curva, de lado para a salsicha, rápido o bastante para capotar. */
   private montarCapotagem(): boolean {
@@ -144,6 +182,12 @@ export class VitrineAnimacoes {
     w.proj = projetar(p, c.x, c.y, i)
     this.mundo = w; this.sobra = 0; this.onde = i
     return true
+  }
+
+  /** Fora da cena "rival": o rival que ela pôs no muro vai para longe (a corrida o devolve ao lugar). */
+  private semRival(dt: number) {
+    if (this.rivalNaTela && this.rival) { this.c3.desenharRivais([this.rival], dt, [this.por(-200, 0, 0, this.rival)]); this.rivalNaTela = false }
+    else this.c3.desenharRivais([], dt)
   }
 
   /** Um quadro da vitrine; devolve o índice da pista do carro. */
@@ -225,7 +269,7 @@ export class VitrineAnimacoes {
         const q = pontoLateral(p, a, -t.lado * (p.meia + 2)), z = p.z[w.proj.i] + 0.6
         olhar = { de: [q.x, q.y, p.z[a] + 7], para: [cc.x, cc.y, z], fov: lente(Math.hypot(cc.x - q.x, cc.y - q.y, 7), 10) }
         this.c3.olharDe = olhar
-        this.c3.desenharRivais([], dt)
+        this.semRival(dt)
         this.c3.desenharBox([], false, dt)
         this.c3.desenhar(w.carro, false, null, dt, w.proj.i)
         const k3 = w.carro.capota
@@ -245,12 +289,103 @@ export class VitrineAnimacoes {
       const alvo = Math.max(-d.esterco, Math.min(d.esterco, Math.atan(L * p.k[i])))
       c.delta += Math.max(-2.6 * dt, Math.min(2.6 * dt, alvo - c.delta))
       this.c3.volanteNaMao = (c.delta / d.esterco) * giroDoCarro(d) / 2
+    } else if (id === "piloto") {
+      // na curva mais fechada, devagar e mudando de velocidade (o câmbio troca), vista da janela
+      let fechada = 0
+      for (let k = 0; k < p.n; k++) if (Math.abs(p.k[k]) > Math.abs(p.k[fechada])) fechada = k
+      const v = 14 + 7 * Math.sin(this.t * 0.9), s = (fechada * (p.comprimento / p.n) - 60 + this.t * 16) % p.comprimento
+      i = this.por(s, 0, v)
+      c.cambio.manual = true
+      const d = c.def, L = d.a + d.b, alvo = Math.max(-d.esterco, Math.min(d.esterco, Math.atan(L * p.k[i])))
+      c.delta += Math.max(-2.6 * dt, Math.min(2.6 * dt, alvo - c.delta))
+      c.ay = v * v * p.k[i]; c.ax = 2 * 7 * 0.9 * Math.cos(this.t * 0.9)
+      this.c3.volanteNaMao = (c.delta / d.esterco) * giroDoCarro(d) / 2
+      // a câmera do lado do piloto (a esquerda do carro), um pouco à frente, na altura da janela
+      const cp = Math.cos(c.psi), sp = Math.sin(c.psi), z = p.z[i]
+      olhar = { de: [c.x + cp * 1.2 - sp * 2.6, c.y + sp * 1.2 + cp * 2.6, z + 1.45], para: [c.x + cp * 0.2 - sp * 0.3, c.y + sp * 0.2 + cp * 0.3, z + 0.95], fov: 45 }
+      extra = `volante ${Math.round((this.c3.volanteNaMao ?? 0) * 180 / Math.PI)}° · ${c.cambio.marcha}ª`
+    } else if (id === "alavanca" || id === "borboleta") {
+      // do banco: acelera trocando para cima, freia forte reduzindo em sequência e roda; o
+      // volante segue a pista (o jeito da troca é forçado pela cena: c3.trocaForcada)
+      const T = CENAS_TROCA, u = this.t % (T.acelera + T.freia + T.roda)
+      const v = u < T.acelera ? T.de + (T.ate - T.de) * (u / T.acelera) : u < T.acelera + T.freia ? T.ate + (T.de - T.ate) * ((u - T.acelera) / T.freia) : T.de
+      this.sFreio += v * dt
+      i = this.por(this.sFreio % p.comprimento, 0, v)
+      c.ax = u < T.acelera ? (T.ate - T.de) / T.acelera : u < T.acelera + T.freia ? -(T.ate - T.de) / T.freia : 0
+      c.ay = v * v * p.k[i]
+      const d = c.def, L = d.a + d.b, alvo = Math.max(-d.esterco, Math.min(d.esterco, Math.atan(L * p.k[i])))
+      c.delta += Math.max(-2.6 * dt, Math.min(2.6 * dt, alvo - c.delta))
+      this.c3.volanteNaMao = (c.delta / d.esterco) * giroDoCarro(d) / 2
+      extra = `${c.cambio.marcha}ª · ${Math.round(v * 3.6)} km/h · ${u < T.acelera ? "subindo" : u < T.acelera + T.freia ? "freando e reduzindo" : "rodando"}`
+    } else if (id === "largada") {
+      // o carro no grid; as luzes acendem a cada LARGADA.intervalo, apagam e ele sai
+      const N = CENAS_NOVAS, u = this.t % N.largada
+      if (u < this.uAntes) this.c3.reiniciarGrade()
+      this.uAntes = u
+      const acesas = Math.min(LARGADA.luzes, Math.floor(u / LARGADA.intervalo)), apaga = LARGADA.luzes * LARGADA.intervalo + 0.8
+      this.c3.luzesLargada(u < apaga ? acesas : 0)
+      const d = Math.max(0, u - apaga), v = Math.min(40, 6 * d)
+      i = this.por(-12 + 3 * d * d, 0, v)
+      const j = i0(p, 14), q = pontoLateral(p, j, p.meia - 1.5)
+      olhar = { de: [q.x, q.y, p.z[j] + 2.4], para: [c.x, c.y, p.z[j] + 0.8], fov: 55 }
+      extra = u < apaga ? `${acesas} luz${acesas === 1 ? "" : "es"}` : "apagou: vai!"
+    } else if (id === "batida") {
+      // a 90 km/h rente ao muro; a lateral pega nele, solta peças e o carro perde velocidade
+      const N = CENAS_NOVAS, u = this.t % N.batida, lado = p.pit ? -p.pit.lado : 1
+      if (u < this.uAntes) { c.dano = undefined; this.c3.limparDestrocos() }
+      const bateu = u >= N.bateEm
+      if (bateu && this.uAntes < N.bateEm) {
+        if (!c.dano) c.dano = novoDano()
+        c.dano.frente = 0.5; c.dano[lado > 0 ? "esquerda" : "direita"] = 0.6
+        const m = pontoLateral(p, i0(p, 120 + 25 * N.bateEm), lado * p.muro)
+        this.c3.sentir(0, 0, 22, undefined, 0, 8, { x: m.x, y: m.y })
+      }
+      this.uAntes = u
+      const v = bateu ? Math.max(0, 25 - 9 * (u - N.bateEm)) : 25
+      const s = 120 + (bateu ? 25 * N.bateEm + 25 * (u - N.bateEm) - 4.5 * (u - N.bateEm) ** 2 : 25 * u)
+      i = this.por(Math.min(s, 120 + 25 * N.bateEm + 34), lado * (p.muro - 1.1), v)
+      const j = i0(p, 120 + 25 * N.bateEm - 14), q = pontoLateral(p, j, -lado * (p.meia - 1))
+      olhar = { de: [q.x, q.y, p.z[j] + 3], para: [c.x, c.y, p.z[j] + 0.6], fov: 50 }
+    } else if (id === "rival") {
+      // o 1º rival da prova a 90 km/h rente ao muro; o toque tira a frente e o joga para longe
+      // do muro (o salto de velocidade é o que render3d vê como batida, destrocos3d.ts)
+      const N = CENAS_NOVAS, R = BATIDA_RIVAL, u = this.t % N.batida, lado = p.pit ? -p.pit.lado : 1
+      if (!this.c3.quantosRivais) extra = "esta prova não tem rivais: abra o F8 numa corrida"
+      else {
+        if (u < this.uAntes) this.c3.limparDestrocos()
+        this.uAntes = u
+        const r = (this.rival ??= novoCarro(this.def)), du = Math.max(0, u - N.bateEm), bateu = u >= N.bateEm
+        const tf = R.frente / R.frear, tl = R.quica / R.endireita, df = Math.min(du, tf), dl = Math.min(du, tl)
+        const s0 = 120 + R.antes * N.bateEm, s = bateu ? s0 + R.frente * df - (R.frear / 2) * df * df : 120 + R.antes * u
+        const longe = bateu ? R.quica * dl - (R.endireita / 2) * dl * dl : 0
+        const ir = this.por(s, lado * (p.muro - 1.1 - longe), bateu ? Math.max(0, R.frente - R.frear * du) : R.antes, r)
+        r.vy = bateu ? -lado * Math.max(0, R.quica - R.endireita * du) : 0
+        r.cambio.marcha = bateu ? 1 : r.cambio.marcha
+        this.c3.desenharRivais([r], dt, [ir])
+        this.rivalNaTela = true
+        const j = i0(p, s0 - 14), q = pontoLateral(p, j, -lado * (p.meia - 1))
+        olhar = { de: [q.x, q.y, p.z[j] + 3], para: [r.x, r.y, p.z[j] + 0.6], fov: 50 }
+        extra = bateu ? `bateu a ${Math.round(R.antes * 3.6)} km/h · ${Math.round(Math.hypot(r.vx, r.vy) * 3.6)} km/h agora` : `${Math.round(R.antes * 3.6)} km/h rente ao muro`
+      }
+      i = this.por(60, -lado * (p.meia - 1.5), 0) // o seu carro fica parado atrás da câmera
+    } else if (id === "freio") {
+      // acelera até 250 km/h e freia forte até 70: o disco esquenta na freada (freio3d.ts)
+      const F = CENAS_NOVAS.freio, u = this.t % (F.acelera + F.freia)
+      const freando = u >= F.acelera, f = freando ? (u - F.acelera) / F.freia : 0
+      const v = freando ? F.de + (F.ate - F.de) * f : F.ate + (F.de - F.ate) * (u / F.acelera)
+      this.sFreio += v * dt
+      i = this.por(this.sFreio % p.comprimento, 0, v)
+      c.ax = freando ? -(F.de - F.ate) / F.freia : (F.de - F.ate) / F.acelera
+      const cp = Math.cos(c.psi), sp = Math.sin(c.psi), z = p.z[i], a = c.def.a
+      olhar = { de: [c.x + cp * (a + 1.6) - sp * 2.2, c.y + sp * (a + 1.6) + cp * 2.2, z + 0.7], para: [c.x + cp * a - sp * 0.8, c.y + sp * a + cp * 0.8, z + 0.35], fov: 40 }
+      extra = `${Math.round(v * 3.6)} km/h${freando ? " · freando" : ""}`
     } else {
       i = this.por(-200, 0, 0) // fora da vista do pódio
     }
-    if (id !== "box" && id !== "pneus" && id !== "abastece" && c.dano) c.dano = undefined
+    if (id !== "box" && id !== "pneus" && id !== "abastece" && id !== "batida" && c.dano) c.dano = undefined
+    if (id !== "piloto" && id !== "freio" && id !== "alavanca" && id !== "borboleta") { c.ay = 0; c.ax = 0 }
     this.c3.olharDe = olhar
-    this.c3.desenharRivais([], dt)
+    if (id !== "rival") this.semRival(dt)
     this.c3.desenharBox(this.lista, bandeira, dt)
     this.c3.desenhar(c, false, null, dt, i)
     // o ouvido na câmera da cena: na torcida e na bandeirada o carro chega, passa e vai embora
@@ -291,7 +426,10 @@ export class VitrineAnimacoes {
 
   sair() {
     this.c3.modoCamera = this.modoAntes
+    this.c3.luzesLargada(0)
+    this.carro.cambio.manual = false
     this.c3.volanteNaMao = null
+    this.c3.trocaForcada = null
     this.som?.ouvir(null)
     this.c3.olharDe = null
     this.c3.esconderPodio()

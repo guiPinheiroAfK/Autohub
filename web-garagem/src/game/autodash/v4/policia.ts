@@ -229,7 +229,7 @@ export function passoPolicia(pol: Policia, tr: Transito, p: Pista, jog: Jogador,
     }
     const c = v.carro, cmd = pilotar(v, k, tr, p, jog, teto, pol.cacando, dt), fora = Math.abs(v.proj.lado) > p.meia + c.def.largura / 2
     passoCarro(c, cmd, superficie(p, v.proj, fora), dt, ar, chaoDaPista(p, v.proj, c))
-    v.proj = projetar(p, c.x, c.y, v.proj.i)
+    v.proj = projetar(p, c.x, c.y, v.proj.i, v.proj)
     const m = segurarNoMuro(p, c, v.proj, dt)
     if (m.proj) v.proj = m.proj
     v.impacto = Math.max(v.impacto, m.vn)

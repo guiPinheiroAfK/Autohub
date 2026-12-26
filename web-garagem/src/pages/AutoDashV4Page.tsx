@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { lerCampeonato, proximaProva } from "@/game/autodash/v4/campeonato"
-import { lerCarreira, prepDe } from "@/game/autodash/v4/carreira"
+import { gravarCarreira, lerCarreira } from "@/game/autodash/v4/carreira"
+import { largar, provaDaEtapa } from "@/game/autodash/v4/carreira-eventos"
 import type { DesafioDoDia } from "@/game/autodash/v4/desafio-do-dia"
 import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
 import type { Prova } from "@/game/autodash/v4/prova"
@@ -10,7 +11,7 @@ import { TelaJogo } from "./autodash-v4/TelaJogo"
 
 /**
  * O que se vai jogar: a escolha do lobby (`livre`), o desafio de um amigo, uma prova marcada
- * (etapa do campeonato ou desafio do dia) ou uma das telas especiais: o tutorial de drift, a
+ * (etapa do campeonato, evento da carreira ou desafio do dia) ou uma das telas especiais: o tutorial de drift, a
  * arrancada e o evento que começa na 4ª volta com o pneu gasto (corrida.ts, EVENTO).
  */
 type Jogo =
@@ -27,19 +28,29 @@ export default function AutoDashV4Page() {
   const [jogo, setJogo] = useState<Jogo | null>(null)
   /** Depois de uma etapa o lobby já abre na tabela da copa. */
   const [naTabela, setNaTabela] = useState(false)
-  const jogar = (j: Jogo) => { setNaTabela(false); setJogo(j) }
+  /** Depois de uma prova da carreira o lobby abre no hub dela. */
+  const [naCarreira, setNaCarreira] = useState(false)
+  const jogar = (j: Jogo) => { setNaTabela(false); setNaCarreira(false); setJogo(j) }
   const correrEtapa = () => {
     const c = lerCampeonato(), car = c?.carreira ? lerCarreira() : null
-    const prova = c && proximaProva(c, car ? prepDe(car, c.carro) : undefined)
+    // a etapa da carreira: o reparo do carro sai antes de largar (carreira-eventos.ts largar)
+    const pronta = car && c?.carreira ? largar({ ...car, atual: c.carro }, null) : null
+    if (pronta) gravarCarreira({ ...pronta, atual: car!.atual })
+    const prova = c && (pronta ? provaDaEtapa(c, pronta) : proximaProva(c))
     if (prova) jogar({ tipo: "prova", prova })
   }
-  const voltar = () => { setNaTabela(jogo?.tipo === "prova" && !!jogo.prova.campeonato); setJogo(null) }
+  const voltar = () => {
+    const p = jogo?.tipo === "prova" ? jogo.prova : null
+    setNaCarreira(!!p?.daCarreira); setNaTabela(!!p?.campeonato && !p.daCarreira); setJogo(null)
+  }
 
   if (!jogo) {
     return (
       <>
         <Lobby
           naTabela={naTabela}
+          naCarreira={naCarreira}
+          aoProva={(prova) => jogar({ tipo: "prova", prova })}
           aoCorrer={() => jogar({ tipo: "livre" })}
           aoTutorial={() => jogar({ tipo: "tutorial" })}
           aoEscola={() => jogar({ tipo: "escola" })}

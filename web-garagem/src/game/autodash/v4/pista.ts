@@ -45,7 +45,14 @@ export interface PistaDef {
 }
 
 /** Os ambientes que existem (o desenho de cada um fica em `cenario.ts`, AMBIENTES). */
-export type NomeAmbiente = "dia" | "serra" | "porto" | "litoral" | "rodovia" | "sertao"
+export type NomeAmbiente = "dia" | "serra" | "porto" | "litoral" | "rodovia" | "sertao" | "cidade" | "quarto" | "subsolo"
+/**
+ * Os ambientes de lugar fechado (estudo 19): sem céu, então sem chuva, estação, névoa nem hora. Aqui
+ * (e não só no `interior` de ambiente.ts) para o lobby saber sem carregar os cenários.
+ */
+export const INTERIORES: ReadonlySet<NomeAmbiente> = new Set<NomeAmbiente>(["quarto", "subsolo"])
+/** Os de hora fixa (`horaFixa` em ambiente.ts): o lobby não deixa escolher a hora. */
+export const HORA_FIXA: ReadonlySet<NomeAmbiente> = new Set<NomeAmbiente>(["porto", "cidade", "quarto", "subsolo"])
 
 export interface Curva { nome: string; ini: number; fim: number; raio: number; lado: 1 | -1 }
 export interface Trecho { nome: string; ini: number; fim: number } // reta com nome, em amostras
@@ -355,11 +362,121 @@ export const PISTA_SERTAO: PistaDef = {
 }
 
 /**
- * As pistas do protótipo, na ordem da tecla X (e dos cartões do lobby): Autódromo, Serra,
- * Rua do Porto, Planalto, Litoral, Internacional e Sertão. Só dados, sem Three: o lobby lê daqui sem
- * carregar o 3D.
+ * A oitava pista (dono, 24/12: "tracks mais diversas, tipo cidade ou quartos, nível NFS"; estudo
+ * 19-outro-nivel.md, frente 1): circuito de rua no centro da cidade, à noite. Muro de concreto
+ * colado no asfalto, esquinas de 90°, a chicane da Rotatória da Praça, o Túnel e a Avenida Central
+ * (~490 m) da largada. Sem pit lane (a rua não tem box): corrida com troca de pneu ou gasolina
+ * fica como na Rua do Porto, sem parada. ~1,9 km, plana.
  */
-export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO, PISTA_PLANALTO, PISTA_LITORAL, PISTA_INTERNACIONAL, PISTA_SERTAO]
+export const PISTA_CENTRO: PistaDef = {
+  id: "centro",
+  nome: "Circuito do Centro",
+  largura: 11,
+  grama: 1.5, // a calçada até o muro de concreto (o piloto a 100% passa limpo em todo carro)
+  ambiente: "cidade",
+  pecas: [
+    { tipo: "reta", m: 0, livre: true, nome: "Avenida Central" },
+    { tipo: "arco", raio: 16, graus: 90, nome: "Esquina do Teatro" },
+    { tipo: "reta", m: 180, nome: "Rua das Flores" },
+    { tipo: "arco", raio: 16, graus: 90, nome: "Esquina da Catedral" },
+    { tipo: "reta", m: 140, nome: "Rua do Comércio" },
+    // a rotatória: abre para a direita, contorna a praça pela esquerda e volta para a rua
+    { tipo: "arco", raio: 18, graus: -40, nome: "Rotatória da Praça" },
+    { tipo: "arco", raio: 26, graus: 80 },
+    { tipo: "arco", raio: 18, graus: -40 },
+    { tipo: "reta", m: 120 },
+    { tipo: "arco", raio: 14, graus: -90, nome: "Esquina do Cinema" },
+    { tipo: "reta", m: 110 },
+    { tipo: "arco", raio: 14, graus: 90, nome: "Esquina da Banca" },
+    { tipo: "reta", m: 200, nome: "Túnel" },
+    { tipo: "arco", raio: 40, graus: 90, nome: "Curva do Viaduto" },
+    { tipo: "reta", m: 0, livre: true, nome: "Rua do Viaduto" },
+    { tipo: "arco", raio: 18, graus: 90, nome: "Esquina do Mercado" },
+    { tipo: "reta", m: 80 }, // o grid nasce 40 m antes da linha: na reta, não na esquina
+  ],
+}
+
+/**
+ * A nona pista (dono, 24/12: "tipo cidade ou quartos"): o carro é um brinquedo num quarto
+ * gigante (escala de ~1:64: o quarto de 5 × 4 m vira ~340 × 290 m). Autorama de plástico
+ * sobre o taco e o tapete: a Reta do Tapete da largada, a Rampa dos Livros (sobe ~5 m e
+ * desce), a reta Debaixo da Cama, os grampos da Perna da Escrivaninha e do Lápis e a Lombada da
+ * Régua. O muro é a borda do autorama (cenario-quarto.ts). ~1,35 km.
+ */
+export const PISTA_QUARTO: PistaDef = {
+  id: "quarto",
+  nome: "Autorama do Quarto",
+  largura: 10,
+  grama: 1.5, // a aba do autorama até a borda
+  ambiente: "quarto",
+  pecas: [
+    { tipo: "reta", m: 0, livre: true, nome: "Reta do Tapete", alt: 0 },
+    { tipo: "arco", raio: 22, graus: 90, nome: "Curva da Cômoda", alt: 0 },
+    { tipo: "reta", m: 70, alt: 0 },
+    // a pilha de livros: as marcas viram rampa, e o alisado do relevo deixa o topo em ~5 m
+    { tipo: "reta", m: 60, nome: "Rampa dos Livros", alt: 7 },
+    { tipo: "reta", m: 40, alt: 7 },
+    { tipo: "reta", m: 70, alt: 0 },
+    { tipo: "arco", raio: 30, graus: 90, nome: "Curva do Abajur", alt: 0 },
+    { tipo: "reta", m: 200, nome: "Debaixo da Cama", alt: 0 },
+    { tipo: "arco", raio: 18, graus: 90, nome: "Curva do Tênis", alt: 0 },
+    { tipo: "reta", m: 0, livre: true, nome: "Reta da Janela", alt: 0 },
+    { tipo: "arco", raio: 40, graus: -45, nome: "Esses dos Blocos", alt: 0 },
+    { tipo: "arco", raio: 40, graus: 45, alt: 0 },
+    { tipo: "reta", m: 60, alt: 0 },
+    { tipo: "arco", raio: 16, graus: -180, nome: "Perna da Escrivaninha", alt: 0 },
+    { tipo: "reta", m: 50, alt: 0 },
+    { tipo: "arco", raio: 20, graus: 180, nome: "Grampo do Lápis", alt: 0 },
+    // a régua deitada atravessando o autorama: uma lombada de ~40 cm, sem voo
+    { tipo: "reta", m: 40, nome: "Lombada da Régua", alt: 1.5 },
+    { tipo: "reta", m: 40, alt: 0 },
+    { tipo: "arco", raio: 26, graus: 90, nome: "Curva da Caixa", alt: 0 },
+    { tipo: "reta", m: 70, alt: 0 },
+  ],
+}
+
+/**
+ * A décima pista (estudo 19, frente 1): o estacionamento do subsolo de um prédio, em três andares.
+ * Larga no térreo, desce dois andares por rampas em meia-volta (a planta não deixa um trecho
+ * passar por cima de outro: a espiral é um grampo que desce 4 m), passa pelos pilares do Esse do
+ * Pilar e da Chicane das Vagas, corre o Corredor C no fundo e sobe pela Rampa de Saída (~150 m).
+ * Estreita e técnica. ~1,3 km.
+ */
+export const PISTA_SUBSOLO: PistaDef = {
+  id: "subsolo",
+  nome: "Garagem do Subsolo",
+  largura: 9,
+  grama: 1.5, // a faixa de pedestre pintada até a mureta
+  ambiente: "subsolo",
+  pecas: [
+    { tipo: "reta", m: 0, livre: true, nome: "Corredor do Térreo", alt: 0 },
+    { tipo: "arco", raio: 14, graus: 90, nome: "Curva da Portaria", alt: 0 },
+    { tipo: "reta", m: 70, alt: 0 },
+    { tipo: "arco", raio: 14, graus: 90, nome: "Curva do Elevador", alt: 0 },
+    { tipo: "reta", m: 120, nome: "Corredor A", alt: 0 },
+    { tipo: "arco", raio: 22, graus: -35, nome: "Esse do Pilar", alt: 0 },
+    { tipo: "arco", raio: 22, graus: 35, alt: 0 },
+    { tipo: "reta", m: 50, alt: 0 },
+    { tipo: "arco", raio: 16, graus: -180, nome: "Espiral do 1º Subsolo", alt: -4 },
+    { tipo: "reta", m: 90, nome: "Corredor B", alt: -4 },
+    { tipo: "arco", raio: 20, graus: 30, nome: "Chicane das Vagas", alt: -4 },
+    { tipo: "arco", raio: 20, graus: -30, alt: -4 },
+    { tipo: "reta", m: 80, alt: -4 },
+    { tipo: "arco", raio: 16, graus: 180, nome: "Espiral do 2º Subsolo", alt: -8 },
+    { tipo: "reta", m: 270, nome: "Corredor C", alt: -8 },
+    { tipo: "arco", raio: 14, graus: 90, nome: "Curva da Saída", alt: -8 },
+    { tipo: "reta", m: 0, livre: true, nome: "Rampa de Saída", alt: 0 },
+    { tipo: "arco", raio: 14, graus: 90, nome: "Curva da Cancela", alt: 0 },
+    { tipo: "reta", m: 60, alt: 0 },
+  ],
+}
+
+/**
+ * As pistas do protótipo, na ordem da tecla X (e dos cartões do lobby): Autódromo, Serra,
+ * Rua do Porto, Planalto, Litoral, Internacional, Sertão, Centro, Quarto e Subsolo. Só dados, sem
+ * Three: o lobby lê daqui sem carregar o 3D.
+ */
+export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO, PISTA_PLANALTO, PISTA_LITORAL, PISTA_INTERNACIONAL, PISTA_SERTAO, PISTA_CENTRO, PISTA_QUARTO, PISTA_SUBSOLO]
 
 /** Percorre as peças com as retas livres em `livres` metros. Devolve as amostras e o erro de fechamento. */
 function percorrer(def: PistaDef, livres: number[]) {
@@ -479,9 +596,11 @@ export interface Projecao { i: number; s: number; lado: number; rumo: number }
 /**
  * Onde o ponto (px, py) está na pista: amostra mais próxima, distância ao longo da
  * volta (s) e distância lateral com sinal (> 0 à esquerda). `dica` é a amostra do
- * quadro anterior: a busca é local, então custa pouco.
+ * quadro anterior: a busca é local, então custa pouco. Com `em`, escreve nele em vez de criar
+ * outra: o passo de 240 Hz do jogador, dos rivais, do tráfego, da polícia e da arrancada passa a
+ * própria projeção (estudo 21). Quem guarda a de antes para comparar não pode passar a mesma.
  */
-export function projetar(p: Pista, px: number, py: number, dica = -1): Projecao {
+export function projetar(p: Pista, px: number, py: number, dica = -1, em?: Projecao): Projecao {
   let melhor = 0, d2 = Infinity
   if (dica < 0) {
     for (let i = 0; i < p.n; i++) { const d = (p.x[i] - px) ** 2 + (p.y[i] - py) ** 2; if (d < d2) { d2 = d; melhor = i } }
@@ -501,8 +620,9 @@ export function projetar(p: Pista, px: number, py: number, dica = -1): Projecao 
   // não é o comprimento. Com i·PASSO, quando as amostras somavam mais que a volta, o fim
   // dava s além do comprimento, o resto jogava para perto de 0 e o carro "cruzava a linha"
   // antes dela: uma volta de 0,05 s valia recorde (estudo 11-pistas-longas.md)
-  const s = (i + ao / PASSO) * (p.comprimento / p.n)
-  return { i, s: (s % p.comprimento + p.comprimento) % p.comprimento, lado, rumo: h }
+  const s = (i + ao / PASSO) * (p.comprimento / p.n), sv = (s % p.comprimento + p.comprimento) % p.comprimento
+  if (em) { em.i = i; em.s = sv; em.lado = lado; em.rumo = h; return em }
+  return { i, s: sv, lado, rumo: h }
 }
 
 /** Ponto da linha central deslocado `lado` metros para a esquerda, na amostra i. */

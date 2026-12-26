@@ -29,24 +29,62 @@ export const PINTURAS = [
 
 /** Acabamento da tinta: o brilho (Phong) muda, a cor não. */
 export const ACABAMENTOS = [
-  { id: "brilhante", nome: "Brilhante", brilho: 90, reflexo: 0x666666 },
-  { id: "metalico", nome: "Metálico", brilho: 140, reflexo: -1 }, // -1: o reflexo puxa a própria cor
-  { id: "fosco", nome: "Fosco", brilho: 6, reflexo: 0x161616 },
+  { id: "brilhante", nome: "Brilhante", brilho: 90, reflexo: 0x666666, refl: 0.3 },
+  { id: "metalico", nome: "Metálico", brilho: 140, reflexo: -1, refl: 0.38 }, // -1: o reflexo puxa a própria cor
+  { id: "fosco", nome: "Fosco", brilho: 6, reflexo: 0x161616, refl: 0.04 },
+  // estudo 19 (24/12, dono: "nível NFS"): o perolizado muda de tom com o ângulo, o cromo é quase
+  // só o reflexo (o céu da pista na lataria) e os flocos brilham em pontinhos (envelope.ts).
+  // `refl`: quanto reflete (os três de antes seguem o REFLEXO de reflexo.ts)
+  { id: "perolizado", nome: "Perolizado", brilho: 120, reflexo: -1, refl: 0.34 },
+  { id: "cromo", nome: "Cromado", brilho: 240, reflexo: 0xffffff, refl: 0.8 },
+  { id: "flocos", nome: "Metálico com flocos", brilho: 130, reflexo: -1, refl: 0.36 },
 ] as const
 export type Acabamento = (typeof ACABAMENTOS)[number]["id"]
 
-/** Desenho do aro: quantos raios e quão largos; `disco` fecha o aro (sem raios). */
+/**
+ * Desenho do aro: quantos raios e quão largos; `disco` fecha o aro (sem raios). Estudo 19: os
+ * raios em pares (`duplo`), o anel por fora dos raios finos (`anel`, a "malha"), os furos da roda
+ * de aço (`furos`) e o aro de raios finos que deixa a pinça do freio à mostra (`pinca`).
+ */
 export const AROS = [
-  { id: "cinco", nome: "5 raios", raios: 5, largura: 0.06, disco: false },
-  { id: "multi", nome: "Multirraios", raios: 10, largura: 0.028, disco: false },
-  { id: "tres", nome: "3 raios", raios: 3, largura: 0.1, disco: false },
-  { id: "disco", nome: "Disco", raios: 0, largura: 0, disco: true },
+  { id: "cinco", nome: "5 raios", raios: 5, largura: 0.06, disco: false, duplo: false, anel: false, furos: 0, pinca: false },
+  { id: "multi", nome: "Multirraios", raios: 10, largura: 0.028, disco: false, duplo: false, anel: false, furos: 0, pinca: false },
+  { id: "tres", nome: "3 raios", raios: 3, largura: 0.1, disco: false, duplo: false, anel: false, furos: 0, pinca: false },
+  { id: "disco", nome: "Disco", raios: 0, largura: 0, disco: true, duplo: false, anel: false, furos: 0, pinca: false },
+  { id: "duplo", nome: "Raios duplos", raios: 5, largura: 0.026, disco: false, duplo: true, anel: false, furos: 0, pinca: false },
+  { id: "malha", nome: "Malha", raios: 8, largura: 0.02, disco: false, duplo: false, anel: true, furos: 0, pinca: false },
+  { id: "aco", nome: "Aço", raios: 0, largura: 0, disco: true, duplo: false, anel: false, furos: 6, pinca: false },
+  { id: "pinca", nome: "Pinça à mostra", raios: 6, largura: 0.022, disco: false, duplo: false, anel: false, furos: 0, pinca: true },
 ] as const
 export const CORES_ARO = [
   { nome: "Prata", cor: 0xc9ccd1 },
   { nome: "Grafite", cor: 0x34373c },
   { nome: "Dourado", cor: 0xc9a227 },
   { nome: "Branco", cor: 0xf0f0f0 },
+  // estudo 19: as 4 de antes mantêm o índice salvo
+  { nome: "Preto", cor: 0x17181a },
+  { nome: "Bronze", cor: 0x9a6a32 },
+  { nome: "Vermelho", cor: 0xc8102e },
+  { nome: "Azul", cor: 0x2a6fd6 },
+  { nome: "Verde-limão", cor: 0x8bd42a },
+] as const
+/** O tamanho do aro (só desenho): quanto a fração do aro no pneu cresce (o pneu fica de perfil baixo). */
+export const TAMANHOS_ARO = [
+  { nome: "De fábrica", cresce: 0 },
+  { nome: "+1 pol.", cresce: 0.05 },
+  { nome: "+2 pol.", cresce: 0.1 },
+  { nome: "+3 pol.", cresce: 0.15 },
+] as const
+/** A pinça do freio, vista entre os raios. `null`: a de fábrica, escondida (o aro "Pinça à mostra" mostra a grafite). */
+export const CORES_PINCA = [
+  { nome: "De fábrica", cor: null },
+  { nome: "Vermelha", cor: 0xd11a2a },
+  { nome: "Amarela", cor: 0xf2c014 },
+  { nome: "Azul", cor: 0x1d5fd6 },
+  { nome: "Verde", cor: 0x5fc21e },
+  { nome: "Laranja", cor: 0xf26b1d },
+  { nome: "Preta", cor: 0x1a1a1a },
+  { nome: "Prata", cor: 0xc9ccd1 },
 ] as const
 
 /**
@@ -58,7 +96,14 @@ export const ASAS = [
   { id: "baixa", nome: "Baixa", dy: -0.14, corda: 0.85, envergadura: 0.9, suporte: 0.55 },
   { id: "alta", nome: "Alta", dy: 0.18, corda: 1.1, envergadura: 1.04, suporte: 1.6 },
   { id: "sem", nome: "Sem asa", dy: 0, corda: 0, envergadura: 0, suporte: 0 },
+  // estudo 19: os 4 aerofólios novos têm o tipo deles (`tipo`), que manda mais que o da inspiração
+  { id: "pato", nome: "Pato", dy: 0, corda: 1.4, envergadura: 1, suporte: 0, tipo: "pato" },
+  { id: "pescoco", nome: "Pescoço de cisne", dy: 0.14, corda: 1.05, envergadura: 1.02, suporte: 1.3, tipo: "pescoco" },
+  { id: "biplano", nome: "Dois andares", dy: 0.06, corda: 0.95, envergadura: 1, suporte: 1.2, tipo: "dupla" },
+  { id: "enorme", nome: "Volta rápida", dy: 0.34, corda: 1.35, envergadura: 1.08, suporte: 2.1, tipo: "postes" },
 ] as const
+/** O tipo de asa que a receita pede: o do aerofólio novo, ou o da inspiração do carro. */
+export const tipoDaAsa = (asa: (typeof ASAS)[number], inspiracao: Estilo["asa"]): Estilo["asa"] | "pato" | "pescoco" => ("tipo" in asa ? asa.tipo : inspiracao)
 
 /**
  * Bodykit (06/12, pedido do dono: "puramente estético"): peças a mais sobre a forma, em
@@ -70,7 +115,7 @@ export const KITS = [
   { id: "original", nome: "Original", labio: 0, saia: false, alarga: 0, difusor: false, canard: false },
   { id: "rua", nome: "Rua", labio: 0.08, saia: true, alarga: 0, difusor: false, canard: false },
   { id: "largo", nome: "Widebody", labio: 0.1, saia: true, alarga: 0.09, difusor: true, canard: false },
-  { id: "ataque", nome: "Time attack", labio: 0.24, saia: true, alarga: 0.05, difusor: true, canard: true },
+  { id: "ataque", nome: "Volta rápida", labio: 0.24, saia: true, alarga: 0.05, difusor: true, canard: true },
 ] as const
 
 /** Capô: liso, com tomada de ar (na cor do carro), com respiros ou de carbono. */
@@ -79,7 +124,43 @@ export const CAPOS = [
   { id: "tomada", nome: "Tomada de ar" },
   { id: "respiros", nome: "Respiros" },
   { id: "carbono", nome: "Carbono" },
+  // estudo 19
+  { id: "ressalto", nome: "Ressalto" },
+  { id: "dupla", nome: "Tomada dupla" },
 ] as const
+
+/**
+ * As peças do kit uma a uma (estudo 19): cada uma começa em "Do kit" (o que o bodykit escolhido
+ * já põe, igual ao de hoje) e pode trocar só ela. Os números são os do `KITS`.
+ */
+export const PARACHOQUES = [
+  { nome: "Do kit", labio: -1, canard: false },
+  { nome: "Liso", labio: 0, canard: false },
+  { nome: "Lábio fino", labio: 0.08, canard: false },
+  { nome: "Lábio largo", labio: 0.24, canard: false },
+  { nome: "Com canards", labio: 0.12, canard: true },
+] as const
+/** Saias: 0 sem, 1 a de rua de sempre, 2 a de corrida (mais alta e mais comprida). */
+export const SAIAS = [{ nome: "Do kit", saia: -1 }, { nome: "Sem", saia: 0 }, { nome: "Rua", saia: 1 }, { nome: "Corrida", saia: 2 }] as const
+/** Widebody: quanto o para-lama cresce (m), como o `alarga` do kit. */
+export const ALARGADORES = [{ nome: "Do kit", alarga: -1 }, { nome: "Sem", alarga: 0 }, { nome: "Leve", alarga: 0.05 }, { nome: "Largo", alarga: 0.09 }, { nome: "Extremo", alarga: 0.14 }] as const
+/** Splitter: a lâmina de carbono por baixo do para-choque (m à frente dele). */
+export const SPLITTERS = [{ nome: "Sem", sai: 0 }, { nome: "Curto", sai: 0.08 }, { nome: "Longo", sai: 0.17 }] as const
+/** Difusor: 0 sem, 1 o de sempre, 2 o de corrida (aletas altas). */
+export const DIFUSORES = [{ nome: "Do kit", difusor: -1 }, { nome: "Sem", difusor: 0 }, { nome: "Rua", difusor: 1 }, { nome: "Corrida", difusor: 2 }] as const
+
+/** O kit que vale: o bodykit da receita com as peças trocadas uma a uma. */
+export function kitDe(v: Pick<VisualCarro, "kit" | "parachoque" | "saias" | "alargador" | "difusor">) {
+  const k = KITS[v.kit] ?? KITS[0], pc = PARACHOQUES[v.parachoque ?? 0] ?? PARACHOQUES[0]
+  const sa = (SAIAS[v.saias ?? 0] ?? SAIAS[0]).saia, al = (ALARGADORES[v.alargador ?? 0] ?? ALARGADORES[0]).alarga, di = (DIFUSORES[v.difusor ?? 0] ?? DIFUSORES[0]).difusor
+  return {
+    labio: pc.labio >= 0 ? pc.labio : k.labio,
+    canard: pc.labio >= 0 ? pc.canard : k.canard,
+    saia: sa >= 0 ? sa : k.saia ? 1 : 0,
+    alarga: al >= 0 ? al : k.alarga,
+    difusor: di >= 0 ? di : k.difusor ? 1 : 0,
+  }
+}
 
 /**
  * Adesivos: um desenho de lado (pintado numa textura nas duas laterais) ou as faixas de corrida
@@ -151,6 +232,7 @@ export const EXTRAS = [
   { id: "tomadaTeto", nome: "Tomada no teto", bit: 4, dica: "a entrada de ar do rali e do GT" },
   { id: "barbatana", nome: "Barbatana", bit: 8, dica: "a aleta da endurance, em cima da traseira" },
   { id: "ganchos", nome: "Ganchos", bit: 16, dica: "os ganchos de reboque coloridos do drift e do time attack" },
+  { id: "aletas", nome: "Aletas no teto", bit: 32, dica: "os geradores de vórtice no fim do teto, do time attack" },
 ] as const
 export type Extra = (typeof EXTRAS)[number]["id"]
 export const temExtra = (v: Pick<VisualCarro, "extras">, id: Extra) => (v.extras & (EXTRAS.find((e) => e.id === id)?.bit ?? 0)) !== 0
@@ -173,7 +255,58 @@ export const VIDROS = [
   { id: "fume", nome: "Fumê", cor: 0x07090c, reflexo: 0x1c2026, tapa: 0.78 },
   { id: "claro", nome: "Claro", cor: 0x3a4a58, reflexo: 0x4a5866, tapa: 0.3 },
   { id: "espelhado", nome: "Espelhado", cor: 0x1b2f4a, reflexo: 0x7fa8d8, tapa: 0.72 },
+  // estudo 19: os níveis do fumê (os 4 de antes mantêm o índice salvo)
+  { id: "fume-leve", nome: "Fumê leve", cor: 0x0c1015, reflexo: 0x22282e, tapa: 0.62 },
+  { id: "limusine", nome: "Limusine", cor: 0x030405, reflexo: 0x14171b, tapa: 0.93 },
 ] as const
+/** Os vidros do mais claro ao mais escuro (a ordem da garagem; o índice salvo é o de `VIDROS`). */
+export const ORDEM_VIDROS = [2, 0, 4, 1, 5, 3] as const
+
+/**
+ * Envelopamento (estudo 19): um padrão gerado numa textura só do carro (envelope.ts), por cima da
+ * pintura. `mapa`: o desenho segue o carro de ponta a ponta (as listras e as chamas saem do bico);
+ * senão se repete pela lataria a cada `passo` m. As duas cores: `corA` (-1: a escolhida, ou a do
+ * detalhe) e `corB`, a do miolo.
+ */
+export const ENVELOPES = [
+  { id: "nenhum", nome: "Nenhum", mapa: false, passo: 0, corA: -1, corB: 0 },
+  { id: "listras", nome: "Listras", mapa: true, passo: 0, corA: -1, corB: 0xf4f4f4 },
+  { id: "camuflagem", nome: "Camuflagem", mapa: false, passo: 1.6, corA: -1, corB: 0x1c1f1a },
+  { id: "chamas", nome: "Chamas", mapa: true, passo: 0, corA: 0xd8261c, corB: 0xffc21a },
+  { id: "fibra", nome: "Fibra de carbono", mapa: false, passo: 0.24, corA: 0x3a3d42, corB: 0x141518 },
+  { id: "rasgo", nome: "Rasgo", mapa: true, passo: 0, corA: -1, corB: 0x0b0b0c },
+] as const
+export type Envelope = (typeof ENVELOPES)[number]["id"]
+
+/** O neon embaixo do carro: a cor da luz no chão, ou null (sem). */
+export const NEONS = [
+  { nome: "Sem", cor: null },
+  { nome: "Vermelho", cor: 0xff2335 },
+  { nome: "Azul", cor: 0x2a7bff },
+  { nome: "Verde", cor: 0x22ff6e },
+  { nome: "Roxo", cor: 0xa142ff },
+  { nome: "Rosa", cor: 0xff3fbf },
+  { nome: "Ciano", cor: 0x22e2ff },
+  { nome: "Amarelo", cor: 0xffd11e },
+  { nome: "Branco", cor: 0xe8f0ff },
+] as const
+/** A fumaça do pneu no burnout e no drift (particulas3d.ts), em RGB de 0 a 1: null é a branca de sempre. Tons claros: é fumaça, não tinta. */
+export const FUMACAS: readonly { nome: string; cor: readonly [number, number, number] | null }[] = [
+  { nome: "Branca", cor: null },
+  { nome: "Preta", cor: [0.16, 0.16, 0.17] },
+  { nome: "Vermelha", cor: [0.95, 0.3, 0.32] },
+  { nome: "Azul", cor: [0.38, 0.6, 1] },
+  { nome: "Verde", cor: [0.45, 0.95, 0.5] },
+  { nome: "Roxa", cor: [0.72, 0.48, 1] },
+  { nome: "Rosa", cor: [1, 0.55, 0.85] },
+  { nome: "Amarela", cor: [1, 0.88, 0.35] },
+  { nome: "Laranja", cor: [1, 0.62, 0.3] },
+]
+/** Ponteiras do escape: 0 as de fábrica (as do modelo), senão quantas saídas. */
+export const PONTEIRAS = [{ nome: "De fábrica", saidas: 0 }, { nome: "Uma", saidas: 1 }, { nome: "Duas", saidas: 2 }, { nome: "Quatro", saidas: 4 }] as const
+/** A placa: até 7 letras e números (o desenho da placa do Mercosul), ou vazia (sem placa, como hoje). */
+export const PLACA_MAX = 7
+export const limparPlaca = (t: unknown): string => (typeof t === "string" ? t.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, PLACA_MAX) : "")
 
 /** Números de porta que a garagem oferece (0 = sem número). Qualquer um de 0 a 99 é válido. */
 export const NUMEROS = [0, 1, 2, 3, 4, 5, 7, 8, 9, 11, 13, 17, 21, 23, 27, 33, 46, 55, 69, 77, 86, 99] as const
@@ -820,6 +953,8 @@ export interface VisualCarro {
   kit: number      // índice de KITS
   capo: number     // índice de CAPOS
   adesivo: number  // índice de ADESIVOS
+  /** Só em memória, nunca gravado: o adesivo do patrocinador da carreira (prova.ts `adesivo`). */
+  patrocinador?: { texto: string; cor: number; fundo: number }
   /** Número na porta (0 a 99; 0 = sem). */
   numero: number
   /** Pintura de equipe: índice de `EQUIPES`, ou -1 = nenhuma (vale a cor e o adesivo). */
@@ -832,6 +967,74 @@ export interface VisualCarro {
   altura: number     // índice de ALTURAS
   letraPneu: number  // índice de LETRAS_PNEU
   vidro: number      // índice de VIDROS
+  // estudo 19 (24/12): opcionais. Ausente é o de fábrica, e a receita salva antes deles lê igual
+  tamanhoAro?: number  // índice de TAMANHOS_ARO
+  corPinca?: number    // índice de CORES_PINCA
+  parachoque?: number  // índice de PARACHOQUES
+  saias?: number       // índice de SAIAS
+  alargador?: number   // índice de ALARGADORES
+  splitter?: number    // índice de SPLITTERS
+  difusor?: number     // índice de DIFUSORES
+  /** Duas cores: a do teto (índice de PINTURAS), ou -1 = a mesma do carro. */
+  pinturaTeto?: number
+  envelope?: number    // índice de ENVELOPES
+  /** A cor do envelope: índice de PINTURAS, ou -1 = a do desenho (ou a do detalhe). */
+  corEnvelope?: number
+  neon?: number        // índice de NEONS
+  fumaca?: number      // índice de FUMACAS
+  ponteiras?: number   // índice de PONTEIRAS
+  placa?: string       // limparPlaca; "" = sem placa
+}
+
+/** Os campos do estudo 19 e o de fábrica de cada um: igual ao carro de antes deles. */
+export interface Estetica19 {
+  tamanhoAro: number; corPinca: number; parachoque: number; saias: number; alargador: number; splitter: number; difusor: number
+  pinturaTeto: number; envelope: number; corEnvelope: number; neon: number; fumaca: number; ponteiras: number; placa: string
+}
+export const ESTETICA19_PADRAO: Readonly<Estetica19> = {
+  tamanhoAro: 0, corPinca: 0, parachoque: 0, saias: 0, alargador: 0, splitter: 0, difusor: 0,
+  pinturaTeto: -1, envelope: 0, corEnvelope: -1, neon: 0, fumaca: 0, ponteiras: 0, placa: "",
+}
+/** Quantas opções cada campo numérico do estudo 19 tem: [menor índice válido, total]. */
+const FAIXAS19: Record<Exclude<keyof Estetica19, "placa">, readonly [number, number]> = {
+  tamanhoAro: [0, TAMANHOS_ARO.length], corPinca: [0, CORES_PINCA.length], parachoque: [0, PARACHOQUES.length], saias: [0, SAIAS.length],
+  alargador: [0, ALARGADORES.length], splitter: [0, SPLITTERS.length], difusor: [0, DIFUSORES.length], pinturaTeto: [-1, PINTURAS.length],
+  envelope: [0, ENVELOPES.length], corEnvelope: [-1, PINTURAS.length], neon: [0, NEONS.length], fumaca: [0, FUMACAS.length], ponteiras: [0, PONTEIRAS.length],
+}
+/** Os campos do estudo 19 da receita, com o de fábrica no que faltar. */
+export const estetica19 = (v: VisualCarro): Estetica19 => ({ ...ESTETICA19_PADRAO, ...novos19(v) })
+
+/** Os campos do estudo 19 válidos e fora do de fábrica (o de fábrica não vai na receita: a velha lê igual). */
+function novos19(o: Partial<Record<keyof VisualCarro, unknown>>): Partial<Estetica19> {
+  const r: Partial<Estetica19> = {}
+  for (const [k, [min, max]] of Object.entries(FAIXAS19) as [Exclude<keyof Estetica19, "placa">, readonly [number, number]][]) {
+    const x = o[k]
+    if (typeof x === "number" && Number.isInteger(x) && x >= min && x < max && x !== ESTETICA19_PADRAO[k]) r[k] = x
+  }
+  const placa = limparPlaca(o.placa)
+  if (placa) r.placa = placa
+  return r
+}
+
+/**
+ * A estética sorteada de um rival (estudo 19): rodas, acabamento, teto, envelope, vidro, neon,
+ * ponteiras e fumaça variados pela `semente` (a mesma semente, o mesmo carro). Só desenho, e
+ * dentro das 7 chamadas do rival (sem placa nem pinça: modelo.ts).
+ */
+export function esteticaSorteada(semente: number): Partial<VisualCarro> {
+  let s = (Math.floor(Math.abs(semente) * 2654435761) >>> 0) || 1
+  const rnd = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296 }
+  const um = (n: number) => Math.floor(rnd() * n)
+  const quando = (p: number, n: () => number, senao: number) => (rnd() < p ? n() : senao)
+  return normalizarVisual({
+    ...VISUAL_PADRAO,
+    aro: um(AROS.length), corAro: um(CORES_ARO.length), tamanhoAro: um(TAMANHOS_ARO.length),
+    acabamento: (["brilhante", "metalico", "perolizado", "flocos", "fosco", "brilhante"] as const)[um(6)],
+    pinturaTeto: quando(0.2, () => um(PINTURAS.length), -1),
+    envelope: quando(0.25, () => 1 + um(ENVELOPES.length - 1), 0),
+    vidro: um(VIDROS.length), neon: quando(0.2, () => 1 + um(NEONS.length - 1), 0),
+    ponteiras: um(PONTEIRAS.length), fumaca: quando(0.3, () => 1 + um(FUMACAS.length - 1), 0),
+  })
 }
 
 /** Os campos novos da estética (estudo 14) no padrão: quem não os tem (receitas velhas, prontos) fica assim. */
@@ -856,13 +1059,16 @@ export const PRONTOS: readonly { nome: string; disciplina: string | null; dica: 
   pronto("Rali", "Rali", { pintura: 1, detalhe: 5, acabamento: "brilhante", aro: 0, corAro: 3, asa: 1, kit: 1, capo: 2, adesivo: 3, numero: 7, equipe: -1, painel: 4, parabrisa: 1, farol: 1, extras: bits("lameiros", "faroletes", "tomadaTeto"), altura: 3 }, "placa de porta, lameiros, faroletes e carro alto"),
   pronto("Drift", "Drift", { pintura: 11, detalhe: 6, acabamento: "brilhante", aro: 2, corAro: 2, asa: 2, kit: 2, capo: 3, adesivo: 6, numero: 0, equipe: -1, parabrisa: 2, extras: bits("ganchos"), altura: 2, letraPneu: 1, vidro: 1 }, "stance com cambagem, widebody e letras no pneu"),
   pronto("Stock", "Stock", { pintura: 2, detalhe: 0, acabamento: "brilhante", aro: 3, corAro: 1, asa: 3, kit: 1, capo: 0, adesivo: 4, numero: 46, equipe: -1, painel: 5, parabrisa: 2, altura: 1 }, "número grande na porta e no teto"),
-  pronto("Time attack", "Time attack", { pintura: 8, detalhe: 4, acabamento: "fosco", aro: 1, corAro: 1, asa: 2, kit: 3, capo: 3, adesivo: 6, numero: 21, equipe: -1, painel: 0, parabrisa: 2, extras: bits("ganchos", "tomadaTeto"), altura: 1, letraPneu: 2 }, "asa alta, canards, ganchos e letras amarelas"),
+  pronto("Volta rápida", "Volta rápida", { pintura: 8, detalhe: 4, acabamento: "fosco", aro: 1, corAro: 1, asa: 2, kit: 3, capo: 3, adesivo: 6, numero: 21, equipe: -1, painel: 0, parabrisa: 2, extras: bits("ganchos", "tomadaTeto"), altura: 1, letraPneu: 2 }, "asa alta, canards, ganchos e letras amarelas"),
   pronto("Clássico", null, { pintura: 0, detalhe: -1, acabamento: "brilhante", aro: 0, corAro: 0, asa: 0, kit: 0, capo: 0, adesivo: 0, numero: 0, equipe: -1 }),
   pronto("Furtivo", null, { pintura: 6, detalhe: 8, acabamento: "fosco", aro: 3, corAro: 1, asa: 1, kit: 1, capo: 3, adesivo: 0, numero: 0, equipe: -1, vidro: 1, altura: 1 }),
   pronto("Prata e ouro", null, { pintura: 7, detalhe: 6, acabamento: "metalico", aro: 1, corAro: 2, asa: 2, kit: 0, capo: 0, adesivo: 3, numero: 0, equipe: -1 }),
   pronto("Rua", null, { pintura: 1, detalhe: 5, acabamento: "metalico", aro: 2, corAro: 3, asa: 3, kit: 1, capo: 1, adesivo: 2, numero: 0, equipe: -1, altura: 1 }),
   pronto("Widebody", null, { pintura: 2, detalhe: 6, acabamento: "brilhante", aro: 1, corAro: 1, asa: 2, kit: 2, capo: 3, adesivo: 7, numero: 0, equipe: -1, altura: 2 }),
   pronto("Anos 70", null, { pintura: 6, detalhe: 4, acabamento: "brilhante", aro: 0, corAro: 2, asa: 3, kit: 0, capo: 1, adesivo: 5, numero: 0, equipe: -1, farol: 1 }),
+  // estudo 19: os de rua da noite (neon, envelope, rodas grandes, placa)
+  pronto("Noite na cidade", null, { pintura: 6, detalhe: 11, acabamento: "perolizado", aro: 7, corAro: 4, asa: 1, kit: 1, capo: 0, adesivo: 0, numero: 0, equipe: -1, vidro: 5, altura: 1, neon: 4, envelope: 1, corEnvelope: 11, corPinca: 1, tamanhoAro: 2, fumaca: 5, placa: "DSH2412" }),
+  pronto("Tuner", null, { pintura: 2, detalhe: 6, acabamento: "flocos", aro: 4, corAro: 4, asa: 5, kit: 2, capo: 4, adesivo: 0, numero: 0, equipe: -1, alargador: 4, splitter: 2, saias: 3, difusor: 3, ponteiras: 3, altura: 2, corPinca: 2, tamanhoAro: 3, pinturaTeto: 6, neon: 6, fumaca: 7, placa: "TUN3R00" }),
 ]
 
 /** Carro de hoje (o CARCARÁ de `carros.ts`); a receita é guardada pelo id do carro, não do acerto. */
@@ -899,8 +1105,9 @@ export function normalizarVisual(x: unknown): VisualCarro {
     adesivo: indice(o.adesivo, ADESIVOS.length, VISUAL_PADRAO.adesivo), numero: indice(o.numero, 100, VISUAL_PADRAO.numero),
     equipe: indice(o.equipe, EQUIPES.length, VISUAL_PADRAO.equipe, -1),
     painel: indice(o.painel, PAINEIS.length, 0), parabrisa: indice(o.parabrisa, PARABRISAS.length, 0), farol: indice(o.farol, FAROIS.length, 0),
-    extras: typeof o.extras === "number" && Number.isInteger(o.extras) && o.extras >= 0 && o.extras < 32 ? o.extras : 0,
+    extras: typeof o.extras === "number" && Number.isInteger(o.extras) && o.extras >= 0 && o.extras < 2 ** EXTRAS.length ? o.extras : 0,
     altura: indice(o.altura, ALTURAS.length, 0), letraPneu: indice(o.letraPneu, LETRAS_PNEU.length, 0), vidro: indice(o.vidro, VIDROS.length, 0),
+    ...novos19(o),
   }
 }
 

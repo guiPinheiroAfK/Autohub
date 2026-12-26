@@ -174,7 +174,7 @@ describe("a cena do abastecimento na vitrine (F8)", () => {
     expect(k).toBeGreaterThanOrEqual(0)
     expect(k).toBeLessThan(9)
     const p = montarPista(PISTA_TESTE, { boxes: true }), textos: string[] = [], vistos: CarroNoBox[] = []
-    const c = { set olharDe(_: unknown) {}, desenharRivais() {}, desenhar() {}, desenharBox(l: readonly CarroNoBox[]) { if (l[0]) vistos.push(l[0]) }, mostrarPodio() {}, esconderPodio() {}, modoCamera: 0, volanteNaMao: null } as unknown as Cena3D
+    const c = { set olharDe(_: unknown) {}, desenharRivais() {}, desenhar() {}, desenharBox(l: readonly CarroNoBox[]) { if (l[0]) vistos.push(l[0]) }, mostrarPodio() {}, esconderPodio() {}, luzesLargada() {}, reiniciarGrade() {}, limparDestrocos() {}, sentir() {}, modoCamera: 0, volanteNaMao: null } as unknown as Cena3D
     const hud = { canvas: { width: 800, height: 600 }, clearRect() {}, fillRect() {}, fillText(t: string) { textos.push(t) } } as unknown as CanvasRenderingContext2D
     const v = new VitrineAnimacoes(p, c, CARRO_TESTE, VISUAL_PADRAO, null)
     v.trocar(k)

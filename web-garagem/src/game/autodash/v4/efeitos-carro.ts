@@ -182,3 +182,15 @@ export function somDaZebra(v: number, zebra: number): { hz: number; ganho: numbe
     ganho: zebra <= 0 ? 0 : Math.min(1, zebra) * Math.min(1, v / Z.vCheio),
   }
 }
+
+/**
+ * A chama do nitro (frente 4 → 5, estudo 19): com `nitroAceso` o escape solta uma chama azul
+ * contínua (o óxido nitroso queima mais quente e mais limpo: a chama fica azulada, não laranja
+ * de mistura rica). `forca` de 0 a 1 é o tamanho; null sem nitro (a chama laranja de sempre).
+ * Rival não tem nitro.
+ */
+export const CHAMA_NITRO = { cor: 0x4aa8ff, forca: 0.85, treme: 0.15 }
+export function chamaDoNitro(c: Pick<Carro, "nitroAceso">, tempo: number): number | null {
+  if (!c.nitroAceso) return null
+  return CHAMA_NITRO.forca * (1 - CHAMA_NITRO.treme + CHAMA_NITRO.treme * Math.sin(tempo * 63))
+}

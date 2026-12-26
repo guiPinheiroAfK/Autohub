@@ -11,11 +11,13 @@ export function PainelDirecao({ e, mudar }: Pick<DoLobby, "e" | "mudar">) {
       <Seletor
         nome="Câmera" valor={e.camera} aoMudar={(v) => mudar({ camera: v })} classeOpcao={OPCAO_COMPACTA}
         opcoes={CAMERAS.map((c, i) => ({ valor: i, rotulo: c }))}
+        dica="De onde você vê o carro. No jogo, a tecla C (ou X no controle) troca."
       />
       <Seletor
         nome="Câmbio" valor={e.embreagem ? "embreagem" : e.sequencial ? "sequencial" : "automatico"} classeOpcao={OPCAO_COMPACTA}
         aoMudar={(v) => mudar({ sequencial: v !== "automatico", embreagem: v === "embreagem" })}
         opcoes={[{ valor: "automatico", rotulo: "Automático" }, { valor: "sequencial", rotulo: "Sequencial" }, { valor: "embreagem", rotulo: "Embreagem" }]}
+        dica={e.embreagem ? "Você troca e pisa na embreagem a cada marcha: o mais difícil." : e.sequencial ? "Você sobe e reduz as marchas (a roda do mouse também troca)." : "As marchas trocam sozinhas: bom para começar."}
       />
       <Seletor
         nome="Controle de tração" valor={e.tc} aoMudar={(v) => mudar({ tc: v })} classeOpcao={OPCAO_COMPACTA}
@@ -30,7 +32,7 @@ export function PainelDirecao({ e, mudar }: Pick<DoLobby, "e" | "mudar">) {
       />
       <Seletor
         nome="Auxílio de direção" valor={e.contra} aoMudar={(v) => mudar({ contra: v })} classeOpcao={OPCAO_COMPACTA} opcoes={LIGADO}
-        dica={e.contra ? "Segura o contra-esterço quando a traseira sai." : undefined}
+        dica={e.contra ? "Segura o contra-esterço quando a traseira sai." : "O contra-esterço é com você."}
       />
       <Seletor
         nome="Híbrido" valor={e.hibridoManual} aoMudar={(v) => mudar({ hibridoManual: v })} classeOpcao={OPCAO_COMPACTA}

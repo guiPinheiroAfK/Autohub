@@ -1,4 +1,4 @@
-# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 23/12)
+# O que ficou em aberto no AutoDash V4 (começado em 06/12/2026; atualizado em 25/12)
 
 Junta o "em aberto" de cada sessão. Os detalhes estão nas seções do `../PROTOTIPO-V4.md`.
 Ordem: primeiro o que só o dono pode fazer, depois o que é risco técnico.
@@ -1124,3 +1124,88 @@ corrida parados ou no meio da pit lane") e pediu: "pode começar pelos bots e dp
 - a câmera de trás não tem colisão com o muro;
 - a capotagem é desenhada sem interpolar entre passos da física;
 - o mecânico da asa ainda entra ~0,3 m na quina do carro por ~0,2 s (a troca de asa é rápida demais).
+
+## Feito em 25/12: outro nível (plano no estudo 19)
+
+- **Pistas novas** (sem box): Circuito do Centro (rua à noite, ~1,85 km, túnel, viaduto, neon de
+  marcas inventadas), Autorama do Quarto (1,35 km, rampa de livros, debaixo da cama) e Garagem do
+  Subsolo (três andares, espirais). Dentro de casa não chove nem tem morro; a faixa até o muro é
+  calçada. O desafio do dia só sorteia as novas a partir de 01/01/2027.
+- **Carreira:** temporadas de 12 semanas, 9 tipos de evento (copa, prova, eliminação, contra o
+  relógio, duelo, arrancada, drift, resistência, noite na cidade), 11 rivais com nome e arquirrival
+  com aposta de carro, 10 níveis, patrocínio com metas e adesivo no carro, engenheiro, reparo
+  (fiado se faltar), caixa de mensagens e o hub novo. Save antigo migrado.
+- **Estética:** 8 rodas, cor do aro e da pinça, kits avulsos (widebody, splitter, difusor), 8
+  aerofólios, perolizado, cromo, flocos, teto em duas cores, 5 envelopes, neon, vidro fumê, fumaça
+  colorida, ponteiras e placa. Pior caso ≤13 chamadas e ≤4962 triângulos; rival ≤7.
+- **Mecânica:** turbo, suspensão, diferencial, embreagem/volante do motor, aero e nitro (tecla
+  "/", botão N₂O no celular), dinamômetro na bancada e a aba Mecânica com o efeito medido de cada
+  peça. Com tudo Original a volta é idêntica bit a bit.
+- **Animações:** braços que seguem o volante e trocam de pegada, troca de marcha no H, na alavanca
+  sequencial e na borboleta (com tranco do corpo e da câmera), macaco de alavanca e semáforo do
+  box, champanhe no pódio, destroços e faíscas, pessoal saindo do grid, chama azul do nitro.
+- **Otimização:** Subsolo −26% e Centro −29% de triângulos por quadro; menos lixo por quadro na
+  equipe, cabine, grid e pódio.
+
+**Falta o dono ver:**
+- a cara das três pistas novas (neon, escala do quarto, se o subsolo fica escuro demais);
+- a graça e o ritmo da carreira (XP e dinheiro só foram medidos em simulação);
+- o shader da pintura nova (envelopes, perolizado, cromo) e as faixas, que mudaram um pouco;
+- o som do turbo e do nitro, a força da garrafa recarregável;
+- os braços, o tranco da troca de marcha (`TRANCO_CAMERA`) e quem troca na borboleta ou na
+  alavanca (`JEITO_DE_TROCAR`, troca3d.ts);
+- ~~o freio "Corrida" diz +15% mas quase não encurta~~ (texto refeito com o medido, estudo 20);
+- as luzes de largada (0,6 s entre luzes; na F1 é 1 s).
+
+**Ficou para depois:** tudo feito no estudo 20 (seção seguinte), menos parte do lixo por passo.
+
+## Feito em 25/12 (tarde): finalizar (plano no estudo 20)
+
+- **Lobby:** a Carreira em destaque ("Comece aqui"), os modos em "Corrida rápida" e "Aprender"
+  numa fileira só no PC (3+2 e 2 no celular, sem linha sobrando), a pista num cartão grande com
+  setas e as dez em miniatura com a medalha, as três pistas novas descritas, uma linha do que
+  faz cada opção, a faixa "Primeira vez?" (some no X; não aparece para quem já jogou), "Com
+  amigos" sem corte e um cartão da V4 no AutoDash 2D. Visto no navegador no PC e em 375 px (sem
+  rolagem lateral).
+- **Contra o relógio da carreira:** três voltas contra o fantasma do ouro (linha do piloto com o
+  perfil esticado para fechar no alvo), a diferença no alto, o fim sozinho e o placar. Drift e
+  arrancada da carreira voltam ao hub no Enter; a pausa de uma prova da carreira volta à
+  carreira. "Montando a pista…" enquanto a cena monta. Todo tipo de evento da carreira tem teste
+  de ponta a ponta.
+- **Animações:** mão sobre mão no grampo (cabine e piloto de fora), o indicador puxando a
+  borboleta, destroços e faíscas dos rivais do mesmo pool (2 chamadas na cena toda).
+- **Mecânica:** o texto dos freios com o medido (de 200 a 80 km/h: Esportivo até 3,5%, Corrida
+  até 5%; de 100 a 0 o pneu é o limite), a frenagem de 200 a 80 na aba, e a medida da aba em
+  fatias (o clique leva 1–2 ms). O passo da física aloca 1251 → ~890 B, idêntico bit a bit.
+- **Auditoria Haiku:** "grid" virou "grade" no que aparece na tela; os títulos do lobby voltaram
+  a ser títulos para o leitor de tela; o foco volta ao CORRER ao fechar a faixa.
+
+**Falta o dono ver:** o lobby novo (cores do cartão da Carreira e da faixa), se a faixa deve
+sumir também ao tocar em Escola ou Carreira, se 3 voltas é o certo no contra o relógio e se o
+fantasma do ouro parece natural, o mão sobre mão (e se o protótipo devia cruzar os braços como
+na F1), o dedo na borboleta.
+
+**Ficou para depois:** resolvido no estudo 21 (seção seguinte).
+
+## Feito em 25/12 (noite): estudo 21, as sobras
+
+- **Lixo por passo:** o jogador, os rivais, o tráfego, a polícia, a arrancada e o muro escrevem
+  na própria projeção (`projetar(..., em)`): o `projetar` do passo foi de 104 B para ~1 B e o
+  passo inteiro de ~890 para ~800 B, idêntico bit a bit (teste `passo-sem-lixo`).
+- **Placar do contra o relógio:** mostra o R$ que a medalha pagou ("Prêmio: R$ …") e o que o
+  ouro ainda paga; o que já foi recebido aparece como tal. Recomeçar a mesma prova desconta o
+  que a tentativa de antes pagou (cada volta vale na carreira na hora).
+- **Cena 14 do F8, "Batida de rival":** o 1º rival da prova pega o muro a 90 km/h e solta as
+  lascas na cor dele; sem rivais na prova, a cena avisa. Teste: o detector do tranco vê uma
+  batida só, no toque.
+- **Câmera de trás:** para a 0,5 m do muro (do lado do box, o muro de lá) em vez de passar por
+  ele na curva.
+- **Visto e não mudado:** a batida dos rivais segue pelo tranco (vale também no replay, no online
+  e no espectador, onde não há `r.impacto`); a chuva no contra o relógio não acontece: o evento
+  da carreira é sempre seco.
+
+**Falta o dono ver:** a câmera de trás encostada no muro numa curva de verdade (só o código e os
+testes viram) e a cena da batida de rival.
+
+**Ficou para depois:** a aba da asa parada no desenho, a capotagem sem interpolar, o mecânico
+da asa entrando ~0,3 m na quina.

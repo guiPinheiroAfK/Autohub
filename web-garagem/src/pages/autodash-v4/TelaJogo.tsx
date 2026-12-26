@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { EstadoPausa, EstadoToque, JogoV4 } from "@/game/autodash/v4/jogo"
 import { larguraDoToque, lerOpcoes } from "@/game/autodash/v4/opcoes"
-import { lerDrift, lerNivelRivais, lerTransito } from "@/game/autodash/v4/salvos"
+import { lerDrift, lerNivelRivais, lerPista, lerTransito } from "@/game/autodash/v4/salvos"
+import { PISTAS } from "@/game/autodash/v4/pista"
 import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
 import type { CorridaOnline } from "@/game/autodash/v4/online/corrida"
 import type { DesafioDoDia } from "@/game/autodash/v4/desafio-do-dia"
@@ -29,7 +30,7 @@ interface Props {
   escola?: boolean
   arrancada?: boolean
   evento?: boolean
-  /** Prova marcada (campeonato ou desafio do dia) e, no segundo caso, a meta. */
+  /** Prova marcada (campeonato, carreira ou desafio do dia) e, no último caso, a meta. */
   prova?: Prova
   desafioDoDia?: DesafioDoDia
   /** Enter depois da etapa do campeonato. */
@@ -52,7 +53,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
   const provaInicial = useRef(prova)
   const seguir = useRef(aoSeguir)
   useEffect(() => { seguir.current = aoSeguir }, [aoSeguir])
-  const { avisos, tirar, aoFeito, aoEtapa } = useFeitos(desafioDoDia)
+  const { avisos, tirar, aoFeito, aoEtapa } = useFeitos(desafioDoDia, prova)
   const [pausa, setPausa] = useState<EstadoPausa | null>(null)
   const [replay, setReplay] = useState<SalaDeReplay | null>(null)
   const [filtro, setFiltro] = useState<Filtro>("nenhum")
@@ -65,6 +66,19 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
   const [modoDica] = useState<ModoDica>(() => online ? "sala" : prova ? prova.modo : tutorial ? "tutorial" : escola ? "escola" : arrancada ? "arrancada" : desafio ? "relogio"
     : lerTransito() ? "transito" : lerDrift() ? "drift" : lerNivelRivais() ? "corrida" : "relogio")
   usePadMenu(!!pausa) // o replay abre por cima da pausa: B (Esc) sai dele
+  // o nome da pista no aviso de carregar (só quando dá para saber antes do jogo montar)
+  const [nomeDaPista] = useState(() => {
+    if (prova) return PISTAS.find((p) => p.id === prova.pista)?.nome ?? null
+    const livre = !desafio && !online && !tutorial && !escola && !arrancada && !evento && !lerTransito() && !lerDrift()
+    return livre ? lerPista().nome : null
+  })
+  // montar demora (o Planalto, ~6 s num PC lento): depois de 2,5 s o aviso diz que está tudo bem
+  const [demorando, setDemorando] = useState(false)
+  useEffect(() => {
+    if (pronto) return
+    const id = setTimeout(() => setDemorando(true), 2500)
+    return () => clearTimeout(id)
+  }, [pronto])
   const [empe, setEmpe] = useState(() => typeof matchMedia === "function" && matchMedia("(orientation: portrait)").matches)
 
   // celular em pé: a pista 16:9 vira uma faixa. Avisa para girar e, no toque, tenta tela
@@ -180,9 +194,16 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
         <canvas ref={glRef} className="absolute inset-0 h-full w-full" style={replay ? { filter: FILTROS.find((f) => f.id === filtro)!.css } : undefined} />
         {/* na pausa o HUD some: os painéis dele (placar, resultado, avisos) ficavam embolados atrás do menu (dono, 08/12) */}
         <canvas ref={hudRef} className={`pointer-events-none absolute inset-0 h-full w-full ${pausa ? "invisible" : ""}`} />
+        {/* o aviso de carregar (estudo 20): lido pelo leitor de tela, some no primeiro quadro do jogo */}
         {!pronto && (
-          <div className="absolute inset-0 flex items-center justify-center font-display text-white/70">
-            {erro ? <span>Não deu para abrir o jogo: {erro}</span> : "Montando a pista…"}
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center font-display text-white/80" role={erro ? "alert" : "status"} aria-live={erro ? "assertive" : "polite"}>
+            {erro ? <span>Não deu para abrir o jogo: {erro}</span> : (
+              <>
+                <span aria-hidden className="size-8 rounded-full border-4 border-white/20 border-t-white/80 motion-safe:animate-spin" />
+                <span className="text-lg">{nomeDaPista ? `Montando ${nomeDaPista}…` : "Montando a pista…"}</span>
+                {demorando && <span className="font-sans text-[13px] text-white/60">Pista grande demora alguns segundos para montar. Já vai.</span>}
+              </>
+            )}
           </div>
         )}
         {toque && pronto && !pausa && estadoToque && !estadoToque.assistindo && (
