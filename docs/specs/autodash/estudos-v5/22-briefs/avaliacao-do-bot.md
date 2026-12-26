@@ -48,27 +48,20 @@ Piloto a 92% da aderência, sessão livre do jogo. Diferença contra a tabela de
 
 Toques entre rivais contados como na régua da frente 1 (contato novo, raspão incluído) por volta de corrida. Teto: 2,8 (educados e duros) e 3,2 (sujos).
 
-**Achado (para o coordenador decidir; o código do jogo não foi mexido):** na corrida de 3 voltas, onde há pit
-lane, 6 dos 7 rivais param no box na 2ª volta com o macio ainda com ~75% (gasto 0,25). Reprodução: serra-longa,
-carcara, 3 voltas, 7 rivais duros, semente 1: KATO, BRAGA e VIDAL decidem aos ~92 s, ROCHA aos ~97 s, IKEDA e
-SOUZA aos ~99 s (motivo "pneu"). Causa: em boxRival.ts `querBox`, 0,25 por volta x 3 passa raspando do que o
-macio aguenta (0,75) e `faltam <= 2` manda entrar sem olhar a janela de 60 a 40% que o dono pediu em 23/12.
-Marcado com `it.fails` em avaliador-rivais.test.ts.
-
 | pista | nível | chegaram | abandonos | toques/volta rivais | toques do bot | batidas | punições trás / fora (do bot) | raspadas no muro | resgates | paradas | resultado |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| serra-longa | educados | 7/7 | 0 | 1.00 | 1 | 1 | 0 / 0 (0) | 0 | 0 | 6 | ok |
-| serra-longa | duros | 7/7 | 0 | 1.67 | 1 | 1 | 0 / 0 (0) | 0 | 0 | 6 | ok |
-| serra-longa | sujos | 7/7 | 0 | 1.00 | 1 | 0 | 0 / 0 (0) | 0 | 0 | 6 | ok |
+| serra-longa | educados | 7/7 | 0 | 0.67 | 1 | 0 | 0 / 0 (0) | 0 | 0 | 0 | ok |
+| serra-longa | duros | 7/7 | 0 | 1.33 | 1 | 0 | 0 / 0 (0) | 0 | 0 | 0 | ok |
+| serra-longa | sujos | 7/7 | 0 | 1.00 | 1 | 0 | 0 / 0 (0) | 0 | 0 | 0 | ok |
 | porto | educados | 7/7 | 0 | 0.67 | 2 | 0 | 0 / 0 (0) | 1 | 0 | 0 | ok |
 | porto | duros | 7/7 | 0 | 1.00 | 2 | 0 | 0 / 0 (0) | 1 | 0 | 0 | ok |
 | porto | sujos | 7/7 | 0 | 0.67 | 2 | 0 | 0 / 0 (0) | 1 | 0 | 0 | ok |
-| litoral-longo | educados | 7/7 | 0 | 2.00 | 2 | 2 | 0 / 0 (0) | 2 | 0 | 6 | ok |
-| litoral-longo | duros | 7/7 | 0 | 1.33 | 2 | 2 | 0 / 0 (0) | 0 | 0 | 6 | ok |
-| litoral-longo | sujos | 7/7 | 0 | 1.00 | 2 | 0 | 0 / 0 (0) | 0 | 0 | 6 | ok |
-| shibuya | educados | 7/7 | 0 | 1.00 | 0 | 0 | 0 / 0 (0) | 5 | 0 | 0 | ok |
-| shibuya | duros | 7/7 | 0 | 1.33 | 0 | 0 | 0 / 0 (0) | 6 | 0 | 0 | ok |
-| shibuya | sujos | 7/7 | 0 | 1.33 | 0 | 0 | 0 / 0 (0) | 5 | 0 | 0 | ok |
+| litoral-longo | educados | 7/7 | 0 | 0.67 | 2 | 0 | 0 / 0 (0) | 0 | 0 | 1 | ok |
+| litoral-longo | duros | 7/7 | 0 | 0.67 | 2 | 0 | 0 / 0 (0) | 0 | 0 | 1 | ok |
+| litoral-longo | sujos | 7/7 | 0 | 0.67 | 2 | 0 | 0 / 0 (0) | 0 | 0 | 1 | ok |
+| shibuya | educados | 7/7 | 0 | 0.67 | 0 | 0 | 0 / 0 (0) | 2 | 0 | 0 | ok |
+| shibuya | duros | 7/7 | 0 | 0.67 | 0 | 0 | 0 / 0 (0) | 0 | 0 | 0 | ok |
+| shibuya | sujos | 7/7 | 0 | 1.00 | 0 | 0 | 0 / 0 (0) | 0 | 0 | 0 | ok |
 
 ## 3. Outros modos
 

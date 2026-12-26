@@ -1209,3 +1209,51 @@ testes viram) e a cena da batida de rival.
 
 **Ficou para depois:** a aba da asa parada no desenho, a capotagem sem interpolar, o mecânico
 da asa entrando ~0,3 m na quina.
+
+## Feito em 26/12: estudo 22, rua de verdade (plano em `22-rua-de-verdade.md`)
+
+**Para ver tudo de uma vez:** `/autodash/v4?tour` (ou o botão "Novidades: ver tudo" no lobby):
+uma barra no alto com ‹ Anterior / Próximo ›, ↻ (abrir de novo) e Sair; teclado PageUp/PageDown
+ou `[` `]`; F6 no jogo esconde a barra. 12 assuntos em 14 paradas. Sair devolve as opções de
+antes (carro, pista, visual, preparação); progresso de carreira e recordes feitos no tour ficam.
+
+- **Rivais duros:** estilos limpo/duro/sujo/kamikaze; opção Educados/Duros/Sujos no lobby
+  ("Estilo", padrão Duros): fecham a porta, espremem na saída, mergulham na freada, freada de
+  teste rara. A direção de prova (+3 s) agora vale na corrida solo. Não batem de propósito nem
+  empurram para a grama.
+- **Resistência:** pastilha e disco que esquentam e gastam, motor que sofre no giro alto,
+  chassi leve que amassa mais; peças novas na Mecânica (freio "Leve de corrida", Gaiola); estado
+  FREIO/MOTOR/CHASSI no HUD. Medido pelo bot: freio Original fica em 100% em 8 voltas; o Leve
+  cai para ~50%.
+- **Circuito de Shibuya** (noite de neon, sempre um pouco molhado) e a **abertura** de 43 s na
+  chuva com quatro JDM preparados (pula com qualquer tecla; "Ver a abertura" no lobby).
+- **Chuva de verdade:** película d'água com reflexo e anéis, spray, gotas no para-brisa que
+  sobem com a velocidade e refratam, limpador que varre, feixe dos faróis na chuva.
+- **Fim de corrida:** volta de desaceleração, parque fechado, pódio com troféu e champanhe
+  (garrafa chacoalha, rolha, jato em arco, espuma). F8: cenas "Chuva de verdade", "Champanhe no
+  pódio" e "Fim de corrida inteiro".
+- **Fundos vivos:** cada terra com vila, feira, cata-ventos, terminal, barcos, trânsito ao
+  longe; no tour, uma câmera de passeio mostra.
+- **Carreira-história:** 7 capítulos (do Porto a Shibuya), o rival Rafa "Rochedo" Rocha, o
+  mentor Tião, a Dani da Garagem 41, cenas com retrato, objetivos com prêmio; save antigo entra
+  no capítulo do nível.
+- **Sorteio online:** sala aleatória, voto de classe e de classificação, carro e pista
+  sorteados, oficina de 60 s com orçamento (acerto, suspensão, aero e estética de graça), bots
+  aos 30 s, cada um com um carro.
+- **Bot avaliador** (`avaliador-*.test.ts`, relatório em `22-briefs/avaliacao-do-bot.md`): 11
+  pistas × 3 carros com voltas limpas, 4 pistas × 3 níveis com 7 rivais, todos os modos, a
+  resistência. Achou e foi consertado: rivais que paravam no box com pneu que chegava ao fim;
+  rivais raspando no muro em Shibuya (de ~4 para ~1,6 por corrida).
+- **Consertos vistos na tela:** abertura em branco (o modo estrito do React fechava o renderer
+  no mesmo canvas: agora um canvas por montagem); equipe tapando o pódio; jato quase invisível;
+  vidro sem gota na largada da chuva; o tour passado muito rápido esgotava a GPU do Chrome
+  (agora monta só o último item).
+
+**Falta o dono ver/julgar:** a sensação dos rivais duros e sujos, os números do desgaste, o
+texto e o ritmo da história (o cap. 7 pede nível 6), os retratos 2D, a abertura (cortes, poucas
+ultrapassagens), o jato e o tom dourado, os pontos do passeio no Porto e no Litoral, o som da
+rolha (sintetizado), Shibuya sempre molhada, se o rival em Shibuya ficou manso demais nas esquinas.
+
+**Ficou para depois:** desgaste de câmbio e suspensão; pódio nas salas online e do 4º em
+diante; direção de prova nas salas online; a projeção do box com distância fracionada
+(`jogo-box.ts`); o F8 não abre em pista sem box (Shibuya).

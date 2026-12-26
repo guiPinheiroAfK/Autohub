@@ -106,6 +106,8 @@ O exemplo do dono é realista: é o dilema de endurance (peça leve e forte, mas
 
 Eu coordeno: divido arquivos, reviso, confiro na tela, commito uma frente por commit.
 
+**Estado (27/12):** frentes 1 a 10 feitas e vistas na tela; resumo em `ABERTO.md` ("Feito em 26/12"). PR #88.
+
 ## Pedidos do dono no mesmo dia (26/12, antes de sair por ~11 h)
 
 > quero aquela camada fina de agua quando chove, mapas bem detalhados de fundo - não qualidade alta,
