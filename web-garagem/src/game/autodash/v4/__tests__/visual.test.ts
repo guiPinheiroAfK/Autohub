@@ -165,9 +165,9 @@ describe("carro montado pela receita", () => {
   })
 
   it("os visuais prontos são receitas válidas e diferentes entre si", () => {
-    expect(PRONTOS).toHaveLength(14) // estudo 19: + Noite na cidade e Tuner
+    expect(PRONTOS).toHaveLength(18) // estudo 19: + Noite na cidade e Tuner; estudo 22: + os quatro da abertura de Shibuya
     for (const p of PRONTOS) expect(normalizarVisual({ forma: "cupe", ...p.visual })).toEqual({ forma: "cupe", ...p.visual })
-    expect(new Set(PRONTOS.map((p) => JSON.stringify(p.visual))).size).toBe(14)
+    expect(new Set(PRONTOS.map((p) => JSON.stringify(p.visual))).size).toBe(18)
     // os seis estilos por disciplina (estudo 14) vêm primeiro
     expect(PRONTOS.slice(0, 6).every((p) => p.disciplina && p.dica)).toBe(true)
   })

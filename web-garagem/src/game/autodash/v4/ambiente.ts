@@ -10,6 +10,7 @@ import { litoral } from "./cenario-litoral"
 import { porto } from "./cenario-porto"
 import { sertao } from "./cenario-sertao"
 import { cidade } from "./cenario-cidade"
+import { toquio } from "./cenario-toquio"
 import { QUARTO, quarto } from "./cenario-quarto"
 import { SUBSOLO, subsolo } from "./cenario-subsolo"
 
@@ -135,6 +136,19 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     sol: { cor: 0xb4c4ff, forca: 0.7, pos: [220, 420, -180] }, ceuLuz: 0x5d68ad, chaoLuz: 0x2d2433, hemisferio: 1.3, ambiente: 0.42,
     neblina: [150, 900], arvores: 0, copa: 0x1d3a2a, nuvem: 0x2a2a55, nuvens: 0,
     chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0x9ea3ab, 0xd3d6db], extras: cidade,
+    hora: "noite", horaFixa: true, escuro: true,
+  },
+  // Circuito de Shibuya (estudo 22, frente 3; dono, 26/12: "cidade pique Shibuya… neon e pá"): a
+  // noite de Tóquio é mais clara e mais colorida que a do Centro. O céu baixo pega o magenta e o
+  // ciano dos telões (a névoa roxa fecha cedo e esconde o fim das ruas), a lua quase some, e o que
+  // brilha é cor própria do material, como no Centro. A barreira é a de circuito de rua, branca e
+  // vermelha
+  toquio: {
+    zenite: 0x0a0620, horizonte: 0x3a1f52, morro: 0x140c2e, morroLonge: 0x26184a,
+    alturaMorro: [110, 230], distanciaMorro: [300, 620], aspero: 0, silhueta: "predios",
+    sol: { cor: 0xc8b8ff, forca: 0.62, pos: [-200, 420, 160] }, ceuLuz: 0x7a5cc0, chaoLuz: 0x35223f, hemisferio: 1.35, ambiente: 0.44,
+    neblina: [120, 760], arvores: 0, copa: 0x1d3a2a, nuvem: 0x3a2a60, nuvens: 0,
+    chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0xe4e6ea, 0xd3192c], extras: toquio,
     hora: "noite", horaFixa: true, escuro: true,
   },
   // Autorama do Quarto: o quarto de noite, com o abajur aceso como "sol" (luz baixa, quente e de

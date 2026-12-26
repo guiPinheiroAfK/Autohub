@@ -45,14 +45,14 @@ export interface PistaDef {
 }
 
 /** Os ambientes que existem (o desenho de cada um fica em `cenario.ts`, AMBIENTES). */
-export type NomeAmbiente = "dia" | "serra" | "porto" | "litoral" | "rodovia" | "sertao" | "cidade" | "quarto" | "subsolo"
+export type NomeAmbiente = "dia" | "serra" | "porto" | "litoral" | "rodovia" | "sertao" | "cidade" | "quarto" | "subsolo" | "toquio"
 /**
  * Os ambientes de lugar fechado (estudo 19): sem céu, então sem chuva, estação, névoa nem hora. Aqui
  * (e não só no `interior` de ambiente.ts) para o lobby saber sem carregar os cenários.
  */
 export const INTERIORES: ReadonlySet<NomeAmbiente> = new Set<NomeAmbiente>(["quarto", "subsolo"])
 /** Os de hora fixa (`horaFixa` em ambiente.ts): o lobby não deixa escolher a hora. */
-export const HORA_FIXA: ReadonlySet<NomeAmbiente> = new Set<NomeAmbiente>(["porto", "cidade", "quarto", "subsolo"])
+export const HORA_FIXA: ReadonlySet<NomeAmbiente> = new Set<NomeAmbiente>(["porto", "cidade", "quarto", "subsolo", "toquio"])
 
 export interface Curva { nome: string; ini: number; fim: number; raio: number; lado: 1 | -1 }
 export interface Trecho { nome: string; ini: number; fim: number } // reta com nome, em amostras
@@ -472,11 +472,50 @@ export const PISTA_SUBSOLO: PistaDef = {
 }
 
 /**
- * As pistas do protótipo, na ordem da tecla X (e dos cartões do lobby): Autódromo, Serra,
- * Rua do Porto, Planalto, Litoral, Internacional, Sertão, Centro, Quarto e Subsolo. Só dados, sem
- * Three: o lobby lê daqui sem carregar o 3D.
+ * A décima primeira pista (dono, 26/12: "cidade pique Shibuya (inclusive tinha que ter uma track de
+ * Shibuya né?)"; estudo 22, frente 3): circuito de rua noturno inspirado no centro de Tóquio, sem
+ * loja, placa ou marca de verdade (cenario-toquio.ts). A Avenida do Telão da largada acaba no
+ * Cruzamento, o largo das faixas em diagonal; o miolo é de vielas estreitas entre prédios altos e
+ * finos (as Lanternas e o Neon), a Curva do Trilho abre a reta Sob o Trilho, que desvia da pilastra
+ * na Chicane do Trem e passa debaixo da linha elevada até a Esquina da Estação (a freada mais
+ * forte), e a Avenida Expressa volta sob o viaduto. Sem pit lane (rua não tem box), plana. 2.059 m.
  */
-export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO, PISTA_PLANALTO, PISTA_LITORAL, PISTA_INTERNACIONAL, PISTA_SERTAO, PISTA_CENTRO, PISTA_QUARTO, PISTA_SUBSOLO]
+export const PISTA_SHIBUYA: PistaDef = {
+  id: "shibuya",
+  nome: "Circuito de Shibuya",
+  largura: 12,
+  grama: 1.6, // a calçada até a barreira de concreto
+  ambiente: "toquio",
+  pecas: [
+    { tipo: "reta", m: 0, livre: true, nome: "Avenida do Telão" },
+    // o largo do cruzamento: raio aberto, dá para tomar rápido e lado a lado
+    { tipo: "arco", raio: 30, graus: 90, nome: "Cruzamento" },
+    { tipo: "reta", m: 170, nome: "Rua das Lanternas" },
+    { tipo: "arco", raio: 15, graus: -90, nome: "Esquina das Lanternas" },
+    { tipo: "reta", m: 90 },
+    { tipo: "arco", raio: 15, graus: 90, nome: "Esquina do Neon" },
+    { tipo: "reta", m: 150, nome: "Viela do Neon" },
+    { tipo: "arco", raio: 60, graus: 90, nome: "Curva do Trilho" },
+    // debaixo da linha do trem: a reta mais longa, cortada no meio pela chicane da pilastra
+    { tipo: "reta", m: 260, nome: "Sob o Trilho" },
+    { tipo: "arco", raio: 22, graus: -40, nome: "Chicane do Trem" },
+    { tipo: "reta", m: 10 },
+    { tipo: "arco", raio: 22, graus: 40 },
+    { tipo: "reta", m: 240 },
+    { tipo: "arco", raio: 17, graus: 90, nome: "Esquina da Estação" },
+    { tipo: "reta", m: 0, livre: true, nome: "Avenida Expressa" },
+    { tipo: "arco", raio: 22, graus: 90, nome: "Esquina da Ladeira" },
+    { tipo: "reta", m: 80 }, // o grid nasce 40 m antes da linha: na reta, não na esquina
+  ],
+}
+
+/**
+ * As pistas do protótipo, na ordem da tecla X (e dos cartões do lobby): Autódromo, Serra,
+ * Rua do Porto, Planalto, Litoral, Internacional, Sertão, Centro, Quarto, Subsolo e Shibuya. Só
+ * dados, sem Three: o lobby lê daqui sem carregar o 3D. A lista só cresce no fim (o desafio do dia
+ * e os recordes contam com a ordem).
+ */
+export const PISTAS: PistaDef[] = [PISTA_TESTE, PISTA_SERRA, PISTA_PORTO, PISTA_PLANALTO, PISTA_LITORAL, PISTA_INTERNACIONAL, PISTA_SERTAO, PISTA_CENTRO, PISTA_QUARTO, PISTA_SUBSOLO, PISTA_SHIBUYA]
 
 /** Percorre as peças com as retas livres em `livres` metros. Devolve as amostras e o erro de fechamento. */
 function percorrer(def: PistaDef, livres: number[]) {

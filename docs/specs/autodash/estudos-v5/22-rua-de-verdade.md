@@ -105,3 +105,36 @@ O exemplo do dono é realista: é o dilema de endurance (peça leve e forte, mas
 | 3 | Auditoria, documentação, checagem completa, preview | eu |
 
 Eu coordeno: divido arquivos, reviso, confiro na tela, commito uma frente por commit.
+
+## Pedidos do dono no mesmo dia (26/12, antes de sair por ~11 h)
+
+> quero aquela camada fina de agua quando chove, mapas bem detalhados de fundo - não qualidade alta,
+> mas com todo o conteúdo que faz um cenário e vivo e meio que cria uma história daquela terra -, quero
+> que a chuva fique mais legal no pára-brisa - mais real, chuva de vdd, não aquele png, e com limpador
+> de vdd -, faróis que iluminam e passam pela chuva com aquela sensação [...], possivelmente animações
+> de finalização no pódio, carros entrando na pit lane e dps o vencedor estourando um champanhe [...]
+> E além disso que citei, é encontrar tudo que possa "lembrar" essas situações e resolver também
+>
+> [...] montar dps um preview de tudo que eu preciso ver - inclusive, coloca uma opção pra eu poder
+> passar ou voltar pro próximo item do preview blz, pique do f8
+
+Autonomia total até ele voltar; qualidade e nada perdido ("até mesmo com um bot jogando o jogo e
+avaliando"). Eu coordeno; implementação por Opus 5.6 (animação) e Sonnet 5.6 (brief detalhado);
+pesquisa por Sonnet/Haiku (`22-briefs/pesquisa-*.md`).
+
+- **Frente 6, chuva de verdade:** película de água na pista (reflexo das luzes, poças, anéis das
+  gotas, spray), gotas no para-brisa que escorrem e refratam, limpador que varre de verdade, faróis
+  com feixe atravessando a chuva.
+- **Frente 7, fim de corrida:** volta de desaceleração, carros entrando na pit lane, parque fechado,
+  pódio com troféu e o vencedor estourando e espirrando champanhe.
+- **Frente 8, fundos vivos:** cada mapa ganha fundo com a história da terra (silhuetas em camadas,
+  vida ambiente), barato.
+- **Frente 9, tour do preview:** um modo tipo F8 com "próximo/voltar" passando por tudo que o dono
+  precisa ver.
+- **Frente 10, bot avaliador:** o bot joga cada pista e modo, mede e acusa o que quebrou.
+
+| Onda | Frentes |
+|---|---|
+| 2 | 6 Chuva · 7 Fim de corrida |
+| 3 | 4 Carreira-história · 5 Sorteio · 8 Fundos vivos |
+| 4 | 9 Tour · 10 Bot avaliador · auditoria · checagem · preview |

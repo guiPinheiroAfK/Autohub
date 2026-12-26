@@ -71,7 +71,7 @@ describe("pistas novas: chão duro até o muro", () => {
   // a física só muda nelas: nas antigas, só o Porto tem calçada (a volta do piloto das antigas é a
   // de ritmo.test, que compara com a tabela de antes)
   it("cidade, quarto e subsolo têm calçada; das antigas só o Porto", () => {
-    for (const d of PISTAS) expect(temCalcada(montarPista(d)), d.id).toBe(["porto", "centro", "quarto", "subsolo"].includes(d.id))
+    for (const d of PISTAS) expect(temCalcada(montarPista(d)), d.id).toBe(["porto", "centro", "quarto", "subsolo", "shibuya"].includes(d.id))
   })
   it("fora do asfalto, nas novas, a superfície é a do asfalto (não grama)", () => {
     for (const [id] of NOVAS) {
@@ -171,6 +171,6 @@ describe("pistas novas: interior sem céu", () => {
       if (d.prova.pista === "quarto" || d.prova.pista === "subsolo") expect(d.prova.clima?.tempo, dia).not.toBe("chuva")
       const [a, m, x] = dia.split("-").map(Number); dia = diaDe(new Date(a, m - 1, x + 1, 12))
     }
-    expect(novas.size).toBe(3)
+    expect(novas.size).toBe(4) // as três do estudo 19 e Shibuya (estudo 22)
   })
 })

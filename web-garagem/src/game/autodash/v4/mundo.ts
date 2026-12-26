@@ -405,9 +405,9 @@ export const aoLongo = (c: Carro, x: number, y: number) => (x - c.x) * Math.cos(
 
 /**
  * Pista de rua ou coberta: em volta do asfalto há chão duro até o muro, não grama. O Porto e o
- * Centro têm calçada, o Quarto o plástico do autorama e o Subsolo o piso da garagem (estudo 19).
+ * Centro (e Shibuya, estudo 22) têm calçada, o Quarto o plástico do autorama e o Subsolo o piso da garagem (estudo 19).
  */
-const COM_CALCADA: ReadonlySet<string> = new Set(["porto", "cidade", "quarto", "subsolo"])
+const COM_CALCADA: ReadonlySet<string> = new Set(["porto", "cidade", "quarto", "subsolo", "toquio"])
 export const temCalcada = (p: Pista) => COM_CALCADA.has(p.def.ambiente ?? "dia")
 
 /** O carro está na área de escape asfaltada (pista.ts ESCAPE), por fora da curva? */

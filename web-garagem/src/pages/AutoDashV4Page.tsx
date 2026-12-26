@@ -1,10 +1,13 @@
 import { useState } from "react"
+import { jaViuAbertura } from "@/game/autodash/v4/abertura"
 import { lerCampeonato, proximaProva } from "@/game/autodash/v4/campeonato"
 import { gravarCarreira, lerCarreira } from "@/game/autodash/v4/carreira"
 import { largar, provaDaEtapa } from "@/game/autodash/v4/carreira-eventos"
 import type { DesafioDoDia } from "@/game/autodash/v4/desafio-do-dia"
 import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
+import { lerOpcoes } from "@/game/autodash/v4/opcoes"
 import type { Prova } from "@/game/autodash/v4/prova"
+import { Abertura } from "./autodash-v4/Abertura"
 import { CartaoDesafio } from "./autodash-v4/CartaoDesafio"
 import { Lobby } from "./autodash-v4/Lobby"
 import { TelaJogo } from "./autodash-v4/TelaJogo"
@@ -26,6 +29,12 @@ type Jogo =
  */
 export default function AutoDashV4Page() {
   const [jogo, setJogo] = useState<Jogo | null>(null)
+  /**
+   * A abertura de Shibuya (estudo 22) abre sozinha só na primeira vez, e não com a câmera calma
+   * nem com "reduzir movimento" no sistema (o botão em Controles e som ainda a mostra). Um desafio
+   * de amigo no endereço vai direto ao cartão.
+   */
+  const [abertura, setAbertura] = useState(() => !jaViuAbertura() && !lerOpcoes().calma && !movimentoReduzido() && !temDesafioNoEndereco())
   /** Depois de uma etapa o lobby já abre na tabela da copa. */
   const [naTabela, setNaTabela] = useState(false)
   /** Depois de uma prova da carreira o lobby abre no hub dela. */
@@ -44,6 +53,7 @@ export default function AutoDashV4Page() {
     setNaCarreira(!!p?.daCarreira); setNaTabela(!!p?.campeonato && !p.daCarreira); setJogo(null)
   }
 
+  if (abertura) return <Abertura aoFim={() => setAbertura(false)} />
   if (!jogo) {
     return (
       <>
@@ -58,6 +68,7 @@ export default function AutoDashV4Page() {
           aoEvento={() => jogar({ tipo: "evento" })}
           aoEtapa={correrEtapa}
           aoDesafioDoDia={(dia) => jogar({ tipo: "prova", prova: dia.prova, dia })}
+          aoAbertura={() => setAbertura(true)}
         />
         <CartaoDesafio aoAceitar={(desafio) => jogar({ tipo: "amigo", desafio })} />
       </>
@@ -77,3 +88,6 @@ export default function AutoDashV4Page() {
     />
   )
 }
+
+const movimentoReduzido = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+const temDesafioNoEndereco = () => typeof location !== "undefined" && (location.search.includes("desafio=") || location.hash.startsWith("#d="))

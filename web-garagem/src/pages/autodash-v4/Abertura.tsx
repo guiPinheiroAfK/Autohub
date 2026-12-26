@@ -1,0 +1,148 @@
+import { useEffect, useRef, useState } from "react"
+import { type Abertura as Filme, DURACAO, ELENCO, ROTEIRO, marcarAberturaVista } from "@/game/autodash/v4/abertura"
+import { aparelhoDeToque, graficosLeves, lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
+
+/**
+ * A abertura de Shibuya (estudo 22; abertura.ts): na primeira vez que a V4 abre, e depois pelo
+ * botão "Ver a abertura" em Controles e som. Tela cheia, faixas de cinema, o letreiro de cada
+ * carro na tomada dele e o nome do jogo no fim. Qualquer tecla, clique ou toque pula. O 3D só é
+ * baixado aqui; sem WebGL, a abertura some sozinha e o lobby segue.
+ *
+ * O navegador só toca som depois de um gesto: quem chegou clicando já fez um (o filme começa
+ * com som); quem abriu o endereço direto vê "toque para começar" (o toque liga o som e o filme).
+ */
+export function Abertura({ aoFim }: { aoFim: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const filme = useRef<Filme | null>(null)
+  const fim = useRef(aoFim)
+  fim.current = aoFim
+  // "carregando" → "espera" (sem gesto ainda: toque para começar) → "rodando" → "saindo"
+  const [fase, setFase] = useState<"carregando" | "espera" | "rodando" | "saindo">("carregando")
+  const [tomada, setTomada] = useState(0)
+  const [titulo, setTitulo] = useState(0)
+  const faseRef = useRef(fase)
+  faseRef.current = fase
+
+  useEffect(() => {
+    let vivo = true, raf = 0, antes = 0
+    const o = lerOpcoes(), leve = graficosLeves(o, aparelhoDeToque())
+    const ajustar = () => filme.current?.tamanho(Math.max(320, innerWidth), Math.max(180, innerHeight))
+    const quadro = (t: number) => {
+      const f = filme.current
+      if (!vivo || !f) return
+      const dt = antes ? (t - antes) / 1000 : 1 / 60
+      antes = t
+      if (faseRef.current === "rodando" || faseRef.current === "saindo") {
+        const q = f.quadro(dt)
+        setTomada(q.k)
+        setTitulo(Math.round(q.titulo * 20) / 20)
+        if (q.fim && faseRef.current === "rodando") sair()
+      }
+      raf = requestAnimationFrame(quadro)
+    }
+    import("@/game/autodash/v4/abertura")
+      .then(({ Abertura: A }) => A.abrir(canvas.current!, leve))
+      .then((f) => {
+        if (!vivo) { f.fechar(); return }
+        filme.current = f
+        ajustar()
+        // o primeiro quadro já desenhado (a cidade parada) por baixo do "toque para começar"
+        f.quadro(0)
+        const gesto = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive ?? false
+        if (gesto) comecar()
+        else setFase("espera")
+        raf = requestAnimationFrame(quadro)
+      })
+      .catch(() => { marcarAberturaVista(); fim.current() }) // sem WebGL: o lobby segue sem abertura
+    addEventListener("resize", ajustar)
+    return () => {
+      vivo = false
+      cancelAnimationFrame(raf)
+      removeEventListener("resize", ajustar)
+      filme.current?.fechar(); filme.current = null
+    }
+    // a abertura monta uma vez (comecar e sair só leem refs)
+  }, [])
+
+  const comecar = () => {
+    const f = filme.current
+    if (!f) return
+    const o = lerOpcoes()
+    f.ligarSom(o, ler(CHAVE_MUDO) === "1")
+    marcarAberturaVista() // visto ao começar: se a aba fechar no meio, não volta a abrir sozinha
+    setFase("rodando")
+  }
+  const sair = () => {
+    if (faseRef.current === "saindo") return
+    setFase("saindo")
+    filme.current?.calar()
+    setTimeout(() => fim.current(), 600)
+  }
+
+  // qualquer tecla, clique ou toque: na espera começa, rodando pula
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent | PointerEvent) => {
+      if ("key" in e && (e.key === "Shift" || e.key === "Control" || e.key === "Alt" || e.key === "Meta")) return
+      e.preventDefault()
+      if (faseRef.current === "espera") comecar()
+      else if (faseRef.current === "rodando") sair()
+    }
+    addEventListener("keydown", tecla)
+    addEventListener("pointerdown", tecla)
+    return () => { removeEventListener("keydown", tecla); removeEventListener("pointerdown", tecla) }
+  }, [])
+
+  const tm = ROTEIRO[tomada], quem = tm?.letreiro ? ELENCO[tm.alvo] : null
+  const primeira = fase === "rodando" && tomada === 0
+  return (
+    <div
+      className="fixed inset-0 z-[100] select-none overflow-hidden bg-black text-white transition-opacity duration-500"
+      style={{ opacity: fase === "saindo" ? 0 : 1, touchAction: "none" }}
+      role="dialog"
+      aria-label="Abertura do AutoDash: corrida de noite em Shibuya"
+    >
+      <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
+      {/* as faixas de cinema */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[9vh] bg-black" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[9vh] bg-black" />
+
+      {/* a hora e o lugar, na primeira tomada */}
+      <div className="pointer-events-none absolute left-[6vw] top-[13vh] font-mono text-[clamp(11px,1.6vw,16px)] tracking-[0.35em] text-white/80 transition-opacity duration-700" style={{ opacity: primeira ? 1 : 0 }}>
+        TÓQUIO · SHIBUYA · 02:47
+      </div>
+
+      {/* o letreiro do carro da tomada */}
+      <div key={tomada} className="pointer-events-none absolute bottom-[13vh] left-[6vw] animate-[abertura-letreiro_3s_ease-out_both]" style={{ display: quem && fase !== "espera" ? "block" : "none" }}>
+        <div className="h-[3px] w-16 bg-[#22e2ff] shadow-[0_0_12px_#22e2ff]" />
+        <div className="mt-2 text-[clamp(26px,5vw,56px)] font-black italic leading-none tracking-tight" style={{ textShadow: "0 0 18px rgba(255,63,191,.65)" }}>{quem?.nome}</div>
+        <div className="mt-1 text-[clamp(11px,1.5vw,15px)] uppercase tracking-[0.2em] text-white/75">{quem?.linha}</div>
+      </div>
+
+      {/* o nome do jogo, no fim */}
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center" style={{ opacity: titulo }}>
+        <div
+          className="text-[clamp(44px,11vw,150px)] font-black italic leading-none tracking-tight"
+          style={{ color: "#fff", textShadow: "0 0 8px #fff, 0 0 26px #ff3fbf, 0 0 60px #ff3fbf, 0 0 110px #22e2ff", transform: `scale(${1.08 - 0.08 * titulo})` }}
+        >
+          AUTODASH
+        </div>
+        <div className="mt-3 text-[clamp(12px,2vw,20px)] font-semibold uppercase tracking-[0.6em] text-[#9ff5ff]" style={{ textShadow: "0 0 12px #22e2ff" }}>V4 · noite de neon</div>
+      </div>
+
+      {fase === "carregando" && <div className="absolute inset-0 flex items-center justify-center text-[13px] tracking-[0.3em] text-white/60">CARREGANDO TÓQUIO…</div>}
+      {fase === "espera" && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/55">
+          <div className="text-[clamp(18px,3vw,28px)] font-bold tracking-[0.2em]">TOQUE PARA COMEÇAR</div>
+          <div className="text-[12px] text-white/60">ou aperte qualquer tecla · com som</div>
+        </div>
+      )}
+      {fase === "rodando" && (
+        <div className="pointer-events-none absolute bottom-[3vh] right-[4vw] text-[11px] uppercase tracking-[0.2em] text-white/45">
+          qualquer tecla ou toque pula · {Math.round(DURACAO)} s
+        </div>
+      )}
+      <style>{"@keyframes abertura-letreiro{0%{opacity:0;transform:translateX(-24px)}12%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}"}</style>
+    </div>
+  )
+}

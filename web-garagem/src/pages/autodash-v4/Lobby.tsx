@@ -54,6 +54,8 @@ interface Props {
   /** Abre já no hub da carreira (voltou de uma prova dela), e corre um evento dela. */
   naCarreira?: boolean
   aoProva: (p: Prova) => void
+  /** Rever a abertura de Shibuya (estudo 22): o botão fica em Controles e som. */
+  aoAbertura?: () => void
 }
 
 type NomeJanela = "recordes" | "comandos" | "controles" | "garagem" | "campeonato" | "conquistas" | "carreira"
@@ -82,7 +84,7 @@ const DEITADO: Margens = { esquerda: 0, direita: 0, topo: 60, base: 0 }
  * eventos e os amigos na coluna da esquerda); no celular empilha e rola. Cada troca grava na
  * hora as chaves que o jogo lê (salvos.ts).
  */
-export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela, naCarreira, aoProva }: Props) {
+export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela, naCarreira, aoProva, aoAbertura }: Props) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
   const [janela, setJanela] = useState<NomeJanela | null>(naCarreira ? "carreira" : naTabela ? "campeonato" : null)
   const [aba, setAba] = useState<Aba>("prova")
@@ -271,6 +273,12 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
         {janela === "controles" && (
           <Janela titulo="Controles e som" aoFechar={fechar} className="w-[min(46rem,94vw)]">
             <div className="mb-4 border-b border-border pb-4"><OpcoesDoAparelho toque={toque} /></div>
+            {aoAbertura && (
+              <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4 text-[13px]">
+                <span className="text-muted-foreground">A abertura: quatro JDM preparados, de noite em Shibuya (uns 40 s).</span>
+                <button type="button" onClick={() => { fechar(); aoAbertura() }} className="shrink-0 rounded-md border border-border px-3 py-1.5 font-semibold hover:bg-muted">Ver a abertura</button>
+              </div>
+            )}
             <Controles />
           </Janela>
         )}
