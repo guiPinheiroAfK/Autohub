@@ -1,4 +1,5 @@
-// A abertura de Shibuya (estudo 22, frente 3): o roteiro dura o que o dono pediu (30 a 45 s), as
+// A abertura de Shibuya (estudo 22, frente 3): o roteiro dura o que o dono pediu (30 a 45 s; em
+// 26/12, "pode até ser mais longa e com mais drift pesado": de 55 a 75 s), as
 // tomadas emendam, os quatro JDM correm de verdade (a física e a disputa dos rivais) sem bater
 // nem parar, juntos no quadro, e cada câmera baixa fica do lado de dentro do muro, perto de quem
 // ela filma. A marca de "já viu" só abre a abertura sozinha uma vez.
@@ -18,10 +19,12 @@ import { PRONTOS, normalizarVisual } from "../visual"
 const memoria = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) } } }
 
 describe("abertura: o roteiro", () => {
-  it("dura de 30 a 45 s, com as tomadas de filme pedidas, e o nome do jogo no fim", () => {
-    expect(DURACAO).toBeGreaterThanOrEqual(30)
-    expect(DURACAO).toBeLessThanOrEqual(45)
-    expect(ROTEIRO.map((t) => t.tipo)).toEqual(expect.arrayContaining(["cidade", "rasante", "parachoque", "travelling", "roda", "escape", "grua"]))
+  it("dura de 55 a 75 s, com as tomadas de filme pedidas (as do drift e as de dentro também), e o nome do jogo no fim", () => {
+    expect(DURACAO).toBeGreaterThanOrEqual(55)
+    expect(DURACAO).toBeLessThanOrEqual(75)
+    expect(ROTEIRO.map((t) => t.tipo)).toEqual(expect.arrayContaining(["cidade", "rasante", "parachoque", "travelling", "roda", "escape", "grua", "pneu", "volante", "cambio", "reta", "tandem", "porta", "topo"]))
+    // o suspense abre o filme: o pneu primeiro, nenhum carro inteiro antes dele
+    expect(ROTEIRO[0].tipo).toBe("pneu")
     expect(ROTEIRO.at(-1)!.tipo).toBe("grua")
     expect(brilhoDoTitulo(0)).toBe(0)
     expect(brilhoDoTitulo(DURACAO - 0.01)).toBe(1)
@@ -77,8 +80,12 @@ describe("abertura: a corrida e as câmeras", () => {
       if (o.de[2] < 5) {
         // a câmera baixa: dentro do muro, e perto de quem filma (a rasante, a de TV e a grua esperam o carro chegar)
         expect(Math.abs(projetar(p, o.de[0], o.de[1], rs[tomada.alvo].proj.i).lado), `${tomada.tipo} em ${t.toFixed(2)} s`).toBeLessThanOrEqual(p.muro - 0.25)
-        expect(d, `${tomada.tipo} em ${t.toFixed(2)} s`).toBeLessThan(tomada.tipo === "rasante" || tomada.tipo === "tv" || tomada.tipo === "grua" ? 160 : 20)
+        // (e as fixas do drift e da reta longa, que veem os carros chegar de longe)
+        const espera = ["rasante", "tv", "grua", "reta", "tandem"].includes(tomada.tipo)
+        expect(d, `${tomada.tipo} em ${t.toFixed(2)} s`).toBeLessThan(espera ? 160 : 20)
       }
+      // pela janela (volante, câmbio): do lado de fora da lataria, nunca dentro do carro olhando o muro
+      if (tomada.tipo === "volante" || tomada.tipo === "cambio") expect(d, `${tomada.tipo} em ${t.toFixed(2)} s`).toBeGreaterThan(1.15)
       vistos.add(k)
     }
     expect(vistos.size).toBe(ROTEIRO.length)
@@ -89,8 +96,10 @@ describe("abertura: a corrida e as câmeras", () => {
       expect(r.guinchado, r.nome).toBeFalsy()
       expect(velocidade(r.carro) * 3.6, r.nome).toBeGreaterThan(40)
     }
-    // o pelotão junto: cabe no quadro das câmeras de perto (medido: 15 a 60 m)
-    expect(espMax).toBeLessThan(80)
+    // o pelotão junto: cabe no quadro das câmeras de perto (medido: 15 a 60 m). Com o drift
+    // (26/12), o tandem perde na Esquina da Ladeira enquanto o RAIJIN e o ONI correm, e o pelotão
+    // abre até ~88 m na reta do começo (13 s); no Cruzamento os dois o alcançam (20 a 75 m depois)
+    expect(espMax).toBeLessThan(95)
     // e na tomada do escape o herói reduz para a Curva do Trilho (é aí que a chama estoura)
     expect(reduziuNoEscape).toBe(true)
   }, 30_000)
@@ -124,7 +133,7 @@ describe("abertura: na cena", () => {
     expect(visto.olhares).toBe(quadros)
     expect(visto.heroi).toBe(quadros + 1)
     expect(new Set(visto.rivais)).toEqual(new Set([3]))
-    expect(visto.tipos.size).toBe(ROTEIRO.length)
+    expect(visto.tipos.size).toBe(new Set(ROTEIRO.map((t) => t.tipo)).size)
     expect(q.titulo).toBe(1)
     // num quadro de 1 s (aparelho travado) o filme anda só 1/15 s: não pula tomada
     const b = Abertura.naCena(cena as unknown as Cena3D, montarPista(PISTA_SHIBUYA), new OuvidoDaCamera())

@@ -1,11 +1,14 @@
 // AutoDash V4 — a abertura (estudo 22, frente 3; dono, 26/12: "Na primeira vez que entra no jogo
 // ter uma animação muito pika dos carros correndo; som, cidade pique Shibuya… carros bem JDM bem
-// modificados… neon e pá"). Uns 40 s no próprio motor do jogo, de noite no Circuito de Shibuya:
+// modificados… neon e pá"). Uns 60 s no próprio motor do jogo, de noite no Circuito de Shibuya:
 // quatro JDM preparados (os visuais prontos "Shibuya ·" da garagem) correndo de verdade, com a
 // física e a disputa dos rivais (nada de animação feita à mão), e a câmera cortando como num
 // filme: o helicóptero sobre o Cruzamento, a câmera rasante no chão, a do para-choque, o travelling
 // de lado, a roda de perto, a perseguição, o escape estourando na redução, a de TV e a grua que
-// sobe até o nome do jogo.
+// sobe até o nome do jogo. Desde 26/12 (dono: "mais drift pesado", "suspense na entrada dos carros
+// mostrando só pneu lixando num drift, caindo numa reta bruta, aquela puxada passando no volante, na
+// marcha"), o TAIFU e o KITSUNE vão de lado em tandem na Esquina da Ladeira e no Cruzamento
+// (abertura-drift.ts), e o filme abre só no pneu, passa pelo volante e pela alavanca.
 //
 // Este arquivo não traz o Three.js: o roteiro, as câmeras e a corrida são contas (testáveis sem
 // tela), e a cena e o som entram por `import()` só quando a abertura abre (o lobby segue leve).
@@ -14,7 +17,8 @@ import { CARROS } from "./carros"
 import { cameraDeTv, lente, type Olhar } from "./camera-replay"
 import { PASSO, PISTA_SHIBUYA, type Pista, montarPista, pontoLateral, projetar } from "./pista"
 import { semAntecipar } from "./disputa"
-import { type Rival, type RivalDef, colisoes, novosRivais, passoRivais } from "./rivais"
+import { type Rival, type RivalDef, colisoes, novosRivais } from "./rivais"
+import { type DriftDoFilme, type JanelaDeDrift, deLado, novoDriftDoFilme, passoComDrift } from "./abertura-drift"
 import { fatorPara } from "./ritmo"
 import { PRONTOS, VISUAL_PADRAO, type VisualCarro, formaDoCarro } from "./visual"
 import type { MotorV4 } from "./som"
@@ -44,27 +48,57 @@ export function visualDoElenco(k: number): VisualCarro {
 }
 export const motorDoElenco = (k: number): MotorV4 => CARROS.find((c) => c.id === ELENCO[k].id)!.motor
 
-export type TipoTomada = "cidade" | "rasante" | "parachoque" | "travelling" | "roda" | "perseguicao" | "escape" | "tv" | "grua"
+export type TipoTomada =
+  | "cidade" | "rasante" | "parachoque" | "travelling" | "roda" | "perseguicao" | "escape" | "tv" | "grua"
+  // as do drift e da pilotagem (dono, 26/12: "suspense na entrada dos carros mostrando só pneu lixando
+  // num drift, caindo numa reta bruta, aquela puxada passando no volante, na marcha, no engate")
+  | "pneu" | "volante" | "reta" | "cambio" | "tandem" | "porta" | "topo"
 export interface Tomada {
   tipo: TipoTomada
   /** s que a tomada dura. */
   dura: number
   /** Quem a câmera segue (índice do ELENCO). */
   alvo: number
+  /** O outro do tandem (as tomadas do drift enquadram os dois). */
+  par?: number
   /** O letreiro do carro (nome e linha do ELENCO) aparece nesta tomada. */
   letreiro?: boolean
 }
 
-/** O filme, tomada a tomada (≈ 43 s; os cortes são secos, como na TV). */
+/**
+ * O filme, tomada a tomada (≈ 62 s; os cortes são secos, como na TV, e caem nos eventos da física:
+ * o chute do drift, a troca de marcha, a redução que estoura no escape). Medido na corrida da
+ * abertura (mesma semente, sempre igual):
+ * - 0 a 5,3 s, o suspense na Esquina da Ladeira: só o pneu de trás, freando e reduzindo de 4ª para
+ *   1ª (1,4, 2,1 e 3,0 s), o chute (3,4 s) e a traseira lixando de lado; o volante puxado no
+ *   contraesterço; corte seco para a reta (o pé no fundo, 2ª para 3ª em 7,3 s) e a alavanca na
+ *   troca de 3ª para 4ª (9,8 s);
+ * - 12 a 21 s, o tandem no Cruzamento: o helicóptero vê o pelotão chegar, o KITSUNE chuta (16,9 s)
+ *   e o TAIFU vai atrás (17,4 s): a câmera no para-choque dele olhando a porta do outro, a de fora
+ *   da curva com os dois de lado e a de cima na saída;
+ * - depois a corrida como antes: as Esquinas, a Viela do Neon de lente longa, o escape estourando
+ *   na redução da Curva do Trilho (37,4 s), a perseguição, a de TV na chicane, a alavanca reduzindo
+ *   para a Esquina da Estação (51,4 e 52,9 s) e a grua com o nome do jogo.
+ */
 export const ROTEIRO: readonly Tomada[] = [
+  { tipo: "pneu", dura: 4.3, alvo: 0 },
+  { tipo: "volante", dura: 1, alvo: 0 },
+  { tipo: "reta", dura: 3, alvo: 0 },
+  { tipo: "cambio", dura: 2.1, alvo: 0 },
+  { tipo: "rasante", dura: 1.6, alvo: 0 },
   { tipo: "cidade", dura: 5.5, alvo: 0 },
-  { tipo: "rasante", dura: 4, alvo: 0 },
-  { tipo: "parachoque", dura: 4, alvo: 0 },
-  { tipo: "travelling", dura: 5, alvo: 0, letreiro: true },
-  { tipo: "roda", dura: 3.2, alvo: 2, letreiro: true },
-  { tipo: "escape", dura: 4, alvo: 0 }, // a freada da Curva do Trilho: ele reduz e o escape estoura
-  { tipo: "perseguicao", dura: 4.3, alvo: 1, letreiro: true },
-  { tipo: "tv", dura: 4.5, alvo: 3, letreiro: true },
+  { tipo: "porta", dura: 1.2, alvo: 0, par: 2 },
+  { tipo: "tandem", dura: 1.1, alvo: 0, par: 2 },
+  { tipo: "topo", dura: 1.4, alvo: 0, par: 2 },
+  { tipo: "parachoque", dura: 2.8, alvo: 0 },
+  { tipo: "travelling", dura: 4.5, alvo: 0, letreiro: true },
+  { tipo: "roda", dura: 3, alvo: 2, letreiro: true },
+  { tipo: "reta", dura: 4.3, alvo: 0 }, // a Viela do Neon, de lente longa
+  { tipo: "escape", dura: 3.4, alvo: 0 }, // a freada da Curva do Trilho: ele reduz e o escape estoura
+  { tipo: "perseguicao", dura: 4, alvo: 1, letreiro: true },
+  { tipo: "tv", dura: 4.4, alvo: 3, letreiro: true },
+  { tipo: "rasante", dura: 3.5, alvo: 0 },
+  { tipo: "cambio", dura: 2.6, alvo: 0 }, // a redução para a Esquina da Estação, a mão na alavanca
   { tipo: "grua", dura: 8.5, alvo: 0 },
 ]
 export const DURACAO = ROTEIRO.reduce((s, t) => s + t.dura, 0)
@@ -90,34 +124,58 @@ export function brilhoDoTitulo(t: number): number {
 }
 
 /**
- * Onde a corrida começa: o pelotão lançado na Avenida do Telão, uns 170 m antes do Cruzamento
- * (o helicóptero o vê atravessar a praça), em fila dupla a `entre` m, o TAIFU por último, no
- * máximo do piloto (o fator 1 de ritmo.ts), colado neles. Os da frente pedem `tempo` s de volta,
- * cada casa à frente `frenteMaisLenta` / 3 s mais lenta: quem vem atrás perde no tráfego (a
- * disputa segura distância), e assim o pelotão fica a 15 a 50 m do começo ao fim (medido).
+ * Onde a corrida começa: o pelotão lançado no fim da Avenida Expressa, uns 105 m antes da Esquina
+ * da Ladeira (o suspense do drift; antes de 26/12 largava na Avenida do Telão, s 175), em fila
+ * dupla a `entre` m, o TAIFU por último, no máximo do piloto (o fator 1 de ritmo.ts), colado neles.
+ * Os da frente pedem `tempo` s de volta, cada casa à frente `frenteMaisLenta` / 3 s mais lenta:
+ * quem vem atrás perde no tráfego (a disputa segura distância). Quem não vai de lado (o RAIJIN e o
+ * ONI) pede `semDrift` s a mais: o tandem perde nas curvas de lado, e assim o pelotão fica a 20 a
+ * 75 m quase o filme todo (medido; ~88 m logo depois da Ladeira).
  */
-export const LARGADA = { s: 175, entre: 6, lado: 2.4, tempo: 59, frenteMaisLenta: 1.5, heroi: -1 }
+export const LARGADA = { s: 1840, entre: 6, lado: 2.4, tempo: 59, frenteMaisLenta: 1.5, heroi: -1, semDrift: 2 }
 export const SEMENTE = 2212
 
 /** O elenco na pista, já andando (headless: o mesmo que a abertura simula, para os testes). */
-export function montarElenco(p: Pista): Rival[] {
+export function montarElenco(p: Pista, janelas: readonly JanelaDeDrift[] = JANELAS): Rival[] {
   const L = LARGADA
   const quais: RivalDef[] = ELENCO.map((e, k) => {
     // o herói larga atrás (casa 3) e os outros na frente, em fila dupla
     const casa = k === HEROI ? 3 : k - 1, carro = CARROS.find((c) => c.id === e.id)!
-    const tempo = L.tempo + (k === HEROI ? L.heroi : L.frenteMaisLenta * (3 - casa) / 3)
+    // quem não vai de lado (o RAIJIN e o ONI) corre `semDrift` s mais devagar por volta: o tandem
+    // perde nas curvas de lado e o pelotão segue junto
+    const deLado = janelas.some((j) => j.quem.includes(k))
+    const tempo = L.tempo + (k === HEROI ? L.heroi : L.frenteMaisLenta * (3 - casa) / 3) + (deLado ? 0 : L.semDrift)
     return {
       nome: e.nome, fator: fatorPara(p.def.id, e.id, tempo) ?? 0.97, pintura: visualDoElenco(k).pintura,
       adiante: L.s + (3 - casa) * L.entre, lado: (casa % 2 ? -1 : 1) * L.lado, idCarro: e.id, def: carro.def,
     }
   })
   // sem a antecipação de Shibuya da disputa (`semAntecipar`): o filme foi acertado sem ela
-  return novosRivais(semAntecipar(p), CARROS[0].def, quais, SEMENTE, false)
+  const rs = novosRivais(semAntecipar(p), CARROS[0].def, quais, SEMENTE, false)
+  DRIFTS.set(rs, novoDriftDoFilme(rs, janelas))
+  return rs
 }
 
-/** Um passo da corrida da abertura (1/HZ s): os quatro disputam e se tocam como os rivais do jogo. */
+/**
+ * As curvas de drift do filme (abertura-drift.ts): o TAIFU e o KITSUNE (os dois de tração
+ * traseira) em tandem, de lado na Esquina da Ladeira (o suspense do começo: só o pneu lixando) e
+ * na Esquina da Estação (o drift pesado antes da grua).
+ */
+export const JANELAS: readonly JanelaDeDrift[] = [
+  { curva: "Esquina da Ladeira", quem: [HEROI, 2], antes: 110, depois: 25, entra: 11 },
+  { curva: "Cruzamento", quem: [HEROI, 2], antes: 120, depois: 30, entra: 16 },
+]
+const DRIFTS = new WeakMap<readonly Rival[], DriftDoFilme>()
+/** O drift do filme destes rivais (o de `montarElenco`; outra lista ganha um na hora). */
+export function driftDoElenco(rs: Rival[]): DriftDoFilme {
+  let d = DRIFTS.get(rs)
+  if (!d) { d = novoDriftDoFilme(rs, JANELAS); DRIFTS.set(rs, d) }
+  return d
+}
+
+/** Um passo da corrida da abertura (1/HZ s): os quatro disputam e se tocam como os rivais do jogo; nas curvas de drift, os dois do tandem vão de lado. */
 export function passoElenco(rs: Rival[], p: Pista, longe: number[], cs: Carro[]) {
-  passoRivais(rs, p, null, 1 / HZ)
+  passoComDrift(driftDoElenco(rs), rs, p, 1 / HZ)
   colisoes(cs, longe, 1 / HZ)
 }
 
@@ -138,8 +196,39 @@ export function pontoDoVoo(v: { x: number; y: number; rumo: number }, u: number)
 }
 
 /** O que a câmera guarda entre um quadro e outro da mesma tomada (o ponto fixo, o rumo suave). */
-export interface Memoria { k: number; fixo: [number, number, number] | null; rumo: number; lado: number }
-export const novaMemoria = (): Memoria => ({ k: -1, fixo: null, rumo: NaN, lado: 1 })
+export interface Memoria { k: number; fixo: [number, number, number] | null; rumo: number; lado: number; t: number }
+export const novaMemoria = (): Memoria => ({ k: -1, fixo: null, rumo: NaN, lado: 1, t: 0 })
+
+/**
+ * O tremor das câmeras presas no carro (para-choque, pneu, porta): m de vibração pela velocidade,
+ * até `max`, em senos de frequências que não batem (determinístico: o filme é sempre igual).
+ */
+export const TREMOR = { porMs: 0.0007, max: 0.035 }
+function tremor(t: number, v: number, eixo: number): number {
+  const a = Math.min(TREMOR.max, v * TREMOR.porMs)
+  return a * (Math.sin(t * 53.1 + eixo * 1.7) * 0.6 + Math.sin(t * 31.7 + eixo * 4.1) * 0.4)
+}
+
+/** s do chicote (a câmera fixa que chega varrendo de lado até o carro, no começo da tomada). */
+export const CHICOTE = 0.2
+/** A mira da câmera varrendo de lado até `para` nos primeiros `CHICOTE` s (o "whip pan"). */
+function chicote(para: Olhar["para"], de: Olhar["de"], tl: number, lado: number): Olhar["para"] {
+  if (tl >= CHICOTE) return para
+  const e = tl / CHICOTE, k = (1 - e * e * (3 - 2 * e)) * lado
+  const dx = para[0] - de[0], dy = para[1] - de[1]
+  return [para[0] - dy * k * 0.6, para[1] + dx * k * 0.6, para[2]]
+}
+
+/** A curva em que a amostra `i` está, ou a próxima (a menos de `ate` m). */
+function curvaPerto(p: Pista, i: number, ate = 80) {
+  let melhor = p.curvas[0], dmin = Infinity
+  for (const cv of p.curvas) {
+    const dentro = ((i - cv.ini + p.n) % p.n) <= ((cv.fim - cv.ini + p.n) % p.n)
+    const d = dentro ? 0 : ((cv.ini - i + p.n) % p.n) * PASSO
+    if (d < dmin) { dmin = d; melhor = cv }
+  }
+  return dmin <= ate ? melhor : null
+}
 
 const LEGAL = 0.6 // m para dentro do muro: a câmera nunca atravessa a barreira
 
@@ -152,6 +241,17 @@ function dentro(p: Pista, i: number, de: Olhar["de"]): Olhar["de"] {
 }
 
 /**
+ * A câmera inclinada (dono, 26/12: "jogo de câmera, ângulos... pique AcceleRacers"): rad por tipo
+ * de tomada, o lado alternando de um corte para o outro, e um balanço lento nas câmeras presas no carro.
+ */
+export const ROL: Partial<Record<Tomada["tipo"], number>> = { pneu: 0.16, porta: 0.12, parachoque: 0.08, tandem: 0.1, rasante: 0.09, perseguicao: 0.06, topo: 0.2 }
+
+export function rolDaTomada(tipo: Tomada["tipo"], k: number, u: number): number {
+  const r = ROL[tipo] ?? 0
+  return r === 0 ? 0 : (k % 2 ? -1 : 1) * r * (0.8 + 0.2 * Math.sin(u * 5 + k))
+}
+
+/**
  * A câmera da tomada `tm` no instante `u` (0..1 dela), olhando para os carros `cs` (com os índices
  * de pista `is`). `dt` suaviza o rumo das câmeras que andam com o carro (0 num corte).
  */
@@ -159,6 +259,10 @@ export function olharDaTomada(tm: Tomada, k: number, u: number, p: Pista, cs: re
   const c = cs[tm.alvo], i = is[tm.alvo], n = p.n, z = p.z[i] ?? 0
   const corte = m.k !== k
   if (corte) { m.k = k; m.fixo = null; m.rumo = NaN }
+  m.t += dt
+  const tl = u * tm.dura, v = Math.hypot(c.vx, c.vy), lx0 = -Math.sin(c.psi), ly0 = Math.cos(c.psi)
+  // o outro do tandem (sem par, o próprio alvo)
+  const o = cs[tm.par ?? tm.alvo]
   // o rumo da pista no carro, suave (o carro escorrega; a câmera não balança com ele)
   const rp = p.rumo[(i + Math.round(4 / PASSO)) % n]
   if (!Number.isFinite(m.rumo)) m.rumo = rp
@@ -167,7 +271,68 @@ export function olharDaTomada(tm: Tomada, k: number, u: number, p: Pista, cs: re
   // o lado do carro com mais pista livre (> 0 à esquerda), para a câmera de lado não ir no muro
   const ladoCarro = (x: number, y: number) => -(x - p.x[i]) * Math.sin(p.rumo[i]) + (y - p.y[i]) * Math.cos(p.rumo[i])
   const lc = ladoCarro(c.x, c.y)
+  // o lado da janela (1 a esquerda do carro): o pedido, se a câmera a 1,3 m dele ainda fica longe do muro; senão o outro
+  const janelaComEspaco = (quer: number) => {
+    const ld = (-Math.sin(c.psi) * -Math.sin(p.rumo[i]) + Math.cos(c.psi) * Math.cos(p.rumo[i])) >= 0 ? 1 : -1 // esquerda do carro = esquerda da pista?
+    return Math.abs(lc + quer * ld * 1.5) < p.meia - LEGAL - 0.3 ? quer : -quer
+  }
   switch (tm.tipo) {
+    case "pneu": {
+      // o suspense: só o pneu de trás, de perto e rente ao chão, do lado de fora da curva que vem
+      // (a traseira sai para lá); o carro quase não aparece, o asfalto passa e o pneu lixa de lado
+      if (corte) { const cv = curvaPerto(p, i, 400); m.lado = cv ? -cv.lado : lc >= 0 ? -1 : 1 }
+      const s = m.lado, wx = c.x - fx * c.def.b + lx0 * s * 0.85, wy = c.y - fy * c.def.b + ly0 * s * 0.85
+      const tz = tremor(m.t, v, 0)
+      const de: Olhar["de"] = [wx + lx0 * s * 1.05 - fx * (0.75 - 0.25 * u), wy + ly0 * s * 1.05 - fy * (0.75 - 0.25 * u), z + 0.26 + tz]
+      return { de: dentro(p, i, de), para: [wx + fx * 0.25, wy + fy * 0.25, z + 0.3], fov: 34 }
+    }
+    case "volante": {
+      // pela janela do piloto (ele senta à esquerda): as mãos puxando o volante no contraesterço
+      // colado no muro desse lado, a janela do outro (senão a câmera, puxada para dentro, cai dentro do carro)
+      const sj = janelaComEspaco(1)
+      const de: Olhar["de"] = [c.x + fx * 0.6 + lx0 * 1.35 * sj, c.y + fy * 0.6 + ly0 * 1.35 * sj, z + 1.12 + tremor(m.t, v, 1) * 0.5]
+      return { de: dentro(p, i, de), para: [c.x + fx * 0.05 + lx0 * 0.3, c.y + fy * 0.05 + ly0 * 0.3, z + 0.92], fov: 44 }
+    }
+    case "cambio": {
+      // pela janela do outro lado, na altura do console: a mão do piloto na alavanca, na troca
+      const sj = janelaComEspaco(-1)
+      const de: Olhar["de"] = [c.x + fx * 0.35 + lx0 * 1.3 * sj, c.y + fy * 0.35 + ly0 * 1.3 * sj, z + 1.02 + tremor(m.t, v, 2) * 0.5]
+      return { de: dentro(p, i, de), para: [c.x + fx * 0.05 + lx0 * 0.1, c.y + fy * 0.05 + ly0 * 0.1, z + 0.72], fov: 40 }
+    }
+    case "reta": {
+      // a reta bruta: a câmera rente ao chão lá na frente, na beira, lente longa; o carro vem
+      // crescendo no quadro com o pé no fundo (e a câmera chega varrendo de lado)
+      if (!m.fixo) {
+        const j = (i + Math.round(140 / PASSO)) % n, lado = (lc >= 0 ? -1 : 1) * (p.meia - 1)
+        const q = pontoLateral(p, j, lado)
+        m.fixo = [q.x, q.y, (p.z[j] ?? 0) + 0.45]; m.lado = lc >= 0 ? 1 : -1
+      }
+      const de = m.fixo, d = Math.hypot(c.x - de[0], c.y - de[1])
+      return { de, para: chicote([c.x, c.y, z + 0.6], de, tl, m.lado), fov: Math.max(12, Math.min(40, lente(d, 5))) }
+    }
+    case "tandem": {
+      // os dois de lado vistos de fora da curva, baixo e aberto: a câmera na beira de fora, no
+      // meio da curva, mirando entre os dois
+      if (!m.fixo) {
+        const cv = curvaPerto(p, i, 120), j = cv ? (cv.ini + Math.round(((cv.fim - cv.ini + n) % n) * 0.7)) % n : (i + Math.round(25 / PASSO)) % n
+        const q = pontoLateral(p, j, -(cv?.lado ?? 1) * (p.muro - LEGAL - 0.3))
+        m.fixo = [q.x, q.y, (p.z[j] ?? 0) + 0.75]; m.lado = cv?.lado ?? 1
+      }
+      const de = m.fixo, mx = (c.x + o.x) / 2, my = (c.y + o.y) / 2, d = Math.hypot(mx - de[0], my - de[1])
+      const vao = Math.hypot(c.x - o.x, c.y - o.y)
+      return { de, para: chicote([mx, my, z + 0.6], de, tl, m.lado), fov: Math.max(34, Math.min(80, lente(d, vao + 9))) }
+    }
+    case "porta": {
+      // presa no para-choque do herói, do lado do outro: a porta dele de lado, logo à frente
+      const s = ((o.x - c.x) * lx0 + (o.y - c.y) * ly0) >= 0 ? 1 : -1, tz = tremor(m.t, v, 3)
+      const de: Olhar["de"] = [c.x + fx * 2.2 + lx0 * s * 0.55, c.y + fy * 2.2 + ly0 * s * 0.55, z + 0.5 + tz]
+      return { de: dentro(p, i, de), para: [o.x, o.y, z + 0.65], fov: 60 }
+    }
+    case "topo": {
+      // de cima, entre os dois, descendo devagar: as duas traseiras abertas e a linha de borracha
+      const mx = (c.x + o.x) / 2, my = (c.y + o.y) / 2
+      return { de: [mx - rx * 7, my - ry * 7, z + 26 - 6 * u], para: [mx + rx * 2, my + ry * 2, z], fov: 52 }
+    }
     case "cidade": {
       // do alto, girando devagar em volta da praça, descendo enquanto o pelotão chega
       const v = centroDoCruzamento(p)
@@ -185,8 +350,9 @@ export function olharDaTomada(tm: Tomada, k: number, u: number, p: Pista, cs: re
       return { de, para: [c.x, c.y, z + 0.55], fov: Math.max(28, lente(d, 6.5)) }
     }
     case "parachoque":
-      // presa no para-choque da frente, rente ao chão, olhando adiante (o pelotão na frente)
-      return { de: dentro(p, i, [c.x + fx * 2.25 - fy * 0.5, c.y + fy * 2.25 + fx * 0.5, z + 0.4]), para: [c.x + fx * 30, c.y + fy * 30, z + 0.9], fov: 74 }
+      // presa no para-choque da frente, rente ao chão, olhando adiante (o pelotão na frente), e
+      // tremendo com a velocidade como uma câmera aparafusada no carro
+      return { de: dentro(p, i, [c.x + fx * 2.25 - fy * 0.5, c.y + fy * 2.25 + fx * 0.5, z + 0.4 + tremor(m.t, v, 4)]), para: [c.x + fx * 30, c.y + fy * 30, z + 0.9], fov: 74 }
     case "travelling": {
       // de lado, andando junto e ficando um pouco para trás: o carro inteiro de perfil
       // a câmera parte do próprio carro (ao longo do rumo suave e de través dele), não da amostra
@@ -329,6 +495,7 @@ export class Abertura {
     const { tomada, k, u } = tomadaEm(this.t)
     const c = this.cena
     c.olharDe = olharDaTomada(tomada, k, u, this.pista, cs, this.is, this.memoria, h)
+    c.olharDe.rol = rolDaTomada(tomada.tipo, k, u)
     const heroi = this.rivais[HEROI]
     c.sentir(0, 0, 0)
     c.desenharRivais(this.outros, h, this.isOutros)
@@ -339,20 +506,30 @@ export class Abertura {
     return { t: this.t, tomada, k, u, titulo: brilhoDoTitulo(this.t), fim: this.t >= DURACAO, kmh: Math.round(velocidade(cs[tomada.alvo]) * 3.6) }
   }
 
-  /** O herói é o motor da cena; o mais perto da câmera entre os outros, o "rival" do som. */
+  /**
+   * O herói é o motor da cena; o mais perto da câmera entre os outros, o "rival" do som. No drift
+   * (dono, 26/12: "os sons sejam mais agressivos"), tudo sai da física e do pé do piloto de drift:
+   * o gás de verdade dele (o chute com a embreagem leva o giro ao corte, e tirar o pé de giro alto
+   * solta os pipocos), o pneu cantando pela deriva (som-pneu.ts lê o carro), a batida no muro ou no
+   * outro (`impacto`); e o "rival" do som passa a ser o parceiro do tandem, o V6 berrando ao lado.
+   */
   private ouvir(dt: number) {
     const s = this.som
     if (!s) return
-    const o = this.ouvido, heroi = this.rivais[HEROI].carro
+    const o = this.ouvido, r0 = this.rivais[HEROI], heroi = r0.carro
     o.daCamera(this.cena.camera, dt)
     s.ouvir(o.de(heroi))
-    s.atualizar(heroi, { gas: this.rivais[HEROI].gas ?? 1, zebra: 0, grama: 0, impacto: 0, ar: velocidade(heroi) })
+    const impacto = r0.impacto; r0.impacto = 0
+    s.atualizar(heroi, { gas: r0.gas ?? 1, zebra: 0, grama: 0, impacto, ar: velocidade(heroi) })
     let melhor = -1, d2 = Infinity
-    this.rivais.forEach((r, k) => {
-      if (k === HEROI) return
-      const d = (r.carro.x - o.x) ** 2 + (r.carro.y - o.y) ** 2
-      if (d < d2) { d2 = d; melhor = k }
-    })
+    const drift = driftDoElenco(this.rivais)
+    for (let k = 0; k < this.rivais.length; k++) {
+      if (k === HEROI) continue
+      const r = this.rivais[k], d = (r.carro.x - o.x) ** 2 + (r.carro.y - o.y) ** 2
+      // de lado junto com o herói, o parceiro do tandem fica sendo o rival que se ouve
+      const peso = deLado(drift, HEROI) && deLado(drift, k) ? d / 16 : d
+      if (peso < d2) { d2 = peso; melhor = k }
+    }
     if (melhor < 0) { s.rival(null); return }
     const r = this.rivais[melhor], e = o.de(r.carro), cb = r.carro.cambio
     s.rival({ rpm: cb.rpm, dist: e.dist, aproxima: e.aproxima, lado: e.lado, gas: r.gas ?? 1, marcha: cb.marcha, trocando: cb.trocando > 0, cortou: cb.cortou, motor: motorDoElenco(melhor) })

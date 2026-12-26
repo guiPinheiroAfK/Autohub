@@ -1250,6 +1250,7 @@ export class Cena3D {
     this.camera.position.set(o.de[0], o.de[2], -o.de[1])
     this.camera.up.set(0, 1, 0)
     this.camera.lookAt(o.para[0], o.para[2], -o.para[1])
+    if (o.rol) this.camera.rotateZ(o.rol)
     if (this.camera.fov !== o.fov || this.camera.near !== 0.3) { this.camera.fov = o.fov; this.camera.near = 0.3; this.camera.updateProjectionMatrix() }
   }
 

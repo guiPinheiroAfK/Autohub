@@ -6,7 +6,8 @@ export const CAMERAS_REPLAY = ["tv", "atras", "capo", "alto", "livre"] as const
 export type CameraReplay = (typeof CAMERAS_REPLAY)[number]
 export const NOME_CAMERA: Record<CameraReplay, string> = { tv: "TV", atras: "Atrás", capo: "Capô", alto: "Helicóptero", livre: "Livre" }
 
-export interface Olhar { de: [number, number, number]; para: [number, number, number]; fov: number }
+/** `rol`: a câmera inclinada (rad, o "dutch angle" da abertura); sem ele, o horizonte reto. */
+export interface Olhar { de: [number, number, number]; para: [number, number, number]; fov: number; rol?: number }
 interface Alvo { x: number; y: number; z: number; psi: number; i: number }
 
 export const TV = {
