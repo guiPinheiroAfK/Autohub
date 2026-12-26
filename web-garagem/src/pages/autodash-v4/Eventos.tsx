@@ -5,6 +5,7 @@ import { lerCarreira, reais } from "@/game/autodash/v4/carreira"
 import { CONQUISTAS, lerProgresso } from "@/game/autodash/v4/conquistas"
 import { type DesafioDoDia, lerSequencia, seguidosAgora } from "@/game/autodash/v4/desafio-do-dia"
 import { cn } from "@/lib/utils"
+import { CARTAO_VIDRO } from "./estilo"
 import { ROTULO_BLOCO } from "./lobby/modos"
 
 /**
@@ -19,7 +20,7 @@ export function CartaoCarreira({ aoCarreira }: { aoCarreira: () => void }) {
       <h2 className={cn(ROTULO_BLOCO, "mb-1 block", !car && "text-[#9ff5ff]")}>{car ? "Sua carreira" : "Comece aqui"}</h2>
       <button
         type="button" onClick={aoCarreira} data-linha
-        className="group flex w-full items-center gap-3 rounded-2xl border border-[#ff3fbf]/45! bg-gradient-to-br from-[#2a0b2e]/90 via-[#140a1f]/90 to-[#0d0a18]/90 px-3.5 py-3 text-left shadow-[0_0_22px_rgba(255,63,191,0.18)] outline-none backdrop-blur-md transition hover:border-[#ff3fbf]! hover:shadow-[0_0_28px_rgba(255,63,191,0.35)] focus-visible:ring-2 focus-visible:ring-[#22e2ff] lg:flex-col lg:items-stretch lg:gap-2"
+        className={cn("group flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#22e2ff] lg:flex-col lg:items-stretch lg:gap-2", CARTAO_VIDRO)}
       >
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-center gap-2 font-display text-[22px] font-black uppercase italic leading-none tracking-tight text-white">
@@ -31,7 +32,7 @@ export function CartaoCarreira({ aoCarreira }: { aoCarreira: () => void }) {
               : "Comece com um carro de rua, corra as copas, ganhe dinheiro e compre carros e peças."}
           </span>
         </span>
-        <span className="inline-flex shrink-0 items-center justify-center gap-1 rounded-xl border border-[#ff3fbf]! bg-[#ff3fbf]/15 px-3 py-2 font-display text-[13px] font-bold italic text-white shadow-[0_0_12px_rgba(255,63,191,0.4)] transition [text-shadow:0_0_10px_rgba(255,63,191,0.8)] group-hover:bg-[#ff3fbf]/25">
+        <span className="inline-flex shrink-0 items-center justify-center gap-1 rounded-xl border border-white/20! bg-white/[0.06] px-3 py-2 font-display text-[13px] font-bold italic text-white transition group-hover:border-[#22e2ff]/60! group-hover:bg-[#22e2ff]/10">
           {car ? "Continuar" : "Começar"} <ChevronRight className="size-4" />
         </span>
       </button>
@@ -69,7 +70,7 @@ function Cartao({ Icone, titulo, selo, aceso, onClick, children }: { Icone: type
   return (
     <button
       type="button" onClick={onClick}
-      className="flex items-center gap-2.5 rounded-xl border border-[#22e2ff]/15! bg-[#0d0a18]/80 px-3 py-2 backdrop-blur-md text-left outline-none transition hover:border-[#22e2ff]/50! focus-visible:ring-2 focus-visible:ring-[#22e2ff]"
+      className={cn("flex items-center gap-2.5 rounded-xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#22e2ff]", CARTAO_VIDRO)}
     >
       <Icone className={cn("size-5 shrink-0", aceso ? "text-green" : "text-amber-500")} />
       <span className="min-w-0">

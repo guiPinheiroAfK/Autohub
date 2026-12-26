@@ -13,13 +13,13 @@ function Lugar({ titulo, linha, children }: { titulo: string; linha: string; chi
     <div className="rounded-xl border border-border bg-surface p-3.5">
       <h3 className="font-display text-[16px] font-bold italic">{titulo}</h3>
       <p className="text-[12px] text-muted-foreground">{linha}</p>
-      <ul className="mt-2 flex list-disc flex-col gap-1 pl-4 text-[12px] leading-snug text-foreground/75 marker:text-[#ff3fbf]">{children}</ul>
+      <ul className="mt-2 flex list-disc flex-col gap-1 pl-4 text-[12px] leading-snug text-foreground/75 marker:text-white/40">{children}</ul>
     </div>
   )
 }
 
 function LinkSala({ pista, children }: { pista: string; children: ReactNode }) {
-  return <Link to={`/autodash/v4/sala?pista=${pista}`} className="font-semibold text-[#ff7ad6] underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[#22e2ff]">{children}</Link>
+  return <Link to={`/autodash/v4/sala?pista=${pista}`} className="font-semibold text-[#9ff5ff] underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[#22e2ff]">{children}</Link>
 }
 
 export function PainelTransito({ e, mudar, carro }: DoLobby) {

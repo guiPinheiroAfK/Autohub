@@ -21,7 +21,7 @@ import { Carreira } from "./Carreira"
 import { Comandos } from "./Comandos"
 import { Conquistas } from "./Conquistas"
 import { Controles } from "./Controles"
-import { BOTAO_NEON, FOCO_NEON, PAINEL_NEON, SeletorNeon } from "./estilo"
+import { BOTAO_NEON, BOTAO_VIDRO, FOCO_NEON, PAINEL_NEON, SeletorNeon } from "./estilo"
 import { CartaoCarreira, Eventos } from "./Eventos"
 import { NomeCarro } from "./FichaCarro"
 import { Garagem } from "./Garagem"
@@ -216,18 +216,18 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
 
   return (
     <>
-      <div onKeyDown={andarNasLinhas(ir)} className="sempre-escuro relative flex min-h-dvh flex-col bg-[#0b0718] font-sans text-foreground lg:h-dvh lg:min-h-0 lg:overflow-hidden">
+      <div onKeyDown={andarNasLinhas(ir)} className="sempre-escuro relative flex min-h-dvh flex-col bg-[#090a0d] font-sans text-foreground lg:h-dvh lg:min-h-0 lg:overflow-hidden">
         {/* o palco: no PC é o fundo da tela inteira; no celular, uma faixa no alto */}
         <div className="absolute inset-x-0 top-0 h-[17.5rem] sm:h-[21rem] lg:h-full [@media(max-height:480px)]:max-lg:h-[12.5rem]">
-          {visual && <PreviaCarro def={carro.def} visual={visual} rotulo={`${carro.nome} em exposição, girando`} className="aspect-auto h-full rounded-none bg-[#0b0718]" margens={larga ? (boasVindas ? COBERTO_FAIXA : COBERTO) : baixa ? DEITADO : LIVRE} rua pausado={janela !== null} />}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b0718] via-transparent via-25% to-transparent" />
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#0b0718] via-[#0b0718]/70 to-transparent lg:h-40" />
+          {visual && <PreviaCarro def={carro.def} visual={visual} rotulo={`${carro.nome} em exposição, girando`} className="aspect-auto h-full rounded-none bg-[#090a0d]" margens={larga ? (boasVindas ? COBERTO_FAIXA : COBERTO) : baixa ? DEITADO : LIVRE} rua pausado={janela !== null} />}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090a0d] via-transparent via-25% to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#090a0d] via-[#090a0d]/70 to-transparent lg:h-40" />
         </div>
 
         <header className="relative z-10 flex shrink-0 items-center gap-0.5 px-3 py-2 sm:px-4 lg:gap-1 lg:px-6">
           <h1 className="mr-auto flex items-center gap-2 whitespace-nowrap font-display text-[16px] font-black uppercase italic tracking-tight text-white sm:text-xl">
-            <span>Auto<span className="text-[#ff3fbf] [text-shadow:0_0_14px_rgba(255,63,191,0.8)]">Dash</span> 3D</span>
-            <span className="hidden rounded border border-[#22e2ff]/70! px-1.5 py-0.5 text-[9px] font-bold not-italic tracking-widest text-[#9ff5ff] shadow-[0_0_8px_rgba(34,226,255,0.35)] sm:inline">Beta</span>
+            <span>Auto<span className="text-[#ff5cc8]">Dash</span> 3D</span>
+            <span className="hidden rounded border border-white/25! px-1.5 py-0.5 text-[9px] font-bold not-italic tracking-widest text-white/70 sm:inline">Beta</span>
           </h1>
           <NoCabecalho Icone={Paintbrush} nome="Garagem" curto="Garagem" onClick={() => setJanela("garagem")} />
           <NoCabecalho Icone={Trophy} nome="Recordes" curto="Recordes" onClick={() => setJanela("recordes")} />
@@ -246,7 +246,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
               <button
                 type="button" onClick={trocarMusica} aria-pressed={comMusica} aria-label="Música do lobby"
                 title={semSom ? "O som do jogo está desligado (Controles e som)" : comMusica ? "Desligar a música do lobby" : "Ligar a música do lobby"}
-                className={cn("pointer-events-auto inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border bg-[#0d0a18]/75 px-3 text-[12px] font-semibold backdrop-blur-md transition hover:bg-[#1a1228]", FOCO_NEON, comMusica && !semSom ? "border-[#22e2ff]/50! text-[#9ff5ff] shadow-[0_0_10px_rgba(34,226,255,0.25)]" : "border-white/15 text-white/60")}
+                className={cn("pointer-events-auto inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border bg-[#0f1013]/75 px-3 text-[12px] font-semibold backdrop-blur-md transition hover:bg-[#1a1b20]", FOCO_NEON, comMusica && !semSom ? "border-[#22e2ff]/45! text-white" : "border-white/15 text-white/60")}
               >
                 {comMusica && !semSom ? <Music className="size-4" /> : <VolumeX className="size-4" />}
                 <span>{semSom ? "Sem som" : comMusica ? "Música" : "Sem música"}</span>
@@ -259,7 +259,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
           {/* comece aqui: a carreira; no PC a coluna inteira da esquerda, com os eventos e os amigos */}
           <div className="flex flex-col gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto lg:[scrollbar-width:none]">
             {aoTour && (
-              <button type="button" onClick={aoTour} className={cn(BOTAO_NEON, "w-full shrink-0 justify-center gap-2 rounded-2xl px-4 py-3 text-[14px]")}>
+              <button type="button" onClick={aoTour} className={cn(BOTAO_VIDRO, "w-full shrink-0 justify-center gap-2 rounded-2xl px-4 py-3 text-[14px]")}>
                 <Sparkles className="size-4" /> Novidades: ver tudo · {TOTAL_TOUR} itens
               </button>
             )}
@@ -279,12 +279,12 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
               <div
                 role="tablist" aria-label="Opções" tabIndex={0} data-linha
                 onKeyDown={(ev) => { const a = vizinho(ev, ABAS, aba); if (a) setAba(a) }}
-                className="grid shrink-0 grid-cols-4 rounded-t-2xl border-b border-[#22e2ff]/15! outline-none focus-visible:ring-2 focus-visible:ring-[#22e2ff]"
+                className="grid shrink-0 grid-cols-4 rounded-t-2xl border-b border-white/10! outline-none focus-visible:ring-2 focus-visible:ring-[#22e2ff]"
               >
                 {ABAS.map((a) => (
                   <button
                     key={a} type="button" role="tab" aria-selected={a === aba} aria-controls="painel-lobby" tabIndex={-1} onClick={() => setAba(a)}
-                    className={cn("border-b-2 px-1 py-2.5 font-display text-[13px] font-bold", a === aba ? "border-[#22e2ff]! text-white [text-shadow:0_0_10px_rgba(34,226,255,0.7)]" : "border-transparent text-muted-foreground hover:text-white")}
+                    className={cn("border-b-2 px-1 py-2.5 font-display text-[13px] font-bold", a === aba ? "border-[#22e2ff]! text-white" : "border-transparent text-muted-foreground hover:text-white")}
                   >
                     {NOME_ABA[a]}
                   </button>
@@ -307,7 +307,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
 
             {!larga && <div className="pointer-events-auto flex flex-col gap-3">{social}</div>}
 
-            <div className="pointer-events-auto sticky bottom-0 z-10 -mx-3 bg-gradient-to-t from-[#0b0718] via-[#0b0718]/95 to-transparent px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-4 sm:-mx-4 sm:px-4 lg:static lg:m-0 lg:bg-none lg:p-0">
+            <div className="pointer-events-auto sticky bottom-0 z-10 -mx-3 bg-gradient-to-t from-[#090a0d] via-[#090a0d]/95 to-transparent px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-4 sm:-mx-4 sm:px-4 lg:static lg:m-0 lg:bg-none lg:p-0">
               <button
                 ref={correr} type="button" onClick={ir} data-linha
                 onKeyDown={(ev) => { const p = naPista ? vizinho(ev, lista, pista) : null; if (p) escolherPista(p.id) }}

@@ -31,8 +31,11 @@ import { ATLAS_RUA, LOJAS_TOQUIO, caixaSem, fio, lojaDe, materialDaRua, pinturaN
 import { type Assento, Torcida } from "./torcida3d"
 
 export const RUA_DO_LOBBY = {
-  /** A noite de Shibuya: o fundo e a névoa (o roxo bem escuro do céu baixo). */
-  fundo: 0x0b0718,
+  /**
+   * A noite de Shibuya: o fundo e a névoa. Azul-grafite quase preto (dono, 26/12: "muito roxo"):
+   * os letreiros seguem coloridos, mas a cena fica neutra para a tinta do carro ler a cor de verdade.
+   */
+  fundo: 0x080a10,
   /** Meia largura da rua (m), a calçada, a altura do meio-fio, meia largura da viela e a calçada dela. */
   rua: 6.5, calcada: 3.4, meioFio: 0.15, beco: 4.2, calcadaBeco: 1.6,
   /** De onde até onde vai a rua (x) e até onde vai a viela (z). */
@@ -124,11 +127,11 @@ function texPocas(): CanvasTexture {
   return t
 }
 
-/** Um céu baixo aceso por baixo (o magenta e o roxo da cidade na névoa), atrás de tudo. */
+/** Um céu baixo aceso por baixo (a cidade na névoa: azul-ardósia, só um fio de calor perto do chão), atrás de tudo. */
 function texCeu(): CanvasTexture {
   const cv = document.createElement("canvas"); cv.width = 4; cv.height = 128
   const x = cv.getContext("2d")!, g = x.createLinearGradient(0, 0, 0, 128)
-  g.addColorStop(0, "#0b0718"); g.addColorStop(0.55, "#2a0f3c"); g.addColorStop(0.85, "#5a1752"); g.addColorStop(1, "#3a1046")
+  g.addColorStop(0, "#080a10"); g.addColorStop(0.55, "#121722"); g.addColorStop(0.85, "#252733"); g.addColorStop(1, "#1d1e28")
   x.fillStyle = g; x.fillRect(0, 0, 4, 128)
   const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace
   return t
@@ -333,7 +336,7 @@ export class RuaDoLobby {
     parados.computeBoundingSphere()
     this.refletido.add(parados)
 
-    // ── o céu baixo, aceso de magenta por baixo, no fundo de tudo ──
+    // ── o céu baixo, aceso por baixo, no fundo de tudo ──
     const ceu = new Mesh(new PlaneGeometry(220, 70).translate(0, 30, -110), new MeshBasicMaterial({ map: texCeu(), fog: false, depthWrite: false }))
     ceu.renderOrder = -10
     this.refletido.add(ceu)
@@ -355,7 +358,7 @@ export class RuaDoLobby {
     const asfalto = new Mesh(
       // da viela até atrás da câmera (no PC, com os painéis, ela recua uns 30 m)
       new PlaneGeometry(R.ponta * 2 + 40, R.fundoBeco + 110).rotateX(-Math.PI / 2).translate(0, 0, -(R.fundoBeco + 110) / 2 + 70),
-      new MeshPhongMaterial({ color: 0x100e17, specular: 0x4a4560, shininess: 38, transparent: true, map: pocas, opacity: 0.95 }),
+      new MeshPhongMaterial({ color: 0x0f1014, specular: 0x464950, shininess: 38, transparent: true, map: pocas, opacity: 0.95 }),
     )
     asfalto.renderOrder = -1
     this.resto.add(asfalto)
@@ -427,7 +430,7 @@ export class RuaDoLobby {
 
     // ── o carro que passa na rua, atrás do carro escolhido: a lataria, os faróis, as lanternas com o rastro e o facho no chão ──
     {
-      const g = new Group(), corpo = new Mesh(carroParado(), new MeshLambertMaterial({ vertexColors: true, color: R.passa.cor[0], emissive: 0x141020 }))
+      const g = new Group(), corpo = new Mesh(carroParado(), new MeshLambertMaterial({ vertexColors: true, color: R.passa.cor[0], emissive: 0x121318 }))
       g.add(corpo)
       const ls: BufferGeometry[] = [], q = new Matrix4()
       for (const z of [-0.62, 0.62]) {

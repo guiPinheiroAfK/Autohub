@@ -1,5 +1,6 @@
-import { useState } from "react"
+import { useContext, useState } from "react"
 import { type DirecaoToque, FAIXA_SENSIBILIDADE as F, type Graficos, type Opcoes as O, type TamanhoToque, gravarOpcoes, lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { cn } from "@/lib/utils"
 import { SeletorNeon } from "./estilo"
 import { OPCAO_COMPACTA, Seletor } from "./Seletor"
 
@@ -73,19 +74,20 @@ export function CamposOpcoes({ o, aoMudar, toque }: { o: O; aoMudar: (m: Partial
 /** As mesmas opções fora da corrida (janela "Controles e som" do lobby). */
 export function OpcoesDoAparelho({ toque }: { toque: boolean }) {
   const [o, setO] = useState<O>(lerOpcoes)
-  // no lobby, o visual neon da abertura (dono, 26/12: "essas opções em vermelho com lobby roxo")
+  // no lobby, o acento ciano do lobby (dono, 26/12: "essas opções em vermelho com lobby roxo"); na pausa, o vermelho
   return <SeletorNeon.Provider value={true}><CamposOpcoes o={o} toque={toque} aoMudar={(m) => { const n = { ...o, ...m }; setO(n); gravarOpcoes(n); dispatchEvent(new Event(OPCOES_MUDARAM)) }} /></SeletorNeon.Provider>
 }
 
 /** Uma faixa de ajuste (sensibilidade): mínimo e máximo, o passo e como mostrar o número. */
 function Faixa({ nome, dica, v, faixa: [min, max], passo, mostra, aoMudar }: { nome: string; dica?: string; v: number; faixa: readonly [number, number]; passo: number; mostra: (v: number) => string; aoMudar: (v: number) => void }) {
+  const neon = useContext(SeletorNeon)
   return (
     <label className="grid grid-cols-[6.5rem_1fr_2.5rem] items-center gap-3" title={dica}>
       <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">{nome}</span>
       <input
         type="range" min={min} max={max} step={passo} value={v} data-item aria-label={dica ? `${nome} (${dica})` : nome}
         onChange={(e) => aoMudar(Number(e.target.value))}
-        className="h-6 w-full accent-[#ff3fbf] outline-none focus-visible:ring-2 focus-visible:ring-[#22e2ff]"
+        className={cn("h-6 w-full outline-none focus-visible:ring-2", neon ? "accent-[#3fa9bb] focus-visible:ring-[#22e2ff]" : "accent-red-600 focus-visible:ring-red-500")}
       />
       <span className="text-right text-[12px] tabular-nums text-muted-foreground">{mostra(v)}</span>
     </label>
@@ -93,13 +95,14 @@ function Faixa({ nome, dica, v, faixa: [min, max], passo, mostra, aoMudar }: { n
 }
 
 function Volume({ nome, v, aoMudar }: { nome: string; v: number; aoMudar: (v: number) => void }) {
+  const neon = useContext(SeletorNeon)
   return (
     <label className="grid grid-cols-[6.5rem_1fr_2.5rem] items-center gap-3">
       <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">{nome}</span>
       <input
         type="range" min={0} max={100} step={5} value={Math.round(v * 100)} data-item
         onChange={(e) => aoMudar(Number(e.target.value) / 100)}
-        className="h-6 w-full accent-[#ff3fbf] outline-none focus-visible:ring-2 focus-visible:ring-[#22e2ff]"
+        className={cn("h-6 w-full outline-none focus-visible:ring-2", neon ? "accent-[#3fa9bb] focus-visible:ring-[#22e2ff]" : "accent-red-600 focus-visible:ring-red-500")}
       />
       <span className="text-right text-[12px] tabular-nums text-muted-foreground">{Math.round(v * 100)}</span>
     </label>

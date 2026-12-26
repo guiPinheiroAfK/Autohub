@@ -59,8 +59,11 @@ export const VITRINE_QPS = 30
  */
 export interface OpcoesDaVitrine { ambiente?: "oficina" | "rua"; leve?: boolean; calma?: boolean }
 
-/** As luzes da rua do lobby: a noite roxa de Shibuya, o poste quente em cima e o neon dos dois lados. */
-const LUZES_DA_RUA = { ceu: [0x8a6ad0, 0x2a1a34, 0.9], poste: [0xffe0b8, 1.5], rosa: [0xff2d95, 1.6], ciano: [0x00d1ff, 1.4], foco: [0xffe6c8, 70] } as const
+/**
+ * As luzes da rua do lobby: a noite de Shibuya em azul-grafite (26/12: sem o roxo, para a tinta ler
+ * a cor de verdade), o poste quente em cima e o neon dos dois lados, mais contido na lataria.
+ */
+const LUZES_DA_RUA = { ceu: [0x9aa6c0, 0x1e2026, 0.9], poste: [0xffe0b8, 1.6], rosa: [0xff2d95, 1.05], ciano: [0x00d1ff, 1.0], foco: [0xffe6c8, 72] } as const
 /** As cores do neon da rua que a lataria reflete (as do Circuito de Shibuya, ambiente.ts). */
 const NEON_NO_REFLEXO = [0xff2d95, 0x00d1ff, 0xb04bff, 0xff3f5e, 0x3fe0ff, 0xffd23f, 0xff8a1f]
 
@@ -170,7 +173,7 @@ export class Vitrine {
     this.cena.add(ceu, poste, rosa, ciano, foco)
     this.luzes = [ceu, poste, rosa, ciano, foco].map((luz) => ({ luz, forca: luz.intensity, contra: luz === rosa || luz === ciano }))
     // a lataria pega o neon da rua (antes de montar o carro: o envMap entra na montagem)
-    definirReflexo({ zenite: 0x0a0620, horizonte: 0x3a1f52, morro: 0x140c2e, chao: 0x15131c, neon: NEON_NO_REFLEXO })
+    definirReflexo({ zenite: 0x080b14, horizonte: 0x2a3142, morro: 0x12151e, chao: 0x141519, neon: NEON_NO_REFLEXO })
     this.mundo.add(rua.refletido, this.palco)
     this.chao.add(rua.resto)
     this.cena.add(this.mundo, this.chao)

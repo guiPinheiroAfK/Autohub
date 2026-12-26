@@ -45,7 +45,7 @@ export function FilaCarros({ valor, visual, comPicape, aoMudar }: Props) {
               onClick={() => aoMudar(c.id)}
               className={cn(
                 "relative flex w-[7.6rem] shrink-0 flex-col overflow-hidden rounded-lg border text-left",
-                ativo ? "border-[#ff3fbf]! bg-gradient-to-b from-[#3a0b33]/90 to-[#12081c]/95 shadow-[0_0_16px_rgba(255,63,191,0.4)]" : "border-[#22e2ff]/15! bg-[#0d0a18]/85 hover:border-[#22e2ff]/45!",
+                ativo ? "border-[#22e2ff]/75! bg-[#17191e]/95" : "border-white/10! bg-[#0f1013]/85 hover:border-white/30!",
                 i > 0 && fila[i - 1].classe !== c.classe && "ml-3",
               )}
             >
@@ -62,7 +62,7 @@ export function FilaCarros({ valor, visual, comPicape, aoMudar }: Props) {
       {([[-1, "left-0", ChevronLeft, "Carros anteriores"], [1, "right-0", ChevronRight, "Próximos carros"]] as const).map(([d, lado, Icone, nome]) => (
         <button
           key={d} type="button" tabIndex={-1} aria-label={nome} onClick={() => rolar(d)}
-          className={cn("absolute top-1/2 hidden -translate-y-1/2 rounded-full bg-black/75 p-1.5 text-white ring-1 ring-white/20 hover:bg-[#ff3fbf]/70 lg:block", lado)}
+          className={cn("absolute top-1/2 hidden -translate-y-1/2 rounded-full bg-black/75 p-1.5 text-white ring-1 ring-white/20 hover:bg-white/20 lg:block", lado)}
         >
           <Icone className="size-4" />
         </button>
