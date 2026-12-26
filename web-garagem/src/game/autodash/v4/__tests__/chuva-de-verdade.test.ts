@@ -249,6 +249,8 @@ describe("o para-brisa", () => {
   it("a palheta gira de verdade e diz para que lado vai (a água empurrada fica na frente dela)", () => {
     const pb = new ParaBrisaMolhado(vidro, false), u = (pb as unknown as { mat: ShaderMaterial }).mat.uniforms
     const up = (pb as unknown as { matPalhetas: ShaderMaterial }).matPalhetas.uniforms
+    // a corrida começa com o vidro cheio e a palheta descansando LIMPADOR.espera s (polimento, 26/12)
+    pb.atualizar(LIMPADOR.espera, 1); expect(u.uGira.value).toBe(0)
     pb.atualizar(0.1, 1); expect(u.uGira.value).toBe(1)
     expect(up.uAng.value).toBeGreaterThan(LIMPADOR.de)
     for (let k = 0; k < 6; k++) pb.atualizar(0.1, 1)

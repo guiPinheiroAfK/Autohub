@@ -57,6 +57,17 @@ export const FIM = {
   sai: [15.3, 15.9, 16.5], saindo: 0.9, sobe: { em: 1.7, dura: 0.8 },
   /** A equipe do vencedor: quantos (no Leve, `nLeve`), quando sai da garagem e a que m/s corre. */
   turma: { n: 4, nLeve: 2, sai: 15.6, vel: 5.5, passada: 0.55 },
+  /**
+   * Onde a equipe fica no pódio (x, z do pódio; +z é para onde ele olha, onde as câmeras ficam):
+   * dos lados dos degraus, olhando para eles. Na frente ela tapava os três e o troféu em todas as
+   * tomadas (coordenador, 26/12). A direita passa da mesa do fiscal. O lado que bate no muro manda
+   * a pessoa para o outro; sem lugar, ela fica atrás dos degraus.
+   */
+  turmaNoPodio: {
+    esq: [[-4.7, 0.6], [-5.6, -0.6], [-6.4, 0.5], [-4.9, -1.7]],
+    dir: [[6.1, 1.0], [6.4, -0.7], [7.2, 0.3], [5.7, -1.9]],
+    atras: [[-1.2, -2.7], [1.2, -2.7], [-3, -2.5], [3, -2.5]],
+  } as Record<"esq" | "dir" | "atras", readonly (readonly [number, number])[]>,
   /** Os troféus (o vencedor primeiro), s de voo da mesa à mão; quando baixam e a garrafa aparece. */
   trofeus: [23, 24.4, 25.8], voa: 0.7, baixa: 28, garrafa: 28.4,
   /** Chacoalha de/até (o estouro) de cada um; o jato dura `dura` s e perde força em `acaba` s. */
@@ -64,6 +75,24 @@ export const FIM = {
 }
 
 const suave = (u: number) => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v) }
+
+/**
+ * O lugar de cada um dos `n` da equipe no pódio (x, z do pódio): um de cada lado, alternando; quem
+ * não cabe entre os muros (o lado da pista é o do pódio − x) vai para o outro lado ou para trás.
+ */
+export function lugaresDaTurmaNoPodio(L: LayoutFim, n: number): (readonly [number, number])[] {
+  const T = FIM.turmaNoPodio, cabe = (x: number) => Math.abs(L.podio.lado - x) <= L.livre - 0.4
+  const usados = { esq: 0, dir: 0, atras: 0 }, out: (readonly [number, number])[] = []
+  const pegar = (de: "esq" | "dir"): readonly [number, number] | null => {
+    while (usados[de] < T[de].length) { const q = T[de][usados[de]++]; if (cabe(q[0])) return q }
+    return null
+  }
+  for (let j = 0; j < n; j++) {
+    const lado = j % 2 === 0 ? "esq" : "dir"
+    out.push(pegar(lado) ?? pegar(lado === "esq" ? "dir" : "esq") ?? T.atras[usados.atras++ % T.atras.length])
+  }
+  return out
+}
 
 /** A etapa do roteiro no tempo `t`. */
 export function etapaEm(t: number): EtapaFim {
@@ -275,6 +304,8 @@ export class Cerimonia {
   private tetos: number[] = []
   private pilotos: Figura[] = []
   private turma: Figura[] = []
+  /** Onde cada um da equipe fica no pódio (x, z do pódio). */
+  private lugarTurma: (readonly [number, number])[] = []
   private fiscal: Figura
   private mesa: Mesh
   private trofeus: Mesh[] = []
@@ -321,6 +352,7 @@ export class Cerimonia {
     for (let j = 0; j < nt; j++) { const f = figura(eq.corpo, eq.detalhe, PELES[j % PELES.length]); this.raiz.add(f.g); this.turma.push(f) }
     this.fiscal = figura(0x22252b, 0x8a1c24, 0xe8b894)
     this.raiz.add(this.fiscal.g)
+    this.lugarTurma = lugaresDaTurmaNoPodio(L, nt)
     // o pódio no lugar: olhando para trás na pista (para quem vem), como o de antes
     noTrilho(p, L.podio.s, L.podio.lado, _pt)
     this.giroPodio = Math.atan2(-Math.cos(_pt.h), Math.sin(_pt.h))
@@ -543,13 +575,21 @@ export class Cerimonia {
     }
     this.champanhe.relogio(t)
     this.champanhe.posarRolhas(t, this.bocas, this.dirs)
-    // a equipe embaixo do pódio, pulando
+    // a equipe dos lados do pódio (nunca entre a câmera e os degraus), virada para os três: metade
+    // pula de braços para cima, metade bate palma por cima da cabeça
     for (let j = 0; j < this.turma.length; j++) {
-      const f = this.turma[j], pulo = Math.max(0, Math.sin(t * 2 * Math.PI * 1.4 + j * 1.7))
+      const f = this.turma[j], [x, z] = this.lugarTurma[j]
       f.g.visible = true
-      this.doPodio((j - (this.turma.length - 1) / 2) * 1.5, 0.3 * pulo, 3.6, f.g.position)
-      f.g.rotation.set(0, giro + Math.PI, 0)
-      posar(f, ERGUIDO - 0.25 * pulo, ERGUIDO - 0.25 * pulo)
+      if (j % 2 === 0) {
+        const pulo = Math.max(0, Math.sin(t * 2 * Math.PI * 1.4 + j * 1.7))
+        this.doPodio(x, 0.3 * pulo, z, f.g.position)
+        posar(f, ERGUIDO - 0.25 * pulo, ERGUIDO - 0.25 * pulo)
+      } else {
+        const palma = 0.3 * Math.abs(Math.sin(t * Math.PI * 3.2 + j))
+        this.doPodio(x, 0, z, f.g.position)
+        posar(f, 2.45 - palma, 2.45 - palma)
+      }
+      f.g.rotation.set(0, giro + giroPara(-x, -z), 0)
     }
     // o fiscal ao lado da mesa, virado para o pódio; estica o braço a cada entrega
     const fi = this.fiscal
@@ -664,9 +704,10 @@ export class Cerimonia {
       this.cameraNoPodio(1.4, 2.7, 6, 0, 2.6, 0)
       this.fov = 34
     } else if (t < FIM.chacoalha[0][1] + 4) {
-      // o jato de três quartos, do lado que cabe
-      this.cameraNoPodio(-6.5, 3.4, 7.5, 0, 2.2, 0.3)
-      this.fov = 52
+      // o jato de três quartos, do lado que cabe: mira no meio dos arcos (eles vão para a frente e
+      // para os lados, ~4 m), não nos pés dos pilotos, e recua o bastante para caber o arco inteiro
+      this.cameraNoPodio(-7.2, 3.9, 9.4, -0.3, 2.3, 1.5)
+      this.fov = 54
     } else if (t < E.fim) {
       this.cameraNoPodio(0, 6.2, 17, 0, 2, 0)
       this.fov = 55

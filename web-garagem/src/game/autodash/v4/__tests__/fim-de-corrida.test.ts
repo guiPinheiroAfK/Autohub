@@ -206,7 +206,7 @@ describe("a cerimônia (fim-de-corrida.ts)", () => {
     c.destruir()
   })
 
-  it("chamadas de desenho: o pódio com tudo na tela cabe em 80 (no Leve, menos), as gotas num pool de 150 a 400", () => {
+  it("chamadas de desenho: o pódio com tudo na tela cabe em 80 (no Leve, menos), as gotas num pool de 150 a 520", () => {
     const c = new Cerimonia(top, { pista: pistaDe("proto-1") }), l = new Cerimonia(top, { pista: pistaDe("proto-1"), leve: true })
     const t = FIM.chacoalha[0][1] + 1
     c.quadro(t); l.quadro(t)
@@ -214,7 +214,7 @@ describe("a cerimônia (fim-de-corrida.ts)", () => {
     console.info(`[fim-de-corrida] chamadas no pódio: ${cheio} (Leve ${leve}); antes do pódio: ${(() => { c.quadro(5); return chamadas(c.raiz) })()}`)
     expect(cheio).toBeLessThanOrEqual(80)
     expect(leve).toBeLessThan(cheio)
-    expect(c.champanhe.tamanhoDoPool).toBeGreaterThanOrEqual(150); expect(c.champanhe.tamanhoDoPool).toBeLessThanOrEqual(400)
+    expect(c.champanhe.tamanhoDoPool).toBeGreaterThanOrEqual(150); expect(c.champanhe.tamanhoDoPool).toBeLessThanOrEqual(520)
     expect(l.champanhe.tamanhoDoPool).toBeLessThan(c.champanhe.tamanhoDoPool)
     c.destruir(); l.destruir()
   })

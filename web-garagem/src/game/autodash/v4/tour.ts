@@ -24,7 +24,7 @@ import { CHAVE_VISUAL, lerVisual } from "./visual"
  */
 export type AbreTour =
   | { tipo: "abertura" | "sorteio" | "carreira" | "garagem" }
-  | { tipo: "jogo"; cena?: string }
+  | { tipo: "jogo"; cena?: string; passeio?: boolean }
 
 export interface ItemTour {
   /** O número que aparece na barra ("9a", "9b"...). */
@@ -51,6 +51,8 @@ const corrida = (pista: string, carro: string, voltas: 3 | 5 | 8, extra: Partial
   ({ modo: "corrida", rivais: "pareo", pista, carro, voltas, ...extra })
 const livre = (pista: string, carro: string): Partial<Escolhas> => ({ modo: "relogio", pista, carro })
 const cena = (id: string): AbreTour => ({ tipo: "jogo", cena: id })
+/** O jogo abre no passeio da câmera pelo entorno (os itens do fundo vivo). */
+const passeio: AbreTour = { tipo: "jogo", passeio: true }
 
 export const ITENS_TOUR: readonly ItemTour[] = [
   {
@@ -87,16 +89,16 @@ export const ITENS_TOUR: readonly ItemTour[] = [
     olhar: "os troféus, o vencedor chacoalha, a rolha voa e o jato cai em arco nos outros",
   },
   {
-    numero: "9a", titulo: "Fundo vivo: Sertão", abre: { tipo: "jogo" }, escolhas: livre("sertao", "hayate"),
-    olhar: "a feira, os cata-ventos e a vida em volta da pista",
+    numero: "9a", titulo: "Fundo vivo: Sertão", abre: passeio, escolhas: livre("sertao", "hayate"),
+    olhar: "a câmera passeia pelo entorno: a vila, a feira, os cata-ventos; qualquer tecla de pilotar volta ao carro",
   },
   {
-    numero: "9b", titulo: "Fundo vivo: Porto", abre: { tipo: "jogo" }, escolhas: livre("porto", "hayate"),
-    olhar: "o terminal e os barcos no fundo",
+    numero: "9b", titulo: "Fundo vivo: Porto", abre: passeio, escolhas: livre("porto", "hayate"),
+    olhar: "a câmera passeia pelo entorno: o terminal, os barcos; qualquer tecla de pilotar volta ao carro",
   },
   {
-    numero: "9c", titulo: "Fundo vivo: Litoral", abre: { tipo: "jogo" }, escolhas: livre("litoral-longo", "hayate"),
-    olhar: "a vila, o mar e os barcos",
+    numero: "9c", titulo: "Fundo vivo: Litoral", abre: passeio, escolhas: livre("litoral-longo", "hayate"),
+    olhar: "a câmera passeia pelo entorno: a vila, o mar e os barcos; qualquer tecla de pilotar volta ao carro",
   },
   {
     numero: "10", titulo: "Sorteio online", abre: { tipo: "sorteio" },
@@ -250,4 +252,95 @@ export function montarItem(item: ItemTour) {
   }
   // a preparação também é por item: o carro sai de fábrica, só com as peças pedidas
   if (item.preparacao) gravarPreparacao(item.preparacao.carro, { ...PREPARACAO_ORIGINAL, ...item.preparacao.pecas })
+}
+
+// ---- o passeio do fundo vivo (itens 9a–9c) --------------------------------------------------------
+
+/**
+ * O id que a página passa ao jogo (no lugar de uma cena do F8) para abrir o passeio: a câmera sai
+ * do carro e passeia devagar, do alto, pelo entorno da pista (coordenador, 26/12: na grade de
+ * largada o fundo vivo ficava atrás das arquibancadas e não aparecia).
+ */
+export const CENA_PASSEIO = "passeio"
+
+/**
+ * Os pontos de vista: o chão em células de `cel` m, a nota de cada uma é o que o fundo vivo pôs em
+ * volta (o que se mexe vale `vivo`), e saem até `pontos` lugares a pelo menos `separa` m um do
+ * outro, cada um com pelo menos `minimo` peças a 80 m. Cada tomada dura `tomada` s: a câmera fica do lado da pista, de `dist` m (com a distância
+ * até a pista) e `alto` m acima, gira `abre` rad em volta e sobe `sobe` m, como uma grua.
+ */
+export const PASSEIO = { cel: 60, vivo: 2, minimo: 8, pontos: 4, separa: 220, tomada: 9, dist: [55, 130] as const, alto: 20, altoPorM: 0.15, abre: 0.55, sobe: 6, fov: 46, mira: 4 }
+
+/** Uma peça do fundo vivo (fundo-vivo.ts `Posta`: física x, y; z a altura do pivô). */
+export interface PecaDoFundo { x: number; y: number; z: number; tipo: number; ceu?: boolean }
+/** O que o passeio precisa da pista: as amostras do traçado (física: x, y; z a altura). */
+export interface TracadoDoPasseio { x: ArrayLike<number>; y: ArrayLike<number>; z: ArrayLike<number>; n: number }
+/** Um ponto de vista: onde está o que mostrar e de que lado (rad, na física) a câmera fica. */
+export interface PontoDoPasseio { x: number; y: number; z: number; rumo: number; dist: number }
+/** A câmera (como `Olhar` de camera-replay.ts: física x, y, z para cima). */
+export interface OlharDoPasseio { de: [number, number, number]; para: [number, number, number]; fov: number }
+
+/** A amostra da pista mais perto de (x, y). */
+function maisPerto(p: TracadoDoPasseio, x: number, y: number) {
+  let melhor = 0, d2 = Infinity
+  for (let i = 0; i < p.n; i++) { const d = (p.x[i] - x) ** 2 + (p.y[i] - y) ** 2; if (d < d2) { d2 = d; melhor = i } }
+  return { i: melhor, d: Math.sqrt(d2) }
+}
+
+/** Os pontos de vista do passeio, onde o fundo vivo pôs mais coisa (e mais coisa que se mexe). */
+export function pontosDoPasseio(pecas: readonly PecaDoFundo[], p: TracadoDoPasseio): PontoDoPasseio[] {
+  const P = PASSEIO, notas = new Map<string, number>(), chao = pecas.filter((q) => !q.ceu)
+  const chave = (cx: number, cy: number) => `${cx},${cy}`
+  for (const q of chao) {
+    const cx = Math.floor(q.x / P.cel), cy = Math.floor(q.y / P.cel), w = q.tipo ? P.vivo : 1
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const k = chave(cx + a, cy + b); notas.set(k, (notas.get(k) ?? 0) + w) }
+  }
+  const celulas = [...notas.entries()].sort((a, b) => b[1] - a[1])
+  const out: PontoDoPasseio[] = []
+  for (const [k, nota] of celulas) {
+    if (out.length >= P.pontos || nota < 3) break
+    const [cx, cy] = k.split(",").map(Number), mx = (cx + 0.5) * P.cel, my = (cy + 0.5) * P.cel
+    // o meio do que está em volta (pesado como a nota)
+    let sx = 0, sy = 0, sz = 0, sw = 0
+    for (const q of chao) {
+      if (Math.abs(q.x - mx) > 1.5 * P.cel || Math.abs(q.y - my) > 1.5 * P.cel) continue
+      const w = q.tipo ? P.vivo : 1
+      sx += q.x * w; sy += q.y * w; sz += q.z * w; sw += w
+    }
+    if (!sw) continue
+    const x = sx / sw, y = sy / sw
+    if (out.some((o) => Math.hypot(o.x - x, o.y - y) < P.separa)) continue
+    let perto = 0
+    for (const q of chao) if ((q.x - x) ** 2 + (q.y - y) ** 2 < 80 * 80) perto++
+    if (perto < P.minimo) continue
+    // a câmera do lado da pista, olhando para fora: a vida na frente e o horizonte atrás
+    const t = maisPerto(p, x, y)
+    out.push({ x, y, z: sz / sw, rumo: Math.atan2(p.y[t.i] - y, p.x[t.i] - x), dist: Math.min(P.dist[1], Math.max(P.dist[0], t.d * 0.55)) })
+  }
+  // sem fundo vivo (ou pouco): quatro pontos em volta da pista, olhando de dentro para fora
+  if (!out.length) {
+    let cx = 0, cy = 0
+    for (let i = 0; i < p.n; i++) { cx += p.x[i]; cy += p.y[i] }
+    cx /= Math.max(1, p.n); cy /= Math.max(1, p.n)
+    for (let k = 0; k < P.pontos; k++) {
+      const i = Math.floor((k / P.pontos) * p.n) % Math.max(1, p.n), dx = p.x[i] - cx, dy = p.y[i] - cy, d = Math.hypot(dx, dy) || 1
+      out.push({ x: p.x[i] + (dx / d) * 150, y: p.y[i] + (dy / d) * 150, z: p.z[i], rumo: Math.atan2(-dy, -dx), dist: P.dist[1] })
+    }
+  }
+  return out
+}
+
+const suave01 = (u: number) => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v) }
+
+/** A câmera do passeio no instante `t` (s desde que começou), escrita em `out`; os pontos se repetem. */
+export function olharDoPasseio(pts: readonly PontoDoPasseio[], t: number, out: OlharDoPasseio): OlharDoPasseio {
+  const P = PASSEIO
+  if (!pts.length) return out
+  const k = Math.floor(Math.max(0, t) / P.tomada), u = (Math.max(0, t) - k * P.tomada) / P.tomada, q = pts[k % pts.length]
+  // a grua: gira devagar em volta do que mostra, chega um pouco mais perto e sobe
+  const a = q.rumo + P.abre * (suave01(u) - 0.5), d = q.dist * (1 - 0.12 * suave01(u))
+  out.de[0] = q.x + Math.cos(a) * d; out.de[1] = q.y + Math.sin(a) * d; out.de[2] = q.z + P.alto + P.altoPorM * d + P.sobe * suave01(u)
+  out.para[0] = q.x; out.para[1] = q.y; out.para[2] = q.z + P.mira
+  out.fov = P.fov
+  return out
 }

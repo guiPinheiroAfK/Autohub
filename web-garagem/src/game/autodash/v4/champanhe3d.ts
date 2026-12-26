@@ -17,16 +17,27 @@ import {
 } from "three"
 
 export const CHAMPANHE = {
-  /** Gotas no pool (o Leve usa `gotasLeve`) e quantas nascem por s com a garrafa no máximo. */
-  gotas: 360, gotasLeve: 140, porS: 150,
+  /**
+   * Gotas no pool (o Leve usa `gotasLeve`) e quantas nascem por s com a garrafa no máximo. Eram 360
+   * e 150/s: numa captura de 1456×819 o jato quase não aparecia (coordenador, 26/12).
+   */
+  gotas: 500, gotasLeve: 180, porS: 200,
   /** m/s do jato na boca (garrafa de 1,5 L, ~6 bar, com o polegar no gargalo) e o espalhar (rad). */
   jato: 8.5, abre: 0.16,
   /** s de vida máxima de uma gota; o arrasto do ar (1/s) e a gravidade (m/s²). */
   vida: 1.6, ar: 1.2, g: 9.81,
   /** A espuma do respingo: s de vida, o arrasto e a queda (escorre devagar), m/s de espalhar. */
-  espuma: { vida: 0.85, ar: 3.2, g: 1.2, abre: 0.9 },
-  /** Tamanho (m) das gotas e da espuma; a espuma cresce `cresce` vezes até sumir. */
-  tamanho: 0.06, tamanhoEspuma: 0.09, cresce: 2.2,
+  espuma: { vida: 1.1, ar: 3.2, g: 1.2, abre: 0.9 },
+  /**
+   * Tamanho (m) das gotas e da espuma; a espuma cresce `cresce` vezes até sumir. A 10 m, numa tela
+   * de 819 px de altura, a gota tem 0,085 × 409 / 10 ≈ 3,5 px (era 0,06: 2,5 px, e o miolo
+   * transparente a deixava em ~1 px). `piso`: px mínimos numa tela de 819 px (cresce com a tela).
+   */
+  tamanho: 0.085, tamanhoEspuma: 0.15, cresce: 2.4, piso: 3,
+  /** As cores: a gota sai dourada clara e opaca da boca e escurece/esmaece no fim do arco; a espuma branca. */
+  cor: { sai: 0xfff1b8, chega: 0xe6bd55, espuma: 0xffffff },
+  /** Opacidade da gota na boca e no fim do arco, da espuma, e o brilho do miolo (0..1). */
+  alfa: { sai: 1, chega: 0.6, espuma: 0.95 }, brilho: 0.45,
   /** A rolha: m/s de saída, rad para cima, e o tamanho (m). */
   rolha: { v: 11, sobe: 0.9, raio: 0.018, alto: 0.03 },
 }
@@ -34,7 +45,7 @@ export const CHAMPANHE = {
 const VERT = /* glsl */ `
 attribute vec3 aV0;
 attribute vec2 aTV;
-uniform float uT, uK, uG, uTam, uEscala, uCresce;
+uniform float uT, uK, uG, uTam, uEscala, uCresce, uPiso;
 varying float vU;
 void main() {
   float tau = uT - aTV.x;
@@ -45,37 +56,51 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   vU = tau / max(1e-3, aTV.y);
-  gl_PointSize = uTam * (1.0 + (uCresce - 1.0) * vU) * uEscala / max(0.2, -mv.z);
+  // de longe a gota não some: nunca menor que o piso (px)
+  gl_PointSize = max(uPiso, uTam * (1.0 + (uCresce - 1.0) * vU) * uEscala / max(0.2, -mv.z));
 }`
 
 const FRAG = /* glsl */ `
-uniform vec3 uCor;
-uniform float uAlfa;
+uniform vec3 uCor0, uCor;
+uniform float uAlfa0, uAlfa, uBrilho;
 varying float vU;
 void main() {
   vec2 c = gl_PointCoord - 0.5;
   float r = dot(c, c);
   if (r > 0.25) discard;
-  float a = uAlfa * (1.0 - vU) * smoothstep(0.25, 0.05, r);
-  gl_FragColor = vec4(uCor, a);
+  // borda firme (o ponto pequeno não vira um borrão transparente) e o miolo claro, um brilho leve
+  float a = mix(uAlfa0, uAlfa, vU) * smoothstep(0.25, 0.14, r);
+  vec3 cor = mix(uCor0, uCor, vU) + vec3(uBrilho * (1.0 - vU) * smoothstep(0.1, 0.0, r));
+  gl_FragColor = vec4(min(cor, vec3(1.0)), a);
 }`
 
 const _tam = new Vector2()
 
+/** As cores, opacidades e tamanhos de um pool. */
+interface Visual { cor0: number; cor: number; alfa0: number; alfa: number; brilho: number; tam: number; cresce: number }
+
 /** Um pool de pontos com movimento analítico (as gotas ou a espuma). */
-function pool(n: number, cor: number, alfa: number, k: number, g: number, tam: number, cresce: number, somar: boolean): Points {
+function pool(n: number, v: Visual, k: number, g: number, somar: boolean): Points {
   const geo = new BufferGeometry()
   const pos = new BufferAttribute(new Float32Array(3 * n), 3), v0 = new BufferAttribute(new Float32Array(3 * n), 3), tv = new BufferAttribute(new Float32Array(2 * n).fill(-1e9), 2)
   for (const a of [pos, v0, tv]) a.setUsage(DynamicDrawUsage)
   geo.setAttribute("position", pos); geo.setAttribute("aV0", v0); geo.setAttribute("aTV", tv)
   const mat = new ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: somar ? AdditiveBlending : NormalBlending,
-    uniforms: { uT: { value: 0 }, uK: { value: k }, uG: { value: g }, uTam: { value: tam }, uEscala: { value: 400 }, uCresce: { value: cresce }, uCor: { value: new Color(cor) }, uAlfa: { value: alfa } },
+    uniforms: {
+      uT: { value: 0 }, uK: { value: k }, uG: { value: g }, uTam: { value: v.tam }, uEscala: { value: 400 }, uCresce: { value: v.cresce }, uPiso: { value: CHAMPANHE.piso },
+      uCor0: { value: new Color(v.cor0) }, uCor: { value: new Color(v.cor) }, uAlfa0: { value: v.alfa0 }, uAlfa: { value: v.alfa }, uBrilho: { value: v.brilho },
+    },
   })
   const p = new Points(geo, mat)
   p.frustumCulled = false
-  // o tamanho na tela depende da altura da imagem (como o sizeAttenuation do PointsMaterial)
-  p.onBeforeRender = (r: WebGLRenderer) => { r.getDrawingBufferSize(_tam); mat.uniforms.uEscala.value = _tam.y / 2 }
+  // o tamanho na tela depende da altura da imagem (como o sizeAttenuation do PointsMaterial); o
+  // piso também (3 px numa tela de 819)
+  p.onBeforeRender = (r: WebGLRenderer) => {
+    r.getDrawingBufferSize(_tam)
+    mat.uniforms.uEscala.value = _tam.y / 2
+    mat.uniforms.uPiso.value = Math.max(2, CHAMPANHE.piso * _tam.y / 819)
+  }
   return p
 }
 
@@ -113,8 +138,8 @@ export class Champanhe {
     const C = CHAMPANHE
     this.chao = chao
     this.n = leve ? C.gotasLeve : C.gotas
-    this.gotas = pool(this.n, 0xf3dfa0, 0.85, C.ar, C.g, C.tamanho, 1.3, false)
-    this.espuma = pool(this.n, 0xfffdf4, 0.75, C.espuma.ar, C.espuma.g, C.tamanhoEspuma, C.cresce, false)
+    this.gotas = pool(this.n, { cor0: C.cor.sai, cor: C.cor.chega, alfa0: C.alfa.sai, alfa: C.alfa.chega, brilho: C.brilho, tam: C.tamanho, cresce: 1.3 }, C.ar, C.g, false)
+    this.espuma = pool(this.n, { cor0: C.cor.espuma, cor: C.cor.espuma, alfa0: C.alfa.espuma, alfa: 0, brilho: 0, tam: C.tamanhoEspuma, cresce: C.cresce }, C.espuma.ar, C.espuma.g, false)
     this.rolhas = new InstancedMesh(new CylinderGeometry(C.rolha.raio, C.rolha.raio * 1.15, C.rolha.alto, 8), new MeshLambertMaterial({ color: 0xb08a5a }), 3)
     this.rolhas.frustumCulled = false
     for (let k = 0; k < 3; k++) this.rolha.push({ t: Infinity, p: new Vector3(), v: new Vector3() })

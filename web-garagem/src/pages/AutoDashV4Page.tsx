@@ -8,7 +8,7 @@ import type { DesafioDoDia } from "@/game/autodash/v4/desafio-do-dia"
 import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
 import { lerOpcoes } from "@/game/autodash/v4/opcoes"
 import type { Prova } from "@/game/autodash/v4/prova"
-import { ITENS_TOUR, type ItemTour, assinarTour, comecarTour, devolverOpcoes, devolverSeSobrou, irPara, lerTour, montarItem } from "@/game/autodash/v4/tour"
+import { CENA_PASSEIO, ITENS_TOUR, type ItemTour, assinarTour, comecarTour, devolverOpcoes, devolverSeSobrou, irPara, lerTour, montarItem } from "@/game/autodash/v4/tour"
 import { Abertura } from "./autodash-v4/Abertura"
 import { CartaoDesafio } from "./autodash-v4/CartaoDesafio"
 import { Lobby } from "./autodash-v4/Lobby"
@@ -129,7 +129,8 @@ export default function AutoDashV4Page() {
     return (
       <TelaJogo
         key={montado}
-        cena={item?.abre.tipo === "jogo" ? item.abre.cena : undefined}
+        // o passeio do fundo vivo vai como uma "cena" que o jogo conhece (jogo.ts abrirVitrineEm)
+        cena={item?.abre.tipo === "jogo" ? (item.abre.passeio ? CENA_PASSEIO : item.abre.cena) : undefined}
         desafio={jogo.tipo === "amigo" ? jogo.desafio : null}
         tutorial={jogo.tipo === "tutorial"}
         escola={jogo.tipo === "escola"}

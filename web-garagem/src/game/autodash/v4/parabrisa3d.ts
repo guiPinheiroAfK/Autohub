@@ -19,6 +19,12 @@ export const LIMPADOR = {
   de: 0.12, ate: 2.75,
   /** Segundos de chuva forte para o vidro ficar cheio de novo depois de limpo. */
   enche: 1.4,
+  /**
+   * s com o vidro cheio antes da primeira passada: a corrida na chuva começa com o vidro molhado
+   * (coordenador, 26/12: logo depois da largada não se via gota nenhuma; o limpador passava no
+   * primeiro quadro e a força subia de zero em ~2 s).
+   */
+  espera: 1.5,
   /** A neve junta mais devagar. */
   encheNeve: 3.2,
 }
@@ -29,18 +35,20 @@ export const LIMPADOR = {
  */
 export function anguloDoLimpador(tau: number, ida: number): number {
   const L = LIMPADOR
-  if (tau >= ida) return L.de
+  if (tau >= ida || tau <= 0) return L.de
   return L.de + (L.ate - L.de) * (1 - Math.cos(2 * Math.PI * tau / ida)) / 2
 }
 
 /**
  * Há quanto tempo (s) a palheta passou pelo ângulo `ang` (rad), no instante `tau` de um ciclo de
- * `ciclo` s (ida e volta de `ida` s mais a pausa). A conta que o shader faz por pixel.
+ * `ciclo` s (ida e volta de `ida` s mais a pausa). A conta que o shader faz por pixel. Antes da
+ * passada deste ciclo, conta desde a volta do ciclo de antes (`idaAntes`, `cicloAntes`; o primeiro
+ * ciclo tem um "antes" sem fim: o vidro começa cheio).
  */
-export function desdeQuePassou(ang: number, tau: number, ida: number, ciclo: number): number {
+export function desdeQuePassou(ang: number, tau: number, ida: number, ciclo: number, idaAntes = ida, cicloAntes = ciclo): number {
   const L = LIMPADOR, x = Math.min(1, Math.max(0, (ang - L.de) / (L.ate - L.de)))
-  const t1 = ida / (2 * Math.PI) * Math.acos(1 - 2 * x), t2 = ida - t1
-  if (tau < t1) return tau + ciclo - t2
+  const a = Math.acos(1 - 2 * x) / (2 * Math.PI), t1 = ida * a, t2 = ida - t1
+  if (tau < t1) return tau + cicloAntes - (idaAntes - idaAntes * a)
   if (tau < t2) return tau - t1
   return tau - t2
 }
@@ -78,6 +86,8 @@ const FRAG = /* glsl */ `
   uniform float uTau;
   uniform float uIda;
   uniform float uCiclo;
+  uniform float uIdaAntes;
+  uniform float uCicloAntes;
   uniform float uForca;
   uniform float uLuz;
   uniform float uT;
@@ -100,8 +110,8 @@ const FRAG = /* glsl */ `
     vec2 d = p - piv;
     if (length(d) > uR || d.y < -0.01) return 1e3;
     float x = clamp((atan(d.y, d.x) - ${LIMPADOR.de.toFixed(3)}) / ${(LIMPADOR.ate - LIMPADOR.de).toFixed(3)}, 0.0, 1.0);
-    float t1 = uIda / 6.2832 * acos(1.0 - 2.0 * x), t2 = uIda - t1;
-    if (uTau < t1) return uTau + uCiclo - t2;
+    float a = acos(1.0 - 2.0 * x) / 6.2832, t1 = uIda * a, t2 = uIda - t1;
+    if (uTau < t1) return uTau + uCicloAntes - uIdaAntes * (1.0 - a);
     if (uTau < t2) return uTau - t1;
     return uTau - t2;
   }
@@ -243,9 +253,12 @@ export class ParaBrisaMolhado {
   private readonly mat: ShaderMaterial
   private readonly matPalhetas: ShaderMaterial
   private readonly palhetas: Mesh
-  private tau = 0
+  /** Começa antes do ciclo (negativo): a palheta descansa `LIMPADOR.espera` s com o vidro cheio. */
+  private tau = -LIMPADOR.espera
   private ida: number = LIMPADOR.ida[0]
   private ciclo: number = LIMPADOR.ida[0] + LIMPADOR.pausa[0]
+  /** O primeiro quadro põe a força da chuva direto (sem subir de zero). */
+  private primeiro = true
   private readonly neve: boolean
   /** A água que anda no vidro (m, com a volta a cada 256 células) e o ângulo da palheta no quadro antes. */
   private fluxo = 0
@@ -269,7 +282,7 @@ export class ParaBrisaMolhado {
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
       uniforms: {
         uTam: { value: new Vector2(W, H) }, uPiv0: { value: piv0 }, uPiv1: { value: piv1 }, uR: { value: R },
-        uTau: { value: 0 }, uIda: { value: this.ida }, uCiclo: { value: this.ciclo },
+        uTau: { value: this.tau }, uIda: { value: this.ida }, uCiclo: { value: this.ciclo }, uIdaAntes: { value: this.ida }, uCicloAntes: { value: 1e4 },
         uForca: { value: 0 }, uLuz: { value: escuro ? 0.45 : 1 }, uT: { value: 0 }, uVida1: { value: (neve ? LIMPADOR.encheNeve : LIMPADOR.enche) * GOTAS.enche }, uFluxo: { value: 0 }, uDeriva: { value: 0 }, uVelY: { value: -GOTAS.escorre.desce },
         uAng: { value: LIMPADOR.de }, uGira: { value: 0 }, uNeve: { value: neve ? 1 : 0 },
         uUsaQuadro: { value: 0 }, uQuadro: { value: null }, uOrigem: { value: new Vector2() }, uTamQuadro: { value: new Vector2(1, 1) }, uRefrPx: { value: 20 },
@@ -356,9 +369,11 @@ export class ParaBrisaMolhado {
     const L = LIMPADOR, E = GOTAS.escorre, f = coberto ? 0 : Math.min(1, Math.max(0, forca))
     this.tau += dt
     this.t += dt
+    const u = this.mat.uniforms
     if (this.tau >= this.ciclo) {
-      // o próximo ciclo segue a chuva de agora (na neve, sempre o ritmo do meio)
+      // o próximo ciclo segue a chuva de agora (na neve, sempre o ritmo do meio); o de agora vira o "antes"
       const k = this.neve ? 0.5 : f
+      u.uIdaAntes.value = this.ida; u.uCicloAntes.value = this.ciclo
       this.tau = coberto ? this.ciclo : 0
       this.ida = L.ida[0] + (L.ida[1] - L.ida[0]) * k
       this.ciclo = this.ida + L.pausa[0] + (L.pausa[1] - L.pausa[0]) * k
@@ -370,10 +385,11 @@ export class ParaBrisaMolhado {
     const volta = (x: number, m: number) => ((x % m) + m) % m
     this.fluxo = volta(this.fluxo + velY * dt, E.cel[1] * 256)
     this.deriva = volta(this.deriva + Math.max(-0.12, Math.min(0.12, lateral * E.lado)) * suave * dt, E.cel[0] * 256)
-    const u = this.mat.uniforms
     u.uTau.value = this.tau; u.uIda.value = this.ida; u.uCiclo.value = this.ciclo
     u.uT.value = this.t; u.uFluxo.value = this.fluxo; u.uDeriva.value = this.deriva; u.uVelY.value = velY
-    u.uForca.value += ((this.neve ? 0.9 : 0.35 + 0.65 * f) * Math.min(1, cai) - (u.uForca.value as number)) * Math.min(1, dt * 0.5)
+    const alvo = (this.neve ? 0.9 : 0.35 + 0.65 * f) * Math.min(1, cai)
+    u.uForca.value = this.primeiro ? alvo : (u.uForca.value as number) + (alvo - (u.uForca.value as number)) * Math.min(1, dt * 0.5)
+    this.primeiro = false
     const ang = anguloDoLimpador(this.tau, this.ida)
     u.uAng.value = ang
     u.uGira.value = ang > this.angAntes + 1e-5 ? 1 : ang < this.angAntes - 1e-5 ? -1 : 0
