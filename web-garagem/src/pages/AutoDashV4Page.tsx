@@ -73,19 +73,26 @@ export default function AutoDashV4Page() {
   const trocando = tour.vez !== montado
   useEffect(() => {
     if (tour.vez === montado) return
-    const n = tour.ativo ? ITENS_TOUR[tour.i] : null
-    if (n) montarItem(n); else devolverOpcoes()
-    setItem(n); setNaTabela(false); setNaCarreira(false)
-    setAbertura(n?.abre.tipo === "abertura")
-    setJogo(n?.abre.tipo === "jogo" ? { tipo: "livre" } : null)
-    setMontado(tour.vez)
-    // o endereço acompanha: `?tour` sai (o índice já está salvo) e `?sorteio` só no item do sorteio
-    const quer = n?.abre.tipo === "sorteio"
-    if (busca.has("tour") || busca.has("sorteio") !== quer) {
-      const b = new URLSearchParams(busca)
-      b.delete("tour")
-      if (quer) b.set("sorteio", ""); else b.delete("sorteio")
-      setBusca(b, { replace: true })
+    // quem passa vários itens de uma vez (PageDown repetido) não monta um jogo por item: só o
+    // último, depois de uma pausa curta. Criar e destruir um renderer por toque esgotava a
+    // GPU do Chrome (a página ficava branca, "precision null"); a tela fica preta enquanto isso
+    const espera = window.setTimeout(() => trocarPara(), 350)
+    return () => window.clearTimeout(espera)
+    function trocarPara() {
+      const n = tour.ativo ? ITENS_TOUR[tour.i] : null
+      if (n) montarItem(n); else devolverOpcoes()
+      setItem(n); setNaTabela(false); setNaCarreira(false)
+      setAbertura(n?.abre.tipo === "abertura")
+      setJogo(n?.abre.tipo === "jogo" ? { tipo: "livre" } : null)
+      setMontado(tour.vez)
+      // o endereço acompanha: `?tour` sai (o índice já está salvo) e `?sorteio` só no item do sorteio
+      const quer = n?.abre.tipo === "sorteio"
+      if (busca.has("tour") || busca.has("sorteio") !== quer) {
+        const b = new URLSearchParams(busca)
+        b.delete("tour")
+        if (quer) b.set("sorteio", ""); else b.delete("sorteio")
+        setBusca(b, { replace: true })
+      }
     }
   }, [tour.vez, tour.ativo, tour.i, montado, busca, setBusca])
   // recarregou num item já montado e o endereço ainda traz o `?tour`
