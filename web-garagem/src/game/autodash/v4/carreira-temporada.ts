@@ -15,6 +15,7 @@ import type { GrupoPrep } from "./preparacao"
 import type { Nivel } from "./ritmo"
 import { RIVAIS } from "./rivais"
 import { arquirrival } from "./carreira-rivais"
+import { eventoDaHistoria } from "./carreira-historia"
 
 // ---------- reputação ----------
 
@@ -105,6 +106,8 @@ export interface EventoCarreira {
   folga: number
   /** Convite: não conta para fechar a temporada (a aposta, o duelo com o arquirrival). */
   opcional?: boolean
+  /** A prova-chave do capítulo `historia` da história (estudo 22, carreira-historia.ts). */
+  historia?: number
 }
 
 /** O ano de cada temporada (a carreira começa no ano que vem). */
@@ -169,6 +172,9 @@ export function calendario(t: number): EventoCarreira[] {
  */
 export function eventosDaTemporada(c: Carreira): EventoCarreira[] {
   const t = c.temporada, lista = calendario(t), arqui = arquirrival(c), d = dificuldade(t)
+  // a prova-chave do capítulo da história entra no ano em que você está (convite: não trava o fecho)
+  const cap = eventoDaHistoria(c, d)
+  if (cap) lista.push(cap)
   if (arqui) {
     lista.push({
       id: `t${t}-arqui`, tipo: "duelo", nome: "Duelo com o arquirrival", semana: 9.5, nivelMin: 1, pista: um(t, "parqui", DE_CORRIDA), tempo: "seco",

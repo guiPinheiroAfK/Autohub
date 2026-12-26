@@ -12,6 +12,7 @@
 // arquivo guarda o estado, o dinheiro e o save (o antigo é migrado sem perder nada).
 // Tudo aqui é conta pura sobre um objeto que vira JSON (no aparelho, como o campeonato).
 import type { Campeonato } from "./campeonato"
+import { type Historia, lerHistoria } from "./carreira-historia"
 import { COPAS, acabou, copaDe, posicaoFinal } from "./campeonato"
 import { CARROS, type CarroV4, type Classe } from "./carros"
 import { GRUPOS_PREP, type GrupoPrep, PREPARACAO_ORIGINAL, type Preparacao } from "./preparacao"
@@ -147,6 +148,11 @@ export interface Carreira {
   inscricoes: string[]
   /** O número da próxima mensagem. */
   seq: number
+  /**
+   * A história em capítulos (estudo 22, carreira-historia.ts). Sem ela (save de antes), o capítulo
+   * sai do progresso na primeira vez que a carreira abre.
+   */
+  historia?: Historia
 }
 
 export const numerosZerados = (): Numeros => ({ provas: 0, vitorias: 0, podios: 0, ganho: 0, xp: 0, ultrapassagens: 0, melhorVolta: null })
@@ -315,6 +321,7 @@ export function migrar(v: unknown): Carreira | null {
     aposta,
     inscricoes: Array.isArray(o.inscricoes) ? (o.inscricoes as unknown[]).filter((x): x is string => typeof x === "string") : [],
     seq: Math.max(numero(o.seq, 1), ...caixa.map((m) => m.id + 1), 1),
+    ...(lerHistoria(o.historia) ? { historia: lerHistoria(o.historia)! } : {}),
   }
   if (!antigo) return c
   // o save antigo ganha um recado da empresária explicando o que mudou
