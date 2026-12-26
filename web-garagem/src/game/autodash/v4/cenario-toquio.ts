@@ -16,12 +16,12 @@ import {
   AdditiveBlending, BoxGeometry, type BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
   Object3D, OctahedronGeometry, PlaneGeometry, Points, PointsMaterial, RepeatWrapping, type Scene, SRGBColorSpace, Vector3,
 } from "three"
-import { pintarVertices } from "./feicao"
 import { type Pista, pontoLateral } from "./pista"
 import { type Altura, sorteio, texHalo } from "./cenario-pecas"
 import { FAIXA_LIVRE, atlasDeLetreiros, carroParado, deFrente, emBlocos, guardarSocorro, naRua, quadroDoAtlas, vizinhanca } from "./cenario-cidade"
 import { bloco, cilindro, juntar } from "./posto-guincho3d"
-import { texFachadaNoite } from "./texturas"
+import { FACHADA, type Predio, TONS_PREDIO, atributoDeFachada, caixaDePredio, fachadaDe, luzDe, materialDePredios } from "./predios-toquio"
+import { ATLAS_RUA, LOJAS_TOQUIO, RUA, caixaSem, fio, lojaDe, materialDaRua, pinturaNoChao, prisma, quadro4, quadroDaRua, texRuaToquio, toldo } from "./rua-toquio"
 import type { Andar } from "./torcida3d"
 import { pontoDoVoo } from "./abertura"
 
@@ -191,6 +191,8 @@ export function verticeDoCruzamento(p: Pista): { x: number; y: number; rumo: num
 export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number) => boolean)[] {
   const rnd = sorteio(2612), o = new Object3D(), viz = vizinhanca(p), T = TOQUIO, cor = new Color()
   const fixas: BufferGeometry[] = [], luzes: BufferGeometry[] = [], noChao: BufferGeometry[] = [], brilhos: BufferGeometry[] = []
+  /** O que sai do atlas da rua (vitrines, máquinas, bicicletas, pintura, outdoors, treliça): uma malha só. */
+  const daRua: BufferGeometry[] = []
   const halos: number[] = [], coresHalo: number[] = []
   const halo = (x: number, h: number, z: number, c: Color, f = 1) => { halos.push(x, h, z); coresHalo.push(c.r * f, c.g * f, c.b * f) }
   /** O reflexo de uma luz no asfalto molhado: um risco de través, da beira para o meio da pista. */
@@ -261,26 +263,20 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
   }
 
   // ── prédios: altos e finos, colados; uma textura de fachada para todos ──
-  const [fachada, acesas] = texFachadaNoite()
-  const tipos = T.predios.map((h) => {
-    const g = new BoxGeometry(1, h, 1).translate(0, h / 2, 0)
-    const uv = g.getAttribute("uv") as BufferAttribute
-    for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) * h / T.andar / 8)
-    // sem a face de baixo (encostada no chão, ninguém vê): 2 triângulos a menos em cada prédio
-    const ix = g.getIndex()!.array, sem = [...Array.from(ix).slice(0, 18), ...Array.from(ix).slice(24)]
-    g.setIndex(sem); g.clearGroups()
-    return { h, g, lista: [] as { x: number; y: number; rumo: number; larg: number; fundo: number; cor: number }[] }
-  })
-  const CORES = [0x6c6f8c, 0x7d7590, 0x5e6a86, 0x8a8296, 0x4f5874, 0x9a90a2, 0x585070]
-  const fachadas: { i: number; lado: number; dist: number; larg: number; h: number; perto: boolean }[] = []
+  // (cada prédio tem o seu tipo de fachada, a sua luz e os seus andares: predios-toquio.ts)
+  const tipos = T.predios.map((h) => ({ h, g: caixaDePredio(h, T.andar), lista: [] as Predio[] }))
+  const CORES = TONS_PREDIO
+  const fachadas: { i: number; lado: number; dist: number; larg: number; h: number; perto: boolean; b: Predio }[] = []
   const vagas: { i: number; lado: number; dist: number }[] = []
   /** As fileiras de trás (2ª e 3ª): a frente delas e quanto a da frente tapa (`na frente`, m; 0 no beco). */
-  const deTras: { i: number; lado: number; dist: number; larg: number; h: number; naFrente: number }[] = []
+  const deTras: { i: number; lado: number; dist: number; larg: number; h: number; naFrente: number; b: Predio }[] = []
   const becos: { i: number; lado: number; dist: number; larg: number }[] = []
   /** O chão de cada prédio (para quem anda não atravessar parede). */
   const chaos: { x: number; y: number; ux: number; uy: number; larg: number; fundo: number }[] = []
   // o que é novo (fileiras de trás, becos, gente andando) sorteia à parte: a primeira fileira fica como era
   const rnd2 = sorteio(2613)
+  // e o que veio depois (o tipo de fachada, os recuos, o miúdo da rua, os marcos), à parte também
+  const rnd3 = sorteio(2614)
   const ds = p.comprimento / p.n
   const pertoDoCruzamento = (x: number, y: number) => !!v && Math.hypot(x - v.x, y - v.y) < T.perto
   // o caminho do helicóptero da abertura (abertura.ts): prédio de trás nenhum fica mais alto que ele ali
@@ -290,14 +286,49 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     for (const [cx, cy, ch] of voo) if (Math.hypot(x - cx, y - cy) < raio + 16) teto = Math.min(teto, ch - 6)
     return teto
   }
-  const porPredio = (k0: number, x: number, y: number, rumo: number, larg: number, fundo: number) => {
+  /** A chance de recuo no alto por altura (índice de `predios`): na 1ª fileira, nas de trás e na cidade de longe. */
+  const RECUO = [[0, 0.25, 0.55, 0.55], [0, 0.08, 0.2, 0.22], [0, 0, 0, 0.06]] as const
+  /**
+   * Os recuos do alto (o prédio em degraus): uma caixa menor em cima do corpo, às vezes duas, sem
+   * passar do `teto`; nos escritórios o último degrau é a coroa de LED. `ax, ay`: para longe da rua.
+   */
+  const recuar = (k: number, b: Predio, teto: number, chance: number, ax: number, ay: number) => {
+    let topo = T.predios[k], larg = b.larg, fundo = b.fundo, x = b.x, y = b.y
+    if (rnd3() > chance) return topo
+    for (let n = 0; n < 2; n++) {
+      const kk = n === 0 && k >= 2 && rnd3() < 0.55 ? 1 : 0, h = T.predios[kk]
+      if (topo + h > teto) break
+      const e = 0.55 + rnd3() * 0.25, recuo = ((1 - e) * fundo / 2) * rnd3()
+      x += ax * recuo; y += ay * recuo; larg *= e; fundo *= e
+      const coroa = b.fachada === FACHADA.escritorio && (kk === 0 || rnd3() < 0.4)
+      tipos[kk].lista.push({
+        x, y, rumo: b.rumo, larg, fundo, cor: coroa ? 0x8a90a0 : b.cor, base: topo, chao: b.chao,
+        fachada: coroa ? FACHADA.coroa : b.fachada === FACHADA.departamento ? FACHADA.grade : b.fachada, luz: coroa ? 1.15 : b.luz, desloc: rnd3(),
+      })
+      topo += h
+      if (kk === 0 || rnd3() > 0.3) break
+    }
+    return topo
+  }
+  /** Um prédio de `k` na lista, com o tipo de fachada, a luz, os andares e (às vezes) os recuos. */
+  const novoPredio = (k: number, x: number, y: number, rumo: number, larg: number, fundo: number, cor: number, o2: { perto: boolean; longe: boolean; atras?: boolean; lado?: number; teto: number; antes?: number }) => {
+    const fachada = fachadaDe(k, larg, o2.perto, rnd3, o2.antes)
+    const b: Predio = { x, y, rumo, larg, fundo, cor, base: 0, chao: alt(x, y), fachada, luz: luzDe(rnd3), desloc: rnd3() }
+    if (fachada === FACHADA.departamento) b.esticar = T.andar * 8 / T.predios[k]
+    tipos[k].lista.push(b)
+    // para longe da rua: a esquerda da pista (−sen, cos) do lado do prédio; na cidade de longe, para qualquer lado
+    const sl = o2.lado ?? (rnd3() < 0.5 ? 1 : -1), ax = -Math.sin(rumo) * sl, ay = Math.cos(rumo) * sl
+    b.topo = recuar(k, b, o2.teto, RECUO[o2.longe ? 2 : o2.atras ? 1 : 0][k], ax, ay)
+    return b
+  }
+  const porPredio = (k0: number, x: number, y: number, rumo: number, larg: number, fundo: number, o2: { perto: boolean; longe: boolean; atras?: boolean; lado?: number } = { perto: false, longe: true }) => {
     let k = k0
     const teto = tetoNoVoo(x, y, Math.hypot(larg, fundo) / 2)
     while (k >= 0 && T.predios[k] > teto) k--
     if (k < 0) return false
-    tipos[k].lista.push({ x, y, rumo, larg, fundo, cor: CORES[Math.floor(rnd2() * CORES.length)] })
+    const b = novoPredio(k, x, y, rumo, larg, fundo, CORES[Math.floor(rnd2() * CORES.length)], { ...o2, teto })
     chaos.push({ x, y, ux: Math.cos(rumo), uy: Math.sin(rumo), larg, fundo })
-    return T.predios[k]
+    return { h: T.predios[k], b }
   }
   /** As fileiras de trás da quadra (i, lado), a partir de `d0` m da pista, atrás de um prédio de `hFrente` m. */
   const fileirasDeTras = (i: number, lado: number, d0: number, hFrente: number, perto: boolean) => {
@@ -311,13 +342,15 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
       const j = i + Math.round((rnd2() - 0.5) * 6 / ds)
       const c = pontoLateral(p, j, lado * (d + fundo / 2)), h = p.rumo[((j % p.n) + p.n) % p.n]
       if (!cabeRet(c.x, c.y, h, larg, fundo)) return
-      const hp = porPredio(k, c.x, c.y, h, larg, fundo)
-      if (hp === false) return
-      deTras.push({ i: j, lado, dist: d, larg, h: hp, naFrente: alto })
+      const r = porPredio(k, c.x, c.y, h, larg, fundo, { perto, longe: false, atras: true, lado })
+      if (r === false) return
+      const hp = r.h
+      deTras.push({ i: j, lado, dist: d, larg, h: hp, naFrente: alto, b: r.b })
       alto = Math.max(alto, hp)
       d += fundo
     }
   }
+  const antes = [-1, -1]
   for (let i = 0; i < p.n; i += T.quadra) for (const lado of [1, -1]) {
     const larg = T.frente[0] + rnd() * (T.frente[1] - T.frente[0]), fundo = T.fundo[0] + rnd() * (T.fundo[1] - T.fundo[0]), r = rnd()
     const lim = sc.limite(i, lado)
@@ -331,7 +364,8 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     while (r > acc && k < 3) acc += T.chance[++k]
     if (perto) k = Math.max(2, k)
     // no caminho do helicóptero da abertura o prédio fica mais baixo que ele
-    for (const teto = tetoNoVoo(c.x, c.y, Math.hypot(larg, fundo) / 2); k > 0 && T.predios[k] > teto;) k--
+    const teto = tetoNoVoo(c.x, c.y, Math.hypot(larg, fundo) / 2)
+    while (k > 0 && T.predios[k] > teto) k--
     const corDaFrente = CORES[Math.floor(rnd() * CORES.length)]
     // o beco: a quadra reta fica sem o prédio da frente, e a vista entra até as fileiras de trás
     if (!perto && !comVaga && Math.abs(p.k[i]) < 1 / 400 && rnd2() < T.becos) {
@@ -339,12 +373,65 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
       fileirasDeTras(i, lado, dist + fundo, 0, false)
       continue
     }
-    tipos[k].lista.push({ x: c.x, y: c.y, rumo: h, larg, fundo, cor: corDaFrente })
+    // o tipo da fachada não repete o do vizinho do mesmo lado
+    const b = novoPredio(k, c.x, c.y, h, larg, fundo, corDaFrente, { perto, longe: false, lado, teto, antes: antes[lado > 0 ? 0 : 1] })
+    antes[lado > 0 ? 0 : 1] = b.fachada
     chaos.push({ x: c.x, y: c.y, ux: Math.cos(h), uy: Math.sin(h), larg, fundo })
-    fachadas.push({ i, lado, dist, larg, h: T.predios[k], perto })
+    fachadas.push({ i, lado, dist, larg, h: T.predios[k], perto, b })
     if (comVaga) vagas.push({ i, lado, dist: lim + 1.4 })
     fileirasDeTras(i, lado, dist + fundo, T.predios[k], perto)
   }
+  // ── os marcos lá longe (silhuetas que só esta cidade tem): a torre de treliça laranja, a torre
+  // fina com os anéis acesos e o arranha-céu de coroa. No meio da cidade de longe (a névoa ainda
+  // deixa ver), cada um tirando os prédios de longe do lugar dele ──
+  const piscasDosMarcos: number[] = []
+  const marcos = () => {
+    if (!v) return
+    const dPista = (x: number, y: number) => { let d = Infinity; for (let i = 0; i < p.n; i += 8) d = Math.min(d, Math.hypot(p.x[i] - x, p.y[i] - y)); return d }
+    const lugar = (ang: number) => {
+      for (let r = 300; r <= 540; r += 20) { const x = v.x + Math.cos(ang) * r, y = v.y + Math.sin(ang) * r; if (dPista(x, y) > 150) return { x, y } }
+      return null
+    }
+    const tirar = (x: number, y: number, raio: number) => { for (const t of tipos) for (const b of t.lista) if (Math.hypot(b.x - x, b.y - y) < raio + Math.hypot(b.larg, b.fundo) / 2) b.fora = true }
+    const P = (x: number, h: number, y: number) => new Vector3(x, h, -y)
+    // 1 · a torre de treliça: quatro faces recortadas em dois lances, os dois mirantes acesos e a antena
+    const t1 = lugar(v.rumo + 0.9)
+    if (t1) {
+      tirar(t1.x, t1.y, 26)
+      const z0 = alt(t1.x, t1.y), { x, y } = t1
+      for (const [h0, h1, w0, w1] of [[0, 135, 19, 7], [143, 226, 6, 2.2]] as const) for (let f = 0; f < 4; f++) {
+        const th = (f * Math.PI) / 2, nx = Math.cos(th), ny = Math.sin(th), tx = -ny, ty = nx
+        const c = (w: number, sl: number, h: number) => P(x + nx * w + tx * w * sl, z0 + h, y + ny * w + ty * w * sl)
+        daRua.push(quadro4(c(w0, -1, h0), c(w0, 1, h0), c(w1, 1, h1), c(w1, -1, h1), 0xffffff, ATLAS_RUA.trelica))
+      }
+      luzes.push(caixaSem(17, 8, 17, x, z0 + 139, -y, 0xffd9a0, "y"), caixaSem(6, 4, 6, x, z0 + 228, -y, 0xfff2e0, "y"), prisma(0.9, 0.3, 32, x, z0 + 230, -y, 0xff7a2a, 4))
+      halo(x, z0 + 139, -y, cor.setHex(0xffb060), 1.4); halo(x, z0 + 228, -y, cor.setHex(0xfff0d0), 1.2)
+      piscasDosMarcos.push(x, z0 + 263, -y)
+    }
+    // 2 · a torre fina: o fuste azulado, o anel do mirante e o de cima acesos, a faixa de LED e a agulha
+    const t2 = lugar(v.rumo + 2.7)
+    if (t2) {
+      tirar(t2.x, t2.y, 20)
+      const z0 = alt(t2.x, t2.y), x = t2.x, z = -t2.y
+      luzes.push(
+        prisma(9, 4.6, 300, x, z0, z, 0x2a3450, 6), prisma(14, 14, 10, x, z0 + 178, z, 0xbfe8ff, 8), prisma(9.5, 9.5, 6, x, z0 + 255, z, 0xd9b8ff, 8),
+        prisma(7.6, 7.4, 3, x, z0 + 120, z, 0x9ff5ff, 6), prisma(3, 0.4, 70, x, z0 + 300, z, 0x6a7490, 4),
+      )
+      halo(x, z0 + 183, z, cor.setHex(0xbfe8ff), 1.4); halo(x, z0 + 258, z, cor.setHex(0xd9b8ff), 1.2)
+      piscasDosMarcos.push(x, z0 + 372, z)
+    }
+    // 3 · o arranha-céu: a caixa de escritório esticada (os andares do mesmo tamanho), a coroa de LED e o mastro
+    const t3 = lugar(v.rumo + 4.5)
+    if (t3) {
+      tirar(t3.x, t3.y, 24)
+      const z0 = alt(t3.x, t3.y), e = 2.2, H = T.predios[3] * e
+      tipos[3].lista.push({ x: t3.x, y: t3.y, rumo: v.rumo, larg: 30, fundo: 30, cor: 0x7f8f9a, chao: z0, base: 0, fachada: FACHADA.escritorio, luz: 1, desloc: 0.3, esticar: e, alto: e, topo: H, marco: true })
+      tipos[0].lista.push({ x: t3.x, y: t3.y, rumo: v.rumo, larg: 22, fundo: 22, cor: 0x8a90a0, chao: z0, base: H, fachada: FACHADA.coroa, luz: 1.2, desloc: 0, marco: true })
+      luzes.push(prisma(0.5, 0.2, 40, t3.x, z0 + H + 16, -t3.y, 0x9aa0aa, 4))
+      piscasDosMarcos.push(t3.x, z0 + H + 56.5, -t3.y)
+    }
+  }
+
   // ── o resto da cidade: do fim das fileiras até a silhueta do horizonte, quadras de prédios por
   // toda parte (dono, 26/12: "quando a câmera sobe de Shibuya... tem um vazio ali na cidade") ──
   {
@@ -373,38 +460,113 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
       const k = d > F.alto ? (rnd2() < 0.55 ? 3 : 2) : (rnd2() < 0.5 ? 2 : 1 + Math.floor(rnd2() * 3))
       porPredio(Math.min(3, k), x, y, h, larg, fundo)
     }
+    marcos()
   }
-  const matPredio = new MeshLambertMaterial({ map: fachada, emissiveMap: acesas, emissive: 0xffffff })
+  const matPredio = materialDePredios()
   for (const t of tipos) {
-    if (!t.lista.length) continue
-    const m = new InstancedMesh(t.g, matPredio, t.lista.length)
-    t.lista.forEach((b, k) => {
-      o.position.set(b.x, alt(b.x, b.y), -b.y); o.rotation.set(0, b.rumo, 0); o.scale.set(b.larg, 1, b.fundo); o.updateMatrix()
+    const lista = t.lista.filter((b) => !b.fora)
+    if (!lista.length) continue
+    t.g.setAttribute("aFachada", atributoDeFachada(lista))
+    const m = new InstancedMesh(t.g, matPredio, lista.length)
+    lista.forEach((b, k) => {
+      o.position.set(b.x, b.chao + b.base, -b.y); o.rotation.set(0, b.rumo, 0); o.scale.set(b.larg, b.alto ?? 1, b.fundo); o.updateMatrix()
       m.setMatrixAt(k, o.matrix); m.setColorAt(k, cor.setHex(b.cor))
     })
     s.add(m)
   }
 
-  // ── o térreo: lojas acesas, toldos coloridos e máquinas de bebida na calçada ──
-  const tons = [0xf4f8ff, 0xfff1cf, 0xcfe8ff, 0xffd0e8, 0xd8ffe8, 0xffe2a8]
+  // ── o térreo: cada fachada uma loja do atlas (a conveniência branca, o lámen quente, o pachinko
+  // rosa, a porta de aço fechada...), o toldo nas que têm, as máquinas de bebida em fileira e as
+  // bicicletas paradas na calçada. (O sorteio de antes fica: o tom e o toldo, para o resto não mudar.) ──
   const toldos = [0xd11a2a, 0x1d5fd6, 0xf2c014, 0x0f8a5f, 0x7f3fbf, 0x2a2a30]
+  const lojas: number[] = []
   for (const f of fachadas) {
     const z = alt(p.x[f.i], p.y[f.i])
     const m = naRua(p, f.i, f.lado * (f.dist - 0.1), z, deFrente(f.lado))
-    cor.setHex(tons[Math.floor(rnd() * tons.length)]).multiplyScalar(0.9)
-    luzes.push(tingir(new PlaneGeometry(f.larg * 0.82, 3).translate(0, 1.7, 0.02).applyMatrix4(m), cor)) // só a frente: de trás é parede
-    fixas.push(bloco(f.larg * 0.86, 0.12, 1.4, 0, 3.4, 0.7, toldos[Math.floor(rnd() * toldos.length)]).applyMatrix4(m))
-    if (rnd() < 0.5) reflexo(f.i, f.lado, f.larg * 0.6, cor, 0.25)
-    // as máquinas de bebida: duas caixas com a frente acesa, de frente para a rua
+    rnd() // (era o tom da vitrine, entre seis)
+    const k = lojaDe(rnd3()), L = LOJAS_TOQUIO[k]
+    lojas.push(k)
+    daRua.push(quadroDaRua(f.larg * 0.82, 3.2, ATLAS_RUA.lojas[k], m, k === 4 ? 0.45 : 1, 0, 1.75, 0.02)) // só a frente: de trás é parede
+    const corToldo = toldos[Math.floor(rnd() * toldos.length)]
+    if (L.toldo) fixas.push(...toldo(f.larg * 0.86, corToldo, m))
+    cor.set(L.cor)
+    if (rnd() < 0.5) reflexo(f.i, f.lado, f.larg * 0.6, cor, 0.25 * L.forca)
+    // as máquinas de bebida: uma fileira de 2 ou 3, a frente acesa, de frente para a rua
     if (rnd() < 0.3) {
       const q = pontoLateral(p, f.i + 4, f.lado * (f.dist - 1.2))
       if (cabe(q.x, q.y)) {
+        rnd(); rnd() // (eram as cores das duas máquinas)
         const mm = naRua(p, f.i + 4, f.lado * (f.dist - 1.2), z, deFrente(f.lado))
-        for (const dx of [-0.55, 0.55]) {
-          fixas.push(bloco(1, 1.85, 0.75, dx, 0.93, 0, 0xe8e8ec).applyMatrix4(mm))
-          luzes.push(tingir(new PlaneGeometry(0.8, 1.1).translate(dx, 1.15, 0.38).applyMatrix4(mm), cor.setHex(rnd() < 0.5 ? 0xbfe6ff : 0xffe0e0)))
-        }
+        const n = RUA.maquinas[0] + Math.floor(rnd3() * (RUA.maquinas[1] - RUA.maquinas[0] + 1)), v2 = rnd3() < 0.35 ? 1 : 0, r = ATLAS_RUA.maquinas[v2]
+        fixas.push(caixaSem(n * 0.95, 1.85, 0.75, 0, 0.93, 0, v2 ? 0xc8202a : 0xe8e8ec, "yZ").applyMatrix4(mm))
+        daRua.push(quadroDaRua(n * 0.95, 1.85, [r[0], r[1], r[0] + (r[2] - r[0]) * n / 3, r[3]], mm, 1, 0, 0.93, 0.38))
+        halo(q.x, z + 1.3, -q.y, cor.setHex(0xdff0ff), 0.5)
       }
+    }
+    // as bicicletas (ou as motinhas) encostadas na frente da loja
+    if (rnd3() < RUA.bicicletas) {
+      const q = pontoLateral(p, f.i - 2, f.lado * (f.dist - 1))
+      if (cabe(q.x, q.y)) daRua.push(quadroDaRua(2.6, 1.3, rnd3() < 0.4 ? ATLAS_RUA.motos : ATLAS_RUA.bicicletas, naRua(p, f.i - 2, f.lado * (f.dist - 1), z, deFrente(f.lado)), 1, 0, 0.65, 0))
+    }
+  }
+
+  // ── no telhado: a caixa d'água, a antena e o outdoor iluminado de frente para a rua ──
+  const piscasDoTeto: number[] = []
+  for (const f of fachadas) {
+    const b = f.b, topo = b.topo ?? f.h, liso = topo === f.h // sem recuo: o teto inteiro é do corpo
+    const mr = new Matrix4().makeRotationY(b.rumo).setPosition(b.x, b.chao + topo, -b.y)
+    if (liso && f.h <= 32 && rnd3() < RUA.outdoor) {
+      const w = Math.min(f.larg * 0.85, 8), hB = w / 2, mo = naRua(p, f.i, f.lado * (f.dist + 1.2), b.chao + topo, deFrente(f.lado))
+      daRua.push(quadroDaRua(w, hB, ATLAS_RUA.outdoors[Math.floor(rnd3() * ATLAS_RUA.outdoors.length)], mo, 0.95, 0, 1.4 + hB / 2, 0))
+      for (const sx of [-0.4, 0.4]) fixas.push(prisma(0.08, 0.08, 1.4 + hB, sx * w, 0, -0.12, 0x26282e, 4).applyMatrix4(mo))
+      const q = new Vector3(0, 1.4 + hB + 0.3, 0.6).applyMatrix4(mo)
+      halo(q.x, q.y, q.z, cor.setHex(0xfff0d0), 0.6)
+    } else if (liso && f.h <= 32 && rnd3() < RUA.caixaDagua) {
+      fixas.push(caixaSem(2.4, 1.8, 2.4, (rnd3() - 0.5) * b.larg * 0.4, 0.9, (rnd3() - 0.5) * b.fundo * 0.4, 0x9fb0bc, "y").applyMatrix4(mr))
+    }
+    if (f.h >= 54 && rnd3() < RUA.antena) {
+      const ha = 6 + rnd3() * 9
+      fixas.push(prisma(0.12, 0.05, ha, 0, 0, 0, 0x8a8e96, 3).applyMatrix4(mr))
+      const q = new Vector3(0, ha, 0).applyMatrix4(mr)
+      piscasDoTeto.push(q.x, q.y + 0.3, q.z)
+    }
+  }
+  for (const d of deTras) {
+    const b = d.b, topo = b.topo ?? d.h
+    if (topo !== d.h || d.h > 54 || rnd3() > RUA.caixaDagua * 0.7) continue
+    fixas.push(caixaSem(2.4, 1.8, 2.4, 0, topo + 0.9, 0, 0x9fb0bc, "y").applyMatrix4(new Matrix4().makeRotationY(b.rumo).setPosition(b.x, b.chao, -b.y)))
+  }
+
+  // ── os postes de concreto com os fios (o emaranhado de Tóquio): um a cada tantas fachadas, na
+  // beira da calçada entre uma loja e a outra, e os fios pendurados de um ao outro do mesmo lado ──
+  {
+    const F = RUA.fios, postes: { i: number; lado: number; m: Matrix4; olha: Vector3 }[] = []
+    let nPoste = 0
+    for (const f of fachadas) {
+      if (Math.round(f.i / T.quadra) % F.cada !== 0 || f.perto) continue
+      const i = f.i - 4, l = f.lado * (f.dist - 1.05), q = pontoLateral(p, i, l)
+      if (!cabe(q.x, q.y) || pistaPerto(q.x, q.y, p.muro + 1)) continue
+      const z = alt(q.x, q.y), m = naRua(p, i, l, z, deFrente(f.lado))
+      fixas.push(prisma(0.17, 0.12, F.alto, 0, 0, 0, 0x8c8e92, 4).applyMatrix4(m), caixaSem(0.1, 0.1, 1.5, 0, F.alto - 0.6, 0, 0x2a2c30, "Zz").applyMatrix4(m))
+      if (nPoste++ % 3 === 0) fixas.push(prisma(0.3, 0.3, 1, 0, F.alto - 2.6, -0.4, 0x7a7e84, 6).applyMatrix4(m)) // o transformador
+      postes.push({ i, lado: f.lado, m, olha: new Vector3(0, 0, 1).transformDirection(m) })
+    }
+    const ponta = (m: Matrix4, z: number, h: number) => new Vector3(0, h, z).applyMatrix4(m)
+    for (let a = 0; a < postes.length; a++) for (let b = a + 1; b < postes.length && b < a + 4; b++) {
+      const A = postes[a], B = postes[b], vao = (B.i - A.i) * ds
+      if (A.lado !== B.lado || vao > F.vao || vao <= 0) continue
+      const meio = ponta(A.m, 0, 0).lerp(ponta(B.m, 0, 0), 0.5)
+      if (pistaPerto(meio.x, -meio.z, p.muro + 1)) break
+      for (const [zz, h, g] of [[0.6, F.alto - 0.55, 0.05], [-0.6, F.alto - 0.55, 0.05], [0, F.alto - 2, 0.09]] as const) fixas.push(...fio(ponta(A.m, zz, h), ponta(B.m, zz, h), F.flecha, g, A.olha, 0x16171b))
+      break
+    }
+    // e um fio ou outro atravessando a rua por cima da pista, de um poste ao da frente
+    for (const A of postes) {
+      if (A.lado < 0 || rnd3() > F.travessa) continue
+      const B = postes.find((q) => q.lado < 0 && Math.abs(q.i - A.i) * ds < 2)
+      if (!B || Math.abs(p.k[((A.i % p.n) + p.n) % p.n]) > 1 / 200) continue
+      const h = p.rumo[((A.i % p.n) + p.n) % p.n], olha = new Vector3(-Math.cos(h), 0, Math.sin(h))
+      fixas.push(...fio(ponta(A.m, 0, F.alto - 0.3), ponta(B.m, 0, F.alto - 0.3), 1.1, 0.06, olha, 0x16171b, 4))
     }
   }
 
@@ -428,7 +590,7 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
       const j = f.i + Math.round(ponta / (p.comprimento / p.n))
       // de través: a placa fica de frente para quem vem e para quem vai, uma face de cada lado da chapa
       for (const g of [Math.PI / 2, -Math.PI / 2]) deFrenteRua.push(quadroDaColuna(1.5, alto, vert.u(n), naRua(p, j, f.lado * (f.dist - 1.1), z0 + z, g), 0.07))
-      fixas.push(bloco(1.7, alto + 0.3, 0.1, 0, 0, 0, 0x1b1c22).applyMatrix4(naRua(p, j, f.lado * (f.dist - 1.1), z0 + z, Math.PI / 2)))
+      fixas.push(caixaSem(1.7, alto + 0.3, 0.1, 0, 0, 0, 0x1b1c22, "XxYy").applyMatrix4(naRua(p, j, f.lado * (f.dist - 1.1), z0 + z, Math.PI / 2)))
       const q = pontoLateral(p, j, f.lado * (f.dist - 1.1)), c = cor.set(VERTICAIS_TOQUIO[n][1])
       halo(q.x, z0 + z, -q.y, c, 1)
       reflexo(j, f.lado, 1.6, c, 0.7)
@@ -452,7 +614,7 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
       const n = Math.floor(rnd2() * VERTICAIS_TOQUIO.length), alto = Math.min(livre - 5, 8 + rnd2() * 10)
       const z = b.naFrente + 2.5 + alto / 2, j = b.i + Math.round((rnd2() < 0.5 ? -1 : 1) * b.larg * 0.42 / ds)
       for (const g of [Math.PI / 2, -Math.PI / 2]) deFrenteRua.push(quadroDaColuna(2.2, alto, vert.u(n), naRua(p, j, b.lado * (b.dist - 1.3), z0 + z, g), 0.07))
-      fixas.push(bloco(2.4, alto + 0.4, 0.12, 0, 0, 0, 0x1b1c22).applyMatrix4(naRua(p, j, b.lado * (b.dist - 1.3), z0 + z, Math.PI / 2)))
+      fixas.push(caixaSem(2.4, alto + 0.4, 0.12, 0, 0, 0, 0x1b1c22, "XxYy").applyMatrix4(naRua(p, j, b.lado * (b.dist - 1.3), z0 + z, Math.PI / 2)))
       const q = pontoLateral(p, j, b.lado * (b.dist - 1.3))
       halo(q.x, z0 + z, -q.y, cor.set(VERTICAIS_TOQUIO[n][1]), 1.2)
     }
@@ -490,7 +652,9 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
 
   // ── a luz vermelha que pisca no teto dos prédios mais altos (o horizonte de Tóquio de noite) ──
   const piscas: number[] = []
-  for (const t of tipos) if (t.h >= T.pisca) for (const b of t.lista) if (rnd2() < 0.7) piscas.push(b.x, alt(b.x, b.y) + t.h + 0.6, -b.y)
+  // (no alto do último recuo; o prédio tapado por um marco sorteia do mesmo jeito, para o resto não mudar)
+  for (const t of tipos) if (t.h >= T.pisca) for (const b of t.lista) if (!b.marco && rnd2() < 0.7 && !b.fora) piscas.push(b.x, b.chao + (b.topo ?? t.h) + 0.6, -b.y)
+  piscas.push(...piscasDosMarcos, ...piscasDoTeto)
   if (piscas.length) {
     const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(piscas, 3))
     const mp = new PointsMaterial({ map: halo0, color: 0xff2a2a, size: 5, sizeAttenuation: true, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false })
@@ -598,8 +762,8 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     if (naPraca(pe.x, pe.y) && v && Math.hypot(pe.x - v.x, pe.y - v.y) < Q - 3) continue // no meio da praça não
     const A = T.altoPoste, B = T.braco, h = alt(pe.x, pe.y), cab = pontoLateral(p, i, ladoPoste * (p.muro + 0.8 - B))
     o.position.set(pe.x, h, -pe.y); o.rotation.set(0, p.rumo[i] + (ladoPoste > 0 ? 0 : Math.PI), 0); o.scale.setScalar(1); o.updateMatrix()
-    const haste = juntar([new BoxGeometry(0.18, A, 0.18).translate(0, A / 2, 0), new BoxGeometry(0.1, 0.1, B).translate(0, A - 0.1, B / 2)])
-    pintarVertices(haste, 0x3a3f4a)
+    // a haste de quatro lados sem tampa e o braço sem as pontas (8 triângulos cada, em vez de 12)
+    const haste = juntar([prisma(0.09, 0.09, A, 0, 0, 0, 0x3a3f4a, 4), caixaSem(0.1, 0.1, B, 0, A - 0.1, B / 2, 0x3a3f4a, "Zz")])
     fixas.push(haste.applyMatrix4(o.matrix))
     luzes.push(tingir(new BoxGeometry(1, 0.16, 0.36).translate(cab.x, h + A - 0.26, -cab.y), cor.setHex(0xf2f6ff)))
     halo(cab.x, h + A - 0.45, -cab.y, cor.setHex(0xe8f0ff), 0.85)
@@ -711,6 +875,82 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     luzes.push(bloco(0.22, 0.22, 0.05, 0.4, 3.6, 0.16, 0xffb020).applyMatrix4(ms))
   }
 
+  // ── o asfalto de Tóquio: o 止まれ pintado antes das faixas, as setas, as tampas de bueiro, as poças
+  // devolvendo o neon e o vapor saindo do bueiro da calçada e dos becos ──
+  for (const c of p.curvas) {
+    if (c.raio > 25 || c.nome.endsWith("(saída)")) continue
+    const i = (c.ini - 17 + p.n) % p.n
+    daRua.push(pinturaNoChao(Math.min(4, p.meia * 0.8), 2.2, ATLAS_RUA.pare, naRua(p, i, 0, p.z[i] + 0.016), 0.42))
+    const j = (c.ini - 34 + p.n) % p.n
+    for (const l of [-p.meia * 0.5, p.meia * 0.5]) daRua.push(pinturaNoChao(1.2, 3.2, ATLAS_RUA.seta, naRua(p, j, l, p.z[j] + 0.016), 0.4))
+  }
+  for (let i = 20; i < p.n; i += RUA.bueiro) {
+    const l = (rnd3() - 0.5) * p.meia * 1.2
+    daRua.push(pinturaNoChao(0.9, 0.9, ATLAS_RUA.bueiro, naRua(p, i, l, p.z[i] + 0.015), 0.55))
+  }
+  for (let k = 0; k < RUA.pocas; k++) {
+    // a poça na sarjeta (o asfalto afunda na beira): uma mancha comprida na cor de um neon qualquer
+    const i = Math.floor(rnd3() * p.n), lado = rnd3() < 0.5 ? 1 : -1, n = NEON_TOQUIO[Math.floor(rnd3() * NEON_TOQUIO.length)]
+    const q = pontoLateral(p, i, lado * (p.meia - 0.9 - rnd3() * 1.5))
+    brilhos.push(manchaNoChao(q.x, p.z[i] + 0.025, -q.y, 2.5 + rnd3() * 4, 1.1 + rnd3() * 1.2, p.rumo[i] + (rnd3() - 0.5) * 0.4, cor.set(n[1]).multiplyScalar(0.22)))
+  }
+  const vapor = (x: number, z: number, y: number) => {
+    // duas nuvens cruzadas, uma em cima da outra (aditivas, na textura do halo)
+    for (const [h, t] of [[0.9, 1.6], [2.3, 2.6]] as const) for (const g of [0, Math.PI / 2]) {
+      const pl = new PlaneGeometry(t, t * 1.15).rotateY(g + rnd3()).translate(x, z + h, -y)
+      brilhos.push(tingir(pl, cor.setRGB(0.1, 0.1, 0.11)))
+    }
+  }
+  for (const bc of becos.slice(0, Math.ceil(RUA.vapor / 2))) { const q = pontoLateral(p, bc.i, bc.lado * (bc.dist + 3)); vapor(q.x, zDe(bc.i), q.y) }
+  for (const [k, f] of fachadas.entries()) {
+    if (lojas[k] !== 1 || rnd3() > 0.35) continue // a saída do exaustor do lámen
+    const q = pontoLateral(p, f.i + 3, f.lado * (f.dist - 0.7))
+    if (cabe(q.x, q.y)) vapor(q.x, zDe(f.i), q.y)
+  }
+
+  // ── o Cruzamento de verdade: os semáforos nas quatro esquinas (o de carro de três luzes deitado e o
+  // de pedestre), o posto policial (koban) numa esquina de fora e o portão vermelho no primeiro beco ──
+  if (v) {
+    const ux = Math.cos(v.rumo), uy = Math.sin(v.rumo)
+    const ponto = (a: number, l: number) => ({ x: v.x + ux * a - uy * l, y: v.y + uy * a + ux * l })
+    let aceso = 0
+    for (const [sa, sl] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+      const q = ponto(sa * (Q + 0.6), sl * (Q + 0.6))
+      if (!sc.cabe(q.x, q.y) || pistaPerto(q.x, q.y, p.muro + 1)) continue
+      const z = alt(q.x, q.y), m = new Matrix4().makeRotationY(Math.atan2(q.x - v.x, v.y - q.y) + Math.PI).setPosition(q.x, z, -q.y) // +z para o meio da praça
+      fixas.push(prisma(0.09, 0.07, 5.4, 0, 0, 0, 0x6c7079, 4).applyMatrix4(m), caixaSem(1.25, 0.42, 0.3, 0, 5.1, 0.25, 0x2a2e36, "y").applyMatrix4(m))
+      const vermelho = aceso++ % 2 === 0
+      for (const [k, corL] of [[-0.4, 0x2fd07a], [0, 0xffb020], [0.4, 0xff2a2a]] as const) {
+        const ligado = vermelho ? k > 0.2 : k < -0.2
+        luzes.push(tingir(new PlaneGeometry(0.28, 0.28).translate(k, 5.1, 0.41).applyMatrix4(m), cor.setHex(corL).multiplyScalar(ligado ? 1 : 0.18)))
+        if (ligado) { const h = new Vector3(k, 5.1, 0.6).applyMatrix4(m); halo(h.x, h.y, h.z, cor.setHex(corL), 0.9) }
+      }
+      // o de pedestre, mais embaixo: o boneco vermelho ou o verde (o contrário do de carro)
+      fixas.push(caixaSem(0.36, 0.7, 0.22, 0, 2.6, 0.18, 0x2a2e36, "y").applyMatrix4(m))
+      luzes.push(tingir(new PlaneGeometry(0.26, 0.26).translate(0, vermelho ? 2.45 : 2.78, 0.3).applyMatrix4(m), cor.setHex(vermelho ? 0x2fd07a : 0xff2a2a)))
+    }
+    // o koban: a casinha do posto policial com a lâmpada vermelha em cima da porta
+    for (const [a, l] of [[Q + 12, Q + 4], [-(Q + 12), Q + 4], [-(Q + 12), -(Q + 4)], [Q + 4, Q + 13], [-(Q + 4), Q + 13]] as const) {
+      const c0 = ponto(a, l), giro = Math.atan2(-l, -a) + v.rumo // de frente para o meio da praça
+      const m = new Matrix4().makeRotationY(giro + Math.PI / 2).setPosition(c0.x, alt(c0.x, c0.y), -c0.y)
+      const cantos = [[-2.4, -2.2], [2.4, -2.2], [-2.4, 2.2], [2.4, 2.2], [0, 0]].map(([x, z]) => new Vector3(x, 0, z).applyMatrix4(m))
+      if (cantos.some((q) => !cabe(q.x, -q.z) || pistaPerto(q.x, -q.z, p.muro + FAIXA_LIVRE) || dentroDePredio(q.x, -q.z))) continue
+      fixas.push(caixaSem(4.2, 3.2, 3.8, 0, 1.6, 0, 0xcfd2d6, "y").applyMatrix4(m), caixaSem(4.8, 0.3, 4.4, 0, 3.35, 0, 0x2a2e36, "y").applyMatrix4(m))
+      daRua.push(quadroDaRua(3.4, 0.85, ATLAS_RUA.koban, m, 1, 0, 2.55, 1.92))
+      luzes.push(tingir(new PlaneGeometry(1.6, 2.2).translate(0, 1.1, 1.91).applyMatrix4(m), cor.setHex(0xfff4dc)), tingir(new BoxGeometry(0.3, 0.3, 0.3).translate(0, 3.15, 2.05).applyMatrix4(m), cor.setHex(0xff2020)))
+      const h = new Vector3(0, 3.15, 2.3).applyMatrix4(m); halo(h.x, h.y, h.z, cor.setHex(0xff2020), 1.2)
+      chaos.push({ x: c0.x, y: c0.y, ux: Math.cos(giro + Math.PI / 2), uy: Math.sin(giro + Math.PI / 2), larg: 4.8, fundo: 4.4 })
+      break
+    }
+  }
+  if (becos.length) {
+    // o torii do santuário no fundo do primeiro beco (vermelho, sem luz: a cor própria) e a plaquinha
+    const bc = becos[0], z0 = zDe(bc.i), m = naRua(p, bc.i, bc.lado * (bc.dist + 7), z0, deFrente(bc.lado)), w = Math.min(bc.larg * 0.7, 4.6)
+    for (const sx of [-0.5, 0.5]) luzes.push(prisma(0.17, 0.15, 3.9, sx * w * 0.82, 0, 0, 0xa8221a, 6).applyMatrix4(m))
+    luzes.push(caixaSem(w * 1.25, 0.28, 0.4, 0, 4.05, 0, 0x8e1c14, "").applyMatrix4(m), caixaSem(w * 1.3, 0.14, 0.5, 0, 4.25, 0, 0x1a1414, "y").applyMatrix4(m), caixaSem(w, 0.2, 0.25, 0, 3.4, 0, 0xa8221a, "Xx").applyMatrix4(m))
+    daRua.push(quadroDaRua(1.4, 0.36, ATLAS_RUA.torii, m, 0.8, 0, 3.72, 0.14))
+  }
+
   // ── o véu molhado: o asfalto fica escuro e o neon por cima brilha mais (a pista chove de noite) ──
   const veu: number[] = [], idx: number[] = []
   // a cada 2 amostras (na esquina de 15 m a corda fica a 3 cm do arco), fechando na amostra 0
@@ -736,6 +976,7 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(halos, 3)); g.setAttribute("color", new Float32BufferAttribute(coresHalo, 3))
     s.add(new Points(g, new PointsMaterial({ map: halo0, vertexColors: true, size: 7, sizeAttenuation: true, transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false })))
   }
+  if (daRua.length) s.add(new Mesh(juntar(daRua), materialDaRua(texRuaToquio())))
   if (fixas.length) s.add(new Mesh(juntar(fixas), new MeshLambertMaterial({ vertexColors: true })))
   if (luzes.length) s.add(new Mesh(juntar(luzes), new MeshBasicMaterial({ vertexColors: true })))
   return [sc.bloqueio, (x, y) => naPraca(x, y)]
