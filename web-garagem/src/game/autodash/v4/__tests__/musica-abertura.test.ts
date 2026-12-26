@@ -1,17 +1,19 @@
-// A trilha da abertura. Desde 26/12 (dono: "cadê o rock de vdd, guitarras com sons reais!!!") são
-// duas gravações de metal misturadas no tempo do filme: a banda da primeira entra no corte para a
-// reta, a troca fica no escape, a segunda entra no corte da perseguição e o acorde final dela bate no
-// título; os cortes grandes caem nos tempos delas; os arquivos existem e são leves; o tocador segue o
-// filme, entra atrasado no ponto certo se a decodificação demorar e, sem as gravações, toca a
-// partitura sintetizada. Essa (dono, antes: "um rockzao", "pique metal agressivo [...] mais triste
-// [...] 0 0 0 6, bem essa quebrada") segue o ROTEIRO (a banda entra no primeiro corte
-// com o riff "0 0 0 6", o bumbo dobrando os chugs, o solo só na grua, a pancada no título, acaba
-// logo depois do filme e nunca volta ao começo), e o agendador toca cada nota uma vez só, acompanha o filme quando ele se desgarra,
-// para ao calar e fecha o contexto que ele mesmo abriu.
+// A trilha da abertura. Desde 26/12 (dono: "cadê o rock de vdd, guitarras com sons reais!!!", e
+// depois "apenas [essa] música, só estender o meio dela") é uma gravação só, "Metal - Metal Music"
+// (JonasBlakewood), remontada no tamanho do filme a partir dos compassos dela mesma
+// (mapa-da-trilha.ts): os cortes caem nos tempos dela, o nome do jogo no acorde final; o arquivo
+// existe e é leve; o tocador segue o filme, entra atrasado no ponto certo se a decodificação
+// demorar e, sem a gravação, toca a partitura sintetizada. Essa (dono, antes: "um rockzao", "pique
+// metal agressivo [...] mais triste [...] 0 0 0 6, bem essa quebrada") segue o ROTEIRO (a banda
+// entra no primeiro corte com o riff "0 0 0 6", o bumbo dobrando os chugs, o solo só na grua, a
+// pancada no título, acaba logo depois do filme e nunca volta ao começo), e o agendador toca cada
+// nota uma vez só, acompanha o filme quando ele se desgarra, para ao calar e fecha o contexto que
+// ele mesmo abriu.
 import { statSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { DURACAO, ROTEIRO, TITULO_EM } from "../abertura"
+import { GRADE, MAPA, compasso, tempo } from "../mapa-da-trilha"
 import {
   MUSICA, MusicaDaAbertura, type Nota, PartituraSintetizada, TRILHA, marcosDaMusica, marcosDaTrilha, partitura, trilhaDaAbertura,
 } from "../musica-abertura"
@@ -21,60 +23,67 @@ const K_GRUA = ROTEIRO.findIndex((t) => t.tipo === "grua")
 const GRUA = ROTEIRO.slice(0, K_GRUA).reduce((s, t) => s + t.dura, 0)
 const TITULO = GRUA + TITULO_EM * ROTEIRO[K_GRUA].dura
 const INICIO = ROTEIRO.map((_, k) => ROTEIRO.slice(0, k).reduce((s, t) => s + t.dura, 0))
-const inicioDe = (tipo: string) => INICIO[ROTEIRO.findIndex((t) => t.tipo === tipo)]
-const TEMPO = 60 / TRILHA.bpm
 
-describe("musica da abertura: as gravações no filme", () => {
+describe("musica da abertura: a gravação no filme", () => {
   const m = marcosDaTrilha(), tr = trilhaDaAbertura()
-  const [a, b] = tr
 
-  it("a banda da primeira faixa entra no corte seco para a reta", () => {
-    const entrada = a.de + TRILHA.a.entrada - a.arquivo
-    expect(Math.abs(entrada - inicioDe("reta"))).toBeLessThanOrEqual(0.15)
-    expect(a.de).toBe(0)
-    expect(a.arquivo).toBeGreaterThanOrEqual(0) // o filme começa dentro do arquivo, na intro que cresce
+  it("uma faixa só, do 0 do filme ao fim do arquivo (o arquivo anda no tempo do filme)", () => {
+    expect(tr).toHaveLength(1)
+    expect(tr[0]).toMatchObject({ faixa: 0, de: 0, arquivo: 0, ate: TRILHA.duracao, solta: 0 })
+    expect(TRILHA.duracao).toBeGreaterThanOrEqual(DURACAO - 1.5) // o acorde final soa até o fim do filme
+    expect(TRILHA.duracao).toBeLessThanOrEqual(DURACAO + 3)
+    expect(TRILHA.ganho).toBeGreaterThan(1.3) // dono, 26/12: "falta volume"
   })
 
-  it("a troca cai na tomada do escape: a A solta ali, e a B só começa depois", () => {
-    const k = ROTEIRO.findIndex((t) => t.tipo === "escape")
-    expect(m.troca).toBeGreaterThan(INICIO[k])
-    expect(a.ate).toBeLessThan(INICIO[k] + ROTEIRO[k].dura)
-    expect(a.ate - m.troca).toBeLessThan(0.5) // a pancada da virada e o soltar, curtos
-    expect(b.de).toBeGreaterThanOrEqual(a.ate) // um respiro: o motor e o estouro do escape
-    expect(m.troca).toBeCloseTo(a.de + TRILHA.a.fimDaFrase - a.arquivo, 6)
+  it("a grade é uma só, de 180 BPM: a quebra no compasso 0, a entrada no 8, a parada no 24 e o acorde final no 42", () => {
+    expect(tempo(3) - tempo(0)).toBeCloseTo(1, 9)
+    expect(MAPA.quebra).toBeCloseTo(GRADE.zero, 9)
+    expect(MAPA.entrada - MAPA.quebra).toBeCloseTo(8 * 4 / 3, 9)
+    expect(MAPA.voltaDaParada - MAPA.parada).toBeCloseTo(4 / 3, 9)
+    expect(MAPA.parada).toBeCloseTo(compasso(24), 9)
+    expect(MAPA.acordeFinal).toBeCloseTo(compasso(42), 9)
+    expect(MAPA.acordeFinal).toBeLessThan(TRILHA.duracao - 1)
   })
 
-  it("a banda da B cai no corte da perseguição, e o acorde final dela bate no título", () => {
-    expect(m.entradaB).toBeCloseTo(inicioDe("perseguicao"), 6)
-    expect(b.de + TRILHA.b.entrada - b.arquivo).toBeCloseTo(m.entradaB, 6)
+  it("o nome do jogo bate no acorde final (±0,1 s), na grua", () => {
     expect(m.titulo).toBeCloseTo(TITULO, 6)
-    expect(Math.abs(m.acordeFinal - TITULO)).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(m.titulo - MAPA.acordeFinal)).toBeLessThan(0.1)
     expect(m.acordeFinal).toBeGreaterThan(GRUA)
-    // e a B acaba (o acorde morrendo) antes do filme acabar ou logo depois
-    expect(b.ate).toBeLessThanOrEqual(DURACAO + 3)
-    expect(b.ate - b.de).toBeCloseTo(TRILHA.b.duracao - b.arquivo, 6)
   })
 
-  it("os cortes grandes caem nos tempos das faixas (180 BPM)", () => {
-    const naGrade = (t: number, zero: number) => { const x = (t - zero) / TEMPO; return Math.abs(x - Math.round(x)) * TEMPO }
-    for (const tipo of ["reta", "cidade", "porta", "tandem", "travelling", "escape"]) expect(naGrade(inicioDe(tipo), m.reta), tipo).toBeLessThan(0.05)
-    for (const tipo of ["tv", "grua"]) expect(naGrade(inicioDe(tipo), m.entradaB), tipo).toBeLessThan(0.05)
-    // e a troca é o compasso cheio: 24 compassos depois da entrada da A
-    expect((m.troca - m.reta) / (4 * TEMPO)).toBeCloseTo(24, 1)
+  it("todo corte cai num tempo da música: a primeira tomada acaba num tempo e as outras duram terços de segundo", () => {
+    const naGrade = (t: number) => { const x = (t - GRADE.zero) * 3; return Math.abs(x - Math.round(x)) / 3 }
+    for (let k = 1; k < INICIO.length; k++) expect(naGrade(INICIO[k]), `${ROTEIRO[k].tipo} (${k})`).toBeLessThan(0.01)
+    // os grandes: a entrada da banda é um corte (para o trem do Cruzamento); a perseguição atravessa a
+    // parada e corta na volta; a grua começa antes do acorde final
+    const em = (t: number) => ROTEIRO[INICIO.findLastIndex((x) => x <= t)]
+    expect(INICIO).toContainEqual(expect.closeTo(MAPA.entrada, 6))
+    expect(em(MAPA.entrada).tipo).toBe("tandem")
+    expect(em(MAPA.parada).tipo).toBe("perseguicao")
+    expect(INICIO).toContainEqual(expect.closeTo(MAPA.voltaDaParada, 6))
+    expect(em(MAPA.acordeFinal).tipo).toBe("grua")
   })
 
-  it("os arquivos existem em public/autodash/musica, são MP3 e somam menos de 1,5 MB", () => {
-    let total = 0
-    for (const arq of [TRILHA.a.arquivo, TRILHA.b.arquivo]) {
-      const u = fileURLToPath(new URL(`../../../../../public/autodash/musica/${arq}`, import.meta.url))
-      const n = statSync(u).size
-      expect(n, arq).toBeGreaterThan(100_000)
-      total += n
-      const cab = readFileSync(u).subarray(0, 3)
-      const id3 = cab.toString("latin1") === "ID3", quadro = cab[0] === 0xff && (cab[1] & 0xe0) === 0xe0
-      expect(id3 || quadro, arq).toBe(true)
+  it("as voltas do arranjo (k19 → k12) caem em viradas de frase, com a banda tocando, longe da parada", () => {
+    for (const v of MAPA.voltas) {
+      expect(MAPA.frases).toContainEqual(expect.closeTo(v, 6))
+      // em frase cheia contada da entrada da banda ou da volta dela depois da parada
+      const de = v > MAPA.voltaDaParada ? MAPA.voltaDaParada : MAPA.entrada
+      expect(Math.round((v - de) / (4 / 3)) % 4).toBe(0)
+      expect(Math.abs(v - MAPA.parada)).toBeGreaterThan(4)
     }
-    expect(total).toBeLessThan(1.5 * 1024 * 1024)
+    // e a música começa depois do filme: os primeiros segundos são só os motores
+    expect(MAPA.subida).toBeGreaterThan(3)
+  })
+
+  it("o arquivo existe em public/autodash/musica, é MP3 e tem menos de 1,5 MB", () => {
+    const u = fileURLToPath(new URL(`../../../../../public/autodash/musica/${TRILHA.arquivo}`, import.meta.url))
+    const n = statSync(u).size
+    expect(n).toBeGreaterThan(500_000)
+    expect(n).toBeLessThan(1.5 * 1024 * 1024)
+    const cab = readFileSync(u).subarray(0, 3)
+    const id3 = cab.toString("latin1") === "ID3", quadro = cab[0] === 0xff && (cab[1] & 0xe0) === 0xe0
+    expect(id3 || quadro).toBe(true)
   })
 })
 
@@ -162,8 +171,9 @@ describe("musica da abertura: a partitura", () => {
 
   it("a parada do escape: depois da pancada, a banda some até a volta", () => {
     const m = marcosDaMusica()
-    expect(m.volta - m.escape).toBeCloseTo(MUSICA.volta, 5)
-    const buraco = ns.filter((n) => n.t > m.escape + 0.05 && n.t < m.escape + 0.9)
+    expect(m.volta - m.escape).toBeCloseTo(Math.min(MUSICA.volta, ROTEIRO.find((t) => t.tipo === "escape")!.dura * 0.8), 5)
+    // (o escape curto, desde 26/12, encurta a parada: a virada de volta começa 1,25 s antes dela)
+    const buraco = ns.filter((n) => n.t > m.escape + 0.05 && n.t < Math.min(m.escape + 0.9, m.volta - 1.25))
     expect(buraco.filter((n) => n.inst !== "caixa").length).toBe(0)
     expect(ns.some((n) => n.inst === "prato" && Math.abs(n.t - m.volta) < 0.05)).toBe(true)
   })
@@ -213,13 +223,14 @@ class Falso {
   createStereoPanner() { return this.no({ pan: new Param() }) }
   createDynamicsCompressor() { return this.no({ threshold: new Param(), knee: new Param(), ratio: new Param(), attack: new Param(), release: new Param() }) }
   createBuffer(_c: number, n: number) { return { getChannelData: () => new Float32Array(n) } }
-  /** As faixas de mentira: o tamanho do ArrayBuffer diz qual é (1 = A, 2 = B). */
+  /** A faixa de mentira (o tamanho do arquivo de verdade). */
   decodificadas = 0
   falhaAoDecodificar = false
   decodeAudioData(b: ArrayBuffer) {
     if (this.falhaAoDecodificar) return Promise.reject(new Error("formato"))
     this.decodificadas++
-    return Promise.resolve({ duration: b.byteLength === 1 ? 38 : TRILHA.b.duracao })
+    void b
+    return Promise.resolve({ duration: TRILHA.duracao })
   }
   resume() { return Promise.resolve() }
   close() { this.fechado = true; return Promise.resolve() }
@@ -319,9 +330,9 @@ describe("musica da abertura: o agendador da partitura sintetizada", () => {
   })
 })
 
-// ── o tocador das gravações
-const FAIXAS: readonly ArrayBuffer[] = [new ArrayBuffer(1), new ArrayBuffer(2)]
-/** As fontes que tocam uma faixa (as da partitura tocam osciladores ou o ruído, sem `duration`). */
+// ── o tocador da gravação
+const FAIXAS: readonly ArrayBuffer[] = [new ArrayBuffer(1)]
+/** As fontes que tocam a faixa (as da partitura tocam osciladores ou o ruído, sem `duration`). */
 const gravadas = (ctx: Falso) => ctx.fontes.filter((f) => (f.buffer as { duration?: number } | null)?.duration !== undefined)
 const tocador = (faixas: Promise<readonly ArrayBuffer[] | null> = Promise.resolve(FAIXAS)) => {
   const ctx = new Falso()
@@ -331,57 +342,48 @@ const tocador = (faixas: Promise<readonly ArrayBuffer[] | null> = Promise.resolv
   return { ctx, m, tocadas }
 }
 
-describe("musica da abertura: o tocador das gravações", () => {
+describe("musica da abertura: o tocador da gravação", () => {
   const tr = trilhaDaAbertura()
 
-  it("decodificadas antes do gesto: as duas faixas agendadas de uma vez, cada uma no seu ponto do filme", async () => {
+  it("decodificada antes do gesto: a faixa agendada de uma vez, do 0 do filme", async () => {
     const { ctx, m, tocadas } = tocador()
     await m.pronta
-    expect(ctx.decodificadas).toBe(2)
+    expect(ctx.decodificadas).toBe(1)
     m.tocar(0.75)
     expect(m.gravada).toBe(true)
-    expect(tocadas.map((t) => t.faixa)).toEqual([0, 1])
-    const origem = tocadas[0].quando - tr[0].de
-    tocadas.forEach((t, i) => { expect(t.quando).toBeCloseTo(origem + tr[i].de, 6); expect(t.arquivo).toBeCloseTo(tr[i].arquivo, 6) })
+    expect(tocadas.map((t) => t.faixa)).toEqual([0])
+    const origem = tocadas[0].quando
+    expect(tocadas[0].arquivo).toBeCloseTo(0, 6)
     const fs = gravadas(ctx)
-    expect(fs.length).toBe(2)
-    fs.forEach((f, i) => { expect(f.offset).toBeCloseTo(tr[i].arquivo, 6); expect(f.fim!).toBeCloseTo(origem + tr[i].ate + 0.02, 6) })
+    expect(fs.length).toBe(1)
+    expect(fs[0].offset).toBeCloseTo(0, 6); expect(fs[0].fim!).toBeCloseTo(origem + tr[0].ate + 0.02, 6)
     // o filme inteiro a 60 quadros, sem desgarrar: nada é reagendado, e nada de partitura sintetizada
     for (let t = 0; t < DURACAO + 1; t += 1 / 60) { ctx.currentTime = origem + t; m.em(t) }
-    expect(tocadas.length).toBe(2)
-    expect(ctx.fontes.length).toBe(2)
+    expect(tocadas.length).toBe(1)
+    expect(ctx.fontes.length).toBe(1)
   })
 
-  it("o filme se desgarrou (> folga): as faixas recomeçam no ponto em que o filme está", async () => {
+  it("o filme se desgarrou (> folga): a faixa recomeça no ponto em que o filme está", async () => {
     const { ctx, m, tocadas } = tocador()
     await m.pronta
     m.tocar(1)
     const origem = tocadas[0].quando
     for (let t = 0; t < 10; t += 1 / 60) { ctx.currentTime = origem + t; m.em(t) }
-    expect(tocadas.length).toBe(2)
+    expect(tocadas.length).toBe(1)
     // a aba ficou parada: o contexto andou 3 s, o filme não
     ctx.currentTime = origem + 13
     m.em(10)
-    const novas = tocadas.slice(2)
-    expect(novas.map((t) => t.faixa)).toEqual([0, 1])
-    expect(novas[0].quando).toBeCloseTo(ctx.currentTime, 6)
-    expect(novas[0].arquivo).toBeCloseTo(tr[0].arquivo + 10, 6)
-    expect(novas[1].quando).toBeCloseTo(ctx.currentTime + tr[1].de - 10, 6)
-    // e as velhas pararam
-    const [velhaA, velhaB] = gravadas(ctx)
-    expect(velhaA.fim!).toBeLessThanOrEqual(ctx.currentTime + 0.05)
-    expect(velhaB.fim!).toBeLessThanOrEqual(ctx.currentTime + 0.05)
+    expect(tocadas.length).toBe(2)
+    expect(tocadas[1].quando).toBeCloseTo(ctx.currentTime, 6)
+    expect(tocadas[1].arquivo).toBeCloseTo(10, 6)
+    // e a velha parou
+    expect(gravadas(ctx)[0].fim!).toBeLessThanOrEqual(ctx.currentTime + 0.05)
     // dentro da folga, não mexe
     for (let k = 1; k < 30; k++) { ctx.currentTime = origem + 13 + k / 60; m.em(10 + k / 60 - 0.1) }
-    expect(tocadas.length).toBe(4)
-    // depois da troca, recomeçar não traz a A de volta
-    ctx.currentTime = origem + 60
-    m.em(45)
-    expect(tocadas.slice(4).map((t) => t.faixa)).toEqual([1])
-    expect(tocadas.at(-1)!.arquivo).toBeCloseTo(tr[1].arquivo + 45 - tr[1].de, 6)
+    expect(tocadas.length).toBe(2)
   })
 
-  it("decodificou depois que o filme começou: as faixas entram atrasadas, no ponto certo", async () => {
+  it("decodificou depois que o filme começou: a faixa entra atrasada, no ponto certo", async () => {
     let entregar: (b: readonly ArrayBuffer[]) => void = () => {}
     const { ctx, m, tocadas } = tocador(new Promise((ok) => { entregar = ok }))
     m.tocar(1)
@@ -393,11 +395,10 @@ describe("musica da abertura: o tocador das gravações", () => {
     await m.pronta
     expect(tocadas[0].faixa).toBe(0)
     expect(tocadas[0].quando).toBeCloseTo(ctx.currentTime, 6)
-    expect(tocadas[0].arquivo).toBeCloseTo(tr[0].arquivo + ultimo, 6)
-    expect(tocadas[1].quando).toBeCloseTo(ctx.currentTime + tr[1].de - ultimo, 6)
+    expect(tocadas[0].arquivo).toBeCloseTo(ultimo, 6)
   })
 
-  it("sem as gravações (falhou o download ou a decodificação): a partitura sintetizada toca no lugar", async () => {
+  it("sem a gravação (falhou o download ou a decodificação): a partitura sintetizada toca no lugar", async () => {
     for (const caso of ["rede", "decodificar"] as const) {
       const { ctx, m, tocadas } = tocador(caso === "rede" ? Promise.resolve(null) : Promise.resolve(FAIXAS))
       if (caso === "decodificar") ctx.falhaAoDecodificar = true
@@ -411,7 +412,7 @@ describe("musica da abertura: o tocador das gravações", () => {
     }
   })
 
-  it("calar abaixa e para as faixas; fechar fecha só o contexto que ela mesma abriu", async () => {
+  it("calar abaixa e para a faixa; fechar fecha só o contexto que ela mesma abriu", async () => {
     const { ctx, m } = tocador()
     await m.pronta
     m.tocar(1)

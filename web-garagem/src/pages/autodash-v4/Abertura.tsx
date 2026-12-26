@@ -12,8 +12,8 @@ import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
  *
  * O navegador só toca som depois de um gesto: quem chegou clicando já fez um (o filme começa
  * com som); quem abriu o endereço direto vê "toque para começar" (o toque liga o som e o filme).
- * Por cima dos motores, o metal da abertura (duas gravações, musica-abertura.ts), guiado pelo tempo
- * do filme; as faixas começam a baixar assim que a abertura monta, antes do gesto.
+ * Por cima dos motores, o metal da abertura (uma gravação, musica-abertura.ts), guiado pelo tempo
+ * do filme; a faixa começa a baixar assim que a abertura monta, antes do gesto.
  */
 export function Abertura({ aoFim }: { aoFim: () => void }) {
   // o canvas nasce dentro do efeito, um por montagem: no modo estrito do React o efeito roda duas vezes,

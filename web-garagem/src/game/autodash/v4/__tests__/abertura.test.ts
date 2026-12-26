@@ -22,7 +22,7 @@ describe("abertura: o roteiro", () => {
   it("dura de 55 a 75 s, com as tomadas de filme pedidas (as do drift e as de dentro também), e o nome do jogo no fim", () => {
     expect(DURACAO).toBeGreaterThanOrEqual(55)
     expect(DURACAO).toBeLessThanOrEqual(75)
-    expect(ROTEIRO.map((t) => t.tipo)).toEqual(expect.arrayContaining(["cidade", "rasante", "parachoque", "travelling", "roda", "escape", "grua", "pneu", "volante", "cambio", "reta", "tandem", "porta", "topo"]))
+    expect(ROTEIRO.map((t) => t.tipo)).toEqual(expect.arrayContaining(["cidade", "rasante", "parachoque", "travelling", "roda", "escape", "grua", "pneu", "volante", "cambio", "reta", "tandem", "porta", "topo", "apice", "fumaca"]))
     // o suspense abre o filme: o pneu primeiro, nenhum carro inteiro antes dele
     expect(ROTEIRO[0].tipo).toBe("pneu")
     expect(ROTEIRO.at(-1)!.tipo).toBe("grua")
@@ -81,11 +81,14 @@ describe("abertura: a corrida e as câmeras", () => {
         // a câmera baixa: dentro do muro, e perto de quem filma (a rasante, a de TV e a grua esperam o carro chegar)
         expect(Math.abs(projetar(p, o.de[0], o.de[1], rs[tomada.alvo].proj.i).lado), `${tomada.tipo} em ${t.toFixed(2)} s`).toBeLessThanOrEqual(p.muro - 0.25)
         // (e as fixas do drift e da reta longa, que veem os carros chegar de longe)
-        const espera = ["rasante", "tv", "grua", "reta", "tandem"].includes(tomada.tipo)
+        const espera = ["rasante", "tv", "grua", "reta", "tandem", "apice"].includes(tomada.tipo)
         expect(d, `${tomada.tipo} em ${t.toFixed(2)} s`).toBeLessThan(espera ? 160 : 20)
       }
-      // pela janela (volante, câmbio): do lado de fora da lataria, nunca dentro do carro olhando o muro
-      if (tomada.tipo === "volante" || tomada.tipo === "cambio") expect(d, `${tomada.tipo} em ${t.toFixed(2)} s`).toBeGreaterThan(1.15)
+      // de dentro (volante, câmbio; dono, 26/12: "gostaria de ver os caras trocarem de marcha"): no
+      // olho do piloto, o cockpit desenhado (render3d usa o olho de verdade; o daqui fica perto dele)
+      const deDentro = tomada.tipo === "volante" || tomada.tipo === "cambio"
+      expect(!!o.cabine, `${tomada.tipo} em ${t.toFixed(2)} s`).toBe(deDentro)
+      if (deDentro) { expect(d, `${tomada.tipo} em ${t.toFixed(2)} s`).toBeLessThan(1); expect(tomada.alvo).toBe(HEROI) }
       vistos.add(k)
     }
     expect(vistos.size).toBe(ROTEIRO.length)
@@ -96,10 +99,11 @@ describe("abertura: a corrida e as câmeras", () => {
       expect(r.guinchado, r.nome).toBeFalsy()
       expect(velocidade(r.carro) * 3.6, r.nome).toBeGreaterThan(40)
     }
-    // o pelotão junto: cabe no quadro das câmeras de perto (medido: 15 a 60 m). Com o drift
-    // (26/12), o tandem perde na Esquina da Ladeira enquanto o RAIJIN e o ONI correm, e o pelotão
-    // abre até ~88 m na reta do começo (13 s); no Cruzamento os dois o alcançam (20 a 75 m depois)
-    expect(espMax).toBeLessThan(95)
+    // o pelotão junto o bastante para as tomadas de dois e de trem. Com o filme na música (26/12), o
+    // RAIJIN e o ONI esperam para chutar no tempo dele no Cruzamento enquanto o tandem sai da
+    // Ladeira, e o pelotão abre até ~145 m logo antes (e ~170 m no fim, na saída da Estação, com a
+    // grua já no alto); nas curvas de trem eles estão colados (abertura-drift.test.ts)
+    expect(espMax).toBeLessThan(180)
     // e na tomada do escape o herói reduz para a Curva do Trilho (é aí que a chama estoura)
     expect(reduziuNoEscape).toBe(true)
   }, 30_000)
@@ -123,7 +127,7 @@ describe("abertura: na cena", () => {
     }
     const a = Abertura.naCena(cena as unknown as Cena3D, montarPista(PISTA_SHIBUYA), new OuvidoDaCamera())
     let q = a.quadro(0), quadros = 0
-    while (!q.fim && quadros < 2000) {
+    while (!q.fim && quadros < 3000) {
       q = a.quadro(1 / 30); quadros++
       if (cena.olharDe) visto.olhares++
       visto.tipos.add(q.tomada.tipo)

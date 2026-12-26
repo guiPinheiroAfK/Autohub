@@ -47,14 +47,15 @@ com as medidas do VQ35DE e 6 em linha com as do RB26DETT; arquivos `.mr` em
 
 ## Música da abertura (`public/autodash/musica/`)
 
-Duas faixas do Pixabay escolhidas pelo dono, sob a [Licença de Conteúdo do Pixabay](https://pixabay.com/service/license-summary/)
-(uso livre em jogo, sem atribuição obrigatória; o crédito fica por cortesia). Versões editadas:
-recortadas no trecho que a abertura usa, baixadas uns 9,5 dB (de -6,5 para -16,6 LUFS), MP3 estéreo
-a 160 kbps. Como elas entram no filme: `src/game/autodash/v4/musica-abertura.ts` (TRILHA).
+Uma faixa do Pixabay escolhida pelo dono, sob a [Licença de Conteúdo do Pixabay](https://pixabay.com/service/license-summary/)
+(uso livre em jogo, sem atribuição obrigatória; o crédito fica por cortesia). Versão editada:
+remontada a partir dos compassos dela mesma no tamanho do filme (a intro com a quebra, a banda,
+uma frase repetida, uma parada, a banda de novo e o acorde final), baixada uns 8,5 dB (para -15,9
+LUFS), MP3 estéreo a 160 kbps. Como ela entra no filme: `src/game/autodash/v4/musica-abertura.ts`
+(TRILHA e MAPA); como foi montada: `web-garagem/tools/som/trilha_abertura.py`.
 
 | Arquivo | Faixa | Autor | Trecho da original |
 |---|---|---|---|
-| `abertura-a-metalize.mp3` | Aggressive Metal Music (Metalize) | Strawberry_Candy (Pixabay) | 6,4 a 44,4 s |
-| `abertura-b-metal.mp3` | Metal - Metal Music | JonasBlakewood (Pixabay) | 11,5 s até o fim |
+| `abertura-metal.mp3` | Metal - Metal Music | JonasBlakewood (Pixabay) | a faixa inteira (31,7 s), remontada em 66 s |
 
 Como os arquivos foram processados: `web-garagem/tools/som/README.md`.

@@ -6,7 +6,8 @@
 import { linhaDoDRS, retaDoDRS, zonaDeDRS } from "./drs3d"
 import { CHAMA_NITRO, chamaDoNitro, estouroNaReducao } from "./efeitos-carro"
 import { definirReflexo, escurecer } from "./reflexo"
-import { Particulas } from "./particulas3d"
+import { FUMACA_DO_FILME, Particulas } from "./particulas3d"
+import { Obstaculos } from "./folga-da-camera"
 import { Destrocos, type RastroDeBatida, batidaPeloTranco, novoRastro } from "./destrocos3d"
 import { GRADE, PessoalDoGrid } from "./grade3d"
 import { LinhaDeCorrida } from "./linha3d"
@@ -280,7 +281,7 @@ export class Cena3D {
   readonly leve: boolean
   private get tetoPixel() { return Math.min(window.devicePixelRatio || 1, this.leve ? 1 : 1.5) }
 
-  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, clima: Clima = climaDe(), leve = false) {
+  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, clima: Clima = climaDe(), leve = false, filme = false) {
     this.pista = pista
     this.def = def
     this.leve = leve
@@ -465,7 +466,8 @@ export class Cena3D {
       s.add(montarTela(pista, (i, lado) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passoTela, lado, 0)) && !doFiscal(i, lado) && !noVao(rede, i, lado), Math.min(8, this.renderer.capabilities.getMaxAnisotropy())))
     }
 
-    this.particulas = new Particulas(s, pista, this.spray, COR.marca)
+    // no filme da abertura, a fumaça grossa do drift (FUMACA_DO_FILME), dos quatro carros
+    this.particulas = new Particulas(s, pista, this.spray, COR.marca, filme ? (leve ? FUMACA_DO_FILME.leve : FUMACA_DO_FILME) : null)
     s.add(this.destrocos.grupo)
     this.resgates = new Resgates(s, pista, (g, x, y, psi, i) => this.assentar(g, x, y, psi, i), { rede, escuro: !!amb.escuro, alt: this.terreno.altura })
     this.linha = new LinhaDeCorrida(s, pista, def)
@@ -768,6 +770,7 @@ export class Cena3D {
       // a fumaça na cor da receita do rival (estudo 19; sem cor, a branca de sempre)
       this.particulas.tingirFumaca(c, (g.userData.corFumaca as readonly [number, number, number] | null | undefined) ?? null)
       if (!this.emReplay) this.particulas.fumacaDoBurnout(c, h, g.position.y) // o burnout do rival da arrancada
+      this.particulas.fumacaDoDrift(c, h, g.position.y) // só no filme da abertura: o rival de lado também solta
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
       posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano, this.equipe?.rodasDe(k))
       // o guincho depois das rodas: o carro puxado rola (resgate3d.ts)
@@ -1166,7 +1169,9 @@ export class Cena3D {
     if (!this.calma) this.camera.rotateZ(capo ? -this.rol : Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
     const abre = this.calma ? 0 : Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh)
     let fov = EMOCAO.fovBase + abre + (capo ? CAPO.fovExtra : 0)
-    this.cockpit.visible = dentro && !vista
+    // a câmera de fora no olho do piloto (Olhar.cabine, o filme da abertura): o cockpit aparece e anima
+    const naCabine = !!this.olharDe?.cabine && !vista
+    this.cockpit.visible = (dentro || naCabine) && !vista
     if (this.cockpit.visible) (this.cockpit.userData.painel as PainelDeBordo | undefined)?.atualizar(c, this.tempo, h)
     this.verPorFora(!this.cockpit.visible)
     if (vista) {
@@ -1191,7 +1196,7 @@ export class Cena3D {
       this.camera.translateZ(-TRANCO_CAMERA.anda * tranco); this.camera.rotateX(-TRANCO_CAMERA.acena * tranco)
       fov = VISTA.dentro.fov + abre * 0.6
     }
-    if (!dentro || vista) animarCabine(this.cockpit, c, dt, false, this.trocaForcada)
+    if ((!dentro && !naCabine) || vista) animarCabine(this.cockpit, c, dt, false, this.trocaForcada)
     // guinchado: a câmera sai do carro e mostra o resgate de fora (a da física ficava olhando a
     // pista vazia enquanto o guindaste levava o carro: dono, 09/12)
     const resgate = this.resgates.de(c)
@@ -1206,7 +1211,7 @@ export class Cena3D {
     const perto = this.cockpit.visible ? 0.08 : 0.3
     if (Math.abs(this.camera.fov - fov) > 0.05 || this.camera.near !== perto) { this.camera.fov = fov; this.camera.near = perto; this.camera.updateProjectionMatrix() }
     if (this.podio && !this.emReplay) this.olharPodio(h)
-    if (this.olharDe) this.porOlhar(this.olharDe)
+    if (this.olharDe) this.porOlhar(this.olharDe, c, dt)
     // bandeiras: apontam para onde o ar vai, esticam com a força e tremulam
     const fa = Math.hypot(this.ar.x, this.ar.y), ang = Math.atan2(this.ar.y, this.ar.x)
     this.bandeiras.forEach((b, k) => {
@@ -1237,6 +1242,14 @@ export class Cena3D {
     else this.retrovisor.invalidar()
   }
 
+  /**
+   * O cenário de perto da pista como pontos (folga-da-camera.ts), sem os carros nem o céu: o filme da
+   * abertura afasta as câmeras dele. Monte depois dos rivais.
+   */
+  obstaculos(): Obstaculos {
+    return Obstaculos.doCenario(this.scene, this.pista, [this.carro, this.fantasma, this.ceu, ...this.rivais])
+  }
+
   /** De dentro a lataria e o piloto somem; no carro aberto a lataria fica: é ela que se vê do banco. */
   private verPorFora(fora: boolean) {
     const aberto = !!(this.cockpit.userData.cabine as Cabine).aberto
@@ -1244,7 +1257,23 @@ export class Cena3D {
     mostrarPiloto(this.carro, fora)
   }
 
-  private porOlhar(o: Olhar) {
+  private porOlhar(o: Olhar, c: Carro, dt: number) {
+    if (o.cabine && this.cockpit.visible) {
+      // no olho do piloto (o mesmo do modo de dentro), mirando em `para`: o volante gira com a mão,
+      // a alavanca e as borboletas mexem e a cabeça sente o tranco da troca (cabine3d.ts)
+      const ch = this.carro.userData.chassi as Group
+      this.carro.updateMatrixWorld(true)
+      this.camera.position.copy(this.cockpit.userData.olho as Vector3).applyMatrix4(ch.matrixWorld)
+      this.camera.up.set(0, 1, 0)
+      this.camera.lookAt(o.para[0], o.para[2], -o.para[1])
+      ;(this.cockpit.userData.volante as Group).rotation.x = -this.girarVolante(this.volanteNaMao ?? rodaNaTela(c) * 4.5, dt)
+      const tranco = animarCabine(this.cockpit, c, dt, true, this.trocaForcada)
+      this.camera.translateZ(-TRANCO_CAMERA.anda * tranco); this.camera.rotateX(-TRANCO_CAMERA.acena * tranco)
+      this.verPorFora(false)
+      // o teto a ~8 cm do olho: o corte da câmera bem perto (senão o interior pisca)
+      if (this.camera.fov !== o.fov || this.camera.near !== 0.06) { this.camera.fov = o.fov; this.camera.near = 0.06; this.camera.updateProjectionMatrix() }
+      return
+    }
     // de fora (replay ou espectador), o carro do jogador aparece inteiro, mesmo com a câmera de dentro escolhida
     if (this.cockpit.visible) { this.cockpit.visible = false; this.verPorFora(true) }
     this.camera.position.set(o.de[0], o.de[2], -o.de[1])

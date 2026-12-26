@@ -7,7 +7,13 @@ export type CameraReplay = (typeof CAMERAS_REPLAY)[number]
 export const NOME_CAMERA: Record<CameraReplay, string> = { tv: "TV", atras: "Atrás", capo: "Capô", alto: "Helicóptero", livre: "Livre" }
 
 /** `rol`: a câmera inclinada (rad, o "dutch angle" da abertura); sem ele, o horizonte reto. */
-export interface Olhar { de: [number, number, number]; para: [number, number, number]; fov: number; rol?: number }
+/**
+ * Uma câmera de fora (replay, espectador, filme): de onde, para onde, a lente e a rolagem. Com
+ * `cabine`, ela fica no olho do piloto do carro do jogador (o `de` é só aproximado: vale o olho do
+ * cockpit, cabine3d.ts) e mira em `para`, com o cockpit desenhado e animado (o volante, as mãos, a
+ * alavanca e o tranco da troca), como a câmera de dentro do jogo.
+ */
+export interface Olhar { de: [number, number, number]; para: [number, number, number]; fov: number; rol?: number; cabine?: boolean }
 interface Alvo { x: number; y: number; z: number; psi: number; i: number }
 
 export const TV = {

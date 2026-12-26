@@ -26,6 +26,27 @@ const EMOCAO = {
  */
 const BURNOUT_FUMACA = { gira: 3, ate: 8, porS: 110, vida: 3.4, cresce: 2.4, alfa: 1.3 }
 
+/**
+ * A fumaça do drift no filme da abertura (dono, 26/12: "falta drift, falta fumaça e falta volume";
+ * só lá, o jogo segue com a de cima): mais partículas no lote (uma chamada de desenho só, como
+ * sempre), `porS` por carro escorregando (os quatro soltam, não só o herói), cada uma vivendo `vida`
+ * s e crescendo `cresce` vezes como a do burnout: a nuvem grossa que fica na curva depois do trem.
+ * Orçamento: 4 carros × `porS` × `vida` ≈ 2200 vivas no pico, dentro de `particulas`; no aparelho
+ * leve, `leve` (menos e menores).
+ * Dono, depois de ver o filme gravado: "tem umas horas que a fumaça meio que se mistura no carro junto
+ * com a luz [...] às vezes soa estranho". A fumaça não tem luz própria (é um ponto sem sombra), então
+ * branca, de noite, ela brilhava como neon, e os halos dos faróis (farois3d.ts, aditivos) somavam por
+ * cima: uma bola de luz engolia o carro. No filme ela é cinza (`tom`, vezes a cor de sempre), mais
+ * rala no miolo (`alfa`), e é desenhada depois das luzes (`ordem`): na frente de um farol ela o
+ * apaga um pouco, em vez de o halo atravessar a nuvem (antes do para-brisa, que é a ordem 2 e copia
+ * a tela: de dentro do carro a nuvem aparece pelo vidro).
+ */
+export const FUMACA_DO_FILME = {
+  particulas: 2600, porS: 170, vida: 3.2, cresce: 1.8, alfa: 0.75, tom: 0.6, ordem: 1.5,
+  leve: { particulas: 1400, porS: 95, vida: 2.6, cresce: 1.4, alfa: 0.75, tom: 0.6, ordem: 1.5 },
+}
+export type FumacaDoFilme = Omit<typeof FUMACA_DO_FILME, "leve">
+
 /** Os tons de sempre (sem lista nova por partícula): a fumaça do pneu, a do burnout e a poeira da brita. */
 const BRANCA = [0.85, 0.85, 0.85] as const, BRANCA_BURNOUT = [0.93, 0.93, 0.95] as const, POEIRA = [0.8, 0.7, 0.54] as const
 
@@ -36,10 +57,10 @@ export class Particulas {
   private marcas: BufferGeometry
   private marcaIdx = 0
   private fumaca!: Points
-  private fumacaVida = new Float32Array(EMOCAO.fumaca)
-  private fumacaTom = new Float32Array(EMOCAO.fumaca * 3) // cinza da fumaça ou bege da poeira de brita
+  private fumacaVida!: Float32Array
+  private fumacaTom!: Float32Array // cinza da fumaça ou bege da poeira de brita
   private brita = 0
-  private fumacaVel = new Float32Array(EMOCAO.fumaca * 3)
+  private fumacaVel!: Float32Array
   private fumacaIdx = 0
   private fumacaSobra = 0
   private faiscas!: Points
@@ -52,10 +73,16 @@ export class Particulas {
   private assoalho = 0; private assoalhoSobra = 0 // a prancha raspando no chão (efeitos-carro.ts)
   private pedras = 0; private pedraSobra = 0
   /** Fração da fumaça de cada partícula (o vapor do escape é quase transparente). */
-  private fumacaAlfa = new Float32Array(EMOCAO.fumaca).fill(1)
+  private fumacaAlfa!: Float32Array
   /** Quanto cada partícula vive no total (s) e quanto ela cresce até sumir (0: o tamanho de sempre). */
-  private fumacaMax = new Float32Array(EMOCAO.fumaca).fill(EMOCAO.fumacaVida)
-  private fumacaCresce = new Float32Array(EMOCAO.fumaca)
+  private fumacaMax!: Float32Array
+  private fumacaCresce!: Float32Array
+  /** Quantas partículas de fumaça cabem no lote (EMOCAO.fumaca; no filme, FUMACA_DO_FILME). */
+  private readonly nFumaca: number
+  /** A fumaça do filme (null: a do jogo). */
+  private readonly filme: FumacaDoFilme | null
+  /** Partícula que sobrou de cada carro escorregando no filme (a fração de um quadro para o outro). */
+  private derrapando = new WeakMap<Carro, number>()
   private calor = 0; private vaporSobra = 0; private gas = 0 // o escape quente (efeitos-carro.ts)
   private escapeMundo = new Vector3()
   private batidaNova = 0 // 0..1 da batida ainda não transformada em faísca
@@ -70,8 +97,12 @@ export class Particulas {
   private pista: Pista
   private spray: readonly [number, number, number] | null
 
-  constructor(s: Scene, pista: Pista, spray: readonly [number, number, number] | null, corMarca: number) {
+  constructor(s: Scene, pista: Pista, spray: readonly [number, number, number] | null, corMarca: number, filme: FumacaDoFilme | null = null) {
     this.pista = pista; this.spray = spray
+    this.filme = filme
+    const n = this.nFumaca = filme ? filme.particulas : EMOCAO.fumaca
+    this.fumacaVida = new Float32Array(n); this.fumacaTom = new Float32Array(n * 3); this.fumacaVel = new Float32Array(n * 3)
+    this.fumacaAlfa = new Float32Array(n).fill(1); this.fumacaMax = new Float32Array(n).fill(EMOCAO.fumacaVida); this.fumacaCresce = new Float32Array(n)
     // marcas de pneu (anel de quadriláteros, preenchido conforme o carro escorrega)
     this.marcas = new BufferGeometry()
     const pos = new Float32Array(MARCAS * 4 * 3)
@@ -84,6 +115,7 @@ export class Particulas {
     mm.renderOrder = -1 // no chão, antes da sombra dos carros
     s.add(mm)
     this.montarFumaca(s)
+    if (filme) this.fumaca.renderOrder = filme.ordem
     this.montarFaiscas(s)
   }
 
@@ -132,7 +164,7 @@ export class Particulas {
   }
 
   private montarFumaca(s: Scene) {
-    const g = new BufferGeometry(), n = EMOCAO.fumaca
+    const g = new BufferGeometry(), n = this.nFumaca
     g.setAttribute("position", new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage))
     g.setAttribute("color", new BufferAttribute(new Float32Array(n * 4), 4).setUsage(DynamicDrawUsage))
     // `tam`: a fumaça do burnout cresce no ar (a de sempre fica em 1)
@@ -275,7 +307,7 @@ export class Particulas {
     if (!chama) { this.vaporSobra = 0; return }
     chama.getWorldPosition(this.escapeMundo)
     const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
-    const P = pos.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
+    const P = pos.array as Float32Array, V = this.fumacaVel, n = this.nFumaca
     while (this.vaporSobra >= 1) {
       this.vaporSobra--
       const q = this.fumacaIdx++ % n
@@ -301,7 +333,7 @@ export class Particulas {
     if (forca <= 0) return
     let sobra = (this.fumegando.get(c) ?? 0) + forca * 26 * h
     const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
-    const P = pos.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
+    const P = pos.array as Float32Array, V = this.fumacaVel, n = this.nFumaca
     const cp = Math.cos(c.psi), sp = Math.sin(c.psi), na = c.def.a + 0.5
     while (sobra >= 1) {
       sobra--
@@ -324,7 +356,7 @@ export class Particulas {
     const B = BURNOUT_FUMACA, v = velocidade(c), gira = c.girando ? (c.vRoda ?? 0) - Math.max(0, c.vx) : 0
     if (v > B.ate || gira < B.gira) return
     let sobra = (this.queimando.get(c) ?? 0) + Math.min(1, (gira - B.gira) / 10) * (1 - v / B.ate) * B.porS * h
-    const P = (this.fumaca.geometry.getAttribute("position") as BufferAttribute).array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
+    const P = (this.fumaca.geometry.getAttribute("position") as BufferAttribute).array as Float32Array, V = this.fumacaVel, n = this.nFumaca
     const cp = Math.cos(c.psi), sp = Math.sin(c.psi), W = c.def.largura / 2 - 0.15
     while (sobra >= 1) {
       sobra--
@@ -347,18 +379,50 @@ export class Particulas {
   /** Muda a cor da fumaça do pneu de um carro (null volta à branca). */
   tingirFumaca(c: Carro, cor: readonly [number, number, number] | null) { this.tons.set(c, cor) }
 
+  /**
+   * A fumaça do drift de um rival no filme (FUMACA_DO_FILME; fora dele, nada): só o pneu
+   * escorregando, como a do herói em soltarFumaca, que é quem anda e apaga as partículas.
+   */
+  fumacaDoDrift(c: Carro, h: number, z: number) {
+    const F = this.filme
+    if (!F) return
+    const v = velocidade(c), b = Math.abs(escorrega(c))
+    const forca = v < 3 ? 0 : Math.min(1, Math.max(0, b - 0.07) * 5 + (c.patinouR ? 0.7 : 0) + (c.travouF ? 0.4 : 0))
+    let sobra = (this.derrapando.get(c) ?? 0) + forca * F.porS * h
+    const P = (this.fumaca.geometry.getAttribute("position") as BufferAttribute).array as Float32Array, V = this.fumacaVel, n = this.nFumaca
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi), W = c.def.largura / 2 - 0.15
+    while (sobra >= 1) {
+      sobra--
+      const q = this.fumacaIdx++ % n, lado = this.fumacaIdx % 2 ? W : -W
+      P[q * 3] = c.x - cp * c.def.b - sp * lado; P[q * 3 + 1] = z + 0.3; P[q * 3 + 2] = -(c.y - sp * c.def.b + cp * lado)
+      const gx = (c.vx * cp - c.vy * sp) * 0.15, gy = (c.vx * sp + c.vy * cp) * 0.15
+      V[q * 3] = gx + (Math.random() - 0.5) * 2; V[q * 3 + 1] = 0.8 + Math.random() * 0.8; V[q * 3 + 2] = -gy + (Math.random() - 0.5) * 2
+      this.fumacaVida[q] = this.fumacaMax[q] = F.vida * (0.8 + Math.random() * 0.4); this.fumacaCresce[q] = F.cresce
+      this.pintar(q, this.tons.get(c) ?? BRANCA, F.tom)
+      this.fumacaAlfa[q] = F.alfa
+    }
+    this.derrapando.set(c, sobra)
+  }
+
+  /** O tom da partícula `q`: a cor `tom` vezes `k` (a fumaça cinza do filme), sem lista nova. */
+  private pintar(q: number, tom: readonly [number, number, number], k: number) {
+    const T = this.fumacaTom
+    T[q * 3] = tom[0] * k; T[q * 3 + 1] = tom[1] * k; T[q * 3 + 2] = tom[2] * k
+  }
+
   soltarFumaca(c: Carro, h: number, z: number) {
     this.fumacaDoBurnout(c, h, z)
     const pos = this.fumaca.geometry.getAttribute("position") as BufferAttribute
     const cor = this.fumaca.geometry.getAttribute("color") as BufferAttribute
-    const P = pos.array as Float32Array, C = cor.array as Float32Array, V = this.fumacaVel, n = EMOCAO.fumaca
+    const P = pos.array as Float32Array, C = cor.array as Float32Array, V = this.fumacaVel, n = this.nFumaca
     const v = velocidade(c), b = Math.abs(escorrega(c))
     const forca = v < 3 ? 0 : Math.min(1, Math.max(0, b - 0.07) * 5 + (c.patinouR ? 0.7 : 0) + (c.travouF ? 0.4 : 0)) * (this.grama > 0.9 && !this.brita ? 0.3 : 1)
       + (this.brita > 0.4 && v > 3 ? Math.min(1, v / 15) : 0) // brita levanta poeira mesmo sem escorregar
     // na chuva e na neve as rodas levantam água (ou neve) andando rápido, mesmo sem escorregar
     const spray = this.spray && v > 14 ? Math.min(1, (v - 14) / 30) * (this.pista.tempo?.roteiro ? Math.min(1, this.pista.tempo.molhada * 1.5) : 1) : 0
     this.fumacaSobra += spray * 70 * h
-    this.fumacaSobra += forca * 90 * h // partículas por segundo no máximo
+    const F = this.filme
+    this.fumacaSobra += forca * (F ? F.porS : 90) * h // partículas por segundo no máximo
     const cp = Math.cos(c.psi), sp = Math.sin(c.psi), W = c.def.largura / 2 - 0.15
     while (this.fumacaSobra >= 1) {
       this.fumacaSobra--
@@ -368,11 +432,11 @@ export class Particulas {
       // herda um pouco do carro e espalha
       const gx = (c.vx * cp - c.vy * sp) * 0.15, gy = (c.vx * sp + c.vy * cp) * 0.15
       V[q * 3] = gx + (Math.random() - 0.5) * 2; V[q * 3 + 1] = 0.8 + Math.random() * 0.8; V[q * 3 + 2] = -gy + (Math.random() - 0.5) * 2
-      this.fumacaVida[q] = this.fumacaMax[q] = EMOCAO.fumacaVida; this.fumacaCresce[q] = 0
+      this.fumacaVida[q] = this.fumacaMax[q] = F ? F.vida * (0.8 + Math.random() * 0.4) : EMOCAO.fumacaVida; this.fumacaCresce[q] = F ? F.cresce : 0
       // a poeira da brita e a água da chuva continuam da cor delas; só a fumaça do pneu tinge
       const tom = this.brita > 0.4 ? POEIRA : this.spray && spray > forca ? this.spray : (this.tons.get(c) ?? BRANCA)
-      this.fumacaTom.set(tom, q * 3)
-      this.fumacaAlfa[q] = 1
+      this.pintar(q, tom, F && tom !== this.spray ? F.tom : 1)
+      this.fumacaAlfa[q] = F ? F.alfa : 1
     }
     const T = this.fumaca.geometry.getAttribute("tam") as BufferAttribute, TA = T.array as Float32Array
     for (let q = 0; q < n; q++) {
