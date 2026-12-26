@@ -115,6 +115,11 @@ export const DISPUTA = {
   aliviaPressao: 0.93, // correção de um erro com alguém a menos de 1 s atrás: só tira o pé
 }
 
+/** Pistas montadas em que a antecipação por pista não vale: a abertura (o filme foi acertado
+ *  sem ela, e é nela que o herói reduz na Curva do Trilho e o escape estoura). */
+const SEM_ANTECIPAR = new WeakSet<Pista>()
+export function semAntecipar(p: Pista): Pista { SEM_ANTECIPAR.add(p); return p }
+
 // ---------- estudo 22: os rivais que jogam duro ----------
 //
 // Dono, 26/12: "Quero bots mais realistas, menos honestos, podem empurrar, ultrapassar, movimento
@@ -1137,7 +1142,7 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
     m.ladoVai += Math.max(-vel * dt, Math.min(vel * dt, m.ladoDesvio - m.ladoVai))
     m.desloc = m.ladoVai - t.n[i]
   } else {
-    const cabe = cabeAdiante(m, i, alvo, lim, velocidade(c), D.antecipa[p.def.id] ?? 0)
+    const cabe = cabeAdiante(m, i, alvo, lim, velocidade(c), (SEM_ANTECIPAR.has(p) ? 0 : D.antecipa[p.def.id] ?? 0))
     if (Math.abs(cabe) < Math.abs(alvo)) alvo = cabe
     const encolhe = Math.abs(cabe) < Math.abs(m.desloc) && Math.sign(cabe - m.desloc) === -Math.sign(m.desloc)
     const vel = encolhe ? D.vLado : Math.min(naCurva ? D.vCurva : Infinity, Math.abs(alvo) > Math.abs(m.desloc) ? D.vLado : D.vVolta)

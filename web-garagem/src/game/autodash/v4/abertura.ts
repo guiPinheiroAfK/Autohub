@@ -13,6 +13,7 @@ import { HZ, type Carro, velocidade } from "./carro"
 import { CARROS } from "./carros"
 import { cameraDeTv, lente, type Olhar } from "./camera-replay"
 import { PASSO, PISTA_SHIBUYA, type Pista, montarPista, pontoLateral, projetar } from "./pista"
+import { semAntecipar } from "./disputa"
 import { type Rival, type RivalDef, colisoes, novosRivais, passoRivais } from "./rivais"
 import { fatorPara } from "./ritmo"
 import { PRONTOS, VISUAL_PADRAO, type VisualCarro, formaDoCarro } from "./visual"
@@ -110,7 +111,8 @@ export function montarElenco(p: Pista): Rival[] {
       adiante: L.s + (3 - casa) * L.entre, lado: (casa % 2 ? -1 : 1) * L.lado, idCarro: e.id, def: carro.def,
     }
   })
-  return novosRivais(p, CARROS[0].def, quais, SEMENTE, false)
+  // sem a antecipação de Shibuya da disputa (`semAntecipar`): o filme foi acertado sem ela
+  return novosRivais(semAntecipar(p), CARROS[0].def, quais, SEMENTE, false)
 }
 
 /** Um passo da corrida da abertura (1/HZ s): os quatro disputam e se tocam como os rivais do jogo. */
