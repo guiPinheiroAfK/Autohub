@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ArrowLeft, Bot, Check, Copy, Flag, KeyRound, Paintbrush, Users } from "lucide-react"
+import { ArrowLeft, Bot, Check, Copy, Dices, Flag, KeyRound, Paintbrush, Users } from "lucide-react"
 import { CARROS, CARRO_PADRAO, GARAGEM, nomeDaClasse } from "@/game/autodash/v4/carros"
 import { hex, km, miniatura } from "@/game/autodash/v4/lobby"
 import { gravarNome, lerNome } from "@/game/autodash/v4/online/fantasma-amigo"
 import { ConvitesHost, type Convite, criarResposta, lerChave, linkDoConvite } from "@/game/autodash/v4/online/chave"
 import { CorridaOnline } from "@/game/autodash/v4/online/corrida"
 import { CONFIG_RTC, aberto, aceitarResposta, configDaSala, criarCanais, oferta, receberCanais, responder } from "@/game/autodash/v4/online/rtc"
-import { type Sessao, SalaConvidado, SalaHost, ehArrancada, ehRodovia, maxJogadores, temVoltas } from "@/game/autodash/v4/online/sala"
-import { SinalHost, lerSala, novoId, pedirEntrada } from "@/game/autodash/v4/online/sinal"
+import { PISTA_SORTEIO, type Sessao, SalaConvidado, SalaHost, ehArrancada, ehRodovia, ehSorteio, maxJogadores, temVoltas } from "@/game/autodash/v4/online/sala"
+import { SinalHost, lerSala, novoId, pedirEntrada, procurarSorteio } from "@/game/autodash/v4/online/sinal"
+import { ConduzSorteio, SORTEIO } from "@/game/autodash/v4/online/sorteio"
+import { JEITOS_DOS_RIVAIS } from "@/game/autodash/v4/disputa"
+import { lerJeitoDosRivais } from "@/game/autodash/v4/opcoes"
 import { agendaReal, canalRtc } from "@/game/autodash/v4/online/transporte"
 import { PISTA_ARRANCADA } from "@/game/autodash/v4/arrancada"
 import { PISTAS, montarPista } from "@/game/autodash/v4/pista"
@@ -25,6 +28,7 @@ import { Garagem } from "./autodash-v4/Garagem"
 import { BOTAO_FORTE, BOTAO_LEVE } from "./autodash-v4/estilo"
 import { PreviaCarro } from "./autodash-v4/PreviaCarro"
 import { lerPiloto } from "@/game/autodash/v4/traje"
+import { SalaSorteio } from "./autodash-v4/SalaSorteio"
 
 /** 0 = voltas livres (dono, 10/12: "deveríamos ter voltas livres"). */
 const VOLTAS_SALA = [0, 1, 2, 3, 5, 8]
@@ -38,6 +42,10 @@ const campo = "rounded-lg border border-border-strong bg-background px-2 py-1 ou
 const ESPERA_CONEXAO = 15_000
 /** Sem API, o convidado espera o dono colar a resposta dele (ms). */
 const ESPERA_DONO = 10 * 60_000
+/** No sorteio, quanto o convidado espera o dono responder antes de desistir e criar a sua (ms). */
+const DESISTE_SORTEIO = 12_000
+/** De quanto em quanto (ms) quem criou e está sozinho procura uma sala de sorteio mais antiga. */
+const PROCURA_OUTRA = 5000
 
 /** O rótulo pequeno em caixa alta de cada bloco do formulário. */
 const ROTULO = "text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground"
@@ -53,7 +61,10 @@ const prazo = <T,>(p: Promise<T>, ms: number, erro: string) =>
 
 interface Ligado {
   sessao: Sessao
-  corrida: CorridaOnline
+  /** A corrida nasce na hora de ir para a pista: no sorteio, a pista só sai depois da votação. */
+  corrida: CorridaOnline | null
+  /** Só no dono da sala de sorteio. */
+  conduz?: ConduzSorteio | null
   sinal: SinalHost | null
   /** Com API: o código (a chave curta). */
   codigo: string | null
@@ -61,9 +72,14 @@ interface Ligado {
   convites: ConvitesHost | null
 }
 
+/** A pista da sala, já sorteada (antes disso, a primeira: não chega a ser usada). */
+const defDaPista = (id: string) => PISTAS_SALA.find((p) => p.id === id) ?? PISTAS[0]
+const corridaDe = (l: Ligado) => (l.corrida ??= new CorridaOnline(l.sessao, montarPista(defDaPista(l.sessao.pista))))
+
 /**
  * Sala ao vivo da V4 (E2; ADR 0017): até 12 carros (gente e bots), no carro que o dono escolhe,
  * sem batida entre a gente. Sem parâmetro, cria a sala; com `?entrar`, `?c=CODIGO` ou `#k=CONVITE`, entra nela.
+ * Com `?sorteio` (estudo 22), procura uma sala de sorteio aberta e entra, ou cria uma e espera.
  * A chave é o código de 4 letras quando a API está no ar; sem ela, a sala segue por copiar e
  * colar (convite e resposta, como a sonda). Antes da pista vem a espera (`Espera`): cada um
  * acerta e pinta o carro e marca pronto; o dono inicia (com classificação, se escolheu).
@@ -75,7 +91,8 @@ export default function AutoDashV4SalaPage() {
     const k = location.hash.startsWith("#k=") ? location.hash.slice(3) : null
     return k ?? busca.get("c")?.trim().toUpperCase() ?? null
   })
-  const entrando = chaveInicial !== null || busca.has("entrar")
+  const sorteio = busca.has("sorteio")
+  const entrando = !sorteio && (chaveInicial !== null || busca.has("entrar"))
   const [nome, setNome] = useState(lerNome)
   // ?pista=reta-arrancada ou rodovia (atalhos do lobby) abre a sala já nela
   const [pista, setPista] = useState(() => PISTAS_SALA.find((p) => p.id === busca.get("pista"))?.id ?? lerPista().id)
@@ -98,15 +115,18 @@ export default function AutoDashV4SalaPage() {
   const pendente = useRef<RTCPeerConnection | null>(null)
   const redesenhar = () => setVersao((v) => v + 1)
 
+  // o sorteio grava o carro sorteado como a escolha (é o que o jogo lê); ao sair, volta o do lobby
+  const [doLobby] = useState(() => { const c = lerCarro(); return { carro: c.id, acerto: lerAcerto(c).id } })
   // sair da página fecha a sala (host) ou a conexão (convidado)
   useEffect(() => () => {
     const l = ligadoRef.current
-    l?.sinal?.fechar(); l?.convites?.fechar(); l?.sessao.fechar(); pendente.current?.close()
+    l?.conduz?.parar(); l?.sinal?.fechar(); l?.convites?.fechar(); l?.sessao.fechar(); pendente.current?.close()
+    if (sorteio) { gravar(CHAVE_CARRO, doLobby.carro); gravar(CHAVE_ACERTO, doLobby.acerto) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const ligar = (sessao: Sessao, pistaId: string, extra: Pick<Ligado, "sinal" | "codigo" | "convites">) => {
-    const def = PISTAS_SALA.find((p) => p.id === pistaId)!
-    const l: Ligado = { sessao, corrida: new CorridaOnline(sessao, montarPista(def)), ...extra }
+  const ligar = (sessao: Sessao, extra: Pick<Ligado, "sinal" | "codigo" | "convites"> & { conduz?: ConduzSorteio | null }) => {
+    const l: Ligado = { sessao, corrida: null, ...extra }
     sessao.aoMudar = () => {
       // sem API: alguém saiu antes da largada e abriu vaga → convite novo
       if (l.convites && !l.convites.convite && !sessao.largada && sessao.host) void l.convites.gerar().then(redesenhar)
@@ -116,16 +136,12 @@ export default function AutoDashV4SalaPage() {
     setLigado(l)
   }
 
-  const criar = async () => {
-    gravarNome(nome)
-    setErro(null); setAviso(null); setEstado("Criando a sala…")
-    const cfg = { pista, voltas: temVoltas(pista) ? voltas : ehArrancada(pista) ? 1 : 0, fisica: FISICA }
-    const sessao = new SalaHost(agendaReal, euNaSala(nome, pista), cfg)
-    const sinal = new SinalHost(agendaReal)
+  /** O dono atende cada oferta que a API traz: responde e, com o canal aberto, põe o convidado na sala. */
+  const atender = (sessao: SalaHost, sinal: SinalHost) => {
     // o TURN da sala chega depois de criá-la (o código); até lá, o STUN
-    let rtc: RTCConfiguration = CONFIG_RTC
+    const rtc: { c: RTCConfiguration } = { c: CONFIG_RTC }
     sinal.aoConvidado = async (_peerId, _nome, ofertaTexto) => {
-      const pc = new RTCPeerConnection(rtc)
+      const pc = new RTCPeerConnection(rtc.c)
       const canais = receberCanais(pc)
       let resposta: string
       try { resposta = await responder(pc, ofertaTexto) } catch { pc.close(); return null }
@@ -136,12 +152,22 @@ export default function AutoDashV4SalaPage() {
       setTimeout(() => { if (pc.connectionState !== "connected") pc.close() }, ESPERA_CONEXAO + 5000)
       return resposta
     }
+    return rtc
+  }
+
+  const criar = async () => {
+    gravarNome(nome)
+    setErro(null); setAviso(null); setEstado("Criando a sala…")
+    const cfg = { pista, voltas: temVoltas(pista) ? voltas : ehArrancada(pista) ? 1 : 0, fisica: FISICA, rivais: lerJeitoDosRivais() }
+    const sessao = new SalaHost(agendaReal, euNaSala(nome, pista), cfg)
+    const sinal = new SinalHost(agendaReal)
+    const rtc = atender(sessao, sinal)
     try {
       // a API guarda 1 a 9 voltas; livre (0) chega ao convidado pelo evento da sala
       const i = await sinal.criar({ ...cfg, voltas: cfg.voltas || 1 })
-      rtc = await configDaSala(i.code)
+      rtc.c = await configDaSala(i.code)
       setEstado(null)
-      ligar(sessao, pista, { sinal, codigo: i.code, convites: null })
+      ligar(sessao, { sinal, codigo: i.code, convites: null })
     } catch (e) {
       // sem API (sem deploy, servidor fora): a sala segue por copiar e colar
       sinal.fechar()
@@ -150,18 +176,86 @@ export default function AutoDashV4SalaPage() {
       try { await convites.gerar() } catch (e2) { sessao.fechar(); setEstado(null); setErro(e2 instanceof Error ? e2.message : String(e2)); return }
       setEstado(null)
       setAviso(`Servidor da sala fora do ar (${e instanceof Error ? e.message : String(e)}). A sala funciona por copiar e colar: mande o convite e cole a resposta de cada amigo.`)
-      ligar(sessao, pista, { sinal: null, codigo: null, convites })
+      ligar(sessao, { sinal: null, codigo: null, convites })
     }
   }
 
+  /**
+   * Cria a sala de sorteio e espera (dono, 26/12; sem ninguém em 30 s, entram bots). Sem a API
+   * ninguém acha a sala: corre sozinho contra os bots, com a votação e a oficina do mesmo jeito.
+   */
+  const criarSorteio = async () => {
+    const cfg = { pista: PISTA_SORTEIO, voltas: SORTEIO.voltas, fisica: FISICA }
+    const sessao = new SalaHost(agendaReal, euNaSala(nome, PISTA_SORTEIO), cfg)
+    const sinal = new SinalHost(agendaReal)
+    const rtc = atender(sessao, sinal)
+    let codigo: string | null = null
+    try {
+      const i = await sinal.criar(cfg)
+      rtc.c = await configDaSala(i.code)
+      codigo = i.code
+    } catch (e) {
+      sinal.fechar()
+      setAviso(`Servidor da sala fora do ar (${e instanceof Error ? e.message : String(e)}): ninguém acha esta sala, você corre contra os bots.`)
+    }
+    // a votação fecha a entrada: a sala some da API e ninguém mais cai nela
+    const conduz = new ConduzSorteio(sessao, () => { if (codigo) sinal.fechar() })
+    setEstado(null)
+    ligar(sessao, { sinal: codigo ? sinal : null, codigo, convites: null, conduz })
+  }
+
+  /** O botão Sorteio: entra na sala de sorteio aberta mais antiga; sem nenhuma (ou não deu), cria. */
+  const procurando = useRef(false)
+  const entrarNoSorteio = async () => {
+    if (procurando.current) return
+    procurando.current = true
+    gravarNome(nome)
+    setErro(null); setAviso(null); setEstado("Procurando uma sala de sorteio…")
+    try {
+      const code = await procurarSorteio(FISICA).catch(() => null)
+      if (code) {
+        try { await entrarPorCodigo(code, DESISTE_SORTEIO); setEstado(null); return } catch {
+          ;(pendente.current as RTCPeerConnection | null)?.close(); pendente.current = null
+        }
+      }
+      setEstado("Nenhuma sala aberta: criando a sua…")
+      await criarSorteio()
+    } catch (e) {
+      setEstado(null); setErro(e instanceof Error ? e.message : String(e))
+    } finally { procurando.current = false }
+  }
+  useEffect(() => {
+    if (sorteio) void entrarNoSorteio()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // dois criaram ao mesmo tempo: quem está sozinho na sala mais nova vai para a mais antiga
+  useEffect(() => {
+    const l = ligado
+    if (!l?.conduz || !l.codigo) return
+    const sozinho = () => ligadoRef.current === l && l.sessao.cfg.sorteio?.fase === "espera" && l.sessao.humanos.length === 1
+    const id = setInterval(() => {
+      if (!sozinho()) return
+      void procurarSorteio(FISICA).catch(() => null).then(async (outra) => {
+        if (!outra || outra === l.codigo || !sozinho()) return
+        l.conduz?.parar(); l.sinal?.fechar(); l.sessao.fechar()
+        ligadoRef.current = null; setLigado(null)
+        setEstado("Achei uma sala de sorteio mais antiga: entrando…")
+        try { await entrarPorCodigo(outra, DESISTE_SORTEIO); setEstado(null) } catch { await criarSorteio() }
+      })
+    }, PROCURA_OUTRA)
+    return () => clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ligado])
+
   const conferir = (c: { fisica: number; pista: string }) => {
     if (c.fisica !== FISICA) return "A sala está em outra versão do jogo: os dois precisam recarregar a página."
-    if (!PISTAS_SALA.some((p) => p.id === c.pista)) return "A sala está numa pista que esta versão não tem: recarregue a página."
+    if (!ehSorteio(c.pista) && !PISTAS_SALA.some((p) => p.id === c.pista)) return "A sala está numa pista que esta versão não tem: recarregue a página."
     return null
   }
 
   /** Com API: oferta pela API, espera a resposta do dono. */
-  const entrarPorCodigo = async (code: string) => {
+  const entrarPorCodigo = async (code: string, desiste?: number) => {
     let info
     try { info = await lerSala(code) } catch (e) {
       const m = e instanceof Error ? e.message : String(e)
@@ -175,12 +269,12 @@ export default function AutoDashV4SalaPage() {
     const { estado: e, evento: v } = criarCanais(pc)
     const of = await oferta(pc)
     setEstado("Esperando o dono da sala responder…")
-    const resp = await pedirEntrada(agendaReal, code, novoId(), nome || "PILOTO", of)
+    const resp = await pedirEntrada(agendaReal, code, novoId(), nome || "PILOTO", of, undefined, undefined, desiste)
     setEstado("Conectando…")
     await aceitarResposta(pc, resp)
     if (!(await aberto(v, ESPERA_CONEXAO))) throw new Error("Não deu para conectar com o dono da sala (a rede de um dos dois bloqueia, e o repasse do servidor não está ligado ou não passou). A sonda de conexão mostra o porquê.")
     pendente.current = null
-    ligar(new SalaConvidado(agendaReal, canalRtc(pc, e, v), euNaSala(nome, info.pista), { pista: info.pista, voltas: info.voltas, fisica: FISICA }), info.pista, { sinal: null, codigo: null, convites: null })
+    ligar(new SalaConvidado(agendaReal, canalRtc(pc, e, v), euNaSala(nome, info.pista), { pista: info.pista, voltas: info.voltas, fisica: FISICA }), { sinal: null, codigo: null, convites: null })
   }
 
   /** Sem API: responde ao convite e espera o dono colar a resposta. */
@@ -197,7 +291,7 @@ export default function AutoDashV4SalaPage() {
     if (!(await aberto(v, ESPERA_CONEXAO))) throw new Error("Não deu para conectar direto com o dono da sala (a rede de um dos dois bloqueia). A sonda de conexão mostra o porquê.")
     pendente.current = null
     setMinhaResposta(null)
-    ligar(new SalaConvidado(agendaReal, canalRtc(pc, e, v), euNaSala(nome, c.pista), { pista: c.pista, voltas: c.voltas, fisica: FISICA }), c.pista, { sinal: null, codigo: null, convites: null })
+    ligar(new SalaConvidado(agendaReal, canalRtc(pc, e, v), euNaSala(nome, c.pista), { pista: c.pista, voltas: c.voltas, fisica: FISICA }), { sinal: null, codigo: null, convites: null })
   }
 
   const entrar = async () => {
@@ -237,6 +331,14 @@ export default function AutoDashV4SalaPage() {
     redesenhar()
   }
 
+  /** Sai desta sala de sorteio (o dono saiu, recusou ou o jogador quer outra) e procura de novo. */
+  const procurarOutra = () => {
+    const l = ligadoRef.current
+    l?.conduz?.parar(); l?.sinal?.fechar(); l?.sessao.fechar()
+    ligadoRef.current = null; setLigado(null)
+    void entrarNoSorteio()
+  }
+
   const copiar = async (t: string) => { try { await navigator.clipboard.writeText(t); setCopiado(t) } catch { setCopiado(null) } }
   const BotaoCopiar = ({ texto, rotulo }: { texto: string; rotulo: string }) => (
     <button type="button" onClick={(e) => { e.currentTarget.blur(); void copiar(texto) }} className={BOTAO_LEVE}><Copy className="size-4" />{copiado === texto ? "Copiado" : rotulo}</button>
@@ -246,6 +348,10 @@ export default function AutoDashV4SalaPage() {
     const s = ligado.sessao
     // humanos: os bots dão lugar a quem chega; cheio só com gente
     const convite = s.humanos.length < maxJogadores(s.pista) ? ligado.convites?.convite ?? null : null
+    // o sorteio até a largada (a recusa e a saída do dono também: a pista ainda pode nem ter saído)
+    if ((sorteio || ehSorteio(s.pista) || s.cfg.sorteio) && !s.cfg.iniciou) {
+      return <SalaSorteio sessao={s} conduz={ligado.conduz ?? null} codigo={ligado.codigo} aviso={aviso} sair={() => nav("/autodash/v4")} procurarOutra={procurarOutra} />
+    }
     if (!s.cfg.iniciou && !s.hostSaiu && !(s.aviso && !s.host)) {
       return (
         <Espera sessao={s} codigo={ligado.codigo} convite={convite} aviso={aviso} erroApi={ligado.sinal?.erro ?? null}
@@ -255,7 +361,7 @@ export default function AutoDashV4SalaPage() {
     }
     return (
       <>
-        <TelaJogo online={ligado.corrida} aoVoltar={() => nav("/autodash/v4/amigos")} />
+        <TelaJogo online={corridaDe(ligado)} aoVoltar={() => nav(s.cfg.sorteio ? "/autodash/v4" : "/autodash/v4/amigos")} />
         {s.aviso && (
           <div className="sempre-escuro fixed right-3 top-16 z-50 w-64 max-w-[80vw] space-y-2 rounded-2xl border border-border-strong bg-surface/95 p-3 text-sm text-foreground shadow-xl">
             <h2 className="flex items-center gap-2 font-display font-bold"><Users className="size-4" /> Sala ao vivo</h2>
@@ -264,6 +370,24 @@ export default function AutoDashV4SalaPage() {
           </div>
         )}
       </>
+    )
+  }
+
+  if (sorteio) {
+    return (
+      <div className="sempre-escuro flex min-h-dvh flex-col bg-background font-sans text-foreground">
+        <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 lg:px-6">
+          <Dices className="size-5 text-red-400" />
+          <h1 className="font-display text-[17px] font-bold">Sorteio <span className="font-medium text-muted-foreground">· ao vivo</span></h1>
+          <Link to="/autodash/v4" className={`${BOTAO_LEVE} ml-auto`}><ArrowLeft className="size-4" /> Lobby</Link>
+        </header>
+        <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-3 px-4 py-8">
+          <p className="text-[13px] text-muted-foreground">Pista e carro saem na sorte; a classe e a classificação, quem está na sala vota. Sem ninguém em {SORTEIO.espera / 1000} s, entram bots.</p>
+          {estado && <p className="animate-pulse font-display text-lg font-bold">{estado}</p>}
+          {erro && <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{erro}</p>}
+          {!estado && <button type="button" onClick={() => void entrarNoSorteio()} className={`${BOTAO_FORTE} justify-center text-base`}><Dices className="size-5" /> Procurar de novo</button>}
+        </main>
+      </div>
     )
   }
 
@@ -504,6 +628,9 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
                   dica={s.cfg.bots ? `Até ${MAX_JOGADORES} carros: os bots dão lugar a quem entra.` : "Só gente na pista."} />
                 {s.cfg.bots > 0 && <Seletor nome="Nível" valor={s.cfg.nivel} aoMudar={(v) => host.ajustar({ nivel: v })}
                   opcoes={NIVEIS.map((n) => ({ valor: n, rotulo: NOME_NIVEL[n] }))} classeOpcao={OPCAO_COMPACTA} />}
+                {s.cfg.bots > 0 && <Seletor nome="Estilo" valor={s.cfg.rivais} aoMudar={(v) => host.ajustar({ rivais: v })}
+                  opcoes={JEITOS_DOS_RIVAIS.map((j) => ({ valor: j.id, rotulo: j.rotulo }))} classeOpcao={OPCAO_COMPACTA}
+                  dica={`Bots ${JEITOS_DOS_RIVAIS.find((j) => j.id === s.cfg.rivais)?.dica}.`} />}
                 <Seletor nome="Classif." valor={s.cfg.classif} aoMudar={(v) => host.ajustar({ classif: v })}
                   opcoes={CLASSIF_SALA.map((n) => ({ valor: n, rotulo: n ? `${n} min` : "Sem" }))} classeOpcao={OPCAO_COMPACTA}
                   dica={s.cfg.classif ? "Todos andam soltos; a melhor volta de cada um monta a grade (os bots pelo nível)." : "A grade sai na ordem da sala."} />
@@ -535,7 +662,7 @@ function Espera({ sessao: s, codigo, convite, aviso, erroApi, colada, setColada,
               <span className={ROTULO}>A sala (o dono escolhe)</span>
               <p className="mt-1.5 text-[13px]">
                 <b className="font-display">{carro.nome}</b> para todos · {modoDaSala(s.pista, s.voltas)}{rodovia && ` em ${s.cfg.via === "expressa" ? "via expressa" : "mão dupla"}`}
-                {corrida && <> · {s.cfg.bots ? `${s.cfg.bots} ${s.cfg.bots === 1 ? "bot" : "bots"} ${NOME_NIVEL[s.cfg.nivel]}` : "sem bots"} · {s.cfg.classif ? `classificação de ${s.cfg.classif} min` : "sem classificação"}</>}
+                {corrida && <> · {s.cfg.bots ? `${s.cfg.bots} ${s.cfg.bots === 1 ? "bot" : "bots"} ${NOME_NIVEL[s.cfg.nivel]}, ${JEITOS_DOS_RIVAIS.find((j) => j.id === s.cfg.rivais)?.rotulo.toLowerCase()}` : "sem bots"} · {s.cfg.classif ? `classificação de ${s.cfg.classif} min` : "sem classificação"}</>}
                 {" · "}{ESTACOES.find((e) => e.id === s.cfg.estacao)?.nome} · {TEMPOS.find((t) => t.id === s.cfg.tempo)?.nome}
                 {corrida && <> · {s.cfg.pneus ? "pneus com desgaste" : "pneus sem desgaste"} · {s.cfg.dano ? `com dano${s.cfg.reviver ? " (destruído volta no box)" : ""}` : "sem dano"}{s.voltas > 0 && (s.cfg.safety ? " · com safety car" : " · sem safety car")}</>}
               </p>

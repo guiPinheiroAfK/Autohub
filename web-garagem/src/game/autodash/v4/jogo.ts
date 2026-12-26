@@ -1169,7 +1169,9 @@ export class JogoV4 {
    */
   defDoCarro() {
     const base = this.defOriginal
-    if (this.opcoes?.online || this.opcoes?.desafio) return base
+    if (this.opcoes?.desafio) return base
+    // na sala ao vivo, o carro original; na de sorteio, com a preparação da oficina (online/oficina.ts)
+    if (this.opcoes?.online) return preparar(base, this.opcoes.online.prep)
     // a etapa da carreira traz as peças compradas lá (carreira.ts); fora dela, as da Garagem.
     // Na carreira o nitro fica na garagem (só em evento que deixa: a frente da carreira liga)
     const prova = this.opcoes?.prova, daProva = prova?.prep

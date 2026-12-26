@@ -1,5 +1,7 @@
 import { NOME_REGRA_DRS, REGRAS_DRS } from "@/game/autodash/v4/drs"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
+import { JEITOS_DOS_RIVAIS, type JeitoDosRivais } from "@/game/autodash/v4/disputa"
+import { gravarJeitoDosRivais, lerJeitoDosRivais } from "@/game/autodash/v4/opcoes"
 import { CORRIDA, VOLTAS_CORRIDA } from "@/game/autodash/v4/corrida"
 import { NOME_TRASEIRA, PISTA_PARQUE, TRASEIRAS } from "@/game/autodash/v4/drift"
 import { cartao, recordeDrift, tempo } from "@/game/autodash/v4/lobby"
@@ -89,11 +91,19 @@ function SobrePista({ pista, carro }: Pick<Props, "pista" | "carro">) {
 }
 
 function OpcoesCorrida({ e, mudar, nivel, aoEvento }: Pick<Props, "e" | "mudar" | "nivel" | "aoEvento">) {
+  // como os rivais disputam (estudo 22): guardado à parte (opcoes.ts), a corrida lê ao montar os rivais
+  const [jeito, setJeito] = useState<JeitoDosRivais>(lerJeitoDosRivais)
+  const trocarJeito = (v: JeitoDosRivais) => { setJeito(v); gravarJeitoDosRivais(v) }
   return (
     <>
       <Seletor
         nome="Rivais" valor={e.rivais ?? nivel} aoMudar={(v) => mudar({ rivais: v })} classeOpcao={OPCAO_COMPACTA}
         opcoes={NIVEIS.map((n) => ({ valor: n, rotulo: NOME_NIVEL[n] }))} dica={DICA_NIVEL[e.rivais ?? nivel]}
+      />
+      <Seletor
+        nome="Estilo" valor={jeito} aoMudar={trocarJeito} classeOpcao={OPCAO_COMPACTA}
+        opcoes={JEITOS_DOS_RIVAIS.map((j) => ({ valor: j.id, rotulo: j.rotulo }))}
+        dica={`Rivais ${JEITOS_DOS_RIVAIS.find((j) => j.id === jeito)?.rotulo.toLowerCase()}: ${JEITOS_DOS_RIVAIS.find((j) => j.id === jeito)?.dica}.`}
       />
       <Seletor
         nome="Quantos" valor={e.quantos} aoMudar={(v) => mudar({ quantos: v })} classeOpcao={OPCAO_COMPACTA}
