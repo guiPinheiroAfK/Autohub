@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { type Abertura as Filme, DURACAO, ELENCO, ROTEIRO, marcarAberturaVista } from "@/game/autodash/v4/abertura"
 import { aparelhoDeToque, graficosLeves, lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { MusicaDaAbertura } from "@/game/autodash/v4/musica-abertura"
 import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
 
 /**
@@ -11,12 +12,14 @@ import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
  *
  * O navegador só toca som depois de um gesto: quem chegou clicando já fez um (o filme começa
  * com som); quem abriu o endereço direto vê "toque para começar" (o toque liga o som e o filme).
+ * Por cima dos motores, o rock da abertura (musica-abertura.ts), guiado pelo tempo do filme.
  */
 export function Abertura({ aoFim }: { aoFim: () => void }) {
   // o canvas nasce dentro do efeito, um por montagem: no modo estrito do React o efeito roda duas vezes,
   // e o `fechar` da primeira (forceContextLoss) matava o contexto do canvas que a segunda usava (tela branca)
   const palco = useRef<HTMLDivElement>(null)
   const filme = useRef<Filme | null>(null)
+  const musica = useRef<MusicaDaAbertura | null>(null)
   const fim = useRef(aoFim)
   fim.current = aoFim
   // "carregando" → "espera" (sem gesto ainda: toque para começar) → "rodando" → "saindo"
@@ -37,9 +40,10 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
       antes = t
       if (faseRef.current === "rodando" || faseRef.current === "saindo") {
         const q = f.quadro(dt)
+        musica.current?.em(q.t)
         setTomada(q.k)
         setTitulo(Math.round(q.titulo * 20) / 20)
-        if (q.fim && faseRef.current === "rodando") sair()
+        if (q.fim && faseRef.current === "rodando") sair(true)
       }
       raf = requestAnimationFrame(quadro)
     }
@@ -66,6 +70,10 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
       cancelAnimationFrame(raf)
       removeEventListener("resize", ajustar)
       filme.current?.fechar(); filme.current = null
+      // o acorde final ainda soa uns instantes por cima do lobby, morrendo, e aí o contexto fecha
+      const m = musica.current
+      musica.current = null
+      if (m) { m.calar(1.2); setTimeout(() => m.fechar(), 1300) }
       canvas.remove()
     }
     // a abertura monta uma vez (comecar e sair só leem refs)
@@ -75,14 +83,21 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
     const f = filme.current
     if (!f) return
     const o = lerOpcoes()
-    f.ligarSom(o, ler(CHAVE_MUDO) === "1")
+    const mudo = ler(CHAVE_MUDO) === "1"
+    f.ligarSom(o, mudo)
+    if (!mudo && !musica.current) {
+      // no gesto (o navegador só toca depois de um); sem Web Audio, segue sem música
+      try { const m = new MusicaDaAbertura(); m.tocar((o.geral ?? 1) * 0.75); musica.current = m } catch { /* mudo */ }
+    }
     marcarAberturaVista() // visto ao começar: se a aba fechar no meio, não volta a abrir sozinha
     setFase("rodando")
   }
-  const sair = () => {
+  /** `natural`: o filme chegou ao fim (a música termina sozinha, soando); senão o jogador pulou. */
+  const sair = (natural = false) => {
     if (faseRef.current === "saindo") return
     setFase("saindo")
     filme.current?.calar()
+    if (!natural) musica.current?.calar(0.6)
     setTimeout(() => fim.current(), 600)
   }
 
