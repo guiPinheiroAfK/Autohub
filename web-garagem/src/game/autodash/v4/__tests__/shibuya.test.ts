@@ -14,6 +14,7 @@ import { NOME_AMBIENTE } from "../lobby"
 import { superficie, temCalcada } from "../mundo"
 import { HORA_FIXA, PISTAS, PISTA_SHIBUYA, type Pista, montarPista, pontoLateral, projetar } from "../pista"
 import { FATORES, ritmoDe, tempoDoPiloto } from "../ritmo"
+import { definirReflexo } from "../reflexo"
 
 beforeAll(() => {
   const ctx = new Proxy({}, { get: (_t, k) => (k === "measureText" ? () => ({ width: 100 }) : k === "createRadialGradient" || k === "createLinearGradient" ? () => ({ addColorStop: () => {} }) : k === "createImageData" ? (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) : () => {}), set: () => true })
@@ -145,7 +146,8 @@ describe("Shibuya: o cenário", () => {
   it("a multidão espera nas esquinas do Cruzamento, fora da pista e de frente para a praça", () => {
     const { p, s } = cenaDe("shibuya"), v = verticeDoCruzamento(p)!
     const gente: { x: number; y: number }[] = []
-    s.traverse((o) => { const l = o.userData.lugares as { x: number; z: number }[] | undefined; if (l && o.userData.emPe) for (const q of l) gente.push({ x: q.x, y: -q.z }) })
+    // (quem anda, nas calçadas e nas faixas, e os parados nos becos ficam num grupo à parte: `andam`)
+    s.traverse((o) => { const l = o.userData.lugares as { x: number; z: number }[] | undefined; if (l && o.userData.emPe && !o.userData.andam) for (const q of l) gente.push({ x: q.x, y: -q.z }) })
     expect(gente.length).toBeGreaterThan(100)
     expect(gente.length).toBeLessThanOrEqual(4 * TOQUIO.gente)
     for (const g of gente) {
@@ -153,6 +155,53 @@ describe("Shibuya: o cenário", () => {
       const q = projetar(p, g.x, g.y)
       expect(Math.abs(q.lado)).toBeGreaterThan(p.muro)
     }
+  })
+  it("a cidade tem fundo: duas fileiras atrás da primeira, cada vez mais longe, e becos acesos", () => {
+    const { p, s } = cenaDe("shibuya")
+    // os prédios são as InstancedMesh da textura de fachada: a distância de cada um até a pista
+    const longe: number[] = []
+    s.traverse((o) => {
+      if (!(o instanceof InstancedMesh) || o.count < 20) return
+      const m = new Matrix4()
+      for (let k = 0; k < o.count; k++) { o.getMatrixAt(k, m); const x = m.elements[12], y = -m.elements[14]; longe.push(Math.abs(projetar(p, x, y).lado)) }
+    })
+    const alem = (d: number) => longe.filter((x) => x > d).length
+    // a primeira fileira fica a uns 20 m; a 2ª passa dos 35, a 3ª dos 55
+    expect(alem(35)).toBeGreaterThan(longe.length * 0.3)
+    expect(alem(55)).toBeGreaterThan(longe.length * 0.12)
+  }, 30_000)
+  it("gente anda nas calçadas e atravessa as faixas do Cruzamento no sinal, sem passar pela pista nem por dentro de prédio", () => {
+    const { p, s } = cenaDe("shibuya"), v = verticeDoCruzamento(p)!
+    let calcada = 0, faixa = 0
+    s.traverse((o) => {
+      const andam = o.userData.andam as ({ comp: number; vel: number; sinal?: boolean } | null)[] | undefined
+      if (!andam) return
+      const l = o.userData.lugares as { x: number; z: number }[], g = o.userData.giros as number[]
+      andam.forEach((a, k) => {
+        if (!a) return
+        if (a.sinal) faixa++; else calcada++
+        expect(a.vel).toBeGreaterThan(0.9); expect(a.vel).toBeLessThan(2.1)
+        // o caminho todo, do começo (o lugar) para o -z do giro, fora da pista
+        for (let t = 0; t <= 1; t += 0.25) {
+          const x = l[k].x - Math.sin(g[k]) * a.comp * t, y = -(l[k].z - Math.cos(g[k]) * a.comp * t)
+          expect(Math.abs(projetar(p, x, y).lado), `${a.sinal ? "faixa" : "calçada"} ${k}`).toBeGreaterThan(p.muro)
+        }
+        if (a.sinal) expect(Math.hypot(l[k].x - v.x, -l[k].z - v.y)).toBeLessThan(TOQUIO.praca * 1.6)
+      })
+    })
+    expect(calcada).toBeGreaterThan(150)
+    expect(faixa).toBeGreaterThan(20)
+  }, 30_000)
+  it("a lataria reflete o neon da rua: as laterais do cubo mudam, cada uma a sua", () => {
+    const neon = AMBIENTES.toquio.neonNoReflexo!
+    expect(neon.length).toBeGreaterThanOrEqual(5)
+    const sem = definirReflexo({ zenite: AMBIENTES.toquio.zenite })!, com = definirReflexo({ zenite: AMBIENTES.toquio.zenite, neon })!
+    expect(com).not.toBe(sem)
+    // as quatro laterais (px, nx, pz, nz) são quatro ruas; sem neon, a mesma face nas quatro
+    const lados = [0, 1, 4, 5].map((k) => (com.images as unknown[])[k])
+    expect(new Set(lados).size).toBe(4)
+    const lados0 = [0, 1, 4, 5].map((k) => (definirReflexo({ zenite: 0x123456 })!.images as unknown[])[k])
+    expect(new Set(lados0).size).toBe(1)
   })
   it("os letreiros são inventados e o telão troca de anúncio sem desenhar nada de novo", () => {
     // nada de marca real: só as palavras de rua e as marcas do próprio jogo

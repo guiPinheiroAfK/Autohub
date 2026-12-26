@@ -304,7 +304,7 @@ export class Cena3D {
     const grama = texChao(); grama.anisotropy = aniso
     // o que os carros refletem: o céu, os morros e o chão desta pista (reflexo.ts)
     const corChao = corMedia(grama, amb.sol.forca)
-    definirReflexo({ zenite: amb.zenite, horizonte: amb.horizonte, morro: amb.morro, chao: escurecer(corChao, 0.7) })
+    definirReflexo({ zenite: amb.zenite, horizonte: amb.horizonte, morro: amb.morro, chao: escurecer(corChao, 0.7), neon: amb.neonNoReflexo })
     // com relevo, o terreno em volta acompanha a pista e o plano fica embaixo, no horizonte
     // dentro de casa (quarto, subsolo) não há morro nem terreno em volta (estudo 19): a malha fica
     // escondida, não nula, para o plano de fundo não subir e cobrir os andares do subsolo

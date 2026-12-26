@@ -18,8 +18,14 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Clima } from "./clima"
 import { type Pista, projetar } from "./pista"
 
-/** Um lugar na torcida, em coordenadas do Three: o assento (ou o chão, em pé) e o giro em y (o -z local olha para a pista). */
-export interface Assento { x: number; h: number; z: number; giro: number; pe?: boolean }
+/** Quem anda: `comp` m de caminho em linha reta para o -z dele (o giro), a `vel` m/s; `sinal` = atravessa a rua só quando o sinal abre (vai, espera, volta), senão anda em volta pela calçada. */
+export interface Andar { comp: number; vel: number; sinal?: boolean }
+
+/**
+ * Um lugar na torcida, em coordenadas do Three: o assento (ou o chão, em pé) e o giro em y (o -z
+ * local olha para a pista). Quem `anda` começa ali e vai para o -z dele (o giro aponta o caminho).
+ */
+export interface Assento { x: number; h: number; z: number; giro: number; pe?: boolean; anda?: Andar }
 
 export const TORCIDA = {
   /** Carros que a torcida acompanha (o jogador e os mais perto). */
@@ -39,6 +45,8 @@ export const TORCIDA = {
   coresGuarda: [0x111827, 0x1e3a8a, 0xb91c1c, 0x0f766e, 0x7c3aed, 0xf59e0b, 0x334155],
   /** Na chuva vem menos gente (fração dos sentados que fica) e parte abre o guarda-chuva. */
   ficaNaChuva: 0.7, guardaChuva: 0.42,
+  /** O sinal de pedestre (Shibuya): s do ciclo (abre no começo de cada um) e o atraso máximo de cada pessoa para sair. */
+  sinal: { ciclo: 45, atraso: 2.5 },
 }
 
 /**
@@ -103,6 +111,7 @@ const VERTICE = /* glsl */ `
   attribute float aFase;
   attribute float aPe;
   attribute float aGuarda;
+  attribute vec3 aAnda;
   uniform float uCarros[${TORCIDA.carros}];
   uniform int uN;
   uniform float uL;
@@ -122,25 +131,54 @@ const POSE = /* glsl */ `
   e = max(e, uFesta * (0.75 + 0.25 * jeito));
   float agitado = step(${(1 - TORCIDA.agitados).toFixed(3)}, fract(aFase * 13.7));
   e = max(e, agitado);
+  // quem anda (Shibuya): onde está no caminho (prog), se aparece (vis), se está andando (mexe)
+  // e se está voltando; não torce: nunca senta nem ergue os braços
+  float prog = 0.0, vis = 1.0, mexe = 0.0, volta = 0.0;
+  if (aAnda.x > 0.0) {
+    e = 0.0;
+    if (aAnda.z > 0.5) {
+      // o sinal: abre no começo do ciclo, cada um sai no seu tempo; ida nos pares, volta nos ímpares
+      float n = floor(uT / ${TORCIDA.sinal.ciclo.toFixed(1)});
+      float loc = uT - n * ${TORCIDA.sinal.ciclo.toFixed(1)};
+      float atraso = fract(aFase * 3.7) * ${TORCIDA.sinal.atraso.toFixed(2)};
+      float q = clamp((loc - atraso) / (aAnda.x / max(aAnda.y, 0.01)), 0.0, 1.0);
+      mexe = step(0.0001, q) * (1.0 - step(0.9999, q));
+      volta = mod(n, 2.0);
+      prog = volta > 0.5 ? 1.0 - q : q;
+    } else {
+      // a calçada: anda sempre; some e aparece nas pontas (entra e sai das lojas) em vez de pipocar
+      prog = fract(uT * aAnda.y / aAnda.x + aFase);
+      mexe = 1.0;
+      vis = smoothstep(0.0, 0.06, prog) * (1.0 - smoothstep(0.94, 1.0, prog));
+    }
+  }
+  float passo = uT * aAnda.y * 4.2 + aFase * 6.28;
   float sentado = (1.0 - aPe) * (1.0 - smoothstep(0.35, 0.8, e));
   vec3 transformed = vec3(position);
   // o guarda-chuva: aberto só para quem tem; de pé ele sobe junto (logo abaixo)
   if (parte > 3.5) transformed *= aGuarda;
   // pernas: sentado, as coxas vão para a frente (-z)
   if (parte > 2.5 && parte < 3.5) {
-    float a = sentado * 1.45, c = cos(a), s = sin(a);
+    // andando, as pernas vão em tesoura (uma para a frente, a outra para trás)
+    float a = sentado * 1.45 + mexe * 0.38 * sin(passo) * sign(position.x), c = cos(a), s = sin(a);
     transformed.yz = vec2(transformed.y * c - transformed.z * s, transformed.y * s + transformed.z * c);
   }
   // braços: de pendurados a erguidos, passando pela frente, balançando quando animados
   if (parte > 0.5 && parte < 2.5) {
     float lado = parte < 1.5 ? 0.0 : 3.14;
-    float a = smoothstep(0.45, 1.0, e) * (2.55 + 0.35 * sin(uT * 7.0 + aFase * 6.28 + lado));
+    float a = smoothstep(0.45, 1.0, e) * (2.55 + 0.35 * sin(uT * 7.0 + aFase * 6.28 + lado)) + mexe * 0.5 * sin(passo + lado);
     float c = cos(a), s = sin(a);
     vec2 yz = vec2(transformed.y - 0.52, transformed.z);
     transformed.yz = vec2(yz.x * c - yz.y * s + 0.52, yz.x * s + yz.y * c);
   }
   // de pé: o quadril sobe a altura das pernas; os mais animados pulam
   transformed.y += 0.82 * (1.0 - sentado) + 0.07 * e * e * max(0.0, sin(uT * 8.0 + aFase * 6.28));
+  // quem anda: o balanço do passo, o tamanho (os pés na origem agora), a meia-volta e o caminho
+  // (dividido pela escala da instância: o caminho na cena tem os comp m certinhos)
+  transformed.y += mexe * 0.03 * abs(sin(passo));
+  transformed *= vis;
+  if (volta > 0.5) transformed.xz = -transformed.xz;
+  transformed.z -= prog * aAnda.x / length(instanceMatrix[0].xyz);
 `
 
 /** A torcida montada: a malha e o que muda a cada quadro. */
@@ -157,34 +195,39 @@ export class Torcida {
     const sorte = () => ((k0 = (k0 * 16807) % 2147483647) / 2147483647)
     const tc = torcidaNoClima(clima)
     // na chuva parte dos sentados foi embora (quem fica em pé na grade fica)
-    const assentos = tc.fica < 1 ? todos.filter((a) => a.pe || sorte() < tc.fica) : todos
+    const assentos = tc.fica < 1 ? todos.filter((a) => a.pe || a.anda || sorte() < tc.fica) : todos
     const n = assentos.length, geo = pessoa(tc.guarda > 0)
-    const aS = new Float32Array(n), aFase = new Float32Array(n), aPe = new Float32Array(n), aGuarda = new Float32Array(n)
+    const aS = new Float32Array(n), aFase = new Float32Array(n), aPe = new Float32Array(n), aGuarda = new Float32Array(n), aAnda = new Float32Array(n * 3)
     const mat = new MeshLambertMaterial()
     this.u = { uCarros: { value: new Array(TORCIDA.carros).fill(0) }, uN: { value: 0 }, uL: { value: p.comprimento }, uT: { value: 0 }, uFesta: { value: 0 } }
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.u)
       sh.vertexShader = VERTICE + sh.vertexShader.replace("#include <begin_vertex>", POSE)
     }
-    mat.customProgramCacheKey = () => "torcida-v4"
+    mat.customProgramCacheKey = () => "torcida-v4b"
     this.malha = new InstancedMesh(geo, mat, Math.max(1, n))
     this.malha.count = n
     const o = new Object3D(), cor = new Color()
     let dica = -1
     assentos.forEach((a, k) => {
-      o.position.set(a.x, a.h, a.z); o.rotation.set(0, a.giro + (sorte() - 0.5) * 0.35, 0); o.scale.setScalar(0.92 + sorte() * 0.16); o.updateMatrix()
+      // quem anda não ganha o giro torto: o caminho tem de seguir reto pela calçada (mas o sorteio
+      // acontece igual, para a sequência dos outros não mudar)
+      const torto = (sorte() - 0.5) * 0.35
+      o.position.set(a.x, a.h, a.z); o.rotation.set(0, a.giro + (a.anda ? 0 : torto), 0); o.scale.setScalar(0.92 + sorte() * 0.16); o.updateMatrix()
       this.malha.setMatrixAt(k, o.matrix)
       const guarda = tc.guarda > 0 && sorte() < tc.guarda
       const paleta = guarda ? TORCIDA.coresGuarda : tc.cores
       this.malha.setColorAt(k, cor.setHex(paleta[Math.floor(sorte() * paleta.length)]))
       const pr = projetar(p, a.x, -a.z, dica); dica = pr.i
-      aS[k] = pr.s; aFase[k] = sorte(); aPe[k] = a.pe ? 1 : 0; aGuarda[k] = guarda ? 1 : 0
+      aS[k] = pr.s; aFase[k] = sorte(); aPe[k] = a.pe || a.anda ? 1 : 0; aGuarda[k] = guarda ? 1 : 0
+      if (a.anda) { aAnda[k * 3] = a.anda.comp; aAnda[k * 3 + 1] = a.anda.vel; aAnda[k * 3 + 2] = a.anda.sinal ? 1 : 0 }
       if (k % AMOSTRA === 0) this.amostra.push({ x: a.x, z: a.z, s: pr.s })
     })
     geo.setAttribute("aS", new InstancedBufferAttribute(aS, 1))
     geo.setAttribute("aFase", new InstancedBufferAttribute(aFase, 1))
     geo.setAttribute("aPe", new InstancedBufferAttribute(aPe, 1))
     geo.setAttribute("aGuarda", new InstancedBufferAttribute(aGuarda, 1))
+    geo.setAttribute("aAnda", new InstancedBufferAttribute(aAnda, 3))
     // espalhada pela pista toda: nunca sai inteira da tela
     this.malha.frustumCulled = false
   }
@@ -205,7 +248,8 @@ export class Torcida {
 /**
  * Junta os lugares que os cenários deixaram em `userData.lugares` (Vector3 no espaço do objeto;
  * `userData.emPe` para quem fica em pé, `userData.giros` para quem não olha todo para o mesmo
- * lado): as arquibancadas e a gente na grade.
+ * lado, `userData.andam` para quem anda, no mesmo índice): as arquibancadas, a gente na
+ * grade e quem passa na calçada.
  */
 export function assentosDaCena(s: Scene): Assento[] {
   const out: Assento[] = []
@@ -215,6 +259,8 @@ export function assentosDaCena(s: Scene): Assento[] {
     if (!l) return
     const a = assentosDe(o, l, !!o.userData.emPe), giros = o.userData.giros as number[] | undefined
     if (giros) a.forEach((x, k) => { x.giro = giros[k] })
+    const andam = o.userData.andam as (Andar | null | undefined)[] | undefined
+    if (andam) a.forEach((x, k) => { const an = andam[k]; if (an) x.anda = an })
     out.push(...a)
   })
   return out

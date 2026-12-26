@@ -22,6 +22,7 @@ import { type Altura, sorteio, texHalo } from "./cenario-pecas"
 import { FAIXA_LIVRE, atlasDeLetreiros, carroParado, deFrente, emBlocos, guardarSocorro, naRua, quadroDoAtlas, vizinhanca } from "./cenario-cidade"
 import { bloco, cilindro, juntar } from "./posto-guincho3d"
 import { texFachadaNoite } from "./texturas"
+import type { Andar } from "./torcida3d"
 
 /** Letreiros de neon na fachada (marcas inventadas ou palavras comuns) e a cor do tubo. */
 export const NEON_TOQUIO = [
@@ -60,6 +61,22 @@ export const TOQUIO = {
   gente: 55,
   /** Quanto o véu molhado escurece o asfalto (o neon brilha mais por cima). */
   veu: 0.22,
+  /**
+   * A cidade atrás da primeira fileira (dono, 26/12: "nível Tokyo Drift"): mais duas fileiras de
+   * prédios, cada vez mais altos, com um beco de `beco` m entre uma e outra, e a chance de cada
+   * quadra ter a 2ª e a 3ª fileira. Os tipos (índices de `predios`) que cada fileira sorteia.
+   */
+  atras: { beco: [3, 6] as const, chance: [0.9, 0.75] as const, tipos: [[1, 2, 2, 3], [2, 3, 3]] as const },
+  /** Fração das quadras retas da primeira fileira que viram beco aceso (a vista entra até a 2ª fileira). */
+  becos: 0.1,
+  /** Letreiro no alto das fileiras de trás (por cima da primeira, o paredão de neon empilhado). */
+  noAlto: 0.6,
+  /** A luz vermelha que pisca no teto dos prédios a partir desta altura (m). */
+  pisca: 54,
+  /** Gente andando na calçada: chance de cada fachada ter gente, m/s mínimo e máximo. */
+  calcada: { chance: 0.42, vel: [1.05, 1.6] as const },
+  /** Quem atravessa as faixas do Cruzamento quando o sinal abre: gente por faixa e m/s. */
+  travessia: { gente: 26, vel: [1.5, 1.95] as const },
 }
 
 /** Um quadro (dois triângulos) de `larg` × `alto`, de frente para +z (`adiante` m à frente), com a coluna `u` do atlas vertical. */
@@ -247,7 +264,37 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
   const CORES = [0x6c6f8c, 0x7d7590, 0x5e6a86, 0x8a8296, 0x4f5874, 0x9a90a2, 0x585070]
   const fachadas: { i: number; lado: number; dist: number; larg: number; h: number; perto: boolean }[] = []
   const vagas: { i: number; lado: number; dist: number }[] = []
+  /** As fileiras de trás (2ª e 3ª): a frente delas e quanto a da frente tapa (`na frente`, m; 0 no beco). */
+  const deTras: { i: number; lado: number; dist: number; larg: number; h: number; naFrente: number }[] = []
+  const becos: { i: number; lado: number; dist: number; larg: number }[] = []
+  /** O chão de cada prédio (para quem anda não atravessar parede). */
+  const chaos: { x: number; y: number; ux: number; uy: number; larg: number; fundo: number }[] = []
+  // o que é novo (fileiras de trás, becos, gente andando) sorteia à parte: a primeira fileira fica como era
+  const rnd2 = sorteio(2613)
+  const ds = p.comprimento / p.n
   const pertoDoCruzamento = (x: number, y: number) => !!v && Math.hypot(x - v.x, y - v.y) < T.perto
+  const porPredio = (k: number, x: number, y: number, rumo: number, larg: number, fundo: number) => {
+    tipos[k].lista.push({ x, y, rumo, larg, fundo, cor: CORES[Math.floor(rnd2() * CORES.length)] })
+    chaos.push({ x, y, ux: Math.cos(rumo), uy: Math.sin(rumo), larg, fundo })
+  }
+  /** As fileiras de trás da quadra (i, lado), a partir de `d0` m da pista, atrás de um prédio de `hFrente` m. */
+  const fileirasDeTras = (i: number, lado: number, d0: number, hFrente: number, perto: boolean) => {
+    let d = d0, alto = hFrente
+    for (let f = 0; f < 2; f++) {
+      if (rnd2() > T.atras.chance[f]) return
+      const larg = T.frente[0] + rnd2() * (T.frente[1] - T.frente[0]) + 2, fundo = T.fundo[0] + rnd2() * (T.fundo[1] - T.fundo[0])
+      const opcoes = T.atras.tipos[f], k0 = opcoes[Math.floor(rnd2() * opcoes.length)], k = perto ? 3 : k0
+      d += T.atras.beco[0] + rnd2() * (T.atras.beco[1] - T.atras.beco[0])
+      // um pouco para o lado: a de trás não fica alinhada com a da frente (as frestas mostram mais longe)
+      const j = i + Math.round((rnd2() - 0.5) * 6 / ds)
+      const c = pontoLateral(p, j, lado * (d + fundo / 2)), h = p.rumo[((j % p.n) + p.n) % p.n]
+      if (!cabeRet(c.x, c.y, h, larg, fundo)) return
+      porPredio(k, c.x, c.y, h, larg, fundo)
+      deTras.push({ i: j, lado, dist: d, larg, h: T.predios[k], naFrente: alto })
+      alto = Math.max(alto, T.predios[k])
+      d += fundo
+    }
+  }
   for (let i = 0; i < p.n; i += T.quadra) for (const lado of [1, -1]) {
     const larg = T.frente[0] + rnd() * (T.frente[1] - T.frente[0]), fundo = T.fundo[0] + rnd() * (T.fundo[1] - T.fundo[0]), r = rnd()
     const lim = sc.limite(i, lado)
@@ -260,9 +307,18 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     let k = 0, acc = T.chance[0]
     while (r > acc && k < 3) acc += T.chance[++k]
     if (perto) k = Math.max(2, k)
-    tipos[k].lista.push({ x: c.x, y: c.y, rumo: h, larg, fundo, cor: CORES[Math.floor(rnd() * CORES.length)] })
+    const corDaFrente = CORES[Math.floor(rnd() * CORES.length)]
+    // o beco: a quadra reta fica sem o prédio da frente, e a vista entra até as fileiras de trás
+    if (!perto && !comVaga && Math.abs(p.k[i]) < 1 / 400 && rnd2() < T.becos) {
+      becos.push({ i, lado, dist, larg })
+      fileirasDeTras(i, lado, dist + fundo, 0, false)
+      continue
+    }
+    tipos[k].lista.push({ x: c.x, y: c.y, rumo: h, larg, fundo, cor: corDaFrente })
+    chaos.push({ x: c.x, y: c.y, ux: Math.cos(h), uy: Math.sin(h), larg, fundo })
     fachadas.push({ i, lado, dist, larg, h: T.predios[k], perto })
     if (comVaga) vagas.push({ i, lado, dist: lim + 1.4 })
+    fileirasDeTras(i, lado, dist + fundo, T.predios[k], perto)
   }
   const matPredio = new MeshLambertMaterial({ map: fachada, emissiveMap: acesas, emissive: 0xffffff })
   for (const t of tipos) {
@@ -324,6 +380,110 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
       reflexo(j, f.lado, 1.6, c, 0.7)
     }
   })
+  const halo0 = texHalo()
+  const zDe = (i: number) => { const j = ((i % p.n) + p.n) % p.n; return alt(p.x[j], p.y[j]) }
+  // ── o alto das fileiras de trás: letreiros por cima da primeira (o paredão de neon empilhado) ──
+  for (const b of deTras) {
+    const livre = b.h - b.naFrente, z0 = zDe(b.i)
+    if (livre < 8) continue // a da frente tapa tudo
+    if (rnd2() < T.noAlto) {
+      const n = Math.floor(rnd2() * NEON_TOQUIO.length), larg = Math.min(b.larg * 0.88, 8 + rnd2() * 6), alto = larg / 6.5
+      const z = Math.min(b.h - 2 - alto, b.naFrente + 2 + rnd2() * (livre - 6))
+      placas.push(quadroDoAtlas(larg, alto, atlas.v(n), naRua(p, b.i, b.lado * (b.dist - 0.2), z0 + z, deFrente(b.lado))))
+      const q = pontoLateral(p, b.i, b.lado * (b.dist - 0.8))
+      halo(q.x, z0 + z, -q.y, cor.set(NEON_TOQUIO[n][1]), 1.1)
+    }
+    // o letreiro de pé enorme, na quina, acima da primeira fileira
+    if (livre >= 14 && rnd2() < 0.4) {
+      const n = Math.floor(rnd2() * VERTICAIS_TOQUIO.length), alto = Math.min(livre - 5, 8 + rnd2() * 10)
+      const z = b.naFrente + 2.5 + alto / 2, j = b.i + Math.round((rnd2() < 0.5 ? -1 : 1) * b.larg * 0.42 / ds)
+      for (const g of [Math.PI / 2, -Math.PI / 2]) deFrenteRua.push(quadroDaColuna(2.2, alto, vert.u(n), naRua(p, j, b.lado * (b.dist - 1.3), z0 + z, g), 0.07))
+      fixas.push(bloco(2.4, alto + 0.4, 0.12, 0, 0, 0, 0x1b1c22).applyMatrix4(naRua(p, j, b.lado * (b.dist - 1.3), z0 + z, Math.PI / 2)))
+      const q = pontoLateral(p, j, b.lado * (b.dist - 1.3))
+      halo(q.x, z0 + z, -q.y, cor.set(VERTICAIS_TOQUIO[n][1]), 1.2)
+    }
+  }
+
+  // ── os becos: varais de lâmpadas de través, o chão aceso lá dentro e um letreiro de pé na entrada ──
+  const lampada = new OctahedronGeometry(0.15, 0)
+  const gentePara: Vector3[] = [], girosPara: number[] = [], andam: (Andar | null)[] = []
+  for (const bc of becos) {
+    const z0 = zDe(bc.i), h = p.rumo[((bc.i % p.n) + p.n) % p.n]
+    for (const fundoB of [1.2, 5, 9]) {
+      const m = naRua(p, bc.i, bc.lado * (bc.dist + fundoB), z0, deFrente(bc.lado)), H = 4.3 + rnd2() * 0.6
+      fixas.push(bloco(bc.larg * 0.95, 0.025, 0.025, 0, H, 0, 0x1a1a1a).applyMatrix4(m))
+      for (let a = -bc.larg * 0.44, k = 0; a <= bc.larg * 0.44; a += 1.05, k++) {
+        const c = cor.setHex([0xffd9a0, 0xff6fae, 0xfff3d6, 0x9fe8ff][(k + Math.round(fundoB)) % 4]), y = H - 0.18 - 0.12 * Math.sin((a / bc.larg) * Math.PI + 1.57)
+        luzes.push(tingir(lampada.clone().translate(a, y, 0).applyMatrix4(m), c))
+        if (k % 3 === 0) { const q = new Vector3(a, y, 0).applyMatrix4(m); halo(q.x, q.y, q.z, c, 0.45) }
+      }
+    }
+    const q = pontoLateral(p, bc.i, bc.lado * (bc.dist + 6))
+    brilhos.push(manchaNoChao(q.x, z0 + 0.03, -q.y, 13, bc.larg * 0.8, h + Math.PI / 2, cor.setHex(0xff9a6a).multiplyScalar(0.35)))
+    reflexo(bc.i, bc.lado, bc.larg * 0.5, cor.setHex(0xffb98a), 0.35)
+    // o letreiro de pé da entrada, preso na parede do vizinho
+    const n = Math.floor(rnd2() * VERTICAIS_TOQUIO.length), alto = 4 + rnd2() * 4, j = bc.i + Math.round((rnd2() < 0.5 ? -1 : 1) * bc.larg * 0.46 / ds)
+    for (const g of [Math.PI / 2, -Math.PI / 2]) deFrenteRua.push(quadroDaColuna(1.3, alto, vert.u(n), naRua(p, j, bc.lado * (bc.dist + 0.4), z0 + 3 + alto / 2, g), 0.07))
+    const qv = pontoLateral(p, j, bc.lado * (bc.dist + 0.4))
+    halo(qv.x, z0 + 3 + alto / 2, -qv.y, cor.set(VERTICAIS_TOQUIO[n][1]), 1)
+    // uns parados na entrada do beco, conversando
+    for (let k = 0, nk = 2 + Math.floor(rnd2() * 3); k < nk; k++) {
+      const g = pontoLateral(p, bc.i + Math.round((rnd2() - 0.5) * bc.larg * 0.6 / ds), bc.lado * (bc.dist + 0.8 + rnd2() * 2.5))
+      gentePara.push(new Vector3(g.x, alt(g.x, g.y), -g.y)); girosPara.push(rnd2() * Math.PI * 2); andam.push(null)
+    }
+  }
+
+  // ── a luz vermelha que pisca no teto dos prédios mais altos (o horizonte de Tóquio de noite) ──
+  const piscas: number[] = []
+  for (const t of tipos) if (t.h >= T.pisca) for (const b of t.lista) if (rnd2() < 0.7) piscas.push(b.x, alt(b.x, b.y) + t.h + 0.6, -b.y)
+  if (piscas.length) {
+    const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(piscas, 3))
+    const mp = new PointsMaterial({ map: halo0, color: 0xff2a2a, size: 5, sizeAttenuation: true, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false })
+    const pts = new Points(g, mp)
+    // todas juntas, como as de verdade: acende um pouco, apaga um tanto
+    pts.onBeforeRender = () => { mp.opacity = (performance.now() / 1000) % 1.6 < 0.55 ? 0.95 : 0.08 }
+    s.add(pts)
+  }
+
+  // ── gente andando: na calçada, em frente às lojas (some na porta numa ponta e sai na outra) ──
+  const dentroDePredio = (x: number, y: number) => chaos.some((c) => {
+    const dx = x - c.x, dy = y - c.y
+    return Math.abs(dx * c.ux + dy * c.uy) < c.larg / 2 + 0.3 && Math.abs(-dx * c.uy + dy * c.ux) < c.fundo / 2 + 0.3
+  })
+  const giroDe = (ax: number, ay: number, bx: number, by: number) => Math.atan2(-(bx - ax), by - ay) // o -z olha de A para B
+  for (const f of fachadas) {
+    if (rnd2() > T.calcada.chance) continue
+    const h = p.rumo[f.i], ux = Math.cos(h), uy = Math.sin(h), meio = f.larg * 0.45
+    for (let k = 0, nk = rnd2() < 0.35 ? 2 : 1; k < nk; k++) {
+      const c0 = pontoLateral(p, f.i, f.lado * (f.dist - 0.45 - rnd2() * 0.15)), sen = rnd2() < 0.5 ? 1 : -1
+      if (pistaPerto(c0.x, c0.y, p.muro + 1)) continue
+      const ax = c0.x - ux * meio * sen, ay = c0.y - uy * meio * sen, bx = c0.x + ux * meio * sen, by = c0.y + uy * meio * sen
+      gentePara.push(new Vector3(ax, alt(ax, ay), -ay)); girosPara.push(giroDe(ax, ay, bx, by))
+      andam.push({ comp: 2 * meio, vel: T.calcada.vel[0] + rnd2() * (T.calcada.vel[1] - T.calcada.vel[0]) })
+    }
+  }
+  // ── e o Cruzamento: quando o sinal abre, a multidão atravessa as duas faixas das ruas sem a pista ──
+  if (v) {
+    const ux = Math.cos(v.rumo), uy = Math.sin(v.rumo)
+    const ponto = (a: number, l: number) => ({ x: v.x + ux * a - uy * l, y: v.y + uy * a + ux * l })
+    const ponta = Q + 1.5
+    for (const faixa of [0, 1]) for (let k = 0; k < T.travessia.gente; k++) {
+      // faixa 0: a da rua da frente (de través nela, l de um lado ao outro); faixa 1: a da rua da direita
+      const sen = rnd2() < 0.5 ? 1 : -1, fixo = Q - 2.5 + (rnd2() - 0.5) * 3
+      const A = faixa === 0 ? ponto(fixo, sen * ponta) : ponto(sen * ponta, -fixo)
+      const B = faixa === 0 ? ponto(fixo, -sen * ponta) : ponto(-sen * ponta, -fixo)
+      let livre = true
+      for (let t = 0; t <= 1 && livre; t += 0.125) {
+        const x = A.x + (B.x - A.x) * t, y = A.y + (B.y - A.y) * t
+        if (pistaPerto(x, y, p.muro + 1) || dentroDePredio(x, y)) livre = false
+      }
+      if (!livre) continue
+      gentePara.push(new Vector3(A.x, alt(A.x, A.y), -A.y)); girosPara.push(giroDe(A.x, A.y, B.x, B.y))
+      andam.push({ comp: Math.hypot(B.x - A.x, B.y - A.y), vel: T.travessia.vel[0] + rnd2() * (T.travessia.vel[1] - T.travessia.vel[0]), sinal: true })
+    }
+  }
+  if (gentePara.length) { const g = new Object3D(); g.userData = { lugares: gentePara, giros: girosPara, emPe: true, andam }; s.add(g) }
+
   const aditivo = (map: CanvasTexture) => new MeshBasicMaterial({ map, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide })
   if (placas.length) s.add(new Mesh(juntar(placas), aditivo(atlas.tex)))
   if (deFrenteRua.length) s.add(new Mesh(juntar(deFrenteRua), aditivo(vert.tex)))
@@ -375,7 +535,6 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
   }
 
   // ── postes: a luz branca de Tóquio, com a mancha no chão molhado ──
-  const halo0 = texHalo()
   let ladoPoste = 1
   for (let i = 6; i < p.n; i += Math.round(T.poste / (p.comprimento / p.n)), ladoPoste = -ladoPoste) {
     const pe = pontoLateral(p, i, ladoPoste * (p.muro + 0.8))
