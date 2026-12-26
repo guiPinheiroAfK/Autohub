@@ -35,9 +35,11 @@ interface Props {
   desafioDoDia?: DesafioDoDia
   /** Enter depois da etapa do campeonato. */
   aoSeguir?: () => void
+  /** Abre já na vitrine do F8, nesta cena (o tour das novidades). */
+  cena?: string
 }
 
-export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancada, evento, prova, desafioDoDia, aoSeguir }: Props) {
+export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancada, evento, prova, desafioDoDia, aoSeguir, cena }: Props) {
   const caixaRef = useRef<HTMLDivElement>(null)
   const glRef = useRef<HTMLCanvasElement>(null)
   const hudRef = useRef<HTMLCanvasElement>(null)
@@ -51,6 +53,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
   const arrancadaInicial = useRef(arrancada)
   const eventoInicial = useRef(evento)
   const provaInicial = useRef(prova)
+  const cenaInicial = useRef(cena)
   const seguir = useRef(aoSeguir)
   useEffect(() => { seguir.current = aoSeguir }, [aoSeguir])
   const { avisos, tirar, aoFeito, aoEtapa } = useFeitos(desafioDoDia, prova)
@@ -129,6 +132,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
         requestAnimationFrame(() => {
           if (!vivo) return
           setPronto(true); setJogo(jogo)
+          if (cenaInicial.current) jogo.abrirVitrineEm(cenaInicial.current)
           console.info(`[V4] do CORRER ao primeiro quadro: ${Math.round(performance.now() - t0)} ms`)
         })
       })
@@ -218,7 +222,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
         )}
         {jogo && !pausa && <Espectador jogo={jogo} toque={toque} />}
         {!pausa && <Avisos avisos={avisos} aoSair={tirar} />}
-        {pronto && !pausa && <Dicas modo={modoDica} toque={toque} />}
+        {pronto && !pausa && !cena && <Dicas modo={modoDica} toque={toque} />}
       </div>
       {toque && empe && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-50 bg-black/70 py-3 text-center font-display text-white">Gire o celular para jogar deitado ↻</div>

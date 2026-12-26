@@ -117,13 +117,14 @@ export class VitrineAnimacoes {
   private som: SomMotor | null
   private top: NoPodio[]
 
-  constructor(p: Pista, c3: Cena3D, def: CarroDef, visual: VisualCarro, som: SomMotor | null) {
+  constructor(p: Pista, c3: Cena3D, def: CarroDef, visual: VisualCarro, som: SomMotor | null, cena?: string) {
     this.p = p; this.c3 = c3; this.som = som
     this.carro = novoCarro(def)
     this.def = def
     this.modoAntes = c3.modoCamera
     this.top = [{ nome: "VOCÊ", def, visual, piloto: lerPiloto() }, { nome: "ROCHA", def, visual }, { nome: "KATO", def, visual }]
-    this.trocar(0)
+    // o tour das novidades (tour.ts) abre direto numa cena; sem id (ou desconhecido), a primeira
+    this.trocar(Math.max(0, CENAS_ANIMACAO.findIndex((c) => c.id === cena)))
   }
 
   /** A parada da cena (o carro batido de propósito) e o último ciclo em que ele foi batido. */

@@ -1728,11 +1728,18 @@ export class JogoV4 {
 
   // ---- vitrine das animações (F8, vitrine-animacoes.ts)
   vitrine: VitrineAnimacoes | null = null
-  alternarVitrine() {
+  alternarVitrine(id?: string) {
     if (this.vitrine) { this.vitrine.sair(); this.vitrine = null; this.sobra = 0; return }
     // a vitrine para o jogo: na sala ao vivo a corrida não para, e sem boxes não há o que ver
     if (!this.pista.pit || this.online) return
-    this.vitrine = new VitrineAnimacoes(this.pista, this.cena, this.def, this.visual, this.som)
+    this.vitrine = new VitrineAnimacoes(this.pista, this.cena, this.def, this.visual, this.som, id)
+  }
+  /** O tour das novidades (tour.ts) abre a vitrine direto numa cena, pelo id dela. */
+  abrirVitrineEm(id: string) {
+    if (this.vitrine) this.alternarVitrine()
+    // o som só nasce se a página já recebeu um clique (o navegador bloqueia antes disso)
+    if (globalThis.navigator?.userActivation?.hasBeenActive) this.criarSom()
+    this.alternarVitrine(id)
   }
 
   // ---- assistir a quem ainda corre, na volta de desaceleração (espectador.ts)
