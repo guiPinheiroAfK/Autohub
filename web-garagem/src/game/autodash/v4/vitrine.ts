@@ -196,7 +196,8 @@ export class Vitrine {
     if (!this.aVista || this.pausada) return // rolou para fora da tela (celular) ou uma janela cobre: não desenha
     // a rua mexe sozinha (a gente, a chuva, o carro que passa): todo quadro é novo
     if (this.rua?.anima) { this.rua.animar(dt); this.sujo = true }
-    if (!this.arrastando && !this.parado) this.angulo += dt * 0.3
+    // na rua do lobby o carro fica parado como na garagem (dono, 26/12): só gira arrastando
+    if (!this.arrastando && !this.parado && !this.rua) this.angulo += dt * 0.3
     if (this.entrou >= 0) {
       this.entrou += dt
       const k = 1 - Math.min(1, this.entrou / ENTRADA), e = k * k * k

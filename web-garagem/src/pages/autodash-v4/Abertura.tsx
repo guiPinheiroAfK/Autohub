@@ -89,7 +89,7 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
     f.ligarSom(o, mudo)
     if (!mudo && !musica.current) {
       // no gesto (o navegador só toca depois de um); sem Web Audio, segue sem música
-      try { const m = new MusicaDaAbertura(); m.tocar((o.geral ?? 1) * 0.75); musica.current = m } catch { /* mudo */ }
+      try { const m = new MusicaDaAbertura(); m.tocar((o.geral ?? 1) * (o.musica ?? 1) * 0.75); musica.current = m } catch { /* mudo */ }
     }
     marcarAberturaVista() // visto ao começar: se a aba fechar no meio, não volta a abrir sozinha
     setFase("rodando")
@@ -120,8 +120,8 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
   const primeira = fase === "rodando" && tomada === 0
   return (
     <div
-      className="fixed inset-0 z-[100] select-none overflow-hidden bg-black text-white transition-opacity duration-500"
-      style={{ opacity: fase === "saindo" ? 0 : 1, touchAction: "none" }}
+      className="fixed inset-0 z-[100] select-none overflow-hidden bg-black text-white"
+      style={{ touchAction: "none" }}
       role="dialog"
       aria-label="Abertura do AutoDash: corrida de noite em Shibuya"
     >
@@ -166,6 +166,8 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
         </div>
       )}
       <style>{"@keyframes abertura-letreiro{0%{opacity:0;transform:translateX(-24px)}12%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}"}</style>
+      {/* a saída: escurece para o preto (dono, 26/12: "não essa tela branca"); o lobby nasce do preto */}
+      <div className="pointer-events-none absolute inset-0 z-50 bg-black transition-opacity duration-500" style={{ opacity: fase === "saindo" ? 1 : 0 }} />
     </div>
   )
 }

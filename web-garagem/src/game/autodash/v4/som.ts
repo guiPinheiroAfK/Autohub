@@ -149,6 +149,9 @@ export function flutterDoTurbo(pressao: number, entra: number): { pulsos: number
  * pressão. Espaço irregular de `espaco` s; cada um é um estouro de ruído grave (`hz`) e um
  * baque (`grave`, seno), mais um estalo agudo (`estalo` do volume).
  */
+/** A acelerada do punta-tacco na redução do jogo: quanto dura (s) e a carga do motor nela. */
+export const BLIP = { s: 0.16, carga: 0.7 }
+
 export const PIPOCOS = {
   giro: 0.68, espaco: { min: 0.04, max: 0.14 }, hz: { min: 120, max: 400 }, grave: { min: 60, max: 90 },
   aspirado: { min: 2, max: 4, forca: 0.75 }, turbo: { min: 3, max: 9, forca: 1.15 }, estalo: 0.35,
@@ -253,6 +256,14 @@ export class SomMotor {
    * "não tem som de pneu mesmo": no filme, com a trilha por cima, o pneu é parte da cena).
    */
   realcePneu = 1
+  /**
+   * Redução como punta-tacco (dono, 26/12: "o som do punta-taco no jogo ficou muito estranho, na
+   * animação tá ótimo"): no jogo o pé está no freio, e a redução cortava a ignição do gravado e
+   * caía na carga 0,25 com o giro pulando — um engasgo. Agora ela dá a acelerada curta do
+   * calcanhar (carga alta por `BLIP.s`, sem o corte), como o piloto do filme. O filme desliga.
+   */
+  blipNaReducao = true
+  private blipAte = 0
   private ventoFiltro: BiquadFilterNode
   private ganhoVento: GainNode
   private zebraOsc: OscillatorNode
@@ -473,14 +484,17 @@ export class SomMotor {
     const set = (p: AudioParam, x: number, tau: number) => p.setTargetAtTime(x, t, tau)
 
     // motor: o gravado (AudioBus) quando existe; os osciladores daqui são a reserva
-    const f = cb.rpm / 30, carga = cb.trocando > 0 ? 0.25 : a.gas
+    const reduziu = this.blipNaReducao && cb.marcha > 0 && cb.marcha < this.marchaAntes && v > 3
+    if (reduziu) this.blipAte = t + BLIP.s
+    const blip = t < this.blipAte
+    const f = cb.rpm / 30, carga = blip ? Math.max(a.gas, BLIP.carga) : cb.trocando > 0 ? 0.25 : a.gas
     this.rpmJogador = cb.rpm
     const proprio = this.bus ? 0 : 1
     // de fora, o tom do meu motor também sobe chegando e cai passando pela câmera
-    this.bus?.engine(cb.rpm * (this.escutaEu ? doppler(this.escutaEu.aproxima) : 1), carga, false, true, cb.cortou, 0, cb.trocando > 0)
+    this.bus?.engine(cb.rpm * (this.escutaEu ? doppler(this.escutaEu.aproxima) : 1), carga, false, true, cb.cortou, 0, cb.trocando > 0 && !blip)
     set(this.osc[0].frequency, f, 0.012); set(this.osc[1].frequency, f / 2, 0.012); set(this.osc[2].frequency, f * 2, 0.012)
     set(this.filtro.frequency, 380 + carga * 3200 + cb.rpm * 0.25, 0.025)
-    const nivel = cb.cortou ? 0.25 : cb.trocando > 0 ? 0.45 : 0.55 + 0.45 * carga
+    const nivel = cb.cortou ? 0.25 : cb.trocando > 0 && !blip ? 0.45 : 0.55 + 0.45 * carga
     set(this.ganhoMotor.gain, proprio * mudo * MIXAGEM.motor * nivel, 0.015)
     set(this.admBanda.frequency, 600 + cb.rpm * 0.4, 0.03)
     set(this.ganhoAdm.gain, proprio * mudo * MIXAGEM.admissao * carga * (cb.rpm / 7600), 0.03)
@@ -585,7 +599,8 @@ export class SomMotor {
       if (a.impacto > 6 && !this.mudo) this.bus?.crash()
     }
     if (cb.marcha !== this.marchaAntes) {
-      if (this.bus) { if (!this.mudo) this.bus.shift() } // o gravado corta a ignição e estala sozinho
+      // o gravado corta a ignição e estala sozinho (na redução com punta-tacco, não: o pé está no acelerador)
+      if (this.bus) { if (!this.mudo && !(this.blipNaReducao && cb.marcha < this.marchaAntes)) this.bus.shift() }
       else if (cb.marcha > this.marchaAntes && a.gas > 0.5) this.golpe("bandpass", 350, MIXAGEM.troca, 0.09, 110)
       // a redução com o giro lá em cima estoura no escape (render3d acende a chama junto):
       // uma rajada de pipocos graves e cheios (com o baque), cada um mais fraco, espaçados

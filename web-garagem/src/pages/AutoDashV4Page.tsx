@@ -50,6 +50,8 @@ export default function AutoDashV4Page() {
    * de amigo no endereço vai direto ao cartão.
    */
   const [abertura, setAbertura] = useState(() => !lerTour().ativo && !jaViuAbertura() && !lerOpcoes().calma && !movimentoReduzido() && !temDesafioNoEndereco())
+  /** Acabou de sair da abertura: o lobby entra do preto em vez de piscar o fundo da página. */
+  const [saiuDaAbertura, setSaiuDaAbertura] = useState(false)
   /** Depois de uma etapa o lobby já abre na tabela da copa. */
   const [naTabela, setNaTabela] = useState(false)
   /** Depois de uma prova da carreira o lobby abre no hub dela. */
@@ -106,7 +108,7 @@ export default function AutoDashV4Page() {
   // cada item monta telas novas (`key`): o lobby relê as opções e o jogo nasce do zero
   const tela = () => {
     if (trocando) return <div className="fixed inset-0 bg-black" />
-    if (abertura) return <Abertura key={montado} aoFim={() => setAbertura(false)} />
+    if (abertura) return <Abertura key={montado} aoFim={() => { setAbertura(false); setSaiuDaAbertura(true) }} />
     if (!jogo && item?.abre.tipo === "sorteio" && busca.has("sorteio")) {
       return <Suspense fallback={<div className="fixed inset-0 bg-black" />}><SalaSorteioDoTour key={montado} /></Suspense>
     }
@@ -130,6 +132,8 @@ export default function AutoDashV4Page() {
             aoAbertura={() => setAbertura(true)}
           />
           <CartaoDesafio aoAceitar={(desafio) => jogar({ tipo: "amigo", desafio })} />
+          {/* saindo da abertura: o lobby aparece do preto, com a rua já desenhada por baixo */}
+          {saiuDaAbertura && <div className="pointer-events-none fixed inset-0 z-[90] bg-black" style={{ animation: "sai-do-preto 1.3s ease-out forwards" }} onAnimationEnd={() => setSaiuDaAbertura(false)} />}
         </Fragment>
       )
     }

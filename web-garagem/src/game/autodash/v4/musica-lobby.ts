@@ -32,8 +32,8 @@ export const musicaDoLobbyLigada = (): boolean => ler(CHAVE_MUSICA_LOBBY) !== "0
 export const gravarMusicaDoLobby = (liga: boolean) => gravar(CHAVE_MUSICA_LOBBY, liga ? "1" : "0")
 
 /** Pode tocar? A música ligada no botão, o som do jogo ligado e o volume geral acima de zero. */
-export function podeTocarNoLobby(o: Pick<Opcoes, "geral">, mudoGeral: boolean, ligada: boolean): boolean {
-  return ligada && !mudoGeral && o.geral > 0
+export function podeTocarNoLobby(o: Pick<Opcoes, "geral"> & Partial<Pick<Opcoes, "musica">>, mudoGeral: boolean, ligada: boolean): boolean {
+  return ligada && !mudoGeral && o.geral > 0 && (o.musica ?? 1) > 0
 }
 
 /** O estado salvo agora (o botão, a tecla M e as opções). */
@@ -81,7 +81,7 @@ export class MusicaDoLobby {
     this.criar = o.criar ?? (() => new AudioContext())
     this.baixar = o.baixar ?? baixarMusicaDoLobby
     this.pode = o.pode ?? podeTocarAgora
-    this.volume = o.volume ?? (() => lerOpcoes().geral)
+    this.volume = o.volume ?? (() => { const op = lerOpcoes(); return op.geral * op.musica })
   }
 
   /** Está tocando (ou subindo) agora. */

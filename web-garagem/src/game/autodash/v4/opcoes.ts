@@ -36,9 +36,11 @@ export interface Opcoes {
   calma: boolean; contraste: boolean; daltonico: boolean; legendas: boolean
   /** 0..1 */
   geral: number; motor: number; efeitos: number
+  /** A música do lobby e da abertura (dono, 26/12: "tinha que poder abaixar o volume da música"), 0..1, × o geral. */
+  musica: number
 }
 
-export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1 }
+export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1, musica: 1 }
 export const ESCALA_TOQUE: Record<TamanhoToque, number> = { pequeno: 0.85, normal: 1, grande: 1.18 }
 export const CHAVE_OPCOES = "autodash_v4_opcoes"
 
@@ -64,7 +66,7 @@ export function lerOpcoes(txt: string | null = ler(CHAVE_OPCOES)): Opcoes {
       zonaMorta: entre(o.zonaMorta, p.zonaMorta, FAIXA_SENSIBILIDADE.zonaMorta),
       curva: entre(o.curva, p.curva, FAIXA_SENSIBILIDADE.curva),
       gatilho: entre(o.gatilho, p.gatilho, FAIXA_SENSIBILIDADE.gatilho),
-      geral: volume(o.geral, p.geral), motor: volume(o.motor, p.motor), efeitos: volume(o.efeitos, p.efeitos),
+      geral: volume(o.geral, p.geral), motor: volume(o.motor, p.motor), efeitos: volume(o.efeitos, p.efeitos), musica: volume(o.musica, p.musica),
     }
   } catch { return { ...p } }
 }

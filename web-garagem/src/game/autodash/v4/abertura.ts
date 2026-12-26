@@ -649,6 +649,7 @@ export class Abertura {
     if (mudo) this.som.alternar()
     // no filme o pneu é parte da cena, por cima da trilha (no jogo fica 1)
     this.som.realcePneu = REALCE_DO_PNEU
+    this.som.blipNaReducao = false // no filme o piloto já acelera na redução (abertura-drift.ts): fica como está
     this.som.motoresDaCorrida(ELENCO.map((_, k) => motorDoElenco(k)))
   }
 

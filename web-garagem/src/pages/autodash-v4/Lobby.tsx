@@ -38,7 +38,7 @@ import { PainelDirecao } from "./lobby/PainelDirecao"
 import { PainelArrancada, PainelEscola, PainelTransito, PainelTutorial } from "./lobby/PainelLugar"
 import { PainelPista } from "./lobby/PainelPista"
 import { TELA_BAIXA, TELA_LARGA, useMedia } from "./lobby/useMedia"
-import { OpcoesDoAparelho } from "./Opcoes"
+import { OPCOES_MUDARAM, OpcoesDoAparelho } from "./Opcoes"
 import { PreviaCarro } from "./PreviaCarro"
 import { Recordes } from "./Recordes"
 import { usePadMenu } from "./usePadMenu"
@@ -125,6 +125,11 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
   }, [])
   // a janela de Controles e som pode ter mexido no volume geral: a música acompanha quando ela fecha
   useEffect(() => { if (!janela) musica.current?.atualizar() }, [janela])
+  useEffect(() => {
+    const mudou = () => musica.current?.atualizar()
+    addEventListener(OPCOES_MUDARAM, mudou)
+    return () => removeEventListener(OPCOES_MUDARAM, mudou)
+  }, [])
   const trocarMusica = () => {
     const liga = !comMusica
     gravarMusicaDoLobby(liga)

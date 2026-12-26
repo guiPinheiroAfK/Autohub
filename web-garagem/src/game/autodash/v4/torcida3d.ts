@@ -91,7 +91,9 @@ function pessoa(comGuarda = false) {
     mergeGeometries([new BoxGeometry(0.4, 0.56, 0.24).translate(0, 0.3, 0), new BoxGeometry(0.22, 0.24, 0.22).translate(0, 0.72, 0)])!,
     new BoxGeometry(0.1, 0.46, 0.1).translate(-0.25, 0.29, 0),
     new BoxGeometry(0.1, 0.46, 0.1).translate(0.25, 0.29, 0),
-    new BoxGeometry(0.34, 0.82, 0.16).translate(0, -0.41, 0),
+    // duas pernas separadas (dono, 26/12: a caixa única, torcida em tesoura pelo sign(x), virava
+    // um vestido de trapézio): cada uma gira inteira para o seu lado
+    mergeGeometries([new BoxGeometry(0.15, 0.82, 0.16).translate(-0.095, -0.41, 0), new BoxGeometry(0.15, 0.82, 0.16).translate(0.095, -0.41, 0)])!,
     ...(comGuarda ? [mergeGeometries([
       new ConeGeometry(0.62, 0.26, 8, 1, true).translate(0.05, 1.3, 0),
       new BoxGeometry(0.03, 0.5, 0.03).translate(0.05, 1.0, 0),
