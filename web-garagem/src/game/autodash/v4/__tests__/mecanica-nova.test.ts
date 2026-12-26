@@ -142,10 +142,10 @@ describe("turbo e compressor", () => {
     expect(empurra(g)).toBeLessThan(empurra(d) * 0.9)
   })
 
-  it("o assobio sobe com a pressão; a turbina grande assobia mais grave e mais forte", () => {
-    const vazia = somDoTurbo(0.1, 5000, 2300, 1), cheia = somDoTurbo(1, 5000, 2300, 1), grande = somDoTurbo(1, 5000, 4000, 1)
-    expect(cheia.hz).toBeGreaterThan(vazia.hz * 1.8); expect(cheia.ganho).toBeGreaterThan(vazia.ganho * 10)
-    expect(grande.hz).toBeLessThan(cheia.hz); expect(grande.ganho).toBeGreaterThan(cheia.ganho)
+  it("a turbina sobe com a pressão; a grande soa mais grave e mais forte", () => {
+    const vazia = somDoTurbo(0.1, 0.1, 5000, 2300, 1), cheia = somDoTurbo(1, 1, 5000, 2300, 1), grande = somDoTurbo(1, 1, 5000, 4000, 1)
+    expect(cheia.hz).toBeGreaterThan(vazia.hz * 1.8); expect(cheia.ganhoAr).toBeGreaterThan(vazia.ganhoAr * 10)
+    expect(grande.centro).toBeLessThan(cheia.centro); expect(grande.ganhoAr).toBeGreaterThan(cheia.ganhoAr)
   })
 })
 
