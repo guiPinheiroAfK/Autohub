@@ -4,7 +4,7 @@
 // [...] pilotos impecáveis"): os quatro de lado de verdade (a física do jogo; o piloto de drift só
 // pede volante, gás, freio, freio de mão, embreagem e a marcha), em trem, curva a curva, sem muro,
 // sem rodar, colados, e depois voltando à corrida. E o filme na música (mapa-da-trilha.ts): cada
-// carro atravessa num tempo dela, a troca na entrada da banda, o pé tirado na parada.
+// carro atravessa num tempo dela, a troca na entrada da banda, o pé tirado na pancada do meio.
 import { describe, expect, it } from "vitest"
 import { COREOGRAFIA, DURACAO, HEROI, JANELAS, ROTEIRO, brilhoDoTitulo, driftDoElenco, espalhamento, montarElenco, passoElenco, tomadaEm } from "../abertura"
 import { deLado, defDoFilme, linhaDeDrift, passoComDrift, tempoDeLado } from "../abertura-drift"
@@ -159,15 +159,15 @@ describe("abertura: o drift pesado", () => {
     expect(COREOGRAFIA.atravessa[0].em).toBeCloseTo(MAPA.entrada, 6)
   })
 
-  it("na música: o herói sobe a marcha num compasso da intro, o RAIJIN tira o pé de turbo cheio na parada, o nome no acorde final", () => {
+  it("na música: o herói sobe a marcha num compasso da intro, o RAIJIN tira o pé de turbo cheio na pancada do meio, o nome no acorde final", () => {
     const sobe = m.marchas.find(([t, de, para]) => para > de && Math.abs(t - COREOGRAFIA.troca.em) < 0.1)
     expect(sobe, JSON.stringify(m.marchas.slice(0, 12))).toBeDefined()
     // o flutter do som (som.ts) sai quando o pé cai com pressão acima de 0,4
     const tirou = d.estados[COREOGRAFIA.tira.quem].tiradas.find((x) => Math.abs(x.t - COREOGRAFIA.tira.em) < 0.1)
     expect(tirou).toBeDefined()
     expect(tirou!.pressao).toBeGreaterThan(0.4)
-    // e a tomada da parada ouve o motor dele
-    expect(tomadaEm(MAPA.parada).tomada).toMatchObject({ alvo: COREOGRAFIA.tira.quem, som: COREOGRAFIA.tira.quem })
+    // e a tomada da pancada ouve o motor dele
+    expect(tomadaEm(MAPA.pancada).tomada).toMatchObject({ alvo: COREOGRAFIA.tira.quem, som: COREOGRAFIA.tira.quem })
     // o nome do jogo começa a aparecer no acorde final
     expect(brilhoDoTitulo(COREOGRAFIA.titulo - 0.1)).toBe(0)
     expect(brilhoDoTitulo(COREOGRAFIA.titulo + 0.1)).toBeGreaterThan(0)

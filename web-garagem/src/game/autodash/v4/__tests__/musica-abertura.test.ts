@@ -32,16 +32,17 @@ describe("musica da abertura: a gravação no filme", () => {
     expect(tr[0]).toMatchObject({ faixa: 0, de: 0, arquivo: 0, ate: TRILHA.duracao, solta: 0 })
     expect(TRILHA.duracao).toBeGreaterThanOrEqual(DURACAO - 1.5) // o acorde final soa até o fim do filme
     expect(TRILHA.duracao).toBeLessThanOrEqual(DURACAO + 3)
-    expect(TRILHA.ganho).toBeGreaterThan(1.3) // dono, 26/12: "falta volume"
+    // dono, 26/12: "falta volume"; depois: "levemente mais baixa para ouvir mais os motores e os pneus"
+    expect(TRILHA.ganho).toBeGreaterThan(1.1)
+    expect(TRILHA.ganho).toBeLessThan(1.5)
   })
 
-  it("a grade é uma só, de 180 BPM: a quebra no compasso 0, a entrada no 8, a parada no 24 e o acorde final no 42", () => {
+  it("a grade é uma só, de 180 BPM: a quebra no compasso 0, a entrada no 8, a pancada do meio no 24 e o acorde final no 45", () => {
     expect(tempo(3) - tempo(0)).toBeCloseTo(1, 9)
     expect(MAPA.quebra).toBeCloseTo(GRADE.zero, 9)
     expect(MAPA.entrada - MAPA.quebra).toBeCloseTo(8 * 4 / 3, 9)
-    expect(MAPA.voltaDaParada - MAPA.parada).toBeCloseTo(4 / 3, 9)
-    expect(MAPA.parada).toBeCloseTo(compasso(24), 9)
-    expect(MAPA.acordeFinal).toBeCloseTo(compasso(42), 9)
+    expect(MAPA.pancada).toBeCloseTo(compasso(24), 9)
+    expect(MAPA.acordeFinal).toBeCloseTo(compasso(45), 9)
     expect(MAPA.acordeFinal).toBeLessThan(TRILHA.duracao - 1)
   })
 
@@ -55,23 +56,25 @@ describe("musica da abertura: a gravação no filme", () => {
     const naGrade = (t: number) => { const x = (t - GRADE.zero) * 3; return Math.abs(x - Math.round(x)) / 3 }
     for (let k = 1; k < INICIO.length; k++) expect(naGrade(INICIO[k]), `${ROTEIRO[k].tipo} (${k})`).toBeLessThan(0.01)
     // os grandes: a entrada da banda é um corte (para o trem do Cruzamento); a perseguição atravessa a
-    // parada e corta na volta; a grua começa antes do acorde final
+    // pancada do meio; a grua começa antes do acorde final
     const em = (t: number) => ROTEIRO[INICIO.findLastIndex((x) => x <= t)]
     expect(INICIO).toContainEqual(expect.closeTo(MAPA.entrada, 6))
     expect(em(MAPA.entrada).tipo).toBe("tandem")
-    expect(em(MAPA.parada).tipo).toBe("perseguicao")
-    expect(INICIO).toContainEqual(expect.closeTo(MAPA.voltaDaParada, 6))
+    expect(em(MAPA.pancada).tipo).toBe("perseguicao")
     expect(em(MAPA.acordeFinal).tipo).toBe("grua")
   })
 
-  it("as voltas do arranjo (k19 → k12) caem em viradas de frase, com a banda tocando, longe da parada", () => {
+  it("as voltas do arranjo (k19 → k12) caem em viradas de frase, a música sem parada (só repete o meio)", () => {
+    // dono, na segunda gravação: "a música trava e volta [...] repetir mais a parte do meio, não recomeçar"
+    expect(MAPA).not.toHaveProperty("parada")
     for (const v of MAPA.voltas) {
       expect(MAPA.frases).toContainEqual(expect.closeTo(v, 6))
-      // em frase cheia contada da entrada da banda ou da volta dela depois da parada
-      const de = v > MAPA.voltaDaParada ? MAPA.voltaDaParada : MAPA.entrada
-      expect(Math.round((v - de) / (4 / 3)) % 4).toBe(0)
-      expect(Math.abs(v - MAPA.parada)).toBeGreaterThan(4)
+      // em frase cheia de 8 compassos contada da entrada da banda (o ciclo k12–k19)
+      expect(Math.round((v - MAPA.entrada) / (4 / 3)) % 4).toBe(0)
     }
+    // as frases de 4 em 4 compassos, da entrada ao último compasso, sem buraco
+    for (let k = 1; k < MAPA.frases.length; k++) expect(MAPA.frases[k] - MAPA.frases[k - 1]).toBeCloseTo(16 / 3, 6)
+    expect(MAPA.frases.at(-1)).toBeCloseTo(MAPA.ultimo, 6)
     // e a música começa depois do filme: os primeiros segundos são só os motores
     expect(MAPA.subida).toBeGreaterThan(3)
   })

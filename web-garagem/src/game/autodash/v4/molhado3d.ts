@@ -16,7 +16,7 @@ import {
   type BufferAttribute, type Vector3,
 } from "three"
 import type { CarroDef } from "./carro"
-import { LuzesNaChuva, LUZ_NA_CHUVA, farois } from "./farois3d"
+import { LuzesNaChuva, LUZ_NA_CHUVA, farois, lenteDe } from "./farois3d"
 import { Precipitacao } from "./estacao3d"
 import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
 import { CaudasDeAgua, SPRAY3D } from "./spray3d"
@@ -331,7 +331,7 @@ export class ChuvaNaPista {
     const pb = p.parabrisa()
     if (pb) pb.grupo.visible = false
     let facho: Group | null = null
-    if (escurecer) { facho = farois(p.def, false); p.carro.add(facho) }
+    if (escurecer) { facho = farois(p.def, false, false, lenteDe(p.carro)); p.carro.add(facho) }
     this.vit = { queda, parabrisa, facho, antes: escurecer ? this.escurecer() : null }
   }
 

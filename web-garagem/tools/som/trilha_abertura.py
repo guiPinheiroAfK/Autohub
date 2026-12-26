@@ -17,11 +17,15 @@
 # para o arquivo andar no tempo do filme (musica-abertura.ts, mapa-da-trilha.ts): a banda entra no
 # começo do trem do Cruzamento (dono: "quando ela entra com tudo [...] na hora que eles estão
 # começando o drift na primeira curva").
-#   intro com a quebra (0 → k8) · banda k8–k20 · volta para k12–k16 (16 compassos de banda) · a
-#   parada: a pancada de k16 (a continuação natural de k15) e o silêncio até o fim do compasso ·
-#   a banda de novo em k12 · k12–k20 · volta para k12–k20 · o fim de verdade (k20, o acorde final)
-# Cada volta (k20 → k12) é um crossfade de potência igual de XF s que acaba no tempo forte: a pancada
-# do compasso novo é inteira do pedaço novo, e a cauda do pedaço velho morre em 10 ms depois dela.
+#   intro com a quebra (0 → k8) · banda k8–k20 · três vezes k12–k20 · o fim de verdade (k20, o
+#   último compasso, e o acorde final)
+# Sem parada (dono, 26/12, na segunda gravação: "ali pelos 45 s a música trava e volta, preciso que
+# você encaixe o áudio para ele repetir mais a parte do meio, não para recomeçar"): a pancada do
+# compasso e o silêncio soavam como a música travando. Agora o meio só se repete, sempre do fim de
+# k19 para k12, e a última repetição segue sem emenda para k20 (que é o que vem depois de k19 na
+# original). Cada volta (k19 → k12) é um crossfade de potência igual de XF s que acaba no tempo
+# forte: a pancada do compasso novo é inteira do pedaço novo, e a cauda do pedaço velho morre em
+# 10 ms depois dela.
 #
 #   python trilha_abertura.py original.wav saida.wav
 #   ffmpeg -i saida.wav -af volume=-8.5dB -c:a libmp3lame -b:a 160k abertura-metal.mp3   (-15,9 LUFS)
@@ -37,14 +41,12 @@ def compasso(k):
     return Z + k * B
 
 
-# (início, fim) na original, em s; "parada": só a pancada; "volta": entra com crossfade; "seco": entra do silêncio
+# (início, fim) na original, em s; "volta": entra com crossfade; "seco": entra do silêncio
 ARRANJO = [
     (0, compasso(20), ""),
-    (compasso(12), compasso(16), "volta"),
-    (compasso(16), compasso(17), "parada"),
-    (compasso(12), compasso(20), "seco"),
     (compasso(12), compasso(20), "volta"),
-    (compasso(20), None, "volta"),
+    (compasso(12), compasso(20), "volta"),
+    (compasso(12), None, "volta"),
 ]
 
 
@@ -65,11 +67,7 @@ def montar(x, sr):
             r[:nx] = np.sin(np.linspace(0, np.pi / 2, nx)) ** 2
         elif tipo == "seco":
             r[:int(0.003 * sr)] = np.linspace(0, 1, int(0.003 * sr))
-        if tipo == "parada":  # a pancada soa 0,28 s e some em 70 ms; o resto do compasso fica mudo
-            n, f = int(0.28 * sr), int(0.07 * sr)
-            r[n:] = 0
-            r[n - f:n] *= np.linspace(1, 0, f) ** 2
-        elif depois:  # o fim deste pedaço: desce junto com a subida do próximo (o crossfade) e a cauda
+        if depois:  # o fim deste pedaço: desce junto com a subida do próximo (o crossfade) e a cauda
             r[-(nx + nc):-nc] *= np.cos(np.linspace(0, np.pi / 2, nx)) ** 2
             r[-nc:] = 0
         o = int(round((pos - antes) * sr))

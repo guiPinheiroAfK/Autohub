@@ -65,7 +65,7 @@ import type { Olhar } from "./camera-replay"
 import type { Policia } from "./policia"
 import { type CarroTransito, PISTA_RODOVIA, sinaisDoTransito } from "./trafego"
 import { type CenaArrancada, type EstadoArvore, montarArrancada, posarParaquedas } from "./cenario-arrancada"
-import { BrilhoRivais, fachoAlto, farois, haloDeFarol } from "./farois3d"
+import { BrilhoRivais, fachoAlto, farois, haloDeFarol, lenteDe } from "./farois3d"
 import { TOM_ASFALTO, alturaNaPista, faixa, gradePintada, parede, peDoMuro, quadriculado } from "./fitas-da-pista"
 import { placa } from "./placas3d"
 
@@ -479,7 +479,9 @@ export class Cena3D {
     this.luzesSinais = new LuzesSinais(CARROS_COM_SINAL, haloDeFarol(), this.escuro); s.add(this.luzesSinais.grupo)
     // na chuva o halo dos faróis vem das luzes na chuva (molhado3d.ts): sem o brilho de antes
     this.haloNaChuva = !!amb.escuro && luzesNaChuvaNa(pista.def.id, chuva || muda)
-    if (amb.escuro) this.carro.add(farois(def, !this.haloNaChuva)) // à noite, o facho dos faróis no chão (estudo 01, mais vida)
+    // à noite, o facho dos faróis (estudo 01, mais vida): a poça no chão e, sem chuva, o cone e o
+    // brilho (na chuva eles são das LuzesNaChuva), saindo das lentes do modelo
+    if (amb.escuro) this.carro.add(farois(def, !this.haloNaChuva, !this.haloNaChuva, lenteDe(this.carro)))
     vestirPiloto(this.carro, coresDoPiloto(lerPiloto(), coresDe(visual)))
     this.cockpit = montarCockpit(def); this.cockpit.visible = false
     ;(this.carro.userData.chassi as Group).add(this.cockpit)
@@ -691,7 +693,7 @@ export class Cena3D {
       sumirPerto(g)
       // o amigo da sala com o macacão dele (traje.ts); os rivais ficam com o de fábrica
       if (q.piloto) vestirPiloto(g, coresDoPiloto(q.piloto, coresDe(q.visual ?? { ...VISUAL_PADRAO, pintura: q.pintura })))
-      if (this.escuro) { const f = farois(this.defRivais[k], false); g.userData.facho = f; g.add(f) }
+      if (this.escuro) { const f = farois(this.defRivais[k], false, !this.haloNaChuva, lenteDe(g)); g.userData.facho = f; g.add(f) }
       g.userData.rastro = novoRastro() // a batida dele vista pelo tranco (destrocos3d.ts)
       this.scene.add(g)
       return g

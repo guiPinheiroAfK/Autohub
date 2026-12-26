@@ -21,6 +21,7 @@ import { estouroNaReducao, somDaZebra } from "./efeitos-carro"
 import { type OuvirPlateia, SomDaPlateia } from "./plateia"
 import { type Escuta, SaidaDeFora, agudosDeFora, doppler, ganhoDeFora } from "./som-de-fora"
 import { pneuNoChao } from "./som-pneu"
+import { type PneuDeFora, VOZES, VozDoPneu, vozesDeFora } from "./som-pneus"
 import type { SomDaEquipe } from "./equipe3d"
 import { type Ouvido, SomDoBox } from "./som-do-box"
 import { SomDosGuinchos } from "./som-guincho"
@@ -61,7 +62,7 @@ export interface Ambiente {
  * menos que um tom no mesmo ganho, por isso o número maior que o do assobio antigo, 0,045);
  * `flutter` é o "tu-tu-tu" do compressor tirando o pé com pressão.
  */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.3, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.5, alivio: 0.22, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, eletrico: 0.07, turbo: 0.3, flutter: 0.34, nitro: 0.16, estouro: 0.52, assoalho: 0.22, pedra: 0.1 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.75, pneuFora: 0.75, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.5, alivio: 0.22, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, eletrico: 0.07, turbo: 0.3, flutter: 0.34, nitro: 0.16, estouro: 0.52, assoalho: 0.22, pedra: 0.1 }
 
 const entre = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x))
 /** 0 na turbina pequena (enche cedo), 1 na grande (`entra` alto, enche tarde). */
@@ -243,8 +244,15 @@ export class SomMotor {
   private admBanda: BiquadFilterNode
   private ganhoAdm: GainNode
   // chão e ar
-  private ganhoPneu: GainNode
-  private pneuBanda: BiquadFilterNode
+  /** O canto do meu pneu (som-pneus.ts). */
+  private vozPneu: VozDoPneu
+  /** O canto dos outros carros (só o filme da abertura manda: pneusDeFora), nascem no primeiro. */
+  private vozesFora: VozDoPneu[] = []
+  /**
+   * × o canto dos pneus (o meu e o dos outros). 1 no jogo; o filme da abertura sobe (dono, 26/12:
+   * "não tem som de pneu mesmo": no filme, com a trilha por cima, o pneu é parte da cena).
+   */
+  realcePneu = 1
   private ventoFiltro: BiquadFilterNode
   private ganhoVento: GainNode
   private zebraOsc: OscillatorNode
@@ -342,12 +350,8 @@ export class SomMotor {
     this.ganhoAdm = ctx.createGain(); this.ganhoAdm.gain.value = 0
     fonteRuido().connect(this.admBanda).connect(this.ganhoAdm).connect(this.motores)
 
-    // pneu: dois passa-bandas estreitos (o canto é quase uma nota)
-    this.pneuBanda = ctx.createBiquadFilter(); this.pneuBanda.type = "bandpass"; this.pneuBanda.frequency.value = 1100; this.pneuBanda.Q.value = 9
-    const pneu2 = ctx.createBiquadFilter(); pneu2.type = "bandpass"; pneu2.frequency.value = 2300; pneu2.Q.value = 7
-    this.ganhoPneu = ctx.createGain(); this.ganhoPneu.gain.value = 0
-    const rp = fonteRuido(); rp.connect(this.pneuBanda).connect(this.ganhoPneu); rp.connect(pneu2).connect(this.ganhoPneu)
-    this.ganhoPneu.connect(this.doCarro)
+    // pneu: a borracha raspando e o fio de tom que treme (som-pneus.ts)
+    this.vozPneu = new VozDoPneu(ctx, this.ruido, this.doCarro)
 
     // vento: ruído grave que clareia com a velocidade
     this.ventoFiltro = ctx.createBiquadFilter(); this.ventoFiltro.type = "lowpass"; this.ventoFiltro.Q.value = 0.7
@@ -549,8 +553,7 @@ export class SomMotor {
     // pneu: quando soa é com som-pneu.ts; a saída é um pouco mais lenta, para a patinada que pisca não picotar
     // o tom sobe com a borracha arrastando mais rápido (de lado, patinando ou travada)
     const pn = pneuNoChao(c), canta = a.parado ? 0 : pn.canta
-    set(this.ganhoPneu.gain, mudo * MIXAGEM.pneu * canta * (a.grama > 0.9 ? 0.2 : 1), mudo * canta > 0 ? 0.04 : 0.1)
-    set(this.pneuBanda.frequency, 950 + Math.min(600, pn.desliza * 45), 0.05)
+    this.vozPneu.soar(mudo * MIXAGEM.pneu * this.realcePneu * canta * (a.grama > 0.9 ? 0.2 : 1), pn.desliza)
 
     // vento: pelo ar relativo (vento contra assobia mais)
     const kmh = (a.ar ?? v) * 3.6
@@ -704,6 +707,16 @@ export class SomMotor {
    * Onde o meu carro está para a câmera (OuvidoDaCamera). De perto (atrás, de dentro) nada muda;
    * de longe o motor gravado e os sons do carro baixam, abafam e vão para o lado dele.
    */
+  /**
+   * Os pneus dos outros carros cantando (o filme da abertura: todo carro que vai de lado se ouve),
+   * cada um do lado e na distância dele; os `VOZES` mais altos soam. Lista vazia cala todos.
+   */
+  pneusDeFora(lista: readonly PneuDeFora[]) {
+    const mudo = this.mudo ? 0 : 1, vs = vozesDeFora(lista, MIXAGEM.pneuFora * this.realcePneu * mudo)
+    while (this.vozesFora.length < Math.min(VOZES, vs.length)) this.vozesFora.push(new VozDoPneu(this.ctx, this.ruido, this.efeitos))
+    this.vozesFora.forEach((v, k) => { const p = vs[k]; if (p) v.soar(p.nivel, p.desliza, p.agudos, p.lado); else v.soar(0, 0) })
+  }
+
   ouvir(e: Escuta | null) {
     this.escutaEu = e
     this.saidaEu?.posicionar(e)

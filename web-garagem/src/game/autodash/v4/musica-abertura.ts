@@ -5,7 +5,7 @@
 // metal de verdade que o dono escolheu no Pixabay (licença do Pixabay: livre em jogo, sem atribuição
 // obrigatória; o crédito fica em public/autodash/som/CREDITOS.md): "Metal - Metal Music"
 // (JonasBlakewood), remontada no tamanho do filme a partir dos compassos dela mesma, e o filme
-// coreografado em cima dela (mapa-da-trilha.ts: a quebra, a entrada, a parada, o acorde final; TRILHA,
+// coreografado em cima dela (mapa-da-trilha.ts: a quebra, a entrada, a pancada do meio, o acorde final; TRILHA,
 // trilhaDaAbertura e MusicaDaAbertura no fim deste arquivo). A partitura sintetizada abaixo
 // (PartituraSintetizada) fica de reserva: toca só se a gravação não baixar ou não decodificar.
 //
@@ -654,10 +654,11 @@ export const TRILHA = {
   /** s do arquivo (o acorde final morre perto do fim). */
   duracao: MAPA.fim,
   /**
-   * Volume da gravação (× o volume pedido). Dono, 26/12: "falta volume": bem presente, ainda abaixo
-   * das pancadas do motor (o limitador da saída segura os picos).
+   * Volume da gravação (× o volume pedido). Dono, 26/12: "falta volume" (1,8); depois, na segunda
+   * gravação: "a música poderia ficar levemente mais baixa para ouvir mais os motores e os pneus
+   * patinando": 3 dB abaixo, ainda presente (o limitador da saída segura os picos).
    */
-  ganho: 1.8,
+  ganho: 1.27,
   /** s de subida ao começar (sem estalo). */
   entra: 0.02,
   /** Descompasso (s) entre o filme e a gravação que faz recomeçar a faixa no ponto certo. */

@@ -67,7 +67,7 @@ export interface JanelaDeDrift {
    * antes ou depois do ponto). Uma lista: a hora de cada um de `quem`. Sem dizer, chuta no ponto.
    */
   em?: number | readonly (number | undefined)[]
-  /** s do filme em que ele tira o pé de uma vez, chegando (o flutter do turbo numa parada da música). */
+  /** s do filme em que ele tira o pé de uma vez, chegando (o flutter do turbo numa pancada da música). */
   tira?: number | readonly (number | undefined)[]
   /**
    * Com `em`, chega segurando desde longe: anda na velocidade média que o leva ao chute na hora (o

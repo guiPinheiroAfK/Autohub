@@ -15,20 +15,23 @@
 // ao fim: o tempo `n` cai em `zero + n/3` s (a primeira tomada acaba num tempo; as outras duram
 // terços de segundo e cortam nos tempos).
 //
+// Dono, na segunda gravação: "ali pelos 45 s a música trava e volta, preciso que você encaixe o áudio
+// para ele repetir mais a parte do meio, não para recomeçar": a parada (uma pancada e um compasso
+// de silêncio) saiu. O meio da música só se repete, sem parar.
+//
 // O arranjo, em compassos do filme (compasso 0 = a quebra da intro), medido no arquivo:
 //   6,04 s       a subida da intro (a faixa começa)
 //   c0  7,83 s   a quebra: a guitarra picotada em colcheias (um compasso)
 //   c7  17,16 s  o riser
 //   c8  18,49 s  a ENTRADA da banda inteira (a maior pancada da música): o trem do Cruzamento
-//   c12, c16, c20  viradas de frase (em c20, a primeira volta para k12, sem emenda que se ouça)
-//   c24 39,83 s  a PARADA: uma pancada e o silêncio até o fim do compasso
-//   c25 41,16 s  a banda volta de uma vez
-//   c29, c33, c37  viradas de frase (em c33, a segunda volta)
-//   c41 62,49 s  o último compasso
-//   c42 63,83 s  o ACORDE FINAL, soando até ~65,7 s
+//   c12 … c40    viradas de frase, de 4 em 4 compassos; em c20, c28 e c36 o arranjo volta para k12
+//                (sem emenda que se ouça); c24 (39,83 s), a virada do meio (o k16 da original, o
+//                compasso diferente do ciclo, com o prato): a PANCADA do RAIJIN
+//   c44 66,49 s  o último compasso
+//   c45 67,83 s  o ACORDE FINAL, soando até ~69,7 s
 // E o filme vem atrás (COREOGRAFIA, em abertura.ts): os quatro do Cruzamento, das Lanternas e da
-// Estação atravessam um por tempo; o RAIJIN tira o pé na parada (o flutter no silêncio); o nome do
-// jogo cai no acorde final.
+// Estação atravessam um por tempo; o RAIJIN tira o pé de turbo cheio na pancada do meio (o
+// flutter); o nome do jogo cai no acorde final.
 
 /** O andamento e o primeiro tempo da grade (s do filme). */
 export const GRADE = { bpm: 180, zero: 7.826 }
@@ -54,13 +57,13 @@ export const MAPA = {
   riser: compasso(7),
   entrada: compasso(8),
   /** As viradas de frase com a banda tocando. */
-  frases: [12, 16, 20, 29, 33, 37].map(compasso),
+  frases: [12, 16, 20, 24, 28, 32, 36, 40, 44].map(compasso),
   /** As voltas do arranjo (k19 → k12): o teste da música confere que caem em viradas de frase. */
-  voltas: [20, 33].map(compasso),
-  parada: compasso(24),
-  voltaDaParada: compasso(25),
-  ultimo: compasso(41),
-  acordeFinal: compasso(42),
+  voltas: [20, 28, 36].map(compasso),
+  /** A virada do meio (o k16 da original): o RAIJIN tira o pé nela. */
+  pancada: compasso(24),
+  ultimo: compasso(44),
+  acordeFinal: compasso(45),
   /** O fim do arquivo (o acorde morrendo). */
-  fim: 65.73,
+  fim: 69.73,
 } as const

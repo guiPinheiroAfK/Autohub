@@ -469,6 +469,28 @@ function feicaoDaMalha(ml: Partial<Record<PecaMalha, BufferGeometry>>, tras: num
  * `userData`: rodas, pivos, chassi, carroceria, chamas (escapamento), pintura (materiais da
  * cor), raioRoda, e o que `acenderFreio` usa.
  */
+/**
+ * O farol da esquerda (z > 0) no espaço do carro (`userData.farol`): o meio da lente, na frente dela (a direita é o
+ * espelho, z negativo). Dono, 26/12: "parece que é um ponto de luz forte fixo e não um farol": o
+ * brilho ficava num lugar de média (a meia altura, a 35 cm do lado), fora da lente de muitos carros.
+ * null sem farol.
+ */
+export interface LenteDoFarol { x: number; y: number; z: number; alto: number; largo: number }
+function lenteDosFarois(geos: readonly BufferGeometry[]): LenteDoFarol | null {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity
+  for (const g of geos) {
+    const p = g.getAttribute("position")
+    for (let i = 0; i < p.count; i++) {
+      const z = p.getZ(i)
+      if (z < 0.05) continue
+      const x = p.getX(i), y = p.getY(i)
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z)
+    }
+  }
+  if (!Number.isFinite(x0)) return null
+  return { x: x1 + 0.01, y: (y0 + y1) / 2, z: (z0 + z1) / 2, alto: y1 - y0, largo: z1 - z0 }
+}
+
 export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, papel: Papel = "jogador"): Group {
   const fantasma = papel === "fantasma"
   visual = normalizarVisual(visual)
@@ -768,6 +790,9 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // a asa do rival vai junto também (o teto de 7 chamadas pesa mais que a troca de asa dele no box)
     if (papel === "rival") { for (const d of [...pDetalhe, ...pAsa]) { pintarVertices(d, cor.detalhe); pFosco.push(d) } pFosco.push(...pAsaFosco); pDetalhe.length = pAsa.length = pAsaFosco.length = 0 }
     for (const lista of [pMolde, pDetalhe, pFosco, pLuz, pRetro, pAsa, pAsaFosco]) for (const x of lista) molda(x)
+    // onde as lentes dos faróis ficam de verdade (o brilho e o facho saem delas: farois3d.ts)
+    const lente = lenteDosFarois(fe.farois)
+    if (lente) g.userData.farol = lente
     // a asa: um grupo no chassi que a equipe do box tira e põe (posarRodas, `asaU`)
     if (pAsa.length) {
       const asa = new Group()
@@ -880,6 +905,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   // a altura e a cambagem do desenho (ALTURAS): o chassi sobe ou desce sobre as rodas, que tombam
   const alt = ALTURAS[visual.altura] ?? ALTURAS[0]
   chassi.position.y = alt.dy
+  if (g.userData.farol) (g.userData.farol as LenteDoFarol).y += alt.dy // no grupo do carro, não no chassi
   g.userData.cambagem = alt.cambagem
   g.userData.carroceria = chassi.children.filter((o) => !o.userData.retrovisor && !((g.userData.chamas ?? []) as Mesh[]).includes(o as Mesh)) // some na câmera de dentro (tapava o painel)
   g.userData.pintura = { tinta, detalhe }

@@ -22,6 +22,7 @@ import { type DriftDoFilme, type JanelaDeDrift, type TrocaDoFilme, deLado, novoD
 import { fatorPara } from "./ritmo"
 import { ATRAVESSA, MAPA, chuteNo, compasso, tempo } from "./mapa-da-trilha"
 import type { Obstaculos } from "./folga-da-camera"
+import { pneuNoChao } from "./som-pneu"
 import { PRONTOS, VISUAL_PADRAO, type VisualCarro, formaDoCarro } from "./visual"
 import type { MotorV4 } from "./som"
 
@@ -69,14 +70,14 @@ export interface Tomada {
   /** O letreiro do carro (nome e linha do ELENCO) aparece nesta tomada. */
   letreiro?: boolean
   /**
-   * De quem é o motor da cena nesta tomada (índice do ELENCO; sem, o herói): o do RAIJIN na parada,
-   * para o flutter do turbo dele (som.ts só faz o flutter no motor da cena) cair no silêncio.
+   * De quem é o motor da cena nesta tomada (índice do ELENCO; sem, o herói): o do RAIJIN na pancada
+   * do meio da música, para o flutter do turbo dele (som.ts só faz o flutter no motor da cena) soar.
    */
   som?: number
 }
 
 /**
- * O filme, tomada a tomada (≈ 66 s), coreografado na trilha (mapa-da-trilha.ts; dono, 26/12: "falta
+ * O filme, tomada a tomada (≈ 70 s), coreografado na trilha (mapa-da-trilha.ts; dono, 26/12: "falta
  * você encaixar a animação na música, não ao contrário"). Todos os cortes caem em tempos dela (180
  * BPM): a primeira tomada acaba num tempo, as outras duram terços de segundo. Medido na corrida da
  * abertura (mesma semente, sempre igual; a COREOGRAFIA abaixo confere):
@@ -86,10 +87,10 @@ export interface Tomada {
  * - de dentro, a mão na alavanca: 4ª para 5ª num compasso da intro; o helicóptero no riser;
  * - a banda entra inteira no corte para o trem do Cruzamento, com o RAIJIN atravessando; depois o
  *   ONI, o KITSUNE e o TAIFU, um por tempo; o trem das Lanternas; o travelling do TAIFU;
- * - a parada: o RAIJIN, perseguido de perto, tira o pé de turbo cheio na pancada e o flutter dele
- *   soa no silêncio (o motor da cena é o dele: `som`); a banda volta no corte para a TV;
+ * - a pancada do meio: o RAIJIN, perseguido de perto, tira o pé de turbo cheio na virada do meio da
+ *   música e o flutter dele soa (o motor da cena é o dele: `som`); a TV na frase seguinte;
  * - a redução de dentro para a chicane, o escape estourando na freada da Esquina da Estação, os
- *   quatro de lado nela e a grua: o nome do jogo no acorde final.
+ *   quatro de lado nela, o pelotão saindo dela e a grua: o nome do jogo no acorde final.
  */
 export const ROTEIRO: readonly Tomada[] = [
   { tipo: "pneu", dura: tempo(-13), alvo: 0 },
@@ -110,8 +111,8 @@ export const ROTEIRO: readonly Tomada[] = [
   { tipo: "travelling", dura: 14 / 3, alvo: 0, letreiro: true },
   { tipo: "roda", dura: 4 / 3, alvo: 2 },
   { tipo: "reta", dura: 8 / 3, alvo: 0 }, // a Viela do Neon, de lente longa
-  { tipo: "perseguicao", dura: 10 / 3, alvo: 1, letreiro: true, som: 1 }, // a parada: o flutter do RAIJIN
-  { tipo: "tv", dura: 16 / 3, alvo: 3, letreiro: true }, // a banda volta
+  { tipo: "perseguicao", dura: 10 / 3, alvo: 1, letreiro: true, som: 1 }, // a pancada do meio: o flutter do RAIJIN
+  { tipo: "tv", dura: 16 / 3, alvo: 3, letreiro: true },
   { tipo: "rasante", dura: 3, alvo: 0 },
   { tipo: "parachoque", dura: 7 / 3, alvo: 0 },
   { tipo: "cambio", dura: 2, alvo: 0 }, // a redução para a chicane, de dentro
@@ -119,6 +120,8 @@ export const ROTEIRO: readonly Tomada[] = [
   { tipo: "escape", dura: 2, alvo: 0 }, // a freada da Esquina da Estação estoura no escape
   { tipo: "apice", dura: 4 / 3, alvo: 3, par: 2 }, // a Esquina da Estação: o ONI e o KITSUNE
   { tipo: "tandem", dura: 8 / 3, alvo: 0, par: 1 }, // e o RAIJIN e o TAIFU
+  { tipo: "perseguicao", dura: 2, alvo: 3 }, // o pelotão saindo da Estação (a última volta da música)
+  { tipo: "rasante", dura: 2, alvo: 0 },
   { tipo: "grua", dura: 13 / 3, alvo: 0 },
 ]
 export const DURACAO = ROTEIRO.reduce((s, t) => s + t.dura, 0)
@@ -185,8 +188,8 @@ export function montarElenco(p: Pista, janelas: readonly JanelaDeDrift[] = JANEL
  * - Cruzamento: o trem dos quatro, um por tempo, o RAIJIN atravessando na entrada da banda (ele e o
  *   ONI vêm segurando desde a Ladeira: o pelotão se junta);
  * - Esquina das Lanternas: o ONI, o KITSUNE e o RAIJIN em trem, e o TAIFU sozinho atrás (o travelling);
- * - Curva do Trilho: o RAIJIN tira o pé de uma vez, de turbo cheio, na parada da música (o flutter
- *   no silêncio), e freia sem ir de lado;
+ * - Curva do Trilho: o RAIJIN tira o pé de uma vez, de turbo cheio, na virada do meio da música (o
+ *   flutter na pancada), e freia sem ir de lado;
  * - Esquina da Estação: os quatro de novo, o RAIJIN no compasso e o TAIFU fechando, antes da grua.
  * Os acertos (entrada, traseira, ponto do chute, linha) saíram de uma busca na corrida do filme:
  * sem muro, sem toque, o maior tempo de lado acima de 35°.
@@ -198,14 +201,14 @@ export const JANELAS: readonly JanelaDeDrift[] = [
   { curva: "Cruzamento", quem: [2, HEROI], antes: 200, depois: 30, entra: 15, traseira: 0.76, chuta: 14, em: [chuteNo(36), chuteNo(37)] },
   { curva: "Esquina das Lanternas", quem: [3, 2, 1], antes: 90, depois: 25, entra: 10, traseira: 0.8, chuta: 9, em: [chuteNo(62), chuteNo(63), chuteNo(65)] },
   { curva: "Esquina das Lanternas", quem: [HEROI], antes: 90, depois: 25, entra: 9, traseira: 0.72, chuta: 9, em: chuteNo(68) },
-  { curva: "Curva do Trilho", quem: [1], antes: 150, depois: 30, entra: 22, chuta: 5, chute: "nenhum", tira: MAPA.parada },
+  { curva: "Curva do Trilho", quem: [1], antes: 150, depois: 30, entra: 22, chuta: 5, chute: "nenhum", tira: MAPA.pancada },
   { curva: "Esquina da Estação", quem: [3, 2, 1, HEROI], antes: 120, depois: 25, entra: 12, traseira: 0.72, chuta: 10, linha: 0.8, em: [chuteNo(150), chuteNo(153), chuteNo(159), chuteNo(161)] },
 ]
 
 /**
  * Os encontros do filme com a trilha (o teste confere cada um a ±0,1 s, medindo na corrida): quem
  * atravessa de lado (passa de 25°) em que tempo da música, curva a curva (o RAIJIN na entrada da
- * banda); a troca de marcha num compasso da intro; o pé tirado de turbo cheio na parada (o flutter); o nome do jogo no acorde final.
+ * banda); a troca de marcha num compasso da intro; o pé tirado de turbo cheio na pancada do meio (o flutter); o nome do jogo no acorde final.
  */
 export const COREOGRAFIA = {
   atravessa: JANELAS.flatMap((j) => j.quem.flatMap((k, q) => {
@@ -214,7 +217,7 @@ export const COREOGRAFIA = {
     return typeof em === "number" && em + ATRAVESSA > MAPA.subida ? [{ quem: k, curva: j.curva, em: em + ATRAVESSA }] : []
   })),
   troca: { quem: HEROI, em: compasso(5) },
-  tira: { quem: 1, em: MAPA.parada },
+  tira: { quem: 1, em: MAPA.pancada },
   titulo: MAPA.acordeFinal,
 }
 /**
@@ -579,6 +582,8 @@ export interface QuadroAbertura { t: number; tomada: Tomada; k: number; u: numbe
 
 type Cena = import("./render3d").Cena3D
 type Som = import("./som").SomMotor
+/** × o canto dos pneus no filme (som-pneus.ts; no jogo, 1): a trilha toca por cima. */
+export const REALCE_DO_PNEU = 1.8
 type Ouvido = import("./som-de-fora").OuvidoDaCamera
 
 /**
@@ -642,6 +647,8 @@ export class Abertura {
     try { this.som = this.criarSom() } catch { return /* sem Web Audio: segue mudo */ }
     if (volumes) this.som.volumes(volumes)
     if (mudo) this.som.alternar()
+    // no filme o pneu é parte da cena, por cima da trilha (no jogo fica 1)
+    this.som.realcePneu = REALCE_DO_PNEU
     this.som.motoresDaCorrida(ELENCO.map((_, k) => motorDoElenco(k)))
   }
 
@@ -714,6 +721,12 @@ export class Abertura {
       const peso = deLado(drift, dono) && deLado(drift, k) ? d / 16 : d
       if (peso < d2) { d2 = peso; melhor = k }
     }
+    // os pneus de todos os outros, cada um onde está (dono, 26/12: "não tem som de pneu mesmo")
+    s.pneusDeFora(this.rivais.flatMap((r, k) => {
+      if (k === dono) return []
+      const pn = pneuNoChao(r.carro), e = o.de(r.carro)
+      return [{ canta: pn.canta, desliza: pn.desliza, dist: e.dist, lado: e.lado }]
+    }))
     if (melhor < 0) { s.rival(null); return }
     const r = this.rivais[melhor], e = o.de(r.carro), cb = r.carro.cambio
     s.rival({ rpm: cb.rpm, dist: e.dist, aproxima: e.aproxima, lado: e.lado, gas: r.gas ?? 1, marcha: cb.marcha, trocando: cb.trocando > 0, cortou: cb.cortou, motor: motorDoElenco(melhor) })
