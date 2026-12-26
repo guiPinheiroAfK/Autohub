@@ -57,5 +57,12 @@ LUFS), MP3 estéreo a 160 kbps. Como ela entra no filme: `src/game/autodash/v4/m
 | Arquivo | Faixa | Autor | Trecho da original |
 |---|---|---|---|
 | `abertura-metal.mp3` | Metal - Metal Music | JonasBlakewood (Pixabay) | a faixa inteira (31,7 s), remontada em 66 s |
+| `lobby-loop.mp3` | Metal - Metal Music | JonasBlakewood (Pixabay) | só a intro calma da `abertura-metal.mp3` (a subida, a quebra e seis compassos, 11,7 s), em laço |
+
+A música do lobby (`public/autodash/musica/lobby-loop.mp3`, desde 26/12) é a mesma faixa, só o pedaço
+calmo do começo: a subida e a quebra tocam uma vez, e seis compassos inteiros da intro (8 s, a
+180 BPM) ficam em laço, com o fim emendado no começo (0,25 s cruzados) para não ter clique. Por volta
+de -20 LUFS (bem abaixo da abertura: fica por baixo do lobby), MP3 estéreo a 128 kbps. Como ela toca:
+`src/game/autodash/v4/musica-lobby.ts`; como foi cortada: `web-garagem/tools/som/lobby_loop.py`.
 
 Como os arquivos foram processados: `web-garagem/tools/som/README.md`.

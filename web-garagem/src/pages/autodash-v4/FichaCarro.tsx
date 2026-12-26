@@ -3,6 +3,7 @@ import { CARROS, type CarroV4, GARAGEM, nomeDaClasse } from "@/game/autodash/v4/
 import { type Ficha, fichaDe } from "@/game/autodash/v4/ficha"
 import { descreverMotor } from "@/game/autodash/v4/som"
 import { cn } from "@/lib/utils"
+import { TRACO_CIANO } from "./estilo"
 
 const TRACAO = { traseira: "Traseira", dianteira: "Dianteira", integral: "Integral" } as const
 
@@ -25,8 +26,23 @@ function faixa(c: CarroV4, f: (c: CarroV4, x: Ficha) => number, menorMelhor = fa
  * de caráter e a linha de números. Os carros da mesma classe empatam na volta (balanco.test):
  * a ficha diz como cada um anda, não quem ganha.
  */
-/** O nome do carro grande, a classe e o motor: vai por cima da vitrine. */
-export function NomeCarro({ carro, className }: { carro: CarroV4; className?: string }) {
+/**
+ * O nome do carro grande, a classe e o motor: vai por cima da vitrine. `neon` (o lobby, desde 26/12):
+ * o letreiro dos carros no filme da abertura (o traço ciano, o nome com o brilho rosa e a linha de
+ * baixo espaçada: "KITSUNE / V6 · CHAMAS NO FLANCO").
+ */
+export function NomeCarro({ carro, className, neon }: { carro: CarroV4; className?: string; neon?: boolean }) {
+  if (neon) {
+    return (
+      <div className={className}>
+        <div aria-hidden className={TRACO_CIANO} />
+        <h2 className="mt-2 font-display text-3xl font-black italic leading-none tracking-tight text-white sm:text-4xl" style={{ textShadow: "0 0 18px rgba(255,63,191,.65), 0 2px 8px rgba(0,0,0,.7)" }}>{carro.nome}</h2>
+        <div className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/80 [text-shadow:0_1px_4px_rgba(0,0,0,.9)] sm:text-[12px]">
+          <span className="text-[#9ff5ff]">{nomeDaClasse(carro)}</span> · {descreverMotor(carro.motor).nome}
+        </div>
+      </div>
+    )
+  }
   return (
     <div className={className}>
       <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em]">

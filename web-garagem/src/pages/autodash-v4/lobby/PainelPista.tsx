@@ -161,7 +161,7 @@ function OpcoesCorrida({ e, mudar, nivel, aoEvento }: Pick<Props, "e" | "mudar" 
         />
       )}
       {/* o evento de teste (dono, 09/12): a corrida já na 4ª de 8 voltas, todo mundo com o pneu gasto */}
-      <button type="button" data-linha onClick={aoEvento} className="rounded-lg border border-amber-500/50 px-3 py-1.5 text-left text-[12px] font-semibold text-amber-400 outline-none hover:bg-amber-500/10 focus-visible:ring-2 focus-visible:ring-red-500">
+      <button type="button" data-linha onClick={aoEvento} className="rounded-lg border border-amber-500/50 px-3 py-1.5 text-left text-[12px] font-semibold text-amber-400 outline-none hover:bg-amber-500/10 focus-visible:ring-2 focus-visible:ring-[#22e2ff]">
         Evento: começar na 4ª volta de 8, com o pneu gasto
         <span className="block font-normal text-amber-400/70">Pula para o meio da corrida, já com a estratégia de box em jogo.</span>
       </button>

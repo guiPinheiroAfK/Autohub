@@ -2,6 +2,7 @@ import { Lightbulb, LightbulbOff, Minus, Plus } from "lucide-react"
 import { type PointerEvent, useEffect, useRef, useState } from "react"
 import type { CarroDef } from "@/game/autodash/v4/carro"
 import type { Margens, Vitrine } from "@/game/autodash/v4/vitrine"
+import { aparelhoDeToque, graficosLeves, lerOpcoes } from "@/game/autodash/v4/opcoes"
 import type { VisualPiloto } from "@/game/autodash/v4/traje"
 import type { VisualCarro } from "@/game/autodash/v4/visual"
 import { cn } from "@/lib/utils"
@@ -17,21 +18,32 @@ import { cn } from "@/lib/utils"
  * `piloto`: o traje do piloto, que aparece em pé ao lado do carro (a Garagem passa).
  * `controles` (estudo 19, a Garagem): zoom (pinça com dois dedos, roda do mouse e os botões) e
  * a luz da oficina apagada, para ver o neon e os faróis acesos.
+ * `rua` (o lobby, desde 26/12): no lugar da oficina, a esquina de Shibuya da abertura
+ * (rua-do-lobby.ts), com o fundo vivo; a Garagem segue na oficina (o estúdio neutro, para julgar a
+ * tinta e as rodas sem o neon por cima). `pausado`: uma janela cobre a prévia (não desenha).
  */
-export function PreviaCarro({ def, visual, rotulo, className, margens, piloto, controles }: { def: CarroDef; visual: VisualCarro; rotulo: string; className?: string; margens?: Margens; piloto?: VisualPiloto; controles?: boolean }) {
+export function PreviaCarro({ def, visual, rotulo, className, margens, piloto, controles, rua, pausado }: { def: CarroDef; visual: VisualCarro; rotulo: string; className?: string; margens?: Margens; piloto?: VisualPiloto; controles?: boolean; rua?: boolean; pausado?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const vitrine = useRef<Vitrine | null>(null)
   // o carro mais novo, para a vitrine que termina de carregar depois de uma troca
-  const ultimo = useRef({ def, visual, margens, piloto, noite: false, zoom: 1 })
+  const ultimo = useRef({ def, visual, margens, piloto, noite: false, zoom: 1, pausado: !!pausado })
   const [noite, setNoite] = useState(false)
-  ultimo.current = { ...ultimo.current, def, visual, margens, piloto, noite }
+  ultimo.current = { ...ultimo.current, def, visual, margens, piloto, noite, pausado: !!pausado }
+  // a rua é escolhida uma vez, ao montar (trocar de palco é outra prévia)
+  const naRua = useRef(!!rua)
 
   // um renderer só por prévia: trocar de carro troca o modelo, não o contexto WebGL
   useEffect(() => {
     let vivo = true
-    import("@/game/autodash/v4/vitrine").then(({ Vitrine }) => {
+    const o = lerOpcoes(), leve = graficosLeves(o, aparelhoDeToque())
+    // a rua vem num pedaço à parte (as peças de Shibuya): a Garagem não baixa nada disso
+    const daRua = naRua.current ? import("@/game/autodash/v4/rua-do-lobby") : Promise.resolve(null)
+    Promise.all([import("@/game/autodash/v4/vitrine"), daRua]).then(([{ Vitrine }, r]) => {
       if (!vivo || !canvas.current) return
-      vitrine.current = new Vitrine(canvas.current, ultimo.current.def, ultimo.current.visual, ultimo.current.margens)
+      const opcoes = { leve, calma: o.calma }
+      const rua = r ? new r.RuaDoLobby({ leve, parado: o.calma || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) }) : null
+      vitrine.current = new Vitrine(canvas.current, ultimo.current.def, ultimo.current.visual, ultimo.current.margens, opcoes, rua)
+      if (ultimo.current.pausado) vitrine.current.pausar(true)
       if (ultimo.current.piloto) vitrine.current.vestir(ultimo.current.piloto)
       if (ultimo.current.noite) vitrine.current.noite(true)
       if (ultimo.current.zoom !== 1) vitrine.current.aproximar(ultimo.current.zoom)
@@ -47,6 +59,8 @@ export function PreviaCarro({ def, visual, rotulo, className, margens, piloto, c
   useEffect(() => { vitrine.current?.vestir(piloto ?? null) }, [piloto])
 
   useEffect(() => { vitrine.current?.noite(noite) }, [noite])
+
+  useEffect(() => { vitrine.current?.pausar(!!pausado) }, [pausado])
 
   /** Muda o zoom (fração da distância de sempre) e guarda o que a vitrine aceitou. */
   const aproximar = (z: number) => { ultimo.current.zoom = vitrine.current?.aproximar(z) ?? Math.min(1.6, Math.max(0.55, z)) }

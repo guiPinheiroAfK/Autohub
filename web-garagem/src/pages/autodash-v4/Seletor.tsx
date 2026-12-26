@@ -1,5 +1,6 @@
-import { type KeyboardEvent, type ReactNode, type Ref } from "react"
+import { type KeyboardEvent, type ReactNode, type Ref, useContext } from "react"
 import { cn } from "@/lib/utils"
+import { SeletorNeon } from "./estilo"
 
 export interface Opcao<T> { valor: T; rotulo: ReactNode; titulo?: string; desligada?: boolean }
 
@@ -25,10 +26,11 @@ interface Props<T> {
 /** Opção pequena (os seletores em fila do lobby e da sala). */
 export const OPCAO_COMPACTA = "px-2.5 py-1 text-[12px]"
 
-/** As opções numa trilha só, como um controle segmentado; a escolhida acende em vermelho. */
+/** As opções numa trilha só, como um controle segmentado; a escolhida acende em vermelho (no lobby, em neon). */
 
 export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desligado, className, classeOpcao, ref }: Props<T>) {
   const validas = opcoes.filter((o) => !o.desligada)
+  const neon = useContext(SeletorNeon)
   const tecla = (e: KeyboardEvent<HTMLDivElement>) => {
     if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !desligado && validas.length) {
       e.preventDefault()
@@ -50,12 +52,12 @@ export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desl
         tabIndex={0}
         data-linha
         onKeyDown={tecla}
-        className="group min-w-0 rounded-xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
+        className={cn("group min-w-0 rounded-xl p-1 outline-none ring-offset-2 ring-offset-background focus:ring-2", neon ? "focus:ring-[#22e2ff]" : "focus:ring-red-500")}
       >
         {desligado ? (
           <p className="px-2 py-1.5 text-[13px] text-muted-foreground">{desligado}</p>
         ) : (
-          <div className="inline-flex max-w-full flex-wrap gap-1 rounded-xl bg-surface-2 p-1 ring-1 ring-inset ring-border">
+          <div className={cn("inline-flex max-w-full flex-wrap gap-1 rounded-xl p-1 ring-1 ring-inset", neon ? "bg-[#140f22]/80 ring-[#22e2ff]/15" : "bg-surface-2 ring-border")}>
             {opcoes.map((o, i) => {
               const ativa = o.valor === valor
               return (
@@ -72,7 +74,9 @@ export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desl
                     // no dedo, ao menos 44 px (levantamento de 18/12: as compactas tinham 27 px no celular)
                     "rounded-lg px-3 py-1.5 text-[13px] font-medium transition disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                     ativa
-                      ? "bg-gradient-to-b from-red-500 to-red-700 text-white shadow-md shadow-red-950/40 ring-1 ring-inset ring-white/15"
+                      ? neon
+                        ? "bg-gradient-to-b from-[#a3156a] to-[#5a1680] text-white shadow-[0_0_12px_rgba(255,63,191,0.45)] ring-1 ring-inset ring-[#ff3fbf]"
+                        : "bg-gradient-to-b from-red-500 to-red-700 text-white shadow-md shadow-red-950/40 ring-1 ring-inset ring-white/15"
                       : "text-muted-foreground hover:bg-surface hover:text-foreground",
                     classeOpcao,
                   )}

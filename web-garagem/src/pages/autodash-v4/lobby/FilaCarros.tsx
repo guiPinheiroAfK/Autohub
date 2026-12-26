@@ -35,7 +35,7 @@ export function FilaCarros({ valor, visual, comPicape, aoMudar }: Props) {
         ref={trilho}
         role="radiogroup" aria-label="Carro" tabIndex={0} data-linha
         onKeyDown={(ev) => { const c = vizinho(ev, fila, fila.find((x) => x.id === valor) ?? fila[0]); if (c) aoMudar(c.id) }}
-        className="relative flex gap-2 overflow-x-auto rounded-xl p-1 outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-red-500 [&::-webkit-scrollbar]:hidden"
+        className="relative flex gap-2 overflow-x-auto rounded-xl p-1 outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-[#22e2ff] [&::-webkit-scrollbar]:hidden"
       >
         {lista.map(({ carro: c, visual: v }, i) => {
           const ativo = c.id === valor, url = foto(c.id)
@@ -45,7 +45,7 @@ export function FilaCarros({ valor, visual, comPicape, aoMudar }: Props) {
               onClick={() => aoMudar(c.id)}
               className={cn(
                 "relative flex w-[7.6rem] shrink-0 flex-col overflow-hidden rounded-lg border text-left",
-                ativo ? "border-red-500 bg-gradient-to-b from-red-950/90 to-[#1a0c0e]/95 shadow-lg shadow-red-950/50" : "border-white/10 bg-[#121317]/90 hover:border-white/30",
+                ativo ? "border-[#ff3fbf]! bg-gradient-to-b from-[#3a0b33]/90 to-[#12081c]/95 shadow-[0_0_16px_rgba(255,63,191,0.4)]" : "border-[#22e2ff]/15! bg-[#0d0a18]/85 hover:border-[#22e2ff]/45!",
                 i > 0 && fila[i - 1].classe !== c.classe && "ml-3",
               )}
             >
@@ -62,7 +62,7 @@ export function FilaCarros({ valor, visual, comPicape, aoMudar }: Props) {
       {([[-1, "left-0", ChevronLeft, "Carros anteriores"], [1, "right-0", ChevronRight, "Próximos carros"]] as const).map(([d, lado, Icone, nome]) => (
         <button
           key={d} type="button" tabIndex={-1} aria-label={nome} onClick={() => rolar(d)}
-          className={cn("absolute top-1/2 hidden -translate-y-1/2 rounded-full bg-black/75 p-1.5 text-white ring-1 ring-white/20 hover:bg-red-600 lg:block", lado)}
+          className={cn("absolute top-1/2 hidden -translate-y-1/2 rounded-full bg-black/75 p-1.5 text-white ring-1 ring-white/20 hover:bg-[#ff3fbf]/70 lg:block", lado)}
         >
           <Icone className="size-4" />
         </button>
