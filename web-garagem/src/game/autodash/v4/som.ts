@@ -69,22 +69,32 @@ const entre = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x))
 const turbinaGrande = (entra: number) => entre((entra - 2000) / 2000)
 
 /**
- * A turbina de verdade (dono, 26/12: "mais spool e solto, menos zumbido, mais cheio"). O eixo
- * (0..1) gira atrasado da pressão: sobe em ~0,6 s (`sobe`, constante de tempo) e desce mais
- * devagar (`desce`), então se ouve ela desenrolando depois de tirar o pé. O corpo é AR: ruído
- * por dois passa-bandas ressonantes que abrem e afinam com o eixo (`centro`, `q`, o segundo
- * `harmonico` vezes mais agudo); o assobio é um tempero bem baixo por cima (`assobio` do ganho
- * do ar: o tom rende mais que o ruído filtrado, fica uns 10 a 12 dB abaixo do ar), dois osciladores desafinados que tremem (`tremor` cents). A grande é mais grave e cheia.
+ * A turbina de verdade (dono, 26/12: "o som do turbo tá uma MERDA, é só um zumbido eterno").
+ * O zumbido era o pé no fundo com a pressão cheia (quase o jogo todo): o eixo parava em 1, o ar
+ * passava por dois passa-bandas estreitos (Q até 5,5 e 8,8: quase um tom) num centro que mal
+ * mexia, e o assobio (triângulo e seno batendo) ficava sempre aceso por cima. Agora:
+ * - o eixo (0..1) gira atrasado da pressão: sobe em ~0,5 s (`sobe`), desce mais devagar (`desce`);
+ * - abaixo de `cala` do eixo nada soa (cruzeiro, pressão baixa), cheio a partir de `cheio`;
+ * - o corpo é AR: ruído em passa-bandas largos (`q` baixo) que abrem com o eixo e o giro;
+ * - o que se ouve é o ENCHER (`enche`, a velocidade do eixo subindo): com a pressão parada o ar
+ *   fica em `firme`, enchendo sobe até `firme + spool`; sem pé cai na hora para `solto` (o eixo
+ *   desenrolando, baixinho);
+ * - o assobio é um seno só, bem baixo (`assobio`, absoluto), que acende enchendo e fica em
+ *   `assobioFirme` disso com a pressão parada; o tom segue o eixo (e um pouco o giro).
+ * A turbina grande (`entra` alto) é mais grave e um pouco mais cheia.
  */
 export const TURBO_SOM = {
   sobe: 0.2, desce: 0.5,
-  centro: { min: 450, max: 3600 }, q: { min: 1.1, max: 5.5 }, harmonico: 2.35, segundo: 0.55,
+  cala: 0.3, cheio: 0.85,
+  centro: { min: 600, max: 2700 }, q: { min: 0.8, max: 2.2 }, harmonico: 2.1, segundo: 0.35,
   /** Quanto a turbina grande baixa o tom e sobe o volume. */
-  grandeGrave: 0.3, grandeCheio: 0.7,
-  /** Volume do ar parado (sem pressão nem gás, desenrolando) e com tudo cheio. */
-  arSolto: 0.45,
-  assobio: 0.045, tremor: 14,
-  assobioHz: { min: 1700, max: 6400 },
+  grandeGrave: 0.3, grandeCheio: 0.5,
+  firme: 0.25, spool: 0.95, solto: 0.12,
+  /** Velocidade do eixo (por s) que conta como enchendo cheio (o eixo sobe de 0 a 1 em ~0,5 s). */
+  enche: 2.5,
+  assobio: 0.05, assobioFirme: 0.35, assobioHz: { min: 2000, max: 6000 },
+  /** O ar nunca fica parado: a variação lenta (fração do volume e do tom) e o tempo dela (s). */
+  vaga: { volume: 0.18, tom: 0.025, s: 0.7 },
 }
 
 /** Um passo do eixo da turbina (0..1) rumo à pressão; sobe mais rápido do que desce. */
@@ -95,30 +105,58 @@ export function passoDoEixo(eixo: number, pressao: number, dt: number): number {
   return entre(e + (alvo - e) * (1 - Math.exp(-dt / tau)))
 }
 
+/** Quanto o eixo está enchendo (0..1) pela velocidade dele (por s); descendo ou parado, 0. */
+export const enchendo = (velocidadeDoEixo: number) => entre((Number.isFinite(velocidadeDoEixo) ? velocidadeDoEixo : 0) / TURBO_SOM.enche)
+
+/** O estado da turbina no som: o eixo (passoDoEixo), quanto enche (0..1, enchendo) e o pé suavizado. */
+export interface EstadoDaTurbina { eixo: number; enche: number; pe: number }
+
+/**
+ * Um quadro da turbina: o eixo segue a pressão; o enchendo sobe rápido (60 ms) e solta devagar
+ * (250 ms); o pé desce em 40 ms (tirou, o ar cai na hora) e sobe em 80 ms.
+ */
+export function passoDaTurbina(s: EstadoDaTurbina, pressao: number, gas: number, dt: number) {
+  if (!(dt > 0) || !Number.isFinite(dt)) return
+  const antes = s.eixo
+  s.eixo = passoDoEixo(s.eixo, pressao, dt)
+  const alvo = enchendo((s.eixo - antes) / dt)
+  s.enche += (alvo - s.enche) * (1 - Math.exp(-dt / (alvo > s.enche ? 0.06 : 0.25)))
+  const g = entre(Number.isFinite(gas) ? gas : 0)
+  s.pe += (g - s.pe) * (1 - Math.exp(-dt / (g > s.pe ? 0.08 : 0.04)))
+}
+
 export interface SomDaTurbina {
   /** Centro (Hz) e Q do passa-banda do ar; o segundo fica em centro × TURBO_SOM.harmonico. */
   centro: number; q: number
-  /** Ganho do ar (0..~1,7, vezes MIXAGEM.turbo) e do assobio (bem abaixo do ar). */
+  /** Ganho do ar (0..~1,8, vezes MIXAGEM.turbo) e do assobio (absoluto, vezes MIXAGEM.turbo). */
   ganhoAr: number; ganhoAssobio: number
   /** Tom do assobio. */
   hz: number
 }
 
+/** 0 abaixo de `a`, 1 acima de `b`, curva suave no meio. */
+const suave = (x: number, a: number, b: number) => { const k = entre((x - a) / (b - a)); return k * k * (3 - 2 * k) }
+
 /**
- * O som da turbina pelo eixo (0..1, passoDoEixo), a pressão, o giro, onde ela enche (`entra`) e
- * o gás. O rotor gira com o eixo e um pouco com o giro; o volume sobe com a pressão e o gás, mas
- * o eixo ainda soprando sozinho, sem pé, segue audível (o desenrolar).
+ * O som da turbina pelo eixo (0..1, passoDoEixo), a pressão, o giro, onde ela enche (`entra`), o
+ * pé (`gas`, já suavizado), quanto ela está enchendo (`enche`, 0..1) e o corte do motor. O rotor
+ * gira com o eixo e com o giro dentro da faixa do turbo (o tom sobe com a marcha e cai na troca).
  */
-export function somDoTurbo(eixo: number, pressao: number, rpm: number, entra: number, gas: number): SomDaTurbina {
-  const T = TURBO_SOM, e = entre(eixo || 0), p = entre(pressao || 0), g = entre(gas || 0)
-  const grande = turbinaGrande(entra || 0), giro = entre((rpm || 0) / 7000)
-  const rotor = e * (0.6 + 0.4 * giro)
+export function somDoTurbo(eixo: number, pressao: number, rpm: number, entra: number, gas: number, enche = 0, corte = 7400): SomDaTurbina {
+  const f = (x: number) => (Number.isFinite(x) ? x : 0)
+  const T = TURBO_SOM, e = entre(f(eixo)), p = entre(f(pressao)), g = entre(f(gas)), sp = entre(f(enche))
+  const ent = f(entra), grande = turbinaGrande(ent)
+  const giro = entre((f(rpm) - ent) / Math.max(500, f(corte) - ent))
+  const rotor = e * (0.55 + 0.45 * giro)
   const grave = 1 - T.grandeGrave * grande
   const centro = (T.centro.min + (T.centro.max - T.centro.min) * rotor) * grave
   const q = T.q.min + (T.q.max - T.q.min) * rotor
-  const ganhoAr = e ** 1.5 * (T.arSolto + (1 - T.arSolto) * (0.6 * p + 0.4 * g)) * (1 + T.grandeCheio * grande)
+  const porta = suave(e, T.cala, T.cheio)
+  const pe = T.solto + (1 - T.solto) * g
+  const ganhoAr = porta * pe * (T.firme + T.spool * sp) * (0.75 + 0.25 * p) * (1 + T.grandeCheio * grande)
+  const ganhoAssobio = T.assobio * porta * porta * (0.1 + 0.9 * g) * (T.assobioFirme + (1 - T.assobioFirme) * sp)
   const hz = (T.assobioHz.min + (T.assobioHz.max - T.assobioHz.min) * rotor) * grave
-  return { centro, q, ganhoAr, ganhoAssobio: ganhoAr * T.assobio, hz }
+  return { centro, q, ganhoAr, ganhoAssobio, hz }
 }
 
 /**
@@ -143,15 +181,37 @@ export function flutterDoTurbo(pressao: number, entra: number): { pulsos: number
 }
 
 /**
+ * O punta-tacco da redução no jogo (dono, 26/12: "o punta-taco só achei feio no Zênite"). Nos
+ * outros carros a redução segue como sempre (o gravado corta a ignição e estala, os pipocos do
+ * giro). O ZÊNITE reduz a cada ~0,35 s na freada forte (câmbio de 0,07 s, marchas curtas,
+ * freio de protótipo), sempre caindo a ~78% do corte num V10 agudo: o corte do gravado, o
+ * estalo e 3 pipocos a cada redução viravam uma metralhadora (o ESTRELA tem o mesmo ritmo,
+ * mas num V6 biturbo grave e mais baixo no giro, e o dono achou bom: fica como está). Nos `motores` daqui (o V10 dele) a
+ * redução é a acelerada curta do calcanhar: carga `carga` pela troca e mais `alem` s, sem o
+ * corte; e uma redução a menos de `respiro` s da anterior estoura um pipoco só, mais baixo
+ * (`seguido` do volume).
+ */
+export const BLIP = { motores: ["v10"] as readonly MotorV4[], alem: 0.06, carga: 0.65, respiro: 0.5, seguido: 0.6 }
+
+/** A redução deste motor é com o punta-tacco (BLIP)? */
+export const puntaTaccoNoMotor = (motor: MotorV4) => BLIP.motores.includes(motor)
+
+/**
+ * Quantos pipocos (e o volume, 0..1) a redução estoura com o punta-tacco: os de
+ * estouroNaReducao (`n`), mas um só e mais baixo se a anterior foi a menos de `respiro` s.
+ */
+export function pipocosDoPunta(n: number, desdeAAnterior: number): { n: number; volume: number } {
+  if (!(n > 0)) return { n: 0, volume: 0 }
+  return desdeAAnterior < BLIP.respiro ? { n: 1, volume: BLIP.seguido } : { n, volume: 1 }
+}
+
+/**
  * Os pipocos de tirar o pé em giro alto (dono, 26/12: o turbo "acaba influenciando também os
  * pops"): a partir de `giro` × corte. Aspirado: 2 a 4, secos. Turbo: o combustível que sobra
  * com a pressão estoura no escape quente (um anti-lag de rua): 3 a 9, mais fortes com a
  * pressão. Espaço irregular de `espaco` s; cada um é um estouro de ruído grave (`hz`) e um
  * baque (`grave`, seno), mais um estalo agudo (`estalo` do volume).
  */
-/** A acelerada do punta-tacco na redução do jogo: quanto dura (s) e a carga do motor nela. */
-export const BLIP = { s: 0.16, carga: 0.7 }
-
 export const PIPOCOS = {
   giro: 0.68, espaco: { min: 0.04, max: 0.14 }, hz: { min: 120, max: 400 }, grave: { min: 60, max: 90 },
   aspirado: { min: 2, max: 4, forca: 0.75 }, turbo: { min: 3, max: 9, forca: 1.15 }, estalo: 0.35,
@@ -257,13 +317,14 @@ export class SomMotor {
    */
   realcePneu = 1
   /**
-   * Redução como punta-tacco (dono, 26/12: "o som do punta-taco no jogo ficou muito estranho, na
-   * animação tá ótimo"): no jogo o pé está no freio, e a redução cortava a ignição do gravado e
-   * caía na carga 0,25 com o giro pulando — um engasgo. Agora ela dá a acelerada curta do
-   * calcanhar (carga alta por `BLIP.s`, sem o corte), como o piloto do filme. O filme desliga.
+   * Redução como punta-tacco (BLIP): null segue o motor (puntaTaccoNoMotor, só o V10 do ZÊNITE);
+   * true ou false manda. O filme desliga (o piloto dele já acelera na redução).
    */
-  blipNaReducao = true
+  blipNaReducao: boolean | null = null
   private blipAte = 0
+  /** A hora da última redução (para o respiro dos pipocos) e o motor que está soando. */
+  private reduziuEm = -1
+  private motorId: MotorV4
   private ventoFiltro: BiquadFilterNode
   private ganhoVento: GainNode
   private zebraOsc: OscillatorNode
@@ -303,9 +364,13 @@ export class SomMotor {
   private alivios = 0
   private eletrico: { o: OscillatorNode; o2: OscillatorNode; g: GainNode } | null = null
   /** O assobio da turbina (nasce no primeiro carro com turbo) e o chiado do nitro (no primeiro com garrafa). */
-  private turbina: { b1: BiquadFilterNode; b2: BiquadFilterNode; g1: GainNode; g2: GainNode; o1: OscillatorNode; o2: OscillatorNode; ga: GainNode } | null = null
-  /** O eixo da turbina (0..1, passoDoEixo), a hora do último quadro e o pé armado para o flutter. */
-  private eixo = 0
+  private turbina: { b1: BiquadFilterNode; b2: BiquadFilterNode; g1: GainNode; g2: GainNode; o1: OscillatorNode; ga: GainNode } | null = null
+  /** A turbina (passoDaTurbina), a hora do último quadro e o pé armado para o flutter. */
+  private tur: EstadoDaTurbina = { eixo: 0, enche: 0, pe: 0 }
+  /** A variação lenta do ar (-1..1) e o alvo dela. */
+  private vaga = 0
+  private vagaAlvo = 0
+  private vagaAte = 0
   private tAntes = -1
   private pressaoAntes = 0
   private flutterArmado = false
@@ -315,6 +380,7 @@ export class SomMotor {
   private nitroAntes = false
 
   constructor(motor: MotorV4 = MOTORES_V4[0]) {
+    this.motorId = motor
     try {
       const bus = new AudioBus()
       bus.ensure()
@@ -484,8 +550,9 @@ export class SomMotor {
     const set = (p: AudioParam, x: number, tau: number) => p.setTargetAtTime(x, t, tau)
 
     // motor: o gravado (AudioBus) quando existe; os osciladores daqui são a reserva
-    const reduziu = this.blipNaReducao && cb.marcha > 0 && cb.marcha < this.marchaAntes && v > 3
-    if (reduziu) this.blipAte = t + BLIP.s
+    const punta = this.blipNaReducao ?? puntaTaccoNoMotor(this.motorId)
+    const reduziu = punta && cb.marcha > 0 && cb.marcha < this.marchaAntes && v > 3
+    if (reduziu) this.blipAte = t + c.def.motor.troca + BLIP.alem
     const blip = t < this.blipAte
     const f = cb.rpm / 30, carga = blip ? Math.max(a.gas, BLIP.carga) : cb.trocando > 0 ? 0.25 : a.gas
     this.rpmJogador = cb.rpm
@@ -510,8 +577,8 @@ export class SomMotor {
       set(e.o.frequency, hz, 0.05); set(e.o2.frequency, hz * 2.01, 0.05)
       set(e.g.gain, mudo * MIXAGEM.eletrico * (c.eletrico ?? 0), 0.08)
     } else if (this.eletrico) set(this.eletrico.g.gain, 0, 0.05)
-    // turbo (motor.ts): o ar da turbina enchendo (spool) num eixo que gira atrasado da pressão e
-    // desenrola devagar sem o pé; o assobio é só um tempero por cima (somDoTurbo, TURBO_SOM)
+    // turbo (motor.ts): o ar da turbina enchendo (spool) num eixo que gira atrasado da pressão;
+    // o que soa é o encher e o pé, não a pressão parada (somDoTurbo, TURBO_SOM)
     const tb = c.def.motor.turbo, pressaoDeAntes = this.pressaoAntes // a de antes de tirar o pé
     const dt = this.tAntes < 0 ? 0 : Math.min(0.1, Math.max(0, t - this.tAntes))
     this.tAntes = t
@@ -521,23 +588,26 @@ export class SomMotor {
         const b1 = ctx.createBiquadFilter(), b2 = ctx.createBiquadFilter(), g1 = ctx.createGain(), g2 = ctx.createGain()
         b1.type = "bandpass"; b2.type = "bandpass"; g1.gain.value = 0; g2.gain.value = 0
         s.connect(b1).connect(g1).connect(this.doCarro); s.connect(b2).connect(g2).connect(this.doCarro); s.start(ctx.currentTime, Math.random() * 1.5)
-        // o assobio: um triângulo e um seno quase juntos (batem) e um tremor lento no tom
-        const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), ga = ctx.createGain()
-        o1.type = "triangle"; o2.type = "sine"; o2.detune.value = 9; ga.gain.value = 0
-        const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 4.7; lg.gain.value = TURBO_SOM.tremor
-        lfo.connect(lg); lg.connect(o1.detune); lg.connect(o2.detune); lfo.start()
-        o1.connect(ga); o2.connect(ga); ga.connect(this.doCarro); o1.start(); o2.start()
-        this.turbina = { b1, b2, g1, g2, o1, o2, ga }
+        // o assobio: um seno só (o triângulo de antes tinha harmônicos que furavam o ouvido)
+        const o1 = ctx.createOscillator(), ga = ctx.createGain()
+        o1.type = "sine"; ga.gain.value = 0
+        o1.connect(ga); ga.connect(this.doCarro); o1.start()
+        this.turbina = { b1, b2, g1, g2, o1, ga }
       }
-      this.eixo = passoDoEixo(this.eixo, cb.pressao, dt)
-      const st = somDoTurbo(this.eixo, cb.pressao, cb.rpm, tb.entra, a.gas), tu = this.turbina
-      const balanca = 1 + (Math.random() - 0.5) * 0.04 // o ar nunca fica parado num tom só
-      set(tu.b1.frequency, st.centro * balanca, 0.05); set(tu.b1.Q, st.q, 0.08)
-      set(tu.b2.frequency, st.centro * TURBO_SOM.harmonico * balanca, 0.05); set(tu.b2.Q, st.q * 1.6, 0.08)
-      set(tu.g1.gain, mudo * MIXAGEM.turbo * st.ganhoAr, 0.05); set(tu.g2.gain, mudo * MIXAGEM.turbo * st.ganhoAr * TURBO_SOM.segundo, 0.05)
-      set(tu.o1.frequency, st.hz, 0.06); set(tu.o2.frequency, st.hz * 1.004, 0.06)
-      set(tu.o2.detune, 9 + (Math.random() - 0.5) * 18, 0.12)
-      set(tu.ga.gain, mudo * MIXAGEM.turbo * st.ganhoAssobio, 0.06)
+      const tur = this.tur
+      passoDaTurbina(tur, cb.pressao, a.gas, dt)
+      if (dt > 0) {
+        // a variação lenta: um alvo novo a cada ~`vaga.s`, seguido devagar
+        if (t >= this.vagaAte) { this.vagaAlvo = Math.random() * 2 - 1; this.vagaAte = t + TURBO_SOM.vaga.s * (0.6 + 0.8 * Math.random()) }
+        this.vaga += (this.vagaAlvo - this.vaga) * (1 - Math.exp(-dt / TURBO_SOM.vaga.s))
+      }
+      const st = somDoTurbo(tur.eixo, cb.pressao, cb.rpm, tb.entra, tur.pe, tur.enche, c.def.motor.rpmCorte), tu = this.turbina
+      const vol = mudo * MIXAGEM.turbo * (1 + TURBO_SOM.vaga.volume * this.vaga), tom = 1 + TURBO_SOM.vaga.tom * this.vaga
+      set(tu.b1.frequency, st.centro * tom, 0.05); set(tu.b1.Q, st.q, 0.08)
+      set(tu.b2.frequency, st.centro * TURBO_SOM.harmonico * tom, 0.05); set(tu.b2.Q, st.q * 1.3, 0.08)
+      set(tu.g1.gain, vol * st.ganhoAr, 0.03); set(tu.g2.gain, vol * st.ganhoAr * TURBO_SOM.segundo, 0.03)
+      set(tu.o1.frequency, st.hz * tom, 0.04)
+      set(tu.ga.gain, vol * st.ganhoAssobio, 0.03)
       // tirou o pé com pressão: o compressor engasga (flutter, "tu-tu-tu"); o pssh fica para o alívio
       if (a.gas > 0.5) this.flutterArmado = true
       else if (this.flutterArmado && a.gas < 0.15) {
@@ -546,7 +616,7 @@ export class SomMotor {
       }
       this.pressaoAntes = cb.pressao
     } else {
-      this.eixo = 0; this.flutterArmado = false
+      this.tur = { eixo: 0, enche: 0, pe: 0 }; this.flutterArmado = false
       if (this.turbina) { const tu = this.turbina; set(tu.g1.gain, 0, 0.05); set(tu.g2.gain, 0, 0.05); set(tu.ga.gain, 0, 0.05) }
     }
     // nitro (nitro.ts): abrindo, o "pssh" da válvula; aberto, o chiado do gás entrando na admissão
@@ -600,15 +670,22 @@ export class SomMotor {
     }
     if (cb.marcha !== this.marchaAntes) {
       // o gravado corta a ignição e estala sozinho (na redução com punta-tacco, não: o pé está no acelerador)
-      if (this.bus) { if (!this.mudo && !(this.blipNaReducao && cb.marcha < this.marchaAntes)) this.bus.shift() }
+      const reducao = cb.marcha > 0 && cb.marcha < this.marchaAntes
+      if (this.bus) { if (!this.mudo && !(punta && reducao)) this.bus.shift() }
       else if (cb.marcha > this.marchaAntes && a.gas > 0.5) this.golpe("bandpass", 350, MIXAGEM.troca, 0.09, 110)
       // a redução com o giro lá em cima estoura no escape (render3d acende a chama junto):
       // uma rajada de pipocos graves e cheios (com o baque), cada um mais fraco, espaçados
       // como o motor engasgando
-      const n = estouroNaReducao(this.marchaAntes, cb.marcha, cb.rpm, c.def.motor.rpmCorte, v)
+      // (com o punta-tacco, reduzindo em seguida, um pipoco só: pipocosDoPunta)
+      let n = estouroNaReducao(this.marchaAntes, cb.marcha, cb.rpm, c.def.motor.rpmCorte, v), vol = 1
+      if (punta && reducao) {
+        const pp = pipocosDoPunta(n, this.reduziuEm < 0 ? Infinity : t - this.reduziuEm)
+        n = pp.n; vol = pp.volume
+      }
+      if (reducao) this.reduziuEm = t
       let em = 0.02
       for (let k = 0; k < n; k++) {
-        this.pipoco(MIXAGEM.estouro * (1 - k * 0.13), 140 + Math.random() * 160, PIPOCOS.grave.min + Math.random() * (PIPOCOS.grave.max - PIPOCOS.grave.min), em)
+        this.pipoco(MIXAGEM.estouro * vol * (1 - k * 0.13), 140 + Math.random() * 160, PIPOCOS.grave.min + Math.random() * (PIPOCOS.grave.max - PIPOCOS.grave.min), em)
         em += 0.045 + Math.random() * 0.05
       }
     }
@@ -905,6 +982,7 @@ export class SomMotor {
    * velho e abre um novo, ligado como o do começo (saída, acústica, mudo e volumes).
    */
   trocarMotor(id: MotorV4) {
+    this.motorId = id
     if (!this.bus) return
     let bus: AudioBus | null = null
     try {
