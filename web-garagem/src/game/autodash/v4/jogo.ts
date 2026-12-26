@@ -187,8 +187,8 @@ export const FIM_DE_PROVA = { ritmo: 18, freio: 0.3 }
 /** s que o aviso "ir ao box?" fica na tela. */
 export const BOX_AVISO = 8
 
-/** Pódio: s entre a bandeirada do jogador e os três primeiros nele; `voltaDeVolta`: s que ele espera o carro chegar ao box. */
-export const JOGO_PODIO = { espera: 3, voltaDeVolta: 45 }
+/** Pódio: s entre a bandeirada do jogador e os três primeiros nele. */
+export const JOGO_PODIO = { espera: 3 }
 /** s que o guincho leva para chegar ao carro destruído (dono, 09/12: "uns 15 s"). */
 export const GUINCHO = 15
 /** "Vai chover": o quanto a pista molha (0,35 a 0,65) até o rival `k` ir buscar o pneu de chuva (cada um no seu). */
@@ -971,8 +971,6 @@ export class JogoV4 {
 
   pneuDoRival(nome: string): Composto { return mBox.pneuDoRival(this, nome) }
 
-  /** Depois da bandeirada, com pit lane: o pódio espera o carro parar no box (ou este tempo do mundo). */
-  voltaDeVoltaAte: number | null = null
   /** A volta de desaceleração do jogador até a garagem (montada longe da entrada do box). */
   boxFinal: ParadaRival | null = null
   private pilotoDoFim: { calma: number; piloto: Piloto } | null = null
@@ -1021,7 +1019,6 @@ export class JogoV4 {
     this.resultadoFinal = null
     this.espectador = null; this.cena.olharDe = null
     this.podioEm = null
-    this.voltaDeVoltaAte = null
     this.boxFinal = null
     this.cena.esconderPodio()
     descartarVolta(this.telemetria)
@@ -1151,6 +1148,8 @@ export class JogoV4 {
     return l
   }
   private readonly quemCorre: { nome: string; m: number; v: number }[] = []
+  /** Para a direção de prova (vigiarDirecao): criada uma vez, o passo não cria closure. */
+  readonly foraDaPista = (nome: string) => mCor.foraDaPista(this, nome)
 
   /** O modo Trânsito vale aqui? (não no desafio de amigo nem na sala ao vivo) */
   get temTransito() { return this.modoTransito && !this.desafio }
@@ -1365,7 +1364,6 @@ export class JogoV4 {
       } else if (!this.corrida && !segura && this.bandeirasValem) this.passoBandeirasCorrida(w.t)
       else if (this.scNaSalaComanda) this.passoBandeirasCorrida(w.t)
       else if (this.filaNaSala) { this.filaNaSala = false; for (const r of this.rivais) { r.mente.amarela = false; r.mente.fila = null } }
-      if (this.voltaDeVoltaAte !== null && (w.box.parado || w.t >= this.voltaDeVoltaAte)) { this.voltaDeVoltaAte = null; this.podioEm = w.t + 0.8 }
       // quem está assistindo termina de ver: o pódio espera ele voltar
       if (this.podioEm !== null && w.t >= this.podioEm && !this.espectador) { this.podioEm = null; this.subirAoPodio() }
       if (acabou) continue // depois da chegada nada conta: nem volta, nem setor, nem telemetria

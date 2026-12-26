@@ -10,8 +10,8 @@ import { CONTATO, RIVAIS, VISUAIS_RIVAIS, casaDaGrade, casaDoJogador, colisoes, 
 import { lerJeitoDosRivais } from "./opcoes"
 import { BOX_RIVAL, naJanela, paradaFinal, passoDoBox } from "./boxRival"
 import { comandar } from "./piloto"
-import { PIT, entre, equipeVisivel, faixaTrabalho } from "./pit"
-import { type Corredor, hashSemente, distanciaCorrida, irritou, tocou } from "./disputa"
+import { PIT, entre, equipeVisivel, faixaTrabalho, foraDoAsfalto } from "./pit"
+import { type Corredor, hashSemente, distanciaCorrida, freandoDeTeste, irritou, tocou } from "./disputa"
 import { aoLongo } from "./mundo"
 import { PASSO, pontoLateral, projetar } from "./pista"
 import { CARROS } from "./carros"
@@ -21,7 +21,7 @@ import { JEITO_TREINO, aulaAtual, segurarTreino, posicionarAula } from "./escola
 import { ARRANCADA } from "./arrancada"
 import { fecharVoltaDrift, quebrarDrift } from "./drift"
 import { temposDaEtapa } from "./campeonato"
-import { gradeSemClassificacao, CORRIDA, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, resultado } from "./corrida"
+import { gradeSemClassificacao, CORRIDA, type Resultado, gradeMarcada, EU, EVENTO, abandonar, abrirClassificacao, casaNaGrade, tempoCorrida, fecharVoltaClass, largar, montarGrade, novaCorrida, resultado, type InfracaoDirecao, type NoContato, julgarContato, vigiarDirecao } from "./corrida"
 import { naPistaSC, novoSafetyCar } from "./safetycar"
 import { novasBandeiras } from "./bandeiras"
 import { bater } from "./trafego"
@@ -372,6 +372,29 @@ export function passoDestruidos(jg: Jogo) {
 const OUTROS: Corredor[] = []
 const CARROS_DO_PASSO: Carro[] = []
 
+/** Os dois lados do contato para a direção de prova (rascunho: julgarContato só guarda os nomes). */
+const NO_A = {} as NoContato, NO_B = {} as NoContato
+
+function noContato(jg: Jogo, no: NoContato, k: number) {
+  const r = k === 0 ? null : jg.rivais[k - 1]
+  no.nome = r ? r.nome : EU; no.c = r ?? jg.mundo; no.testando = r ? freandoDeTeste(r.mente) : false
+  return no
+}
+
+/** O carro inteiro de `nome` está fora do asfalto? (vigiarDirecao, via jg.foraDaPista) */
+export function foraDaPista(jg: Jogo, nome: string): boolean {
+  let o: Corredor = jg.mundo
+  if (nome !== EU) for (const r of jg.rivais) if (r.nome === nome) { o = r; break }
+  return foraDoAsfalto(jg.pista, o.proj.s, o.proj.lado, o.carro.def.largura / 2)
+}
+
+/** O aviso da punição: a do jogador, e a de um rival por algo contra ele (entre rivais, nada). */
+function avisarPunicao(jg: Jogo, x: InfracaoDirecao) {
+  const pena = `+${CORRIDA.penalidade} s`
+  if (x.nome === EU) jg.radio(`${pena} · ${x.motivo}`, `Direção de prova: contra ${x.vitima}`)
+  else if (x.vitima === EU) jg.radio(`${x.nome} ${pena}`, `Direção de prova: ${x.motivo}`)
+}
+
 export function passoRivaisDoJogo(jg: Jogo, dt: number) {
   const w = jg.mundo, rs = jg.rivais
   // sala ao vivo: os bots enxergam todo mundo, mas sem batida com a gente (como entre jogadores)
@@ -393,6 +416,9 @@ export function passoRivaisDoJogo(jg: Jogo, dt: number) {
   if (sc) jg.baterNoSC(sc, dt)
   jg.toqueCarro = null
   if (!rs.length) return
+  // a direção de prova (corrida.ts, estudo 22) só na corrida solo: na sala ninguém julga (lá não há
+  // batida entre jogadores, e a penalidade do host não viaja no protocolo)
+  const corrida = jg.corrida, jaPunidos = corrida?.infracoesDirecao?.length ?? 0
   // um evento por contato (ou um toque forte no meio dele), como no muro; o rival tocado
   // fica cauteloso um instante (disputa.ts)
   const carros = CARROS_DO_PASSO
@@ -401,6 +427,7 @@ export function passoRivaisDoJogo(jg: Jogo, dt: number) {
   carros.length = 0
   for (const t of toques) {
     const forte = t.novo || t.vn > CONTATO.raspao
+    if (corrida && t.novo) julgarContato(corrida, jg.mundo.t, jg.pista.comprimento, noContato(jg, NO_A, t.a), noContato(jg, NO_B, t.b), t.vn)
     for (const k of [t.a, t.b]) {
       if (k === 0) {
         if (forte) w.impacto = Math.max(w.impacto, t.vn)
@@ -420,6 +447,10 @@ export function passoRivaisDoJogo(jg: Jogo, dt: number) {
       }
     }
   }
+  if (!corrida) return
+  vigiarDirecao(corrida, jg.mundo.t, jg.foraDaPista)
+  const punidos = corrida.infracoesDirecao
+  if (punidos) for (let k = jaPunidos; k < punidos.length; k++) avisarPunicao(jg, punidos[k])
 }
 
 /** Semáforo: avança, toca os sons e diz se o carro ainda fica preso. */

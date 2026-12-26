@@ -223,7 +223,7 @@ function Oficina({ s }: { s: Sessao }) {
           <button type="button" onClick={() => setGaragem(true)} className={`${BOTAO_LEVE} ml-auto`}><Paintbrush className="size-4" /> Garagem</button>
         </div>
         <PreviaCarro def={carro.def} visual={visual} rotulo={`Prévia do ${carro.nome} sorteado girando`} className="aspect-[16/9]" />
-        {garagem && <Garagem carro={carro.id} aoFechar={() => { setGaragem(false); const v = lerVisual(carro.id); setVisual(v); mandar({ visual: v }) }} />}
+        {garagem && <Garagem carro={carro.id} semMecanica aoFechar={() => { setGaragem(false); const v = lerVisual(carro.id); setVisual(v); mandar({ visual: v }) }} />}
         <p className="text-[11px] text-muted-foreground">Na Garagem, só a estética vale aqui: a mecânica da sala é a desta oficina.</p>
         <Seletor nome="Acerto" valor={acertoId} aoMudar={(id) => { setAcertoId(id); mandar({ acerto: id }) }} classeOpcao={OPCAO_COMPACTA}
           opcoes={carro.acertos.map((a) => ({ valor: a.id, rotulo: a.nome, titulo: a.resumo }))} dica={acertoDe(carro, acertoId).resumo} />
