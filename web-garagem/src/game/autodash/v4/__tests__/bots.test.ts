@@ -259,12 +259,16 @@ describe("bots: traçado com personalidade", () => {
 })
 
 describe("bots: mais vida", () => {
-  it("tocado pelo jogador, o rival fica bravo por 8 s e depois volta ao normal", () => {
+  // estudo 22: o rancor depende do estilo e do nível (o limpo, e todos nos "educados", seguem com os
+  // 8 s de antes; o duro guarda 30 s). VIDAL é limpo; ROCHA, sujo (duro no nível padrão)
+  it("tocado pelo jogador, o rival fica bravo pelo rancor dele (8 s no limpo) e depois volta ao normal", () => {
     const { rs, w } = montarCorrida(serra, 3, "pareo", 1)
-    const m = rs[0].mente
-    irritou(m)
-    expect(m.bravo).toBe(DISPUTA.bravo)
+    const vidal = rs.find((r) => r.nome === "VIDAL")!.mente, rocha = rs.find((r) => r.nome === "ROCHA")!.mente
+    irritou(vidal); irritou(rocha)
+    expect(vidal.bravo).toBe(DISPUTA.bravo)
+    expect(rocha.bravo).toBe(30)
     for (let k = 0; k < 9 * HZ; k++) passoRivais(rs, serra, null, dt, [w])
-    expect(m.bravo).toBeLessThanOrEqual(0)
+    expect(vidal.bravo).toBeLessThanOrEqual(0)
+    expect(rocha.bravo).toBeGreaterThan(20)
   })
 })

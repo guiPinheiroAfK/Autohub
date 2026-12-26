@@ -20,16 +20,20 @@ import { VISUAL_PADRAO, type VisualCarro, formaDoCarro } from "../visual"
 import type { VisualPiloto } from "../traje"
 import { defDe } from "../salvos"
 import { carroDaFisica } from "./fantasma-amigo"
-import { CFG_PADRAO, type CfgSala, type Evento, type Jogador, MAX_JOGADORES, type Pacote, type PistaDaSala, type PlacarSala, VERSAO_PROTOCOLO, escreverPacote, juntarPacotes, lerPacote, lerPacotes } from "./protocolo"
+import { type JeitoDosRivais } from "../disputa"
+import { type Preparacao, preparar } from "../preparacao"
+import { limparPrep, orcamentoDo } from "./oficina"
+import { CFG_PADRAO, type CfgSala, type ClasseSorteio, type EstadoSorteio, type Evento, type Jogador, MAX_JOGADORES, type Pacote, type PistaDaSala, type PlacarSala, VERSAO_PROTOCOLO, escreverPacote, juntarPacotes, lerPacote, lerPacotes } from "./protocolo"
 import { REMOTO, Remoto } from "./remoto"
 import { ehTransito } from "./transito-sala"
 import type { Agenda, Canal } from "./transporte"
 
 /** Quem eu sou na sala (vai no "ola"). */
 export interface EuNaSala { nome: string; idFisica: string; carro: string; pintura: number; visual: VisualCarro; piloto?: VisualPiloto }
-export interface ConfigSala { pista: string; voltas: number; fisica: number }
-/** O meu carro na espera: o acerto (no idFisica), a estética e se estou pronto. */
-export interface Perfil { idFisica: string; carro: string; visual: VisualCarro; pronto: boolean }
+/** `rivais`: o jeito dos bots que a sala começa (o do lobby); sem dizer, o padrão. */
+export interface ConfigSala { pista: string; voltas: number; fisica: number; rivais?: JeitoDosRivais }
+/** O meu carro na espera: o acerto (no idFisica), a estética, a preparação (só no sorteio) e se estou pronto. */
+export interface Perfil { idFisica: string; carro: string; visual: VisualCarro; pronto: boolean; prep?: Preparacao }
 
 export const SALA = {
   /** Da ordem de largar até o semáforo começar (ms): dá tempo de todos trocarem de tela. */
@@ -47,6 +51,13 @@ export const SALA = {
   fechaClassif: 2500,
 }
 
+/**
+ * A pista de uma sala de sorteio antes de sortear (vai na API e no "ola"): quem entra ainda não
+ * sabe a pista; o dono sorteia depois da votação e manda no evento da sala (online/sorteio.ts).
+ */
+export const PISTA_SORTEIO = "sorteio"
+export const ehSorteio = (pista: string) => pista === PISTA_SORTEIO
+
 export type Ordem = { id: number; tempo: number | null }[]
 
 /** A sala é de arrancada (402 m lado a lado, arrancada.ts) e não de voltas. */
@@ -61,10 +72,17 @@ export const temVoltas = (pista: string) => !ehArrancada(pista) && !ehRodovia(pi
  */
 export const maxJogadores = (pista: string) => ehArrancada(pista) ? 2 : ehRodovia(pista) ? 8 : MAX_JOGADORES
 
-/** A física de um jogador pelo id (o carro do CARCARÁ leva o acerto no id). */
-export function defDoJogador(idFisica: string): CarroDef | null {
+/** A física de um jogador pelo id (o carro do CARCARÁ leva o acerto no id), com a preparação da oficina do sorteio. */
+export function defDoJogador(idFisica: string, prep?: Preparacao | null): CarroDef | null {
   const q = carroDaFisica(idFisica)
-  return q ? defDe(q.carro, q.acerto) : null
+  return q ? preparar(defDe(q.carro, q.acerto), prep) : null
+}
+
+/** A física de cada jogador, guardada (a preparação refaz o carro inteiro); quem muda o jogador apaga. */
+const defs = new WeakMap<Jogador, CarroDef | null>()
+export function defDeJogador(j: Jogador): CarroDef | null {
+  if (!defs.has(j)) defs.set(j, defDoJogador(j.idFisica, j.prep))
+  return defs.get(j) ?? null
 }
 
 /** Este carro corre nesta sala? A picape só na arrancada. */
@@ -73,7 +91,7 @@ function carroServe(idFisica: string, pista: string): boolean {
   return !!q && (!q.carro.so || ehArrancada(pista))
 }
 
-/** O bot k da sala: um rival (nome, número, equipe) no carro da sala, na asa de fábrica. */
+/** O bot k da sala: um rival (nome, número, equipe) no carro dado (o da sala ou o sorteado), na asa de fábrica. */
 export function botDaSala(k: number, id: number, carro: string): Jogador {
   const c = GARAGEM.find((x) => x.id === carro) ?? CARRO_PADRAO, q = RIVAIS[k % RIVAIS.length], estilo = VISUAIS_RIVAIS[k % VISUAIS_RIVAIS.length] ?? {}
   const visual: VisualCarro = { ...VISUAL_PADRAO, ...estilo, forma: formaDoCarro(c.id), pintura: q.pintura, numero: q.numero ?? 0 }
@@ -126,6 +144,8 @@ export abstract class Sessao {
   abstract enviarVolta(tempo: number | null): void
   /** O meu placar no trânsito. */
   abstract enviarPlacar(p: PlacarSala): void
+  /** O meu voto na sala de sorteio. */
+  abstract votar(classe: ClasseSorteio, classif: boolean): void
   abstract fechar(): void
   abstract get host(): boolean
   /** Ida e volta até o host (ms) de um jogador, quando se sabe. */
@@ -152,8 +172,8 @@ export abstract class Sessao {
     const j = this.jogadores.find((x) => x.id === p.id)
     if (!j) return
     let r = this.remotos.get(p.id)
-    if (!r || r.def.id !== j.idFisica) {
-      const def = defDoJogador(j.idFisica) ?? ACERTO_PADRAO.def
+    const def = defDeJogador(j) ?? ACERTO_PADRAO.def
+    if (!r || r.def.id !== def.id) {
       r = new Remoto(def)
       this.remotos.set(p.id, r)
     }
@@ -210,8 +230,8 @@ export class SalaHost extends Sessao {
   constructor(agenda: Agenda, eu: EuNaSala, cfg: ConfigSala) {
     super(agenda, cfg)
     this.fisica = cfg.fisica
-    this.cfg = { ...CFG_PADRAO, carro: eu.carro }
-    this.jogadores = [{ id: 0, ...eu, pronto: true, bot: false }]
+    this.cfg = { ...CFG_PADRAO, carro: eu.carro, rivais: cfg.rivais ?? CFG_PADRAO.rivais }
+    this.jogadores = [{ id: 0, ...eu, pronto: !ehSorteio(cfg.pista), bot: false }]
     this.nomes.set(0, eu.nome)
     this.vigiar()
   }
@@ -255,6 +275,7 @@ export class SalaHost extends Sessao {
     if (e.t === "ola") {
       if (c.jogador) return
       if (e.v !== VERSAO_PROTOCOLO || e.fisica !== this.fisica) return this.recusar(c, "Vocês estão em versões diferentes do jogo: os dois precisam recarregar a página.")
+      if (this.cfg.sorteio && this.cfg.sorteio.fase !== "espera") return this.recusar(c, "O sorteio desta sala já começou: procure outra.")
       if (e.pista !== this.pista) return this.recusar(c, "A sala está em outra pista.")
       if (!carroServe(e.idFisica, this.pista)) return this.recusar(c, "Carro desconhecido: recarregue a página.")
       if (this.largada || this.cfg.iniciou) return this.recusar(c, "A corrida já começou.")
@@ -267,8 +288,10 @@ export class SalaHost extends Sessao {
       this.anunciarSala()
     } else if (e.t === "perfil" && c.jogador) {
       if (this.cfg.iniciou || !carroServe(e.idFisica, this.pista)) return
-      Object.assign(c.jogador, { idFisica: e.idFisica, carro: e.carro, visual: e.visual, pintura: e.visual.pintura, pronto: e.pronto })
+      if (!this.aplicarPerfil(c.jogador, e)) return
       this.anunciarSala()
+    } else if (e.t === "voto" && c.jogador) {
+      this.registrarVoto(c.jogador.id, e.classe, e.classif)
     } else if (e.t === "ping") {
       c.canal.enviarEvento({ t: "pong", a: e.a, h: this.agoraSala() })
     } else if (e.t === "pong") {
@@ -282,12 +305,15 @@ export class SalaHost extends Sessao {
     }
   }
 
-  /** Os bots: até `cfg.bots`, no que sobra das vagas (ids de cima para baixo), no carro da sala. */
+  /** O carro de cada bot na sala de sorteio (vazio: todos no carro da sala). */
+  private carrosBots: readonly string[] = []
+
+  /** Os bots: até `cfg.bots`, no que sobra das vagas (ids de cima para baixo), no carro da sala ou no sorteado. */
   private montarBots() {
     const max = maxJogadores(this.pista), humanos = this.humanos
     const n = !temVoltas(this.pista) ? 0 : Math.max(0, Math.min(this.cfg.bots, max - humanos.length))
     const livres = Array.from({ length: max }, (_, k) => max - 1 - k).filter((id) => !humanos.some((j) => j.id === id))
-    this.jogadores = [...humanos, ...livres.slice(0, n).map((id, k) => botDaSala(k, id, this.cfg.carro))]
+    this.jogadores = [...humanos, ...livres.slice(0, n).map((id, k) => botDaSala(k, id, this.carrosBots[k] ?? this.cfg.carro))]
   }
 
   /** O dono muda a sala na espera: carro de todos, voltas, bots, nível, classificação. */
@@ -303,13 +329,59 @@ export class SalaHost extends Sessao {
     this.anunciarSala()
   }
 
-  /** Todos (a gente; o dono larga por todos) prontos para começar. */
-  get todosProntos() { return this.humanos.every((j) => j.id === 0 || j.pronto) }
+  /** Todos (a gente; o dono larga por todos, menos no sorteio, onde ele também marca) prontos para começar. */
+  get todosProntos() { return this.humanos.every((j) => (j.id === 0 && !this.cfg.sorteio) || j.pronto) }
 
   perfil(p: Perfil) {
     const eu = this.jogadores[0]
     if (this.cfg.iniciou) return
-    Object.assign(eu, { idFisica: p.idFisica, carro: p.carro, visual: p.visual, pintura: p.visual.pintura, pronto: true })
+    if (!this.aplicarPerfil(eu, { ...p, pronto: this.cfg.sorteio ? p.pronto : true })) return
+    this.anunciarSala()
+  }
+
+  /**
+   * O perfil de um jogador. No sorteio: só na oficina, só no carro que saiu para ele e com a
+   * preparação dentro do orçamento (oficina.ts); fora do sorteio, sem preparação (o carro original).
+   */
+  private aplicarPerfil(j: Jogador, p: Perfil): boolean {
+    const s = this.cfg.sorteio
+    if (s && (s.fase !== "oficina" || p.carro !== j.carro)) return false
+    const carro = GARAGEM.find((c) => c.id === p.carro)
+    const prep = s && carro ? limparPrep(carro, p.prep, orcamentoDo(carro, s.orcamento)) : undefined
+    Object.assign(j, { idFisica: p.idFisica, carro: p.carro, visual: p.visual, pintura: p.visual.pintura, pronto: p.pronto, prep })
+    if (!prep) delete j.prep
+    defs.delete(j)
+    return true
+  }
+
+  /** O voto de um jogador (só na votação; votar de novo troca o voto). */
+  private registrarVoto(id: number, classe: ClasseSorteio, classif: boolean) {
+    const s = this.cfg.sorteio
+    if (!s || s.fase !== "votacao" || this.cfg.iniciou) return
+    this.cfg = { ...this.cfg, sorteio: { ...s, votos: [...s.votos.filter((v) => v.id !== id), { id, classe, classif }] } }
+    this.anunciarSala()
+  }
+  votar(classe: ClasseSorteio, classif: boolean) { this.registrarVoto(0, classe, classif) }
+
+  /** O estado do sorteio (online/sorteio.ts conduz). */
+  mudarSorteio(s: EstadoSorteio) { if (!this.cfg.iniciou) { this.cfg = { ...this.cfg, sorteio: s }; this.anunciarSala() } }
+
+  /**
+   * Depois do sorteio: a pista e o carro de cada um (no acerto de fábrica, sem preparação e sem
+   * pronto). A estética de cada um segue, na forma do carro novo, até ele mandar a dele.
+   */
+  sortear(pista: string, carros: ReadonlyMap<number, string>, carrosBots: readonly string[] = []) {
+    if (this.cfg.iniciou) return
+    this.pista = pista
+    this.carrosBots = carrosBots
+    for (const j of this.humanos) {
+      const c = GARAGEM.find((x) => x.id === carros.get(j.id))
+      if (!c) continue
+      Object.assign(j, { carro: c.id, idFisica: defDe(c, c.acertos[0]).id, visual: { ...j.visual, forma: formaDoCarro(c.id) }, pronto: false })
+      delete j.prep
+      defs.delete(j)
+    }
+    this.montarBots()
     this.anunciarSala()
   }
 
@@ -541,12 +613,13 @@ export class SalaConvidado extends Sessao {
     if (this.hostSaiu || this.cfg.iniciou) return
     // já mostra aqui; a sala confirma
     const eu = this.euJogador
-    if (eu) Object.assign(eu, { idFisica: p.idFisica, carro: p.carro, visual: p.visual, pintura: p.visual.pintura, pronto: p.pronto })
+    if (eu) { Object.assign(eu, { idFisica: p.idFisica, carro: p.carro, visual: p.visual, pintura: p.visual.pintura, pronto: p.pronto, prep: p.prep }); if (!p.prep) delete eu.prep; defs.delete(eu) }
     this.canal.enviarEvento({ t: "perfil", ...p })
     this.mudou()
   }
   enviarVolta(tempo: number | null) { if (!this.hostSaiu) this.canal.enviarEvento({ t: "volta", tempo }) }
   enviarPlacar(p: PlacarSala) { this.placares.set(this.eu, p); if (!this.hostSaiu) this.canal.enviarEvento({ t: "placar", ...p }) }
+  votar(classe: ClasseSorteio, classif: boolean) { if (!this.hostSaiu) this.canal.enviarEvento({ t: "voto", classe, classif }) }
   enviarEstado(p: Pacote) { if (!this.hostSaiu) this.canal.enviarEstado(escreverPacote(p)) }
   chegada(tempo: number | null) { if (!this.hostSaiu) this.canal.enviarEvento({ t: "chegada", tempo }) }
 

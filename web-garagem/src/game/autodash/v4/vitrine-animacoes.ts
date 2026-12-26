@@ -22,6 +22,8 @@ import { type Pista, pontoLateral, projetar } from "./pista"
 import { lerPiloto } from "./traje"
 import { LARGADA } from "./largada"
 import type { NoPodio } from "./podio"
+import { NOME_ETAPA, cerimoniaAtiva } from "./fim-de-corrida"
+import { tocarDoFim } from "./som-champanhe"
 import type { Cena3D } from "./render3d"
 import type { SomMotor } from "./som"
 import { OuvidoDaCamera } from "./som-de-fora"
@@ -36,6 +38,9 @@ export const CENAS_ANIMACAO = [
   { id: "torcida", nome: "Torcida", dica: "levanta quando o carro passa" },
   { id: "festa", nome: "Torcida na festa", dica: "a arquibancada comemora o fim da prova" },
   { id: "podio", nome: "Pódio", dica: "troféu erguido, a garrafa chacoalha e estoura o champanhe, papel picado" },
+  // estudo 22, frente 7 (fim-de-corrida.ts): a cerimônia de verdade, repetindo
+  { id: "champanhe", nome: "Champanhe no pódio", dica: "os troféus entregues, o vencedor chacoalha, a rolha voa e o jato cai em arco nos outros" },
+  { id: "fim", nome: "Fim de corrida inteiro", dica: "a volta de desaceleração na TV, a fila no parque fechado, a festa da equipe e o pódio" },
   { id: "capotar", nome: "Capotagem", dica: "escorrega de lado, tropeça na salsicha e rola (física de verdade)" },
   { id: "volante", nome: "Volante no cockpit", dica: "gira como um volante de verdade: rua 900°, GT 540°, protótipo 360°" },
   { id: "piloto", nome: "Piloto ao volante", dica: "braços no aro, troca de pegada no grampo, mão no câmbio e a cabeça na tangência" },
@@ -45,6 +50,8 @@ export const CENAS_ANIMACAO = [
   { id: "freio", nome: "Freio quente", dica: "de 250 a 70 km/h: o disco da frente passa de 500 °C e brilha" },
   { id: "alavanca", nome: "Sequencial na alavanca", dica: "de dentro: puxa para trás sobe, empurra para a frente reduz; na freada a mão fica na alavanca" },
   { id: "borboleta", nome: "Borboleta no volante", dica: "de dentro: a direita sobe, a esquerda reduz; as borboletas giram com o volante" },
+  // estudo 22, frente 6 (molhado3d.ts): de noite e na chuva por cima de qualquer prova
+  { id: "chuva", nome: "Chuva de verdade", dica: "de dentro: as gotas descem, sobem com a velocidade e o limpador varre; de fora: os faróis atravessam a chuva no asfalto molhado" },
 ] as const
 
 /** Os ciclos das cenas novas (s): a largada (luzes a cada LARGADA.intervalo), a batida e a freada. */
@@ -63,7 +70,14 @@ export const BATIDA_RIVAL = { antes: 25, frente: 10, quica: 10, frear: 4, endire
  */
 export const CENAS_TROCA = { acelera: 6, freia: 1.8, roda: 1.5, de: 50 / 3.6, ate: 190 / 3.6 }
 /** As cenas vistas do banco (câmera 3). */
-const DE_DENTRO = new Set(["volante", "alavanca", "borboleta"])
+const DE_DENTRO = new Set(["volante", "alavanca", "borboleta", "chuva"])
+
+/**
+ * A cena da chuva (estudo 22, frente 6): `dentro` s no banco (parado por `parado` s, depois
+ * arrancando até `kmh`) e `fora` s olhando da beira da pista, a `alto` m, o carro passar a `passa`
+ * km/h; a câmera fica `antes` m depois do começo da passagem.
+ */
+export const CHUVA_VITRINE = { dentro: 10, parado: 2.5, kmh: 130, fora: 8, passa: 95, alto: 1.1, antes: 110 }
 
 /** O carro solto: a capotagem é só a física (capotar.ts). */
 const SOLTO: Comando = { volante: 0, angulo: 0, gas: 0, freio: 0, mao: false }
@@ -103,13 +117,14 @@ export class VitrineAnimacoes {
   private som: SomMotor | null
   private top: NoPodio[]
 
-  constructor(p: Pista, c3: Cena3D, def: CarroDef, visual: VisualCarro, som: SomMotor | null) {
+  constructor(p: Pista, c3: Cena3D, def: CarroDef, visual: VisualCarro, som: SomMotor | null, cena?: string) {
     this.p = p; this.c3 = c3; this.som = som
     this.carro = novoCarro(def)
     this.def = def
     this.modoAntes = c3.modoCamera
     this.top = [{ nome: "VOCÊ", def, visual, piloto: lerPiloto() }, { nome: "ROCHA", def, visual }, { nome: "KATO", def, visual }]
-    this.trocar(0)
+    // o tour das novidades (tour.ts) abre direto numa cena; sem id (ou desconhecido), a primeira
+    this.trocar(Math.max(0, CENAS_ANIMACAO.findIndex((c) => c.id === cena)))
   }
 
   /** A parada da cena (o carro batido de propósito) e o último ciclo em que ele foi batido. */
@@ -134,8 +149,10 @@ export class VitrineAnimacoes {
     this.carro.cambio.manual = false
     if (CENAS_ANIMACAO[this.cena].id === "largada") this.c3.reiniciarGrade()
     if (CENAS_ANIMACAO[this.cena].id !== "largada") this.c3.luzesLargada(0)
-    if (CENAS_ANIMACAO[this.cena].id === "podio") this.c3.mostrarPodio(this.top)
+    if (idCena === "podio") this.c3.mostrarPodio(this.top)
+    else if (idCena === "champanhe" || idCena === "fim") this.c3.mostrarPodio(this.top, { desde: idCena === "fim" ? "chegada" : "podio", repete: true })
     else this.c3.esconderPodio()
+    this.c3.chuvaDeVitrine?.(idCena === "chuva")
   }
 
   /**
@@ -368,6 +385,25 @@ export class VitrineAnimacoes {
         extra = bateu ? `bateu a ${Math.round(R.antes * 3.6)} km/h · ${Math.round(Math.hypot(r.vx, r.vy) * 3.6)} km/h agora` : `${Math.round(R.antes * 3.6)} km/h rente ao muro`
       }
       i = this.por(60, -lado * (p.meia - 1.5), 0) // o seu carro fica parado atrás da câmera
+    } else if (id === "chuva") {
+      // de dentro: parado as gotas descem, arrancando elas param e depois o vento as leva para cima, e o
+      // limpador varre; de fora, de noite, o carro passa com os faróis atravessando a chuva
+      const C = CHUVA_VITRINE, u = this.t % (C.dentro + C.fora)
+      if (u < this.uAntes) this.sFreio = 0
+      this.uAntes = u
+      if (u < C.dentro) {
+        const vmax = C.kmh / 3.6, v = Math.min(vmax, (vmax / (C.dentro - C.parado)) * Math.max(0, u - C.parado))
+        this.sFreio += v * dt
+        i = this.por(this.sFreio % p.comprimento, 0, v)
+        c.ay = v * v * p.k[i]
+        extra = `de dentro · ${Math.round(v * 3.6)} km/h · ${v < 8 ? "a água desce" : v < 22 ? "a água para" : "o vento leva a água para cima"}`
+      } else {
+        const v = C.passa / 3.6, s0 = 150, s = s0 - C.antes + v * (u - C.dentro)
+        i = this.por(s, 0, v)
+        const j = i0(p, s0), q = pontoLateral(p, j, p.meia + 1.2)
+        olhar = { de: [q.x, q.y, p.z[j] + C.alto], para: [c.x, c.y, p.z[i] + 0.7], fov: 42 }
+        extra = "de fora · os faróis atravessam a chuva e riscam o asfalto molhado"
+      }
     } else if (id === "freio") {
       // acelera até 250 km/h e freia forte até 70: o disco esquenta na freada (freio3d.ts)
       const F = CENAS_NOVAS.freio, u = this.t % (F.acelera + F.freia)
@@ -383,7 +419,7 @@ export class VitrineAnimacoes {
       i = this.por(-200, 0, 0) // fora da vista do pódio
     }
     if (id !== "box" && id !== "pneus" && id !== "abastece" && id !== "batida" && c.dano) c.dano = undefined
-    if (id !== "piloto" && id !== "freio" && id !== "alavanca" && id !== "borboleta") { c.ay = 0; c.ax = 0 }
+    if (id !== "piloto" && id !== "freio" && id !== "alavanca" && id !== "borboleta" && id !== "chuva") { c.ay = 0; c.ax = 0 }
     this.c3.olharDe = olhar
     if (id !== "rival") this.semRival(dt)
     this.c3.desenharBox(this.lista, bandeira, dt)
@@ -391,6 +427,10 @@ export class VitrineAnimacoes {
     // o ouvido na câmera da cena: na torcida e na bandeirada o carro chega, passa e vai embora
     if (this.som) { this.ouvido.daCamera(this.c3.camera, dt); this.som.ouvir(this.ouvido.de(c)) }
     this.som?.atualizar(c, { gas: c.vx > 1 ? 0.9 : 0, zebra: 0, grama: 0, brita: 0, impacto: 0, raspa: 0, ar: c.vx })
+    // os sons da cerimônia (a rolha, o jato, a torcida), ouvidos da câmera dela
+    const fim = (id === "champanhe" || id === "fim") ? cerimoniaAtiva() : null, som = this.som
+    if (fim && fim.nSons) { const cam = this.c3.camera.position; if (som) fim.tirarSons((s) => tocarDoFim(som, s, cam.x, cam.z)); else fim.nSons = 0 }
+    if (fim) extra = `${NOME_ETAPA[fim.etapa]} · ${fim.t.toFixed(1)} s`
     this.letreiro(hud, id === "volante" ? `volante ${Math.round((this.c3.volanteNaMao ?? 0) * 180 / Math.PI)}° · rodas ${Math.round(c.delta * 180 / Math.PI)}°` : id === "capotar" ? "esta pista não tem salsicha" : extra)
     return i
   }
@@ -425,6 +465,7 @@ export class VitrineAnimacoes {
   }
 
   sair() {
+    this.c3.chuvaDeVitrine?.(false)
     this.c3.modoCamera = this.modoAntes
     this.c3.luzesLargada(0)
     this.carro.cambio.manual = false

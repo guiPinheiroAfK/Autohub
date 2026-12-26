@@ -94,14 +94,15 @@ function mudou(a: CarroDef, b: CarroDef): string[] {
 describe("cada peça muda só o que diz", () => {
   const d = def("kitsune")
   it.each([
-    ["turbo", 1, ["id", "motor.curva"]],
-    ["turbo", 2, ["id", "motor.curva", "motor.turbo"]],
+    // (estudo 22: o turbo e o nitro também fazem o motor gastar mais com o dano ligado: `durabilidade`)
+    ["turbo", 1, ["durabilidade", "id", "motor.curva"]],
+    ["turbo", 2, ["durabilidade", "id", "motor.curva", "motor.turbo"]],
     ["suspensao", 2, ["altura", "equilibrio", "id", "suspensao"]],
     ["diferencial", 1, ["diferencial", "diferencialTravado", "id"]],
     ["diferencial", 3, ["diferencial", "diferencialTravado", "id"]],
     ["embreagem", 2, ["id", "motor.troca", "motor.volante"]],
     ["aero", 3, ["aeroFrente", "cda", "cla", "id"]],
-    ["nitro", 1, ["id", "inercia", "massa", "nitro"]],
+    ["nitro", 1, ["durabilidade", "id", "inercia", "massa", "nitro"]],
   ] as const)("%s %s", (g, k, chaves) => {
     expect(mudou(d, com(d, { [g]: k }))).toEqual([...chaves].sort())
   })

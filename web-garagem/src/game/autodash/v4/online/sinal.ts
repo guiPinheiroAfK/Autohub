@@ -102,13 +102,22 @@ export async function lerSala(code: string, buscar: Buscar = buscarPadrao, base 
  * O lado do convidado: manda a oferta e espera a resposta do host (consulta a cada 1 s, até
  * 40 s). Depois de receber, não chama mais a API.
  */
-export async function pedirEntrada(agenda: Agenda, code: string, peerId: string, nome: string, oferta: string, buscar: Buscar = buscarPadrao, base = "/api/autodash/v4"): Promise<string> {
+export async function pedirEntrada(agenda: Agenda, code: string, peerId: string, nome: string, oferta: string, buscar: Buscar = buscarPadrao, base = "/api/autodash/v4", desiste = SINAL.desiste): Promise<string> {
   await json(await postar(buscar, `${base}/sala/${code}/oferta`, { peerId, nome, oferta }))
   const t0 = agenda.agora()
   for (;;) {
     await new Promise<void>((ok) => agenda.depois(SINAL.resposta, ok))
     const { resposta } = await json<{ resposta: string | null }>(await buscar(`${base}/sala/${code}/resposta/${peerId}`))
     if (resposta) return resposta
-    if (agenda.agora() - t0 > SINAL.desiste) throw new Error("O dono da sala não respondeu. Ele ainda está na tela da sala?")
+    if (agenda.agora() - t0 > desiste) throw new Error("O dono da sala não respondeu. Ele ainda está na tela da sala?")
   }
+}
+
+/**
+ * A sala de sorteio aberta mais antiga desta versão da física (a API só lista as que nasceram
+ * há pouco: a votação fecha a sala), ou null. Quem acha entra; quem não acha cria e espera.
+ */
+export async function procurarSorteio(fisica: number, buscar: Buscar = buscarPadrao, base = "/api/autodash/v4"): Promise<string | null> {
+  const { code } = await json<{ code: string | null }>(await buscar(`${base}/sorteio?fisica=${fisica}`))
+  return typeof code === "string" && /^[A-Z0-9]{4}$/.test(code) ? code : null
 }

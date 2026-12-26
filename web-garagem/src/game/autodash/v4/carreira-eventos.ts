@@ -20,6 +20,7 @@ import { amassar, consertar, dicaDoEngenheiro, engenheiroDe, ENGENHEIROS } from 
 import { EMPRESARIO, comentarioDoEmpresario, escrever, novoArqui, provocacao } from "./carreira-mensagens"
 import { type Fato, adesivoDe, avancar, patrocinadorDe, textoDaMeta } from "./carreira-patrocinio"
 import { arquirrival, carroDoRival, contarPlacar, personaDe } from "./carreira-rivais"
+import { comHistoria, fecharCapitulo, jeitoDaCarreira, vestirProva } from "./carreira-historia"
 import {
   type EventoCarreira, NIVEL_CLASSE, NOME_TIPO, REGRA_TIPO, REPETE, dificuldade, eventosDaTemporada, nivelDe, proximoEvento, tituloDoNivel,
 } from "./carreira-temporada"
@@ -98,10 +99,13 @@ function gradeDe(nomes: readonly string[], semente: number): string[] {
   return g
 }
 
-/** Os extras da carreira em toda prova dela: peças, engenheiro, adesivo do patrocinador e a volta ao hub. */
-function daCarreira(c: Carreira): Pick<Prova, "prep" | "daCarreira" | "equipe" | "adesivo"> {
+/**
+ * Os extras da carreira em toda prova dela: peças, engenheiro, adesivo do patrocinador, a volta ao
+ * hub e o jeito dos rivais do capítulo da história (educados no começo, sujos no fim: estudo 22).
+ */
+function daCarreira(c: Carreira): Pick<Prova, "prep" | "daCarreira" | "equipe" | "adesivo" | "rivais"> {
   const e = engenheiroDe(c), adesivo = adesivoDe(c)
-  return { prep: prepDe(c, c.atual!), daCarreira: true, ...(e.equipe > 1 ? { equipe: e.equipe } : {}), ...(adesivo ? { adesivo } : {}) }
+  return { prep: prepDe(c, c.atual!), daCarreira: true, rivais: jeitoDaCarreira(c), ...(e.equipe > 1 ? { equipe: e.equipe } : {}), ...(adesivo ? { adesivo } : {}) }
 }
 
 /**
@@ -109,6 +113,11 @@ function daCarreira(c: Carreira): Pick<Prova, "prep" | "daCarreira" | "equipe" |
  * `semente` muda os rivais de uma tentativa para a outra.
  */
 export function provaDoEvento(c: Carreira, ev: EventoCarreira, acerto: string, semente: number): Prova {
+  const p = provaCrua(c, ev, acerto, semente)
+  return ev.historia ? vestirProva(ev, p) : p
+}
+
+function provaCrua(c: Carreira, ev: EventoCarreira, acerto: string, semente: number): Prova {
   const carro = c.atual!, classe = classeDo(carro)
   const base: Prova = {
     modo: "corrida", titulo: `Carreira · ${ev.nome}`, linha: `${NOME_TIPO[ev.tipo]} · ${ev.pista ? nomePista(ev.pista) : REGRA_TIPO[ev.tipo]}`,
@@ -141,7 +150,7 @@ export function provaDaEtapa(camp: Campeonato, c: Carreira): Prova | null {
   const p = proximaProva(camp, prepDe(c, camp.carro))
   if (!p) return null
   const e = engenheiroDe(c), adesivo = adesivoDe(c)
-  return { ...p, ...(e.equipe > 1 ? { equipe: e.equipe } : {}), ...(adesivo ? { adesivo } : {}) }
+  return { ...p, rivais: jeitoDaCarreira(c), ...(e.equipe > 1 ? { equipe: e.equipe } : {}), ...(adesivo ? { adesivo } : {}) }
 }
 
 // ---------- o resultado ----------
@@ -258,6 +267,8 @@ export function registrarCorrida(c: Carreira, prova: Prova, ordem: readonly { no
     n = pagarNota(n, ev, nota, texto, pos, ganhos).c
     if (ev.tipo === "aposta") n = resolverAposta(n, ev, !fora && pos === 1)
     n = comentarioDoEmpresario(n, ev.nome, fora && !elim ? null : pos, f.de)
+    // a prova-chave da história: o objetivo do capítulo, a reação do rival e o capítulo seguinte
+    if (ev.historia) n = fecharCapitulo(n, ev, { pos, fora: fora && !elim, ordem: lista, limpa, freioRua: (prova.prep?.freio ?? 0) === 0 }, ganhos)
   }
   n = patrocinar(n, { pos: fora ? null : pos, limpa, chuva: f.molhado, ultrapassagens: passou }, ganhos)
   n = rivalidade(n, antesArqui, lista, duelo ? ev?.rival : undefined)
@@ -362,6 +373,6 @@ export function fecharTemporada(c: Carreira): { carreira: Carreira; retro: Retro
 
 /** Boas-vindas da carreira nova (a migrada recebe a dela ao ler o save, carreira.ts `migrar`). */
 export function boasVindas(c: Carreira): Carreira {
-  return escrever(c, "empresario", EMPRESARIO, "Bem-vindo",
+  return escrever(comHistoria(c), "empresario", EMPRESARIO, "Bem-vindo",
     "Sou a Marta, a sua empresária. Compre o primeiro carro, corra a Copa Estreia e vamos montar a reputação. Patrocinador gosta de pódio e de carro inteiro.")
 }

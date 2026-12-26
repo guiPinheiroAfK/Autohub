@@ -20,6 +20,7 @@
 // recorde da arrancada ficam separados dos do carro original. Na sala ao vivo e no desafio vale o
 // carro original (jogo.ts, `defDoCarro`): ali todos correm no mesmo pé.
 import { ASFALTO, type CarroDef, type Hibrido, HZ, novoCarro, passoCarro, velocidade } from "./carro"
+import { DE_FABRICA, type Durabilidade, FREIO_GASTO, MOTOR_GASTO } from "./dano"
 import { type MotorDef, type Turbo } from "./motor"
 import { type Nitro } from "./nitro"
 import { gravar, ler } from "./salvos"
@@ -47,25 +48,46 @@ export const PNEUS_PREP: readonly PecaPrep[] = [
   peca("esportivo", "Esportivo", "+3% de aderência", 1.03),
   peca("semi", "Semi-slick", "+6% de aderência", 1.06),
 ]
-/** Peso: fator da massa e da inércia. */
+/**
+ * Chassi e peso: fator da massa e da inércia. Estudo 22 (dono, 26/12: "sacrifica um chassi mais
+ * duradouro"): com o dano ligado, o alívio amassa mais em cada batida e quebra antes; a gaiola pesa
+ * e protege (`DADOS_LATARIA`).
+ */
 export const PESOS_PREP: readonly PecaPrep[] = [
-  peca("original", "Original", "o peso de fábrica", 1),
-  peca("alivio", "Alívio", "sem banco de trás e forro: -5% de peso", 0.95),
-  peca("pelado", "Pelado", "bancos concha, vidro de policarbonato: -10% de peso", 0.9),
+  peca("original", "Original", "o peso e a lataria de fábrica", 1),
+  peca("alivio", "Alívio", "sem banco de trás e forro: -5% de peso; a lataria amassa 20% mais", 0.95),
+  peca("pelado", "Pelado", "bancos concha, vidro de policarbonato: -10% de peso; a lataria amassa 45% mais e quebra antes", 0.9),
+  peca("gaiola", "Gaiola", "gaiola de aço soldada e reforços: +4% de peso; a lataria amassa 35% menos", 1.04),
 ]
+/** Quanto cada batida amassa (dano.ts `Durabilidade.lataria`), na ordem de `PESOS_PREP`. */
+export const DADOS_LATARIA: readonly number[] = [1, 1.2, 1.45, 0.65]
 /**
  * Freios: fator da força máxima. O texto diz o medido (estudo 20, frente D): o ABS para no que o
  * pneu aguenta, então de 100 a 0 km/h o freio de fábrica já chega ao limite e nenhum encurta
  * (≤0,1 m em todos os carros); só no alto, com a asa apertando o pneu, sobra força: de 200 a
  * 80 km/h o Esportivo encurta de 0,3% (ESTRELA) a 3,3% (ONI 77,5 → 74,9 m) e o Corrida quase nada
  * a mais (ONI 73,9 m, o que mais ganha: 4,6%, ~1 m além do Esportivo; CARCARÁ 69,3 → 67,2 → 66,5 m).
- * Não há fade no modelo: em 8 freadas seguidas de 200 a 80 a distância cresce o mesmo (~0,3–1 m,
- * é o pneu esquentando) com qualquer um. Sem ABS, mais força trava mais cedo e freia mais longe.
+ * Sem ABS, mais força trava mais cedo e freia mais longe.
+ * Estudo 22 (dono, 26/12: "4 voltas incríveis e 4 voltas com freio 50%"): com o dano ligado o freio
+ * gasta e esquenta (dano.ts FREIO_GASTO; a resistência de cada um em `DADOS_FREIO`). O de fábrica e o
+ * Esportivo aguentam a prova; o Corrida aguenta o calor e gasta mais; o Leve tira peso e freia mais,
+ * mas o disco fino esquenta e a pastilha acaba em poucas voltas.
  */
 export const FREIOS_PREP: readonly PecaPrep[] = [
-  peca("original", "Original", "o freio de fábrica", 1),
+  peca("original", "Original", "o freio de fábrica: dura a prova inteira", 1),
   peca("esportivo", "Esportivo", "pastilha e disco maiores (+8% de força): de 200 a 80 km/h freia até 3,5% mais curto; de 100 a 0, igual (o pneu é o limite)", 1.08),
-  peca("corrida", "Corrida", "pinças de seis pistões (+15% de força): de 200 a 80 km/h até 5% mais curto, quase nada além do Esportivo; de 100 a 0, igual; sem ABS trava mais cedo", 1.15),
+  peca("corrida", "Corrida", "pinças de seis pistões (+15% de força): de 200 a 80 km/h até 5% mais curto, quase nada além do Esportivo; de 100 a 0, igual; sem ABS trava mais cedo. A pastilha de corrida aguenta o calor, mas gasta o dobro", 1.15),
+  peca("leve", "Leve de corrida", "disco fino e pinças de alumínio (+18% de força, -9 kg): esquenta rápido e a pastilha acaba em poucas voltas", 1.18),
+]
+/**
+ * A resistência de cada freio (dano.ts `Durabilidade`), na ordem de `FREIOS_PREP`: a vida da pastilha
+ * (J/kg de freada), onde ela cede (°C), o disco (kg) e o peso a mais (kg) da peça.
+ */
+export const DADOS_FREIO: readonly { pastilha: number; fading: number; disco: number; kg: number }[] = [
+  { pastilha: DE_FABRICA.pastilha, fading: DE_FABRICA.fading, disco: DE_FABRICA.disco, kg: 0 },
+  { pastilha: 300_000, fading: 680, disco: 7, kg: 0 },
+  { pastilha: 150_000, fading: 780, disco: 6.5, kg: 0 },
+  { pastilha: 45_000, fading: 600, disco: 4, kg: -9 },
 ]
 
 /**
@@ -159,6 +181,14 @@ export const NITROS_PREP: readonly PecaPrep[] = [
   peca("grande", "Garrafa de 9 s", "+30% de torque por 9 s; enche a cada volta: +14 kg", 9),
   peca("recarga", "Recarregável", "+25% por 4 s; recarrega andando, mais rápido de lado e no vácuo: +10 kg", 4),
 ]
+/**
+ * Quanto cada peça faz o motor gastar (dano.ts `Durabilidade.motor`; o carro multiplica as três):
+ * o motor preparado, o turbo e a garrafa de nitro (que ainda gasta 3× com ele aberto: MOTOR_GASTO).
+ */
+export const GASTO_MOTOR: readonly number[] = [1, 1.6, 2.8, 5]
+export const GASTO_TURBO: readonly number[] = [1, 1.2, 1.8, 3]
+export const GASTO_NITRO: readonly number[] = [1, 1.1, 1.2, 1.1]
+
 /** A garrafa de cada peça e o peso dela (kg), na ordem de `NITROS_PREP`. */
 export const DADOS_NITRO: readonly ({ nitro: Nitro; kg: number } | null)[] = [
   null,
@@ -199,7 +229,7 @@ export const GRUPOS_PREP = [
   { chave: "motor", nome: "Motor", pecas: MOTORES_PREP },
   { chave: "cambio", nome: "Câmbio", pecas: CAMBIOS_PREP },
   { chave: "pneu", nome: "Pneus", pecas: PNEUS_PREP },
-  { chave: "peso", nome: "Peso", pecas: PESOS_PREP },
+  { chave: "peso", nome: "Chassi e peso", pecas: PESOS_PREP },
   { chave: "freio", nome: "Freios", pecas: FREIOS_PREP },
   { chave: "hibrido", nome: "Híbrido", pecas: HIBRIDOS_PREP },
   { chave: "turbo", nome: "Turbo", pecas: TURBOS_PREP },
@@ -246,7 +276,8 @@ export function preparar(def: CarroDef, p: Preparacao | null | undefined): Carro
   // os grupos de 24/12: cada um só entra no id (e na física) quando mexido
   const kt = p.turbo ?? 0, ks = p.suspensao ?? 0, kd = p.diferencial ?? 0, ke = p.embreagem ?? 0, ka = p.aero ?? 0, kn = p.nitro ?? 0
   const ds = DADOS_SUSPENSAO[ks] ?? DADOS_SUSPENSAO[0], da = DADOS_AERO[ka] ?? DADOS_AERO[0], dn = DADOS_NITRO[kn] ?? null
-  const massa = def.massa * peso + (dh?.kg ?? 0) + (dn?.kg ?? 0)
+  // o freio leve tira peso (DADOS_FREIO; os outros, 0 kg: andam como antes)
+  const massa = def.massa * peso + (dh?.kg ?? 0) + (dn?.kg ?? 0) + (DADOS_FREIO[p.freio]?.kg ?? 0)
   const [A, F, B, P] = AJUSTES_FINOS, sa = passo(p, "asaFina"), sf = passo(p, "freioFrente"), sb = passo(p, "balanco"), sp = passo(p, "pressao")
   // o acerto fino entra no id só quando mexido (+3: sem sinal no id)
   const fino = temAjuste(p) ? `f${sa + 3}${sf + 3}${sb + 3}${sp + 3}` : ""
@@ -271,6 +302,8 @@ export function preparar(def: CarroDef, p: Preparacao | null | undefined): Carro
     inercia: def.inercia * massa / def.massa,
     ...(hibrido ? { hibrido } : {}),
     ...(dn ? { nitro: dn.nitro } : {}),
+    // a resistência (estudo 22): só com o dano ligado; com tudo de fábrica, nem entra
+    ...(duraDeFabrica(p) ? {} : { durabilidade: durabilidadeDa(p) }),
     freio: def.freio * freio,
     motor: {
       ...base,
@@ -279,6 +312,54 @@ export function preparar(def: CarroDef, p: Preparacao | null | undefined): Carro
       ...(ke ? { troca: base.troca * EMBREAGENS_PREP[ke].fator, volante } : {}),
     },
   }
+}
+
+/** Só peças que gastam como as de fábrica (freio, motor, turbo, nitro e chassi originais). */
+const duraDeFabrica = (p: Preparacao) => !p.freio && !p.motor && !p.peso && !(p.turbo ?? 0) && !(p.nitro ?? 0)
+
+/** A resistência das peças da preparação (dano.ts `Durabilidade`). */
+export function durabilidadeDa(p: Preparacao): Durabilidade {
+  const f = DADOS_FREIO[p.freio] ?? DADOS_FREIO[0]
+  return {
+    pastilha: f.pastilha, fading: f.fading, disco: f.disco,
+    motor: (GASTO_MOTOR[p.motor] ?? 1) * (GASTO_TURBO[p.turbo ?? 0] ?? 1) * (GASTO_NITRO[p.nitro ?? 0] ?? 1),
+    lataria: DADOS_LATARIA[p.peso] ?? 1,
+  }
+}
+
+/**
+ * A volta de referência do "dura ~N voltas" da Garagem (estudo 22, resistencia.test.ts): 1min30
+ * de pista, com ~70 J/kg de freada e ~0,55 s de carga plena do motor por segundo (o piloto de teste
+ * nas pistas, carros da Rua e GT: 47 a 89 J/kg/s e 0,37 a 0,62).
+ */
+export const VOLTA_REFERENCIA = { s: 90, freada: 70 * 90, carga: 0.55 * 90 }
+
+/**
+ * O que a Garagem diz da duração da peça (estudo 22): voltas de freio inteiro e de motor sem perder
+ * força numa volta de 1min30 (`VOLTA_REFERENCIA`), e quanto a lataria amassa. Texto curto; null
+ * quando dura como a de fábrica.
+ */
+export function duracaoDaPeca(grupo: GrupoPrep, k: number): { t: string; bom: boolean } | null {
+  if (!k) return null
+  const base: Preparacao = { ...PREPARACAO_ORIGINAL, [grupo]: k }, d = durabilidadeDa(base)
+  if (grupo === "freio") {
+    const voltas = (1 - FREIO_GASTO.forte) * d.pastilha / VOLTA_REFERENCIA.freada
+    const forca = `freia +${Math.round((FREIOS_PREP[k].fator - 1) * 100)}%`
+    return { t: voltas >= 20 ? `${forca} · dura a prova (forte por ~${Math.round(voltas)} voltas)` : `${forca} · forte por ~${Math.max(1, Math.round(voltas))} voltas, depois cede`, bom: voltas >= 20 }
+  }
+  if (grupo === "motor" || grupo === "turbo" || grupo === "nitro") {
+    // voltas até perder 5% da força (fatorDoMotor) e até quebrar, só com esta peça
+    const M = MOTOR_GASTO, porVolta = M.gasta * d.motor * VOLTA_REFERENCIA.carga
+    const cinco = M.amaciado * (1 - Math.pow(0.05 / M.perde, 1 / 1.2))
+    const perde = (1 - cinco) / porVolta, quebra = 1 / porVolta
+    if (perde >= 30) return null
+    return { t: `motor gasta ${d.motor.toFixed(1).replace(".", ",")}×: −5% de força em ~${Math.max(1, Math.round(perde))} voltas, quebra em ~${Math.round(quebra)}`, bom: false }
+  }
+  if (grupo === "peso") {
+    const l = d.lataria
+    return l === 1 ? null : { t: `lataria ${l > 1 ? "+" : "−"}${Math.round(Math.abs(l - 1) * 100)}% de dano por batida`, bom: l < 1 }
+  }
+  return null
 }
 
 const chave = (idCarro: string) => `autodash_v4_preparacao:${idCarro}`

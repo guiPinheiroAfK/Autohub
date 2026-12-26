@@ -1,0 +1,340 @@
+// AutoDash V4 — a abertura (estudo 22, frente 3; dono, 26/12: "Na primeira vez que entra no jogo
+// ter uma animação muito pika dos carros correndo; som, cidade pique Shibuya… carros bem JDM bem
+// modificados… neon e pá"). Uns 40 s no próprio motor do jogo, de noite no Circuito de Shibuya:
+// quatro JDM preparados (os visuais prontos "Shibuya ·" da garagem) correndo de verdade, com a
+// física e a disputa dos rivais (nada de animação feita à mão), e a câmera cortando como num
+// filme: o helicóptero sobre o Cruzamento, a câmera rasante no chão, a do para-choque, o travelling
+// de lado, a roda de perto, a perseguição, o escape estourando na redução, a de TV e a grua que
+// sobe até o nome do jogo.
+//
+// Este arquivo não traz o Three.js: o roteiro, as câmeras e a corrida são contas (testáveis sem
+// tela), e a cena e o som entram por `import()` só quando a abertura abre (o lobby segue leve).
+import { HZ, type Carro, velocidade } from "./carro"
+import { CARROS } from "./carros"
+import { cameraDeTv, lente, type Olhar } from "./camera-replay"
+import { PASSO, PISTA_SHIBUYA, type Pista, montarPista, pontoLateral, projetar } from "./pista"
+import { semAntecipar } from "./disputa"
+import { type Rival, type RivalDef, colisoes, novosRivais, passoRivais } from "./rivais"
+import { fatorPara } from "./ritmo"
+import { PRONTOS, VISUAL_PADRAO, type VisualCarro, formaDoCarro } from "./visual"
+import type { MotorV4 } from "./som"
+
+/** Já viu a abertura (abre sozinha só na primeira vez; depois, pelo botão "Ver a abertura"). */
+export const CHAVE_ABERTURA = "autodash_v4_abertura_vista"
+type Armazem = Pick<Storage, "getItem" | "setItem">
+const armazem = (): Armazem | null => { try { return globalThis.localStorage ?? null } catch { return null } }
+export function jaViuAbertura(a: Armazem | null = armazem()): boolean {
+  try { return !a || a.getItem(CHAVE_ABERTURA) === "1" } catch { return true } // sem armazém: não insiste a cada visita
+}
+export function marcarAberturaVista(a: Armazem | null = armazem()) { try { a?.setItem(CHAVE_ABERTURA, "1") } catch { /* cheio ou bloqueado */ } }
+
+/** O elenco: o carro, o visual pronto da garagem, e o letreiro que aparece na tomada dele. */
+export const ELENCO = [
+  { id: "taifu", pronto: "Shibuya · Tufão azul", nome: "TAIFU", linha: "seis em linha · widebody extremo · neon ciano" },
+  { id: "raijin", pronto: "Shibuya · Trovão branco", nome: "RAIJIN", linha: "seis em linha de corrida · time attack" },
+  { id: "kitsune", pronto: "Shibuya · Raposa laranja", nome: "KITSUNE", linha: "V6 · chamas no flanco · pescoço de cisne" },
+  { id: "oni", pronto: "Shibuya · Demônio roxo", nome: "ONI", linha: "quatro cilindros · cromado lilás" },
+] as const
+/** O carro 0 é o "do jogador" na cena (o que mostra a chama do escape); os outros, rivais. */
+export const HEROI = 0
+
+export function visualDoElenco(k: number): VisualCarro {
+  const e = ELENCO[k], p = PRONTOS.find((x) => x.nome === e.pronto)
+  return { ...VISUAL_PADRAO, ...(p?.visual ?? {}), forma: formaDoCarro(e.id) }
+}
+export const motorDoElenco = (k: number): MotorV4 => CARROS.find((c) => c.id === ELENCO[k].id)!.motor
+
+export type TipoTomada = "cidade" | "rasante" | "parachoque" | "travelling" | "roda" | "perseguicao" | "escape" | "tv" | "grua"
+export interface Tomada {
+  tipo: TipoTomada
+  /** s que a tomada dura. */
+  dura: number
+  /** Quem a câmera segue (índice do ELENCO). */
+  alvo: number
+  /** O letreiro do carro (nome e linha do ELENCO) aparece nesta tomada. */
+  letreiro?: boolean
+}
+
+/** O filme, tomada a tomada (≈ 43 s; os cortes são secos, como na TV). */
+export const ROTEIRO: readonly Tomada[] = [
+  { tipo: "cidade", dura: 5.5, alvo: 0 },
+  { tipo: "rasante", dura: 4, alvo: 0 },
+  { tipo: "parachoque", dura: 4, alvo: 0 },
+  { tipo: "travelling", dura: 5, alvo: 0, letreiro: true },
+  { tipo: "roda", dura: 3.2, alvo: 2, letreiro: true },
+  { tipo: "escape", dura: 4, alvo: 0 }, // a freada da Curva do Trilho: ele reduz e o escape estoura
+  { tipo: "perseguicao", dura: 4.3, alvo: 1, letreiro: true },
+  { tipo: "tv", dura: 4.5, alvo: 3, letreiro: true },
+  { tipo: "grua", dura: 8.5, alvo: 0 },
+]
+export const DURACAO = ROTEIRO.reduce((s, t) => s + t.dura, 0)
+/** Na grua, a partir de que fração dela o nome do jogo aparece. */
+export const TITULO_EM = 0.3
+
+/** A tomada do instante `t` (s), o índice e quanto dela já passou (0..1). */
+export function tomadaEm(t: number): { tomada: Tomada; k: number; u: number } {
+  let ini = 0
+  for (let k = 0; k < ROTEIRO.length; k++) {
+    const tm = ROTEIRO[k]
+    if (t < ini + tm.dura || k === ROTEIRO.length - 1) return { tomada: tm, k, u: Math.max(0, Math.min(1, (t - ini) / tm.dura)) }
+    ini += tm.dura
+  }
+  return { tomada: ROTEIRO[0], k: 0, u: 0 }
+}
+
+/** Quanto o nome do jogo aparece (0..1) no instante `t`: sobe na grua e fica até o fim. */
+export function brilhoDoTitulo(t: number): number {
+  const { tomada, u } = tomadaEm(t)
+  if (tomada.tipo !== "grua") return 0
+  return Math.max(0, Math.min(1, (u - TITULO_EM) / 0.18))
+}
+
+/**
+ * Onde a corrida começa: o pelotão lançado na Avenida do Telão, uns 170 m antes do Cruzamento
+ * (o helicóptero o vê atravessar a praça), em fila dupla a `entre` m, o TAIFU por último, no
+ * máximo do piloto (o fator 1 de ritmo.ts), colado neles. Os da frente pedem `tempo` s de volta,
+ * cada casa à frente `frenteMaisLenta` / 3 s mais lenta: quem vem atrás perde no tráfego (a
+ * disputa segura distância), e assim o pelotão fica a 15 a 50 m do começo ao fim (medido).
+ */
+export const LARGADA = { s: 175, entre: 6, lado: 2.4, tempo: 59, frenteMaisLenta: 1.5, heroi: -1 }
+export const SEMENTE = 2212
+
+/** O elenco na pista, já andando (headless: o mesmo que a abertura simula, para os testes). */
+export function montarElenco(p: Pista): Rival[] {
+  const L = LARGADA
+  const quais: RivalDef[] = ELENCO.map((e, k) => {
+    // o herói larga atrás (casa 3) e os outros na frente, em fila dupla
+    const casa = k === HEROI ? 3 : k - 1, carro = CARROS.find((c) => c.id === e.id)!
+    const tempo = L.tempo + (k === HEROI ? L.heroi : L.frenteMaisLenta * (3 - casa) / 3)
+    return {
+      nome: e.nome, fator: fatorPara(p.def.id, e.id, tempo) ?? 0.97, pintura: visualDoElenco(k).pintura,
+      adiante: L.s + (3 - casa) * L.entre, lado: (casa % 2 ? -1 : 1) * L.lado, idCarro: e.id, def: carro.def,
+    }
+  })
+  // sem a antecipação de Shibuya da disputa (`semAntecipar`): o filme foi acertado sem ela
+  return novosRivais(semAntecipar(p), CARROS[0].def, quais, SEMENTE, false)
+}
+
+/** Um passo da corrida da abertura (1/HZ s): os quatro disputam e se tocam como os rivais do jogo. */
+export function passoElenco(rs: Rival[], p: Pista, longe: number[], cs: Carro[]) {
+  passoRivais(rs, p, null, 1 / HZ)
+  colisoes(cs, longe, 1 / HZ)
+}
+
+/** O vértice do Cruzamento (onde as duas avenidas se encontrariam): o centro da praça. */
+export function centroDoCruzamento(p: Pista): { x: number; y: number; rumo: number } {
+  const c = p.curvas.find((q) => q.nome === "Cruzamento") ?? p.curvas[0]
+  const h = p.rumo[c.ini], d = c.raio * Math.tan(Math.abs(p.rumo[(c.fim + 1) % p.n] - h) / 2)
+  return { x: p.x[c.ini] + Math.cos(h) * d, y: p.y[c.ini] + Math.sin(h) * d, rumo: h }
+}
+
+/** O que a câmera guarda entre um quadro e outro da mesma tomada (o ponto fixo, o rumo suave). */
+export interface Memoria { k: number; fixo: [number, number, number] | null; rumo: number; lado: number }
+export const novaMemoria = (): Memoria => ({ k: -1, fixo: null, rumo: NaN, lado: 1 })
+
+const LEGAL = 0.6 // m para dentro do muro: a câmera nunca atravessa a barreira
+
+/** A câmera baixa sempre do lado de dentro do muro: passou dele, volta para a beira (LEGAL m dentro). */
+function dentro(p: Pista, i: number, de: Olhar["de"]): Olhar["de"] {
+  const q = projetar(p, de[0], de[1], i), lim = p.muro - LEGAL
+  if (Math.abs(q.lado) <= lim) return de
+  const b = pontoLateral(p, q.i, Math.sign(q.lado) * lim)
+  return [b.x, b.y, de[2]]
+}
+
+/**
+ * A câmera da tomada `tm` no instante `u` (0..1 dela), olhando para os carros `cs` (com os índices
+ * de pista `is`). `dt` suaviza o rumo das câmeras que andam com o carro (0 num corte).
+ */
+export function olharDaTomada(tm: Tomada, k: number, u: number, p: Pista, cs: readonly Carro[], is: readonly number[], m: Memoria, dt: number): Olhar {
+  const c = cs[tm.alvo], i = is[tm.alvo], n = p.n, z = p.z[i] ?? 0
+  const corte = m.k !== k
+  if (corte) { m.k = k; m.fixo = null; m.rumo = NaN }
+  // o rumo da pista no carro, suave (o carro escorrega; a câmera não balança com ele)
+  const rp = p.rumo[(i + Math.round(4 / PASSO)) % n]
+  if (!Number.isFinite(m.rumo)) m.rumo = rp
+  else m.rumo += Math.atan2(Math.sin(rp - m.rumo), Math.cos(rp - m.rumo)) * (1 - Math.exp(-dt / 0.35))
+  const fx = Math.cos(c.psi), fy = Math.sin(c.psi), rx = Math.cos(m.rumo), ry = Math.sin(m.rumo)
+  // o lado do carro com mais pista livre (> 0 à esquerda), para a câmera de lado não ir no muro
+  const ladoCarro = (x: number, y: number) => -(x - p.x[i]) * Math.sin(p.rumo[i]) + (y - p.y[i]) * Math.cos(p.rumo[i])
+  const lc = ladoCarro(c.x, c.y)
+  switch (tm.tipo) {
+    case "cidade": {
+      // do alto, girando devagar em volta da praça, descendo enquanto o pelotão chega
+      const v = centroDoCruzamento(p), a = v.rumo + Math.PI * 0.85 + u * 0.55, r = 78 - 26 * u, h = 58 - 30 * u
+      const para: Olhar["para"] = [v.x - Math.cos(v.rumo) * 18 * u, v.y - Math.sin(v.rumo) * 18 * u, 0]
+      return { de: [v.x + Math.cos(a) * r, v.y + Math.sin(a) * r, h], para, fov: 52 - 8 * u }
+    }
+    case "rasante": {
+      // no chão, na beira, 50 m adiante de onde o herói estava: o pelotão vem e passa raspando
+      if (!m.fixo) {
+        const j = (i + Math.round(52 / PASSO)) % n, lado = (lc >= 0 ? -1 : 1) * (p.meia - 0.7)
+        const q = pontoLateral(p, j, lado)
+        m.fixo = [q.x, q.y, (p.z[j] ?? 0) + 0.3]
+      }
+      const de = m.fixo, d = Math.hypot(c.x - de[0], c.y - de[1])
+      return { de, para: [c.x, c.y, z + 0.55], fov: Math.max(28, lente(d, 6.5)) }
+    }
+    case "parachoque":
+      // presa no para-choque da frente, rente ao chão, olhando adiante (o pelotão na frente)
+      return { de: dentro(p, i, [c.x + fx * 2.25 - fy * 0.5, c.y + fy * 2.25 + fx * 0.5, z + 0.4]), para: [c.x + fx * 30, c.y + fy * 30, z + 0.9], fov: 74 }
+    case "travelling": {
+      // de lado, andando junto e ficando um pouco para trás: o carro inteiro de perfil
+      if (corte) m.lado = lc >= 0 ? -1 : 1
+      const lat = Math.max(-(p.muro - LEGAL), Math.min(p.muro - LEGAL, lc + m.lado * 5.2))
+      const j = (i + Math.round((2.5 - 4.5 * u) / PASSO) + n) % n, q = pontoLateral(p, j, lat)
+      return { de: [q.x, q.y, (p.z[j] ?? 0) + 0.95], para: [c.x + rx * 0.4, c.y + ry * 0.4, z + 0.6], fov: 42 }
+    }
+    case "roda": {
+      // a roda da frente de perto: o aro grande, a pinça colorida, o pneu de perfil baixo
+      if (corte) m.lado = lc >= 0 ? -1 : 1
+      const s = m.lado, lx = -fy * s, ly = fx * s // o lado da roda (s > 0, a esquerda)
+      const wx = c.x + fx * 1.3 + lx * 0.85, wy = c.y + fy * 1.3 + ly * 0.85
+      return { de: dentro(p, i, [wx + lx * 1.9 + fx * (0.9 - 0.5 * u), wy + ly * 1.9 + fy * (0.9 - 0.5 * u), z + 0.42]), para: [wx - fx * 0.3, wy - fy * 0.3, z + 0.34], fov: 38 }
+    }
+    case "perseguicao":
+      // atrás e baixo, colado: o difusor, a asa e o pelotão adiante
+      return { de: dentro(p, i, [c.x - rx * 6.4, c.y - ry * 6.4, z + 1.25]), para: [c.x + rx * 9, c.y + ry * 9, z + 0.7], fov: 56 }
+    case "escape": {
+      // rente ao escape, de lado: a ponteira cospe a chama quando ele reduz para a curva
+      if (corte) m.lado = lc >= 0 ? -1 : 1
+      const s = m.lado
+      return { de: dentro(p, i, [c.x - fx * 3.6 - fy * s * 1.5, c.y - fy * 3.6 + fx * s * 1.5, z + 0.42]), para: [c.x - fx * 1.7, c.y - fy * 1.7, z + 0.38], fov: 48 }
+    }
+    case "tv":
+      return cameraDeTv(p, { x: c.x, y: c.y, z, psi: c.psi, i })
+    case "grua": {
+      // começa no chão à frente do pelotão e sobe de costas para ele, até a cidade e os telões
+      if (!m.fixo) { const j = (i + Math.round(38 / PASSO)) % n; m.fixo = [p.x[j], p.y[j], p.z[j] ?? 0] }
+      const b = m.fixo, e = u * u * (3 - 2 * u) // suave no começo e no fim
+      const de: Olhar["de"] = [b[0] - rx * 14 * e, b[1] - ry * 14 * e, b[2] + 1.1 + 62 * e]
+      const lx = c.x + (b[0] + rx * 160 - c.x) * e, ly = c.y + (b[1] + ry * 160 - c.y) * e
+      return { de, para: [lx, ly, z + 0.6 + 26 * e], fov: 50 + 10 * e }
+    }
+  }
+}
+
+/** A distância entre o primeiro e o último do pelotão (m de pista). */
+export function espalhamento(p: Pista, rs: readonly Rival[]): number {
+  const L = p.comprimento, ss = rs.map((r) => r.proj.s), ref = ss[0]
+  const d = ss.map((s) => { let x = s - ref; if (x > L / 2) x -= L; if (x < -L / 2) x += L; return x })
+  return Math.max(...d) - Math.min(...d)
+}
+
+/** O quadro que a tela mostra por cima do filme. */
+export interface QuadroAbertura { t: number; tomada: Tomada; k: number; u: number; titulo: number; fim: boolean; kmh: number }
+
+type Cena = import("./render3d").Cena3D
+type Som = import("./som").SomMotor
+type Ouvido = import("./som-de-fora").OuvidoDaCamera
+
+/**
+ * A abertura rodando numa tela: a cena do jogo (render3d.ts), a corrida dos quatro a 240 Hz e o
+ * som do motor ouvido da câmera (som-de-fora.ts). Crie com `Abertura.abrir` (carrega o 3D).
+ */
+export class Abertura {
+  readonly pista: Pista
+  readonly rivais: Rival[]
+  private readonly carros: Carro[]
+  private readonly is: number[]
+  /** Os outros três (sem o herói) e onde estão na pista: as listas do desenho, cheias a cada quadro sem nascer de novo. */
+  private readonly outros: Carro[]
+  private readonly isOutros: number[]
+  private readonly longe: number[] = []
+  private readonly memoria = novaMemoria()
+  private t = 0
+  private sobra = 0
+  private som: Som | null = null
+  private criarSom: (() => Som) | null = null
+  private ouvido: Ouvido
+  private readonly cena: Cena
+
+  private constructor(cena: Cena, pista: Pista, ouvido: Ouvido) {
+    this.cena = cena
+    this.pista = pista
+    this.rivais = montarElenco(pista)
+    this.carros = this.rivais.map((r) => r.carro)
+    this.is = this.rivais.map((r) => r.proj.i)
+    this.outros = this.carros.filter((_, k) => k !== HEROI)
+    this.isOutros = this.outros.map(() => 0)
+    this.ouvido = ouvido
+  }
+
+  static async abrir(canvas: HTMLCanvasElement, leve: boolean): Promise<Abertura> {
+    const [{ Cena3D }, { SomMotor }, { OuvidoDaCamera }, { climaDe }] = await Promise.all([import("./render3d"), import("./som"), import("./som-de-fora"), import("./clima")])
+    const pista = montarPista(PISTA_SHIBUYA), heroi = CARROS.find((c) => c.id === ELENCO[HEROI].id)!
+    // na chuva (estudo 22, dono: "faróis que iluminam e passam pela chuva [...] pode deixar a animação de entrada bem zika"): só o desenho, a física do filme segue seca
+    const cena = new Cena3D(canvas, pista, heroi.def, visualDoElenco(HEROI), climaDe("verao", "chuva"), leve)
+    cena.entrarNoReplay() // sem traçado, retrovisor, guincho nem pódio: só o filme
+    cena.montarRivais(ELENCO.flatMap((e, k) => (k === HEROI ? [] : [{ nome: e.nome, pintura: visualDoElenco(k).pintura, def: CARROS.find((c) => c.id === e.id)!.def, visual: visualDoElenco(k) }])))
+    const a = Abertura.naCena(cena, pista, new OuvidoDaCamera())
+    a.criarSom = () => new SomMotor(motorDoElenco(HEROI))
+    return a
+  }
+
+  /** A abertura numa cena já montada (a de `abrir`, ou uma de mentira nos testes), ainda sem som. */
+  static naCena(cena: Cena, pista: Pista, ouvido: Ouvido): Abertura { return new Abertura(cena, pista, ouvido) }
+
+  /** O som nasce num gesto (o navegador só toca depois de um); `volumes` como os do jogo. */
+  ligarSom(volumes?: { geral: number; motor: number; efeitos: number }, mudo = false) {
+    if (this.som || !this.criarSom) return
+    try { this.som = this.criarSom() } catch { return /* sem Web Audio: segue mudo */ }
+    if (volumes) this.som.volumes(volumes)
+    if (mudo) this.som.alternar()
+    this.som.motoresDaCorrida(ELENCO.map((_, k) => motorDoElenco(k)))
+  }
+
+  tamanho(w: number, h: number) { this.cena.tamanho(w, h) }
+
+  /** Avança `dt` s (no máximo 1/15 por quadro: no aparelho lento o filme anda devagar, não pula) e desenha. */
+  quadro(dt: number): QuadroAbertura {
+    const h = Math.min(1 / 15, Math.max(0, dt))
+    this.sobra += h
+    const cs = this.carros
+    while (this.sobra >= 1 / HZ) {
+      this.sobra -= 1 / HZ
+      passoElenco(this.rivais, this.pista, this.longe, cs)
+    }
+    this.t += h
+    for (let k = 0, o = 0; k < this.rivais.length; k++) {
+      this.is[k] = this.rivais[k].proj.i
+      if (k !== HEROI) this.isOutros[o++] = this.is[k]
+    }
+    const { tomada, k, u } = tomadaEm(this.t)
+    const c = this.cena
+    c.olharDe = olharDaTomada(tomada, k, u, this.pista, cs, this.is, this.memoria, h)
+    const heroi = this.rivais[HEROI]
+    c.sentir(0, 0, 0)
+    c.desenharRivais(this.outros, h, this.isOutros)
+    c.desenhar(heroi.carro, heroi.carro.ax < -3, null, h, heroi.proj.i)
+    this.ouvir(h)
+    return { t: this.t, tomada, k, u, titulo: brilhoDoTitulo(this.t), fim: this.t >= DURACAO, kmh: Math.round(velocidade(cs[tomada.alvo]) * 3.6) }
+  }
+
+  /** O herói é o motor da cena; o mais perto da câmera entre os outros, o "rival" do som. */
+  private ouvir(dt: number) {
+    const s = this.som
+    if (!s) return
+    const o = this.ouvido, heroi = this.rivais[HEROI].carro
+    o.daCamera(this.cena.camera, dt)
+    s.ouvir(o.de(heroi))
+    s.atualizar(heroi, { gas: this.rivais[HEROI].gas ?? 1, zebra: 0, grama: 0, impacto: 0, ar: velocidade(heroi) })
+    let melhor = -1, d2 = Infinity
+    this.rivais.forEach((r, k) => {
+      if (k === HEROI) return
+      const d = (r.carro.x - o.x) ** 2 + (r.carro.y - o.y) ** 2
+      if (d < d2) { d2 = d; melhor = k }
+    })
+    if (melhor < 0) { s.rival(null); return }
+    const r = this.rivais[melhor], e = o.de(r.carro), cb = r.carro.cambio
+    s.rival({ rpm: cb.rpm, dist: e.dist, aproxima: e.aproxima, lado: e.lado, gas: r.gas ?? 1, marcha: cb.marcha, trocando: cb.trocando > 0, cortou: cb.cortou, motor: motorDoElenco(melhor) })
+  }
+
+  /** Para o som (a tela some com fade); `fechar` solta tudo. */
+  calar() { this.som?.pausar(true) }
+
+  fechar() {
+    this.som?.fechar(); this.som = null
+    this.cena.encerrar()
+  }
+}

@@ -29,6 +29,9 @@ describe("box do rival: a decisão", () => {
     expect(querBox(carro(0.36), 3, 5, 0)).toBeNull() // corrida de 5 no médio: 0,6 no fim, sem parar
     expect(querBox(carro(0.15), 1, 3, 0)).toBeNull() // corrida curta
     expect(querBox(carro(0.3), 10, 11, 0)).toBeNull() // falta 1 volta
+    // 3 voltas, decidindo no meio da 2ª: a conta passa raspando, mas com 75% de pneu não troca
+    expect(querBox(carro(0.251), 1, 3, 0)).toBeNull()
+    expect(querBox(carro(0.42), 1, 3, 0)).toBe("pneu") // gasto de verdade: última chance, dentro da janela
   })
   it("o de chuva troca antes: abaixo de 80% já perde, abaixo de 70% é perigoso (dono, 23/12)", () => {
     const chuva = (desgaste: number) => ({ pneu: { ...novoPneu("chuva"), desgaste }, dano: novoDano() }) as never

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, Gamepad2, Keyboard, Paintbrush, Trophy } from "lucide-react"
+import { ArrowLeft, Gamepad2, Keyboard, Paintbrush, Sparkles, Trophy } from "lucide-react"
 import { CARROS, CARRO_PADRAO, PICAPE } from "@/game/autodash/v4/carros"
 import { type DesafioDoDia, desafioDe, diaDe } from "@/game/autodash/v4/desafio-do-dia"
 import { PISTA_PARQUE } from "@/game/autodash/v4/drift"
 import { type Escolhas, type ModoLobby, escolherModo, fecharBoasVindas, gravarEscolhas, lerEscolhas, modoNaPista, mostrarBoasVindas } from "@/game/autodash/v4/lobby"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import type { Prova } from "@/game/autodash/v4/prova"
+import { TOTAL_TOUR } from "@/game/autodash/v4/tour"
 import type { Nivel } from "@/game/autodash/v4/ritmo"
 import type { Margens } from "@/game/autodash/v4/vitrine"
 import { lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
@@ -54,6 +55,11 @@ interface Props {
   /** Abre já no hub da carreira (voltou de uma prova dela), e corre um evento dela. */
   naCarreira?: boolean
   aoProva: (p: Prova) => void
+  /** Rever a abertura de Shibuya (estudo 22): o botão fica em Controles e som. */
+  aoAbertura?: () => void
+  /** O tour das novidades (estudo 22): o botão no alto da coluna e a janela que ele pede aberta. */
+  aoTour?: () => void
+  abrirJanela?: "garagem" | "carreira"
 }
 
 type NomeJanela = "recordes" | "comandos" | "controles" | "garagem" | "campeonato" | "conquistas" | "carreira"
@@ -82,9 +88,9 @@ const DEITADO: Margens = { esquerda: 0, direita: 0, topo: 60, base: 0 }
  * eventos e os amigos na coluna da esquerda); no celular empilha e rola. Cada troca grava na
  * hora as chaves que o jogo lê (salvos.ts).
  */
-export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela, naCarreira, aoProva }: Props) {
+export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela, naCarreira, aoProva, aoAbertura, aoTour, abrirJanela }: Props) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
-  const [janela, setJanela] = useState<NomeJanela | null>(naCarreira ? "carreira" : naTabela ? "campeonato" : null)
+  const [janela, setJanela] = useState<NomeJanela | null>(abrirJanela ?? (naCarreira ? "carreira" : naTabela ? "campeonato" : null))
   const [aba, setAba] = useState<Aba>("prova")
   const [doDia] = useState(() => desafioDe(diaDe()))
   // lido uma vez, antes de qualquer troca gravar as escolhas (que contam como "já jogou")
@@ -205,6 +211,11 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
 
           {/* comece aqui: a carreira; no PC a coluna inteira da esquerda, com os eventos e os amigos */}
           <div className="flex flex-col gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto lg:[scrollbar-width:none]">
+            {aoTour && (
+              <button type="button" onClick={aoTour} className={cn(BOTAO_FORTE, "w-full shrink-0 justify-center gap-2 rounded-2xl px-4 py-3 text-[14px] outline-none focus-visible:ring-4 focus-visible:ring-red-400/70")}>
+                <Sparkles className="size-4" /> Novidades: ver tudo · {TOTAL_TOUR} itens
+              </button>
+            )}
             <CartaoCarreira key={janela} aoCarreira={() => setJanela("carreira")} />
             {larga && social}
           </div>
@@ -271,6 +282,12 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
         {janela === "controles" && (
           <Janela titulo="Controles e som" aoFechar={fechar} className="w-[min(46rem,94vw)]">
             <div className="mb-4 border-b border-border pb-4"><OpcoesDoAparelho toque={toque} /></div>
+            {aoAbertura && (
+              <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4 text-[13px]">
+                <span className="text-muted-foreground">A abertura: quatro JDM preparados, de noite em Shibuya (uns 40 s).</span>
+                <button type="button" onClick={() => { fechar(); aoAbertura() }} className="shrink-0 rounded-md border border-border px-3 py-1.5 font-semibold hover:bg-muted">Ver a abertura</button>
+              </div>
+            )}
             <Controles />
           </Janela>
         )}

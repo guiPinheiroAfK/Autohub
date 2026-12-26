@@ -16,6 +16,8 @@ import { type Pista, pontoLateral } from "./pista"
 import { type Altura, sorteio, texHalo } from "./cenario-pecas"
 import { type Rede, bloco, cilindro, juntar, redeDeSocorro } from "./posto-guincho3d"
 import { texFachadaNoite } from "./texturas"
+import { PECAS, type VidaDaTerra } from "./fundo-vivo"
+import { morroDaFavela } from "./cenario-porto"
 
 // ── perto da pista: a amostra mais próxima de um ponto (a busca é local) ─────────
 
@@ -453,4 +455,18 @@ export function cidade(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
   if (fixas.length) s.add(new Mesh(juntar(fixas), new MeshLambertMaterial({ vertexColors: true })))
   if (luzes.length) s.add(new Mesh(juntar(luzes), new MeshBasicMaterial({ vertexColors: true })))
   return [duro, sc.bloqueio]
+}
+
+/**
+ * A vida em volta do Centro (estudo 22, frente 8; dono: "cenário vivo… que cria uma história
+ * daquela terra"), sempre de noite: os morros com a favela acesa (a janela de TV piscando) e a antena
+ * lá no alto; a avenida lá longe com o ônibus de janela acesa, os motoboys de baú, a viatura com o
+ * giroflex e os carros; e o avião cruzando o céu. Fica longe das quadras: o `evitar` da cidade diz
+ * que o resto é dela, então aqui vale só a distância da pista.
+ */
+export const vidaDaCidade: VidaDaTerra = (f) => {
+  f.evitar = () => false
+  morroDaFavela(f, 3)
+  const carros = [0x64748b, 0x0ea5e9, 0xe2e8f0, 0xb91c1c, 0x1f2937, 0xeab308]
+  f.estrada(620, 9, 0x2a2b30, [PECAS.onibus(0x1d6fb8, 0x15202b), PECAS.moto(0xd11a2a), PECAS.carro(carros[0]), PECAS.viatura(), PECAS.moto(0xf5c518), PECAS.carro(carros[3]), PECAS.onibus(0xe8e8e8, 0x15202b), PECAS.carro(carros[5])], 13, { de: 140, ate: 600, folga: 120 })
 }

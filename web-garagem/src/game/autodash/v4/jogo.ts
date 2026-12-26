@@ -29,6 +29,8 @@ import type { CarroNoBox } from "./equipe3d"
 import { NOME_SERVICO, outroServico, planoDaParada } from "./oficina"
 import { OuvidoDaCamera } from "./som-de-fora"
 import { CENAS_ANIMACAO, VitrineAnimacoes } from "./vitrine-animacoes"
+import { CENA_PASSEIO, type OlharDoPasseio, type PontoDoPasseio, olharDoPasseio, pontosDoPasseio } from "./tour"
+import { FUNDO_VIVO } from "./fundo-vivo"
 import { type Demonstracao, devolver, etapaDe, faixaDaVitrine, novaDemonstracao, passoDaDemo, passoDaVitrine, passoDoGuincho, planoDaDemo, querDRS } from "./demonstracao"
 import { type Bancada, aplicarBancada, novaBancada } from "./bancada"
 import { GARAGENS, type Pit, vagaDe } from "./pit"
@@ -187,8 +189,8 @@ export const FIM_DE_PROVA = { ritmo: 18, freio: 0.3 }
 /** s que o aviso "ir ao box?" fica na tela. */
 export const BOX_AVISO = 8
 
-/** Pódio: s entre a bandeirada do jogador e os três primeiros nele; `voltaDeVolta`: s que ele espera o carro chegar ao box. */
-export const JOGO_PODIO = { espera: 3, voltaDeVolta: 45 }
+/** Pódio: s entre a bandeirada do jogador e os três primeiros nele. */
+export const JOGO_PODIO = { espera: 3 }
 /** s que o guincho leva para chegar ao carro destruído (dono, 09/12: "uns 15 s"). */
 export const GUINCHO = 15
 /** "Vai chover": o quanto a pista molha (0,35 a 0,65) até o rival `k` ir buscar o pneu de chuva (cada um no seu). */
@@ -554,7 +556,11 @@ export class JogoV4 {
     removeEventListener("pointerup", this.onSoltaLivre)
   }
 
-  private tecla(e: KeyboardEvent) { return mEnt.tecla(this, e) }
+  private tecla(e: KeyboardEvent) {
+    // no passeio do tour, a tecla de pilotar devolve a câmera ao carro (e segue valendo)
+    if (this.passeio && e.type === "keydown" && ["gas", "freio", "esq", "dir", "mao"].includes(this.teclaAcao[e.key.toLowerCase()] ?? "")) this.sairDoPasseio()
+    return mEnt.tecla(this, e)
+  }
 
   /** 4: o pneu da próxima parada (vale a qualquer hora: dá para escolher antes de entrar). */
   trocarPneuDoBox() {
@@ -971,8 +977,6 @@ export class JogoV4 {
 
   pneuDoRival(nome: string): Composto { return mBox.pneuDoRival(this, nome) }
 
-  /** Depois da bandeirada, com pit lane: o pódio espera o carro parar no box (ou este tempo do mundo). */
-  voltaDeVoltaAte: number | null = null
   /** A volta de desaceleração do jogador até a garagem (montada longe da entrada do box). */
   boxFinal: ParadaRival | null = null
   private pilotoDoFim: { calma: number; piloto: Piloto } | null = null
@@ -1021,7 +1025,6 @@ export class JogoV4 {
     this.resultadoFinal = null
     this.espectador = null; this.cena.olharDe = null
     this.podioEm = null
-    this.voltaDeVoltaAte = null
     this.boxFinal = null
     this.cena.esconderPodio()
     descartarVolta(this.telemetria)
@@ -1151,6 +1154,8 @@ export class JogoV4 {
     return l
   }
   private readonly quemCorre: { nome: string; m: number; v: number }[] = []
+  /** Para a direção de prova (vigiarDirecao): criada uma vez, o passo não cria closure. */
+  readonly foraDaPista = (nome: string) => mCor.foraDaPista(this, nome)
 
   /** O modo Trânsito vale aqui? (não no desafio de amigo nem na sala ao vivo) */
   get temTransito() { return this.modoTransito && !this.desafio }
@@ -1169,7 +1174,9 @@ export class JogoV4 {
    */
   defDoCarro() {
     const base = this.defOriginal
-    if (this.opcoes?.online || this.opcoes?.desafio) return base
+    if (this.opcoes?.desafio) return base
+    // na sala ao vivo, o carro original; na de sorteio, com a preparação da oficina (online/oficina.ts)
+    if (this.opcoes?.online) return preparar(base, this.opcoes.online.prep)
     // a etapa da carreira traz as peças compradas lá (carreira.ts); fora dela, as da Garagem.
     // Na carreira o nitro fica na garagem (só em evento que deixa: a frente da carreira liga)
     const prova = this.opcoes?.prova, daProva = prova?.prep
@@ -1363,7 +1370,6 @@ export class JogoV4 {
       } else if (!this.corrida && !segura && this.bandeirasValem) this.passoBandeirasCorrida(w.t)
       else if (this.scNaSalaComanda) this.passoBandeirasCorrida(w.t)
       else if (this.filaNaSala) { this.filaNaSala = false; for (const r of this.rivais) { r.mente.amarela = false; r.mente.fila = null } }
-      if (this.voltaDeVoltaAte !== null && (w.box.parado || w.t >= this.voltaDeVoltaAte)) { this.voltaDeVoltaAte = null; this.podioEm = w.t + 0.8 }
       // quem está assistindo termina de ver: o pódio espera ele voltar
       if (this.podioEm !== null && w.t >= this.podioEm && !this.espectador) { this.podioEm = null; this.subirAoPodio() }
       if (acabou) continue // depois da chegada nada conta: nem volta, nem setor, nem telemetria
@@ -1561,6 +1567,7 @@ export class JogoV4 {
     // os carros na fração do passo em que o relógio está (pose-de-desenho.ts); a física volta no fim
     const sobra = this.pausado && !this.online ? 1 : Math.min(1, Math.max(0, this.sobra))
     this.poseDeDesenho.misturar(sobra)
+    if (this.passeio) this.passoDoPasseio(dt)
     try { return this.desenharQuadro(dt) } finally { this.poseDeDesenho.voltar() }
   }
 
@@ -1728,11 +1735,42 @@ export class JogoV4 {
 
   // ---- vitrine das animações (F8, vitrine-animacoes.ts)
   vitrine: VitrineAnimacoes | null = null
-  alternarVitrine() {
+  alternarVitrine(id?: string) {
     if (this.vitrine) { this.vitrine.sair(); this.vitrine = null; this.sobra = 0; return }
     // a vitrine para o jogo: na sala ao vivo a corrida não para, e sem boxes não há o que ver
     if (!this.pista.pit || this.online) return
-    this.vitrine = new VitrineAnimacoes(this.pista, this.cena, this.def, this.visual, this.som)
+    this.vitrine = new VitrineAnimacoes(this.pista, this.cena, this.def, this.visual, this.som, id)
+  }
+  /** O tour das novidades (tour.ts) abre a vitrine direto numa cena, pelo id dela (ou o passeio do fundo vivo). */
+  abrirVitrineEm(id: string) {
+    if (id === CENA_PASSEIO) { this.comecarPasseio(); return }
+    if (this.vitrine) this.alternarVitrine()
+    // o som só nasce se a página já recebeu um clique (o navegador bloqueia antes disso)
+    if (globalThis.navigator?.userActivation?.hasBeenActive) this.criarSom()
+    this.alternarVitrine(id)
+  }
+
+  // ---- o passeio do tour (itens "Fundo vivo", tour.ts): a câmera passeia devagar, do alto, pelo
+  // entorno da pista, nos lugares onde o fundo vivo (fundo-vivo.ts) pôs mais coisa
+  passeio: { pontos: PontoDoPasseio[]; t: number } | null = null
+  private olharPasseio: OlharDoPasseio = { de: [0, 0, 0], para: [0, 0, 0], fov: 46 }
+  comecarPasseio() {
+    const f = FUNDO_VIVO.ultimo, pecas = f && f.p === this.pista ? f.postas : []
+    this.passeio = { pontos: pontosDoPasseio(pecas, this.pista), t: 0 }
+  }
+  /** Qualquer tecla de pilotar (ou o gatilho do controle) volta para o carro. */
+  sairDoPasseio() {
+    if (!this.passeio) return
+    this.passeio = null
+    this.cena.olharDe = null
+    this.cena.corte(this.mundo.carro.psi)
+  }
+  private passoDoPasseio(dt: number) {
+    const ps = this.passeio
+    if (!ps) return
+    if ((this.pad?.gas ?? 0) > 0.2 || (this.pad?.freio ?? 0) > 0.2) { this.sairDoPasseio(); return }
+    ps.t += dt
+    this.cena.olharDe = olharDoPasseio(ps.pontos, ps.t, this.olharPasseio)
   }
 
   // ---- assistir a quem ainda corre, na volta de desaceleração (espectador.ts)

@@ -9,6 +9,8 @@
 // Conferência: de 300 a 80 km/h freando forte, o disco da frente de um carro de 1.200 kg (6 kg
 // de disco) sobe ~400 °C: perto de 700 °C no fim de reta depois de umas voltas, como na corrida.
 // Brilha a partir de ~480 °C (vermelho escuro), cereja a ~700 °C e laranja perto de 900 °C.
+// Com o dano ligado o disco da frente é o da física (dano.ts `Dano.disco`, estudo 22: o que cede
+// quente), e o desenho só segue ele; o de trás continua a conta daqui.
 
 import { type BufferGeometry, Color, Float32BufferAttribute, InstancedBufferAttribute, type InstancedMesh, MeshLambertMaterial } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
@@ -81,12 +83,14 @@ export function materialDaRoda(): MeshLambertMaterial {
 const _c = new Color()
 
 /** Passo do desenho: aquece os discos do carro `g` e acende cada um pela temperatura. */
-export function esquentarFreios(g: { userData: Record<string, unknown> }, c: Pick<Carro, "ax" | "vx" | "def">, dt: number) {
+export function esquentarFreios(g: { userData: Record<string, unknown> }, c: Pick<Carro, "ax" | "vx" | "def" | "dano">, dt: number) {
   const malha = g.userData.discos as InstancedMesh | undefined
   const brilho = malha?.geometry.getAttribute("brilho") as InstancedBufferAttribute | undefined
   if (!brilho) return
   const t = (g.userData.tempDiscos ??= [DISCO.ar, DISCO.ar]) as number[]
   if (dt > 0) aquecerDiscos(t, c, dt)
+  // o disco da frente da física, quando há (o que cede quente: o que se vê é o que freia)
+  if (c.dano?.disco !== undefined) t[0] = c.dano.disco
   for (let i = 0; i < 4; i++) { brilhoDoDisco(t[i < 2 ? 0 : 1], _c); brilho.setXYZ(i, _c.r, _c.g, _c.b) }
   brilho.needsUpdate = true
 }

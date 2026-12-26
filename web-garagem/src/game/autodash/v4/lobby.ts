@@ -304,6 +304,7 @@ export const NOME_AMBIENTE: Record<NomeAmbiente, string> = {
   cidade: "cidade · noite",
   quarto: "dentro de casa · autorama",
   subsolo: "garagem coberta · luz de tubo",
+  toquio: "tóquio · noite de neon",
 }
 export const ambienteDe = (p: PistaDef) => NOME_AMBIENTE[p.ambiente ?? "dia"]
 

@@ -4,7 +4,7 @@
 import { COR } from "./acessivel"
 import type { Box } from "./mundo"
 import { noCanto } from "./hud-zoom"
-import { type Dano, totalDano } from "./dano"
+import { type Dano, pastilhaGasta, totalDano } from "./dano"
 import { PIT } from "./pit"
 import { desenharGuincho } from "./hud-guincho"
 import type { GuinchoNaTela } from "./resgate3d"
@@ -25,7 +25,6 @@ export interface EstadoPneus {
   /** Tecla que troca o pneu da parada. */
   tecla: string
   /** Depois da bandeirada: a volta de desaceleração termina no box. */
-  voltaDeVolta: boolean
   /** Dano das batidas (dano.ts): o carrinho das quatro zonas ao lado do pneu. */
   dano?: Dano
   /** O aviso "ir ao box?" (5 aceita) está na tela. */
@@ -192,7 +191,7 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     x.fillText(b.limitador ? `LIMITADOR ${PIT.limite} km/h` : "PIT LANE", L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(b.trocou ? (e.pneu ? "pneu novo: siga para a saída" : "pronto: siga para a saída") : "pare na sua vaga (a do anel de luz)", L / 2, my + 18)
-    if (!b.trocou && !e.voltaDeVolta && (e.pneu || e.dano)) escolhaDaParada(x, L, e)
+    if (!b.trocou && (e.pneu || e.dano)) escolhaDaParada(x, L, e)
   } else if (e.ateEntrada != null) {
     x.font = "bold 16px system-ui"; x.fillStyle = "#fde047"
     x.fillText(`BOX · entrada da pit lane em ${Math.round(e.ateEntrada)} m (à direita)`, L / 2, my)
@@ -200,13 +199,9 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
   } else if (e.ofertaBox && e.dano) {
     const d = e.dano, furos = d.furos.filter((f) => f).length
     x.font = "bold 18px system-ui"; x.fillStyle = "#fb923c"
-    x.fillText(furos ? (furos > 1 ? "PNEUS FURADOS" : "PNEU FURADO") : d.rodas.some((r) => r >= 0.5) ? "RODA TORTA" : "CARRO DANIFICADO", L / 2, my)
+    x.fillText(furos ? (furos > 1 ? "PNEUS FURADOS" : "PNEU FURADO") : d.rodas.some((r) => r >= 0.5) ? "RODA TORTA" : pastilhaGasta(d) ? "PASTILHA GASTA" : "CARRO DANIFICADO", L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
     x.fillText(`5: ir ao box (${servicoDoBox(e)}) · ignore para seguir`, L / 2, my + 18)
-  } else if (e.voltaDeVolta && e.temPit) {
-    x.font = "bold 14px system-ui"; x.fillStyle = "#e5e7eb"
-    // abaixo do painel de resultados (hud-corrida.ts: até 12 linhas, centrado em 270, acaba em ~430)
-    x.fillText("FIM · entre na pit lane (à direita) e pare no box", L / 2, 452)
   }
   x.restore()
 }

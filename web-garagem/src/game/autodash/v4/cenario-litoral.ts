@@ -5,7 +5,8 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Clima } from "./clima"
 import type { Pista } from "./pista"
-import { type Altura, type Mancha, direcaoDaSombra, fora, outdoor, sorteio, texRuido } from "./cenario-pecas"
+import { type Altura, type Mancha, direcaoDaSombra, fora, livre, outdoor, sorteio, texRuido } from "./cenario-pecas"
+import { MOV, PECAS, type VidaDaTerra } from "./fundo-vivo"
 import { texAreia } from "./texturas"
 
 /** Passarela de pedestres atravessando a pista, com faixa de patrocínio dos dois lados. */
@@ -143,4 +144,85 @@ export function litoral(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol:
     s.add(m)
   }
   return [noMar]
+}
+
+/** A Orla e o mar (as mesmas contas de `litoral`): a direção da Orla (u), a normal para o mar (n) e a beira da água. */
+export function praiaDe(p: Pista) {
+  const orla = p.retas.find((r) => r.nome === "Orla")
+  if (!orla) return null
+  const ladoFora = fora(p), h = p.rumo[orla.ini], ux = Math.cos(h), uy = Math.sin(h)
+  return { orla, ux, uy, nx: -uy * ladoFora, ny: ux * ladoFora, PRAIA: p.muro + 42, ox: p.x[orla.ini], oy: p.y[orla.ini], comp: (orla.fim - orla.ini) * (p.comprimento / p.n) }
+}
+
+/**
+ * A vida do Litoral (estudo 22, frente 8; dono: "cenário vivo… que cria uma história daquela terra"):
+ * no mar as jangadas e os barcos de pesca balançando, os surfistas na arrebentação e o cargueiro
+ * passando lá no fundo; na areia os quiosques de coco com as mesas, a torre do salva-vidas com a
+ * bandeira, gente andando, o ambulante com o carrinho e pipa no céu; o farol na ponta da praia; a
+ * vila de pescadores na restinga, com a roupa no varal e o barco puxado na areia; as gaivotas em
+ * cima da água e, do outro lado da baía, a orla de prédios acendendo à noite.
+ */
+export const vidaDoLitoral: VidaDaTerra = (f) => {
+  const pr = praiaDe(f.p), r = f.rnd
+  if (!pr) return
+  const { ux, uy, nx, ny, PRAIA, ox, oy, comp } = pr
+  // um ponto a `s` m ao longo da Orla (do começo dela) e `d` m da linha central para o mar
+  const em = (s: number, d: number) => ({ x: ox + ux * s + nx * d, y: oy + uy * s + ny * d })
+  const giroOrla = Math.atan2(uy, ux), giroMar = Math.atan2(ny, nx)
+  const ao = (g: number): [number, number, number] => [Math.cos(g), 0, -Math.sin(g)]
+  const livreNoMar = (q: { x: number; y: number }) => livre(f.p, q.x, q.y, f.p.muro + 30)
+  // jangadas e barcos de pesca
+  for (let k = 0; k < 14; k++) {
+    const q = em(-300 + r() * (comp + 600), PRAIA + 40 + r() * 340), g = r() * 6.3
+    if (livreNoMar(q)) f.por(k < 9 ? PECAS.jangada([0xf4f4f4, 0xf2d0a0, 0xd11a2a][k % 3]) : PECAS.barco([0x2f6fbf, 0x18a39a, 0xf5c518][k % 3]), q.x, q.y, { giro: g, dz: 0.15, mov: [MOV.boia, 0.9 + r() * 0.5, r() * 6.3, 0.25], eixo: ao(g) })
+  }
+  // o cargueiro passando lá longe
+  { const q = em(comp / 2, PRAIA + 1150), L = 3200; f.por(PECAS.navio(), q.x, q.y, { giro: giroOrla, mov: [MOV.linha, 6 / L, r(), 0], eixo: [ux * L, 0, -uy * L] }) }
+  // surfistas na arrebentação, deitados ou de pé na prancha
+  for (let k = 0; k < 6; k++) {
+    const q = em(r() * comp, PRAIA + 14 + r() * 30), g = giroMar + Math.PI + (r() - 0.5)
+    if (livreNoMar(q)) f.por([{ g: new BoxGeometry(2.1, 0.12, 0.55), cor: [0xf4f4f4, 0xf5c518, 0x2f7fd6][k % 3] }, ...PECAS.pessoa([0x1f2937, 0xd11a2a][k % 2], 0x1f2937).map((q2) => ({ ...q2, g: q2.g.translate(0, 0.08, 0) }))], q.x, q.y, { giro: g, mov: [MOV.boia, 1.4 + r() * 0.4, r() * 6.3, 0.3], eixo: ao(g) })
+  }
+  // na areia: quiosques com mesas e gente, a torre do salva-vidas, o ambulante
+  const areia = (s: number) => em(s, f.p.muro + 14 + r() * (PRAIA - f.p.muro - 22))
+  const CAMISAS = [0xf4f4f4, 0xd11a2a, 0xf5c518, 0x2f7fd6, 0x18a39a, 0xe86fa0, 0x1f2937]
+  for (let k = 0; k < 6; k++) {
+    const q = areia((k + 0.3 + r() * 0.4) * comp / 6)
+    if (!f.cabe(q.x, q.y, 3, 8)) continue
+    f.por(PECAS.quiosque([0xd11a2a, 0x2f7fd6, 0x18a39a, 0xf07b2a, 0xf5c518, 0x7a3fa0][k]), q.x, q.y, { giro: giroOrla, r: 3 })
+    for (let m = 0; m < 3; m++) f.por(PECAS.mesa([0xf4f4f4, 0xf5c518, 0xd11a2a][k % 3]), q.x + nx * (4 + m * 0.4) + ux * (m * 2.4 - 2.4), q.y + ny * (4 + m * 0.4) + uy * (m * 2.4 - 2.4), { giro: giroOrla, viva: false })
+    f.gente({ x: q.x + nx * 6, y: q.y + ny * 6 }, 8, 12, CAMISAS, 0.4)
+  }
+  for (const s of [0.25, 0.7]) {
+    const q = areia(s * comp)
+    if (!f.cabe(q.x, q.y, 2, 8)) continue
+    f.por(PECAS.salvaVidas(), q.x, q.y, { giro: giroMar, r: 2 })
+    const gb = r() * 6.3
+    f.por(PECAS.bandeira(0xd11a2a).concat(PECAS.bandeira(0xf5c518).map((b) => ({ ...b, g: b.g.translate(0, -0.8, 0) }))), q.x + nx * 1 + ux * 1, q.y + ny * 1 + uy * 1, { giro: gb, dz: 7.6, mov: [MOV.balanco, 2.2, r() * 6.3, 0.5], eixo: [0, 1, 0], ceu: true })
+  }
+  for (let k = 0; k < 2; k++) {
+    const q = areia(r() * comp), L = 40
+    f.por([...PECAS.pessoa(0xf4f4f4), { g: new BoxGeometry(1.2, 0.9, 0.7).translate(0.9, 0.45, 0), cor: 0xf5c518 }], q.x, q.y, { giro: giroOrla, mov: [MOV.vaivem, 0.05, r() * 6.3, 0], eixo: [ux * L, 0, -uy * L] })
+  }
+  f.pipas(em(comp / 2, f.p.muro + 30), 4, comp / 2)
+  // o farol na ponta da praia (depois do fim da Orla, ou antes do começo)
+  for (const s of [comp + 260, comp + 420, -260, -420]) {
+    const q = em(s, PRAIA - 6)
+    if (f.cabe(q.x, q.y, 4, 15)) { f.por(PECAS.farol(26), q.x, q.y, { r: 4 }); break }
+  }
+  // a vila de pescadores na restinga (para dentro, longe da Orla), com o barco puxado na areia
+  for (let t = 0; t < 30; t++) {
+    const c = em(r() * comp, -(f.p.muro + 110 + r() * 120))
+    if (!f.cabe(c.x, c.y, 12)) continue
+    const casas = f.vila(c, 7, 40, (k) => PECAS.casa([0x6fb3d9, 0xf5c518, 0xe8a0a0, 0x9ac09a, 0xf4f4f4, 0xf07b2a, 0xd9e6da][k], 0x9a3412, k % 2 === 0, 5.5, 4.5, 2.6), 5)
+    for (const k of [0, 3]) if (casas[k]) f.varal(casas[k].x + 4, casas[k].y + 4, casas[k].giro)
+    f.gente(c, 4, 25, CAMISAS)
+    break
+  }
+  for (let k = 0; k < 3; k++) { const q = em(r() * comp, PRAIA - 3); if (f.cabe(q.x, q.y, 3, 8)) f.por(PECAS.barco([0x2f6fbf, 0xd11a2a, 0x18a39a][k]), q.x, q.y, { giro: giroMar + (r() - 0.5) * 0.4, dz: 0.4, r: 3 }) }
+  f.sitios(f.quantos(6), { casa: (k) => PECAS.casa([0x6fb3d9, 0xf5c518, 0xe8a0a0][k], 0x9a3412, true, 5.5, 4.5, 2.6), de: 60, ate: 400, fumaca: 0.3 })
+  // gaivotas em cima do mar e a orla de prédios do outro lado da baía
+  f.bandos(4, 8, 0xf4f4f4, { altura: [12, 40], raio: [20, 60], vel: 10, onde: () => em(r() * comp, PRAIA + 60 + r() * 300) })
+  const a = Math.atan2(oy + uy * comp / 2 + ny * 2000 - f.cy, ox + ux * comp / 2 + nx * 2000 - f.cx)
+  f.silhueta(f.raio + 1700, a - 0.32, a + 0.32, 0x5a6478, [10, 36], 0.12)
 }

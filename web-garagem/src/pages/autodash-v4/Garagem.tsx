@@ -53,9 +53,10 @@ const prontoDe = (v: VisualCarro) => PRONTOS.findIndex((p) => (Object.keys(p.vis
  * Desfazer volta uma troca e De fábrica volta o carro inteiro. Só a aba Mecânica mexe na física
  * (preparacao.ts): o resto é desenho (C2).
  * Teclado: a fila das abas é a primeira linha (← → troca a aba), ↑ ↓ anda nas linhas da aba,
- * Enter fecha.
+ * Enter fecha. `semMecanica` esconde a aba Mecânica (a oficina do sorteio, onde a mecânica é paga lá).
  */
-export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar: () => void }) {
+export function Garagem({ carro: idCarro, aoFechar, semMecanica = false }: { carro: string; aoFechar: () => void; semMecanica?: boolean }) {
+  const abas = semMecanica ? ABAS.filter((a) => a.id !== "mecanica") : ABAS
   const carro = GARAGEM.find((c) => c.id === idCarro) ?? CARRO_PADRAO
   const [v, setV] = useState<VisualCarro>(() => lerVisual(carro.id))
   const [aba, setAba] = useState<Aba>("estilo")
@@ -283,8 +284,8 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
   }
   const linha = (k: number) => (el: HTMLElement | null) => { linhas.current[k] = el }
   const trocarAba = (d: number) => {
-    const i = ABAS.findIndex((a) => a.id === aba)
-    setAba(ABAS[(i + d + ABAS.length) % ABAS.length].id)
+    const i = abas.findIndex((a) => a.id === aba)
+    setAba(abas[(i + d + abas.length) % abas.length].id)
   }
   const nomeEstilo = prontoAtual >= 0 ? PRONTOS[prontoAtual].nome : equipe ? equipe.nome : "Personalizado"
 
@@ -312,9 +313,9 @@ export function Garagem({ carro: idCarro, aoFechar }: { carro: string; aoFechar:
             onKeyDown={(ev) => {
               if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); trocarAba(ev.key === "ArrowRight" ? 1 : -1) } else navegar(0)(ev)
             }}
-            className="grid grid-cols-4 gap-1 sm:grid-cols-8 rounded-xl bg-surface-2 p-1 outline-none ring-1 ring-inset ring-border ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500"
+            className={cn("grid grid-cols-4 gap-1 rounded-xl bg-surface-2 p-1 outline-none ring-1 ring-inset ring-border ring-offset-2 ring-offset-background focus:ring-2 focus:ring-red-500", semMecanica ? "sm:grid-cols-7" : "sm:grid-cols-8")}
           >
-            {ABAS.map((a) => {
+            {abas.map((a) => {
               const ativa = a.id === aba
               return (
                 <button
