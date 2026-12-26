@@ -87,8 +87,9 @@ const suave = (u: number) => { const v = Math.min(1, Math.max(0, u)); return v *
  * Para no box nesta volta? Pelo pneu: se no ritmo de até aqui ele chega à bandeirada passando do
  * que o composto `aguenta`, entra quando o gasto chega na `janela`: perto do começo dela com
  * muita prova pela frente, perto do fim com pouca; `jeito` (0..1) adianta ou atrasa um pouco
- * cada rival. Faltando 2 voltas ele já não espera. Nunca no começo da prova (`cedo`) nem nas
- * últimas 2 voltas. Pelo dano: grave como o aviso do jogador, faltando ao menos 1 volta.
+ * cada rival. Faltando 2 voltas é a última chance, mas só entra com o pneu já dentro da janela:
+ * antes dela não troca (na prova de 3 voltas paravam com 75% de pneu). Nunca no começo da prova
+ * (`cedo`) nem na última volta. Pelo dano: grave como o aviso do jogador, faltando ao menos 1 volta.
  * `feitas` e `voltas` são da corrida; `jaParou` conta as paradas dele (uma pelo pneu basta).
  */
 export function querBox(c: Carro, feitas: number, voltas: number, jaParou: number, pede: Composto | null = null, jeito = 0.5): ParadaRival["motivo"] | null {
@@ -99,7 +100,9 @@ export function querBox(c: Carro, feitas: number, voltas: number, jaParou: numbe
   if (c.pneu && !jaParou && faltam >= 2 && feitas >= Math.max(1, voltas * BOX_RIVAL.cedo)) {
     const d = c.pneu.desgaste, noFim = d * voltas / Math.max(1, feitas)
     if (noFim <= BOX_RIVAL.aguenta[c.pneu.composto]) return null
-    return d >= limiteDaTroca(c.pneu.composto, faltam / voltas, jeito) || faltam <= 2 ? "pneu" : null
+    // a projeção acima usa voltas inteiras e, no meio da volta, exagera o gasto: a janela segura
+    const limite = faltam <= 2 ? BOX_RIVAL.janela[c.pneu.composto][0] : limiteDaTroca(c.pneu.composto, faltam / voltas, jeito)
+    return d >= limite ? "pneu" : null
   }
   return null
 }

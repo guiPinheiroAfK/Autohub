@@ -54,14 +54,16 @@ describe("sorteio", () => {
     expect(PISTAS_DO_SORTEIO).toContain(a.pista)
     expect(PISTAS_DO_SORTEIO).not.toContain("reta-arrancada")
     const daClasse = carrosDaClasse("rua").map((c) => c.id)
-    for (const id of [...a.carros.values(), a.carroBots]) expect(daClasse).toContain(id)
-    // um carro diferente para cada um enquanto houver
+    for (const id of [...a.carros.values(), ...a.carrosBots]) expect(daClasse).toContain(id)
+    // um carro diferente para cada um enquanto houver, os bots depois da gente
     expect(new Set(a.carros.values()).size).toBe(2)
+    const todos = [...a.carros.values(), ...a.carrosBots]
+    expect(new Set(todos.slice(0, daClasse.length)).size).toBe(Math.min(todos.length, daClasse.length))
   })
   it("'qualquer' sorteia uma classe só para todos", () => {
     for (let s = 1; s < 20; s++) {
       const r = sortear(s, [{ id: 0, classe: "qualquer", classif: false }], [0, 1, 2])
-      const classes = new Set([...r.carros.values(), r.carroBots].map((id) => CARROS.find((c) => c.id === id)!.classe))
+      const classes = new Set([...r.carros.values(), ...r.carrosBots].map((id) => CARROS.find((c) => c.id === id)!.classe))
       expect(classes).toEqual(new Set([r.classe]))
     }
   })
@@ -110,7 +112,14 @@ describe("sala de sorteio", () => {
     expect(host.pista).toBe(conduz.resultado!.pista)
     const meu = GARAGEM.find((c) => c.id === host.jogadores[0].carro)!
     expect(meu.classe).toBe("prototipo")
-    expect(host.jogadores.filter((j) => j.bot).every((j) => j.carro === conduz.resultado!.carroBots)).toBe(true)
+    // cada bot no carro dele (dono, 26/12: apareciam todos de TORMENTA), pela semente
+    const bots = host.jogadores.filter((j) => j.bot)
+    expect(bots.map((j) => j.carro)).toEqual(conduz.resultado!.carrosBots.slice(0, bots.length))
+    const st = host.cfg.sorteio!
+    expect(sortear(st.semente, st.votos, [0]).carrosBots).toEqual(conduz.resultado!.carrosBots)
+    // no Proto só há dois carros: os bots repetem, mas o primeiro não é o do jogador
+    expect(bots[0].carro).not.toBe(host.jogadores[0].carro)
+    expect(new Set([host.jogadores[0].carro, ...bots.map((j) => j.carro)]).size).toBe(Math.min(SORTEIO.carrosComBots, carrosDaClasse("prototipo").length))
     expect(host.cfg.iniciou).toBe(false)
     host.perfil({ idFisica: defDe(meu, meu.acertos[0]).id, carro: meu.id, visual: VISUAL_PADRAO, pronto: true, prep: { ...PREPARACAO_ORIGINAL, aero: 1 } })
     esperar(SORTEIO.confere + 10)

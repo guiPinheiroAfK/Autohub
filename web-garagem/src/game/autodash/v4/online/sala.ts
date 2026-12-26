@@ -91,7 +91,7 @@ function carroServe(idFisica: string, pista: string): boolean {
   return !!q && (!q.carro.so || ehArrancada(pista))
 }
 
-/** O bot k da sala: um rival (nome, número, equipe) no carro da sala, na asa de fábrica. */
+/** O bot k da sala: um rival (nome, número, equipe) no carro dado (o da sala ou o sorteado), na asa de fábrica. */
 export function botDaSala(k: number, id: number, carro: string): Jogador {
   const c = GARAGEM.find((x) => x.id === carro) ?? CARRO_PADRAO, q = RIVAIS[k % RIVAIS.length], estilo = VISUAIS_RIVAIS[k % VISUAIS_RIVAIS.length] ?? {}
   const visual: VisualCarro = { ...VISUAL_PADRAO, ...estilo, forma: formaDoCarro(c.id), pintura: q.pintura, numero: q.numero ?? 0 }
@@ -305,12 +305,15 @@ export class SalaHost extends Sessao {
     }
   }
 
-  /** Os bots: até `cfg.bots`, no que sobra das vagas (ids de cima para baixo), no carro da sala. */
+  /** O carro de cada bot na sala de sorteio (vazio: todos no carro da sala). */
+  private carrosBots: readonly string[] = []
+
+  /** Os bots: até `cfg.bots`, no que sobra das vagas (ids de cima para baixo), no carro da sala ou no sorteado. */
   private montarBots() {
     const max = maxJogadores(this.pista), humanos = this.humanos
     const n = !temVoltas(this.pista) ? 0 : Math.max(0, Math.min(this.cfg.bots, max - humanos.length))
     const livres = Array.from({ length: max }, (_, k) => max - 1 - k).filter((id) => !humanos.some((j) => j.id === id))
-    this.jogadores = [...humanos, ...livres.slice(0, n).map((id, k) => botDaSala(k, id, this.cfg.carro))]
+    this.jogadores = [...humanos, ...livres.slice(0, n).map((id, k) => botDaSala(k, id, this.carrosBots[k] ?? this.cfg.carro))]
   }
 
   /** O dono muda a sala na espera: carro de todos, voltas, bots, nível, classificação. */
@@ -367,9 +370,10 @@ export class SalaHost extends Sessao {
    * Depois do sorteio: a pista e o carro de cada um (no acerto de fábrica, sem preparação e sem
    * pronto). A estética de cada um segue, na forma do carro novo, até ele mandar a dele.
    */
-  sortear(pista: string, carros: ReadonlyMap<number, string>) {
+  sortear(pista: string, carros: ReadonlyMap<number, string>, carrosBots: readonly string[] = []) {
     if (this.cfg.iniciou) return
     this.pista = pista
+    this.carrosBots = carrosBots
     for (const j of this.humanos) {
       const c = GARAGEM.find((x) => x.id === carros.get(j.id))
       if (!c) continue

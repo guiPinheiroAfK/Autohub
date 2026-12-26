@@ -83,22 +83,12 @@ describe("avaliador: corrida com 7 rivais, 3 voltas", () => {
     "",
     "Toques entre rivais contados como na régua da frente 1 (contato novo, raspão incluído) por volta de corrida. Teto: 2,8 (educados e duros) e 3,2 (sujos).",
     "",
-    "**Achado (para o coordenador decidir; o código do jogo não foi mexido):** na corrida de 3 voltas, onde há pit",
-    "lane, 6 dos 7 rivais param no box na 2ª volta com o macio ainda com ~75% (gasto 0,25). Reprodução: serra-longa,",
-    "carcara, 3 voltas, 7 rivais duros, semente 1: KATO, BRAGA e VIDAL decidem aos ~92 s, ROCHA aos ~97 s, IKEDA e",
-    "SOUZA aos ~99 s (motivo \"pneu\"). Causa: em boxRival.ts `querBox`, 0,25 por volta x 3 passa raspando do que o",
-    "macio aguenta (0,75) e `faltam <= 2` manda entrar sem olhar a janela de 60 a 40% que o dono pediu em 23/12.",
-    "Marcado com `it.fails` em avaliador-rivais.test.ts.",
-    "",
     tabela(["pista", "nível", "chegaram", "abandonos", "toques/volta rivais", "toques do bot", "batidas", "punições trás / fora (do bot)", "raspadas no muro", "resgates", "paradas", "resultado"], linhas),
     "",
   ].join("\n")))
 
-  // DEFEITO ACHADO (não consertado: o avaliador não mexe no jogo). Numa corrida de 3 voltas, em pista com
-  // box, quase todo o grid para na 2ª volta com o pneu ainda com ~75% (boxRival.ts `querBox`: o macio
-  // chega a 0,75 no fim, raspando no `aguenta`, e `faltam <= 2` passa por cima da janela de 60 a 40%).
-  // Quando for consertado este `it.fails` vai acusar: troque por `it`.
-  it.fails("serra-longa, 3 voltas: ninguém para no box para trocar um pneu ainda com mais de 60%", () => {
+  // achado do avaliador, consertado: o grid parava na 2ª volta com o pneu ainda com ~75%
+  it("serra-longa, 3 voltas: ninguém para no box para trocar um pneu ainda com mais de 60%", () => {
     expect(correr("serra-longa", "duros", 1).paradas).toBe(0)
   }, 180_000)
 

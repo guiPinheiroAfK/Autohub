@@ -10,7 +10,7 @@
 import { CARROS, type CarroV4, type Classe } from "../carros"
 import { PISTAS } from "../pista"
 import type { ClasseSorteio, EstadoSorteio, Voto } from "./protocolo"
-import { CLASSES_SORTEIO } from "./protocolo"
+import { CLASSES_SORTEIO, MAX_JOGADORES } from "./protocolo"
 import { ORCAMENTO_SORTEIO } from "./oficina"
 import type { SalaHost } from "./sala"
 import { sorteio as aleatorio } from "./transporte"
@@ -60,14 +60,14 @@ export interface Resultado {
   classe: Classe; classif: boolean; pista: string
   /** O carro de cada jogador (gente), pelo id da sala. */
   carros: Map<number, string>
-  /** O carro dos bots. */
-  carroBots: string
+  /** O carro de cada bot, na ordem deles na sala (há um para cada vaga que sobra). */
+  carrosBots: string[]
 }
 
 /**
  * A apuração e o sorteio, tudo da mesma semente e na mesma ordem: classe, classificação, a
- * classe de "qualquer", a pista e os carros (um diferente para cada um enquanto houver; os ids
- * em ordem crescente). Quem tem a semente, os votos e os ids chega ao mesmo resultado.
+ * classe de "qualquer", a pista e os carros (um diferente para cada um enquanto houver, a gente
+ * pelos ids em ordem crescente e depois os bots; acabou a classe, repete). Quem tem a semente, os votos e os ids chega ao mesmo resultado.
  */
 export function sortear(semente: number, votos: readonly Voto[], ids: readonly number[]): Resultado {
   const r = aleatorio(semente)
@@ -79,7 +79,8 @@ export function sortear(semente: number, votos: readonly Voto[], ids: readonly n
   const carros = new Map<number, string>()
   const ordem = [...ids].sort((a, b) => a - b)
   ordem.forEach((id, k) => carros.set(id, fila[k % fila.length].id))
-  return { classe, classif, pista, carros, carroBots: fila[ordem.length % fila.length].id }
+  const carrosBots = Array.from({ length: Math.max(0, MAX_JOGADORES - ordem.length) }, (_, k) => fila[(ordem.length + k) % fila.length].id)
+  return { classe, classif, pista, carros, carrosBots }
 }
 
 /** O estado da sala de sorteio quando ela nasce. */
@@ -139,9 +140,9 @@ export class ConduzSorteio {
     const s = this.estado
     const res = sortear(s.semente, s.votos, this.host.humanos.map((j) => j.id))
     this.resultado = res
-    this.host.ajustar({ carro: res.carroBots, classif: res.classif ? SORTEIO.classif : 0 })
+    this.host.ajustar({ carro: res.carrosBots[0], classif: res.classif ? SORTEIO.classif : 0 })
     // primeiro os carros e a pista, depois a fase: quem recebe já abre a oficina no carro certo
-    this.host.sortear(res.pista, res.carros)
+    this.host.sortear(res.pista, res.carros, res.carrosBots)
     this.host.mudarSorteio({ ...s, fase: "oficina", ate: this.host.agoraSala() + SORTEIO.oficina, classe: res.classe, classif: res.classif })
   }
 

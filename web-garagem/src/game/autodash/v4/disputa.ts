@@ -83,6 +83,10 @@ export const DISPUTA = {
   margem0: 3.1,        // m entre os centros, de lado, para emparelhar (agressão 0)
   margem1: 2.8,        //   ... e com agressão 1
   deslocMax: 3.5,      // m de deslocamento da linha para atacar
+  // m adiante em que o deslocamento já encolhe antes da borda, por pista (sem estar aqui: 40 m ou
+  // 1,6 s). Em Shibuya as esquinas são de 15 a 22 m e a calçada é curta: atacando por dentro, o
+  // rival raspava no muro (avaliador: 5 a 6 por corrida)
+  antecipa: { shibuya: 120 } as Record<string, number>,
   vLado: 2,            // m/s de lado ao mudar de faixa (na reta)
   vVolta: 1,           // m/s voltando para a linha
   vCurva: 0.6,         // m/s de lado, no máximo, dentro da curva (mudar de faixa na curva roda o carro)
@@ -1133,7 +1137,7 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
     m.ladoVai += Math.max(-vel * dt, Math.min(vel * dt, m.ladoDesvio - m.ladoVai))
     m.desloc = m.ladoVai - t.n[i]
   } else {
-    const cabe = cabeAdiante(m, i, alvo, lim, velocidade(c))
+    const cabe = cabeAdiante(m, i, alvo, lim, velocidade(c), D.antecipa[p.def.id] ?? 0)
     if (Math.abs(cabe) < Math.abs(alvo)) alvo = cabe
     const encolhe = Math.abs(cabe) < Math.abs(m.desloc) && Math.sign(cabe - m.desloc) === -Math.sign(m.desloc)
     const vel = encolhe ? D.vLado : Math.min(naCurva ? D.vCurva : Infinity, Math.abs(alvo) > Math.abs(m.desloc) ? D.vLado : D.vVolta)
@@ -1249,9 +1253,9 @@ export function conduzir(m: Mente, eu: Corredor, todos: readonly Corredor[], p: 
  * O maior deslocamento (com o sinal de `d`) que ainda cabe no asfalto nos próximos
  * ~1,6 s: onde a linha de corrida encosta na borda do lado do deslocamento, não sobra nada.
  */
-function cabeAdiante(m: Mente, i: number, d: number, lim: number, v: number): number {
+function cabeAdiante(m: Mente, i: number, d: number, lim: number, v: number, minimo: number): number {
   if (Math.abs(d) < 0.05) return d
-  const N = m.v.length, n = m.trajeto.n, sg = Math.sign(d), ate = Math.max(40, 1.6 * v)
+  const N = m.v.length, n = m.trajeto.n, sg = Math.sign(d), ate = Math.max(40, 1.6 * v, minimo)
   let max = Math.abs(d)
   for (let j = 0; j <= ate; j += 4) max = Math.min(max, Math.max(0, lim - sg * n[(i + j) % N]))
   return sg * max
