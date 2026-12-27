@@ -163,8 +163,6 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
   const real = jg.pad?.real && !jg.demo && !jg.autopiloto ? jg.pad.real : null
   jg.cena.volanteNaMao = real ? noCarro(real.giro, real.graus, w.carro.def).volante : null
   if (jg.espectador) jg.passoEspectador(dt)
-  // a faixa rosa da lição da freada (aula da abertura)
-  if (jg.aulaJogo?.faixa) jg.aulaJogo.faixa.mostrar(jg.pista, jg.aulaJogo.aula.faixa)
   jg.cena.desenhar(w.carro, jg.freando, pose, dt, w.proj.i)
   const hc = jg.hud.canvas
   if (jg.espectador) { jg.hudEspectador(hc); return performance.now() - t0 }
@@ -235,14 +233,9 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
     })
   }
   if (jg.escola) desenharEscola(jg.hud, hc.width, hc.height, jg.escola, w.t, jg.cmdEscola, jg.rodape("Enter repete a lição · R volta ao começo · Esc lobby"))
-  if (jg.aulaJogo && !jg.corrida) {
-    const a = jg.aulaJogo.aula, cb = w.carro.cambio, L = jg.pista.comprimento
+  if (jg.aulaJogo?.aula.parte === "aula") {
     const ap = aparelhoDe(jg)
-    desenharAula(jg.hud, hc.width, hc.height, {
-      aula: a, t: w.t, kmh: velocidade(w.carro) * 3.6, marcha: cb.marcha, embreagem: !!jg.cmd?.embreagem, semEmbreagem: (cb.semEmbreagem ?? 0) > 0,
-      ateFaixa: a.faixa === null ? null : ((a.faixa - w.proj.s) % L + L) % L,
-      nome: (ac) => nomeDoComando(jg, ac, ap), teclado: ap === "teclado", zoom: jg.zoomHud,
-    })
+    desenharAula(jg.hud, hc.width, hc.height, { aula: jg.aulaJogo.aula, t: w.t, nome: (ac) => nomeDoComando(jg, ac, ap), teclado: ap === "teclado", zoom: jg.zoomHud })
   }
   if (jg.tutorial) desenharTutorial(jg.hud, hc.width, hc.height, jg.tutorial, w.t, jg.rodape("Enter repete o tutorial · Esc lobby"))
   if (jg.arrancada) desenharArrancada(jg.hud, hc.width, hc.height, { rodape: jg.online ? jg.rodape("Esc sai da sala") : rodapeDeNovo(jg, "Enter corre de novo · Esc lobby"), a: jg.arrancada, recorde: jg.recordeArrancada, novoRecorde: jg.novoRecordeArrancada, rival: jg.online?.outros()[0]?.nome ?? "RIVAL", online: !!jg.online, totalOutro: jg.totalDoOutro(), sequencial: jg.mundo.carro.cambio.manual, re: jg.mundo.carro.cambio.re, calor: jg.arrancada.estagio ? jg.calorDoPneu : undefined, burnout: temBurnout(jg.mundo.carro.def) })

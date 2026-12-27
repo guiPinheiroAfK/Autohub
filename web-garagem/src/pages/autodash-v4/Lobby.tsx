@@ -61,7 +61,7 @@ interface Props {
   aoProva: (p: Prova) => void
   /** Rever a abertura de Shibuya (estudo 22): o botão fica em Controles e som. */
   aoAbertura?: () => void
-  /** A aula da abertura (aula-abertura.ts): a reta, as curvas e a corrida curta em Shibuya. */
+  /** A aula da abertura (aula-abertura.ts): a corrida de Shibuya, a 1ª volta com ajuda. */
   aoAula?: () => void
   /** O tour das novidades (estudo 22): o botão no alto da coluna e a janela que ele pede aberta. */
   aoTour?: () => void
@@ -379,6 +379,6 @@ function NoCabecalho({ Icone, nome, curto, onClick }: { Icone: typeof Trophy; no
 /** A linha do tutorial da abertura em Controles e som: o que tem nele e onde parou. */
 function textoDaAula() {
   const p = lerAula()
-  const onde = p === "curvas" ? " Você parou nas curvas." : p === "corrida" ? " Você parou na corrida." : ""
-  return `A primeira aula: virar, frear, acelerar, marchas, embreagem, freio de mão, a curva no traçado e uma corrida curta em Shibuya.${onde}`
+  const onde = p === "corrida" ? " Você parou na corrida (sem ajuda)." : ""
+  return `A primeira corrida em Shibuya: na 1ª volta o carro ajuda e mostra como guiar, frear, acelerar, as marchas e o freio de mão; depois, valendo.${onde}`
 }

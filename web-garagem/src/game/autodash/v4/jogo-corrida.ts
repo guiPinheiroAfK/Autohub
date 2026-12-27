@@ -48,8 +48,8 @@ import { rivaisDaAula } from "./jogo-aula"
  * dele: a classe é empatada (balanco.test), então o mesmo tempo vale para todos.
  */
 export function criarRivais(jg: Jogo, daGrade = false) {
-  // a aula da abertura (jogo-aula.ts) tem a corrida dela: os três do filme, já na penúltima volta
-  if (jg.aulaJogo) { rivaisDaAula(jg, daGrade); return }
+  // a aula da abertura (jogo-aula.ts) tem a corrida dela: lançada, com os três do filme
+  if (jg.aulaJogo) { rivaisDaAula(jg); return }
   const nivel = jg.online || jg.temTransito || jg.temDrift || jg.arrancada ? null : jg.nivelRivais, pista = jg.pista.def.id, carro = jg.carro.id
   // corrida (corrida.ts): primeiro a classificação, sozinho e sem semáforo; a grade vem depois
   if (!daGrade) jg.irParaGradeEm = null
@@ -212,8 +212,7 @@ export function irParaGrade(jg: Jogo) {
   jg.largada = novaLargada()
   jg.cena.limparMarcas()
   const c = jg.corrida!, casa = casaNaGrade(c)
-  if (c.aula) jg.aviso = { titulo: `Corrida: ${c.base + 1}ª volta de ${c.voltas + c.base}`, linha: `Faltam duas voltas · larga em P${casa + 1}, colado no KITSUNE e no RAIJIN · espere o verde`, t: performance.now(), dura: 5000 }
-  else if (c.base) jg.aviso = { titulo: `Evento: ${c.base + 1}ª volta de ${c.voltas + c.base}`, linha: `Pneus gastos para todos · larga em P${casa + 1} · o box está aberto`, t: performance.now() }
+  if (c.base) jg.aviso = { titulo: `Evento: ${c.base + 1}ª volta de ${c.voltas + c.base}`, linha: `Pneus gastos para todos · larga em P${casa + 1} · o box está aberto`, t: performance.now() }
   else if (jg.opcoes.prova?.grade) jg.aviso = { titulo: `${jg.opcoes.prova.titulo} · larga em P${casa + 1} de ${c.grade.length}`, linha: jg.opcoes.prova.linha, t: performance.now() }
   else if (c.semClass) jg.aviso = { titulo: `Largada: P${casa + 1} de ${c.grade.length}`, linha: `Sem classificação · ${c.voltas} voltas, valendo`, t: performance.now() }
   else jg.aviso = { titulo: `Classificação: P${casa + 1} de ${c.grade.length}`, linha: c.melhorClass === null ? "Sem volta válida: larga em último" : `Sua melhor: ${tempoCorrida(c.melhorClass)} · ${c.voltas} voltas, valendo`, t: performance.now() }

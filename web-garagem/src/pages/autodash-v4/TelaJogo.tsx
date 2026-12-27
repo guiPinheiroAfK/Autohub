@@ -77,7 +77,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
   usePadMenu(!!pausa) // o replay abre por cima da pausa: B (Esc) sai dele
   // o nome da pista no aviso de carregar (só quando dá para saber antes do jogo montar)
   const [nomeDaPista] = useState(() => {
-    if (aula) return aula === "corrida" ? "o Circuito de Shibuya" : "a primeira aula"
+    if (aula) return "o Circuito de Shibuya"
     if (prova) return PISTAS.find((p) => p.id === prova.pista)?.nome ?? null
     const livre = !desafio && !online && !tutorial && !escola && !arrancada && !evento && !lerTransito() && !lerDrift()
     return livre ? lerPista().nome : null
@@ -171,7 +171,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
     return () => clearInterval(id)
   }, [toque, pronto, opcoes])
 
-  // a aula: o botão Pular diz o que vem depois (as curvas, a corrida, o lobby) e some no fim da corrida
+  // a aula: o botão Pular diz o que faz (pular a aula ou ir ao lobby) e some no fim da corrida
   useEffect(() => {
     const j = jogoRef.current
     if (!pronto || !j?.aulaJogo) return
@@ -246,9 +246,9 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
             type="button"
             onClick={() => jogoRef.current?.pularAula()}
             className="absolute bottom-9 left-1/2 z-30 -translate-x-1/2 rounded-full border border-white/30 bg-black/55 px-3.5 py-1.5 font-display text-[12px] font-semibold uppercase tracking-[0.15em] text-white/85 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-[#22e2ff]"
-            aria-label={`Pular para ${pularAula} (Tab)`}
+            aria-label={pularAula === "aula" ? "Pular a aula: a ajuda sai e a corrida vale (Tab)" : "Ir ao lobby (Tab)"}
           >
-            Pular · {pularAula}{toque ? "" : " · Tab"}
+            {pularAula === "aula" ? "Pular a aula" : "Ir ao lobby"}{toque ? "" : " · Tab"}
           </button>
         )}
       </div>

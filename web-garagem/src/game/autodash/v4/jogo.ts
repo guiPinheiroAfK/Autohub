@@ -84,7 +84,7 @@ import * as mEnt from "./jogo-entrada"
 import * as mCor from "./jogo-corrida"
 import * as mDes from "./jogo-desenho"
 import * as mAula from "./jogo-aula"
-import { type Parte, parteAtual } from "./aula-abertura"
+import type { Parte } from "./aula-abertura"
 
 export type { ResumoVolta }
 export const arredondar = (_k: string, v: unknown) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v)
@@ -604,7 +604,6 @@ export class JogoV4 {
     if (this.arrancada) this.recomecar()
     else if (this.tutorial) { this.pararDemo(); posicionar(this.mundo, this.tutorial) }
     else if (this.escola) this.porNaAula()
-    else if (this.aulaJogo && parteAtual(this.aulaJogo.aula) !== "corrida") mAula.resgateNaAula(this)
     else if (this.online?.rodovia) this.reunir(this.online)
     else resgatar(this.mundo)
     this.paradoT = 0
@@ -820,7 +819,7 @@ export class JogoV4 {
   get estadoPausa(): EstadoPausa {
     return {
       pista: this.pista.def.nome, carro: this.carro.nome, acerto: this.acerto.nome,
-      rivais: this.aulaJogo ? "aula da abertura (Tab pula a parte)" : this.opcoes.prova ? this.opcoes.prova.titulo : this.online ? "corrida ao vivo (não pausa)" : this.transito ? (this.via === "expressa" ? "trânsito na expressa (sem fim)" : "trânsito na rodovia (até bater)") : this.tutorial ? "tutorial de drift (Pátio)" : this.escola ? "escola de pilotagem (Autódromo de Teste)" : this.arrancada ? "arrancada (402 m contra um rival)" : this.drift ? "drift (3 voltas, sem controle de tração)" : this.nivelRivais ? `rivais ${NOME_NIVEL[this.nivelRivais]}` : "contra o relógio",
+      rivais: this.aulaJogo ? (this.aulaJogo.aula.parte === "aula" ? "aula da abertura: a 1ª volta com ajuda (Tab pula)" : "corrida da abertura (Tab vai ao lobby)") : this.opcoes.prova ? this.opcoes.prova.titulo : this.online ? "corrida ao vivo (não pausa)" : this.transito ? (this.via === "expressa" ? "trânsito na expressa (sem fim)" : "trânsito na rodovia (até bater)") : this.tutorial ? "tutorial de drift (Pátio)" : this.escola ? "escola de pilotagem (Autódromo de Teste)" : this.arrancada ? "arrancada (402 m contra um rival)" : this.drift ? "drift (3 voltas, sem controle de tração)" : this.nivelRivais ? `rivais ${NOME_NIVEL[this.nivelRivais]}` : "contra o relógio",
       bancada: this.podeBancada, demonstracao: this.podeDemonstracao || !!this.demonstracao, melhor: this.mundo.melhor, fantasma: this.fantasmaLigado, linha: this.cena.linhaVisivel, som: this.som ? !this.som.mudo : ler(CHAVE_MUDO) !== "1",
       online: !!this.online, replay: this.temReplay, rebobinar: this.podeRebobinar && this.fotos.pode(this.mundo.t) ? { resta: this.usosRestantes } : false, camera: this.cena.modoCamera, tc: nivelTc(this.ajudas), abs: this.ajudas.abs, contra: this.ajudas.contra, volante: this.leitorPad.tipo === "volante" || this.leitorPad.tipo === "volante-sem-calibrar",
       retrovisor: this.cena.retrovisorLigado, opcoes: this.opcoesAparelho,
@@ -961,8 +960,8 @@ export class JogoV4 {
     this.comEmbreagem = sim && this.querEmbreagem
     this.mundo.carro.cambio.manual = sim
     this.mundo.carro.cambio.comEmbreagem = this.comEmbreagem
-    // nas lições da aula o câmbio é dela: o do jogador volta no fim (jogo-aula.ts)
-    if (!this.aulaJogo || parteAtual(this.aulaJogo.aula) === "corrida") salvar(CHAVE_CAMBIO, this.comEmbreagem ? "embreagem" : sim ? "sequencial" : "automatico")
+    // na 1ª volta da aula o câmbio é o automático dela: o do jogador volta na corrida (jogo-aula.ts)
+    if (!this.aulaJogo || this.aulaJogo.aula.parte === "corrida") salvar(CHAVE_CAMBIO, this.comEmbreagem ? "embreagem" : sim ? "sequencial" : "automatico")
     this.aviso = sim
       ? { titulo: this.comEmbreagem ? "Manual com embreagem" : "Câmbio sequencial", linha: `${this.rotulos.sobe} sobe · ${this.rotulos.reduz} reduz · Z volta ao automático`, t: performance.now() }
       : { titulo: "Câmbio automático", linha: `${this.rotulos.sobe} ou ${this.rotulos.reduz} liga o sequencial de novo`, t: performance.now() }
@@ -1186,11 +1185,10 @@ export class JogoV4 {
 
   /** Tab ou o botão Pular da aula da abertura: a parte seguinte (na corrida, o lobby). */
   pularAula() { if (this.aulaJogo && !this.pausado) mAula.pular(this) }
-  /** O que vem depois de pular, para o botão: "curvas", "corrida" ou "lobby". */
+  /** O que vem depois de pular, para o botão: "aula" (a ajuda sai e a corrida vale) ou "lobby". */
   get proximoDaAula(): string | null {
     if (!this.aulaJogo) return null
-    const p = parteAtual(this.aulaJogo.aula)
-    return p === "reta" ? "curvas" : p === "curvas" ? "corrida" : "lobby"
+    return this.aulaJogo.aula.parte === "aula" ? "aula" : "lobby"
   }
 
   /** O botão do controle de uma ação (o HUD da aula diz qual apertar). */
@@ -1339,7 +1337,7 @@ export class JogoV4 {
       if (this.arrancada && !acabou) { const ev: EventoArrancada[] = []; cmd = comandoDaArrancada(this.arrancada, this.mundo.carro, cmd, ev); this.sonsDaArrancada(ev) }
       // o nitro (nitro.ts): o botão próprio, só no carro com a garrafa
       if (this.mundo.carro.def.nitro) cmd.nitro = !acabou && !this.autopiloto && !this.demo && (this.nitroTecla || this.nitroPad)
-      // na aula, o começo da reta acelera sozinho (o freio do jogador manda)
+      // na 1ª volta da aula, o piloto da linha ajuda (gás, freio e volante; a ajuda vai saindo)
       if (this.aulaJogo && !acabou && !this.autopiloto) cmd = mAula.comandoDaAula(this, cmd)
       this.freando = cmd.freio > 0.05
       this.gas = cmd.gas
@@ -1391,8 +1389,6 @@ export class JogoV4 {
         if (passoEscola(this.escola, w, cmd, faltaDe(w, murosAntes), w.cortes > cortesAntes, dt)) { this.porNaAula(); this.ct = novoControle(); this.cena.limparMarcas() }
         if (this.escola.fase === "fim" && fimAntes !== "fim") this.som?.aviso("melhor")
       }
-      // a aula da abertura; acabadas as lições, ela monta Shibuya (mundo novo): o resto deste passo era do outro
-      if (this.aulaJogo && !acabou && mAula.passoDaAula(this, cmd, faltaDe(w, murosAntes), dt)) break
       if (this.tutorial && passoTutorial(this.tutorial, w, faltaDe(w, murosAntes), dt)) { posicionar(w, this.tutorial); this.ct = novoControle(); this.cena.limparMarcas() }
       if (this.tutorial?.fase === "fim" && licao !== "fim") this.fez({ tipo: "tutorial" })
       // só monta a lista de quem corre (240 Hz) quando alguém ainda pode cruzar a chegada
@@ -1515,8 +1511,8 @@ export class JogoV4 {
    */
   placaDoDRS(): PlacaDRS | null {
     const zona = this.cena.zonaDRS
-    // nas lições da aula não há DRS (a placa só atrapalhava a reta)
-    if (!zona || this.arrancada || (this.aulaJogo && !this.corrida)) return null
+    // na 1ª volta da aula não há DRS (uma placa a mais para quem está aprendendo)
+    if (!zona || this.arrancada || this.aulaJogo?.aula.parte === "aula") return null
     const w = this.mundo, n = this.pista.n, i = w.proj.i, m = this.momentoDRS()
     const naZona = naZonaDRS(i, zona, n), ate = ateALinha(i, zona, n, this.pista.comprimento / n)
     let motivo: string | null = null, nota: string | undefined

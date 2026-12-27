@@ -1,324 +1,278 @@
-// AutoDash V4 — a primeira aula, logo depois da abertura (dono, 27/12: "quando os carros entram
-// naquela reta, poderia cair num tutorial? Depois do AUTODASH, dá um zoom e cai numa transição
-// para você dirigindo o carro, meio que numa 'reta infinita' ensinando como vira, onde freia e
-// onde acelera (até esse momento o carro vai estar acelerando sozinho), como troca de marcha, onde
-// é embreagem [...] e aí cai em uma curva + linha do traçado ensinando como fazer, freio de mão
-// [...] e aí ele já continua uma corrida a partir da penúltima volta e depois que finalizar vai
-// pro lobby").
+// AutoDash V4 — a primeira aula, logo depois da abertura. Dono, 27/12, a ideia: "dá um zoom e cai
+// numa transição para você dirigindo o carro [...] ensinando como vira, onde freia e onde acelera
+// [...] e aí ele já continua uma corrida a partir da penúltima volta e depois que finalizar vai pro
+// lobby". E, testada a primeira versão (lições paradas numa avenida e "errou? recomece"): "tem que
+// ser mais fluido, menos 'errou? recomece.' e coisas mais simples: no começo o carro vai sozinho, só
+// curva básica, e não PARA e começa a corrida, ele só continua como se já fosse a corrida".
 //
-// Três partes: a RETA (uma avenida de Tóquio que não acaba: o carro volta para trás sem o jogador
-// perceber), as CURVAS (a Curva do Ápice com o traçado na pista e o Grampo com o freio de mão) e a
-// CORRIDA (Shibuya, contra o KITSUNE, o RAIJIN e o ONI do filme, já na penúltima volta). Cada passo
-// espera o jogador fazer (com um "BOA!") e o Tab pula a parte. Este arquivo é só a conta (sem tela):
-// o jogo (jogo-aula.ts) põe o carro, troca o câmbio e desenha (hud-aula.ts).
-import { type Comando, velocidade } from "./carro"
+// Então a aula É a 1ª volta da corrida de Shibuya: o filme acaba com os quatro lançados no fim da
+// Avenida Expressa, o mergulho cai no TAIFU e o jogo segue dali, no mesmo lugar, na mesma
+// velocidade, com o KITSUNE, o RAIJIN e o ONI em volta (jogo-aula.ts). Na 1ª volta o carro anda
+// sozinho (gás, freio e volante do piloto da linha) e as dicas aparecem na hora certa da pista:
+// guiar, frear antes da curva, acelerar na saída, as marchas (uma dica só) e o freio de mão na curva
+// fechada (se quiser). Quem faz ganha um "Isso!"; quem não faz não perde nada: o carro faz por ele e
+// a dica seguinte vem quando a pista pedir. A ajuda vai saindo aos poucos e, perto da linha, "agora
+// é com você". Cruzou: 2ª volta de 3, valendo, sem parar. O Tab pula a aula (a ajuda sai na hora).
+// Este arquivo é só a conta (sem tela): o jogo mistura os comandos e desenha (hud-aula.ts).
+import type { Comando } from "./carro"
 import type { AcaoControle } from "./controles"
-import type { Falta } from "./drift"
-import type { Mundo } from "./mundo"
-import { PASSO, type Pista, type PistaDef } from "./pista"
 
-/**
- * A avenida da aula, de noite em Tóquio: a Avenida da Aula (a "reta infinita", ~870 m), a Curva do
- * Ápice (90°, raio de 40 m), a Rua do Grampo e o Grampo (180°, raio de 16 m), e a volta por trás.
- * Calçada larga (5 m de cada lado) e área de escape asfaltada nas curvas: quem erra não bate logo.
- */
-export const PISTA_AULA: PistaDef = {
-  id: "aula-toquio",
-  nome: "Avenida da Aula",
-  largura: 12,
-  grama: 5,
-  escapes: true,
-  ambiente: "toquio",
-  pecas: [
-    { tipo: "reta", m: 0, livre: true, nome: "Avenida da Aula" },
-    { tipo: "arco", raio: 40, graus: 90, nome: "Curva do Ápice" },
-    { tipo: "reta", m: 240, nome: "Rua do Grampo" },
-    { tipo: "arco", raio: 16, graus: 180, nome: "Grampo" },
-    { tipo: "reta", m: 70 },
-    { tipo: "arco", raio: 30, graus: -90, nome: "Curva da Ponte" },
-    { tipo: "reta", m: 850, nome: "Avenida de Volta" },
-    { tipo: "arco", raio: 30, graus: 90, nome: "Esquina do Retorno" },
-    { tipo: "reta", m: 0, livre: true },
-    { tipo: "arco", raio: 30, graus: 90, nome: "Esquina da Largada" },
-  ],
-}
+/** A aula (a 1ª volta, com ajuda e dicas) e a corrida (o resto, sem ajuda). */
+export type Parte = "aula" | "corrida"
+export const PARTES: readonly Parte[] = ["aula", "corrida"]
 
-export type Parte = "reta" | "curvas" | "corrida"
-export const PARTES: readonly Parte[] = ["reta", "curvas", "corrida"]
-export const NOME_PARTE: Record<Parte, string> = { reta: "A reta", curvas: "As curvas", corrida: "A corrida" }
+export type IdDica = "guiar" | "frear" | "acelerar" | "marchas" | "mao" | "solta"
 
-export type IdPasso = "virar" | "frear" | "acelerar" | "subir" | "reduzir" | "embreagem" | "mao" | "curva" | "grampo"
-/** O câmbio de cada passo: o automático, o sequencial, o manual com embreagem ou o que o jogador escolheu. */
-export type CambioDoPasso = "auto" | "sequencial" | "embreagem" | "jogador"
-
-export interface PassoDaAula {
-  id: IdPasso
-  parte: Parte
-  /** A frase grande do que fazer. */
+export interface Dica {
+  id: IdDica
   titulo: string
-  /** A linha de baixo (o porquê, curto). */
   linha: string
-  /** Os comandos que o passo pede (o HUD mostra as teclas, botões ou toques; o toque pisca esses). */
+  /** Os comandos que ela mostra (as teclas do aparelho de agora; no toque, os botões piscam). */
   acoes: readonly AcaoControle[]
-  cambio: CambioDoPasso
-  /** O carro acelera sozinho (até o jogador aprender a frear). */
-  sozinho?: boolean
+  /** O elogio de quem fez (null: a dica só informa). */
+  boa: string | null
 }
 
-export const PASSOS: readonly PassoDaAula[] = [
-  { id: "virar", parte: "reta", titulo: "Vire para os dois lados", linha: "O carro acelera sozinho. Você só guia: um pouco para a esquerda, um pouco para a direita.", acoes: ["esq", "dir"], cambio: "auto", sozinho: true },
-  { id: "frear", parte: "reta", titulo: "Freie antes da faixa", linha: "Pise no freio e chegue quase parado antes da faixa rosa.", acoes: ["freio"], cambio: "auto", sozinho: true },
-  { id: "acelerar", parte: "reta", titulo: "Agora o gás é seu: acelere", linha: "Pé no fundo até passar de 90 km/h.", acoes: ["gas"], cambio: "auto" },
-  { id: "subir", parte: "reta", titulo: "Suba uma marcha", linha: "No sequencial quem troca é você. Segure o gás e suba quando as luzes do giro acenderem.", acoes: ["gas", "sobe"], cambio: "sequencial" },
-  { id: "reduzir", parte: "reta", titulo: "Reduza uma marcha", linha: "Tire o pé e desça uma. Reduzir segura o carro antes da curva.", acoes: ["reduz"], cambio: "sequencial" },
-  { id: "embreagem", parte: "reta", titulo: "Segure a embreagem e troque", linha: "No manual com embreagem: com o gás, segure a embreagem, troque a marcha e solte.", acoes: ["gas", "embreagem", "sobe"], cambio: "embreagem" },
-  { id: "mao", parte: "reta", titulo: "Puxe o freio de mão", linha: "Ele trava a traseira e faz o carro girar: é para curva bem fechada.", acoes: ["mao"], cambio: "jogador" },
-  { id: "curva", parte: "curvas", titulo: "Faça a Curva do Ápice", linha: "Siga a linha: verde acelera, vermelho freia. Freie reto, vire, encoste no ápice e acelere na saída.", acoes: ["freio", "esq", "gas"], cambio: "jogador" },
-  { id: "grampo", parte: "curvas", titulo: "Grampo: freio de mão", linha: "Freie forte, vire e dê um puxão no freio de mão no meio do grampo. Depois, acelere.", acoes: ["freio", "mao", "gas"], cambio: "jogador" },
+/** As dicas, na ordem em que a pista as pede. Nenhuma espera: passada a hora, vem a próxima. */
+export const DICAS: readonly Dica[] = [
+  { id: "guiar", titulo: "O carro vai sozinho", linha: "Guie você também: um pouco para cada lado. O carro ajuda.", acoes: ["esq", "dir"], boa: "Isso! Você guia, o carro ajuda" },
+  { id: "frear", titulo: "Freie antes da curva", linha: "Onde a linha fica vermelha: freie com o carro reto.", acoes: ["freio"], boa: "Boa freada!" },
+  { id: "acelerar", titulo: "Acelere na saída", linha: "Passou do meio da curva: volante abrindo, pé no fundo.", acoes: ["gas"], boa: "Isso, pé embaixo!" },
+  { id: "marchas", titulo: "O câmbio é automático", linha: "Quer trocar você? Estas sobem e descem a marcha (Z volta ao automático).", acoes: ["sobe", "reduz"], boa: null },
+  { id: "mao", titulo: "Curva fechada: freio de mão", linha: "Se quiser, um toque rápido no meio da curva faz a traseira girar.", acoes: ["mao"], boa: "Isso! Traseira girando" },
+  { id: "solta", titulo: "Agora é com você", linha: "A ajuda sai aos poucos. Na linha, a corrida vale: 2ª volta de 3.", acoes: ["gas", "freio", "esq", "dir"], boa: null },
 ]
-export const indiceDoPasso = (id: IdPasso) => PASSOS.findIndex((p) => p.id === id)
-const PRIMEIRO: Record<Parte, number> = { reta: 0, curvas: indiceDoPasso("curva"), corrida: PASSOS.length }
+export const indiceDaDica = (id: IdDica) => DICAS.findIndex((d) => d.id === id)
 
 export const AULA = {
-  /** km/h que o carro segura sozinho no começo da reta. */
-  sozinhoKmh: 60,
-  /** O volante que conta como virar (0..1) e os s que precisa segurar de cada lado. */
-  volante: 0.3, segura: 0.3,
-  /** A faixa da freada: m à frente do carro e a velocidade que conta como parado (km/h). */
-  faixa: 110, parado: 20,
-  /** km/h para passar a lição do gás. */
-  acelerar: 90,
-  /** Freio de mão: o mínimo de km/h e de s segurando. */
-  maoKmh: 15, maoSegura: 0.15,
-  /** s do "BOA!" e do "DE NOVO" antes de seguir. */
-  boa: 1.3, denovo: 2.2,
-  /** A reta infinita: onde o carro começa (m da linha), a folga antes do fim da avenida em que ele volta, e quanto volta. */
-  reta: { inicio: 25, kmh: 50, folga: 300, volta: 520 },
-  /** As curvas: m antes da entrada em que o carro começa, a velocidade, e quantos m depois da saída a lição acaba. */
-  curva: { antes: 230, kmh: 105 }, grampo: { antes: 150, kmh: 80 }, depois: 35,
-  /** A entrada vale até esta fração acima da velocidade do traçado no ápice (× perfil). */
-  folgaEntrada: 1.35,
-  /** A placa do treinador: m/s² de freada que ele conta e m de reação (o "FREIE AGORA" na hora certa para quem vem). */
-  desacelera: 8, reacao: 12,
-  /** A corrida: as voltas no painel (a primeira já "foi"; corre-se a penúltima e a última). */
-  voltas: 3, base: 1,
-} as const
+  /** Voltas da corrida; a aula é a 1ª (a volta de chegada do filme até a linha conta junto). */
+  voltas: 3,
+  /** s antes da primeira dica (a tela acabou de sair do mergulho). */
+  primeira: 0.8,
+  /** s que uma dica de informação fica e o máximo que a de ação espera (depois, segue sem ela). */
+  mostra: 5, espera: 6,
+  /** s do elogio na tela. */
+  elogio: 1.4,
+  /** O que conta como "fez": volante (fração), pedal e por quantos s. */
+  volante: 0.2, pedal: 0.3, segura: 0.3,
+  /** A freada da pista: m/s² que a conta usa, m que ela olha adiante e s de aviso antes do ponto. */
+  desacelera: 8, olha: 320, aviso: 1.6,
+  /** km/h: a curva fechada (a do freio de mão) é a que pede menos que isto. */
+  fechada: 75,
+  /** m antes da linha em que a ajuda começa a sair (se o freio de mão já passou). */
+  soltaAntes: 550,
+  /** A ajuda do volante e dos pedais depois de cada dica (1: o carro faz tudo; 0: o jogador). */
+  ajuda: { guiando: 0.35, freou: 0.6, acelerou: 0.35 },
+  /** Por s: quanto a ajuda anda até o alvo e quanto ela volta quando o jogador larga o comando. */
+  sai: 0.15, solta: 0.3, volta: 1.5,
+  /** s sem mexer no comando para o carro voltar a fazer por ele (só na aula: na corrida, não). */
+  parado: 0.8,
+  /** m da beira da pista em que o volante volta para o carro (quem vai sair da pista é ajudado). */
+  beira: 2,
+}
 
-export type FaseAula = "fazendo" | "boa" | "denovo"
-
-/** Onde estão (em m andados desde a posição do começo) a freada, a entrada, o ápice, a saída e o fim da lição de curva. */
-export interface PontosDaCurva { /** Onde o traçado começa a pedir freada (o perfil da linha). */ freia: number; vira: number; apice: number; sai: number; fim: number; maxKmh: number }
+/** O que a pista pede adiante (jogo-aula.ts mede a cada passo): onde frear e para quanto. */
+export interface Adiante {
+  /** m até o ponto em que a freada tem de começar (≤ 0: já; Infinity: nada adiante). */
+  freada: number
+  /** km/h que a curva da freada pede. */
+  alvoKmh: number
+}
 
 export interface Aula {
-  passo: number
-  fase: FaseAula
-  /** Relógio do mundo em que a fase começou. */
+  parte: Parte
+  /** A dica de agora (DICAS.length: acabaram). */
+  dica: number
+  /** "espera": a pista ainda não pediu; "mostra": na tela; "boa": o elogio. */
+  fase: "espera" | "mostra" | "boa"
   desde: number
-  tentativa: number
-  motivo: string | null
-  /** s virando para a esquerda e para a direita; s puxando o freio de mão. */
-  esq: number; dir: number; mao: number
-  /** A marcha no começo do passo (as lições de câmbio comparam com ela) e se a embreagem desceu. */
-  marcha0: number; embreou: boolean
-  /** Onde fica a faixa da freada (m da pista), na lição da freada. */
-  faixa: number | null
-  /** As curvas: metros andados desde a posição, o s de antes, os pontos e o que se mediu. */
-  andou: number; ultimoS: number; pontos: PontosDaCurva | null; entrada: number | null; usouMao: boolean
+  /** s fazendo o que a dica pede (volante, pedal). */
+  fazendo: number
+  /** A dica de freada (ou do freio de mão) viu a freada começar: quando ela acaba, a dica acaba. */
+  naFreada: boolean
+  /** s seguidos sem o piloto da linha frear (a freada dele pulsa no ABS: só acaba de verdade depois de um tempo). */
+  livre: number
+  /** Elogios ganhos (o HUD mostra; ninguém perde nada). */
+  feitas: number
+  /** A ajuda de agora: o alvo de cada uma e a que vale (volta a 1 quando o jogador larga o comando). */
+  alvo: { volante: number; pedais: number }
+  base: { volante: number; pedais: number }
+  ajuda: { volante: number; pedais: number }
+  /** s desde o último toque no volante e nos pedais. */
+  semVolante: number
+  semPedal: number
+  /** A ajuda está saindo de vez ("agora é com você"). */
+  soltando: boolean
 }
 
-export const novaAula = (parte: Parte = "reta", t = 0): Aula => ({
-  passo: PRIMEIRO[parte], fase: "fazendo", desde: t, tentativa: 1, motivo: null, esq: 0, dir: 0, mao: 0,
-  marcha0: 1, embreou: false, faixa: null, andou: 0, ultimoS: 0, pontos: null, entrada: null, usouMao: false,
-})
-
-export const passoAtual = (a: Aula): PassoDaAula | null => PASSOS[a.passo] ?? null
-export const parteAtual = (a: Aula): Parte => passoAtual(a)?.parte ?? "corrida"
-/** O carro acelera sozinho agora (o freio do jogador corta). */
-export const sozinho = (a: Aula) => !!passoAtual(a)?.sozinho
-/** Quantos passos já foram (a barra de progresso). */
-export const feitos = (a: Aula) => Math.min(PASSOS.length, a.passo + (a.fase === "boa" ? 1 : 0))
-
-/** O gás de quem acelera sozinho: segura `sozinhoKmh` sem trancos (o freio do jogador manda). */
-export function gasSozinho(kmh: number): number {
-  return Math.max(0, Math.min(1, 0.35 + (AULA.sozinhoKmh - kmh) * 0.08))
+export function novaAula(parte: Parte, t = 0): Aula {
+  const corrida = parte === "corrida"
+  const um = corrida ? 0 : 1
+  return {
+    parte, dica: corrida ? DICAS.length : 0, fase: "espera", desde: t, fazendo: 0, naFreada: false, livre: 0, feitas: 0,
+    alvo: { volante: um, pedais: um }, base: { volante: um, pedais: um }, ajuda: { volante: um, pedais: um },
+    semVolante: 0, semPedal: 0, soltando: corrida,
+  }
 }
 
-/** O que o jogo tem de fazer depois do passo da aula. */
-export type PedidoDaAula = "nada" | "repor" | "corrida" | "cambio"
+/** A dica na tela agora (null esperando a pista, ou fora da aula). */
+export const dicaAtual = (a: Aula): Dica | null => (a.parte === "aula" && a.fase !== "espera" ? DICAS[a.dica] ?? null : null)
 
-/** Começa o passo de agora: zera as medidas (a faixa da freada nasce `AULA.faixa` m à frente). */
-export function comecarPasso(a: Aula, w: Mundo, t: number) {
-  a.fase = "fazendo"; a.desde = t; a.motivo = null
-  a.esq = 0; a.dir = 0; a.mao = 0; a.embreou = false
-  a.marcha0 = w.carro.cambio.marcha
-  a.faixa = passoAtual(a)?.id === "frear" ? (w.proj.s + AULA.faixa) % w.pista.comprimento : null
-  // os pontos da curva são do jogo (jogo-aula.ts): ele os mede de onde o carro está agora
-  a.andou = 0; a.ultimoS = w.proj.s; a.entrada = null; a.usouMao = false; a.pontos = null
-}
-
-/** A curva da lição de agora (nome em `pista.curvas`), ou null fora das curvas. */
-export function curvaDoPasso(a: Aula): string | null {
-  const id = passoAtual(a)?.id
-  return id === "curva" ? "Curva do Ápice" : id === "grampo" ? "Grampo" : null
+/** Entrada de um passo: o comando do jogador (antes da ajuda), a pista adiante e a volta. */
+export interface PassoDaAula {
+  t: number
+  dt: number
+  kmh: number
+  /** m de corrida do jogador desde a largada (disputa.ts distanciaCorrida) e o comprimento da volta. */
+  m: number
+  L: number
+  /** m até a beira da pista (o menor dos dois lados). */
+  beira: number
+  /** O piloto da linha está freando agora (a freada da dica começou). */
+  carroFreia: boolean
 }
 
 /**
- * Um passo de física da aula (240 Hz, sem criar nada). `cmd` é o comando que foi para o carro e
- * `falta`, o muro e o fora de agora (drift.ts faltaDe). Devolve o que o jogo faz: "repor" (o carro
- * volta para o começo da lição de curva), "cambio" (o passo novo pede outro câmbio), "corrida"
- * (acabaram as lições) ou "nada".
+ * Um passo da aula: as dicas pela pista e a ajuda indo ao alvo. Devolve "boa" no elogio, "corrida"
+ * quando a 1ª volta acabou (a ajuda já saiu) e null no resto. Não cria nada.
  */
-export function passoAula(a: Aula, w: Mundo, cmd: Comando, falta: Falta, dt: number): PedidoDaAula {
-  const t = w.t, ps = passoAtual(a)
-  if (!ps) return "nada"
-  if (a.fase === "boa") {
-    if (t - a.desde < AULA.boa) return "nada"
-    a.passo++
-    a.tentativa = 1
-    const novo = passoAtual(a)
-    if (!novo) return "corrida"
-    comecarPasso(a, w, t)
-    // a primeira curva começa com o carro posto antes dela; o grampo vem logo depois, no embalo
-    if (novo.id === "curva") return "repor"
-    return novo.cambio !== ps.cambio ? "cambio" : "nada"
-  }
-  if (a.fase === "denovo") {
-    if (t - a.desde < AULA.denovo) return "nada"
-    a.tentativa++
-    comecarPasso(a, w, t)
-    return ps.parte === "curvas" ? "repor" : "nada"
-  }
-  const c = w.carro, kmh = velocidade(c) * 3.6
-  switch (ps.id) {
-    case "virar":
-      if (cmd.volante > AULA.volante) a.esq += dt
-      if (cmd.volante < -AULA.volante) a.dir += dt
-      if (a.esq >= AULA.segura && a.dir >= AULA.segura) boa(a, t)
-      break
-    case "frear": {
-      if (kmh < AULA.parado) { boa(a, t); break }
-      if (a.faixa !== null && depoisDe(w.pista, w.proj.s, a.faixa)) denovo(a, "Passou da faixa: freie mais cedo", t)
-      break
+export function passoAula(a: Aula, e: PassoDaAula, j: Comando, ad: Adiante): "boa" | "corrida" | null {
+  if (a.parte === "corrida") return null
+  // o jogador mexendo (para a ajuda voltar quando ele larga). O volante é o pedido dele (-1..1);
+  // o `angulo` da direção assistida vem até sem mão nenhuma, não conta
+  a.semVolante = Math.abs(j.volante) > 0.05 ? 0 : a.semVolante + e.dt
+  a.semPedal = j.gas > 0.05 || j.freio > 0.05 ? 0 : a.semPedal + e.dt
+  let ev: "boa" | "corrida" | null = null
+  if (a.dica < DICAS.length) ev = passoDaDica(a, e, j, ad)
+  // a ajuda: o alvo de cada uma anda devagar; quem larga o comando (ou vai sair da pista) tem o
+  // carro de volta até a linha, até depois do "agora é com você": ninguém fica parado na aula
+  const rumo = a.soltando ? AULA.solta : AULA.sai
+  a.base.volante = ir(a.base.volante, a.alvo.volante, rumo * e.dt)
+  a.base.pedais = ir(a.base.pedais, a.alvo.pedais, rumo * e.dt)
+  const ajudaV = a.semVolante > AULA.parado || e.beira < AULA.beira ? 1 : a.base.volante
+  const ajudaP = a.semPedal > AULA.parado ? 1 : a.base.pedais
+  a.ajuda.volante = ir(a.ajuda.volante, ajudaV, (ajudaV > a.ajuda.volante ? AULA.volta : 1) * e.dt)
+  a.ajuda.pedais = ir(a.ajuda.pedais, ajudaP, (ajudaP > a.ajuda.pedais ? AULA.volta : 1) * e.dt)
+  // a linha: acabou a aula (com a ajuda saindo, se ainda não tinha saído)
+  if (e.m >= e.L) { acabarAula(a, e.t); return "corrida" }
+  return ev
+}
+
+/** A dica de agora: quando a pista a pede, o que conta como feito e quando ela acaba sem ninguém fazer. */
+function passoDaDica(a: Aula, e: PassoDaAula, j: Comando, ad: Adiante): "boa" | null {
+  const d = DICAS[a.dica], desde = e.t - a.desde, v = e.kmh / 3.6
+  if (a.fase === "boa") { if (desde >= AULA.elogio) proxima(a, e.t); return null }
+  if (a.fase === "espera") {
+    if (pede(a, d.id, e, ad, v)) {
+      a.fase = "mostra"; a.desde = e.t; a.fazendo = 0; a.naFreada = false; a.livre = 0
+      if (d.id === "solta") soltar(a)
     }
-    case "acelerar":
-      if (kmh >= AULA.acelerar) boa(a, t)
-      break
-    case "subir":
-      if (c.cambio.marcha > a.marcha0 && !c.cambio.re) boa(a, t)
-      break
-    case "reduzir":
-      // quem subiu antes de reduzir: conta a partir da mais alta
-      if (c.cambio.marcha > a.marcha0) a.marcha0 = c.cambio.marcha
-      else if (c.cambio.marcha < a.marcha0) boa(a, t)
-      break
-    case "embreagem":
-      if (cmd.embreagem) a.embreou = true
-      if (a.embreou && c.cambio.marcha !== a.marcha0) boa(a, t)
-      break
+    return null
+  }
+  // na tela: fez?
+  const fez = d.id === "guiar" ? Math.abs(j.volante) > AULA.volante
+    : d.id === "frear" ? j.freio > AULA.pedal
+      : d.id === "acelerar" ? j.gas > AULA.pedal
+        : d.id === "mao" ? j.mao
+          : false
+  a.fazendo = fez ? a.fazendo + e.dt : Math.max(0, a.fazendo - e.dt / 2)
+  if (d.boa && (a.fazendo >= AULA.segura || (d.id === "mao" && fez))) {
+    a.fase = "boa"; a.desde = e.t; a.feitas++
+    depoisDe(a, d.id)
+    return "boa"
+  }
+  // acabou a hora dela (sem ninguém fazer, o carro fez)
+  if (d.id === "frear" || d.id === "mao") {
+    if (e.carroFreia) { a.naFreada = true; a.livre = 0 } else a.livre += e.dt
+    // a freada passou (o carro chegou na curva; o freio de mão fica até o meio dela), ou nunca veio
+    if ((a.naFreada && a.livre > (d.id === "mao" ? 1.5 : 0.6)) || desde > AULA.espera * 1.5) { depoisDe(a, d.id); proxima(a, e.t) }
+  } else if (desde > (d.boa ? AULA.espera : AULA.mostra)) { depoisDe(a, d.id); proxima(a, e.t) }
+  return null
+}
+
+/** A pista pede a dica agora? */
+function pede(a: Aula, id: IdDica, e: PassoDaAula, ad: Adiante, v: number): boolean {
+  const perto = ad.freada < Math.max(25, v * AULA.aviso)
+  switch (id) {
+    case "guiar": return e.t - a.desde >= AULA.primeira
+    case "frear": return perto && ad.alvoKmh < e.kmh - 15
+    // acelerar: logo depois da freada (proxima já marca a hora)
+    case "acelerar": return ad.freada > v * AULA.aviso || e.t - a.desde > 2
+    // as marchas numa reta (nada para frear nos próximos segundos)
+    case "marchas": return ad.freada > v * 3.5 || e.t - a.desde > 8
     case "mao":
-      a.mao = cmd.mao && kmh >= AULA.maoKmh ? a.mao + dt : 0
-      if (a.mao >= AULA.maoSegura) boa(a, t)
-      break
-    case "curva":
-    case "grampo": {
-      andar(a, w)
-      const pt = a.pontos
-      if (!pt) break
-      if (falta.muro) { denovo(a, "Bateu no muro", t); break }
-      if (falta.fora) { denovo(a, "Saiu do asfalto", t); break }
-      if (a.entrada === null && a.andou >= pt.vira) {
-        a.entrada = kmh
-        if (kmh > pt.maxKmh) { denovo(a, `Chegou rápido demais (${Math.round(kmh)} km/h): freie no vermelho`, t); break }
-      }
-      if (ps.id === "grampo" && cmd.mao && kmh > 8 && a.andou >= pt.vira - 10 && a.andou <= pt.sai) a.usouMao = true
-      if (a.andou >= pt.fim) {
-        if (ps.id === "grampo" && !a.usouMao) denovo(a, "Faltou o puxão no freio de mão", t)
-        else boa(a, t)
-      }
-      break
-    }
+      // sem curva fechada antes do fim da volta: a dica não vem
+      if (e.m >= e.L - AULA.soltaAntes && !perto) { proxima(a, e.t); return false }
+      return perto && ad.alvoKmh <= AULA.fechada
+    case "solta": return e.m >= e.L - AULA.soltaAntes
   }
-  return "nada"
 }
 
-function boa(a: Aula, t: number) { a.fase = "boa"; a.desde = t; a.motivo = null }
-function denovo(a: Aula, motivo: string, t: number) { a.fase = "denovo"; a.desde = t; a.motivo = motivo }
-
-/** `s` já passou de `alvo` (até meia pista à frente conta como antes). */
-function depoisDe(p: Pista, s: number, alvo: number) {
-  let d = s - alvo
-  if (d < -p.comprimento / 2) d += p.comprimento
-  if (d > p.comprimento / 2) d -= p.comprimento
-  return d > 0
+/** O que muda na ajuda depois de cada dica (feita ou não). */
+function depoisDe(a: Aula, id: IdDica) {
+  if (id === "guiar") a.alvo.volante = AULA.ajuda.guiando
+  else if (id === "frear") a.alvo.pedais = AULA.ajuda.freou
+  else if (id === "acelerar") a.alvo.pedais = AULA.ajuda.acelerou
 }
 
-function andar(a: Aula, w: Mundo) {
-  const L = w.pista.comprimento
-  let ds = w.proj.s - a.ultimoS
-  if (ds < -L / 2) ds += L
-  if (ds > L / 2) ds -= L
-  a.andou += ds; a.ultimoS = w.proj.s
+function proxima(a: Aula, t: number) {
+  a.dica++; a.fase = "espera"; a.desde = t; a.fazendo = 0; a.naFreada = false; a.livre = 0
+}
+
+/** A dica "agora é com você" na tela: a ajuda sai de vez (devagar). */
+export function soltar(a: Aula) {
+  a.soltando = true; a.alvo.volante = 0; a.alvo.pedais = 0
+}
+
+/** A 1ª volta acabou (ou o Tab pulou a aula): sem ajuda, a corrida. */
+export function acabarAula(a: Aula, t: number) {
+  a.parte = "corrida"; a.dica = DICAS.length; a.fase = "espera"; a.desde = t
+  a.soltando = true
+  a.alvo.volante = a.alvo.pedais = a.base.volante = a.base.pedais = a.ajuda.volante = a.ajuda.pedais = 0
 }
 
 /**
- * Os pontos da lição de curva, em m desde onde o carro começa (`antes` m antes da entrada): a
- * freada é onde o traçado começa a pedir menos velocidade (`v`, o perfil da linha pintada), a
- * entrada um pouco antes da curva, o ápice no meio dela e a saída no fim.
+ * O comando que vai para o carro: o do jogador misturado com o do piloto da linha (`auto`), pela
+ * ajuda de agora. Na aula a freada é sempre do carro também (o jogador só soma: errar a freada não
+ * existe); saindo a ajuda, a freada sai junto. Mexe em `j` (não cria nada). `esterco`: o ângulo
+ * máximo das rodas agora (rad), para misturar com quem pede o ângulo direto (controle.ts).
  */
-export function pontosDaCurva(p: Pista, nome: string, antes: number, v: Float64Array): PontosDaCurva | null {
-  const c = p.curvas.find((q) => q.nome === nome)
-  if (!c) return null
-  const n = p.n, comp = (((c.fim - c.ini) % n) + n) % n * PASSO
-  // do começo da curva para trás, enquanto o perfil cresce: ali é a freada
-  let k = 0
-  while (k < Math.round(antes / PASSO) - 5 && v[(c.ini - k - 1 + n) % n] > v[(c.ini - k + n) % n] + 0.02) k++
-  const meio = (c.ini + Math.round(comp / PASSO / 2)) % n
-  return { freia: antes - k * PASSO, vira: antes - 4, apice: antes + comp / 2, sai: antes + comp, fim: antes + comp + AULA.depois, maxKmh: v[meio] * 3.6 * AULA.folgaEntrada }
+export function misturar(a: Aula, j: Comando, auto: Comando, esterco: number): Comando {
+  if (a.parte === "corrida") return j
+  const av = a.ajuda.volante, ap = a.ajuda.pedais
+  if (av > 0) {
+    if (j.angulo !== undefined) j.angulo += (auto.volante * esterco - j.angulo) * av
+    else j.volante += (auto.volante - j.volante) * av
+  }
+  const freio = auto.freio * (a.soltando ? ap : 1)
+  j.freio = Math.max(j.freio, freio)
+  j.gas = freio > 0.05 ? j.gas * (1 - (a.soltando ? ap : 1)) : j.gas + (auto.gas - j.gas) * ap
+  return j
 }
 
-/** A dica de agora na lição de curva (o treinador falando enquanto o carro anda). */
-export type DicaDaCurva = "acelere" | "freie" | "vire" | "mao" | "apice" | "saia"
-export function dicaDaCurva(a: Aula, kmh: number): DicaDaCurva | null {
-  const pt = a.pontos, ps = passoAtual(a)
-  if (!pt || !ps || (ps.id !== "curva" && ps.id !== "grampo")) return null
-  const m = a.andou
-  if (m < pt.vira) {
-    // a freada que falta da velocidade de agora até a do ápice, com folga para o pé chegar
-    const v = kmh / 3.6, alvo = pt.maxKmh / AULA.folgaEntrada / 3.6
-    const precisa = Math.max(0, (v * v - alvo * alvo) / (2 * AULA.desacelera)) + AULA.reacao
-    return pt.vira - m > precisa ? "acelere" : "freie"
-  }
-  if (ps.id === "grampo") return m < pt.apice + 6 ? (a.usouMao ? "vire" : "mao") : "saia"
-  if (m < pt.apice - 4) return "vire"
-  if (m < pt.apice + 6) return "apice"
-  return "saia"
-}
-export const TEXTO_DICA: Record<DicaDaCurva, string> = {
-  acelere: "Acelere na reta · freie quando a linha ficar vermelha",
-  freie: "FREIE AGORA · com o volante reto",
-  vire: "VIRE · mire o ápice, a zebra de dentro",
-  mao: "PUXE O FREIO DE MÃO · um toque, no meio do grampo",
-  apice: "ÁPICE · comece a acelerar e abra o volante",
-  saia: "ACELERE TUDO · use a pista toda na saída",
-}
+/** Chega `v` em `alvo` andando no máximo `passo`. */
+const ir = (v: number, alvo: number, passo: number) => (v < alvo ? Math.min(alvo, v + passo) : Math.max(alvo, v - passo))
 
 /**
- * Tab (ou o botão Pular): pula a parte de agora. Da reta vai para as curvas ("repor": o carro vai
- * para antes da Curva do Ápice) e das curvas para a corrida ("corrida").
+ * Onde a freada começa: olhando `AULA.olha` m adiante no perfil (m/s por ponto da pista, a cada
+ * `passo` m), o primeiro ponto em que quem vem a `v` m/s tem de começar a frear (com
+ * `AULA.desacelera`). Escreve em `ad` (não cria nada).
  */
-export function pularParte(a: Aula, w: Mundo): PedidoDaAula {
-  const parte = parteAtual(a)
-  if (parte === "corrida") return "nada"
-  a.passo = parte === "reta" ? PRIMEIRO.curvas : PRIMEIRO.corrida
-  a.tentativa = 1
-  if (a.passo >= PASSOS.length) return "corrida"
-  comecarPasso(a, w, w.t)
-  return "repor"
+export function medirAdiante(ad: Adiante, perfil: Float64Array, i: number, v: number, passo: number): Adiante {
+  const n = perfil.length, k = Math.round(AULA.olha / passo)
+  let melhor = Infinity, alvo = v
+  for (let q = 1; q <= k; q++) {
+    const vq = perfil[(i + q) % n]
+    if (vq >= v - 0.5) continue
+    const d = q * passo - (v * v - vq * vq) / (2 * AULA.desacelera)
+    if (d < melhor) { melhor = d; alvo = vq }
+  }
+  ad.freada = melhor; ad.alvoKmh = alvo * 3.6
+  return ad
 }
 
-// ---------- o progresso, salvo neste navegador ----------
+// ---------- o progresso, para o lobby e a próxima visita ----------
 
-/** Até onde a aula da abertura foi: a parte em que parou, ou "feita". */
 export const CHAVE_AULA = "autodash_v4_aula_abertura"
 type Armazem = Pick<Storage, "getItem" | "setItem">
 const armazem = (): Armazem | null => { try { return globalThis.localStorage ?? null } catch { return null } }
@@ -326,7 +280,9 @@ export type ProgressoAula = Parte | "feita" | null
 export function lerAula(a: Armazem | null = armazem()): ProgressoAula {
   try {
     const v = a?.getItem(CHAVE_AULA)
-    return v === "feita" || (PARTES as readonly string[]).includes(v ?? "") ? (v as ProgressoAula) : null
+    if (v === "feita" || v === "aula" || v === "corrida") return v
+    // a primeira versão (as lições paradas) guardava a parte: quem parou nelas volta para a aula
+    return v === "reta" || v === "curvas" ? "aula" : null
   } catch { return null }
 }
 export function gravarAula(v: Parte | "feita", a: Armazem | null = armazem()) { try { a?.setItem(CHAVE_AULA, v) } catch { /* cheio ou bloqueado */ } }
