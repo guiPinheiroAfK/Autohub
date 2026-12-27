@@ -75,6 +75,8 @@ export interface Ambiente extends Luz {
   semTela?: boolean
   /** O portão de serviço do guincho só na altura do muro, sem as folhas de grade (posto-guincho3d.ts `montarPortoes`). */
   portaoBaixo?: boolean
+  /** Sem as placas de patrocínio no muro (dono, 27/12: o Quarto fica com cara de brinquedo, não de autódromo). */
+  semPlacas?: boolean
 }
 
 export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
@@ -101,6 +103,8 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     sol: { cor: 0xa9bcff, forca: 0.75, pos: [-250, 400, 150] }, ceuLuz: 0x5b6fb0, chaoLuz: 0x2a2433, hemisferio: 1.35, ambiente: 0.45,
     neblina: [140, 820], arvores: 0, copa: 0x1d3a2a, nuvem: 0x2a3560, nuvens: 0,
     chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0xb4b9c2, 0xe8eaee], extras: porto,
+    // circuito de rua: sem a tela, e o portão do guincho baixo (dono, 27/12, como o Centro)
+    semTela: true, portaoBaixo: true,
     hora: "noite", horaFixa: true, escuro: true,
   },
   // Rodovia (trânsito, trafego.ts): a tarde do Autódromo, sem arquibancada nem boxes, com
@@ -170,7 +174,7 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     alturaMorro: [0, 0], distanciaMorro: [600, 900], aspero: 0, silhueta: "predios", interior: true, teto: QUARTO.teto,
     sol: { cor: 0xffd49a, forca: 1.55, pos: [-320, 300, 260] }, ceuLuz: 0xffe3c4, chaoLuz: 0x6a4428, hemisferio: 1.05, ambiente: 0.38,
     neblina: [700, 2200], arvores: 0, copa: 0x2f6b2f, nuvem: 0xffffff, nuvens: 0,
-    chao: "taco", alcanceArvores: 0, boxes: false, muro: [0xe8561c, 0xf08a24], extras: quarto, portaoBaixo: true,
+    chao: "taco", alcanceArvores: 0, boxes: false, muro: [0xe8561c, 0xf08a24], extras: quarto, portaoBaixo: true, semPlacas: true,
     hora: "noite", horaFixa: true,
   },
   // Garagem do Subsolo: luz fria de tubo vindo do teto (o "sol" quase a pino, branco-azulado), o
