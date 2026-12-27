@@ -228,10 +228,29 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
   g.userData.parabrisa = null // o aberto não tem
   if (cab.aberto) {
     vaoDoBanco(p, olho, { painel, preto, destaque, faixa, forro })
-    // o letreiro da marca e o corta-corrente na parede da frente do vão
-    const xf = olho.x + 0.57
-    p.decal(branco, "letreiro", 0.16, 0.04, new Vector3(xf, 0.58, olho.z + 0.06), PARA_TRAS)
-    p.decal(branco, "corta", 0.045, 0.045, new Vector3(xf, 0.52, olho.z + 0.15), PARA_TRAS)
+    // o hipercarro (dono, 27/12: "a interna do Zênite não é mais de hipercarro? Agora parece que
+    // eu tô vendo a interna de outro carro"): a cuba de carbono em volta do piloto, com a borda
+    // vermelha, a carenagem de carbono atrás do volante (o letreiro da CÉLERE nela), a tela do
+    // meio com a faixa de luz, o painel de botões e o corta-corrente. Tudo abaixo do olho (aberto).
+    const xo = olho.x, zo = olho.z
+    for (const s of [-1, 1]) {
+      p.caixa(branco, 1.0, 0.26, 0.05, xo + 0.25, 0.57, zo + s * 0.3, 0, 0, 0, "faixa") // a parede da cuba
+      p.caixa(destaque, 1.0, 0.008, 0.052, xo + 0.25, 0.704, zo + s * 0.3) // a borda dela
+    }
+    // a carenagem: a fáscia em pé atrás do volante e o teto dela subindo para a frente
+    p.caixa(branco, 0.04, 0.12, 0.5, xo + 0.6, 0.64, zo, 0, 0, 0, "faixa")
+    p.caixa(branco, 0.18, 0.03, 0.5, xo + 0.68, 0.705, zo, 0, 0, 0.14, "faixa")
+    const xf = xo + 0.578
+    p.decal(branco, "letreiro", 0.15, 0.0375, new Vector3(xf, 0.676, zo), PARA_TRAS)
+    // a tela do meio, à direita do volante: a moldura, a tela e a faixa de luz em cima
+    const tela = new Vector3(xf - 0.004, 0.64, zo + 0.205)
+    p.caixa(preto, 0.016, 0.075, 0.11, tela.x + 0.006, tela.y, tela.z)
+    p.caixa(branco, 0.004, 0.012, 0.1, tela.x - 0.003, tela.y + 0.028, tela.z, 0, 0, 0, "luz")
+    for (const k of [0, 1, 2]) p.caixa(branco, 0.004, 0.005, 0.07 - k * 0.015, tela.x - 0.003, tela.y + 0.004 - k * 0.014, tela.z - k * 0.0075, 0, 0, 0, "luz") // as linhas da tela
+    // à esquerda do volante, os botões com os nomes e, embaixo deles, o corta-corrente
+    p.decal(branco, "botoes", 0.13, 0.0325, new Vector3(xf, 0.65, zo - 0.2), PARA_TRAS)
+    p.decal(branco, "corta", 0.04, 0.04, new Vector3(xf, 0.605, zo - 0.22), PARA_TRAS)
+    p.caixa(vermelho, 0.03, 0.018, 0.018, xf - 0.012, 0.605, zo - 0.18)
   } else {
     // painel: do para-brisa até perto do volante, com uma aba sobre os mostradores
     // (vai até o assoalho: de dentro, a carroceria por baixo não aparece)
@@ -356,7 +375,12 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
     v.caixa(preto, 0.03, 0.025, 0.34, 0, 0.088, 0); v.caixa(preto, 0.03, 0.025, 0.34, 0, -0.088, 0)
     v.caixa(preto, 0.02, 0.1, 0.22, 0.012, 0, 0)
     for (let k = 0; k < 4; k++) v.caixa(destaque, 0.01, 0.014, 0.014, -0.012, -0.06, -0.075 + k * 0.05)
-    v.decal(branco, "emblema", 0.022, 0.022, new Vector3(-0.0165, 0.088, 0), PARA_TRAS)
+    // o volante de hipercarro: os botões coloridos dos lados da tela e os dois seletores redondos
+    // embaixo (o emblema da marca maior, no alto do meio)
+    const cores = [lambert(0x22c55e), lambert(0xfacc15), lambert(0x3b82f6)]
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) v.caixa(cores[k], 0.01, 0.012, 0.012, -0.012, 0.045 - k * 0.026, s * 0.122)
+    for (const s of [-1, 1]) v.tubo(cromo, new Vector3(-0.004, -0.072, s * 0.105), new Vector3(-0.026, -0.072, s * 0.105), 0.013)
+    v.decal(branco, "emblema", 0.032, 0.032, new Vector3(-0.0165, 0.088, 0), PARA_TRAS)
     maos = 0.15; alturaMaos = 0; borb = { x: 0.03, y: 0.02, z: 0.1 }
   } else if (cab.estilo === "gt") {
     // de corrida: aro cortado embaixo, a reta no lugar, e o miolo de botões

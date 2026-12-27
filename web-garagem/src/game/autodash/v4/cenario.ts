@@ -5,6 +5,7 @@
 import { BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OctahedronGeometry, PlaneGeometry, type Scene, Vector3 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { PISTA_ARRANCADA } from "./arrancada"
+import { PNEUS } from "./bordas"
 import { naFrenteDasGaragens } from "./pit"
 import { type NomeAmbiente, type Pista, pontoLateral } from "./pista"
 import { type Altura, type Lampada, type Mancha, type PocaDeLuz, acenderLampadas, arquibancada, boxes, caixa, direcaoDaSombra, livre, matOutdoor, sorteio } from "./cenario-pecas"
@@ -26,7 +27,7 @@ const MARCAS = [["AUTOHUB", "#111827", "#facc15"], ["AUTODASH", "#d11a2a", "#fff
  * Monta tudo em volta da pista. Devolve o que precisa acompanhar a câmera (céu).
  * `alt` assenta cada coisa no chão (com relevo a pista sobe e desce).
  */
-export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Ambiente = ambienteDe(p), corChao?: number): { ceu: Mesh; bandeiras: Mesh[]; evitar: (x: number, y: number) => boolean; manchas: Mancha[] } {
+export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Ambiente = ambienteDe(p), corChao?: number): { ceu: Mesh; bandeiras: Mesh[]; evitar: (x: number, y: number) => boolean; manchas: Mancha[]; pneus: { pilha: InstancedMesh; faixa: InstancedMesh; onde: Float32Array } } {
   const { cx, cy, raio } = caixa(p)
   const ceuM = ceu(2200, amb); ceuM.renderOrder = -1
   if (amb.estrelas) ceuM.add(estrelas(2000), lua(1900, amb.sol.pos))
@@ -89,11 +90,11 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
     s.add(obj)
   }
 
-  // pneus empilhados por fora das curvas fechadas, encostados no muro
+  // pneus empilhados por fora das curvas fechadas, encostados no muro (onde a física deles vale: bordas.ts PNEUS)
   const pneus: { x: number; y: number; z: number }[] = []
   for (const c of amb.interior ? [] : p.curvas) {
-    if (c.raio > 120) continue
-    for (let i = c.ini - 20; i < c.fim + 10; i += 2) {
+    if (c.raio > PNEUS.raio) continue
+    for (let i = c.ini - PNEUS.antes; i < c.fim + PNEUS.depois; i += 2) {
       for (const camada of [0, 1]) {
         const q = pontoLateral(p, i, -c.lado * (p.muro + 0.5 + camada * 0.7))
         pneus.push({ ...q, z: p.z[(i + p.n) % p.n] })
@@ -111,6 +112,9 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
     if (k % 2 === 0) manchas.push({ x: q.x + luz.dx * recuo, y: q.y - luz.dz * recuo, z: q.z + 0.02, larg: 1.3 + recuo, comp: 1.3, angulo: luz.angulo })
   })
   s.add(pilha, faixa)
+  // onde cada pilha fica (x, chão, z do Three): a pancada as derruba e joga (pneus-da-barreira3d.ts)
+  const ondePneus = new Float32Array(pneus.length * 3)
+  pneus.forEach((q, k) => { ondePneus[3 * k] = q.x; ondePneus[3 * k + 1] = q.z; ondePneus[3 * k + 2] = -q.y })
 
   // placas de patrocínio nas retas, por fora. Juntas numa malha por marca: eram uma malha,
   // uma textura e uma chamada de desenho a cada 90 m de reta, e numa pista longa passavam
@@ -147,7 +151,7 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   // mais vida (estudo 01): torcida na grade da largada e balões ao longe, de dia
   if (amb.boxes !== false) { const t = torcida(p); if (t) s.add(t) }
   if (!amb.escuro && !amb.interior) s.add(baloes(cx, cy, raio))
-  return { ceu: ceuM, bandeiras, evitar: (x, y) => evitar.some((f) => f(x, y)), manchas }
+  return { ceu: ceuM, bandeiras, evitar: (x, y) => evitar.some((f) => f(x, y)), manchas, pneus: { pilha, faixa, onde: ondePneus } }
 }
 
 /**

@@ -1,6 +1,6 @@
 // AutoDash V4 — o mundo do protótipo: carro na pista, muro, grama, cronômetro,
 // fantasma e o motivo de cada erro. Sem desenho: roda igual no teste e no jogo.
-import { MURO, segurarNoMuro } from "./bordas"
+import { type Barreira, MURO, impactoDoToque, segurarNoMuro } from "./bordas"
 import { type Ar, type Carro, type CarroDef, type Chao, type Comando, ASFALTO, BRITA, GRAMA, HZ, type Superficie, chaoEm, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { type Pista, type Projecao, projetar } from "./pista"
 import { superficieNoTempo } from "./clima"
@@ -96,6 +96,8 @@ export interface Mundo {
   impacto: number
   /** Velocidade de raspagem no muro neste passo (m/s, 0 longe dele): som e faíscas. */
   raspa: number
+  /** No que o carro encostou por último (bordas.ts): o som e os destroços da pancada mudam. */
+  barreira: Barreira
   /** Onde o carro encosta no muro neste passo (null longe dele): faíscas. */
   contatoMuro: { x: number; y: number; nx: number; ny: number } | null
   /** Toques no muro desde o começo (um por contato, não por passo). */
@@ -159,7 +161,7 @@ export function novoMundo(pista: Pista, def: CarroDef, fantasma: Fantasma | null
   return {
     pista, carro, t: 0, proj: projetar(pista, carro.x, carro.y),
     voltaIni: null, voltas: [], invalida: false, melhor: fantasma?.tempo ?? null, ultima: null, ultimaValida: false,
-    gravando: novoFantasma(), fantasma, naGrama: false, fora: null, cortes: 0, eventos: [], alarme: 0, recorde: false, impacto: 0, raspa: 0, contatoMuro: null, toquesMuro: 0, semMuro: Infinity, vento: null, ar: { x: 0, y: 0 }, rodouEm: RODOU_EM, box: novoBox(),
+    gravando: novoFantasma(), fantasma, naGrama: false, fora: null, cortes: 0, eventos: [], alarme: 0, recorde: false, impacto: 0, raspa: 0, barreira: "concreto", contatoMuro: null, toquesMuro: 0, semMuro: Infinity, vento: null, ar: { x: 0, y: 0 }, rodouEm: RODOU_EM, box: novoBox(),
   }
 }
 
@@ -282,11 +284,14 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   w.raspa = m.encostou ? m.raspa : 0
   w.contatoMuro = m.encostou ? { x: m.x, y: m.y, nx: m.nx, ny: m.ny } : null
   if (m.encostou) {
+    // o impacto da sensação (som, câmera, peças) soma a raspada rápida à batida (bordas.ts impactoDoToque)
+    const imp = impactoDoToque(m)
+    w.barreira = m.barreira
     if (w.semMuro > MURO.solta) {
       w.toquesMuro++
-      w.impacto = Math.max(w.impacto, m.vn)
+      w.impacto = Math.max(w.impacto, imp)
       anunciar(w, m.vn > MURO.bateu ? "muro" : "raspou", true) // o muro fura a fila: passar pela grama e bater logo depois mostra o muro
-    } else if (m.vn > MURO.bateu) w.impacto = Math.max(w.impacto, m.vn) // virou contra o muro no meio da raspada
+    } else if (m.vn > MURO.bateu) w.impacto = Math.max(w.impacto, imp) // virou contra o muro no meio da raspada
     w.semMuro = 0
     if (w.voltaIni !== null) w.invalida = true
   } else w.semMuro += dt

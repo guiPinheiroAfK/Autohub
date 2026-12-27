@@ -8,7 +8,7 @@ import { CARROS } from "../carros"
 import { CONTROLES_PADRAO, lerControles } from "../controles"
 import { PRECO_PECA } from "../carreira"
 import { novoMundo, passoMundo, resgatar } from "../mundo"
-import { encherNitro, passoNitro } from "../nitro"
+import { encherNitro, nitroNoCorte, passoNitro } from "../nitro"
 import { PISTA_SERRA, montarPista } from "../pista"
 import {
   DADOS_EMBREAGEM, DADOS_NITRO, DADOS_SUSPENSAO, FAIXA_TURBO, GRUPOS_PREP, PREPARACAO_ORIGINAL, type Preparacao,
@@ -294,6 +294,36 @@ describe("nitro", () => {
     const v = novoCarro(com(d, { nitro: 1 })); v.nitro = 0; v.vx = 30
     for (let i = 0; i < 10 * HZ; i++) passoNitro(v, DADOS_NITRO[1]!.nitro, false, 1, 0.4, 1 / HZ)
     expect(v.nitro).toBe(0)
+  })
+  // dono, 27/12: "o nitro não mudou quase nada na linha reta"
+  it("empurra de verdade na reta: o ZÊNITE de 100 a 280 km/h em bem menos tempo", () => {
+    const tempo = (nitro: boolean) => {
+      const n = com(def("zenite"), { nitro: 2 }), c = novoCarro(n)
+      let t = 0, de100 = -1
+      for (let i = 0; i < 40 * HZ; i++) {
+        const v = velocidade(c) * 3.6
+        if (de100 < 0 && v >= 100) { de100 = t; c.nitro = n.nitro!.carga }
+        if (de100 >= 0 && v >= 280) return t - de100
+        passoCarro(c, { volante: 0, gas: 1, freio: 0, mao: false, nitro: nitro && de100 >= 0 }, ASFALTO)
+        t += 1 / HZ
+      }
+      return Infinity
+    }
+    expect(tempo(true)).toBeLessThan(tempo(false) * 0.65)
+  })
+  it("no corte (ou no limitador) o nitro fica fechado e guarda o gás", () => {
+    const n = com(def("zenite"), { nitro: 1 }), c = novoCarro(n)
+    c.cambio.marcha = n.motor.marchas.length; c.cambio.rpm = n.motor.rpmCorte; c.vx = n.motor.marchas.at(-1)! / 3.6
+    expect(nitroNoCorte(c)).toBe("limite")
+    expect(passoNitro(c, n.nitro!, true, 1, 0, 1 / HZ)).toBe(1)
+    expect(c.nitro).toBe(n.nitro!.carga)
+    c.cambio.marcha = 3; c.vx = 40
+    expect(nitroNoCorte(c)).toBe("suba")
+    c.cambio.rpm = n.motor.rpmCorte * 0.9
+    expect(nitroNoCorte(c)).toBeNull()
+    const rua = novoCarro(com(def("kitsune"), { nitro: 1 }))
+    rua.vx = 250 / 3.6; rua.cambio.marcha = 6; rua.cambio.rpm = 5000
+    expect(nitroNoCorte(rua)).toBe("limite")
   })
   it("usado nas retas, a volta fica mais rápida; sem apertar, só pesa", () => {
     const n = com(d, { nitro: 2 }), base = volta(d).melhor

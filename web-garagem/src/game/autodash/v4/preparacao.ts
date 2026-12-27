@@ -177,9 +177,9 @@ export const DADOS_AERO: readonly { cda: number; frente: number }[] = [
 /** Nitro (NFS; `fator`: os segundos da garrafa). O resto em `DADOS_NITRO` (nitro.ts usa). */
 export const NITROS_PREP: readonly PecaPrep[] = [
   peca("original", "Sem nitro", "nada na mala", 0),
-  peca("pequena", "Garrafa de 5 s", "+30% de torque por 5 s; enche a cada volta: +8 kg", 5),
-  peca("grande", "Garrafa de 9 s", "+30% de torque por 9 s; enche a cada volta: +14 kg", 9),
-  peca("recarga", "Recarregável", "+25% por 4 s; recarrega andando, mais rápido de lado e no vácuo: +10 kg", 4),
+  peca("pequena", "Garrafa de 5 s", "+40% de potência por 5 s; enche a cada volta: +8 kg", 5),
+  peca("grande", "Garrafa de 9 s", "+40% de potência por 9 s; enche a cada volta: +14 kg", 9),
+  peca("recarga", "Recarregável", "+30% por 4 s; recarrega andando, mais rápido de lado e no vácuo: +10 kg", 4),
 ]
 /**
  * Quanto cada peça faz o motor gastar (dano.ts `Durabilidade.motor`; o carro multiplica as três):
@@ -192,9 +192,9 @@ export const GASTO_NITRO: readonly number[] = [1, 1.1, 1.2, 1.1]
 /** A garrafa de cada peça e o peso dela (kg), na ordem de `NITROS_PREP`. */
 export const DADOS_NITRO: readonly ({ nitro: Nitro; kg: number } | null)[] = [
   null,
-  { nitro: { carga: 5, ganho: 0.3, modo: "volta" }, kg: 8 },
-  { nitro: { carga: 9, ganho: 0.3, modo: "volta" }, kg: 14 },
-  { nitro: { carga: 4, ganho: 0.25, modo: "recarga", recarga: 0.08, drift: 0.35, vacuo: 0.3 }, kg: 10 },
+  { nitro: { carga: 5, ganho: 0.4, modo: "volta" }, kg: 8 },
+  { nitro: { carga: 9, ganho: 0.4, modo: "volta" }, kg: 14 },
+  { nitro: { carga: 4, ganho: 0.3, modo: "recarga", recarga: 0.08, drift: 0.35, vacuo: 0.3 }, kg: 10 },
 ]
 
 export interface Preparacao {

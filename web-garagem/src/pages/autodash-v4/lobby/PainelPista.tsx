@@ -144,7 +144,7 @@ function OpcoesCorrida({ e, mudar, nivel, aoEvento }: Pick<Props, "e" | "mudar" 
       <Seletor
         nome="DRS" valor={e.drs} aoMudar={(v) => mudar({ drs: v })} classeOpcao={OPCAO_COMPACTA}
         opcoes={REGRAS_DRS.map((r) => ({ valor: r, rotulo: NOME_REGRA_DRS[r] }))}
-        dica={e.drs === "f1" ? "Na zona da reta maior: livre no treino; na corrida, da 3ª volta e a até 1 s do carro da frente. Tecla 8 abre." : e.drs === "livre" ? "A asa abre em qualquer volta, na zona (tecla 8): menos arrasto na reta." : "Sem asa móvel: a reta é igual para todos."}
+        dica={e.drs === "f1" ? "Abre na reta maior, depois da linha branca: no treino sempre; na corrida, da 3ª volta e a até 1 s do carro da frente na linha. O HUD avisa; tecla 8 ou botão DRS." : e.drs === "livre" ? "Abre em toda volta, na reta maior depois da linha branca (tecla 8 ou botão DRS): menos arrasto." : "Sem asa móvel: a reta é igual para todos."}
       />
       {e.voltas > 0 && (
         <Seletor

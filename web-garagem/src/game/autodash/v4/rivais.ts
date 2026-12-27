@@ -26,7 +26,7 @@ import { type ParadaRival, passoDoBox } from "./boxRival"
 import { type Ar, type Carro, type CarroDef, type Comando, deriva, novoCarro, passoCarro, velocidade } from "./carro"
 import { linhaGuardada, perfilGuardado } from "./linha"
 import { defNoTempo } from "./clima"
-import { segurarNoMuro } from "./bordas"
+import { impactoDoToque, segurarNoMuro } from "./bordas"
 import { aoLongo, chaoDaPista, superficie } from "./mundo"
 import { DANO, bater, destruido, zonaDa } from "./dano"
 import { type Corredor, type Jeito, type JeitoDosRivais, JEITO_DOS_RIVAIS_PADRAO, type Mente, conduzir, difS, hashSemente, livreAtras, novaMente, vacuoAtras } from "./disputa"
@@ -307,7 +307,7 @@ export function passoRivais(rs: Rival[], p: Pista, ar: Ar | null, dt: number, ou
     if (c.dano && m.encostou && m.vn > DANO.minimo) bater(c.dano, zonaDa(-m.nx, -m.ny, c.psi), m.vn, aoLongo(c, m.x, m.y))
     if (m.encostou && !r.noMuro) r.muros++
     r.noMuro = m.encostou
-    r.impacto = Math.max(r.impacto, m.vn)
+    r.impacto = Math.max(r.impacto, impactoDoToque(m)) // a raspada rápida pesa na sensação (bordas.ts)
     // esperando atrás de alguém na pit lane não é estar preso (até `espera`: o outro pode não sair nunca)
     const esperando = !!r.box && (r.esperou ?? 0) > 0 && (r.esperou ?? 0) < PIT_LANE_VE.espera
     const preso = ((velocidade(c) < 1.5 && r.espera <= 0) || Math.abs(deriva(c)) > 1.2) && r.box?.fase !== "troca" && !esperando

@@ -54,7 +54,19 @@ export interface Ambiente {
   assoalho?: number
   /** Pedrinhas da brita batendo por baixo do carro (0..1, efeitos-carro.ts). */
   pedras?: number
+  /** No que bateu (bordas.ts): o concreto range lataria e quebra fibra; os pneus abafam. */
+  barreira?: "concreto" | "pneus"
 }
+
+/**
+ * A pancada em camadas (dono, 27/12: "falta de batidas mais agressivas"), pela força da batida
+ * (bordas.ts forcaDaBatida, 0..1). O baque grave de sempre toca em qualquer toque; acima de
+ * `lataria` entra o metal amassando (estalos de ruído médio espalhados em ~0,3 s e o "clang"
+ * de parciais desafinadas da chapa); acima de `fibra`, a fibra estilhaçando (crepitar agudo) e
+ * os cacos caindo no chão até ~1 s depois. Nos pneus o metal cai pela metade e entra o abafado
+ * da borracha: um "tum" grave longo e dois quiques surdos da pilha.
+ */
+export const PANCADA = { lataria: 0.12, fibra: 0.3, estalos: 7, cacos: 9, clang: [430, 1170, 2390] as const }
 
 /** Volumes de cada camada (0..1 no mestre). */
 /**
@@ -501,6 +513,43 @@ export class SomMotor {
     }
   }
 
+  /** As camadas da pancada (PANCADA) por cima do baque, com a força `f` (0..1). */
+  private pancada(f: number, pneus: boolean) {
+    const P = PANCADA, v = MIXAGEM.batida
+    if (this.mudo || f < P.lataria) return
+    const metal = pneus ? 0.5 : 1, k = (f - P.lataria) / (1 - P.lataria)
+    // a lataria amassando: estalos médios que se atropelam, mais e mais longos quanto maior a pancada
+    const n = Math.round(2 + P.estalos * k)
+    for (let j = 0; j < n; j++) {
+      const em = 0.3 * k * (j / n) ** 1.4 + 0.01 * Math.random()
+      this.golpe("bandpass", 500 + 1900 * Math.random(), v * metal * (0.35 + 0.5 * k) * (1 - 0.6 * j / n), 0.05 + 0.08 * Math.random(), 0, em)
+    }
+    // a chapa: parciais desafinadas que soam e morrem (o "clang" da batida no concreto)
+    if (!pneus) for (const hz of P.clang) this.tom(hz * (0.94 + 0.12 * Math.random()), v * 0.16 * k, 0.25 + 0.35 * k)
+    if (pneus) {
+      // a borracha: o "tum" grave e longo e a pilha quicando duas vezes
+      this.golpe("lowpass", 240, v * (0.6 + 0.4 * k), 0.45 + 0.3 * k, 48)
+      this.golpe("lowpass", 320, v * 0.45 * k, 0.16, 62, 0.13 + 0.03 * Math.random())
+      this.golpe("lowpass", 300, v * 0.3 * k, 0.14, 58, 0.27 + 0.05 * Math.random())
+    }
+    if (f < P.fibra) return
+    // a fibra de carbono estilhaçando: um crepitar agudo e curto
+    const kf = (f - P.fibra) / (1 - P.fibra)
+    this.golpe("highpass", 4200, v * (0.4 + 0.4 * kf), 0.12 + 0.12 * kf)
+    for (let j = 0; j < 4 + 6 * kf; j++) this.golpe("highpass", 3000 + 5000 * Math.random(), v * 0.25 * (0.5 + 0.5 * Math.random()), 0.02, 0, 0.02 + 0.18 * Math.random())
+    // e os cacos caindo no asfalto até ~1 s depois
+    for (let j = 0; j < Math.round(P.cacos * kf); j++) this.golpe("bandpass", 2500 + 4000 * Math.random(), v * 0.12 * (0.4 + 0.6 * Math.random()), 0.03, 0, 0.35 + 0.8 * Math.random())
+  }
+
+  /** Um tom curto que morre (`hz`, `volume`, `duracao` s): a chapa vibrando na pancada. */
+  private tom(hz: number, volume: number, duracao: number) {
+    if (this.mudo || volume <= 0) return
+    const ctx = this.ctx, t = ctx.currentTime
+    const o = ctx.createOscillator(); o.type = "triangle"; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz * 0.97, t + duracao)
+    const g = ctx.createGain(); g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.001, t + duracao)
+    o.connect(g).connect(this.efeitos); o.start(t); o.stop(t + duracao + 0.05)
+  }
+
   /**
    * Um pipoco cheio do escape, `em` s depois de agora: o estouro de ruído grave (`hz`), um
    * estalo agudo curto por cima e o baque (seno em `grave` que cai em 30 ms), tudo pela
@@ -665,7 +714,9 @@ export class SomMotor {
     // golpes: volume pela força da batida até 25 m/s (antes saturava em 12), com um mínimo
     // para o toque leve ainda soar
     if (a.impacto > 0.3) {
-      this.golpe("lowpass", 380 + 400 * Math.sqrt(forcaDaBatida(a.impacto)), MIXAGEM.batida * (0.15 + 0.85 * Math.min(1, a.impacto / 25)), 0.2 + 0.3 * Math.min(1, a.impacto / 25), 70)
+      const pneus = a.barreira === "pneus"
+      this.golpe("lowpass", (pneus ? 260 : 380) + 400 * Math.sqrt(forcaDaBatida(a.impacto)), MIXAGEM.batida * (0.15 + 0.85 * Math.min(1, a.impacto / 25)), 0.2 + 0.3 * Math.min(1, a.impacto / 25), pneus ? 55 : 70)
+      this.pancada(forcaDaBatida(a.impacto), pneus)
       if (a.impacto > 6 && !this.mudo) this.bus?.crash()
     }
     if (cb.marcha !== this.marchaAntes) {

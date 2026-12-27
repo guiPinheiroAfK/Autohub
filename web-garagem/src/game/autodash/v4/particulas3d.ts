@@ -48,7 +48,7 @@ export const FUMACA_DO_FILME = {
 export type FumacaDoFilme = Omit<typeof FUMACA_DO_FILME, "leve">
 
 /** Os tons de sempre (sem lista nova por partícula): a fumaça do pneu, a do burnout e a poeira da brita. */
-const BRANCA = [0.85, 0.85, 0.85] as const, BRANCA_BURNOUT = [0.93, 0.93, 0.95] as const, POEIRA = [0.8, 0.7, 0.54] as const
+const BRANCA = [0.85, 0.85, 0.85] as const, BRANCA_BURNOUT = [0.93, 0.93, 0.95] as const, POEIRA = [0.8, 0.7, 0.54] as const, FULIGEM = [0.24, 0.23, 0.23] as const
 
 /** Toda fumaça nasce assim: apagada, aparecendo em `s` segundos, e com `tam` vezes o tamanho de sempre. */
 export const FUMACA_NASCE = { s: 0.15, tam: 0.45 }
@@ -374,6 +374,24 @@ export class Particulas {
   }
   /** Partícula que sobrou de cada carro no burnout (a fração de um quadro para o outro). */
   private queimando = new WeakMap<Carro, number>()
+
+  /**
+   * A nuvem da pancada (dono, 27/12): pó, borracha e tinta levantando do ponto da batida em
+   * (x, y, z) do Three, `n` partículas que nascem pequenas e abrem como a do burnout, puxadas pelo
+   * carro a (vx, vz) m/s. `tom`: a poeira da pista ou o preto da borracha dos pneus da barreira.
+   * As mesmas partículas da fumaça (soltarFumaca anda e apaga).
+   */
+  nuvemDaBatida(x: number, y: number, z: number, vx: number, vz: number, n: number, preta: boolean) {
+    const P = (this.fumaca.geometry.getAttribute("position") as BufferAttribute).array as Float32Array, V = this.fumacaVel, N = this.nFumaca
+    for (let j = 0; j < n; j++) {
+      const q = this.fumacaIdx++ % N
+      P[q * 3] = x + (Math.random() - 0.5) * 1.2; P[q * 3 + 1] = y + Math.random() * 0.6; P[q * 3 + 2] = z + (Math.random() - 0.5) * 1.2
+      V[q * 3] = 0.35 * vx + (Math.random() - 0.5) * 4; V[q * 3 + 1] = 0.6 + Math.random() * 1.6; V[q * 3 + 2] = 0.35 * vz + (Math.random() - 0.5) * 4
+      this.fumacaVida[q] = this.fumacaMax[q] = 1.6 + Math.random() * 1.2; this.fumacaCresce[q] = 1.6
+      this.pintar(q, preta ? FULIGEM : POEIRA, 0.8 + 0.25 * Math.random())
+      this.fumacaAlfa[q] = 1.2
+    }
+  }
   /** A cor da fumaça do pneu de cada carro (estudo 19); sem ela, a branca de sempre. */
   private tons = new WeakMap<Carro, readonly [number, number, number] | null>()
   /** Muda a cor da fumaça do pneu de um carro (null volta à branca). */

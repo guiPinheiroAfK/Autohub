@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest"
 import { ASFALTO, HZ, novoCarro, passoCarro, velocidade } from "../carro"
 import { CARROS } from "../carros"
-import { DRS_REGRA, type MomentoDRS, arrastoDoDRS, drsNaProva, intervaloAFrente, pedeIntervalo } from "../drs"
+import { DRS_AVISO, DRS_REGRA, type MomentoDRS, arrastoDoDRS, ateALinha, drsNaProva, intervaloAFrente, motivoSemDRS, naZonaDRS, pedeIntervalo, placaDRS } from "../drs"
 import { novoDRS, passoDRS } from "../efeitos-carro"
 
 const zenite = CARROS.find((c) => c.id === "zenite")!.def
@@ -88,5 +88,51 @@ describe("a física", () => {
       passoCarro(d, { volante: 0, gas: 1, freio: 0, mao: false }, ASFALTO)
     }
     expect(velocidade(d)).toBe(velocidade(c))
+  })
+})
+
+// dono, 27/12: "só senti falta do DRS, porque tipo, o jogo decide quando vale?"
+describe("a placa do HUD", () => {
+  const base = { regra: "f1" as const, aberta: false, liberado: false, naZona: false, ate: 9999, motivo: null, motivoNaLinha: null, botao: "aperte 8" }
+  it("longe da zona só a etiqueta; chegando, quanto falta; desligado, OFF", () => {
+    expect(placaDRS(base).tom).toBe("apagado")
+    const perto = placaDRS({ ...base, ate: 243 })
+    expect(perto.tom).toBe("perto"); expect(perto.texto).toBe("DRS EM 240 m")
+    expect(placaDRS({ ...base, ate: DRS_AVISO.perto + 1 }).tom).toBe("apagado")
+    expect(placaDRS({ ...base, regra: "desligado", naZona: true }).texto).toBe("DRS OFF")
+  })
+  it("na zona: disponível com o botão, aberto, ou fechado com o porquê", () => {
+    const d = placaDRS({ ...base, naZona: true, liberado: true })
+    expect(d.tom).toBe("disponivel"); expect(d.texto).toBe("DRS DISPONÍVEL"); expect(d.dica).toBe("aperte 8")
+    expect(placaDRS({ ...base, naZona: true, liberado: true, aberta: true }).tom).toBe("aberto")
+    const f = placaDRS({ ...base, naZona: true, motivoNaLinha: "só da 3ª volta" })
+    expect(f.tom).toBe("fechado"); expect(f.dica).toBe("só da 3ª volta")
+    // fechou no freio: só na próxima
+    expect(placaDRS({ ...base, naZona: true }).dica).toBe("só na próxima zona")
+  })
+  it("o motivo de cada regra", () => {
+    expect(motivoSemDRS(momento({}), Infinity)).toBeNull() // treino: vale sem ninguém na frente
+    expect(motivoSemDRS(momento({ regra: "livre", corrida: true }), Infinity)).toBeNull()
+    expect(motivoSemDRS(momento({ corrida: true, voltaDoLider: 2 }), 0.5)).toBe("só da 3ª volta")
+    expect(motivoSemDRS(momento({ corrida: true, voltaDoLider: 4 }), 0.5)).toBeNull()
+    expect(motivoSemDRS(momento({ corrida: true, voltaDoLider: 4 }), 1.43)).toBe("a 1,4 s do da frente (precisa de 1 s)")
+    expect(motivoSemDRS(momento({ corrida: true, voltaDoLider: 4 }), Infinity)).toBe("ninguém a 1 s à frente")
+    expect(motivoSemDRS(momento({ regra: "livre", neutralizada: true }), 0)).toBe("amarela: asa fechada")
+    expect(motivoSemDRS(momento({ regra: "livre" }), 0, true)).toBe("fechado no box")
+  })
+  it("a zona e a distância até a linha dão a volta na chegada", () => {
+    const zona = { linha: 950, fim: 80 }
+    expect(naZonaDRS(990, zona, 1000)).toBe(true)
+    expect(naZonaDRS(40, zona, 1000)).toBe(true)
+    expect(naZonaDRS(100, zona, 1000)).toBe(false)
+    expect(ateALinha(900, zona, 1000, 2)).toBe(100)
+  })
+  it("livre: liberada na linha, abre no botão e fecha no freio", () => {
+    const e = novoDRS(), zona = { linha: 100, fim: 300 }
+    passoDRS(e, 95, 1000, zona, 0, false)
+    passoDRS(e, 101, 1000, zona, 0, false, true, drsNaProva(momento({ regra: "livre", corrida: true })))
+    expect(e.liberado).toBe(true); expect(e.aberta).toBe(false)
+    expect(passoDRS(e, 110, 1000, zona, 0, true)).toBe("abre")
+    expect(passoDRS(e, 120, 1000, zona, 1, false)).toBe("fecha")
   })
 })

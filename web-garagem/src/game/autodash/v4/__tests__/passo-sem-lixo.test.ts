@@ -137,6 +137,26 @@ const COM_RESISTENCIA: Record<string, string> = {
   "piloto kitsune tudo serra-longa": "20ece6b1",
   "bagunca raijin tudo subsolo": "664d5c5c",
 }
+// o nitro de 27/12 (dono: "o nitro não mudou quase nada na linha reta"): +40% nas garrafas e +30%
+// na recarregável, e fechado no corte e no limitador (nitro.ts `nitroNoCorte`). Só os carros "com
+// tudo trocado" (que levam a recarregável) mudam; estas impressões, gravadas em 27/12, valem por cima
+// das de cima. O de fábrica não muda nada.
+const NITRO_27: Record<string, string> = {
+  "piloto kitsune tudo serra-longa": "657dd6b5",
+  "carro tropeiro tudo": "799e684f",
+  "resistencia piloto kitsune tudo serra-longa": "3fed931e",
+}
+// a pancada de 27/12 (dono: "falta de batidas mais agressivas"; bordas.ts MURO.forte e PNEUS):
+// acima de 4 m/s contra o muro a restituição, o giro e o atrito crescem, e a barreira de pneus
+// amortece. Só as cenas que vão de muro em muro com força mudam (a "bagunça"); o toque leve, o piloto
+// e os rivais dão as mesmas de antes. Gravadas em 27/12 já com o nitro de 27/12 (o raijin "com tudo"
+// leva os dois); valem por cima das de cima.
+const BATIDA_27: Record<string, string> = {
+  "bagunca raijin tudo subsolo": "7142eda5",
+  "bagunca carcara porto": "3fe42bc8",
+  "bagunca hayate original quarto": "a45ca6ed",
+  "resistencia bagunca raijin tudo subsolo": "a71207f8",
+}
 /** O carro preparado com a resistência de fábrica (como era antes do estudo 22). */
 const semResistencia = (d: ReturnType<typeof carroDe>) => ({ ...d, durabilidade: undefined })
 
@@ -220,7 +240,7 @@ describe("a física sem lixo por passo dá o mesmo resultado, bit a bit", () => 
     it(nome, () => {
       const h = cena()
       if (!ANTES[nome]) console.log(`["${nome}"]: "${h}"`)
-      expect(h).toBe(ANTES[nome])
+      expect(h).toBe(BATIDA_27[nome] ?? NITRO_27[nome] ?? ANTES[nome])
     }, 60000)
   }
 })
@@ -234,7 +254,7 @@ describe("com a resistência das peças (estudo 22), o carro preparado também �
     it(nome, () => {
       const h = cena()
       if (h !== COM_RESISTENCIA[nome]) console.log(`["${nome}"]: "${h}"`)
-      expect(h).toBe(COM_RESISTENCIA[nome])
+      expect(h).toBe(BATIDA_27[`resistencia ${nome}`] ?? NITRO_27[`resistencia ${nome}`] ?? COM_RESISTENCIA[nome])
     }, 60000)
   }
 })

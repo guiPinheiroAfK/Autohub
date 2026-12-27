@@ -36,7 +36,7 @@ import { type Bancada, aplicarBancada, novaBancada } from "./bancada"
 import { GARAGENS, type Pit, vagaDe } from "./pit"
 import { difS, distanciaCorrida, vacuoAtras } from "./disputa"
 import { cruzaALinha, faiscaDoAssoalho, novoDRS, passoDRS, pedrasDaBrita } from "./efeitos-carro"
-import { DRS_REGRA, type MomentoDRS, drsNaProva, intervaloAFrente, pedeIntervalo } from "./drs"
+import { DRS_AVISO, DRS_REGRA, type MomentoDRS, type PlacaDRS, ateALinha, drsNaProva, intervaloAFrente, motivoSemDRS, naZonaDRS, pedeIntervalo, placaDRS } from "./drs"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, resgatar } from "./mundo"
 import { PISTAS, type Projecao, montarPista, pontoLateral, projetar } from "./pista"
 import { Cena3D } from "./render3d"
@@ -244,6 +244,8 @@ export class JogoV4 {
   private readonly momento: MomentoDRS = { regra: "f1", corrida: false, voltaDoLider: 1, neutralizada: false }
   /** O clack da asa no último passo da física (o quadro toca). */
   private drsClack: "abre" | "fecha" | null = null
+  /** Por que a asa não liberou ao cruzar a linha desta zona (o HUD explica: drs.ts placaDRS). */
+  private drsMotivoNaLinha: string | null = null
 
   gas = 0
   cmd: Comando | null = null           // último comando mandado ao carro (painel de teclas)
@@ -1462,12 +1464,38 @@ export class JogoV4 {
     const w = this.mundo, zona = this.cena.zonaDRS, c = w.carro
     if (!zona) { c.drs = false; return }
     const m = this.momentoDRS(), pode = drsNaProva(m) && !w.box.naPit && !this.arrancada
-    const cruza = pode && cruzaALinha(this.drs, w.proj.i, this.pista.n, zona)
-    const libera = !pedeIntervalo(m) || (cruza && intervaloAFrente(w.proj.s, velocidade(c), this.projecoesDosOutros().slice(1), this.pista.comprimento) <= DRS_REGRA.janela)
+    const cruza = cruzaALinha(this.drs, w.proj.i, this.pista.n, zona)
+    const intervalo = cruza && pedeIntervalo(m) ? intervaloAFrente(w.proj.s, velocidade(c), this.projecoesDosOutros().slice(1), this.pista.comprimento) : 0
+    const libera = !pedeIntervalo(m) || (cruza && intervalo <= DRS_REGRA.janela)
+    // o motivo fica guardado até sair da zona, para a placa dizer por que não abriu
+    if (cruza) this.drsMotivoNaLinha = motivoSemDRS(m, intervalo, w.box.naPit)
+    else if (!naZonaDRS(w.proj.i, zona, this.pista.n)) this.drsMotivoNaLinha = null
     const pedir = !!this.teclas.drs || !!this.pad?.drs || querDRS(this.demonstracao)
     const clack = passoDRS(this.drs, w.proj.i, this.pista.n, zona, cmd.freio, pedir, libera, pode)
     if (clack) this.drsClack = clack
     c.drs = this.drs.aberta
+  }
+
+  /**
+   * A placa do DRS no HUD (dono, 27/12: "o jogo decide quando vale?"): quanto falta para a zona,
+   * se vale e com que botão abre, ou por que não abre. null: pista sem zona (ou arrancada).
+   */
+  placaDoDRS(): PlacaDRS | null {
+    const zona = this.cena.zonaDRS
+    if (!zona || this.arrancada) return null
+    const w = this.mundo, n = this.pista.n, i = w.proj.i, m = this.momentoDRS()
+    const naZona = naZonaDRS(i, zona, n), ate = ateALinha(i, zona, n, this.pista.comprimento / n)
+    let motivo: string | null = null, nota: string | undefined
+    if (naZona) motivo = motivoSemDRS(m, 0, w.box.naPit)
+    else if (ate <= DRS_AVISO.perto) {
+      const pede = pedeIntervalo(m)
+      const intervalo = pede ? intervaloAFrente(w.proj.s, velocidade(w.carro), this.projecoesDosOutros().slice(1), this.pista.comprimento) : 0
+      motivo = motivoSemDRS(m, intervalo, w.box.naPit)
+      if (!motivo && pede) nota = `a ${intervalo.toFixed(1).replace(".", ",")} s do da frente: vale`
+    }
+    const tecla = Object.keys(this.teclaAcao).find((k) => this.teclaAcao[k] === "drs")
+    const botao = this.toquePx ? "toque no botão DRS" : `aperte ${tecla ? tecla.toUpperCase() : "o botão do DRS"}${this.pad && this.controles.botoes.drs === 11 ? " (ou R3)" : ""}`
+    return placaDRS({ regra: m.regra, aberta: this.drs.aberta, liberado: this.drs.liberado, naZona, ate, motivo, motivoNaLinha: this.drsMotivoNaLinha, botao, nota })
   }
 
   /** A asa dos rivais: abrem sozinhos na zona quando a regra libera (fecham ao frear). */
@@ -1648,7 +1676,7 @@ export class JogoV4 {
     if (this.drsClack) { this.som?.drs(this.drsClack); this.drsClack = null }
     // assistindo a outro carro, o chão, o vento e as batidas do carro do jogador não são de onde se ouve
     const meu = this.espectador ? 0 : 1
-    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra * meu, grama: chao.grama * meu, brita: chao.brita * meu, impacto: w.impacto * meu, raspa: w.raspa * meu, ar: ar * meu, parado: this.pausado && !this.online, assoalho, pedras })
+    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra * meu, grama: chao.grama * meu, brita: chao.brita * meu, impacto: w.impacto * meu, raspa: w.raspa * meu, ar: ar * meu, parado: this.pausado && !this.online, assoalho, pedras, barreira: w.barreira })
     this.som?.rival(this.somDoRival())
     // a plateia de onde a câmera está (plateia.ts): murmúrio, o "uuuh" do carro passando, palmas na festa
     this.som?.plateia(this.cena.ouvirTorcida())
