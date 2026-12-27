@@ -29,6 +29,8 @@ export const QUARTO = {
   cama: { comp: 128, larg: 90, vao: 20, estrado: 7, colchao: 15, pe: 5 },
   /** A escrivaninha (1,2 × 0,6 m, 75 cm de altura) e o lado da perna. */
   mesa: { comp: 77, larg: 38, alto: 48, tampo: 2.5, pe: 4 },
+  /** Folga (m além do muro) das pernas da escrivaninha até qualquer trecho. */
+  mesaLonge: 10,
   /** O livro deitado (21 × 30 cm, 5 cm de grossura). */
   livro: { comp: 13, larg: 20, grosso: 3 },
   /** O chão do quarto fica um palmo abaixo do autorama. */
@@ -95,22 +97,31 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
       break procura
     }
   }
-  // ── a escrivaninha: uma perna no meio do grampo da Perna da Escrivaninha ──
+  // ── a escrivaninha ao lado do grampo da Perna da Escrivaninha ──
+  // (dono, 27/12: "o quarto tá com a mesa atrapalhando ainda"): uma perna de 8 × 8 m e 48 m de alto
+  // ficava no centro do grampo (raio 16, o muro de dentro a 9,5 m), a 2–3 m da aba: tapava a saída da
+  // curva para quem vinha e a câmera de trás, que corta por dentro do grampo, batia nela. Agora as
+  // quatro pernas ficam longe de todo trecho (MESA_LONGE além do muro) e dos outros móveis; o tampo
+  // pode passar por cima da pista, 48 m acima
   const grampo = p.curvas.find((c) => c.nome === "Perna da Escrivaninha")
-  let mesa: Matrix4 | null = null
+  let mesa: Matrix4 | null = null, pernasDaMesa: { x: number; y: number }[] = []
   if (grampo) {
     const M = Q.mesa, mid = Math.round((grampo.ini + grampo.fim) / 2), centro = pontoLateral(p, mid, grampo.lado / Math.abs(p.k[mid]))
-    for (let k = 0; k < 8 && !mesa; k++) {
-      const ang = k * Math.PI / 4, ux = Math.cos(ang), uy = Math.sin(ang), vx = -uy, vy = ux
-      for (const sv of [1, -1]) {
-        const pernas = [[0, 0], [M.comp - M.pe, 0], [0, sv * (M.larg - M.pe)], [M.comp - M.pe, sv * (M.larg - M.pe)]].map(([a, b]) => ({ x: centro.x + ux * a + vx * b, y: centro.y + uy * a + vy * b }))
-        if (!pernas.slice(1).every((q) => longe(q.x, q.y, 4) && q.x > W + 4 && q.x < E - 4 && q.y > S + 4 && q.y < N - 4)) continue
-        const meio = { x: centro.x + ux * (M.comp - M.pe) / 2 + vx * sv * (M.larg - M.pe) / 2, y: centro.y + uy * (M.comp - M.pe) / 2 + vy * sv * (M.larg - M.pe) / 2 }
-        mesa = new Matrix4().makeRotationY(ang).setPosition(meio.x, chao, -meio.y)
-        for (const q of pernas) pes.push({ x: q.x, y: q.y, r: M.pe })
-        break
-      }
+    const ox = M.comp / 2 - M.pe, oy = M.larg / 2 - M.pe, folgaMovel = 12
+    let melhor = Infinity
+    for (let r = 0; r <= 120; r += 4) for (let t = 0; t < 24; t++) for (let k = 0; k < 8; k++) {
+      if (r === 0 && t > 0) break
+      const mx = centro.x + Math.cos(t * Math.PI / 12) * r, my = centro.y + Math.sin(t * Math.PI / 12) * r
+      const ang = k * Math.PI / 8, ux = Math.cos(ang), uy = Math.sin(ang)
+      // as pernas na mesma conta da malha (bloco em ±ox, ±oy no sistema da mesa, z da cena = −y)
+      const pernas = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b2]) => ({ x: mx + ux * a * ox + uy * b2 * oy, y: my + uy * a * ox - ux * b2 * oy }))
+      if (!pernas.every((q) => longe(q.x, q.y, Q.mesaLonge) && q.x > W + 6 && q.x < E - 6 && q.y > S + 6 && q.y < N - 6)) continue
+      if (!pernas.every((q) => pes.every((o) => Math.hypot(o.x - q.x, o.y - q.y) > folgaMovel) && caixas.every((c) => !dentroDe(c, q.x, q.y)))) continue
+      // o mais perto do grampo (é a Perna da Escrivaninha): com o centro da mesa no lado de fora da curva
+      const d = Math.hypot(mx - centro.x, my - centro.y)
+      if (d < melhor) { melhor = d; mesa = new Matrix4().makeRotationY(ang).setPosition(mx, chao, -my); pernasDaMesa = pernas }
     }
+    if (mesa) for (const q of pernasDaMesa) pes.push({ x: q.x, y: q.y, r: M.pe })
   }
   // o duro: fora do quarto, os pés dos móveis e a pilha de livros (nem o guincho passa)
   const duro = (x: number, y: number) => x < W + 3 || x > E - 3 || y < S + 3 || y > N - 3
