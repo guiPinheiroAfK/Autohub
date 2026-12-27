@@ -33,7 +33,7 @@
 import { BoxGeometry, BufferAttribute, type BufferGeometry, CylinderGeometry, Euler, Group, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, TorusGeometry, Vector3 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Carro, CarroDef } from "./carro"
-import { type Classe, GARAGEM } from "./carros"
+import { type Classe, carroDaFisica } from "./carros"
 import { type AtlasCabine, IDENTIDADES, IDENTIDADE_PADRAO, type Identidade, type Regiao, atlasDaCabine, uvDe } from "./cabine-estilos"
 import { type Marca, marcaDe } from "./emblemas"
 import { PainelDeBordo, type TemaPainel } from "./painel3d"
@@ -106,7 +106,7 @@ const ESTILO: Record<Classe, EstiloCabine> = { gt: "gt", prototipo: "prototipo",
 
 /** A cabine de um carro pela física dele (o carro de teste e os desconhecidos: a de rua). */
 export function cabineDe(def: CarroDef): Cabine {
-  const c = GARAGEM.find((g) => g.def.id === def.id || g.acertos.some((a) => a.def === def))
+  const c = carroDaFisica(def)
   return {
     estilo: c ? ESTILO[c.classe] : "rua", ...((c && CABINES[c.id]) ?? PADRAO),
     ident: (c && IDENTIDADES[c.id]) ?? IDENTIDADE_PADRAO, marca: marcaDe(c?.id), modelo: c?.nome ?? def.nome,
@@ -217,7 +217,7 @@ export function montarCabine(def: CarroDef, cab: Cabine = cabineDe(def)): Group 
   const apertado = cab.estilo === "prototipo"
   const id = cab.ident, jeito = id.jeito
   // o atlas do carro (cabine-estilos.ts): o emblema, o letreiro, os tecidos e os adesivos
-  const idCarro = GARAGEM.find((c) => c.def.id === def.id || c.acertos.some((a) => a.def === def))?.id ?? def.id, corpo = corDoCorpo(idCarro)
+  const idCarro = carroDaFisica(def)?.id ?? def.id, corpo = corDoCorpo(idCarro)
   const sequencial = cab.estilo !== "rua"
   const atlas = atlasDaCabine(`${idCarro}:${corpo}`, {
     marca: cab.marca, modelo: cab.modelo, ident: id, banco: cab.banco, forro: cab.forro, destaque: cab.destaque, aro: cab.aro, faixa: cab.faixa, corpo,

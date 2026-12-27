@@ -156,3 +156,18 @@ describe("os quadros de instrumentos", () => {
     }
   })
 })
+
+describe("o carro preparado na garagem", () => {
+  it("o ZÊNITE com peças (id `-prep…`) e com asa de acerto ainda ganha a cabine e a marca dele (dono, 27/12)", async () => {
+    const { carroDaFisica, GARAGEM } = await import("../carros")
+    const { cabineDe } = await import("../cabine3d")
+    const z = GARAGEM.find((g) => g.id === "zenite")!
+    for (const def of [z.def, ...z.acertos.map((a) => a.def)]) {
+      const prep = { ...def, id: `${def.id}-prep11111` }
+      expect(carroDaFisica(prep)?.id).toBe("zenite")
+      const cab = cabineDe(prep)
+      expect(cab.estilo).toBe("prototipo")
+      expect(cab.marca.id).toBe("celere")
+    }
+  })
+})

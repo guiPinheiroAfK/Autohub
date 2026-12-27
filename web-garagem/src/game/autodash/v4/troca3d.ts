@@ -28,7 +28,7 @@
 //   bem amortecida (o cinto e o banco seguram).
 
 import type { CarroDef } from "./carro"
-import { GARAGEM } from "./carros"
+import { carroDaFisica } from "./carros"
 
 export type Jeito = "h" | "alavanca" | "borboleta"
 
@@ -46,7 +46,7 @@ export const JEITO_DE_TROCAR: Record<string, "alavanca" | "borboleta"> = {
 }
 
 /** O carro da garagem de uma física (pelo id ou por um dos acertos dele). */
-const daGaragem = (def: CarroDef) => GARAGEM.find((g) => g.def.id === def.id || g.acertos.some((a) => a.def === def))
+const daGaragem = (def: CarroDef) => carroDaFisica(def)
 
 /** O jeito de sempre do carro no sequencial e no automático (o carro de teste e os desconhecidos: alavanca). */
 export function jeitoDoCarro(def: CarroDef): "alavanca" | "borboleta" {
