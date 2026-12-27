@@ -209,7 +209,7 @@ function postos(p: Pista, ocupado: (x: number, y: number) => boolean, alt: Altur
  */
 export function montarArredores(s: Scene, p: Pista, amb: Ambiente, alt: Altura, ocupado: (x: number, y: number) => boolean): (x: number, y: number) => boolean {
   // na rodovia não tem placa no muro nem posto de fiscal (é estrada, não autódromo)
-  const placas = amb.rodovia ? null : malhaDasPlacas(p)
+  const placas = amb.rodovia || amb.semPlacas ? null : malhaDasPlacas(p)
   if (placas) s.add(placas)
   const lugares = amb.boxes === false ? [] : lugaresDeArquibancada(p, ocupado, alt)
   if (lugares.length) {

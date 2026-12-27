@@ -26,6 +26,8 @@ interface Props {
  */
 export function Toque({ estado, opcoes, tocar, sinal, volante, acao }: Props) {
   const e: EstadoToqueComNitro = estado
+  // na aula da abertura, os botões que a lição pede piscam em rosa (aula-abertura.ts `acoes`)
+  const pisca = (...as: string[]) => (e.aula?.some((a) => as.includes(a)) ? "ring-4 ring-[#ff3fbf] motion-safe:animate-pulse" : undefined)
   const k = ESCALA_TOQUE[opcoes.tamanho]
   // a escala é do canto em que o bloco está preso: os botões crescem para dentro da tela
   const bloco = (origem: string): CSSProperties => ({ transform: k === 1 ? undefined : `scale(${k})`, transformOrigin: origem })
@@ -39,21 +41,21 @@ export function Toque({ estado, opcoes, tocar, sinal, volante, acao }: Props) {
             <Segura rotulo="Pisca-alerta" aoSegurar={(s) => s && sinal("alerta", true)} className={cn("h-11 w-11", e.alerta && "border-amber-400 text-amber-300")}><TriangleAlert className="size-5" /></Segura>
           </div>
         )}
-        {opcoes.direcao === "volante" ? <Volante volante={volante} sens={opcoes.sensibilidade} />
-          : opcoes.direcao === "inclinar" ? <Inclinar volante={volante} sens={opcoes.sensibilidade} />
+        {opcoes.direcao === "volante" ? <div className={cn("rounded-full", pisca("esq", "dir"))}><Volante volante={volante} sens={opcoes.sensibilidade} /></div>
+          : opcoes.direcao === "inclinar" ? <div className={cn("rounded-xl", pisca("esq", "dir"))}><Inclinar volante={volante} sens={opcoes.sensibilidade} /></div>
           : (
             <div className="flex gap-3">
-              <Segura rotulo="Esquerda" aoSegurar={(s) => tocar("esq", s)}>◀</Segura>
-              <Segura rotulo="Direita" aoSegurar={(s) => tocar("dir", s)}>▶</Segura>
+              <Segura rotulo="Esquerda" aoSegurar={(s) => tocar("esq", s)} className={pisca("esq")}>◀</Segura>
+              <Segura rotulo="Direita" aoSegurar={(s) => tocar("dir", s)} className={pisca("dir")}>▶</Segura>
             </div>
           )}
       </div>
       <div className="absolute bottom-3 right-3 flex items-end gap-3" style={bloco("bottom right")}>
         {e.manual && (
           <div className="flex flex-col items-center gap-2">
-            {e.embreagem && <Segura rotulo="Embreagem" aoSegurar={(s) => tocar("embreagem", s)} className="h-10 w-12 text-[10px]">EMBR.</Segura>}
-            <Segura rotulo="Subir marcha" aoSegurar={(s) => s && acao("sobe")} className="h-14 w-12"><ChevronUp className="size-6" /></Segura>
-            <Segura rotulo="Reduzir marcha" aoSegurar={(s) => s && acao("reduz")} className="h-14 w-12"><ChevronDown className="size-6" /></Segura>
+            {e.embreagem && <Segura rotulo="Embreagem" aoSegurar={(s) => tocar("embreagem", s)} className={cn("h-10 w-12 text-[10px]", pisca("embreagem"))}>EMBR.</Segura>}
+            <Segura rotulo="Subir marcha" aoSegurar={(s) => s && acao("sobe")} className={cn("h-14 w-12", pisca("sobe"))}><ChevronUp className="size-6" /></Segura>
+            <Segura rotulo="Reduzir marcha" aoSegurar={(s) => s && acao("reduz")} className={cn("h-14 w-12", pisca("reduz"))}><ChevronDown className="size-6" /></Segura>
           </div>
         )}
         {/* o elétrico e a asa móvel só aparecem quando valem (dono, 24/12: botão próprio para cada) */}
@@ -67,10 +69,10 @@ export function Toque({ estado, opcoes, tocar, sinal, volante, acao }: Props) {
         )}
         {/* freio de mão em cima do freio (o polegar escorrega de um para o outro no drift) */}
         <div className="flex flex-col items-center gap-2">
-          <Segura rotulo="Freio de mão" aoSegurar={(s) => tocar("mao", s)} className="h-12 w-16 text-[11px]">MÃO</Segura>
-          <Segura rotulo="Freio" aoSegurar={(s) => tocar("freio", s)} className="h-16 w-16 text-[13px]">FREIO</Segura>
+          <Segura rotulo="Freio de mão" aoSegurar={(s) => tocar("mao", s)} className={cn("h-12 w-16 text-[11px]", pisca("mao"))}>MÃO</Segura>
+          <Segura rotulo="Freio" aoSegurar={(s) => tocar("freio", s)} className={cn("h-16 w-16 text-[13px]", pisca("freio"))}>FREIO</Segura>
         </div>
-        <Segura rotulo="Acelerar" aoSegurar={(s) => tocar("gas", s)} className="h-24 w-20 text-[13px]">GÁS</Segura>
+        <Segura rotulo="Acelerar" aoSegurar={(s) => tocar("gas", s)} className={cn("h-24 w-20 text-[13px]", pisca("gas"))}>GÁS</Segura>
       </div>
       <div className="absolute right-2 top-2 flex gap-2">
         {e.piloto && <Acao onClick={() => acao("piloto")} rotulo="Piloto de teste mostra" largo>VER</Acao>}
@@ -96,7 +98,7 @@ export function Toque({ estado, opcoes, tocar, sinal, volante, acao }: Props) {
             onClick={() => acao(e.fim ? "recomeca" : "box")}
             className="pointer-events-auto flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 font-display text-[14px] font-bold text-white shadow-lg"
           >
-            {e.fim ? <><RotateCcw className="size-4" /> {e.segue ? "Ver a tabela" : "Correr de novo"}</> : "Ir ao box"}
+            {e.fim ? <><RotateCcw className="size-4" /> {e.aula !== undefined ? "Ir ao lobby" : e.segue ? "Ver a tabela" : "Correr de novo"}</> : "Ir ao box"}
           </button>}
         </div>
       )}

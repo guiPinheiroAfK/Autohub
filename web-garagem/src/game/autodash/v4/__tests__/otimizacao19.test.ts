@@ -118,9 +118,12 @@ describe("as pistas novas: os carros parados em blocos", () => {
     }
     // o total na cena é o de antes (o mesmo desenho), só repartido; com o resto de montarCenario,
     // 138 190 e 84 274 triângulos, e 17 e 37 chamadas (antes 12 e 35; o teto de pistas-novas é 37)
-    expect(medidas.subsolo.todo.tri).toBe(137230)
+    // 27/12 (dono: "a garagem tem colunas demais"): a grade de pilares mais aberta, as vagas no meio
+    // do andar, a rua pelas aberturas, e a calçada atrás da barreira no Centro sem a tela; 137 230 e
+    // 41 412 antes. Os tetos por quadro abaixo continuam os mesmos
+    expect(medidas.subsolo.todo.tri).toBe(140106)
     expect(medidas.subsolo.todo.chamadas).toBeLessThanOrEqual(11 + 5)
-    expect(medidas.centro.todo.tri).toBe(41412)
+    expect(medidas.centro.todo.tri).toBe(45096)
     expect(medidas.centro.todo.chamadas).toBeLessThanOrEqual(17 + 2)
     // por quadro: antes 137 230 e 41 412 triângulos
     expect(medidas.subsolo.tri).toBeLessThan(110000)

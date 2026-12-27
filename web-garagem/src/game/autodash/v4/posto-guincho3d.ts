@@ -450,12 +450,17 @@ export interface PortoesNaCena { grupo: Group; abrir: (k: number, u: number) => 
  * grade (chapa embaixo, na altura do muro, com a faixa vermelha, e barras até a tela). As folhas
  * abrem para fora da pista, girando no batente. Três chamadas para todos os portões.
  */
-export function montarPortoes(p: Pista, r: Rede): PortoesNaCena {
-  const S = SOCORRO, w = S.vao / 2 - 0.08, H = S.altoPortao, folha: BufferGeometry[] = []
-  folha.push(bloco(w, 0.88, 0.05, w / 2, 0.46, 0, 0xe5e7eb), bloco(w, 0.22, 0.06, w / 2, 0.55, 0, 0xc81e1e))
-  for (const y of [0.92, 2.1, H - 0.04]) folha.push(bloco(w, 0.07, 0.07, w / 2, y, 0, 0x8b9096))
-  for (const x of [0.04, w - 0.04]) folha.push(bloco(0.08, H, 0.08, x, H / 2, 0, 0x8b9096))
-  for (let x = 0.35; x < w - 0.2; x += 0.32) folha.push(bloco(0.03, H - 0.95, 0.03, x, (H + 0.92) / 2, 0, 0x9ca3af))
+export function montarPortoes(p: Pista, r: Rede, baixo?: { cor: number }): PortoesNaCena {
+  // `baixo`: nas pistas sem tela (o Centro) e dentro de casa o portão é só a chapa na altura do muro,
+  // na cor dele, com os batentes baixos: as folhas de grade de 3,4 m pareciam pedaços de alambrado
+  // soltos no meio da rua e do quarto (dono, 27/12: "o centro não deveria ter grades")
+  const S = SOCORRO, w = S.vao / 2 - 0.08, H = baixo ? 0.9 : S.altoPortao, folha: BufferGeometry[] = []
+  folha.push(bloco(w, 0.88, baixo ? 0.16 : 0.05, w / 2, 0.46, 0, baixo ? baixo.cor : 0xe5e7eb), bloco(w, 0.22, baixo ? 0.18 : 0.06, w / 2, 0.55, 0, 0xc81e1e))
+  if (!baixo) {
+    for (const y of [0.92, 2.1, H - 0.04]) folha.push(bloco(w, 0.07, 0.07, w / 2, y, 0, 0x8b9096))
+    for (const x of [0.04, w - 0.04]) folha.push(bloco(0.08, H, 0.08, x, H / 2, 0, 0x8b9096))
+    for (let x = 0.35; x < w - 0.2; x += 0.32) folha.push(bloco(0.03, H - 0.95, 0.03, x, (H + 0.92) / 2, 0, 0x9ca3af))
+  }
   const geo = juntar(folha), n = r.portoes.length
   const folhas = new InstancedMesh(geo, new MeshLambertMaterial({ vertexColors: true }), Math.max(1, n * 2))
   folhas.count = n * 2

@@ -18,6 +18,8 @@ import { desenharTransito } from "./hud-transito"
 import { desenharDrift } from "./hud-drift"
 import { desenharTutorial } from "./hud-tutorial"
 import { desenharEscola } from "./hud-escola"
+import { desenharAula } from "./hud-aula"
+import { aparelhoDe, nomeDoComando } from "./jogo-aula"
 import { desenharArrancada } from "./hud-arrancada"
 import { CORRIDA, penalidade, infracoes, posicaoDoJogador, voltaAtual } from "./corrida"
 import { desenharBandeira, desenharCorrida } from "./hud-corrida"
@@ -173,7 +175,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
     semErro: jg.tutorial !== null,
     penalidade: w.soPenalidade ? CORRIDA.penalidade : null,
     advertencia: w.soPenalidade && !!jg.corrida && infracoes(jg.corrida, w.cortes) <= CORRIDA.advertencias,
-    semVolta: jg.tutorial !== null || jg.arrancada !== null || jg.transito !== null,
+    semVolta: jg.tutorial !== null || jg.arrancada !== null || jg.transito !== null || (!!jg.aulaJogo && !jg.corrida),
     ajudas: jg.ajudas, fantasmaLigado: jg.fantasmaLigado && !jg.desafio && !jg.transito && !jg.temDrift && !alvo, pausado: jg.pausado,
     ajuda: jg.mostrarAjuda || jg.paradoT > RESGATE.parado,
     fps: jg.mostrarFps || jg.opcoesAparelho.fps ? 1000 / media(jg.quadros) : null, msPorQuadro: media(jg.custo),
@@ -208,7 +210,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
       corrida: c, zoom: jg.zoomHud, t: w.t, comAviso: !!jg.avisoNaTela, foraDaLinha: w.voltaIni === null,
       volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
       penal: penalidade(c, w.cortes), bandeira: jg.bandeiraNaTela(), resultado: c.fase === "fim" ? jg.resultadoDaCorrida() : null,
-      rodape: jg.rodape(jg.etapaValeu ? (jg.opcoes.prova?.daCarreira ? "Enter volta para a carreira" : "Enter segue para a tabela") : jg.opcoes.prova ? "Enter tenta de novo · Esc lobby" : "Enter corre de novo (com classificação) · Esc lobby"),
+      rodape: jg.rodape(jg.aulaJogo ? "Enter vai para o lobby · Esc pausa" : jg.etapaValeu ? (jg.opcoes.prova?.daCarreira ? "Enter volta para a carreira" : "Enter segue para a tabela") : jg.opcoes.prova ? "Enter tenta de novo · Esc lobby" : "Enter corre de novo (com classificação) · Esc lobby"),
     })
     if (w.carro.pneu || w.carro.dano) {
       jg.avisoDeBox()
@@ -231,6 +233,10 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
     })
   }
   if (jg.escola) desenharEscola(jg.hud, hc.width, hc.height, jg.escola, w.t, jg.cmdEscola, jg.rodape("Enter repete a lição · R volta ao começo · Esc lobby"))
+  if (jg.aulaJogo?.aula.parte === "aula") {
+    const ap = aparelhoDe(jg)
+    desenharAula(jg.hud, hc.width, hc.height, { aula: jg.aulaJogo.aula, t: w.t, nome: (ac) => nomeDoComando(jg, ac, ap), teclado: ap === "teclado", zoom: jg.zoomHud })
+  }
   if (jg.tutorial) desenharTutorial(jg.hud, hc.width, hc.height, jg.tutorial, w.t, jg.rodape("Enter repete o tutorial · Esc lobby"))
   if (jg.arrancada) desenharArrancada(jg.hud, hc.width, hc.height, { rodape: jg.online ? jg.rodape("Esc sai da sala") : rodapeDeNovo(jg, "Enter corre de novo · Esc lobby"), a: jg.arrancada, recorde: jg.recordeArrancada, novoRecorde: jg.novoRecordeArrancada, rival: jg.online?.outros()[0]?.nome ?? "RIVAL", online: !!jg.online, totalOutro: jg.totalDoOutro(), sequencial: jg.mundo.carro.cambio.manual, re: jg.mundo.carro.cambio.re, calor: jg.arrancada.estagio ? jg.calorDoPneu : undefined, burnout: temBurnout(jg.mundo.carro.def) })
   if (jg.drift) desenharDrift(jg.hud, hc.width, hc.height, { rodape: rodapeDeNovo(jg, "Enter corre de novo · O troca o modo · Esc lobby"), drift: jg.drift, recorde: jg.recordeDrift, novo: jg.novoRecordeDrift, t: w.t, piloto: jg.demo !== null && !jg.tutorial, bot: jg.driftDoBot, dano: jg.danoDoCarro() })

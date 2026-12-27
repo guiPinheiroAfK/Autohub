@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { type Abertura as Filme, DURACAO, ELENCO, ROTEIRO, marcarAberturaVista } from "@/game/autodash/v4/abertura"
+import { type Abertura as Filme, ELENCO, ROTEIRO, marcarAberturaVista } from "@/game/autodash/v4/abertura"
 import { aparelhoDeToque, graficosLeves, lerOpcoes } from "@/game/autodash/v4/opcoes"
 import { MusicaDaAbertura, carregarFaixasDaAbertura } from "@/game/autodash/v4/musica-abertura"
 import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
@@ -7,15 +7,18 @@ import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
 /**
  * A abertura de Shibuya (estudo 22; abertura.ts): na primeira vez que a V4 abre, e depois pelo
  * botão "Ver a abertura" em Controles e som. Tela cheia, faixas de cinema, o letreiro de cada
- * carro na tomada dele e o nome do jogo no fim. Qualquer tecla, clique ou toque pula. O 3D só é
+ * carro na tomada dele e o nome do jogo no fim. Só o Tab (ou o botão Pular) pula. O 3D só é
  * baixado aqui; sem WebGL, a abertura some sozinha e o lobby segue.
  *
  * O navegador só toca som depois de um gesto: quem chegou clicando já fez um (o filme começa
  * com som); quem abriu o endereço direto vê "toque para começar" (o toque liga o som e o filme).
  * Por cima dos motores, o metal da abertura (uma gravação, musica-abertura.ts), guiado pelo tempo
  * do filme; a faixa começa a baixar assim que a abertura monta, antes do gesto.
+ *
+ * `aula` (a primeira vez, aula-abertura.ts): depois do nome do jogo a câmera mergulha até o TAIFU
+ * (abertura.ts MERGULHO) e a tela escurece com um rastro de neon; a página abre a aula do preto.
  */
-export function Abertura({ aoFim }: { aoFim: () => void }) {
+export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: boolean }) {
   // o canvas nasce dentro do efeito, um por montagem: no modo estrito do React o efeito roda duas vezes,
   // e o `fechar` da primeira (forceContextLoss) matava o contexto do canvas que a segunda usava (tela branca)
   const palco = useRef<HTMLDivElement>(null)
@@ -23,10 +26,12 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
   const musica = useRef<MusicaDaAbertura | null>(null)
   const fim = useRef(aoFim)
   fim.current = aoFim
+  const aulaRef = useRef(aula)
   // "carregando" → "espera" (sem gesto ainda: toque para começar) → "rodando" → "saindo"
   const [fase, setFase] = useState<"carregando" | "espera" | "rodando" | "saindo">("carregando")
   const [tomada, setTomada] = useState(0)
   const [titulo, setTitulo] = useState(0)
+  const [mergulho, setMergulho] = useState(0)
   const faseRef = useRef(fase)
   faseRef.current = fase
 
@@ -45,6 +50,7 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
         musica.current?.em(q.t)
         setTomada(q.k)
         setTitulo(Math.round(q.titulo * 20) / 20)
+        setMergulho(Math.round(q.mergulho * 20) / 20)
         if (q.fim && faseRef.current === "rodando") sair(true)
       }
       raf = requestAnimationFrame(quadro)
@@ -57,6 +63,7 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
       .then((f) => {
         if (!vivo) { f.fechar(); return }
         filme.current = f
+        f.mergulhar = aulaRef.current
         ajustar()
         // o primeiro quadro já desenhado (a cidade parada) por baixo do "toque para começar"
         f.quadro(0)
@@ -103,13 +110,13 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
     setTimeout(() => fim.current(), 600)
   }
 
-  // qualquer tecla, clique ou toque: na espera começa, rodando pula
+  // na espera, qualquer tecla, clique ou toque começa; rodando, só o Tab (ou o botão Pular, no toque)
+  // pula (dono, 27/12: "só um botão pula a animação: TAB, senão não dá pra mexer em nada")
   useEffect(() => {
     const tecla = (e: KeyboardEvent | PointerEvent) => {
       if ("key" in e && (e.key === "Shift" || e.key === "Control" || e.key === "Alt" || e.key === "Meta")) return
-      e.preventDefault()
-      if (faseRef.current === "espera") comecar()
-      else if (faseRef.current === "rodando") sair()
+      if (faseRef.current === "espera") { e.preventDefault(); comecar() }
+      else if (faseRef.current === "rodando" && "key" in e && e.key === "Tab") { e.preventDefault(); sair() }
     }
     addEventListener("keydown", tecla)
     addEventListener("pointerdown", tecla)
@@ -161,11 +168,23 @@ export function Abertura({ aoFim }: { aoFim: () => void }) {
         </div>
       )}
       {fase === "rodando" && (
-        <div className="pointer-events-none absolute bottom-[3vh] right-[4vw] text-[11px] uppercase tracking-[0.2em] text-white/45">
-          qualquer tecla ou toque pula · {Math.round(DURACAO)} s
-        </div>
+        <button
+          type="button"
+          onClick={() => sair()}
+          className="absolute bottom-[3vh] right-[4vw] z-40 rounded-full border border-white/25 bg-black/40 px-3 py-1.5 text-[11px] uppercase tracking-[0.2em] text-white/70 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-[#22e2ff]"
+          aria-label="Pular a abertura (Tab)"
+        >
+          Pular · Tab
+        </button>
       )}
       <style>{"@keyframes abertura-letreiro{0%{opacity:0;transform:translateX(-24px)}12%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}"}</style>
+      {/* o mergulho até o TAIFU (só quando a aula vem depois): o neon fecha das bordas para o meio */}
+      {aula && mergulho > 0 && (
+        <div
+          className="pointer-events-none absolute inset-0 z-30"
+          style={{ opacity: mergulho, background: `radial-gradient(ellipse at 50% 58%, transparent ${Math.round(62 - 40 * mergulho)}%, rgba(255,63,191,.35) ${Math.round(74 - 40 * mergulho)}%, rgba(34,226,255,.25) ${Math.round(82 - 36 * mergulho)}%, #000 ${Math.round(100 - 30 * mergulho)}%)` }}
+        />
+      )}
       {/* a saída: escurece para o preto (dono, 26/12: "não essa tela branca"); o lobby nasce do preto */}
       <div className="pointer-events-none absolute inset-0 z-50 bg-black transition-opacity duration-500" style={{ opacity: fase === "saindo" ? 1 : 0 }} />
     </div>
