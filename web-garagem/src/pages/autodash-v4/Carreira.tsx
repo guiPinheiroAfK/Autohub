@@ -1,9 +1,10 @@
 import { useState } from "react"
-import { Banknote, CalendarDays, Car, Handshake, History, House, ListOrdered, Mail, TriangleAlert, Wrench } from "lucide-react"
+import { Banknote, BookOpen, CalendarDays, Car, Handshake, History, House, ListOrdered, Mail, TriangleAlert, Wrench } from "lucide-react"
 import { acabou, copaDe, gravarCampeonato, lerCampeonato } from "@/game/autodash/v4/campeonato"
 import { CARREIRA, type Carreira as Car3D, type Retrospectiva as Retro, gravarCarreira, lerCarreira, novaCarreira, reais } from "@/game/autodash/v4/carreira"
 import { precoDoReparo } from "@/game/autodash/v4/carreira-equipe"
 import { apostar, boasVindas, copaDoEvento, fecharCopa, fecharTemporada, largar, provaDoEvento } from "@/game/autodash/v4/carreira-eventos"
+import { cenaDaLargada, cenaPendente, cenaPorId, comHistoria, verCena } from "@/game/autodash/v4/carreira-historia"
 import { naoLidas } from "@/game/autodash/v4/carreira-mensagens"
 import { patrocinadorDe } from "@/game/autodash/v4/carreira-patrocinio"
 import { type EventoCarreira, anoDa, eventosDaTemporada, nivelDe, progressoDoNivel, proximoEvento, tituloDoNivel } from "@/game/autodash/v4/carreira-temporada"
@@ -14,6 +15,8 @@ import { cn } from "@/lib/utils"
 import { Janela } from "./Janela"
 import { BOTAO_FORTE, BOTAO_LEVE } from "./estilo"
 import { CartaoEvento, Calendario } from "./carreira/Calendario"
+import { Cena } from "./carreira/Cena"
+import { CapituloAtual } from "./carreira/Historia"
 import { Barra, Caixa } from "./carreira/comum"
 import { TOQUE, andarNoHub, css } from "./carreira/hub"
 import { Equipe } from "./carreira/Equipe"
@@ -21,9 +24,9 @@ import { Mensagens } from "./carreira/Mensagens"
 import { Loja, Oficina } from "./carreira/Oficina"
 import { Historico, Retrospectiva, Tabela } from "./carreira/Tabela"
 
-type Aba = "inicio" | "calendario" | "oficina" | "loja" | "equipe" | "mensagens" | "tabela" | "historico"
+type Aba = "inicio" | "historia" | "calendario" | "oficina" | "loja" | "equipe" | "mensagens" | "tabela" | "historico"
 const ABAS: readonly [Aba, string, typeof House][] = [
-  ["inicio", "Início", House], ["calendario", "Calendário", CalendarDays], ["oficina", "Garagem", Wrench], ["loja", "Concessionária", Car],
+  ["inicio", "Início", House], ["historia", "História", BookOpen], ["calendario", "Calendário", CalendarDays], ["oficina", "Garagem", Wrench], ["loja", "Concessionária", Car],
   ["equipe", "Patrocínio e equipe", Handshake], ["mensagens", "Mensagens", Mail], ["tabela", "Tabela e rivais", ListOrdered], ["historico", "Temporadas", History],
 ]
 const nomeCarro = (id: string | null) => CARROS.find((x) => x.id === id)?.nome ?? ""
@@ -49,13 +52,19 @@ interface Props {
 export function Carreira({ escolhas, aoCampeonato, aoEtapa, aoProva, aoFechar }: Props) {
   // a copa da carreira que acabou (o jogo grava a última etapa): ao abrir, fecha o evento dela se
   // ainda não fechou (de novo não muda nada: fecharCopa não conta duas vezes)
+  // a história (estudo 22): o save sem ela ganha o capítulo do progresso já aqui, gravado, para o
+  // nível que subir depois não pular capítulo
   const [c, setC] = useState(() => {
-    const x = lerCarreira(), cp = lerCampeonato()
+    const lida = lerCarreira(), cp = lerCampeonato()
+    const x = lida && comHistoria(lida)
+    if (x && x !== lida) gravarCarreira(x)
     if (!x || !cp?.carreira || !cp.evento || !acabou(cp) || x.feitos[cp.evento]) return x
     const n = fecharCopa(x, cp).carreira
     gravarCarreira(n)
     return n
   })
+  /** A cena aberta à mão: a da largada (e depois larga) ou uma revista na aba História. */
+  const [cenaMao, setCenaMao] = useState<{ id: string; depois?: (n: Car3D) => void } | null>(null)
   const [aba, setAba] = useState<Aba>(() => (c && c.carros.length ? "inicio" : "loja"))
   const [retro, setRetro] = useState<Retro | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -68,7 +77,13 @@ export function Carreira({ escolhas, aoCampeonato, aoEtapa, aoProva, aoFechar }:
   const copaAtiva = camp && !acabou(camp) ? camp : null
   const copaEm = copaAtiva?.carreira && copaAtiva.evento ? copaAtiva.evento : null
   const ocupada = !!copaAtiva
+  // a prova-chave da história passa antes pela cena da largada (uma vez)
   const correr = (ev: EventoCarreira, aposta?: string) => {
+    const cena = cenaDaLargada(c, ev)
+    if (cena) { setCenaMao({ id: cena.id, depois: (n) => largarDe(n, ev, aposta) }); return }
+    largarDe(c, ev, aposta)
+  }
+  const largarDe = (c: Car3D, ev: EventoCarreira, aposta?: string) => {
     setAviso(null)
     if (ev.tipo === "copa") {
       if (copaEm === ev.id) { aoEtapa(); return }
@@ -87,9 +102,19 @@ export function Carreira({ escolhas, aoCampeonato, aoEtapa, aoProva, aoFechar }:
 
   const nivel = nivelDe(c.xp), prog = progressoDoNivel(c.xp), cartas = naoLidas(c)
   const pat = c.patrocinio?.temporada === c.temporada ? patrocinadorDe(c.patrocinio.id) : null
+  // a cena da vez: a aberta à mão ou a primeira da fila (a reação depois da prova, o capítulo novo)
+  const cena = cenaMao ? cenaPorId(cenaMao.id) : !retro ? cenaPendente(c) : null
+  const fimDaCena = () => {
+    if (!cena) return
+    const n = verCena(c, cena.id)
+    troca(n)
+    const depois = cenaMao?.depois
+    setCenaMao(null)
+    depois?.(n)
+  }
   return (
     <Janela titulo={`Carreira · Temporada ${c.temporada} (${anoDa(c.temporada)})`} aoFechar={aoFechar} className="w-[min(62rem,96vw)]">
-      {retro ? <Retrospectiva r={retro} aoSeguir={() => { setRetro(null); setAba("inicio") }} /> : (
+      {cena ? <Cena cena={cena} aoFim={fimDaCena} /> : retro ? <Retrospectiva r={retro} aoSeguir={() => { setRetro(null); setAba("inicio") }} /> : (
         <div className="flex flex-col gap-3" onKeyDown={andarNoHub}>
           {/* o painel de cima: dinheiro, nível, patrocínio e o carro */}
           <div className="grid gap-2 sm:grid-cols-[auto_1fr_auto]">
@@ -118,6 +143,7 @@ export function Carreira({ escolhas, aoCampeonato, aoEtapa, aoProva, aoFechar }:
 
           {aviso && <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[13px]">{aviso}</p>}
           {aba === "inicio" && <Inicio c={c} aoCorrer={correr} copaEm={copaEm} ocupada={ocupada} aoCampeonato={aoCampeonato} aoAba={setAba} />}
+          {aba === "historia" && <CapituloAtual c={c} aoCorrer={correr} copaEm={copaEm} ocupada={ocupada} aoRever={(id) => setCenaMao({ id })} completo />}
           {aba === "calendario" && <Calendario c={c} aoCorrer={correr} copaEm={copaEm} ocupada={ocupada} aoFecharTemporada={fecharAno} />}
           {aba === "oficina" && <Oficina c={c} aoTrocar={troca} aoLoja={() => setAba("loja")} />}
           {aba === "loja" && <Loja c={c} aoTrocar={troca} />}
@@ -147,6 +173,7 @@ function Inicio({ c, aoCorrer, copaEm, ocupada, aoCampeonato, aoAba }: { c: Car3
   return (
     <div className="grid gap-3 lg:grid-cols-[1.3fr_1fr]">
       <div className="flex flex-col gap-3">
+        <CapituloAtual c={c} aoCorrer={aoCorrer} copaEm={copaEm} ocupada={ocupada} />
         <Caixa titulo="Próxima prova">
           {prox ? <CartaoEvento c={c} ev={prox} aoCorrer={aoCorrer} copaEm={copaEm} ocupada={ocupada} grande /> : <p className="text-[13px] text-muted-foreground">Nada aberto agora. Suba de nível ou feche a temporada no calendário.</p>}
         </Caixa>
@@ -184,12 +211,13 @@ function Inicio({ c, aoCorrer, copaEm, ocupada, aoCampeonato, aoAba }: { c: Car3
 function Comeco({ aoComecar }: { aoComecar: () => void }) {
   return (
     <div className="flex flex-col gap-3 text-[14px]">
-      <p>Você começa com <b>{reais(CARREIRA.inicial)}</b> e sem carro. Compre o primeiro na concessionária e corra a temporada.</p>
+      <p>Você chega na cidade com uma mochila, <b>{reais(CARREIRA.inicial)}</b> e sem carro. O Tião, dono de uma oficina na Rua do Porto, te dá um sofá; o resto é com você.</p>
       <ul className="list-disc pl-5 text-[13px] text-muted-foreground">
         <li>Cada temporada tem um calendário: copas por pontos, provas únicas, eliminação, contra o relógio, duelos, arrancada, drift, resistência e a noite no Centro.</li>
         <li>Posição, ultrapassagem limpa, volta rápida e prova sem batida dão reputação. O nível abre eventos, peças e carros.</li>
         <li>Patrocinadores pagam por meta e põem o adesivo no carro. Um engenheiro melhor deixa a parada mais curta. Batida custa reparo.</li>
         <li>Os rivais têm nome e jeito. O que mais te ganhar vira o arquirrival, e no fim do ano dá para apostar o carro.</li>
+        <li>A história anda em sete capítulos, do Porto até a noite de Shibuya, com objetivos que pagam e um rival que não joga limpo.</li>
         <li>As peças da carreira são só dela. A aba Mecânica da Garagem continua livre no resto do jogo.</li>
       </ul>
       <button type="button" data-foco onClick={aoComecar} className={cn(BOTAO_FORTE, TOQUE, "justify-center")}>COMEÇAR A CARREIRA</button>

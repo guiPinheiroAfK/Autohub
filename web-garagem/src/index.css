@@ -163,6 +163,7 @@ body {
 .animate-medalha { animation: medalha-gira 0.8s 0.25s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
 
 /* o clarão da foto */
+@keyframes sai-do-preto { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes clarao { from { opacity: 0.9; } to { opacity: 0; } }
 .animate-clarao { animation: clarao 0.35s ease-out forwards; }
 

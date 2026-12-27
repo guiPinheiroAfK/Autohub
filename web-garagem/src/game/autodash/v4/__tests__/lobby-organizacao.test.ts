@@ -48,8 +48,8 @@ describe("pistas no lobby", () => {
     expect(por.subsolo).toContain("garagem")
   })
 
-  it("as miniaturas vão em duas fileiras parelhas (10: 5 + 5; 11 no Drift: 6 + 5), até 8 por fileira", () => {
-    expect(colunasPistas(PISTAS.length)).toBe(5)
+  it("as miniaturas vão em duas fileiras parelhas (11 com Shibuya: 6 + 5; 12 no Drift: 6 + 6), até 8 por fileira", () => {
+    expect(colunasPistas(PISTAS.length)).toBe(6)
     expect(colunasPistas(PISTAS.length + 1)).toBe(6)
     expect(colunasPistas(4)).toBe(4)
     expect(colunasPistas(0)).toBe(1)

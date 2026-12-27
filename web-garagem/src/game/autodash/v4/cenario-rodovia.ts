@@ -28,6 +28,7 @@ import { type Altura, type Lampada, type Mancha, type PocaDeLuz, acenderLampadas
 import { MARCOS, RADARES } from "./marcos-rodovia"
 import { obrasDaRodovia } from "./obras-rodovia3d"
 import { type Pista, pontoLateral } from "./pista"
+import { PECAS, type VidaDaTerra } from "./fundo-vivo"
 
 export type TipoTrecho = "cidade" | "suburbio" | "campo" | "mata"
 
@@ -542,3 +543,54 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
   ]
 }
 
+
+/**
+ * A vida da Rodovia (estudo 22, frente 8; dono: "cenário vivo… que cria uma história daquela
+ * terra"): a linha de alta tensão atravessando o campo, torre a torre com os cabos; a estrada
+ * vicinal paralela com a carreta de grãos, o caminhão-tanque e o ônibus de linha; as vilas com a
+ * igrejinha; a barraca de beira de estrada com a garrafa térmica; a fumaça das queimadas lá longe;
+ * urubus e pássaros no céu.
+ */
+export const vidaDaRodovia: VidaDaTerra = (f) => {
+  const p = f.p, r = f.rnd, passo = p.comprimento / p.n
+  // a linha de alta tensão: de 280 em 280 m, a uns 160 m da estrada, num trecho comprido
+  for (let linha = 0; linha < 2; linha++) {
+    const i0 = Math.floor(r() * p.n), lado = linha ? 1 : -1, d = p.muro + 150 + r() * 60, H = 34
+    let antes: { x: number; y: number; z: number } | null = null
+    for (let k = 0; k < 14; k++) {
+      const i = (i0 + Math.round((k * 280) / passo)) % p.n, q = pontoLateral(p, i, lado * d)
+      if (!f.cabe(q.x, q.y, 4, 60)) { antes = null; continue }
+      f.por(PECAS.torreAlta(H), q.x, q.y, { giro: p.rumo[i], r: 4 })
+      const z = f.alt(q.x, q.y)
+      if (antes) {
+        const dx = q.x - antes.x, dy = q.y - antes.y, L = Math.hypot(dx, dy), g = Math.atan2(dy, dx), dz = z - antes.z
+        const cabos = [-6.5, 0, 6.5].map((o) => ({ g: new BoxGeometry(L, 0.08, 0.08).rotateZ(Math.atan2(dz, L)).translate(0, H * 0.78 - 0.6, 0).translate(0, 0, o), cor: 0x3a3a3a }))
+        f.por(cabos, (q.x + antes.x) / 2, (q.y + antes.y) / 2, { giro: g, dz: (z + antes.z) / 2 - f.alt((q.x + antes.x) / 2, (q.y + antes.y) / 2), ceu: true })
+      }
+      antes = { x: q.x, y: q.y, z }
+    }
+  }
+  // as vicinais com o trânsito pesado
+  for (let k = 0; k < 2; k++) f.estrada(650, 7, 0x4a4d52, [PECAS.caminhao(0x1d4ed8, 0xc9a227, 2.2), PECAS.tanque(0xd11a2a, 0xd6d8da), PECAS.onibus(0xf4f4f4, 0x1d4ed8), PECAS.carro(0xe2e8f0), PECAS.caminhao(0xf4f4f4, 0x6b7280)], 18, { de: 220, ate: 480 })
+  // vilas com a igrejinha
+  for (let k = 0; k < 5; k++) {
+    const c = f.longe(180, 420, 14)
+    if (!c) continue
+    f.por(PECAS.igreja(), c.x, c.y, { giro: r() * 6.3, r: 12 })
+    const casas = f.vila(c, 8, 60, (j) => PECAS.casa([0xf5e6c8, 0xcfe3f0, 0xf2d0c4, 0xe6efc9, 0xfde68a][j % 5], 0x9a3412, r() < 0.7))
+    if (casas[0]) f.varal(casas[0].x + 5, casas[0].y + 5, casas[0].giro)
+    if (casas[2]) f.fumaca(casas[2].x, casas[2].y, 4.4, { cor: 0xd8d8d8, tam: 0.9, sobe: 14, puffs: 5 })
+  }
+  f.sitios(f.quantos(12), { casa: (k) => PECAS.casa([0xf5e6c8, 0xcfe3f0, 0xf2d0c4, 0xe6efc9][k % 4], 0x9a3412, k % 2 === 0), bicho: (k) => PECAS.vaca([0xf5f5f4, 0x3f3f46, 0x8b5a2b][k % 3]), de: 120, ate: 420 })
+  // barracas de beira de estrada, atrás do guard-rail
+  for (let k = 0; k < 4; k++) {
+    const q = f.aoLado(9, 16, 3, 8)
+    if (!q) continue
+    const giro = q.rumo + (q.lado > 0 ? -Math.PI / 2 : Math.PI / 2)
+    f.por(PECAS.banca([0xd11a2a, 0x2f7fd6, 0xf5c518, 0x18a39a][k]), q.x, q.y, { giro, r: 3 })
+    f.por(PECAS.pessoa(0xf4f4f4), q.x + Math.cos(q.rumo) * 2.5, q.y + Math.sin(q.rumo) * 2.5, { giro, viva: false })
+  }
+  for (let k = 0; k < 3; k++) { const q = f.longe(400, 900, 0); if (q) f.fumaca(q.x, q.y, 2, { cor: 0x8a8580, tam: 7, sobe: 90, puffs: 7, periodo: 16, opacidade: 0.4, vento: [0.6, 0.2] }) }
+  f.bandos(3, 6, 0x141414, { altura: [80, 140], raio: [40, 90], vel: 6, envergadura: 2.2, de: 150, ate: 600 })
+  f.bandos(3, 10, 0x2a2a30, { altura: [25, 60], raio: [25, 50], vel: 11, de: 100, ate: 500 })
+}

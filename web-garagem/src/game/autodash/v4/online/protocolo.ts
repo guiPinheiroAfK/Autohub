@@ -10,6 +10,9 @@ import { NIVEIS, type Nivel } from "../ritmo"
 import type { ViaTransito } from "../salvos"
 import { type VisualCarro, normalizarVisual } from "../visual"
 import { type VisualPiloto, normalizarPiloto } from "../traje"
+import type { Classe } from "../carros"
+import { JEITOS_DOS_RIVAIS, JEITO_DOS_RIVAIS_PADRAO, type JeitoDosRivais } from "../disputa"
+import { AJUSTES_FINOS, GRUPOS_PREP, PREPARACAO_ORIGINAL, type Preparacao } from "../preparacao"
 
 /**
  * Sobe quando o formato muda: versões diferentes não entram na mesma sala. 2: visual do carro no
@@ -17,9 +20,10 @@ import { type VisualPiloto, normalizarPiloto } from "../traje"
  * dano ligados pelo dono. 8: trânsito com amigos (a via, o placar e o pacote de transito-sala.ts). 9: a estética por
  * disciplina no visual (estudo 14), e a mensagem cabe em 8000 caracteres (12 receitas maiores).
  * 10: o dano e o pneu de cada um vão no pacote de estado (60 bytes). 11: a "pista" (a chuva do
- * "Vai chover" e o safety car), que o dono decide e manda a todos.
+ * "Vai chover" e o safety car), que o dono decide e manda a todos. 12 (estudo 22): a sala de
+ * sorteio (votação, carro de cada um e a oficina com a preparação no perfil) e o jeito dos bots.
  */
-export const VERSAO_PROTOCOLO = 11
+export const VERSAO_PROTOCOLO = 12
 /**
  * Carros por sala, gente e bots somados (dono, 08/12: "total de 12 é mais legal"). Era 4
  * (decisão C1). 4: sala com espera (carro do dono, pronto), bots e classificação.
@@ -34,6 +38,26 @@ export interface Jogador {
   id: number; nome: string; idFisica: string; carro: string; pintura: number; visual: VisualCarro; pronto: boolean; bot: boolean
   /** O traje (traje.ts): o macacão de cada um, para os outros verem no carro dele (22/12). Ausente: o de fábrica. */
   piloto?: VisualPiloto
+  /** A preparação da oficina do sorteio (por cima do acerto do `idFisica`); ausente: o carro original. */
+  prep?: Preparacao
+}
+
+/** A classe que se vota no sorteio; "qualquer" sorteia a classe também (todos na mesma). */
+export type ClasseSorteio = Classe | "qualquer"
+export const CLASSES_SORTEIO: readonly ClasseSorteio[] = ["rua", "gt", "prototipo", "qualquer"]
+/** As fases da sala de sorteio: esperando gente, votando e na oficina (depois, a pista). */
+export type FaseSorteio = "espera" | "votacao" | "oficina"
+export interface Voto { id: number; classe: ClasseSorteio; classif: boolean }
+/**
+ * A sala de sorteio (dono, 26/12: "um modo aleatório, sempre track, que sorteia carro, track
+ * específica e te dá um tanto de dinheiro X"): a fase e até quando (relógio da sala, ms), os
+ * votos, o que a votação decidiu e a semente de onde sai tudo (online/sorteio.ts).
+ */
+export interface EstadoSorteio {
+  fase: FaseSorteio; ate: number; semente: number; votos: Voto[]
+  classe: Classe | null; classif: boolean | null
+  /** R$ da oficina num carro de rua (oficina.ts, `orcamentoDo` escala pela classe). */
+  orcamento: number
 }
 
 /**
@@ -51,9 +75,11 @@ export interface CfgSala {
   carro: string; bots: number; nivel: Nivel; classif: number; estacao: Estacao; tempo: Tempo; pneus: boolean; dano: boolean; reviver: boolean
   /** Sala de trânsito: mão dupla ou expressa (trafego.ts). */ via: ViaTransito
   /** O safety car na sala de corrida com voltas (o dono escolhe; ligado de início). */ safety: boolean
+  /** Como os bots disputam (estudo 22: educados, duros ou sujos; o dono escolhe). */ rivais: JeitoDosRivais
+  /** Só na sala de sorteio. */ sorteio: EstadoSorteio | null
   iniciou: boolean
 }
-export const CFG_PADRAO: CfgSala = { carro: "carcara", bots: 0, nivel: "pareo", classif: 0, estacao: "pista", tempo: "seco", pneus: false, dano: false, reviver: true, via: "expressa", safety: true, iniciou: false }
+export const CFG_PADRAO: CfgSala = { carro: "carcara", bots: 0, nivel: "pareo", classif: 0, estacao: "pista", tempo: "seco", pneus: false, dano: false, reviver: true, via: "expressa", safety: true, rivais: JEITO_DOS_RIVAIS_PADRAO, sorteio: null, iniciou: false }
 /** Minutos de classificação que a sala oferece (0: sem). */
 export const CLASSIF_SALA = [0, 2, 5] as const
 
@@ -82,8 +108,10 @@ export type Evento =
   | { t: "recusa"; motivo: string }
   /** host → todos: quem está na sala e como ela está; `voce` é o id de quem recebe */
   | { t: "sala"; voce: number; voltas: number; pista: string; jogadores: Jogador[]; cfg: CfgSala }
-  /** convidado → host: o carro dele (acerto no idFisica), a estética e se está pronto */
-  | { t: "perfil"; idFisica: string; carro: string; visual: VisualCarro; pronto: boolean }
+  /** convidado → host: o carro dele (acerto no idFisica), a estética, a preparação do sorteio e se está pronto */
+  | { t: "perfil"; idFisica: string; carro: string; visual: VisualCarro; pronto: boolean; prep?: Preparacao }
+  /** convidado → host: o voto dele na sala de sorteio */
+  | { t: "voto"; classe: ClasseSorteio; classif: boolean }
   /** host → todos: a classificação vai de `em` até `ate` (relógio da sala, ms) */
   | { t: "classif"; em: number; ate: number }
   /** convidado → host: a melhor volta dele na classificação (null: nenhuma valeu) */
@@ -123,15 +151,44 @@ function jogador(j: unknown): Jogador | null {
   if (!o || typeof o !== "object") return null
   const vis = visual(o.visual)
   return inteiro(o.id, 0, MAX_JOGADORES - 1) && texto(o.nome, 12) && texto(o.idFisica, 40) && texto(o.carro, 40) && inteiro(o.pintura, 0, 99) && vis
-    ? { id: o.id, nome: o.nome, idFisica: o.idFisica, carro: o.carro, pintura: o.pintura, visual: vis, pronto: o.pronto === true, bot: o.bot === true, ...(o.piloto ? { piloto: normalizarPiloto(o.piloto) } : {}) } : null
+    ? { id: o.id, nome: o.nome, idFisica: o.idFisica, carro: o.carro, pintura: o.pintura, visual: vis, pronto: o.pronto === true, bot: o.bot === true, ...(o.piloto ? { piloto: normalizarPiloto(o.piloto) } : {}), ...comPrep(o.prep) } : null
+}
+
+/**
+ * A preparação vinda de fora: cada grupo um índice que existe e cada ajuste fino dentro do
+ * limite; o que não for, original. Não é objeto: sem preparação. (O orçamento, quem confere é o
+ * dono da sala: oficina.ts, `limparPrep`.)
+ */
+export function prepDeFora(v: unknown): Preparacao | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null
+  const o = v as Record<string, unknown>, p: Preparacao = { ...PREPARACAO_ORIGINAL }
+  for (const g of GRUPOS_PREP) { const k = o[g.chave]; if (inteiro(k, 0, g.pecas.length - 1)) p[g.chave] = k }
+  for (const a of AJUSTES_FINOS) { const k = o[a.chave]; if (inteiro(k, -a.max, a.max) && k !== 0) p[a.chave] = k }
+  return p
+}
+const comPrep = (v: unknown) => { const p = prepDeFora(v); return p ? { prep: p } : {} }
+
+function sorteioDeFora(v: unknown): EstadoSorteio | null | undefined {
+  if (v === null || v === undefined) return null
+  const o = v as Record<string, unknown>
+  if (typeof o !== "object" || !["espera", "votacao", "oficina"].includes(o.fase as string) || !numero(o.ate) || !inteiro(o.semente, 0, 0xffffffff) || !inteiro(o.orcamento, 0, 1e7)) return undefined
+  if (!Array.isArray(o.votos) || o.votos.length > MAX_JOGADORES) return undefined
+  const votos = o.votos.map((x: Record<string, unknown>) => (x && inteiro(x.id, 0, MAX_JOGADORES - 1) && CLASSES_SORTEIO.includes(x.classe as ClasseSorteio) && typeof x.classif === "boolean" ? { id: x.id, classe: x.classe as ClasseSorteio, classif: x.classif } : null))
+  if (!votos.every((x) => x)) return undefined
+  const classe = o.classe === null || o.classe === undefined ? null : CLASSES_SORTEIO.includes(o.classe as ClasseSorteio) && o.classe !== "qualquer" ? o.classe as Classe : undefined
+  if (classe === undefined) return undefined
+  return { fase: o.fase as FaseSorteio, ate: o.ate, semente: o.semente, votos: votos as Voto[], classe, classif: typeof o.classif === "boolean" ? o.classif : null, orcamento: o.orcamento }
 }
 
 function cfg(c: unknown): CfgSala | null {
   const o = c as Record<string, unknown>
   if (!o || typeof o !== "object") return null
+  const sorteio = sorteioDeFora(o.sorteio)
+  if (sorteio === undefined) return null
+  const rivais = JEITOS_DOS_RIVAIS.some((j) => j.id === o.rivais) ? o.rivais as JeitoDosRivais : JEITO_DOS_RIVAIS_PADRAO
   return texto(o.carro, 40) && inteiro(o.bots, 0, MAX_JOGADORES - 1) && NIVEIS.includes(o.nivel as Nivel) && inteiro(o.classif, 0, 30) && typeof o.iniciou === "boolean" && typeof o.pneus === "boolean" && typeof o.dano === "boolean" && typeof o.reviver === "boolean" && (o.via === "dupla" || o.via === "expressa")
     && ESTACOES.some((e) => e.id === o.estacao) && TEMPOS.some((t) => t.id === o.tempo)
-    ? { carro: o.carro, bots: o.bots, nivel: o.nivel as Nivel, classif: o.classif, estacao: o.estacao as Estacao, tempo: o.tempo as Tempo, pneus: o.pneus, dano: o.dano, reviver: o.reviver, via: o.via, safety: o.safety !== false, iniciou: o.iniciou } : null
+    ? { carro: o.carro, bots: o.bots, nivel: o.nivel as Nivel, classif: o.classif, estacao: o.estacao as Estacao, tempo: o.tempo as Tempo, pneus: o.pneus, dano: o.dano, reviver: o.reviver, via: o.via, safety: o.safety !== false, rivais, sorteio, iniciou: o.iniciou } : null
 }
 
 const fracao = (v: unknown): v is number => numero(v) && v >= 0 && v <= 1
@@ -167,8 +224,9 @@ export function lerEvento(dado: unknown): Evento | null {
     }
     case "perfil": {
       const vis = visual(o.visual)
-      return texto(o.idFisica, 40) && texto(o.carro, 40) && vis && typeof o.pronto === "boolean" ? { t: "perfil", idFisica: o.idFisica, carro: o.carro, visual: vis, pronto: o.pronto } : null
+      return texto(o.idFisica, 40) && texto(o.carro, 40) && vis && typeof o.pronto === "boolean" ? { t: "perfil", idFisica: o.idFisica, carro: o.carro, visual: vis, pronto: o.pronto, ...comPrep(o.prep) } : null
     }
+    case "voto": return CLASSES_SORTEIO.includes(o.classe as ClasseSorteio) && typeof o.classif === "boolean" ? { t: "voto", classe: o.classe as ClasseSorteio, classif: o.classif } : null
     case "classif": return numero(o.em) && numero(o.ate) && o.ate > o.em && o.ate - o.em <= 31 * 60_000 ? { t: "classif", em: o.em, ate: o.ate } : null
     case "volta": return o.tempo === null || tempo(o.tempo) ? { t: "volta", tempo: o.tempo as number | null } : null
     case "ping": return numero(o.a) ? { t: "ping", a: o.a } : null

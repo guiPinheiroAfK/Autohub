@@ -1,8 +1,9 @@
 // AutoDash V4 — o cenário da Serra: rio, pontes, mata e o que há em volta.
-import { DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, type Scene } from "three"
+import { BoxGeometry, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, type Scene } from "three"
 import { type Pista, pontoLateral } from "./pista"
 import { type Altura, type Mancha, direcaoDaSombra, estender, fita, fora, livre, sorteio, texRuido } from "./cenario-pecas"
 import { mirante, passarela } from "./cenario-litoral"
+import { MOV, PECAS, type VidaDaTerra } from "./fundo-vivo"
 
 /**
  * O que só a Serra tem: o rio ao lado da Reta do Rio, a passarela sobre a pista antes
@@ -81,4 +82,47 @@ export function serra(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: r
     s.add(pedras)
   }
   return evitar
+}
+
+/**
+ * A vida da Serra (estudo 22, frente 8; dono: "cenário vivo… que cria uma história daquela terra"):
+ * a vila serrana de casas com telha de barro e a caixa d'água azul, a igreja matriz branca, a fumaça
+ * do fogão a lenha, a roupa no varal; o bananal e o cafezal em socalco; o trem de minério descendo a
+ * serra; a estrada de terra com o ônibus escolar amarelo e o caminhão de leite; o gado e o cavalo na
+ * cerca; as antenas no alto piscando; a fumaça de uma queimada lá longe; andorinhas e gaviões.
+ */
+export const vidaDaSerra: VidaDaTerra = (f) => {
+  const r = f.rnd
+  const c = f.longe(60, 360, 30)
+  if (c) {
+    const CORES = [0xf4efe2, 0xf2d7b8, 0xe9e2cf, 0xd9e6da, 0xf6e7c1, 0xe7d0c0]
+    f.por(PECAS.igreja(), c.x, c.y, { giro: r() * 6.3, r: 12 })
+    const casas = f.vila(c, 22, 90, (k) => PECAS.casa(CORES[k % CORES.length], [0xa3552f, 0x9a3412, 0x8a3a1a][k % 3], r() < 0.75, 6 + r() * 3, 5 + r() * 2))
+    for (const k of [1, 5, 9]) if (casas[k]) f.fumaca(casas[k].x, casas[k].y, 4.6, { cor: 0xdcdcdc, tam: 0.9, sobe: 16, puffs: 5, periodo: 8 })
+    for (const k of [0, 4]) if (casas[k]) f.varal(casas[k].x + 5, casas[k].y - 5, casas[k].giro)
+    f.gente(c, 7, 35, [0x7a3a2a, 0x2f5a8a, 0xf4f4f4, 0x4a6a3a, 0xd9a400])
+    // o bananal e o cafezal em socalco, na encosta perto da vila
+    for (let k = 0; k < 30; k++) { const q = f.perto(c, 150, 2); if (q) f.por(PECAS.bananeira(), q.x, q.y, { giro: r() * 6.3, escala: 0.9 + r() * 0.4, mov: [MOV.balanco, 1 + r() * 0.6, r() * 6.3, 0.05], eixo: [1, 0, 0], r: 2 }) }
+    const cafe = f.perto(c, 160, 22)
+    if (cafe) for (let k = 0; k < 7; k++) {
+      const giro = r() * 0.2
+      f.por([{ g: new BoxGeometry(38, 0.9, 1.6).translate(0, 0.45, k * 4.5 - 13), cor: k % 2 ? 0x2f5a2a : 0x3a6a30 }, { g: new BoxGeometry(38, 0.3, 2.9).translate(0, 0.15 - 0.9, k * 4.5 - 13 + 0.6), cor: 0x7a5a3a }], cafe.x, cafe.y, { giro, dz: k * 0.9, r: k ? 0 : 22 })
+    }
+  }
+  // o trem de minério numa linha reta lá longe
+  f.estrada(700, 4, 0x5e584e, [PECAS.trem(12)], 11, { de: 120, ate: 520 })
+  // a estrada de terra com o escolar, o caminhão de leite e um carro
+  f.estrada(460, 6, 0x8a6a4a, [PECAS.onibus(0xf2b705, 0x2a2a2a), PECAS.tanque(0xd8d8d8, 0xe9edf0), PECAS.carro(0x7a1d1d), PECAS.carro(0xe2e8f0)], 9, { de: 50, ate: 380 })
+  // o povoado de baixo, com a capela
+  const b = f.longe(60, 360, 20)
+  if (b) { f.por(PECAS.capela(), b.x, b.y, { giro: r() * 6.3, r: 10 }); f.vila(b, 9, 55, (k) => PECAS.casa([0xf4efe2, 0xf6e7c1, 0xd9e6da][k % 3], 0x9a3412, r() < 0.7)); f.gente(b, 4, 25, [0xf4f4f4, 0x2f5a8a, 0x7a3a2a]) }
+  f.sitios(f.quantos(12), { casa: (k) => PECAS.casa([0xf4efe2, 0xf2d7b8, 0xe9e2cf][k % 3], 0xa3552f, true), bicho: (k) => PECAS.vaca(k === 0 ? 0x5a3a22 : 0xf5f5f4), de: 60, ate: 520, fumaca: 0.7 })
+  // o pasto: o gado e o cavalo
+  const pasto = f.longe(40, 300, 10)
+  if (pasto) for (let k = 0; k < 7; k++) { const q = f.perto(pasto, 40, 1.5); if (q) f.por(PECAS.vaca(k === 0 ? 0x5a3a22 : [0xf5f5f4, 0x3f3f46, 0x8b5a2b][k % 3]), q.x, q.y, { giro: r() * 6.3, r: 1.5 }) }
+  for (let k = 0; k < 2; k++) { const q = f.longe(200, 700, 4); if (q) f.por(PECAS.antena(40 + k * 8), q.x, q.y, { r: 4 }) }
+  const qm = f.longe(400, 800, 0)
+  if (qm) f.fumaca(qm.x, qm.y, 2, { cor: 0x8a8580, tam: 7, sobe: 90, puffs: 7, periodo: 16, opacidade: 0.4, vento: [0.6, 0.2] })
+  f.bandos(f.quantos(4), 10, 0x2a2a30, { altura: [25, 70], raio: [25, 55], vel: 12 })
+  f.bandos(1, 3, 0x3a2a20, { altura: [80, 130], raio: [40, 80], vel: 8, envergadura: 1.9 })
 }

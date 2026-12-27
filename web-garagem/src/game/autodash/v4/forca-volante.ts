@@ -35,6 +35,12 @@ export const FORCA_VOLANTE = {
   passo: 2,
   /** A mola de centro, parado (0..1 do teto): sem ela o volante fica solto no box. */
   molaParado: 0.25,
+  /**
+   * A batida que se sente (estudo 22): o tranco puxa o volante para o lado batido (`golpe`, 0..1 do
+   * teto, pela força da pancada, dano.ts) e a roda torta bambeia (`bambeia` por roda toda torta, uma
+   * vez por volta da roda).
+   */
+  golpe: 0.8, bambeia: 0.18,
 }
 
 export interface AjusteForca { ligada: boolean; forca: number; inverte: boolean }
@@ -64,7 +70,22 @@ export function forcaDoCarro(c: Carro): number {
   const leve = c.usoF > 1 ? Math.max(0.35, 1 - (c.usoF - 1) * 1.5) : 1
   // parado e devagar, a mola de centro puxa contra o lado para onde o volante está virado
   const mola = -Math.sign(c.delta) * Math.min(1, Math.abs(c.delta) / 0.3) * FORCA_VOLANTE.molaParado * Math.max(0, 1 - v / 5)
-  return Math.max(-1, Math.min(1, lateral * leve * Math.min(1, v / 5) + mola)) + 0 // + 0: sem o -0
+  return Math.max(-1, Math.min(1, lateral * leve * Math.min(1, v / 5) + mola + sentirBatida(c, v))) + 0 // + 0: sem o -0
+}
+
+/**
+ * O que o dano põe no volante (dano.ts): o tranco da última batida, para o lado batido (de frente
+ * ou de trás, um tremor curto), e a roda da frente torta, que bambeia uma vez por volta da roda.
+ * `t`: s do relógio (só a fase dos tremores; a física não lê nada daqui).
+ */
+export function sentirBatida(c: Carro, v: number, t = performance.now() / 1000): number {
+  const d = c.dano
+  if (!d) return 0
+  const F = FORCA_VOLANTE, g = d.golpe ?? 0
+  let f = g > 0 ? F.golpe * g * (d.golpeLado ? d.golpeLado : Math.sin(t * 2 * Math.PI * 18)) : 0
+  const torta = d.rodas ? Math.max(d.rodas[0], d.rodas[1]) : 0
+  if (torta > 0.05 && v > 3) f += F.bambeia * torta * Math.min(1, v / 15) * Math.sin(t * v / c.def.motor.raioRoda)
+  return f
 }
 
 /** O byte de força do protocolo (0..255; 0x80 = nada). */

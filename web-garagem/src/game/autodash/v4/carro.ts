@@ -9,7 +9,7 @@
 import { DRS_FISICA, arrastoDoDRS } from "./drs"
 import type { Capotagem } from "./capotar"
 import { type Pneu, aderenciaDoPneu, aquecimentoDoCarro, gastar } from "./pneus"
-import { DANO, type Dano, arrastoDano, destruido, gripEixo, motorDano, puxaDano } from "./dano"
+import { DANO, DE_FABRICA, type Dano, type Durabilidade, arrastoDano, destruido, fatorDoFreio, gastarPecas, gripEixo, motorDano, puxaDano } from "./dano"
 import { type Nitro, passoNitro } from "./nitro"
 import { type Cambio, EMBREAGEM, LIMITADOR, type MotorDef, MOTOR_TESTE, novoCambio, passoMotor, reducao, vMaxLimitador } from "./motor"
 
@@ -92,6 +92,11 @@ export interface CarroDef {
   suspensao?: { rolagem: number; pulo: number }
   /** O híbrido (preparacao.ts, a peça "Híbrido"): o motor elétrico e a bateria. Sem ele, nada muda. */
   hibrido?: Hibrido
+  /**
+   * A resistência das peças (dano.ts `Durabilidade`, estudo 22): o freio, o motor e a lataria da
+   * preparação. Só vale com o dano ligado; sem dizer, a de fábrica (`DE_FABRICA`).
+   */
+  durabilidade?: Durabilidade
   largura: number    // m (desenho e muro)
   comprimento: number
 }
@@ -318,6 +323,11 @@ export const escalaDoCombustivel = (comprimento: number) => COMBUSTIVEL.porVolta
  * O câmbio automático troca antes do corte: só quem segura a marcha sofre.
  */
 export const MOTOR_QUENTE = { esquenta: 0.06, esfria: 0.03, giro: 0.85, perde: 0.35, max: 1.6, corte: 150 }
+/**
+ * O motor forte esquenta mais rápido no limitador (estudo 22): `esquenta` × (1 + `porGasto` × (o
+ * gasto da peça − 1)), até `teto` vezes. O de fábrica (gasto 1), o mesmo de sempre.
+ */
+export const CALOR_DO_FORTE = { porGasto: 0.1, teto: 2 }
 
 /** O fator da força pela temperatura do motor (1 até o limite). */
 export const fatorDoCalor = (c: Carro) => (c.motorCalor && c.motorCalor > 1 ? 1 - MOTOR_QUENTE.perde * (c.motorCalor - 1) : 1)
@@ -514,7 +524,9 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   // destruído (dano.ts): o carro morto vai parando sozinho, como o piloto que encosta e espera o
   // guincho (antes ele seguia rolando, e o guindaste o pegava onde ele quebrou: dono, 09/12)
   const pede = c.dano && destruido(c.dano) ? Math.max(cmd.freio, DANO.parando) : cmd.freio
-  const freio = anda ? pede * d.freio * m * G * Math.sign(c.vx) : 0 // freio segura para onde o carro anda
+  // a pastilha gasta e o disco quente (dano.ts, estudo 22): só com o dano ligado; inteiro e frio, × 1
+  const dur = c.dano ? d.durabilidade ?? DE_FABRICA : null
+  const freio = anda ? pede * d.freio * m * G * Math.sign(c.vx) * (dur ? fatorDoFreio(c.dano!, dur) : 1) : 0 // freio segura para onde o carro anda
   // motor e câmbio (sem gás o motor segura: freio-motor)
   // com a embreagem apertada o gás chega ao motor mesmo freando: no grid (preso no freio até a
   // verde) dá para subir o giro e largar soltando a embreagem
@@ -546,7 +558,8 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
   if (c.combustivel !== undefined) gastarCombustivel(c, forcaMotor * Math.max(vMotor, 0) / 1000, dt)
   if (c.dano) {
     const Q = MOTOR_QUENTE, noCorte = gasDoMotor > 0.5 && c.cambio.rpm >= d.motor.rpmCorte - Q.corte
-    const muda = noCorte ? Q.esquenta : c.cambio.rpm < Q.giro * d.motor.rpmCorte ? -Q.esfria : 0
+    const forte = dur!.motor === 1 ? 1 : Math.min(CALOR_DO_FORTE.teto, 1 + CALOR_DO_FORTE.porGasto * (dur!.motor - 1))
+    const muda = noCorte ? Q.esquenta * forte : c.cambio.rpm < Q.giro * d.motor.rpmCorte ? -Q.esfria : 0
     c.motorCalor = Math.min(Q.max, Math.max(0, (c.motorCalor ?? 0) + muda * dt))
   }
   // o nitro (nitro.ts): com o botão e o pé no fundo, o torque cresce enquanto a garrafa tem gás
@@ -675,6 +688,15 @@ export function passoCarro(c: Carro, cmd: Comando, sup: Superficie, dt = 1 / HZ,
     } else c.vRoda = vChao
   }
   if (c.pneu) gastar(c.pneu, sup, vel * dt * (d.gastaPneu ?? 1), c.usoF, c.usoR, c.ay, aquecimentoDoCarro(d.cla))
+  // o freio, o motor e a lataria gastam (dano.ts `gastarPecas`, estudo 22): a potência da freada é
+  // a força pedida até o que os pneus seguram, vezes a velocidade; a carga do motor, o gás × o giro²
+  if (dur) {
+    const dn = c.dano!
+    dn.lataria = dur.lataria
+    const giro = c.cambio.rpm / d.motor.rpmCorte
+    gastarPecas(dn, dur, Math.min(Math.abs(freio), capF + capR) * Math.abs(c.vx), m, gasDoMotor * giro * giro,
+      (c.motorCalor ?? 0) > 1, !!c.nitroAceso, vel, d.freioFrente, dt)
+  }
 
   const cosD = Math.cos(c.delta), sinD = Math.sin(c.delta)
   // arrasto pelo ar relativo; rolamento pela velocidade no chão

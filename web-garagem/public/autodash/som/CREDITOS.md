@@ -45,4 +45,24 @@ com as medidas do VQ35DE e 6 em linha com as do RB26DETT; arquivos `.mr` em
 | `sim-boxer6-gt3` | Boxer 6 nosso, derivado do EJ25 (seis moentes a 120°, cilindros opostos, ignição alternando as bancadas como no 911, 102 × 77,5 mm, corte 9200, simulação a 12 kHz) |
 | `sim-v6-vq35hr` | VQ35HR do 350Z, derivado nosso do V6 60° (coletores longos de mesmo comprimento num coletor só, comandos tipo Tomei 264, volante leve, admissão maior) |
 
+## Música da abertura (`public/autodash/musica/`)
+
+Uma faixa do Pixabay escolhida pelo dono, sob a [Licença de Conteúdo do Pixabay](https://pixabay.com/service/license-summary/)
+(uso livre em jogo, sem atribuição obrigatória; o crédito fica por cortesia). Versão editada:
+remontada a partir dos compassos dela mesma no tamanho do filme (a intro com a quebra, a banda,
+uma frase repetida, uma parada, a banda de novo e o acorde final), baixada uns 8,5 dB (para -15,9
+LUFS), MP3 estéreo a 160 kbps. Como ela entra no filme: `src/game/autodash/v4/musica-abertura.ts`
+(TRILHA e MAPA); como foi montada: `web-garagem/tools/som/trilha_abertura.py`.
+
+| Arquivo | Faixa | Autor | Trecho da original |
+|---|---|---|---|
+| `abertura-metal.mp3` | Metal - Metal Music | JonasBlakewood (Pixabay) | a faixa inteira (31,7 s), remontada em 66 s |
+| `lobby-loop.mp3` | Metal - Metal Music | JonasBlakewood (Pixabay) | só a intro calma da `abertura-metal.mp3` (a subida, a quebra e seis compassos, 11,7 s), em laço |
+
+A música do lobby (`public/autodash/musica/lobby-loop.mp3`, desde 26/12) é a mesma faixa, só o pedaço
+calmo do começo: a subida e a quebra tocam uma vez, e seis compassos inteiros da intro (8 s, a
+180 BPM) ficam em laço, com o fim emendado no começo (0,25 s cruzados) para não ter clique. Por volta
+de -20 LUFS (bem abaixo da abertura: fica por baixo do lobby), MP3 estéreo a 128 kbps. Como ela toca:
+`src/game/autodash/v4/musica-lobby.ts`; como foi cortada: `web-garagem/tools/som/lobby_loop.py`.
+
 Como os arquivos foram processados: `web-garagem/tools/som/README.md`.

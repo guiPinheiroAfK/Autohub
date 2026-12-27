@@ -24,7 +24,7 @@ export function BoasVindas({ aoEscola, aoCarreira, aoFechar }: Props) {
       </div>
       <button
         type="button" onClick={aoFechar} aria-label="Fechar o aviso de primeira vez"
-        className="absolute right-1 top-1 flex size-10 items-center justify-center rounded-lg text-white/60 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-red-500"
+        className="absolute right-1 top-1 flex size-10 items-center justify-center rounded-lg text-white/60 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-[#22e2ff]"
       >
         <X className="size-4" />
       </button>

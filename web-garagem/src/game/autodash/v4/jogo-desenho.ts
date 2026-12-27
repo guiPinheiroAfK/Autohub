@@ -25,6 +25,7 @@ import { naPistaSC } from "./safetycar"
 import { corDoTrecho } from "./bandeiras"
 import { naContramao } from "./trafego"
 import { desenharPneus } from "./hud-pneus"
+import { desenharEstado } from "./hud-estado"
 import { desenharBancada } from "./bancada"
 import { desenharDemonstracao } from "./demonstracao"
 import { desenharLegendas } from "./acessivel"
@@ -189,8 +190,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
       : jg.rivais.map((r) => ({ x: r.carro.x, y: r.carro.y, cor: PINTURAS[r.pintura].corpo })),
     vizinhos: jg.rivais.length ? jg.vizinhos() : null,
     spotter: jg.rivais.length ? spotter(w.carro, jg.rivais.map((r) => r.carro)) : null,
-    drs: jg.drs.aberta, drsLiberado: jg.drs.liberado && !jg.drs.aberta,
-    drsNaPista: !!jg.cena.zonaDRS && !jg.arrancada, drsDesligado: !jg.online && jg.regraDRS === "desligado",
+    drs: jg.placaDoDRS(), nitroPedido: jg.nitroTecla || jg.nitroPad, calma: jg.cena.calma,
     posicoes: on || !jg.rivais.length ? null : jg.posicoes(),
     etiquetas: jg.etiquetas(),
     fimVolta: jg.fimVolta && w.t - jg.fimVolta.t < 3.5 && !jg.placar?.fim && !jg.drift?.fim && !jg.relogio?.fim ? jg.fimVolta : null,
@@ -214,11 +214,12 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
       jg.avisoDeBox()
       const pit = jg.pista.pit, L = jg.pista.comprimento
       desenharPneus(jg.hud, hc.width, hc.height, {
-        zoom: jg.zoomHud, pneu: w.carro.pneu, box: w.box, temPit: !!pit, tecla: "4", voltaDeVolta: jg.voltaDeVoltaAte !== null, dano: w.carro.dano,
+        zoom: jg.zoomHud, pneu: w.carro.pneu, box: w.box, temPit: !!pit, tecla: "4", dano: w.carro.dano,
         ofertaBox: !!jg.ofertaBox, ateEntrada: jg.boxChamado && pit ? ((pit.entra - w.proj.s) % L + L) % L : null,
         guincho: jg.destruidoEm === null ? null : Math.max(0, GUINCHO - (w.t - jg.destruidoEm)),
         resgate: jg.destruidoEm === null ? null : jg.cena.guinchoNaTela(w.carro),
       })
+      desenharEstado(jg.hud, hc.width, hc.height, w.carro, jg.zoomHud) // o carrinho: pneus, freio, suspensão, motor e lataria
     }
   }
   else if (jg.bandeirasValem || jg.scNaSalaComanda) { const b = jg.bandeiraNaTela(); if (b) desenharBandeira(jg.hud, hc.width, hc.height, b, w.t, jg.zoomHud) }

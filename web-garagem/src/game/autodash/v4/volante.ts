@@ -16,7 +16,7 @@
 // batente.
 
 import type { CarroDef } from "./carro"
-import { type Classe, GARAGEM } from "./carros"
+import { type Classe, carroDaFisica } from "./carros"
 
 /** Um pedal: o eixo e a leitura dele solto e no fundo (cada marca tem o seu sentido). */
 export interface Pedal { eixo: number; solto: number; fundo: number }
@@ -116,7 +116,7 @@ const RAD = Math.PI / 180
 
 /** Giro do volante do carro (rad, de batente a batente); os acertos de asa usam o do carro. */
 export function giroDoCarro(def: CarroDef): number {
-  const m = GARAGEM.find((g) => g.def.id === def.id || g.acertos.some((a) => a.def.id === def.id))
+  const m = carroDaFisica(def)
   return GIRO_DO_CARRO[m?.classe ?? "gt"] * RAD
 }
 

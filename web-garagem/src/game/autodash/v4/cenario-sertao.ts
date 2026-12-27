@@ -13,6 +13,7 @@ import { COPAS_CAATINGA } from "./ambiente"
 import type { Clima } from "./clima"
 import { type Pista, pontoLateral } from "./pista"
 import { type Altura, type Mancha, direcaoDaSombra, fora, livre, sorteio, texRuido } from "./cenario-pecas"
+import { Lote, MOV, PECAS, type VidaDaTerra, malhaViva, materialVivo } from "./fundo-vivo"
 
 export const SERTAO = {
   mandacarus: 520, xiqueXiques: 700, moitas: 1400, lajedos: 26, casas: 7, bodes: 34, cataVentos: 4,
@@ -217,14 +218,18 @@ export function sertao(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: 
   }
   if (cv.length) {
     const ferro = new MeshLambertMaterial({ color: 0x8a8f94 })
-    const torre = new InstancedMesh(torreCataVento(), ferro, cv.length), pas = new InstancedMesh(rotor(), new MeshLambertMaterial({ color: 0xc8ccd0 }), cv.length)
+    // o rotor gira no vento (estudo 22, frente 8): uma malha viva no lugar da instanciada, com o
+    // mesmo desenho e a mesma chamada; cada um no seu ritmo
+    const torre = new InstancedMesh(torreCataVento(), ferro, cv.length), pas = new Lote(), tempo = { value: 0 }, roda = rotor().translate(-0.25, -9.4, 0)
     cv.forEach((q, k) => {
       o.position.set(q.x, alt(q.x, q.y), -q.y); o.rotation.set(0, q.a, 0); o.scale.set(1, 1, 1); o.updateMatrix()
-      torre.setMatrixAt(k, o.matrix); pas.setMatrixAt(k, o.matrix)
+      torre.setMatrixAt(k, o.matrix)
+      const ca = Math.cos(q.a), sa = Math.sin(q.a), g = roda.clone().rotateY(q.a)
+      pas.juntar(g, 0xc8ccd0, [q.x + 0.25 * ca, alt(q.x, q.y) + 9.4, -q.y - 0.25 * sa], [MOV.giro, 1.8 + 0.35 * (k % 3), k * 1.7, 0], [ca, 0, -sa])
       sombra(q.x, q.y, 2, 2)
       ocupados.push({ x: q.x, y: q.y, r: 3 })
     })
-    s.add(torre, pas)
+    s.add(torre, malhaViva(pas, materialVivo(tempo), tempo))
   }
 
   // mandacarus e xique-xiques: entre o muro e a caatinga, espalhados (os da caatinga não mudam
@@ -269,4 +274,48 @@ export function sertao(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: 
   plantar(SERTAO.xiqueXiques, xiqueXique(), 0x6a8a5a, [0.8, 1.5], 3, 90)
 
   return [(x, y) => !vago(x, y, 0)]
+}
+
+/**
+ * A vida do Sertão (estudo 22, frente 8; dono: "cenário vivo… que cria uma história daquela terra"):
+ * a vila de taipa caiada com a capela de pedra e o cruzeiro, a roupa no arame do quintal e a fumaça
+ * do fogão a lenha; a feira de rua com as bancas de toldo colorido e o povo em volta; a cisterna de
+ * placas com o caminhão-pipa parado; a estrada de terra com o jegue puxando a carroça, a moto e o
+ * pau de arara; os urubus rodando alto e a poeira subindo em redemoinho. Os cata-ventos já giram.
+ */
+export const vidaDoSertao: VidaDaTerra = (f) => {
+  const r = f.rnd, TAIPA = [0xeee4d2, 0xe8d8bc, 0xf2ead8, 0xdcc6a6, 0xe9c9a0], CAMISAS = [0xf4f4f4, 0xc9a24a, 0x8a3a2a, 0x2f5a8a, 0xe8a020, 0x5a7a3a]
+  const c = f.longe(50, 330, 26)
+  if (c) {
+    f.por(PECAS.capela(), c.x, c.y, { giro: r() * 6.3, r: 10 })
+    const casas = f.vila(c, 9, 70, (k) => PECAS.casa(TAIPA[k % TAIPA.length], 0xa3552f, false, 6 + r() * 2, 5 + r() * 1.5, 2.6), 6)
+    for (const k of [0, 3, 6]) if (casas[k]) f.varal(casas[k].x + 5, casas[k].y + 4, casas[k].giro)
+    for (const k of [1, 4]) if (casas[k]) f.fumaca(casas[k].x, casas[k].y, 4.2, { cor: 0xd6d0c4, tam: 0.8, sobe: 14, puffs: 5, periodo: 8 })
+    // a cisterna e o caminhão-pipa
+    const ci = f.perto(c, 80, 8)
+    if (ci) { f.por(PECAS.cisterna(), ci.x, ci.y, { r: 3 }); f.por(PECAS.tanque(0xf4f4f4, 0x2f6fbf), ci.x + 6, ci.y + 2, { giro: r() * 6.3, viva: false }) }
+    // a feira na frente da capela
+    const fe = f.perto(c, 45, 14)
+    if (fe) {
+      const giro = r() * 6.3
+      for (let k = 0; k < 7; k++) {
+        const s2 = (k - 3) * 4.2
+        f.por(PECAS.banca([0xd11a2a, 0x2f7fd6, 0xf5c518, 0x18a39a, 0xf07b2a, 0x7a3fa0, 0xf4f4f4][k]), fe.x + Math.cos(giro) * s2, fe.y + Math.sin(giro) * s2, { giro, viva: false })
+      }
+      f.gente({ x: fe.x - Math.sin(giro) * 3, y: fe.y + Math.cos(giro) * 3 }, 14, 14, CAMISAS, 0.6)
+    }
+  }
+  // os sítios de taipa com o chiqueiro de bode, e o juazeiro sozinho no descampado (verde na seca)
+  // o arruado do outro lado, com a capelinha
+  const b = f.longe(60, 400, 18)
+  if (b) { f.por(PECAS.capela(), b.x, b.y, { giro: r() * 6.3, r: 10 }); f.vila(b, 8, 50, (k) => PECAS.casa(TAIPA[(k + 2) % TAIPA.length], 0xa3552f, false, 6, 5, 2.6)); f.gente(b, 4, 20, CAMISAS) }
+  f.sitios(f.quantos(14), { casa: (k) => PECAS.casa(TAIPA[k % TAIPA.length], 0xa3552f, false, 6, 5, 2.6), bicho: (k) => [{ g: bode(), cor: [0xf2eee6, 0x6b4a32, 0x2a2622][k % 3] }], bichos: 4, de: 60, ate: 520, fumaca: 0.6 })
+  for (let k = 0; k < 3; k++) { const q = f.longe(60, 500, 8); if (q) f.por(PECAS.arvoreSo(0x4f7a3a), q.x, q.y, { giro: r() * 6.3, escala: 0.9 + r() * 0.4, r: 8 }) }
+  // a estrada de terra com o jegue e a carroça, a moto e o pau de arara
+  f.estrada(480, 6, 0xa8774f, [PECAS.carroca(), PECAS.moto(0xd11a2a), PECAS.caminhao(0x2e7d32, 0x8a6a3a, 1.4), PECAS.carroca(), PECAS.moto(0x2f7fd6)], 4, { de: 50, ate: 420, noChao: 0.04 })
+  f.estrada(380, 5, 0xa8774f, [PECAS.carroca(), PECAS.moto(0xf5c518), PECAS.tanque(0xf4f4f4, 0x2f6fbf)], 5, { de: 60, ate: 420, noChao: 0.04 })
+  f.bandos(2, 6, 0x141414, { altura: [70, 130], raio: [40, 90], vel: 6, envergadura: 2.2 })
+  f.bandos(1, 8, 0x5a5048, { altura: [18, 40], raio: [20, 40], vel: 10 })
+  // a poeira subindo em redemoinho no descampado
+  for (let k = 0; k < 2; k++) { const q = f.longe(80, 500, 0); if (q) f.fumaca(q.x, q.y, 0.5, { cor: 0xc8a27a, tam: 2.4, sobe: 26, puffs: 6, periodo: 6, opacidade: 0.35, vento: [0.25, 0.25] }) }
 }

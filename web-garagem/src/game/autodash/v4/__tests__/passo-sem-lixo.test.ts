@@ -39,8 +39,11 @@ class Impressao {
 
 const pistaDe = (id: string) => montarPista(PISTAS.find((q) => q.id === id)!)
 const carroDe = (id: string) => CARROS.find((c) => c.id === id)!.def
-/** Todas as peças no último nível (o carro "com tudo trocado"). */
-const TUDO = Object.fromEntries(GRUPOS_PREP.map((g) => [g.chave, g.pecas.length - 1])) as unknown as Preparacao
+/**
+ * Todas as peças no último nível (o carro "com tudo trocado"), das que havia quando as impressões
+ * foram gravadas: o estudo 22 pôs a gaiola no fim do chassi e o freio leve no fim dos freios.
+ */
+const TUDO = { ...Object.fromEntries(GRUPOS_PREP.map((g) => [g.chave, g.pecas.length - 1])), peso: 2, freio: 2 } as unknown as Preparacao
 
 /** Sorteio fixo (o mesmo em toda máquina). */
 function sorteio(semente: number) { let s = semente >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32) }
@@ -90,7 +93,7 @@ function bagunca(p: Pista, def: ReturnType<typeof carroDe>, semente: number, seg
 
 /** Os rivais (o passo deles projeta e encosta no muro igual), largando parados da grade. */
 function rivais(p: Pista, segundos: number) {
-  const im = new Impressao(), rs = novosRivais(p, carroDe("carcara"), undefined, 7, true)
+  const im = new Impressao(), rs = novosRivais(p, carroDe("carcara"), undefined, 7, true, "educados") // o bot de antes, bit a bit (estudo 22)
   for (let q = 0; q < segundos * HZ; q++) {
     passoRivais(rs, p, null, 1 / HZ)
     for (const r of rs) { im.carro(r.carro); im.n(r.proj.s); im.n(r.proj.lado) }
@@ -127,13 +130,42 @@ const ANTES: Record<string, string> = {
   "carro tropeiro tudo": "c1f1690f",
   "carro brasa": "13a23044",
 }
+// o estudo 22 deu resistência às peças (dano.ts `Durabilidade`): com o dano ligado o carro "com tudo
+// trocado" gasta freio e motor e amassa mais. Sem a resistência (a de fábrica) ele dá as impressões de
+// antes, acima; com ela, estas, gravadas em 26/12 (só o carro preparado muda: o de fábrica, nada)
+const COM_RESISTENCIA: Record<string, string> = {
+  "piloto kitsune tudo serra-longa": "20ece6b1",
+  "bagunca raijin tudo subsolo": "664d5c5c",
+}
+// o nitro de 27/12 (dono: "o nitro não mudou quase nada na linha reta"): +40% nas garrafas e +30%
+// na recarregável, e fechado no corte e no limitador (nitro.ts `nitroNoCorte`). Só os carros "com
+// tudo trocado" (que levam a recarregável) mudam; estas impressões, gravadas em 27/12, valem por cima
+// das de cima. O de fábrica não muda nada.
+const NITRO_27: Record<string, string> = {
+  "piloto kitsune tudo serra-longa": "657dd6b5",
+  "carro tropeiro tudo": "799e684f",
+  "resistencia piloto kitsune tudo serra-longa": "3fed931e",
+}
+// a pancada de 27/12 (dono: "falta de batidas mais agressivas"; bordas.ts MURO.forte e PNEUS):
+// acima de 4 m/s contra o muro a restituição, o giro e o atrito crescem, e a barreira de pneus
+// amortece. Só as cenas que vão de muro em muro com força mudam (a "bagunça"); o toque leve, o piloto
+// e os rivais dão as mesmas de antes. Gravadas em 27/12 já com o nitro de 27/12 (o raijin "com tudo"
+// leva os dois); valem por cima das de cima.
+const BATIDA_27: Record<string, string> = {
+  "bagunca raijin tudo subsolo": "7142eda5",
+  "bagunca carcara porto": "3fe42bc8",
+  "bagunca hayate original quarto": "a45ca6ed",
+  "resistencia bagunca raijin tudo subsolo": "a71207f8",
+}
+/** O carro preparado com a resistência de fábrica (como era antes do estudo 22). */
+const semResistencia = (d: ReturnType<typeof carroDe>) => ({ ...d, durabilidade: undefined })
 
 const CENAS: [string, () => string][] = [
   ["piloto carcara proto-1", () => voltaDoPiloto(pistaDe("proto-1"), carroDe("carcara"), 80)],
-  ["piloto kitsune tudo serra-longa", () => voltaDoPiloto(pistaDe("serra-longa"), preparar(carroDe("kitsune"), TUDO), 100)],
+  ["piloto kitsune tudo serra-longa", () => voltaDoPiloto(pistaDe("serra-longa"), semResistencia(preparar(carroDe("kitsune"), TUDO)), 100)],
   ["piloto zenite internacional", () => voltaDoPiloto(pistaDe("internacional"), carroDe("zenite"), 100)],
   ["piloto faisca centro", () => voltaDoPiloto(pistaDe("centro"), carroDe("faisca"), 90)],
-  ["bagunca raijin tudo subsolo", () => bagunca(pistaDe("subsolo"), preparar(carroDe("raijin"), TUDO), 11, 90)],
+  ["bagunca raijin tudo subsolo", () => bagunca(pistaDe("subsolo"), semResistencia(preparar(carroDe("raijin"), TUDO)), 11, 90)],
   ["bagunca carcara porto", () => bagunca(pistaDe("porto"), carroDe("carcara"), 3, 90)],
   ["bagunca hayate original quarto", () => bagunca(pistaDe("quarto"), preparar(carroDe("hayate"), PREPARACAO_ORIGINAL), 5, 60)],
   ["rivais proto-1", () => rivais(pistaDe("proto-1"), 40)],
@@ -208,7 +240,21 @@ describe("a física sem lixo por passo dá o mesmo resultado, bit a bit", () => 
     it(nome, () => {
       const h = cena()
       if (!ANTES[nome]) console.log(`["${nome}"]: "${h}"`)
-      expect(h).toBe(ANTES[nome])
+      expect(h).toBe(BATIDA_27[nome] ?? NITRO_27[nome] ?? ANTES[nome])
+    }, 60000)
+  }
+})
+
+describe("com a resistência das peças (estudo 22), o carro preparado também é sempre o mesmo", () => {
+  const cenas: [string, () => string][] = [
+    ["piloto kitsune tudo serra-longa", () => voltaDoPiloto(pistaDe("serra-longa"), preparar(carroDe("kitsune"), TUDO), 100)],
+    ["bagunca raijin tudo subsolo", () => bagunca(pistaDe("subsolo"), preparar(carroDe("raijin"), TUDO), 11, 90)],
+  ]
+  for (const [nome, cena] of cenas) {
+    it(nome, () => {
+      const h = cena()
+      if (h !== COM_RESISTENCIA[nome]) console.log(`["${nome}"]: "${h}"`)
+      expect(h).toBe(BATIDA_27[`resistencia ${nome}`] ?? NITRO_27[`resistencia ${nome}`] ?? COM_RESISTENCIA[nome])
     }, 60000)
   }
 })

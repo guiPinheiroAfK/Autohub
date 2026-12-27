@@ -6,7 +6,8 @@ import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ADVERTENCIA, TEXTO_ERRO, TEXTO_PENALIDADE, deltaFantasma, tempoDaVolta } from "./mundo"
 import { noCanto } from "./hud-zoom"
-import { fracaoDoNitro } from "./nitro"
+import type { PlacaDRS } from "./drs"
+import { fracaoDoNitro, nitroNoCorte } from "./nitro"
 import { type Pista } from "./pista"
 import { type Medalha, metas } from "./medalhas"
 import { LARGADA, type Largada } from "./largada"
@@ -75,13 +76,15 @@ export interface EstadoHud {
   etiquetas?: { u: number; v: number; d: number; texto: string }[]
   /** Spotter: um rival emparelhado de um lado (disputa.ts). */
   spotter?: "esquerda" | "direita" | null
-  /** A asa móvel aberta na zona de DRS (drs.ts: menos arrasto). */
-  drs?: boolean
-  /** A regra liberou a asa nesta zona e ela ainda está fechada: aperte o botão. */
-  drsLiberado?: boolean
-  /** A pista tem zona de DRS: a etiqueta fica sempre na tela (cinza fechada). `desligado`: a regra do lobby tirou. */
-  drsNaPista?: boolean
-  drsDesligado?: boolean
+  /**
+   * A placa do DRS (drs.ts placaDRS; dono, 27/12: "o jogo decide quando vale?"): a etiqueta e,
+   * chegando ou na zona, o que está valendo e por quê. null/ausente: pista sem zona.
+   */
+  drs?: PlacaDRS | null
+  /** O botão do nitro apertado (para avisar quando ele não abre no corte: nitro.ts nitroNoCorte). */
+  nitroPedido?: boolean
+  /** Câmera calma (acessibilidade): sem o realce do nitro nas linhas de velocidade. */
+  calma?: boolean
 }
 
 /**
@@ -369,8 +372,11 @@ export const VELOCIDADE_TELA = { de: 120, ate: 260, tracos: 26 }
  * densos e longos com a velocidade, e uma vinheta escura nos cantos. Só desenho: dá a
  * sensação de velocidade que a câmera sozinha não dava (playtest: "a emoção não existe").
  */
-function linhasVelocidade(x: CanvasRenderingContext2D, L: number, kmh: number, t: number) {
-  const u = Math.min(1, Math.max(0, (kmh - VELOCIDADE_TELA.de) / (VELOCIDADE_TELA.ate - VELOCIDADE_TELA.de)))
+function linhasVelocidade(x: CanvasRenderingContext2D, L: number, kmh: number, t: number, nitro = false) {
+  // com o nitro aceso (dono, 27/12: "o nitro não mudou quase nada"): os traços ficam ciano, mais
+  // fortes e mais numerosos, e a borda da tela ganha um brilho azul, como o empurrão nas costas
+  const u0 = Math.min(1, Math.max(0, (kmh - VELOCIDADE_TELA.de) / (VELOCIDADE_TELA.ate - VELOCIDADE_TELA.de)))
+  const u = nitro && kmh > 30 ? Math.min(1, Math.max(0.55, u0 + 0.35)) : u0
   if (u <= 0) return
   const cx = L / 2, cy = 250 // ponto de fuga, mais ou menos no horizonte
   x.save(); x.shadowBlur = 0
@@ -378,11 +384,17 @@ function linhasVelocidade(x: CanvasRenderingContext2D, L: number, kmh: number, t
   const g = x.createRadialGradient(cx, 270, 200, cx, 270, Math.max(L, 540) * 0.75)
   g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, `rgba(0,0,0,${0.35 * u})`)
   x.fillStyle = g; x.fillRect(0, 0, L, 540)
+  if (nitro) {
+    const b = x.createRadialGradient(cx, 270, 240, cx, 270, Math.max(L, 540) * 0.7)
+    b.addColorStop(0, "rgba(34,211,238,0)"); b.addColorStop(1, `rgba(34,211,238,${0.16 + 0.06 * Math.sin(t * 40)})`)
+    x.fillStyle = b; x.fillRect(0, 0, L, 540)
+  }
   // traços: cada um nasce num ângulo fixo e escorre para fora, em ciclo
-  x.strokeStyle = `rgba(255,255,255,${0.1 + 0.25 * u})`; x.lineCap = "round"
-  for (let k = 0; k < VELOCIDADE_TELA.tracos; k++) {
+  x.strokeStyle = nitro ? `rgba(165,243,252,${0.25 + 0.35 * u})` : `rgba(255,255,255,${0.1 + 0.25 * u})`; x.lineCap = "round"
+  const n = nitro ? Math.round(VELOCIDADE_TELA.tracos * 1.7) : VELOCIDADE_TELA.tracos
+  for (let k = 0; k < n; k++) {
     const ang = k * 2.39996 // ângulo áureo: espalha sem padrão
-    const fase = (t * (1.2 + 2.5 * u) + k * 0.37) % 1
+    const fase = (t * (1.2 + 2.5 * u + (nitro ? 1.5 : 0)) + k * 0.37) % 1
     const r0 = 260 + fase * 380, r1 = r0 + 30 + 90 * u
     const ca = Math.cos(ang), sa = Math.sin(ang) * 0.62 // tela larga: achata em y
     x.lineWidth = 1 + 1.5 * u * fase
@@ -421,7 +433,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   x.scale(s, s)
   const L = W / s
   x.textBaseline = "alphabetic"
-  linhasVelocidade(x, L, velocidade(c) * 3.6, w.t)
+  linhasVelocidade(x, L, velocidade(c) * 3.6, w.t, !!c.nitroAceso && !e.calma)
 
   // velocidade (no toque, o bloco todo encosta à esquerda dos botões de freio e gás, que
   // ocupam ~168 px de tela no canto: Toque.tsx)
@@ -468,19 +480,37 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillText(`${"›".repeat(1 + Math.min(2, Math.floor(vac * 3)))} VÁCUO`, L - 86, e.acerto && !e.toque ? 414 : 430)
     x.globalAlpha = 1
   }
-  // DRS: a etiqueta verde acesa com a asa aberta, em cima da barra de giro (à esquerda do vácuo)
-  // liberada e fechada: só o contorno verde piscando devagar (aperte o botão)
-  // (dono, 24/12: "tem q ter algo mostrando q DRS ou Hybrid estao ou nao sendo usados"): na pista
-  // com zona a etiqueta fica sempre; fechada, cinza; com a regra desligada, "DRS OFF" apagado
-  if (e.drs || e.drsLiberado || e.drsNaPista) {
+  // DRS (drs.ts placaDRS): a etiqueta em cima da barra de giro, sempre na pista com zona
+  // (dono, 24/12: "tem q ter algo mostrando q DRS ou Hybrid estao ou nao sendo usados"), e em cima
+  // dela o que vale agora (dono, 27/12: "o jogo decide quando vale?"): "DRS EM 300 m" chegando,
+  // "DRS DISPONÍVEL · aperte 8" verde piscando, "DRS ABERTO", ou fechado e por quê
+  const pd = e.drs ?? null, larg = pd?.tom === "apagado" && pd.texto === "DRS OFF" ? 56 : 40
+  if (pd) {
     x.shadowBlur = 0
-    const larg = e.drsDesligado && !e.drs ? 56 : 40
-    if (e.drs) { x.fillStyle = "#16a34a"; x.fillRect(L - 236, 404, larg, 16) }
-    else if (e.drsLiberado) { x.globalAlpha = 0.65 + 0.35 * Math.sin(performance.now() / 160); x.strokeStyle = "#22c55e"; x.lineWidth = 2; x.strokeRect(L - 235, 405, larg - 2, 14) }
-    else { x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(L - 236, 404, larg, 16); x.strokeStyle = "rgba(229,231,235,.35)"; x.lineWidth = 1; x.strokeRect(L - 235.5, 404.5, larg - 1, 15) }
-    x.fillStyle = e.drs ? "#fff" : e.drsLiberado ? "#22c55e" : e.drsDesligado ? "rgba(229,231,235,.4)" : "rgba(229,231,235,.7)"
-    x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText(e.drsDesligado && !e.drs ? "DRS OFF" : "DRS", L - 236 + larg / 2, 416); x.textAlign = "right"
+    const tom = pd.tom, pisca = 0.65 + 0.35 * Math.sin(performance.now() / 160)
+    const cor = tom === "aberto" || tom === "disponivel" ? "#22c55e" : tom === "perto" ? "#facc15" : tom === "fechado" ? "#f87171" : "rgba(229,231,235,.35)"
+    if (tom === "aberto") { x.fillStyle = "#16a34a"; x.fillRect(L - 236, 404, larg, 16) }
+    else {
+      x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(L - 236, 404, larg, 16)
+      if (tom === "disponivel") x.globalAlpha = pisca
+      x.strokeStyle = cor; x.lineWidth = tom === "apagado" ? 1 : 2; x.strokeRect(L - 235, 405, larg - 2, 14)
+    }
+    x.fillStyle = tom === "aberto" ? "#fff" : tom === "apagado" ? (larg > 40 ? "rgba(229,231,235,.4)" : "rgba(229,231,235,.7)") : cor
+    x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText(larg > 40 ? "DRS OFF" : "DRS", L - 236 + larg / 2, 416)
     x.globalAlpha = 1
+    if (tom !== "apagado") {
+      // a frase em duas linhas, à esquerda, em cima das etiquetas (fundo escuro para ler na pista clara)
+      x.textAlign = "left"; x.font = "bold 13px system-ui"
+      const w1 = x.measureText(pd.texto).width
+      x.font = "bold 10px system-ui"
+      const w2 = pd.dica ? x.measureText(pd.dica).width : 0
+      x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(L - 240, 370, Math.max(w1, w2) + 8, pd.dica ? 31 : 18)
+      if (tom === "disponivel") x.globalAlpha = pisca
+      x.font = "bold 13px system-ui"; x.fillStyle = cor; x.fillText(pd.texto, L - 236, 384)
+      x.globalAlpha = 1
+      if (pd.dica) { x.font = "bold 10px system-ui"; x.fillStyle = "rgba(229,231,235,.9)"; x.fillText(pd.dica, L - 236, 397) }
+      x.textAlign = "right"
+    }
   }
   x.fillStyle = "#fff"
   x.shadowBlur = 0
@@ -498,7 +528,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   if (hb && c.bateria !== undefined) {
     const yb = by + (mt.turbo ? 19 : 14), frac = c.bateria / hb.kj, usando = (c.eletrico ?? 0) > 0
     // a etiqueta ao lado da do DRS: verde cheia empurrando, cinza parada, laranja com a bateria no fim
-    const hx = L - 236 + (e.drsDesligado && !e.drs ? 62 : 46), baixa = frac < 0.15
+    const hx = L - 236 + larg + 6, baixa = frac < 0.15
     if (usando) { x.fillStyle = "#16a34a"; x.fillRect(hx, 404, 40, 16) }
     else { x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(hx, 404, 40, 16); x.strokeStyle = baixa ? "#f97316" : "rgba(229,231,235,.35)"; x.lineWidth = 1; x.strokeRect(hx + 0.5, 404.5, 39, 15) }
     x.fillStyle = usando ? "#fff" : baixa ? "#fb923c" : "rgba(229,231,235,.7)"; x.font = "bold 12px system-ui"; x.textAlign = "center"
@@ -511,12 +541,18 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   // nitro (nitro.ts): a etiqueta ao lado da do ⚡ (ou da do DRS) é a própria barra: o azul enche
   // com a garrafa; aceso, ciano cheio piscando; vazia, contorno laranja
   if (c.def.nitro) {
-    const nx = L - 236 + (e.drsDesligado && !e.drs ? 62 : 46) + (hb ? 46 : 0), frac = fracaoDoNitro(c), aceso = !!c.nitroAceso, vazia = frac < 0.02
+    const nx = L - 236 + larg + 6 + (hb ? 46 : 0), frac = fracaoDoNitro(c), aceso = !!c.nitroAceso, vazia = frac < 0.02
     x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(nx, 404, 48, 16)
     x.fillStyle = aceso ? `rgba(34,211,238,${0.75 + 0.25 * Math.sin(performance.now() / 45)})` : "#2563eb"; x.fillRect(nx + 1, 405, 46 * frac, 14)
     x.strokeStyle = vazia ? "#f97316" : aceso ? "#67e8f9" : "rgba(229,231,235,.35)"; x.lineWidth = 1; x.strokeRect(nx + 0.5, 404.5, 47, 15)
     x.fillStyle = aceso ? "#0b1220" : vazia ? "#fb923c" : "#fff"; x.font = "bold 11px system-ui"; x.textAlign = "center"
     x.fillText("N₂O", nx + 24, 416); x.textAlign = "right"
+    // apertado e fechado no corte: o porquê, para não parecer que o nitro não funciona
+    const corte = e.nitroPedido && !aceso && !vazia ? nitroNoCorte(c) : null
+    if (corte) {
+      x.font = "bold 12px system-ui"; x.fillStyle = "#fb923c"
+      x.fillText(corte === "suba" ? "NITRO NO CORTE: SUBA A MARCHA" : "NO LIMITE: O NITRO NÃO PASSA DAQUI", L - 36, 362)
+    }
   }
   // combustível (carro.ts COMBUSTIVEL): os litros embaixo do modo do câmbio, à esquerda; baixo, laranja; seco, vermelho
   if (c.combustivel !== undefined) {

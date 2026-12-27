@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { deflateRawSync } from "node:zlib"
 import { repoMemoria } from "../lib/autodash-v4-memoria.ts"
 import { TURN_TTL, turnDoAmbiente } from "../lib/autodash-v4-turn.ts"
-import { rotasV4 } from "./autodash-v4.ts"
+import { SORTEIO, rotasV4 } from "./autodash-v4.ts"
 
 function compacto(extra: Record<string, unknown> = {}, n = 200) {
   const zeros = Array.from({ length: n }, () => 1)
@@ -209,5 +209,44 @@ describe("TURN da sala", () => {
     const app = rotasV4(repoMemoria(), turnDoAmbiente({ CLOUDFLARE_TURN_KEY_ID: "id1", CLOUDFLARE_TURN_KEY_TOKEN: "k" }, falso))
     const code = await criar(app)
     expect(await (await app.request(`/autodash/v4/sala/${code}/turn`)).json()).toEqual({ iceServers: [] })
+  })
+})
+
+// ── sala de sorteio (estudo 22): achar a sala aberta, sem migração (a tabela das salas) ──
+describe("sala de sorteio", () => {
+  const criarSorteio = async (app: ReturnType<typeof rotasV4>, hostId: string, fisica = 7) =>
+    ((await (await json(app, "/autodash/v4/sala", { hostId, fisica, pista: "sorteio", voltas: 3 })).json()) as { code: string }).code
+  const procurar = async (app: ReturnType<typeof rotasV4>, fisica = 7) =>
+    ((await (await app.request(`/autodash/v4/sorteio?fisica=${fisica}`)).json()) as { code: string | null }).code
+
+  test("acha a mais antiga da mesma física; sala comum e outra física não entram", async () => {
+    let agora = 1_000_000
+    const app = rotasV4(repoMemoria(() => agora))
+    expect(await procurar(app)).toBeNull()
+    await json(app, "/autodash/v4/sala", { hostId: "host-comum-01", fisica: 7, pista: "proto-1", voltas: 3 })
+    await criarSorteio(app, "host-outra-fis", 8)
+    expect(await procurar(app)).toBeNull()
+    const primeira = await criarSorteio(app, "host-sorteio-1")
+    agora += 1000
+    await criarSorteio(app, "host-sorteio-2")
+    expect(await procurar(app)).toBe(primeira)
+    expect(await procurar(app, 8)).not.toBeNull()
+  })
+
+  test("some ao fechar (a votação fecha) e quando passa do prazo", async () => {
+    let agora = 1_000_000
+    const app = rotasV4(repoMemoria(() => agora))
+    const code = await criarSorteio(app, "host-sorteio-1")
+    expect((await json(app, `/autodash/v4/sala/${code}/fechar`, { hostId: "host-sorteio-1" })).status).toBe(200)
+    expect(await procurar(app)).toBeNull()
+    await criarSorteio(app, "host-sorteio-2")
+    agora += SORTEIO.vale * 1000 + 1
+    expect(await procurar(app)).toBeNull()
+  })
+
+  test("física inválida: 400", async () => {
+    const app = rotasV4(repoMemoria())
+    expect((await app.request("/autodash/v4/sorteio?fisica=x")).status).toBe(400)
+    expect((await app.request("/autodash/v4/sorteio")).status).toBe(400)
   })
 })

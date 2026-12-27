@@ -6,6 +6,7 @@ import { NOME_SERVICO } from "./oficina"
 import { CENAS_ANIMACAO } from "./vitrine-animacoes"
 import { PISTA_PARQUE } from "./drift"
 import { PISTA_RODOVIA } from "./trafego"
+import { alternarBarraDoTour } from "./tour"
 import { COMPOSTOS } from "./pneus"
 import { CHAVE_RETROVISOR, gravar as salvar, gravarNivelRivais, lerFantasmaSalvo, gravarAjudas, comNivelTc, nivelTc, NIVEIS_TC, gravarTransito, gravarDrift } from "./salvos"
 import type { JogoV4 as Jogo } from "./jogo"
@@ -21,6 +22,8 @@ export function tecla(jg: Jogo, e: KeyboardEvent) {
   // pausado, o jogo fica surdo: só Esc e P valem, e o resto (setas, espaço, Tab, Enter)
   // é do menu da página, sem preventDefault
   if (jg.sala) return // o replay tem os comandos dele (Replay.tsx)
+  // F6: a barra do tour das novidades (tour.ts), com ou sem pausa
+  if (desce && !e.repeat && e.key === "F6") { e.preventDefault(); alternarBarraDoTour(); return }
   // F8: a vitrine das animações (vitrine-animacoes.ts); aberta, as teclas são dela
   if (desce && !e.repeat && e.key === "F8" && !jg.pausado) { e.preventDefault(); jg.alternarVitrine(); return }
   // F9: a demonstração do bot (demonstracao.ts); de novo, encerra

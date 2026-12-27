@@ -40,6 +40,11 @@ export interface RepoV4 {
   /** Lê a resposta; lida, apaga oferta e resposta (levam o IP). null = ainda não há. */
   tirarResposta(code: string, peerId: string): Promise<string | null>
   fecharSala(code: string): Promise<void>
+  /**
+   * A sala de sorteio aberta mais antiga desta física (pista `SORTEIO.pista`, criada há menos de
+   * `SORTEIO.vale` s), ou null. Usa a tabela das salas: sem migração nova.
+   */
+  salaDeSorteio(fisica: number): Promise<string | null>
 }
 
 export interface Sala { code: string; hostId: string; fisica: number; pista: string; voltas: number }
@@ -51,6 +56,13 @@ export interface Sala { code: string; hostId: string; fisica: number; pista: str
  * página recarregada gastava uma vaga. `ofertaVale`: s (o convidado desiste em 40).
  */
 export const SALA = { maxConvidados: 11, maxSdp: 12_000, ofertaVale: 60 }
+
+/**
+ * O sorteio (estudo 22): a sala nasce com a pista "sorteio" e espera gente por 30 s; na votação o
+ * dono a fecha. Só aparece na busca por `vale` s, para quem entra não cair numa sala que já
+ * votou ou cujo dono fechou a aba sem fechar a sala.
+ */
+export const SORTEIO = { pista: "sorteio", vale: 45 }
 
 /** Um desafio publicado vale por seis meses (até 40 KB cada; antes ficava para sempre). */
 export const FANTASMA = { dias: 180 }
@@ -123,6 +135,15 @@ export function rotasV4(repo: RepoV4, turn: GeradorTurn = turnDoAmbiente()) {
   })
 
   const sala = async (code: string) => (CODIGO_SALA.test(code) ? repo.lerSala(code) : null)
+
+  // GET /api/autodash/v4/sorteio?fisica= — a sala de sorteio aberta mais antiga (ou null): quem
+  // acha entra pelo código, como numa sala qualquer; quem não acha cria uma com a pista "sorteio"
+  r.get("/autodash/v4/sorteio", async (c) => {
+    const fisica = Number(c.req.query("fisica"))
+    if (!Number.isInteger(fisica) || fisica < 1 || fisica > 999) return c.json({ error: "Versão da física inválida" }, 400)
+    await repo.limparSalas()
+    return c.json({ code: await repo.salaDeSorteio(fisica) })
+  })
 
   // GET /api/autodash/v4/sala/:code — o que o convidado precisa saber antes de entrar
   r.get("/autodash/v4/sala/:code", async (c) => {

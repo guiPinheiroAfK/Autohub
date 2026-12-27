@@ -23,7 +23,7 @@ import type { Dano } from "./dano"
 import { materialDaRoda } from "./freio3d"
 import { corDaPinca, fracaoDoAro, geometriaDaRoda, pincas } from "./rodas3d"
 import { type Pinta, modoDoEnvelope, novaPinta, pintarLataria, precisaDaPinta, reflexoDoAcabamento, texturaDoEnvelope, tingirPinta } from "./envelope"
-import { luzNoChao, tuboNeon } from "./neon3d"
+import { NEON, assentarNeon, luzNoChao, tuboNeon } from "./neon3d"
 import { aletasNoTeto, pato, pescoco, ponteiras, soFaces, suportesDoSplitter, zDasPonteiras } from "./kit3d"
 import { type PilotoNoCarro, assentoDaMalha, pecasDoPiloto, vestirPiloto } from "./piloto3d"
 import { PILOTO_PADRAO, coresDoPiloto } from "./traje"
@@ -208,6 +208,9 @@ export function orientarSombra(g: Group, sol: readonly [number, number, number],
     }
   }
   a.needsUpdate = true
+  // a poça do neon (neon3d.ts) vai na pegada da sombra de contato
+  const neon = g.userData.neon as Mesh | undefined
+  if (neon) assentarNeon(neon, m)
 }
 
 const juntar = (gs: BufferGeometry[]) => mergeGeometries(gs, false)!
@@ -466,6 +469,28 @@ function feicaoDaMalha(ml: Partial<Record<PecaMalha, BufferGeometry>>, tras: num
  * `userData`: rodas, pivos, chassi, carroceria, chamas (escapamento), pintura (materiais da
  * cor), raioRoda, e o que `acenderFreio` usa.
  */
+/**
+ * O farol da esquerda (z > 0) no espaço do carro (`userData.farol`): o meio da lente, na frente dela (a direita é o
+ * espelho, z negativo). Dono, 26/12: "parece que é um ponto de luz forte fixo e não um farol": o
+ * brilho ficava num lugar de média (a meia altura, a 35 cm do lado), fora da lente de muitos carros.
+ * null sem farol.
+ */
+export interface LenteDoFarol { x: number; y: number; z: number; alto: number; largo: number }
+function lenteDosFarois(geos: readonly BufferGeometry[]): LenteDoFarol | null {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity
+  for (const g of geos) {
+    const p = g.getAttribute("position")
+    for (let i = 0; i < p.count; i++) {
+      const z = p.getZ(i)
+      if (z < 0.05) continue
+      const x = p.getX(i), y = p.getY(i)
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z)
+    }
+  }
+  if (!Number.isFinite(x0)) return null
+  return { x: x1 + 0.01, y: (y0 + y1) / 2, z: (z0 + z1) / 2, alto: y1 - y0, largo: z1 - z0 }
+}
+
 export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, papel: Papel = "jogador"): Group {
   const fantasma = papel === "fantasma"
   visual = normalizarVisual(visual)
@@ -729,7 +754,8 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     if (teto && temExtra(visual, "aletas")) pFosco.push(...aletasNoTeto(teto, Wc))
     // o tubo do neon (neon3d.ts), aceso com as luzes: antes das lanternas, que acendem na freada
     const corNeon = NEONS[e19.neon]?.cor ?? null
-    if (corNeon !== null) pLuz.push(...tuboNeon(-def.b + R, def.a - R, (sup ? sup.meia(-def.b + R, def.a - R, 0.6) : Wc / 2) - 0.07, corNeon))
+    const meiaNeon = (sup ? sup.meia(-def.b + R, def.a - R, 0.6) : Wc / 2) - 0.07
+    if (corNeon !== null) pLuz.push(...tuboNeon(-def.b + R, def.a - R, meiaNeon, corNeon))
     const iniLuz = pLuz.reduce((n, x) => n + x.getAttribute("position").count, 0)
     pLuz.push(...fe.lanternas)
     // as ponteiras (kit3d.ts): no lugar dos canos do modelo, do lado deles; a chama sai delas
@@ -764,6 +790,9 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // a asa do rival vai junto também (o teto de 7 chamadas pesa mais que a troca de asa dele no box)
     if (papel === "rival") { for (const d of [...pDetalhe, ...pAsa]) { pintarVertices(d, cor.detalhe); pFosco.push(d) } pFosco.push(...pAsaFosco); pDetalhe.length = pAsa.length = pAsaFosco.length = 0 }
     for (const lista of [pMolde, pDetalhe, pFosco, pLuz, pRetro, pAsa, pAsaFosco]) for (const x of lista) molda(x)
+    // onde as lentes dos faróis ficam de verdade (o brilho e o facho saem delas: farois3d.ts)
+    const lente = lenteDosFarois(fe.farois)
+    if (lente) g.userData.farol = lente
     // a asa: um grupo no chassi que a equipe do box tira e põe (posarRodas, `asaU`)
     if (pAsa.length) {
       const asa = new Group()
@@ -840,7 +869,11 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // a sombra segue a pegada da física, não o desenho (que com `medidas` é mais comprido)
     const sb = sombra(def.comprimento, W); g.add(sb); g.userData.sombra = sb
     // a luz do neon no chão (neon3d.ts), assentada com a sombra; no rival, só se couber nas 7 chamadas
-    if (corNeon !== null && (papel === "jogador" || !dc)) { const n = luzNoChao(sb, POR_CAMADA, GRADE, corNeon); g.add(n); g.userData.neon = n }
+    if (corNeon !== null && (papel === "jogador" || !dc)) {
+      // o halo dos tubos (preso ao carro, na altura do tubo com o chassi rebaixado ou não)
+      const halo = { x0: -def.b + R, x1: def.a - R, meia: meiaNeon, y: NEON.alturaTubo + (ALTURAS[visual.altura] ?? ALTURAS[0]).dy }
+      const n = luzNoChao(sb, POR_CAMADA, GRADE, corNeon, [def.comprimento / 2, W / 2], halo); g.add(n); g.userData.neon = n
+    }
   }
   // a cor da fumaça do pneu (particulas3d.ts): null é a branca de sempre
   g.userData.corFumaca = fantasma ? null : (FUMACAS[e19.fumaca]?.cor ?? null)
@@ -872,6 +905,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   // a altura e a cambagem do desenho (ALTURAS): o chassi sobe ou desce sobre as rodas, que tombam
   const alt = ALTURAS[visual.altura] ?? ALTURAS[0]
   chassi.position.y = alt.dy
+  if (g.userData.farol) (g.userData.farol as LenteDoFarol).y += alt.dy // no grupo do carro, não no chassi
   g.userData.cambagem = alt.cambagem
   g.userData.carroceria = chassi.children.filter((o) => !o.userData.retrovisor && !((g.userData.chamas ?? []) as Mesh[]).includes(o as Mesh)) // some na câmera de dentro (tapava o painel)
   g.userData.pintura = { tinta, detalhe }
@@ -880,7 +914,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   return g
 }
 
-const _m = new Matrix4()
+const _m = new Matrix4(), _virada = new Matrix4().makeRotationX(Math.PI)
 
 /**
  * Esterça as rodas da frente (rad), gira as quatro (rad) e passa a pose para a malha das rodas.
@@ -915,9 +949,13 @@ export function posarRodas(g: Group, esterco: number, giro: number, dano?: Dano,
     r.rotation.z = lado < 0 ? -giro : giro
     // a pinça fica no cubo (esterça e tomba com o pivô, não gira), mesmo com a roda fora dele: na
     // troca de pneu ela continua lá, presa na manga, como no carro de verdade
+    // (a pinça só tem desenho na face +z, como a roda: nas da esquerda ela vai de ponta-cabeça,
+    // meia volta em x, para a face de fora e no mesmo lugar, atrás do cubo. Até 26/12 ia sem
+    // virar e, na esquerda, ficava na face de dentro: dono, "só tem pinça em um dos lados do carro?")
     if (pincas) {
       const z = pv.position.z
-      pv.position.z = pv.userData.z as number; pv.updateMatrix(); pincas.setMatrixAt(i, pv.matrix); pv.position.z = z
+      pv.position.z = pv.userData.z as number; pv.updateMatrix(); pv.position.z = z
+      pincas.setMatrixAt(i, lado < 0 ? _m.multiplyMatrices(pv.matrix, _virada) : pv.matrix)
     }
     // na mão do mecânico: a própria roda do carro vai com ele (dono, 16/12: "as rodas mostram um
     // modelo diferente"; antes era um pneu liso desenhado pela equipe), deitando quando vai ao chão

@@ -6,8 +6,10 @@
 import { linhaDoDRS, retaDoDRS, zonaDeDRS } from "./drs3d"
 import { CHAMA_NITRO, chamaDoNitro, estouroNaReducao } from "./efeitos-carro"
 import { definirReflexo, escurecer } from "./reflexo"
-import { Particulas } from "./particulas3d"
+import { FUMACA_DO_FILME, Particulas } from "./particulas3d"
+import { Obstaculos } from "./folga-da-camera"
 import { Destrocos, type RastroDeBatida, batidaPeloTranco, novoRastro } from "./destrocos3d"
+import { PneusDaBarreira } from "./pneus-da-barreira3d"
 import { GRADE, PessoalDoGrid } from "./grade3d"
 import { LinhaDeCorrida } from "./linha3d"
 import { Retrovisor } from "./retrovisor3d"
@@ -20,7 +22,7 @@ import type { PainelDeBordo } from "./painel3d"
 import { esquentarFreios } from "./freio3d"
 import { type CorDoPainel, PaineisDeBandeira } from "./bandeiras3d"
 import { AmbientLight, Box3, BoxGeometry, Float32BufferAttribute, BufferGeometry, Color, MeshPhongMaterial, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight, Euler, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Quaternion, PlaneGeometry, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from "three"
-import { forcaDaBatida, forcaDaRaspa } from "./bordas"
+import { forcaDaBatida, forcaDaRaspa, temPneus } from "./bordas"
 import { type Carro, type CarroDef, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { soltar } from "./soltar"
 import { ligarSomePerto, sumirPerto } from "./some-perto"
@@ -39,10 +41,12 @@ import type { Jeito } from "./troca3d"
 import { animarPiloto, mostrarPiloto, vestirPiloto } from "./piloto3d"
 import { type VisualPiloto, coresDoPiloto, lerPiloto } from "./traje"
 import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
+import { ChuvaNaPista, luzesNaChuvaNa } from "./molhado3d"
 import { ALERTA, SEM_SINAIS, type Sinais } from "./sinais"
 import { LuzesSinais } from "./sinais3d"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
 import { type NoPodio, PODIO, animarPodio, montarPodio } from "./podio"
+import { type Cerimonia, type OpcoesFim, montarCerimonia } from "./fim-de-corrida"
 import { type OuvirPlateia, animoDaPlateia, pertoDaPlateia } from "./plateia"
 import { CORES, VISUAL_PADRAO, type VisualCarro, coresDe, normalizarVisual } from "./visual"
 import { PASSO, type Pista, type Projecao, pontoLateral, projetar } from "./pista"
@@ -62,7 +66,7 @@ import type { Olhar } from "./camera-replay"
 import type { Policia } from "./policia"
 import { type CarroTransito, PISTA_RODOVIA, sinaisDoTransito } from "./trafego"
 import { type CenaArrancada, type EstadoArvore, montarArrancada, posarParaquedas } from "./cenario-arrancada"
-import { BrilhoRivais, fachoAlto, farois, haloDeFarol } from "./farois3d"
+import { BrilhoRivais, fachoAlto, farois, haloDeFarol, lenteDe } from "./farois3d"
 import { TOM_ASFALTO, alturaNaPista, faixa, gradePintada, parede, peDoMuro, quadriculado } from "./fitas-da-pista"
 import { placa } from "./placas3d"
 
@@ -139,9 +143,22 @@ const VISTA = {
 
 const CAPO = { alto: 1.4, olhaM: 38, olhaY: 0.45, fovExtra: 8, cabeca: 0.35, cabecaMax: 0.3, segue: 4, rampa: 0.5 }
 
+/**
+ * A pancada no desenho (dono, 27/12: "falta de batidas mais agressivas"), pela força da batida
+ * (bordas.ts forcaDaBatida, 0..1). Na carroceria: rad/s que a rolagem e a arfagem ganham de uma
+ * vez (na mola de SUSPENSAO, ~0,6 do impulso / 11 rad/s de pico: ~5° de rolagem e ~3° de mergulho
+ * com a força cheia) e o pulo (m/s para cima a partir de `pulaDe`: ~8 cm com a cheia). Na câmera:
+ * m/s de empurrão na direção da batida e rad/s de solavanco, numa mola de `molaCam` rad/s que passa
+ * do ponto (~0,15 m e ~2,5° de pico). `poeira`: a partir de que força o concreto levanta pó;
+ * `replay`: s entre duas levas de peças no replay (a fita repete o quadro da batida).
+ */
+export const BATIDA_3D = { rola: 1.5, arfa: 1, pula: 1.3, pulaDe: 0.3, camera: 2.2, cameraRola: 0.6, molaCam: 9, amorteceCam: 0.35, poeira: 0.25, replay: 0.25 }
+
 const EMOCAO = {
   tremorVel: 0.006, tremorZebra: 0.09, tremorGrama: 0.13, tremorBatida: 0.05, // m
   fovBase: 60, fovPorKmh: 0.07, fovMax: 18,
+  // o nitro aceso abre a visão de uma vez e volta devagar (dono, 27/12: "o nitro não mudou quase nada")
+  fovNitro: 7, nitroEntra: 6, nitroSai: 1.8,
   // a câmera mira para onde o carro anda (não para onde ele aponta) e gira devagar:
   // na curva o carro aparece virado para dentro, de lado, com as rodas esterçadas
   // (vídeo de referência do dono, Roblox GT3: ~20–25° na tela; a V4 mostrava 6–16°)
@@ -172,9 +189,16 @@ export class Cena3D {
   zonaDRS: { linha: number; fim: number } | null = null
   private raspa = 0 // 0..1 raspando no muro neste quadro
   /** As peças soltas e as faíscas da batida (destrocos3d.ts), a batida que chegou em `sentir` e onde, e as quinas da capotagem já vistas. */
-  private destrocos = new Destrocos()
+  private destrocos: Destrocos
   private batidaAgora = 0
   private ondeBateu = { x: 0, y: 0, tem: false }
+  /** As pilhas de pneus da barreira, que a pancada derruba (pneus-da-barreira3d.ts). */
+  private pneusDaBarreira: PneusDaBarreira | null = null
+  /** A pancada no corpo do carro e na câmera (BATIDA_3D): o pulo (m e m/s), o empurrão da câmera (m, Three) e o solavanco dela (rad). */
+  private pulo = 0; private puloV = 0
+  private chute = { x: 0, z: 0, vx: 0, vz: 0, rola: 0, rolaV: 0 }
+  /** No replay a fita repete o quadro da batida: só uma leva de peças por batida. */
+  private replayBateuEm = -Infinity
   private quinasVistas = 0
   private chaoDosDestrocos = (x: number, z: number) => this.alturaEm(x, -z, this.dicaChao)
   /** O pessoal da equipe em volta do carro no grid, que sai na primeira luz (grade3d.ts); null na arrancada e na rodovia. */
@@ -207,6 +231,8 @@ export class Cena3D {
   orbitaLivre = false
   /** Câmera calma (acessibilidade, pacote 3): sem tremida, sem deitar nas curvas e sem abrir a visão com a velocidade. */
   calma = false
+  /** 0..1 do nitro na câmera (EMOCAO.fovNitro), suavizado. */
+  private nitroFov = 0
   private orbitaGiro = 0
   private orbitaAlto = 0
   /** O mouse andou (px) com o botão direito apertado. */
@@ -255,6 +281,10 @@ export class Cena3D {
   private queda: Precipitacao | null = null
   /** As gotas e o limpador no para-brisa, de dentro, na chuva e na neve (parabrisa3d.ts). */
   private parabrisa: ParaBrisaMolhado | null = null
+  /** A película de água, as luzes na chuva e os focos da chuva (molhado3d.ts, estudo 22). */
+  private chuvaNaPista!: ChuvaNaPista
+  /** As luzes na chuva cuidam do halo dos faróis (sem os Points de antes). */
+  private haloNaChuva = false
   /** O material da borda das vagas do jogador (pisca). */
   private destaqueVaga: MeshBasicMaterial | null = null
 
@@ -274,7 +304,7 @@ export class Cena3D {
   readonly leve: boolean
   private get tetoPixel() { return Math.min(window.devicePixelRatio || 1, this.leve ? 1 : 1.5) }
 
-  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, clima: Clima = climaDe(), leve = false) {
+  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, clima: Clima = climaDe(), leve = false, filme = false) {
     this.pista = pista
     this.def = def
     this.leve = leve
@@ -298,7 +328,7 @@ export class Cena3D {
     const grama = texChao(); grama.anisotropy = aniso
     // o que os carros refletem: o céu, os morros e o chão desta pista (reflexo.ts)
     const corChao = corMedia(grama, amb.sol.forca)
-    definirReflexo({ zenite: amb.zenite, horizonte: amb.horizonte, morro: amb.morro, chao: escurecer(corChao, 0.7) })
+    definirReflexo({ zenite: amb.zenite, horizonte: amb.horizonte, morro: amb.morro, chao: escurecer(corChao, 0.7), neon: amb.neonNoReflexo })
     // com relevo, o terreno em volta acompanha a pista e o plano fica embaixo, no horizonte
     // dentro de casa (quarto, subsolo) não há morro nem terreno em volta (estudo 19): a malha fica
     // escondida, não nula, para o plano de fundo não subir e cobrir os andares do subsolo
@@ -349,6 +379,7 @@ export class Cena3D {
     // portões de serviço abrem vão no muro e na tela (posto-guincho3d.ts)
     const cen = montarCenario(s, pista, this.terreno.altura, amb, corChao)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
+    if (cen.pneus.onde.length) this.pneusDaBarreira = new PneusDaBarreira(cen.pneus.pilha, cen.pneus.faixa, cen.pneus.onde, leve)
     // as garagens recuadas (pit.ts) ocupam o que era mato atrás do muro: ali não nasce nada
     const pit = pista.pit, fundoGaragens = portaDasGaragens(pista) + GARAGEM_3D.fundo + 4
     const naGaragem = (x: number, y: number) => { if (!pit) return false; const pr = projetar(pista, x, y); return naFrenteDasGaragens(pit, pr.s, pr.lado) && Math.abs(pr.lado) < fundoGaragens }
@@ -439,7 +470,7 @@ export class Cena3D {
     const assentos = assentosDaCena(s).filter((_, k) => !leve || k % 3 === 0)
     if (assentos.length) { this.torcida = new Torcida(assentos, pista, 31, clima); s.add(this.torcida.malha) }
     const queda = muda ? "chuva" : quedaDo(clima)
-    if (queda) this.queda = new Precipitacao(s, queda, !!amb.escuro)
+    if (queda) this.queda = new Precipitacao(s, queda, !!amb.escuro, leve)
     this.spray = chuva || muda ? SPRAY.chuva : neve ? SPRAY.neve : null
     // sombras pintadas (estudo 05, passos 2 e 3): árvores, pneus e passarela numa malha só,
     // e a faixa escura ao pé do muro em outra (sem shadow map)
@@ -451,14 +482,17 @@ export class Cena3D {
     if (!naArrancada && !naRodovia) { this.luzes = montarPortico(s, pista); this.paineis = new PaineisDeBandeira(this.pista); s.add(this.paineis.grupo) }
     // a tela de proteção em cima do muro (tela3d.ts), menos na frente das garagens; dentro de casa
     // (quarto, subsolo) não tem: a borda do autorama e a parede bastam
-    if (!naArrancada && !naRodovia && !amb.interior) {
+    // Shibuya é aberta (dono, 26/12: "pode ser aberta sem essas grades, acho que fica mais charmoso, mais real")
+    if (!naArrancada && !naRodovia && !amb.interior && !amb.semTela) {
       const passoTela = pista.comprimento / pista.n, L = pista.comprimento
       // a abertura do fiscal da bandeirada (equipe3d.ts): ele sobe no muro do lado oposto aos boxes
       const doFiscal = (i: number, lado: number) => !!pista.pit && lado === -pista.pit.lado && Math.abs(((i * passoTela + EQUIPE.antesDaLinha + L / 2) % L) - L / 2) < 2.5
       s.add(montarTela(pista, (i, lado) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passoTela, lado, 0)) && !doFiscal(i, lado) && !noVao(rede, i, lado), Math.min(8, this.renderer.capabilities.getMaxAnisotropy())))
     }
 
-    this.particulas = new Particulas(s, pista, this.spray, COR.marca)
+    // no filme da abertura, a fumaça grossa do drift (FUMACA_DO_FILME), dos quatro carros
+    this.particulas = new Particulas(s, pista, this.spray, COR.marca, filme ? (leve ? FUMACA_DO_FILME.leve : FUMACA_DO_FILME) : null)
+    this.destrocos = new Destrocos(leve)
     s.add(this.destrocos.grupo)
     this.resgates = new Resgates(s, pista, (g, x, y, psi, i) => this.assentar(g, x, y, psi, i), { rede, escuro: !!amb.escuro, alt: this.terreno.altura })
     this.linha = new LinhaDeCorrida(s, pista, def)
@@ -468,17 +502,30 @@ export class Cena3D {
     this.escuro = !!amb.escuro
     this.facho = fachoAlto(def, this.escuro); this.carro.add(this.facho)
     this.luzesSinais = new LuzesSinais(CARROS_COM_SINAL, haloDeFarol(), this.escuro); s.add(this.luzesSinais.grupo)
-    if (amb.escuro) this.carro.add(farois(def)) // à noite, o facho dos faróis no chão (estudo 01, mais vida)
+    // na chuva o halo dos faróis vem das luzes na chuva (molhado3d.ts): sem o brilho de antes
+    this.haloNaChuva = !!amb.escuro && luzesNaChuvaNa(pista.def.id, chuva || muda)
+    // à noite, o facho dos faróis (estudo 01, mais vida): a poça no chão e, sem chuva, o cone e o
+    // brilho (na chuva eles são das LuzesNaChuva), saindo das lentes do modelo
+    if (amb.escuro) this.carro.add(farois(def, !this.haloNaChuva, !this.haloNaChuva, lenteDe(this.carro)))
     vestirPiloto(this.carro, coresDoPiloto(lerPiloto(), coresDe(visual)))
     this.cockpit = montarCockpit(def); this.cockpit.visible = false
     ;(this.carro.userData.chassi as Group).add(this.cockpit)
     // na chuva e na neve, de dentro: as gotas (ou flocos) no vidro e o limpador (parabrisa3d.ts)
     const vidro = this.cockpit.userData.parabrisa as Vidro | null
-    if ((chuva || neve || muda) && vidro) { this.parabrisa = new ParaBrisaMolhado(vidro, neve, !!amb.escuro); this.parabrisa.grupo.visible = true; this.cockpit.add(this.parabrisa.grupo) }
+    if ((chuva || neve || muda) && vidro) { this.parabrisa = new ParaBrisaMolhado(vidro, neve, !!amb.escuro, !leve); this.parabrisa.grupo.visible = true; this.cockpit.add(this.parabrisa.grupo) }
     // o retrovisor depois de tudo montado: ele separa as peças miúdas do cenário (some longe no espelho)
     this.retrovisor = new Retrovisor(this.renderer, s, pista, [this.ceu, this.linha.mesh])
     s.add(this.fantasma, this.carro)
+    // a película de água no asfalto e as luzes na chuva (molhado3d.ts), com a cena toda montada
+    this.chuvaNaPista = new ChuvaNaPista({
+      cena: s, asfalto: matAsfalto, seco: !(chuva || muda), amb, pista: pista.def.id, molhavel: chuva || muda, leve,
+      chao: (x, z) => this.terreno.altura(x, -z), carro: this.carro, def, rivais: () => this.rivais, defRivais: () => this.defRivais,
+      queda: () => (this.queda && quedaDo(clima) !== "neve" ? this.queda : null), parabrisa: () => this.parabrisa, cockpit: this.cockpit, vidro, sol: this.luzSol, ceu: this.ceu,
+    })
   }
+
+  /** A vitrine (F8, "Chuva de verdade"): chuva e noite por cima de qualquer prova, só no desenho. */
+  chuvaDeVitrine(ligar: boolean, noite = true) { this.chuvaNaPista.forcar(ligar, noite) }
 
   /** Lista o cenário parado e pequeno (antes de entrarem carros, linha e partículas). */
 
@@ -526,7 +573,7 @@ export class Cena3D {
   /** A vitrine (F8) recomeça a cena da largada: o pessoal volta para o grid. */
   reiniciarGrade() { if (this.grade) { this.grade.saindo = null; this.grade.grupo.visible = false } }
   /** A vitrine recomeça a cena da batida: as peças do chão somem. */
-  limparDestrocos() { this.destrocos.limpar() }
+  limparDestrocos() { this.destrocos.limpar(); this.pneusDaBarreira?.restaurar() }
   /** Quantos rivais a cena tem montados (a vitrine F8 usa o 1º na batida de rival). */
   get quantosRivais() { return this.rivais.length }
 
@@ -662,6 +709,7 @@ export class Cena3D {
     // corrida nova: os caminhões de antes vão embora
     this.resgates.largarTodos()
     this.destrocos.limpar()
+    this.pneusDaBarreira?.restaurar()
     // cada carro tem os próprios materiais e texturas (modelo.ts), então solta tudo
     for (const g of this.rivais) { this.scene.remove(g); soltar(g) }
     if (this.brilhoRivais) { this.scene.remove(this.brilhoRivais.pontos); soltar(this.brilhoRivais.pontos); this.brilhoRivais = null }
@@ -671,12 +719,12 @@ export class Cena3D {
       sumirPerto(g)
       // o amigo da sala com o macacão dele (traje.ts); os rivais ficam com o de fábrica
       if (q.piloto) vestirPiloto(g, coresDoPiloto(q.piloto, coresDe(q.visual ?? { ...VISUAL_PADRAO, pintura: q.pintura })))
-      if (this.escuro) { const f = farois(this.defRivais[k], false); g.userData.facho = f; g.add(f) }
+      if (this.escuro) { const f = farois(this.defRivais[k], false, !this.haloNaChuva, lenteDe(g)); g.userData.facho = f; g.add(f) }
       g.userData.rastro = novoRastro() // a batida dele vista pelo tranco (destrocos3d.ts)
       this.scene.add(g)
       return g
     })
-    if (this.escuro && quais.length) { this.brilhoRivais = new BrilhoRivais(quais.length); this.scene.add(this.brilhoRivais.pontos) }
+    if (this.escuro && quais.length && !this.haloNaChuva) { this.brilhoRivais = new BrilhoRivais(quais.length); this.scene.add(this.brilhoRivais.pontos) }
   }
 
   /**
@@ -750,6 +798,7 @@ export class Cena3D {
       // a fumaça na cor da receita do rival (estudo 19; sem cor, a branca de sempre)
       this.particulas.tingirFumaca(c, (g.userData.corFumaca as readonly [number, number, number] | null | undefined) ?? null)
       if (!this.emReplay) this.particulas.fumacaDoBurnout(c, h, g.position.y) // o burnout do rival da arrancada
+      this.particulas.fumacaDoDrift(c, h, g.position.y) // só no filme da abertura: o rival de lado também solta
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
       posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano, this.equipe?.rodasDe(k))
       // o guincho depois das rodas: o carro puxado rola (resgate3d.ts)
@@ -799,19 +848,46 @@ export class Cena3D {
   /**
    * Os destroços do jogador neste quadro: a batida forte solta lascas na cor do carro, fibra e
    * cacos de vidro, com faísca; capotando, cada quina que bate solta mais e o teto raspando
-   * chispa. No replay nada solta (o que já está no chão fica).
+   * chispa. A pancada (dono, 27/12) também levanta a nuvem, derruba as pilhas da barreira de
+   * pneus, dá o solavanco na carroceria e o empurrão na câmera (BATIDA_3D). No replay a batida
+   * solta tudo de novo enquanto a fita toca (uma vez por batida: a fita repete o quadro).
    */
-  private soltarDestrocos(c: Carro, g: Group, h: number) {
+  private soltarDestrocos(c: Carro, g: Group, h: number, i: number) {
     const D = this.destrocos, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
-    const vx = c.vx * cp - c.vy * sp, vz = -(c.vx * sp + c.vy * cp), y0 = g.position.y
-    if (!this.emReplay && this.batidaAgora > 0) {
+    const vx = c.vx * cp - c.vy * sp, vz = -(c.vx * sp + c.vy * cp), y0 = g.position.y, b = this.batidaAgora
+    if (b > 0 && (!this.emReplay || (h > 0 && this.tempo - this.replayBateuEm > BATIDA_3D.replay))) {
+      if (this.emReplay) this.replayBateuEm = this.tempo
       const o = this.ondeBateu, px = o.tem ? o.x : g.position.x, pz = o.tem ? -o.y : g.position.z
-      let nx = g.position.x - px, nz = g.position.z - pz, n = Math.hypot(nx, nz)
+      // o lado do contato, medido da linha do meio da pista: no muro (ou nos pneus da barreira) a
+      // batida empurra para a pista, pela normal dele; no carro, do contato para o meio do carro
+      const P = this.pista, j = ((i % P.n) + P.n) % P.n, hr = P.rumo[j]
+      const lado = o.tem ? (o.x - P.x[j]) * -Math.sin(hr) + (o.y - P.y[j]) * Math.cos(hr) : 0
+      const noMuro = o.tem && Math.abs(lado) > P.muro - 0.5, pneus = noMuro && temPneus(P, j, Math.sign(lado))
+      let nx = noMuro ? Math.sign(lado) * Math.sin(hr) : g.position.x - px, nz = noMuro ? Math.sign(lado) * Math.cos(hr) : g.position.z - pz, n = Math.hypot(nx, nz)
       if (n < 1e-3) { nx = -vx; nz = -vz; n = Math.hypot(nx, nz) || 1 }
+      nx /= n; nz /= n
       const tinta = (g.userData.pintura as { tinta?: MeshPhongMaterial } | undefined)?.tinta
-      D.batida(px, y0 + 0.3, pz, vx, vz, nx / n, nz / n, this.batidaAgora, tinta?.color.getHex() ?? 0xb0b0b0)
+      D.batida(px, y0 + 0.3, pz, vx, vz, nx, nz, b, tinta?.color.getHex() ?? 0xb0b0b0)
+      const k = this.leve ? 0.5 : 1
+      if (pneus) {
+        this.pneusDaBarreira?.bater(px, pz, nx, nz, vx, vz, b)
+        this.particulas.nuvemDaBatida(px, y0, pz, vx, vz, Math.round((6 + 26 * b) * k), true)
+      } else if (b > BATIDA_3D.poeira) this.particulas.nuvemDaBatida(px, y0, pz, vx, vz, Math.round((3 + 14 * b) * k), false)
+      // a carroceria sente o tranco: rola e mergulha para longe do muro, e pula na pancada
+      const lat = nx * -sp + nz * -cp, lon = nx * cp + nz * -sp, B = BATIDA_3D
+      this.rolV += B.rola * b * lat; this.arfV += B.arfa * b * lon
+      if (b > B.pulaDe) this.puloV = Math.max(this.puloV, B.pula * b)
+      // e a câmera leva o empurrão junto (nada na câmera calma)
+      if (!this.calma) { const ch = this.chute; ch.vx += nx * B.camera * b; ch.vz += nz * B.camera * b; ch.rolaV += B.cameraRola * b * (lat >= 0 ? 1 : -1) }
     }
     this.batidaAgora = 0
+    // o pulo da pancada: cai com a gravidade e assenta
+    if (this.pulo > 0 || this.puloV > 0) {
+      this.puloV -= 9.81 * h; this.pulo += this.puloV * h
+      if (this.pulo <= 0) { this.pulo = 0; this.puloV = 0 }
+      g.position.y += this.pulo
+    }
+    this.pneusDaBarreira?.quadro(h)
     const k = c.capota
     if (k && !this.emReplay) {
       if (k.batidas > this.quinasVistas) D.batida(g.position.x, y0, g.position.z, vx, vz, 0, 0, 0.55, (g.userData.pintura as { tinta?: MeshPhongMaterial } | undefined)?.tinta?.color.getHex() ?? 0xb0b0b0)
@@ -1015,7 +1091,7 @@ export class Cena3D {
       g.position.x -= h * Math.sin(k.fi) * Math.sin(c.psi); g.position.z -= h * Math.sin(k.fi) * Math.cos(c.psi)
     }
     if (this.equipe) g.position.y += this.equipe.ergueDe(-1) // no macaco do box (equipe3d.ts)
-    this.soltarDestrocos(c, g, Math.min(dt, 1 / 30))
+    this.soltarDestrocos(c, g, Math.min(dt, 1 / 30), i)
     this.pessoalDoGrid(c, i, Math.min(dt, 1 / 30))
     if (this.arrancada) posarParaquedas(g, c, this.tempo)
     const h = Math.min(dt, 1 / 30)
@@ -1135,6 +1211,16 @@ export class Cena3D {
     const t = this.tempo
     this.camera.position.y += amp * (Math.sin(t * 61) * 0.6 + Math.sin(t * 37.3) * 0.4)
     this.camera.position.x += amp * 0.5 * Math.sin(t * 47.1)
+    // o empurrão da pancada (BATIDA_3D): uma mola que passa do ponto e volta
+    const ck = this.chute, B = BATIDA_3D
+    if (ck.vx || ck.vz || ck.x || ck.z || ck.rola || ck.rolaV) {
+      const w2 = B.molaCam * B.molaCam, zw = 2 * B.amorteceCam * B.molaCam, hh = Math.min(h, 1 / 30)
+      ck.vx += (-w2 * ck.x - zw * ck.vx) * hh; ck.x += ck.vx * hh
+      ck.vz += (-w2 * ck.z - zw * ck.vz) * hh; ck.z += ck.vz * hh
+      ck.rolaV += (-w2 * ck.rola - zw * ck.rolaV) * hh; ck.rola += ck.rolaV * hh
+      if (Math.abs(ck.x) + Math.abs(ck.z) + Math.abs(ck.vx) + Math.abs(ck.vz) + Math.abs(ck.rola) + Math.abs(ck.rolaV) < 1e-3) ck.x = ck.z = ck.vx = ck.vz = ck.rola = ck.rolaV = 0
+      if (!this.calma) { this.camera.position.x += ck.x; this.camera.position.z += ck.z }
+    }
     const alvoOlhar = capo ? Math.max(-CAPO.cabecaMax, Math.min(CAPO.cabecaMax, c.r * CAPO.cabeca)) : 0
     this.olhar += (alvoOlhar - this.olhar) * Math.min(1, h * CAPO.segue)
     const olhaRumo = capo ? c.psi + this.olhar : this.camRumo
@@ -1145,10 +1231,15 @@ export class Cena3D {
     // (no capô a câmera rola com a carroceria, como a cabeça de quem está dentro: o capô fica
     // parado na tela e o horizonte é que inclina. Antes ela deitava para dentro enquanto o capô
     // rolava para fora, e um lado do capô parecia levantar: dono, 08/12)
-    if (!this.calma) this.camera.rotateZ(capo ? -this.rol : Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina)))
-    const abre = this.calma ? 0 : Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh)
+    if (!this.calma) this.camera.rotateZ((capo ? -this.rol : Math.max(-0.06, Math.min(0.06, this.ayS / 9.81 * EMOCAO.inclina))) + this.chute.rola)
+    // o nitro: o empurrão nas costas vira a visão abrindo (entra rápido, sai devagar)
+    const alvoNitro = c.nitroAceso && !this.calma ? 1 : 0
+    this.nitroFov += (alvoNitro - this.nitroFov) * Math.min(1, h * (alvoNitro > this.nitroFov ? EMOCAO.nitroEntra : EMOCAO.nitroSai))
+    const abre = this.calma ? 0 : Math.min(EMOCAO.fovMax, kmh * EMOCAO.fovPorKmh) + EMOCAO.fovNitro * this.nitroFov
     let fov = EMOCAO.fovBase + abre + (capo ? CAPO.fovExtra : 0)
-    this.cockpit.visible = dentro && !vista
+    // a câmera de fora no olho do piloto (Olhar.cabine, o filme da abertura): o cockpit aparece e anima
+    const naCabine = !!this.olharDe?.cabine && !vista
+    this.cockpit.visible = (dentro || naCabine) && !vista
     if (this.cockpit.visible) (this.cockpit.userData.painel as PainelDeBordo | undefined)?.atualizar(c, this.tempo, h)
     this.verPorFora(!this.cockpit.visible)
     if (vista) {
@@ -1173,7 +1264,7 @@ export class Cena3D {
       this.camera.translateZ(-TRANCO_CAMERA.anda * tranco); this.camera.rotateX(-TRANCO_CAMERA.acena * tranco)
       fov = VISTA.dentro.fov + abre * 0.6
     }
-    if (!dentro || vista) animarCabine(this.cockpit, c, dt, false, this.trocaForcada)
+    if ((!dentro && !naCabine) || vista) animarCabine(this.cockpit, c, dt, false, this.trocaForcada)
     // guinchado: a câmera sai do carro e mostra o resgate de fora (a da física ficava olhando a
     // pista vazia enquanto o guindaste levava o carro: dono, 09/12)
     const resgate = this.resgates.de(c)
@@ -1188,7 +1279,7 @@ export class Cena3D {
     const perto = this.cockpit.visible ? 0.08 : 0.3
     if (Math.abs(this.camera.fov - fov) > 0.05 || this.camera.near !== perto) { this.camera.fov = fov; this.camera.near = perto; this.camera.updateProjectionMatrix() }
     if (this.podio && !this.emReplay) this.olharPodio(h)
-    if (this.olharDe) this.porOlhar(this.olharDe)
+    if (this.olharDe) this.porOlhar(this.olharDe, c, dt)
     // bandeiras: apontam para onde o ar vai, esticam com a força e tremulam
     const fa = Math.hypot(this.ar.x, this.ar.y), ang = Math.atan2(this.ar.y, this.ar.x)
     this.bandeiras.forEach((b, k) => {
@@ -1207,7 +1298,8 @@ export class Cena3D {
       this.queda.atualizar(h, this.camera.position, this.ar, tp?.forca ?? 0.5, cai)
       this.queda.obj.visible = coberto < 1 && cai > 0
     }
-    if (this.parabrisa && this.cockpit.visible) this.parabrisa.atualizar(h, tp?.forca ?? 0.5, coberto > 0.5, cai)
+    if (this.parabrisa && this.cockpit.visible) this.parabrisa.atualizar(h, tp?.forca ?? 0.5, coberto > 0.5, cai, v, this.ayS)
+    this.chuvaNaPista.quadro(h, this.camera, tp ? tp.molhada : this.spray === SPRAY.chuva ? 1 : 0, tp ? tp.forca * cai : this.spray === SPRAY.chuva ? 0.5 : 0, coberto > 0.5, this.cockpit.visible, this.ar, v, this.ayS)
     if (tp?.roteiro) this.molharAsfalto(tp.molhada)
     // só na câmera de trás do carro: quem cola na traseira não tapa a vista
     const deTras = !capo && !dentro && !vista && !resgate && !this.podio && !this.olharDe
@@ -1218,6 +1310,14 @@ export class Cena3D {
     else this.retrovisor.invalidar()
   }
 
+  /**
+   * O cenário de perto da pista como pontos (folga-da-camera.ts), sem os carros nem o céu: o filme da
+   * abertura afasta as câmeras dele. Monte depois dos rivais.
+   */
+  obstaculos(): Obstaculos {
+    return Obstaculos.doCenario(this.scene, this.pista, [this.carro, this.fantasma, this.ceu, ...this.rivais])
+  }
+
   /** De dentro a lataria e o piloto somem; no carro aberto a lataria fica: é ela que se vê do banco. */
   private verPorFora(fora: boolean) {
     const aberto = !!(this.cockpit.userData.cabine as Cabine).aberto
@@ -1225,12 +1325,29 @@ export class Cena3D {
     mostrarPiloto(this.carro, fora)
   }
 
-  private porOlhar(o: Olhar) {
+  private porOlhar(o: Olhar, c: Carro, dt: number) {
+    if (o.cabine && this.cockpit.visible) {
+      // no olho do piloto (o mesmo do modo de dentro), mirando em `para`: o volante gira com a mão,
+      // a alavanca e as borboletas mexem e a cabeça sente o tranco da troca (cabine3d.ts)
+      const ch = this.carro.userData.chassi as Group
+      this.carro.updateMatrixWorld(true)
+      this.camera.position.copy(this.cockpit.userData.olho as Vector3).applyMatrix4(ch.matrixWorld)
+      this.camera.up.set(0, 1, 0)
+      this.camera.lookAt(o.para[0], o.para[2], -o.para[1])
+      ;(this.cockpit.userData.volante as Group).rotation.x = -this.girarVolante(this.volanteNaMao ?? rodaNaTela(c) * 4.5, dt)
+      const tranco = animarCabine(this.cockpit, c, dt, true, this.trocaForcada)
+      this.camera.translateZ(-TRANCO_CAMERA.anda * tranco); this.camera.rotateX(-TRANCO_CAMERA.acena * tranco)
+      this.verPorFora(false)
+      // o teto a ~8 cm do olho: o corte da câmera bem perto (senão o interior pisca)
+      if (this.camera.fov !== o.fov || this.camera.near !== 0.06) { this.camera.fov = o.fov; this.camera.near = 0.06; this.camera.updateProjectionMatrix() }
+      return
+    }
     // de fora (replay ou espectador), o carro do jogador aparece inteiro, mesmo com a câmera de dentro escolhida
     if (this.cockpit.visible) { this.cockpit.visible = false; this.verPorFora(true) }
     this.camera.position.set(o.de[0], o.de[2], -o.de[1])
     this.camera.up.set(0, 1, 0)
     this.camera.lookAt(o.para[0], o.para[2], -o.para[1])
+    if (o.rol) this.camera.rotateZ(o.rol)
     if (this.camera.fov !== o.fov || this.camera.near !== 0.3) { this.camera.fov = o.fov; this.camera.near = 0.3; this.camera.updateProjectionMatrix() }
   }
 
@@ -1245,8 +1362,15 @@ export class Cena3D {
    * quem vem pela pista, e esconde os carros da corrida. A câmera passa a balançar na frente
    * dele (`olharPodio`) até `esconderPodio`.
    */
-  mostrarPodio(top: readonly NoPodio[]) {
+  mostrarPodio(top: readonly NoPodio[], fim?: Omit<OpcoesFim, "pista" | "leve">) {
     this.esconderPodio()
+    // o fim de corrida de cinema (fim-de-corrida.ts, estudo 22): o palco se põe sozinho na pista
+    if (fim) {
+      const g = montarCerimonia(top, { ...fim, pista: this.pista, leve: this.leve })
+      this.scene.add(g)
+      this.podio = g; this.podioT = 0
+      return
+    }
     const p = this.pista, i = Math.round(40 / PASSO) % p.n, h = p.rumo[i]
     const g = montarPodio(top)
     g.position.set(p.x[i], p.z[i], -p.y[i])
@@ -1258,6 +1382,7 @@ export class Cena3D {
 
   esconderPodio() {
     if (!this.podio) return
+    ;(this.podio.userData.cerimonia as Cerimonia | undefined)?.destruir()
     this.scene.remove(this.podio); soltar(this.podio)
     this.podio = null
     this.carro.visible = true
@@ -1270,10 +1395,20 @@ export class Cena3D {
   private olharPodio(h: number) {
     const g = this.podio!, c = PODIO.cam
     this.podioT += h
-    animarPodio(g, this.podioT)
+    const fim = g.userData.cerimonia as Cerimonia | undefined
+    if (fim) fim.quadro(this.podioT)
+    else animarPodio(g, this.podioT)
     this.carro.visible = false; this.fantasma.visible = false; this.cockpit.visible = false; this.linha.mesh.visible = false
     this.verPorFora(true)
     for (const r of this.rivais) r.visible = false
+    if (fim) {
+      // a câmera do roteiro (os cortes de cada etapa)
+      this.camera.position.copy(fim.de); this.camPos.copy(fim.de)
+      this.camera.up.set(0, 1, 0)
+      this.camera.lookAt(fim.para)
+      if (Math.abs(this.camera.fov - fim.fov) > 0.05 || this.camera.near !== 0.3) { this.camera.fov = fim.fov; this.camera.near = 0.3; this.camera.updateProjectionMatrix() }
+      return
+    }
     const a = c.balanco * Math.sin(this.podioT * c.vel)
     // um pouco mais longe no começo: a câmera chega perto do pódio nos primeiros segundos
     const d = c.dist + 10 * Math.exp(-this.podioT * 0.8)
@@ -1285,6 +1420,7 @@ export class Cena3D {
 
   destruir() {
     this.parabrisa?.destruir()
+    this.chuvaNaPista.destruir()
     soltar(this.scene)
     this.retrovisor.destruir()
     this.renderer.dispose()

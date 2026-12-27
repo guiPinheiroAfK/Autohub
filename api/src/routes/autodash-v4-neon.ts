@@ -1,5 +1,5 @@
 import { sql } from "../db/client.ts"
-import { FANTASMA, type RepoV4, SALA, rotasV4 } from "./autodash-v4.ts"
+import { FANTASMA, type RepoV4, SALA, SORTEIO, rotasV4 } from "./autodash-v4.ts"
 import { type Pacote, type RepoProgresso, rotasProgressoV4 } from "./autodash-v4-progresso.ts"
 
 /** As rotas da V4 com o banco de verdade (Neon). Tabelas das migrações v9 e v10. */
@@ -87,6 +87,15 @@ export function repoNeon(): RepoV4 {
     },
     async fecharSala(code) {
       await sql`DELETE FROM autodash_v4_salas WHERE code = ${code}`
+    },
+    async salaDeSorteio(fisica) {
+      const [s] = await sql`
+        SELECT code FROM autodash_v4_salas
+        WHERE pista = ${SORTEIO.pista} AND fisica = ${fisica}
+          AND criado_em > now() - make_interval(secs => ${SORTEIO.vale})
+        ORDER BY criado_em ASC LIMIT 1
+      `
+      return s?.code ?? null
     },
   }
 }

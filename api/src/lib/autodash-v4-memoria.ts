@@ -2,7 +2,7 @@
  * Banco em memória para as rotas da V4 (routes/autodash-v4.ts): usado pelos testes e por um
  * servidor de teste local, que não têm o segredo do Neon. Não é usado pelo app.
  */
-import { FANTASMA, type FantasmaSalvo, type RepoV4, SALA, type Sala } from "../routes/autodash-v4.ts"
+import { FANTASMA, type FantasmaSalvo, type RepoV4, SALA, SORTEIO, type Sala } from "../routes/autodash-v4.ts"
 import type { Pacote, RepoProgresso } from "../routes/autodash-v4-progresso.ts"
 
 interface Sinal { peerId: string; nome: string; oferta: string; resposta: string | null; em: number }
@@ -61,6 +61,11 @@ export function repoMemoria(agora: () => number = Date.now): RepoV4 {
     },
     async fecharSala(code) {
       salas.delete(code)
+    },
+    async salaDeSorteio(fisica) {
+      const abertas = [...salas.values()].filter((s) => s.pista === SORTEIO.pista && s.fisica === fisica && agora() - s.criada < SORTEIO.vale * 1000)
+      abertas.sort((a, b) => a.criada - b.criada)
+      return abertas[0]?.code ?? null
     },
   }
 }

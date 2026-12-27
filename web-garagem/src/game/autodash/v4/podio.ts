@@ -50,7 +50,7 @@ export const PODIO = {
 }
 
 /** Papel picado caindo sobre o pódio: pontos coloridos que descem balançando e voltam lá de cima. */
-function montarConfete(): Points {
+export function montarConfete(): Points {
   const C = PODIO.confete, base = new Float32Array(3 * C.n), cores = new Float32Array(3 * C.n)
   const paleta = [[1, 0.85, 0.2], [0.95, 0.95, 0.95], [0.85, 0.1, 0.16], [0.2, 0.55, 0.95], [0.2, 0.8, 0.4]]
   let semente = 7
@@ -70,8 +70,15 @@ function montarConfete(): Points {
 
 export type PosePiloto = "vitoria" | "aceno" | "parado"
 
-/** O que muda no piloto além das cores: sem `pele` ele está de capacete; `capaceteNaMao` (sem capacete na cabeça) o segura na mão direita. */
-export interface OpcoesPiloto { pele?: number; capaceteNaMao?: boolean }
+/**
+ * O que muda no piloto além das cores: sem `pele` ele está de capacete; `capaceteNaMao` (sem
+ * capacete na cabeça) o segura na mão direita. `pernas` (o fim de corrida, fim-de-corrida.ts):
+ * cada perna num grupo preso no quadril (`userData.pernas`), para andar e correr.
+ */
+export interface OpcoesPiloto { pele?: number; capaceteNaMao?: boolean; pernas?: boolean }
+
+/** m do chão ao quadril, onde a perna gira (`OpcoesPiloto.pernas`). */
+export const QUADRIL = 0.9
 
 /**
  * Junta as malhas foscas (Lambert) que são filhas diretas de `g` numa só, com a cor de cada uma
@@ -123,12 +130,16 @@ export function montarPiloto(terno: number, detalhe: number, pose: PosePiloto = 
   const por = (geo: BufferGeometry, mat: MeshLambertMaterial | MeshPhongMaterial, x: number, y: number, z = 0, pai: Group = g) => {
     const m = new Mesh(geo, mat); m.position.set(x, y, z); pai.add(m); return m
   }
-  // pernas: uma cápsula cada, com a faixa do lado de fora e a bota
+  // pernas: uma cápsula cada, com a faixa do lado de fora e a bota (com `pernas`, num grupo no
+  // quadril: as mesmas peças, o desenho em pé é o mesmo)
   for (const s of [-1, 1]) {
-    por(new CapsuleGeometry(0.083, 0.7, 4, 12), pano, s * 0.1, 0.5)
-    por(new BoxGeometry(0.014, 0.62, 0.05), enfeite, s * 0.183, 0.52)
-    const bota = por(new CapsuleGeometry(0.06, 0.12, 4, 10), preto, s * 0.1, 0.06, 0.04)
+    const perna = o.pernas ? new Group() : g, dy = o.pernas ? -QUADRIL : 0
+    if (o.pernas) { perna.position.set(0, QUADRIL, 0); g.add(perna) }
+    por(new CapsuleGeometry(0.083, 0.7, 4, 12), pano, s * 0.1, 0.5 + dy, 0, perna)
+    por(new BoxGeometry(0.014, 0.62, 0.05), enfeite, s * 0.183, 0.52 + dy, 0, perna)
+    const bota = por(new CapsuleGeometry(0.06, 0.12, 4, 10), preto, s * 0.1, 0.06 + dy, 0.04, perna)
     bota.rotation.x = Math.PI / 2; bota.scale.set(1.1, 1, 0.8)
+    if (o.pernas) { fundir(perna); g.userData.pernas = [...((g.userData.pernas as Group[] | undefined) ?? []), perna] }
   }
   // quadril e tronco (mais largo nos ombros), cinto, zíper, faixas e os patrocínios do peito
   por(new CapsuleGeometry(0.1, 0.16, 4, 12), pano, 0, 0.94).rotation.z = Math.PI / 2
@@ -211,7 +222,7 @@ function placa(nomes: readonly string[]): Mesh {
  * O troféu (a taça de ouro, uns 45 cm): a base, a haste e a taça com as duas alças, de pé em +y.
  * Vai de cabeça para baixo na mão erguida (o braço aponta para cima: o "baixo" do braço é o céu).
  */
-function trofeu(): BufferGeometry {
+export function trofeu(): BufferGeometry {
   return mergeGeometries([
     new CylinderGeometry(0.07, 0.08, 0.06, 14).translate(0, 0.03, 0),
     new CylinderGeometry(0.018, 0.025, 0.16, 10).translate(0, 0.14, 0),
@@ -221,7 +232,7 @@ function trofeu(): BufferGeometry {
 }
 
 /** A garrafa de champanhe (1,5 L, ~35 cm), o gargalo para −y (para fora da mão, ao longo do braço). */
-function garrafa(): BufferGeometry {
+export function garrafa(): BufferGeometry {
   return mergeGeometries([
     new CylinderGeometry(0.05, 0.05, 0.22, 12).translate(0, -0.11, 0),
     new CylinderGeometry(0.02, 0.05, 0.08, 12).translate(0, -0.26, 0),
@@ -229,7 +240,7 @@ function garrafa(): BufferGeometry {
   ].map((x) => x.toNonIndexed()), false)!
 }
 /** m da mão à boca da garrafa (ao longo do braço). */
-const BOCA = 0.36
+export const BOCA = 0.36
 
 /** O jato: gotas e espuma (pontos claros) que saem da boca da garrafa, caem e somem. */
 function montarJato(): Points {
@@ -249,19 +260,36 @@ function montarJato(): Points {
 export interface NoPodio { nome: string; def: CarroDef; visual: VisualCarro; piloto?: VisualPiloto }
 
 /**
+ * Os degraus (um por quem está no pódio), as faixas de ouro, prata e bronze e a placa com os
+ * nomes: três chamadas (antes eram duas por degrau e a placa).
+ */
+export function montarDegraus(top: readonly { nome: string }[]): Group {
+  const g = new Group(), n = Math.min(3, top.length)
+  const brancos: BufferGeometry[] = [], faixas: BufferGeometry[] = []
+  for (let k = 0; k < n; k++) {
+    const d = PODIO.degraus[k]
+    brancos.push(new BoxGeometry(PODIO.largura, d.alto, PODIO.fundo).translate(d.x, d.alto / 2, 0).toNonIndexed())
+    const f = new BoxGeometry(PODIO.largura + 0.02, 0.12, PODIO.fundo + 0.02).translate(d.x, d.alto - 0.05, 0).toNonIndexed()
+    pintarVertices(f, PODIO.medalhas[k]); faixas.push(f)
+  }
+  if (n) {
+    g.add(new Mesh(mergeGeometries(brancos, false)!, new MeshLambertMaterial({ color: 0xe9eaec })))
+    g.add(new Mesh(mergeGeometries(faixas, false)!, new MeshPhongMaterial({ vertexColors: true, shininess: 80 })))
+  }
+  g.add(placa(top.map((q) => q.nome)))
+  return g
+}
+
+/**
  * O pódio montado com até três (na ordem de chegada). O piloto usa as cores do carro dele.
  * `userData.pilotos` (para animar os braços) e `userData.centro` (y da mira da câmera).
  */
 export function montarPodio(top: readonly NoPodio[]): Group {
   const g = new Group()
-  const branco = new MeshLambertMaterial({ color: 0xe9eaec })
   const pilotos: Group[] = []
+  g.add(montarDegraus(top))
   top.slice(0, 3).forEach((q, k) => {
     const d = PODIO.degraus[k]
-    const degrau = new Mesh(new BoxGeometry(PODIO.largura, d.alto, PODIO.fundo), branco)
-    degrau.position.set(d.x, d.alto / 2, 0); g.add(degrau)
-    const faixa = new Mesh(new BoxGeometry(PODIO.largura + 0.02, 0.12, PODIO.fundo + 0.02), new MeshPhongMaterial({ color: PODIO.medalhas[k], shininess: 80 }))
-    faixa.position.set(d.x, d.alto - 0.05, 0); g.add(faixa)
     const cor = coresDe(q.visual)
     // sem o capacete, de boné (traje.ts): o jogador com o traje dele, os rivais com o padrão
     const traje = coresDoPiloto(q.piloto ?? PILOTO_PADRAO, cor)
@@ -276,7 +304,6 @@ export function montarPodio(top: readonly NoPodio[]): Group {
     carro.position.set(onde.x, 0, onde.z)
     g.add(carro)
   })
-  g.add(placa(top.map((q) => q.nome)))
   // o troféu na mão direita do vencedor (erguida) e a garrafa na esquerda de cada um
   const ouro = new MeshPhongMaterial({ color: 0xe8b81a, shininess: 110, specular: 0xfff1b0 }), vidro = new MeshPhongMaterial({ color: 0x1f4d2b, shininess: 120, specular: 0x88aa99 })
   const garrafas: Group[] = []
@@ -300,13 +327,26 @@ export function montarPodio(top: readonly NoPodio[]): Group {
   return g
 }
 
+/** O papel picado (montarConfete) no tempo `t` (s): cada um cai no seu ritmo e balança de lado, como papel. */
+export function animarConfete(cf: Points, t: number) {
+  const C = PODIO.confete, base = cf.userData.base as Float32Array, pos = cf.geometry.attributes.position, a = pos.array as Float32Array
+  for (let k = 0; k < C.n; k++) {
+    const v = C.cai * (0.7 + 0.6 * ((k * 37) % 11) / 10)
+    a[3 * k + 1] = (((base[3 * k + 1] - v * t) % C.alto) + C.alto) % C.alto
+    a[3 * k] = base[3 * k] + 0.35 * Math.sin(t * 2.3 + k)
+    a[3 * k + 2] = base[3 * k + 2] + 0.25 * Math.cos(t * 1.9 + k * 0.7)
+  }
+  pos.needsUpdate = true
+}
+
 /** Os braços erguidos balançam um pouco (comemoração) e o papel picado cai. `t` em segundos. */
 export function animarPodio(g: Group, t: number) {
+  // (o laço do papel picado aqui dentro, e não chamando animarConfete: separado, o V8 não o
+  // otimizava junto e o quadro do pódio de antes passava de ~130 para ~290 B)
   const cf = g.userData.confete as Points | undefined
   if (cf) {
     const C = PODIO.confete, base = cf.userData.base as Float32Array, pos = cf.geometry.attributes.position, a = pos.array as Float32Array
     for (let k = 0; k < C.n; k++) {
-      // cada um cai no seu ritmo e balança de lado, como papel
       const v = C.cai * (0.7 + 0.6 * ((k * 37) % 11) / 10)
       a[3 * k + 1] = (((base[3 * k + 1] - v * t) % C.alto) + C.alto) % C.alto
       a[3 * k] = base[3 * k] + 0.35 * Math.sin(t * 2.3 + k)

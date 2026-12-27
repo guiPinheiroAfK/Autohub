@@ -10,6 +10,7 @@ const POR_QUE_HORA: Partial<Record<NomeAmbiente, string>> = {
   cidade: "O Circuito do Centro é sempre à noite.",
   quarto: "O quarto é de noite, com o abajur aceso.",
   subsolo: "No subsolo a luz é sempre a dos tubos do teto.",
+  toquio: "Shibuya é sempre à noite, com o neon aceso.",
 }
 
 /**

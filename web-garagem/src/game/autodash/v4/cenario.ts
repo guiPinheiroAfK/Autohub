@@ -5,13 +5,21 @@
 import { BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, OctahedronGeometry, PlaneGeometry, type Scene, Vector3 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { PISTA_ARRANCADA } from "./arrancada"
+import { PNEUS } from "./bordas"
 import { naFrenteDasGaragens } from "./pit"
-import { type Pista, pontoLateral } from "./pista"
+import { type NomeAmbiente, type Pista, pontoLateral } from "./pista"
 import { type Altura, type Lampada, type Mancha, type PocaDeLuz, acenderLampadas, arquibancada, boxes, caixa, direcaoDaSombra, livre, matOutdoor, sorteio } from "./cenario-pecas"
 import { type Ambiente, ambienteDe } from "./ambiente"
 import { climaDe } from "./clima"
 import { type PeDoMorro, baloes, ceu, estrelas, lua, morros, nuvens } from "./cenario-ceu"
 import { areaAoLado, naArea } from "./entorno3d"
+import { FUNDO_VIVO, FundoVivo, PECAS, type VidaDaTerra } from "./fundo-vivo"
+import { vidaDaSerra } from "./cenario-serra"
+import { vidaDoPorto } from "./cenario-porto"
+import { vidaDoLitoral } from "./cenario-litoral"
+import { vidaDoSertao } from "./cenario-sertao"
+import { vidaDaRodovia } from "./cenario-rodovia"
+import { vidaDaCidade } from "./cenario-cidade"
 
 const MARCAS = [["AUTOHUB", "#111827", "#facc15"], ["AUTODASH", "#d11a2a", "#ffffff"], ["V4", "#1d4ed8", "#ffffff"], ["GARAGEM", "#f8fafc", "#111827"]] as const
 
@@ -19,7 +27,7 @@ const MARCAS = [["AUTOHUB", "#111827", "#facc15"], ["AUTODASH", "#d11a2a", "#fff
  * Monta tudo em volta da pista. Devolve o que precisa acompanhar a câmera (céu).
  * `alt` assenta cada coisa no chão (com relevo a pista sobe e desce).
  */
-export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Ambiente = ambienteDe(p), corChao?: number): { ceu: Mesh; bandeiras: Mesh[]; evitar: (x: number, y: number) => boolean; manchas: Mancha[] } {
+export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Ambiente = ambienteDe(p), corChao?: number): { ceu: Mesh; bandeiras: Mesh[]; evitar: (x: number, y: number) => boolean; manchas: Mancha[]; pneus: { pilha: InstancedMesh; faixa: InstancedMesh; onde: Float32Array } } {
   const { cx, cy, raio } = caixa(p)
   const ceuM = ceu(2200, amb); ceuM.renderOrder = -1
   if (amb.estrelas) ceuM.add(estrelas(2000), lua(1900, amb.sol.pos))
@@ -44,8 +52,17 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   if (amb.nuvens && !amb.interior) s.add(nuvens(cx, cy, raio + 600, amb))
   const evitar: ((x: number, y: number) => boolean)[] = [], manchas: Mancha[] = []
   if (amb.extras) evitar.push(...amb.extras(s, p, alt, manchas, amb.sol.pos, !!amb.escuro, amb.clima ?? climaDe("pista", "seco")))
-  // a mata ao longe, entre as árvores da beira e o pé dos morros (o plano deixa de ser vazio)
+  // o fundo vivo da terra (estudo 22, frente 8): antes da mata e do entorno, que desviam dele
   const peP = pe(rPerto, hPerto)
+  const vida = amb.interior || FUNDO_VIVO.desligado || p.def.id === PISTA_ARRANCADA.id ? undefined : VIDA[p.def.ambiente ?? "dia"]
+  if (vida) {
+    const ate = peP ? rPerto - peP.largura * 0.6 : rPerto * 0.85
+    const f = new FundoVivo(s, p, alt, amb, (x, y) => evitar.some((e) => e(x, y)), ate, 5000 + [...p.def.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7))
+    f.peDoMorro = peP ? rPerto - peP.largura : rPerto
+    vida(f); f.aviao(); f.fechar()
+    evitar.push(f.ocupa)
+  }
+  // a mata ao longe, entre as árvores da beira e o pé dos morros (o plano deixa de ser vazio)
   if (peP && amb.arvores && (amb.arvore ?? "pinheiro") !== "palmeira" && !amb.rodovia) {
     s.add(mataAoLonge(p, alt, amb, (x, y) => evitar.some((e) => e(x, y)), raio + 40, rPerto - peP.largura * 0.6, cx, cy))
   }
@@ -73,11 +90,11 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
     s.add(obj)
   }
 
-  // pneus empilhados por fora das curvas fechadas, encostados no muro
+  // pneus empilhados por fora das curvas fechadas, encostados no muro (onde a física deles vale: bordas.ts PNEUS)
   const pneus: { x: number; y: number; z: number }[] = []
   for (const c of amb.interior ? [] : p.curvas) {
-    if (c.raio > 120) continue
-    for (let i = c.ini - 20; i < c.fim + 10; i += 2) {
+    if (c.raio > PNEUS.raio) continue
+    for (let i = c.ini - PNEUS.antes; i < c.fim + PNEUS.depois; i += 2) {
       for (const camada of [0, 1]) {
         const q = pontoLateral(p, i, -c.lado * (p.muro + 0.5 + camada * 0.7))
         pneus.push({ ...q, z: p.z[(i + p.n) % p.n] })
@@ -95,6 +112,9 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
     if (k % 2 === 0) manchas.push({ x: q.x + luz.dx * recuo, y: q.y - luz.dz * recuo, z: q.z + 0.02, larg: 1.3 + recuo, comp: 1.3, angulo: luz.angulo })
   })
   s.add(pilha, faixa)
+  // onde cada pilha fica (x, chão, z do Three): a pancada as derruba e joga (pneus-da-barreira3d.ts)
+  const ondePneus = new Float32Array(pneus.length * 3)
+  pneus.forEach((q, k) => { ondePneus[3 * k] = q.x; ondePneus[3 * k + 1] = q.z; ondePneus[3 * k + 2] = -q.y })
 
   // placas de patrocínio nas retas, por fora. Juntas numa malha por marca: eram uma malha,
   // uma textura e uma chamada de desenho a cada 90 m de reta, e numa pista longa passavam
@@ -131,7 +151,7 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
   // mais vida (estudo 01): torcida na grade da largada e balões ao longe, de dia
   if (amb.boxes !== false) { const t = torcida(p); if (t) s.add(t) }
   if (!amb.escuro && !amb.interior) s.add(baloes(cx, cy, raio))
-  return { ceu: ceuM, bandeiras, evitar: (x, y) => evitar.some((f) => f(x, y)), manchas }
+  return { ceu: ceuM, bandeiras, evitar: (x, y) => evitar.some((f) => f(x, y)), manchas, pneus: { pilha, faixa, onde: ondePneus } }
 }
 
 /**
@@ -222,4 +242,76 @@ export function mataAoLonge(p: Pista, alt: Altura, amb: Ambiente, evitar: (x: nu
   })
   malha.count = pontos.length
   return malha
+}
+
+/**
+ * O Autódromo no interior (estudo 22, frente 8; dono: "cenário vivo… que cria uma história daquela
+ * terra"): a cidadezinha ao pé da serra no horizonte, com a torre da matriz; perto, a vila de casas
+ * de telha com a caixa d'água azul, a igreja, a caixa d'água da cidade e a antena; a usina de cana
+ * com a chaminé soltando fumaça e o canavial em volta; a fazenda com o gado; a estrada vicinal com
+ * o caminhão de cana, o ônibus e a moto; andorinhas e urubus no céu e pipa em cima da vila.
+ */
+export const vidaDoAutodromo: VidaDaTerra = (f) => {
+  const r = f.rnd
+  // a cidadezinha no horizonte, em dois trechos (casario baixo, a torre da igreja e a caixa d'água)
+  for (let k = 0; k < 2; k++) { const a = r() * 6.3; f.silhueta(f.peDoMorro * 0.97, a, a + 0.28 + r() * 0.15, 0x8a8f8a, [5, 14], 0.07) }
+  // a vila perto, com a igreja matriz no meio
+  const c = f.longe(80, 380, 30)
+  if (c) {
+    const CORES = [0xf5e6c8, 0xcfe3f0, 0xf2d0c4, 0xe6efc9, 0xf7f1e1, 0xfde68a, 0xe8c9a0]
+    f.por(PECAS.igreja(), c.x, c.y, { giro: r() * 6.3, r: 12 })
+    const casas = f.vila(c, 22, 85, (k) => PECAS.casa(CORES[k % CORES.length], [0xa3552f, 0x9a3412, 0xb45309][k % 3], r() < 0.7, 6 + r() * 3, 5 + r() * 2))
+    const cd = f.perto(c, 90, 4); if (cd) f.por(PECAS.caixaDagua(), cd.x, cd.y, { r: 4 })
+    if (casas[0]) f.varal(casas[0].x + 6, casas[0].y + 6, casas[0].giro)
+    if (casas[3]) f.fumaca(casas[3].x, casas[3].y, 4.5, { cor: 0xd8d8d8, tam: 0.9, sobe: 14, puffs: 5 })
+    f.gente(c, 7, 30, [0xd11a2a, 0x2f7fd6, 0xf5c518, 0xf4f4f4, 0x18a39a])
+    f.pipas(c, 4, 50)
+  }
+  const an = f.longe(150, 600, 4); if (an) f.por(PECAS.antena(46), an.x, an.y, { r: 4 })
+  // a usina de cana: galpões, duas chaminés com fumaça e o canavial em volta
+  const u = f.longe(200, 600, 40)
+  if (u) {
+    f.por(PECAS.galpao(0xc9c2b4, 36, 18, 10), u.x, u.y, { giro: u.rumo, r: 22 })
+    for (const k of [0, 1]) {
+      const q = f.perto(u, 40, 4)
+      if (!q) continue
+      f.por(PECAS.chamine(30 + k * 6), q.x, q.y, { r: 4 })
+      f.fumaca(q.x, q.y, 31 + k * 6, { cor: 0xe4e4e0, tam: 3, sobe: 55, puffs: 7, periodo: 12 })
+    }
+    for (let k = 0; k < 7; k++) {
+      const q = f.perto(u, 160, 30)
+      if (q) f.por([{ g: new BoxGeometry(60, 0.5, 40), cor: k % 2 ? 0x7a9a3a : 0x9aa84a }], q.x, q.y, { giro: u.rumo + (r() - 0.5) * 0.3, r: 30 })
+    }
+  }
+  // a fazenda: a sede e o gado pastando
+  const fz = f.longe(60, 300, 10)
+  if (fz) {
+    f.por(PECAS.casa(0xf4efe2, 0x9a3412, false, 12, 8, 3.2), fz.x, fz.y, { giro: r() * 6.3, r: 9 })
+    for (let k = 0; k < 7; k++) { const q = f.perto(fz, 45, 1.5); if (q) f.por(PECAS.vaca([0xf5f5f4, 0x3f3f46, 0x8b5a2b, 0xe7e5e4][k % 4]), q.x, q.y, { giro: r() * 6.3, r: 1.5 }) }
+  }
+  // os sítios espalhados, com o curral e o gado
+  // o bairro do outro lado, com a capela e o campinho de futebol de terra
+  const b = f.longe(80, 420, 30)
+  if (b) {
+    f.por(PECAS.capela(), b.x, b.y, { giro: r() * 6.3, r: 10 })
+    f.vila(b, 12, 60, (k) => PECAS.casa([0xf2d0c4, 0xcfe3f0, 0xfde68a, 0xe6efc9][k % 4], 0x9a3412, r() < 0.6))
+    const cp = f.perto(b, 70, 22)
+    if (cp) {
+      const g = r() * 6.3
+      f.por([{ g: new BoxGeometry(40, 0.1, 24), cor: 0xa8825a }, ...[-20, 20].flatMap((x) => [{ g: new BoxGeometry(0.15, 2.2, 0.15).translate(x, 1.1, -3.6), cor: 0xf4f4f4 }, { g: new BoxGeometry(0.15, 2.2, 0.15).translate(x, 1.1, 3.6), cor: 0xf4f4f4 }, { g: new BoxGeometry(0.15, 0.15, 7.3).translate(x, 2.2, 0), cor: 0xf4f4f4 }])], cp.x, cp.y, { giro: g, r: 22 })
+      f.gente(cp, 10, 14, [0xd11a2a, 0xf5c518, 0x2f7fd6, 0xf4f4f4], 0.9)
+    }
+    f.pipas(b, 3, 40)
+  }
+  f.sitios(f.quantos(12), { casa: (k) => PECAS.casa([0xf4efe2, 0xe9d9b8, 0xd9e6da][k % 3], 0x9a3412, k % 2 === 0), bicho: (k) => PECAS.vaca([0xf5f5f4, 0x3f3f46, 0x8b5a2b][k % 3]), de: 60, ate: 520 })
+  // a estrada vicinal com o trânsito da roça
+  f.estrada(520, 7, 0x4a4d52, [PECAS.caminhao(0x2e7d32, 0x8a6a3a, 2.4), PECAS.carro(0xd11a2a), PECAS.onibus(0xf4f4f4, 0x1d4ed8), PECAS.moto(0xd11a2a), PECAS.carro(0xe2e8f0), PECAS.caminhao(0x1d4ed8, 0xe5e7eb)], 16, { de: 60, ate: 450 })
+  f.estrada(420, 6, 0x8a6a4a, [PECAS.carroca(), PECAS.carro(0x2f7fd6), PECAS.moto(0x1f2937), PECAS.tanque(0xd8d8d8, 0xe9edf0)], 9, { de: 50, ate: 380 })
+  f.bandos(f.quantos(5), 9, 0x2a2a30, { altura: [30, 70], raio: [25, 60], vel: 11 })
+  f.bandos(1, 6, 0x141414, { altura: [90, 140], raio: [50, 90], vel: 7, envergadura: 2.2 })
+}
+
+/** O fundo vivo de cada terra (estudo 22, frente 8). Shibuya, Quarto e Subsolo têm o deles. */
+const VIDA: Partial<Record<NomeAmbiente, VidaDaTerra>> = {
+  dia: vidaDoAutodromo, serra: vidaDaSerra, porto: vidaDoPorto, litoral: vidaDoLitoral, sertao: vidaDoSertao, rodovia: vidaDaRodovia, cidade: vidaDaCidade,
 }

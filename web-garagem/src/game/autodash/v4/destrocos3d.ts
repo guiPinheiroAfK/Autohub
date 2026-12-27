@@ -18,17 +18,24 @@ import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, 
 
 export const DESTROCOS = {
   /** Peças no pool e faíscas no pool. */
-  pecas: 64, faiscas: 320,
+  pecas: 96, faiscas: 400,
   /** Restituição e atrito no quique, giro que sobra a cada quique, e abaixo de que m/s a peça deita e para. */
   quica: 0.32, atrito: 0.5, giroQuica: 0.6, para: 0.35,
   /** s que a peça fica no chão antes de sumir, e o arrasto do ar (1/s). */
   fica: 8, ar: 0.25,
   /** Força da batida (0..1, bordas.ts forcaDaBatida) a partir da qual solta peça; peças e cacos com a força cheia. */
-  minimo: 0.12, porBatida: 9, cacos: 6,
+  minimo: 0.12, porBatida: 14, cacos: 8,
+  /**
+   * A pancada de verdade (dono, 27/12): a partir da força `paineis[0]` saem também até
+   * `paineis[1]` pedaços grandes de lataria (para-choque, spoiler, tampa: 3× uma lasca, ~0,6 m).
+   */
+  paineis: [0.45, 3] as const,
   /** m/s do tranco para fora e para cima com a força cheia. */
-  tranco: 6, sobe: 4,
+  tranco: 7, sobe: 4.5,
   /** Faíscas: s de vida (de, até), m/s de espalhar, por batida cheia, e por s raspando de capota. */
-  vida: [0.3, 0.5] as const, espalha: 5, faiscasPorBatida: 60, raspando: 220,
+  vida: [0.3, 0.5] as const, espalha: 6, faiscasPorBatida: 110, raspando: 220,
+  /** Gráficos leves (o celular): esta fração das peças e das faíscas de cada batida. */
+  leve: 0.5,
 }
 
 const G = 9.81
@@ -96,8 +103,12 @@ export class Destrocos {
   private cor = new Color()
   private eixo = new Vector3()
 
-  constructor() {
+  /** Fração das peças e faíscas de cada batida (1; DESTROCOS.leve nos gráficos leves). */
+  private readonly quanto: number
+
+  constructor(leve = false) {
     const D = DESTROCOS
+    this.quanto = leve ? D.leve : 1
     this.pos = new Float32Array(3 * D.pecas); this.vel = new Float32Array(3 * D.pecas)
     this.rot = new Float32Array(4 * D.pecas); this.giro = new Float32Array(3 * D.pecas)
     this.escala = new Float32Array(D.pecas); this.noChao = new Float32Array(D.pecas).fill(NaN)
@@ -130,9 +141,12 @@ export class Destrocos {
   batida(x: number, y: number, z: number, vx: number, vz: number, nx: number, nz: number, forca: number, cor: number) {
     const D = DESTROCOS
     if (forca < D.minimo) return
-    const f = Math.min(1, forca), n = Math.round(D.porBatida * f), cacos = Math.round(D.cacos * f)
+    const f = Math.min(1, forca), q = this.quanto, n = Math.round(D.porBatida * f * q), cacos = Math.round(D.cacos * f * q)
     for (let k = 0; k < n + cacos; k++) this.soltar(x, y, z, vx, vz, nx, nz, f, k < n ? (k % 3 === 2 ? 0x1b1c20 : cor) : 0x9fc4dd, k < n ? 0.6 + 0.8 * this.sorte() : 0.25 + 0.2 * this.sorte())
-    this.fagulhas(x, y, z, vx, vz, Math.round(D.faiscasPorBatida * f))
+    // os pedaços grandes: na cor do carro (um de fibra preta a cada três), saem mais devagar e altos
+    const P = D.paineis, grandes = f < P[0] ? 0 : Math.max(1, Math.round(P[1] * (f - P[0]) / (1 - P[0]) * q))
+    for (let k = 0; k < grandes; k++) this.soltar(x, y, z, vx, vz, nx, nz, f * 0.8, k === 2 ? 0x1b1c20 : cor, 2.4 + 0.8 * this.sorte())
+    this.fagulhas(x, y, z, vx, vz, Math.round(D.faiscasPorBatida * f * q))
   }
 
   /** Raspando no chão (capotando de teto ou de lado) por `dt` s: as faíscas saem do ponto de contato. */

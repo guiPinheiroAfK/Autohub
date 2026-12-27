@@ -1,5 +1,6 @@
 // O replay aberto: toca a fita (replay.ts) na cena do jogo, com as câmeras de camera-replay.ts, e
 // tira a foto. A página (Replay.tsx) manda; o jogo chama `quadro` no lugar do desenho dele.
+import { type Barreira, temPneus } from "./bordas"
 import { OuvidoDaCamera } from "./som-de-fora"
 import { type CameraReplay, type Heli, ORBITA, type Orbita, ajustarOrbita, cameraDeTv, cameraDoAlto, cameraLivre } from "./camera-replay"
 import type { Pista } from "./pista"
@@ -74,14 +75,24 @@ export class SalaDeReplay {
   quadro(dt: number) {
     const f = this.fita, passo = this.tocando ? Math.min(dt, 0.1) * this.vel : 0
     if (passo > 0) this.irPara(f.t + passo >= f.dura ? 0 : f.t + passo)
+    // a fita (30 Hz) repete o quadro da batida em dois ou mais quadros da tela: a batida conta uma
+    // vez só (o som em camadas e as peças da pancada não podem sair dobrados)
+    const amb = f.ambiente, nova = passo > 0 && amb.impacto > 0 && amb.impacto !== this.impactoVisto
+    this.impactoVisto = amb.impacto
+    this.impacto = nova ? amb.impacto : 0
     this.desenhar(passo)
     const eu = f.bonecos[0], a = f.ambiente
     // o ouvido na câmera do replay (som-de-fora.ts): na de TV o carro passa por ela
     if (this.som) { this.ouvido.daCamera(this.cena.camera, dt); this.som.ouvir(this.ouvido.de(eu)) }
-    this.som?.atualizar(eu, { gas: this.tocando ? f.marcas[0].gas : 0, zebra: passo ? a.zebra : 0, grama: passo ? a.grama : 0, brita: passo ? a.brita : 0, impacto: passo ? a.impacto : 0, raspa: passo ? a.raspa : 0, ar: passo ? Math.hypot(eu.vx, eu.vy) : 0, parado: !this.tocando })
+    this.som?.atualizar(eu, { gas: this.tocando ? f.marcas[0].gas : 0, zebra: passo ? a.zebra : 0, grama: passo ? a.grama : 0, brita: passo ? a.brita : 0, impacto: this.impacto, raspa: passo ? a.raspa : 0, ar: passo ? Math.hypot(eu.vx, eu.vy) : 0, parado: !this.tocando, barreira: this.barreira })
     this.som?.rival(null)
     this.som?.sirene(null)
   }
+
+  /** O impacto deste quadro (só no primeiro quadro da tela que mostra a batida), o último visto e no que bateu. */
+  private impacto = 0
+  private impactoVisto = 0
+  private barreira: Barreira = "concreto"
 
   private desenhar(h: number) {
     const f = this.fita, c = this.cena, a = f.ambiente, eu = f.bonecos[0], m = f.marcas, n = 1 + this.elenco.rivais
@@ -98,7 +109,12 @@ export class SalaDeReplay {
       if (this.policia) this.policia.cacando = a.cacando
       c.desenharTrafego(this.transito, h, c.bloqueiosNaTela, this.policia)
     }
-    c.sentir(a.zebra, a.grama + a.brita, h ? a.impacto : 0, a.ar, a.brita, h ? a.raspa : 0, h ? a.contato : null)
+    c.sentir(a.zebra, a.grama + a.brita, h ? this.impacto : 0, a.ar, a.brita, h ? a.raspa : 0, h ? a.contato : null)
+    // no que bateu (o som): pelo lado do contato na amostra do jogador
+    if (this.impacto > 0 && a.contato) {
+      const p = this.pista, j = m[0].i, hr = p.rumo[j], lado = (a.contato.x - p.x[j]) * -Math.sin(hr) + (a.contato.y - p.y[j]) * Math.cos(hr)
+      this.barreira = temPneus(p, j, Math.sign(lado)) ? "pneus" : "concreto"
+    }
     const alvo = { x: eu.x, y: eu.y, z: c.alturaEm(eu.x, eu.y, m[0].i), psi: eu.psi, i: m[0].i }
     c.modoCamera = this.camera === "capo" ? 1 : 0
     c.olharDe = this.camera === "tv" ? cameraDeTv(this.pista, alvo)

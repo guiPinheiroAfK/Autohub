@@ -131,6 +131,9 @@ export class CorridaOnline {
     this.rodovia = ehRodovia(pista.def.id)
   }
 
+  /** A minha preparação da oficina do sorteio (o jogo monta o carro com ela); fora do sorteio, null. */
+  get prep() { return this.sessao.euJogador?.prep ?? null }
+
   /** Já terminei (com tempo ou fora): o carro sai das mãos do jogador. */
   get terminou() { return this.meuTempo !== null || this.fora }
 

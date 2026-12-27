@@ -5,7 +5,7 @@
 // jogador na grade entre os rivais (o mais rápido na pole). Depois, semáforo e N voltas. Quem
 // corta caminho na corrida leva segundos no tempo final em vez de perder a volta.
 // Sem desenho e sem Three: roda igual no teste e no jogo.
-import { hashSemente } from "./disputa"
+import { type Corredor, difS, hashSemente } from "./disputa"
 
 export const CORRIDA = {
   /**
@@ -67,6 +67,13 @@ export interface Corrida {
    * conta do box somam; `voltas` são as que faltam correr de verdade.
    */
   base: number
+  /**
+   * A direção de prova (estudo 22): s de penalidade de cada um (rival ou EU) por passar do limite na
+   * disputa, as infrações na ordem em que vieram (para o aviso) e os contatos ainda sob suspeita.
+   */
+  punicoes?: Map<string, number>
+  infracoesDirecao?: InfracaoDirecao[]
+  suspeitas?: Suspeita[]
 }
 
 /** O evento de teste (dono, 09/12: "começarmos direto na 4ª volta com pneus desgastados"). */
@@ -79,7 +86,7 @@ export const EVENTO = {
 
 export const EU = "VOCÊ"
 
-export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, classAte: null, grade: [], inicio: null, cortes: 0, cortesNaChegada: null, amarelas: 0, chegada: new Map(), abandono: new Set(), base: 0 })
+export const novaCorrida = (voltas: number): Corrida => ({ voltas, fase: "classificacao", voltasClass: 0, melhorClass: null, classAte: null, grade: [], inicio: null, cortes: 0, cortesNaChegada: null, amarelas: 0, chegada: new Map(), abandono: new Set(), base: 0, punicoes: new Map(), infracoesDirecao: [], suspeitas: [] })
 
 /** Cruzou a linha a primeira vez: acabou a volta de saída e o relógio da classificação corre. */
 export function abrirClassificacao(c: Corrida, agora: number) {
@@ -171,9 +178,12 @@ export const voltaAtual = (c: Corrida, m: number, L: number) => Math.min(c.volta
 
 /** Cortes e passadas do limite desde o verde (congelados na bandeirada). */
 export const infracoes = (c: Corrida, cortesAgora: number) => Math.max(0, c.cortes + (c.cortesNaChegada ?? cortesAgora))
-/** A primeira infração é a preta e branca (só aviso); as outras e cada ultrapassagem sob amarela somam segundos. */
+/**
+ * A primeira infração é a preta e branca (só aviso); as outras e cada ultrapassagem sob amarela somam
+ * segundos. Mais o que a direção de prova deu ao jogador (estudo 22).
+ */
 export const penalidade = (c: Corrida, cortesAgora: number) =>
-  (Math.max(0, infracoes(c, cortesAgora) - CORRIDA.advertencias) + c.amarelas) * CORRIDA.penalidade
+  (Math.max(0, infracoes(c, cortesAgora) - CORRIDA.advertencias) + c.amarelas) * CORRIDA.penalidade + (c.punicoes?.get(EU) ?? 0)
 
 export interface Resultado { nome: string; eu: boolean; tempo: number; penal: number; estimado: boolean; abandonou: boolean }
 
@@ -184,14 +194,114 @@ export function abandonar(c: Corrida, nome: string) {
   if (nome === EU && (c.fase === "corrida" || c.fase === "grade")) c.fase = "fim"
 }
 
+// ---------- a direção de prova (estudo 22) ----------
+//
+// Os rivais agora jogam duro (disputa.ts), e o dono pôs o limite: "eles não podem ficar nessas de se
+// bater na sacanagem, ou simplesmente te empurrarem pra fora da grama". O que passa disso leva a
+// penalidade de sempre (`CORRIDA.penalidade`, a mesma do corte e do safety car), para bot e jogador:
+// - batida forte por trás (acima de `DIRECAO.batida`): a culpa é de quem vem atrás, a não ser que o
+//   da frente estivesse freando de teste (aí é dele);
+// - jogar o outro para fora: depois de um contato de lado, quem veio para cima do outro leva a culpa
+//   se o outro sair do asfalto em até `DIRECAO.fora` s.
+// Toque leve de corrida (raspão, encostar no vácuo, roda com roda sem tirar ninguém) não é punido.
+
+export const DIRECAO = {
+  /** m/s: batida por trás acima disto é punida (CONTATO.batida de rivais.ts). */
+  batida: 6,
+  /** m de lado entre os centros abaixo disto: o contato é por trás... */
+  porTras: 1.3,
+  /** ... ou um à frente do outro em mais que esta fração do comprimento (de quina, por trás). */
+  sobrepoe: 0.75,
+  /** s depois de um contato de lado em que sair do asfalto conta como "jogado para fora". */
+  fora: 1.5,
+  /** m/s de lado a mais contra o outro para ser quem veio para cima (abaixo disso, ninguém). */
+  veio: 0.3,
+  /** s de cada infração. */
+  segundos: CORRIDA.penalidade,
+}
+
+export type MotivoDirecao = "batida por trás" | "jogou para fora"
+export interface InfracaoDirecao { nome: string; vitima: string; motivo: MotivoDirecao; t: number }
+export interface Suspeita { autor: string; vitima: string; ate: number }
+
+/** Quem está no contato: o nome (EU para o jogador), o carro e se estava freando de teste. */
+export interface NoContato { nome: string; c: Corredor; testando?: boolean }
+
+/** Velocidade de lado do carro (m/s, > 0 para a esquerda da pista). */
+function vLado(o: Corredor) {
+  const c = o.carro, cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+  const gx = c.vx * cp - c.vy * sp, gy = c.vx * sp + c.vy * cp
+  return -gx * Math.sin(o.proj.rumo) + gy * Math.cos(o.proj.rumo)
+}
+
+/** Só na corrida valendo, e para quem ainda não recebeu a bandeirada. */
+const julga = (c: Corrida, nome: string) => c.inicio !== null && c.fase === "corrida" && !c.chegada.has(nome) && !c.abandono.has(nome)
+
+/** Soma a penalidade de `nome`. Devolve a infração (o jogo avisa). */
+export function punir(c: Corrida, nome: string, vitima: string, motivo: MotivoDirecao, t: number): InfracaoDirecao {
+  c.punicoes ??= new Map()
+  c.infracoesDirecao ??= []
+  c.punicoes.set(nome, (c.punicoes.get(nome) ?? 0) + DIRECAO.segundos)
+  const inf = { nome, vitima, motivo, t }
+  c.infracoesDirecao.push(inf)
+  return inf
+}
+
 /**
- * A classificação final: o tempo de cada um mais a penalidade (só o jogador corta caminho).
+ * Um contato novo entre `a` e `b` (rivais.ts `colisoes`, só os `novo`), a `vn` m/s. A batida forte por
+ * trás é punida na hora; o contato de lado fica sob suspeita (`vigiarDirecao`). Devolve a infração
+ * da hora, se houve.
+ */
+export function julgarContato(c: Corrida, t: number, L: number, a: NoContato, b: NoContato, vn: number): InfracaoDirecao | null {
+  if (!julga(c, a.nome) || !julga(c, b.nome)) return null
+  const ds = difS(b.c.proj.s - a.c.proj.s, L), dl = Math.abs(b.c.proj.lado - a.c.proj.lado)
+  const comp = (a.c.carro.def.comprimento + b.c.carro.def.comprimento) / 2
+  if (dl < DIRECAO.porTras || Math.abs(ds) > DIRECAO.sobrepoe * comp) {
+    if (vn <= DIRECAO.batida) return null
+    // `tras` bateu em `frente`; freando de teste, a culpa é de quem freou
+    const [tras, frente] = ds > 0 ? [a, b] : [b, a]
+    return frente.testando ? punir(c, frente.nome, tras.nome, "batida por trás", t) : punir(c, tras.nome, frente.nome, "batida por trás", t)
+  }
+  // de lado: quem veio para cima do outro (a velocidade de lado de cada um, na direção do outro)
+  const s = Math.sign(b.c.proj.lado - a.c.proj.lado), va = s * vLado(a.c), vb = -s * vLado(b.c)
+  if (Math.abs(va - vb) < DIRECAO.veio) return null
+  const [autor, vitima] = va > vb ? [a, b] : [b, a]
+  c.suspeitas ??= []
+  // uma suspeita por par: a nova substitui a velha
+  const k = c.suspeitas.findIndex((x) => x.autor === autor.nome && x.vitima === vitima.nome)
+  if (k >= 0) c.suspeitas[k].ate = t + DIRECAO.fora
+  else c.suspeitas.push({ autor: autor.nome, vitima: vitima.nome, ate: t + DIRECAO.fora })
+  return null
+}
+
+/**
+ * A cada passo: quem saiu do asfalto logo depois de um contato de lado faz o autor levar a
+ * penalidade. `fora(nome)` diz se o carro inteiro está fora do asfalto (pit.ts foraDoAsfalto). Sem
+ * suspeita nenhuma não chama nada (o caso de quase todo passo).
+ */
+export function vigiarDirecao(c: Corrida, t: number, fora: (nome: string) => boolean): InfracaoDirecao | null {
+  const l = c.suspeitas
+  if (!l?.length) return null
+  let deu: InfracaoDirecao | null = null
+  for (let k = l.length - 1; k >= 0; k--) {
+    const x = l[k]
+    if (t > x.ate || !julga(c, x.autor)) { l.splice(k, 1); continue }
+    if (!fora(x.vitima)) continue
+    l.splice(k, 1)
+    deu = punir(c, x.autor, x.vitima, "jogou para fora", t)
+  }
+  return deu
+}
+
+/**
+ * A classificação final: o tempo de cada um mais a penalidade (o corte é só do jogador; a direção
+ * de prova pune os dois).
  * Quem ainda não chegou entra com o tempo estimado pelo que falta e a velocidade de agora.
  */
 export function resultado(c: Corrida, t: number, L: number, quem: readonly { nome: string; m: number; v: number }[], cortesAgora: number): Resultado[] {
   const ini = c.inicio ?? t, fim = c.voltas * L
   const lista = quem.map((q): Resultado => {
-    const eu = q.nome === EU, penal = eu ? penalidade(c, cortesAgora) : 0, chegou = c.chegada.get(q.nome)
+    const eu = q.nome === EU, penal = eu ? penalidade(c, cortesAgora) : (c.punicoes?.get(q.nome) ?? 0), chegou = c.chegada.get(q.nome)
     const tempo = chegou ?? (t - ini) + Math.max(0, fim - q.m) / Math.max(15, q.v)
     const abandonou = c.abandono.has(q.nome)
     return { nome: q.nome, eu, tempo: abandonou ? Infinity : tempo + penal, penal, estimado: chegou === undefined, abandonou }

@@ -458,6 +458,16 @@ export const PICAPE: CarroV4 = {
 
 /** Todos os que têm desenho, ficha e garagem: os das pistas e a picape. */
 export const GARAGEM: readonly CarroV4[] = [...CARROS, PICAPE]
+
+/**
+ * O carro da garagem de uma física: pelo id, por um dos acertos ou pela física preparada (preparacao.ts
+ * troca o id por `<id>-prep…`, e o acerto de asa por `<id>-asa-alta-prep…`). Dono, 27/12: o ZÊNITE
+ * preparado não era achado e ganhava a cabine de rua com o emblema da KAGURA.
+ */
+export function carroDaFisica(def: CarroDef): CarroV4 | undefined {
+  const id = def.id
+  return GARAGEM.find((g) => g.def.id === id || id.startsWith(`${g.def.id}-`) || g.acertos.some((a) => a.def === def || a.def.id === id || id.startsWith(`${a.def.id}-`)))
+}
 export const nomeDaClasse = (c: CarroV4) => (c.so ? "Arrancada" : CLASSES[c.classe].nome)
 
 /** O carro de quem abre o jogo. */

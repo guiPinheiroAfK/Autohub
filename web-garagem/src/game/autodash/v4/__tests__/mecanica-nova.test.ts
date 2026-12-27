@@ -8,7 +8,7 @@ import { CARROS } from "../carros"
 import { CONTROLES_PADRAO, lerControles } from "../controles"
 import { PRECO_PECA } from "../carreira"
 import { novoMundo, passoMundo, resgatar } from "../mundo"
-import { encherNitro, passoNitro } from "../nitro"
+import { encherNitro, nitroNoCorte, passoNitro } from "../nitro"
 import { PISTA_SERRA, montarPista } from "../pista"
 import {
   DADOS_EMBREAGEM, DADOS_NITRO, DADOS_SUSPENSAO, FAIXA_TURBO, GRUPOS_PREP, PREPARACAO_ORIGINAL, type Preparacao,
@@ -94,14 +94,15 @@ function mudou(a: CarroDef, b: CarroDef): string[] {
 describe("cada peça muda só o que diz", () => {
   const d = def("kitsune")
   it.each([
-    ["turbo", 1, ["id", "motor.curva"]],
-    ["turbo", 2, ["id", "motor.curva", "motor.turbo"]],
+    // (estudo 22: o turbo e o nitro também fazem o motor gastar mais com o dano ligado: `durabilidade`)
+    ["turbo", 1, ["durabilidade", "id", "motor.curva"]],
+    ["turbo", 2, ["durabilidade", "id", "motor.curva", "motor.turbo"]],
     ["suspensao", 2, ["altura", "equilibrio", "id", "suspensao"]],
     ["diferencial", 1, ["diferencial", "diferencialTravado", "id"]],
     ["diferencial", 3, ["diferencial", "diferencialTravado", "id"]],
     ["embreagem", 2, ["id", "motor.troca", "motor.volante"]],
     ["aero", 3, ["aeroFrente", "cda", "cla", "id"]],
-    ["nitro", 1, ["id", "inercia", "massa", "nitro"]],
+    ["nitro", 1, ["durabilidade", "id", "inercia", "massa", "nitro"]],
   ] as const)("%s %s", (g, k, chaves) => {
     expect(mudou(d, com(d, { [g]: k }))).toEqual([...chaves].sort())
   })
@@ -141,10 +142,10 @@ describe("turbo e compressor", () => {
     expect(empurra(g)).toBeLessThan(empurra(d) * 0.9)
   })
 
-  it("o assobio sobe com a pressão; a turbina grande assobia mais grave e mais forte", () => {
-    const vazia = somDoTurbo(0.1, 5000, 2300, 1), cheia = somDoTurbo(1, 5000, 2300, 1), grande = somDoTurbo(1, 5000, 4000, 1)
-    expect(cheia.hz).toBeGreaterThan(vazia.hz * 1.8); expect(cheia.ganho).toBeGreaterThan(vazia.ganho * 10)
-    expect(grande.hz).toBeLessThan(cheia.hz); expect(grande.ganho).toBeGreaterThan(cheia.ganho)
+  it("a turbina sobe com a pressão; a grande soa mais grave e mais forte", () => {
+    const vazia = somDoTurbo(0.1, 0.1, 5000, 2300, 1), cheia = somDoTurbo(1, 1, 5000, 2300, 1), grande = somDoTurbo(1, 1, 5000, 4000, 1)
+    expect(cheia.hz).toBeGreaterThan(vazia.hz * 1.8); expect(cheia.ganhoAr).toBeGreaterThan(vazia.ganhoAr * 10)
+    expect(grande.centro).toBeLessThan(cheia.centro); expect(grande.ganhoAr).toBeGreaterThan(cheia.ganhoAr)
   })
 })
 
@@ -293,6 +294,36 @@ describe("nitro", () => {
     const v = novoCarro(com(d, { nitro: 1 })); v.nitro = 0; v.vx = 30
     for (let i = 0; i < 10 * HZ; i++) passoNitro(v, DADOS_NITRO[1]!.nitro, false, 1, 0.4, 1 / HZ)
     expect(v.nitro).toBe(0)
+  })
+  // dono, 27/12: "o nitro não mudou quase nada na linha reta"
+  it("empurra de verdade na reta: o ZÊNITE de 100 a 280 km/h em bem menos tempo", () => {
+    const tempo = (nitro: boolean) => {
+      const n = com(def("zenite"), { nitro: 2 }), c = novoCarro(n)
+      let t = 0, de100 = -1
+      for (let i = 0; i < 40 * HZ; i++) {
+        const v = velocidade(c) * 3.6
+        if (de100 < 0 && v >= 100) { de100 = t; c.nitro = n.nitro!.carga }
+        if (de100 >= 0 && v >= 280) return t - de100
+        passoCarro(c, { volante: 0, gas: 1, freio: 0, mao: false, nitro: nitro && de100 >= 0 }, ASFALTO)
+        t += 1 / HZ
+      }
+      return Infinity
+    }
+    expect(tempo(true)).toBeLessThan(tempo(false) * 0.65)
+  })
+  it("no corte (ou no limitador) o nitro fica fechado e guarda o gás", () => {
+    const n = com(def("zenite"), { nitro: 1 }), c = novoCarro(n)
+    c.cambio.marcha = n.motor.marchas.length; c.cambio.rpm = n.motor.rpmCorte; c.vx = n.motor.marchas.at(-1)! / 3.6
+    expect(nitroNoCorte(c)).toBe("limite")
+    expect(passoNitro(c, n.nitro!, true, 1, 0, 1 / HZ)).toBe(1)
+    expect(c.nitro).toBe(n.nitro!.carga)
+    c.cambio.marcha = 3; c.vx = 40
+    expect(nitroNoCorte(c)).toBe("suba")
+    c.cambio.rpm = n.motor.rpmCorte * 0.9
+    expect(nitroNoCorte(c)).toBeNull()
+    const rua = novoCarro(com(def("kitsune"), { nitro: 1 }))
+    rua.vx = 250 / 3.6; rua.cambio.marcha = 6; rua.cambio.rpm = 5000
+    expect(nitroNoCorte(rua)).toBe("limite")
   })
   it("usado nas retas, a volta fica mais rápida; sem apertar, só pesa", () => {
     const n = com(d, { nitro: 2 }), base = volta(d).melhor

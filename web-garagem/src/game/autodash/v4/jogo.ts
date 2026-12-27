@@ -29,12 +29,14 @@ import type { CarroNoBox } from "./equipe3d"
 import { NOME_SERVICO, outroServico, planoDaParada } from "./oficina"
 import { OuvidoDaCamera } from "./som-de-fora"
 import { CENAS_ANIMACAO, VitrineAnimacoes } from "./vitrine-animacoes"
+import { CENA_PASSEIO, type OlharDoPasseio, type PontoDoPasseio, olharDoPasseio, pontosDoPasseio } from "./tour"
+import { FUNDO_VIVO } from "./fundo-vivo"
 import { type Demonstracao, devolver, etapaDe, faixaDaVitrine, novaDemonstracao, passoDaDemo, passoDaVitrine, passoDoGuincho, planoDaDemo, querDRS } from "./demonstracao"
 import { type Bancada, aplicarBancada, novaBancada } from "./bancada"
 import { GARAGENS, type Pit, vagaDe } from "./pit"
 import { difS, distanciaCorrida, vacuoAtras } from "./disputa"
 import { cruzaALinha, faiscaDoAssoalho, novoDRS, passoDRS, pedrasDaBrita } from "./efeitos-carro"
-import { DRS_REGRA, type MomentoDRS, drsNaProva, intervaloAFrente, pedeIntervalo } from "./drs"
+import { DRS_AVISO, DRS_REGRA, type MomentoDRS, type PlacaDRS, ateALinha, drsNaProva, intervaloAFrente, motivoSemDRS, naZonaDRS, pedeIntervalo, placaDRS } from "./drs"
 import { type Fantasma, type Mundo, RESGATE, novoMundo, passoMundo, piso, resgatar } from "./mundo"
 import { PISTAS, type Projecao, montarPista, pontoLateral, projetar } from "./pista"
 import { Cena3D } from "./render3d"
@@ -187,8 +189,8 @@ export const FIM_DE_PROVA = { ritmo: 18, freio: 0.3 }
 /** s que o aviso "ir ao box?" fica na tela. */
 export const BOX_AVISO = 8
 
-/** Pódio: s entre a bandeirada do jogador e os três primeiros nele; `voltaDeVolta`: s que ele espera o carro chegar ao box. */
-export const JOGO_PODIO = { espera: 3, voltaDeVolta: 45 }
+/** Pódio: s entre a bandeirada do jogador e os três primeiros nele. */
+export const JOGO_PODIO = { espera: 3 }
 /** s que o guincho leva para chegar ao carro destruído (dono, 09/12: "uns 15 s"). */
 export const GUINCHO = 15
 /** "Vai chover": o quanto a pista molha (0,35 a 0,65) até o rival `k` ir buscar o pneu de chuva (cada um no seu). */
@@ -242,6 +244,8 @@ export class JogoV4 {
   private readonly momento: MomentoDRS = { regra: "f1", corrida: false, voltaDoLider: 1, neutralizada: false }
   /** O clack da asa no último passo da física (o quadro toca). */
   private drsClack: "abre" | "fecha" | null = null
+  /** Por que a asa não liberou ao cruzar a linha desta zona (o HUD explica: drs.ts placaDRS). */
+  private drsMotivoNaLinha: string | null = null
 
   gas = 0
   cmd: Comando | null = null           // último comando mandado ao carro (painel de teclas)
@@ -554,7 +558,11 @@ export class JogoV4 {
     removeEventListener("pointerup", this.onSoltaLivre)
   }
 
-  private tecla(e: KeyboardEvent) { return mEnt.tecla(this, e) }
+  private tecla(e: KeyboardEvent) {
+    // no passeio do tour, a tecla de pilotar devolve a câmera ao carro (e segue valendo)
+    if (this.passeio && e.type === "keydown" && ["gas", "freio", "esq", "dir", "mao"].includes(this.teclaAcao[e.key.toLowerCase()] ?? "")) this.sairDoPasseio()
+    return mEnt.tecla(this, e)
+  }
 
   /** 4: o pneu da próxima parada (vale a qualquer hora: dá para escolher antes de entrar). */
   trocarPneuDoBox() {
@@ -971,8 +979,6 @@ export class JogoV4 {
 
   pneuDoRival(nome: string): Composto { return mBox.pneuDoRival(this, nome) }
 
-  /** Depois da bandeirada, com pit lane: o pódio espera o carro parar no box (ou este tempo do mundo). */
-  voltaDeVoltaAte: number | null = null
   /** A volta de desaceleração do jogador até a garagem (montada longe da entrada do box). */
   boxFinal: ParadaRival | null = null
   private pilotoDoFim: { calma: number; piloto: Piloto } | null = null
@@ -1021,7 +1027,6 @@ export class JogoV4 {
     this.resultadoFinal = null
     this.espectador = null; this.cena.olharDe = null
     this.podioEm = null
-    this.voltaDeVoltaAte = null
     this.boxFinal = null
     this.cena.esconderPodio()
     descartarVolta(this.telemetria)
@@ -1151,6 +1156,8 @@ export class JogoV4 {
     return l
   }
   private readonly quemCorre: { nome: string; m: number; v: number }[] = []
+  /** Para a direção de prova (vigiarDirecao): criada uma vez, o passo não cria closure. */
+  readonly foraDaPista = (nome: string) => mCor.foraDaPista(this, nome)
 
   /** O modo Trânsito vale aqui? (não no desafio de amigo nem na sala ao vivo) */
   get temTransito() { return this.modoTransito && !this.desafio }
@@ -1169,7 +1176,9 @@ export class JogoV4 {
    */
   defDoCarro() {
     const base = this.defOriginal
-    if (this.opcoes?.online || this.opcoes?.desafio) return base
+    if (this.opcoes?.desafio) return base
+    // na sala ao vivo, o carro original; na de sorteio, com a preparação da oficina (online/oficina.ts)
+    if (this.opcoes?.online) return preparar(base, this.opcoes.online.prep)
     // a etapa da carreira traz as peças compradas lá (carreira.ts); fora dela, as da Garagem.
     // Na carreira o nitro fica na garagem (só em evento que deixa: a frente da carreira liga)
     const prova = this.opcoes?.prova, daProva = prova?.prep
@@ -1363,7 +1372,6 @@ export class JogoV4 {
       } else if (!this.corrida && !segura && this.bandeirasValem) this.passoBandeirasCorrida(w.t)
       else if (this.scNaSalaComanda) this.passoBandeirasCorrida(w.t)
       else if (this.filaNaSala) { this.filaNaSala = false; for (const r of this.rivais) { r.mente.amarela = false; r.mente.fila = null } }
-      if (this.voltaDeVoltaAte !== null && (w.box.parado || w.t >= this.voltaDeVoltaAte)) { this.voltaDeVoltaAte = null; this.podioEm = w.t + 0.8 }
       // quem está assistindo termina de ver: o pódio espera ele voltar
       if (this.podioEm !== null && w.t >= this.podioEm && !this.espectador) { this.podioEm = null; this.subirAoPodio() }
       if (acabou) continue // depois da chegada nada conta: nem volta, nem setor, nem telemetria
@@ -1456,12 +1464,38 @@ export class JogoV4 {
     const w = this.mundo, zona = this.cena.zonaDRS, c = w.carro
     if (!zona) { c.drs = false; return }
     const m = this.momentoDRS(), pode = drsNaProva(m) && !w.box.naPit && !this.arrancada
-    const cruza = pode && cruzaALinha(this.drs, w.proj.i, this.pista.n, zona)
-    const libera = !pedeIntervalo(m) || (cruza && intervaloAFrente(w.proj.s, velocidade(c), this.projecoesDosOutros().slice(1), this.pista.comprimento) <= DRS_REGRA.janela)
+    const cruza = cruzaALinha(this.drs, w.proj.i, this.pista.n, zona)
+    const intervalo = cruza && pedeIntervalo(m) ? intervaloAFrente(w.proj.s, velocidade(c), this.projecoesDosOutros().slice(1), this.pista.comprimento) : 0
+    const libera = !pedeIntervalo(m) || (cruza && intervalo <= DRS_REGRA.janela)
+    // o motivo fica guardado até sair da zona, para a placa dizer por que não abriu
+    if (cruza) this.drsMotivoNaLinha = motivoSemDRS(m, intervalo, w.box.naPit)
+    else if (!naZonaDRS(w.proj.i, zona, this.pista.n)) this.drsMotivoNaLinha = null
     const pedir = !!this.teclas.drs || !!this.pad?.drs || querDRS(this.demonstracao)
     const clack = passoDRS(this.drs, w.proj.i, this.pista.n, zona, cmd.freio, pedir, libera, pode)
     if (clack) this.drsClack = clack
     c.drs = this.drs.aberta
+  }
+
+  /**
+   * A placa do DRS no HUD (dono, 27/12: "o jogo decide quando vale?"): quanto falta para a zona,
+   * se vale e com que botão abre, ou por que não abre. null: pista sem zona (ou arrancada).
+   */
+  placaDoDRS(): PlacaDRS | null {
+    const zona = this.cena.zonaDRS
+    if (!zona || this.arrancada) return null
+    const w = this.mundo, n = this.pista.n, i = w.proj.i, m = this.momentoDRS()
+    const naZona = naZonaDRS(i, zona, n), ate = ateALinha(i, zona, n, this.pista.comprimento / n)
+    let motivo: string | null = null, nota: string | undefined
+    if (naZona) motivo = motivoSemDRS(m, 0, w.box.naPit)
+    else if (ate <= DRS_AVISO.perto) {
+      const pede = pedeIntervalo(m)
+      const intervalo = pede ? intervaloAFrente(w.proj.s, velocidade(w.carro), this.projecoesDosOutros().slice(1), this.pista.comprimento) : 0
+      motivo = motivoSemDRS(m, intervalo, w.box.naPit)
+      if (!motivo && pede) nota = `a ${intervalo.toFixed(1).replace(".", ",")} s do da frente: vale`
+    }
+    const tecla = Object.keys(this.teclaAcao).find((k) => this.teclaAcao[k] === "drs")
+    const botao = this.toquePx ? "toque no botão DRS" : `aperte ${tecla ? tecla.toUpperCase() : "o botão do DRS"}${this.pad && this.controles.botoes.drs === 11 ? " (ou R3)" : ""}`
+    return placaDRS({ regra: m.regra, aberta: this.drs.aberta, liberado: this.drs.liberado, naZona, ate, motivo, motivoNaLinha: this.drsMotivoNaLinha, botao, nota })
   }
 
   /** A asa dos rivais: abrem sozinhos na zona quando a regra libera (fecham ao frear). */
@@ -1561,6 +1595,7 @@ export class JogoV4 {
     // os carros na fração do passo em que o relógio está (pose-de-desenho.ts); a física volta no fim
     const sobra = this.pausado && !this.online ? 1 : Math.min(1, Math.max(0, this.sobra))
     this.poseDeDesenho.misturar(sobra)
+    if (this.passeio) this.passoDoPasseio(dt)
     try { return this.desenharQuadro(dt) } finally { this.poseDeDesenho.voltar() }
   }
 
@@ -1641,7 +1676,7 @@ export class JogoV4 {
     if (this.drsClack) { this.som?.drs(this.drsClack); this.drsClack = null }
     // assistindo a outro carro, o chão, o vento e as batidas do carro do jogador não são de onde se ouve
     const meu = this.espectador ? 0 : 1
-    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra * meu, grama: chao.grama * meu, brita: chao.brita * meu, impacto: w.impacto * meu, raspa: w.raspa * meu, ar: ar * meu, parado: this.pausado && !this.online, assoalho, pedras })
+    this.som?.atualizar(c, { gas: this.pausado ? 0 : this.gas, zebra: chao.zebra * meu, grama: chao.grama * meu, brita: chao.brita * meu, impacto: w.impacto * meu, raspa: w.raspa * meu, ar: ar * meu, parado: this.pausado && !this.online, assoalho, pedras, barreira: w.barreira })
     this.som?.rival(this.somDoRival())
     // a plateia de onde a câmera está (plateia.ts): murmúrio, o "uuuh" do carro passando, palmas na festa
     this.som?.plateia(this.cena.ouvirTorcida())
@@ -1728,11 +1763,42 @@ export class JogoV4 {
 
   // ---- vitrine das animações (F8, vitrine-animacoes.ts)
   vitrine: VitrineAnimacoes | null = null
-  alternarVitrine() {
+  alternarVitrine(id?: string) {
     if (this.vitrine) { this.vitrine.sair(); this.vitrine = null; this.sobra = 0; return }
     // a vitrine para o jogo: na sala ao vivo a corrida não para, e sem boxes não há o que ver
     if (!this.pista.pit || this.online) return
-    this.vitrine = new VitrineAnimacoes(this.pista, this.cena, this.def, this.visual, this.som)
+    this.vitrine = new VitrineAnimacoes(this.pista, this.cena, this.def, this.visual, this.som, id)
+  }
+  /** O tour das novidades (tour.ts) abre a vitrine direto numa cena, pelo id dela (ou o passeio do fundo vivo). */
+  abrirVitrineEm(id: string) {
+    if (id === CENA_PASSEIO) { this.comecarPasseio(); return }
+    if (this.vitrine) this.alternarVitrine()
+    // o som só nasce se a página já recebeu um clique (o navegador bloqueia antes disso)
+    if (globalThis.navigator?.userActivation?.hasBeenActive) this.criarSom()
+    this.alternarVitrine(id)
+  }
+
+  // ---- o passeio do tour (itens "Fundo vivo", tour.ts): a câmera passeia devagar, do alto, pelo
+  // entorno da pista, nos lugares onde o fundo vivo (fundo-vivo.ts) pôs mais coisa
+  passeio: { pontos: PontoDoPasseio[]; t: number } | null = null
+  private olharPasseio: OlharDoPasseio = { de: [0, 0, 0], para: [0, 0, 0], fov: 46 }
+  comecarPasseio() {
+    const f = FUNDO_VIVO.ultimo, pecas = f && f.p === this.pista ? f.postas : []
+    this.passeio = { pontos: pontosDoPasseio(pecas, this.pista), t: 0 }
+  }
+  /** Qualquer tecla de pilotar (ou o gatilho do controle) volta para o carro. */
+  sairDoPasseio() {
+    if (!this.passeio) return
+    this.passeio = null
+    this.cena.olharDe = null
+    this.cena.corte(this.mundo.carro.psi)
+  }
+  private passoDoPasseio(dt: number) {
+    const ps = this.passeio
+    if (!ps) return
+    if ((this.pad?.gas ?? 0) > 0.2 || (this.pad?.freio ?? 0) > 0.2) { this.sairDoPasseio(); return }
+    ps.t += dt
+    this.cena.olharDe = olharDoPasseio(ps.pontos, ps.t, this.olharPasseio)
   }
 
   // ---- assistir a quem ainda corre, na volta de desaceleração (espectador.ts)

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react"
 import { type CarroDef } from "@/game/autodash/v4/carro"
 import { medirDino } from "@/game/autodash/v4/bancada"
 import { assinarMedidas, efeitoGuardado, pedirMedidas, soComAPeca, todasAsPecas, versaoDasMedidas, voltaGuardada } from "@/game/autodash/v4/medir-pecas"
-import { type GrupoPrep } from "@/game/autodash/v4/preparacao"
+import { type GrupoPrep, duracaoDaPeca } from "@/game/autodash/v4/preparacao"
 import { cn } from "@/lib/utils"
 
 const virgula = (n: number, casas: number) => n.toFixed(casas).replace(".", ",").replace("-", "−")
@@ -21,7 +21,8 @@ const outras = (base: CarroDef) => { let l = outrasDe.get(base); if (!l) { l = t
  * frenagens, e a volta do piloto no Autódromo de Teste. Nada é medido no clique (estudo 20,
  * frente D): a tela pede e mostra "medindo…" enquanto a conta roda em fatias nos intervalos do
  * navegador; ao abrir a aba, as outras peças do carro também vão sendo medidas, e a troca já sai
- * com o número. Verde é melhor, laranja é pior.
+ * com o número. Verde é melhor, laranja é pior. Por último, quanto a peça dura com o dano ligado
+ * (estudo 22, `duracaoDaPeca`: "freia +18% · freio forte por ~3 voltas").
  */
 export function EfeitoDaPeca({ base, grupo, k }: { base: CarroDef; grupo: GrupoPrep; k: number }) {
   // a cada medida pronta a versão muda e o componente lê de novo o que está guardado
@@ -29,6 +30,7 @@ export function EfeitoDaPeca({ base, grupo, k }: { base: CarroDef; grupo: GrupoP
   const com = useMemo(() => (k ? soComAPeca(base, grupo, k) : null), [base, grupo, k])
   useEffect(() => { pedirMedidas(base, com ? [com] : [], !!com, outras(base)) }, [base, com])
   if (!com) return null
+  const dura = duracaoDaPeca(grupo, k)
   const e = efeitoGuardado(base, com)
   const va = voltaGuardada(base), vb = voltaGuardada(com)
   const volta = va === undefined || vb === undefined ? undefined : va === null || vb === null ? null : vb - va
@@ -50,6 +52,7 @@ export function EfeitoDaPeca({ base, grupo, k }: { base: CarroDef; grupo: GrupoP
           volta {volta === undefined ? "medindo…" : volta === null ? "—" : seg(volta)}
         </span>
       )}
+      {dura && <span className={cn(dura.bom ? "text-green" : "text-amber")} title="Com o dano ligado na corrida (as peças gastam)">· {dura.t}</span>}
     </span>
   )
 }

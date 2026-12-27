@@ -5,11 +5,16 @@
 // E `Feito`: o que aconteceu numa prova, contado uma vez, para quem dá conquista ou cobra meta.
 import type { Estacao, Tempo } from "./clima"
 import type { VoltasCorrida } from "./corrida"
+import type { JeitoDosRivais } from "./disputa"
 import { MEDALHAS, type Medalha } from "./medalhas"
 import type { Nivel } from "./ritmo"
 import type { QuantosRivais } from "./rivais"
 import type { ViaTransito } from "./salvos"
 import type { Preparacao } from "./preparacao"
+
+// o nível dos rivais (estudo 22): o tipo, as opções com rótulo e o padrão moram em disputa.ts, que
+// usa; daqui o lobby e a carreira os pegam junto com a Prova
+export { type JeitoDosRivais, JEITOS_DOS_RIVAIS, JEITO_DOS_RIVAIS_PADRAO } from "./disputa"
 
 export type ModoProva = "corrida" | "relogio" | "drift" | "transito" | "arrancada"
 
@@ -64,6 +69,11 @@ export interface Prova {
    * no carro é do visual (adesivos.ts); até lá, só o dado vem pronto.
    */
   adesivo?: { texto: string; cor: number; fundo: number }
+  /**
+   * O nível dos rivais (estudo 22): "educados" (o bot de antes), "duros" ou "sujos" (até freada de
+   * teste). Sem dizer, `JEITO_DOS_RIVAIS_PADRAO` ("duros"); a carreira começa educada se quiser.
+   */
+  rivais?: JeitoDosRivais
 }
 
 /** Um feito do jogador. Só provas limpas: o piloto de teste dirigindo não conta. */

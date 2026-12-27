@@ -33,10 +33,10 @@ export function EscolhaPista({ lista, pista, carro, aoPista }: Props) {
     <div
       role="radiogroup" aria-label="Pista" tabIndex={0} data-linha
       onKeyDown={(ev) => { const p = vizinho(ev, lista, lista[i]); if (p) aoPista(p.id) }}
-      className="flex shrink-0 flex-col gap-1.5 rounded-xl outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-red-500"
+      className="flex shrink-0 flex-col gap-1.5 rounded-xl outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-[#22e2ff]"
     >
       <div
-        className="flex touch-pan-y select-none items-stretch overflow-hidden rounded-xl border border-red-500/40 bg-red-500/[0.07]"
+        className="flex touch-pan-y select-none items-stretch overflow-hidden rounded-xl border border-white/10! bg-white/[0.03]"
         onPointerDown={(ev) => { if (ev.pointerType !== "mouse") arrasto.current = ev.clientX }}
         onPointerUp={(ev) => {
           const x0 = arrasto.current
@@ -72,7 +72,7 @@ export function EscolhaPista({ lista, pista, carro, aoPista }: Props) {
               onClick={() => aoPista(def.id)}
               className={cn(
                 "relative flex h-9 items-center justify-center rounded-md border px-1 pointer-coarse:h-11",
-                ativa ? "border-red-500/70 bg-red-500/15" : "border-border bg-surface hover:border-border-strong",
+                ativa ? "border-[#22e2ff]/70! bg-[#22e2ff]/10" : "border-border bg-surface hover:border-border-strong",
               )}
             >
               <svg viewBox={`-60 -60 ${mini.largura + 120} ${mini.altura + 120}`} className="h-6 w-full" aria-hidden>
@@ -92,7 +92,7 @@ function Seta({ d, aoClicar }: { d: 1 | -1; aoClicar: () => void }) {
   return (
     <button
       type="button" tabIndex={-1} aria-label={d > 0 ? "Próxima pista" : "Pista anterior"} onClick={aoClicar}
-      className="flex w-9 shrink-0 items-center justify-center text-white/70 hover:bg-red-600/30 hover:text-white pointer-coarse:w-11"
+      className="flex w-9 shrink-0 items-center justify-center text-white/70 hover:bg-white/10 hover:text-white pointer-coarse:w-11"
     >
       <Icone className="size-5" />
     </button>

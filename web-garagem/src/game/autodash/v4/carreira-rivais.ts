@@ -7,6 +7,7 @@
 import type { Carreira, Placar } from "./carreira"
 import type { Classe } from "./carros"
 import { EU } from "./corrida"
+import type { Estilo } from "./disputa"
 import { RIVAIS, VISUAIS_RIVAIS } from "./rivais"
 import { EQUIPES } from "./visual"
 
@@ -18,6 +19,12 @@ export interface Persona {
   nome: string
   apelido: string
   personalidade: Personalidade
+  /**
+   * Como ele joga na pista quando os rivais não são "educados" (estudo 22; disputa.ts REPERTORIO): o
+   * mesmo `estilo` do jeito dele em RIVAIS. Limpo deixa espaço; duro espreme, mergulha e encosta no
+   * vácuo; sujo faz zigue-zague e freada de teste; kamikaze arrisca e erra mais.
+   */
+  estilo: Estilo
   /** O carro dele em cada classe (carros.ts). */
   carros: Record<Classe, string>
   frase: string
@@ -40,67 +47,67 @@ export const JEITO_DA_PERSONALIDADE: Record<Personalidade, string> = {
 // pela ordem de RIVAIS; a personalidade segue o jeito de lá (agressão, erro e constância)
 export const PERSONAS: readonly Persona[] = [
   {
-    id: "ROCHA", nome: "Rafa Rocha", apelido: "Rochedo", personalidade: "agressivo", carros: { rua: "raijin", gt: "carcara", prototipo: "estrela" },
+    id: "ROCHA", nome: "Rafa Rocha", apelido: "Rochedo", personalidade: "agressivo", estilo: "sujo", carros: { rua: "raijin", gt: "carcara", prototipo: "estrela" },
     frase: "Na reta eu te deixo passar. Na curva, nunca.",
     ganhou: ["Viu o meu escape de perto? Acostuma.", "Mais uma. Você freia como quem pede licença."],
     perdeu: ["Sorte de principiante. Semana que vem a conversa é outra.", "Gostei. Agora eu sei que tenho que andar sério."],
   },
   {
-    id: "VIDAL", nome: "Bia Vidal", apelido: "Relógio", personalidade: "limpo", carros: { rua: "hayate", gt: "cangaceiro", prototipo: "zenite" },
+    id: "VIDAL", nome: "Bia Vidal", apelido: "Relógio", personalidade: "limpo", estilo: "limpo", carros: { rua: "hayate", gt: "cangaceiro", prototipo: "zenite" },
     frase: "Quem não erra não precisa ser o mais rápido.",
     ganhou: ["Corrida limpa. Você errou duas vezes na mesma curva, revê o vídeo.", "Boa disputa. Ganhei na constância."],
     perdeu: ["Mereceu. Foi a corrida mais limpa que você fez.", "Parabéns. Me passou sem encostar, isso eu respeito."],
   },
   {
-    id: "KATO", nome: "Kenji Kato", apelido: "Faísca", personalidade: "imprevisível", carros: { rua: "kitsune", gt: "brasa", prototipo: "estrela" },
+    id: "KATO", nome: "Kenji Kato", apelido: "Faísca", personalidade: "imprevisível", estilo: "duro", carros: { rua: "kitsune", gt: "brasa", prototipo: "estrela" },
     frase: "Hoje eu ganho ou hoje eu bato. Vamos descobrir.",
     ganhou: ["Hoje foi dia de ganhar! Amanhã, quem sabe.", "Nem eu sabia que ia dar. Deu!"],
     perdeu: ["Fui pra brita de novo. A culpa é da brita.", "Você teve sorte que eu rodei. Ou eu tive azar."],
   },
   {
-    id: "BRAGA", nome: "Duda Braga", apelido: "Freio de Mão", personalidade: "freia tarde", carros: { rua: "taifu", gt: "sucuarana", prototipo: "zenite" },
+    id: "BRAGA", nome: "Duda Braga", apelido: "Freio de Mão", personalidade: "freia tarde", estilo: "duro", carros: { rua: "taifu", gt: "sucuarana", prototipo: "zenite" },
     frase: "Freio é para quem tem medo do muro.",
     ganhou: ["Te passei no fim da reta, de novo. Você ainda freia no 100?", "Mergulhei por dentro e você nem viu."],
     perdeu: ["Freei tarde demais. Acontece com quem tenta.", "Me pegou na saída. Fica esperto na entrada da próxima."],
   },
   {
-    id: "NUNES", nome: "Caio Nunes", apelido: "Paciência", personalidade: "cauteloso", carros: { rua: "tropeiro", gt: "tormenta", prototipo: "estrela" },
+    id: "NUNES", nome: "Caio Nunes", apelido: "Paciência", personalidade: "cauteloso", estilo: "limpo", carros: { rua: "tropeiro", gt: "tormenta", prototipo: "estrela" },
     frase: "Chegar inteiro já é meio caminho.",
     ganhou: ["Chegou com o carro amassado? O meu está novinho.", "Esperei você errar. Não demorou."],
     perdeu: ["Deixei passar. Não valia o risco.", "Prefiro o segundo lugar ao guincho."],
   },
   {
-    id: "IKEDA", nome: "Yumi Ikeda", apelido: "Cronômetro", personalidade: "metódico", carros: { rua: "hayate", gt: "cangaceiro", prototipo: "zenite" },
+    id: "IKEDA", nome: "Yumi Ikeda", apelido: "Cronômetro", personalidade: "metódico", estilo: "limpo", carros: { rua: "hayate", gt: "cangaceiro", prototipo: "zenite" },
     frase: "Eu sei o meu tempo de cada volta antes de largar.",
     ganhou: ["Cinco voltas, cinco tempos iguais. É assim que se ganha.", "A planilha dizia que eu ganhava. A planilha acertou."],
     perdeu: ["Você fez uma volta que não estava na minha planilha.", "Vou refazer as contas. Você mudou o ritmo."],
   },
   {
-    id: "SOUZA", nome: "Léo Souza", apelido: "Trator", personalidade: "agressivo", carros: { rua: "oni", gt: "carcara", prototipo: "estrela" },
+    id: "SOUZA", nome: "Léo Souza", apelido: "Trator", personalidade: "agressivo", estilo: "sujo", carros: { rua: "oni", gt: "carcara", prototipo: "estrela" },
     frase: "Encostar faz parte. Chorar não.",
     ganhou: ["Encostei? Encostei. Ganhei? Ganhei.", "Abre espaço na próxima que é mais barato."],
     perdeu: ["Me fechou bonito. Na próxima eu fecho você.", "Tá, você foi melhor. Hoje."],
   },
   {
-    id: "MORI", nome: "Sora Mori", apelido: "Mergulho", personalidade: "freia tarde", carros: { rua: "kitsune", gt: "brasa", prototipo: "zenite" },
+    id: "MORI", nome: "Sora Mori", apelido: "Mergulho", personalidade: "freia tarde", estilo: "duro", carros: { rua: "kitsune", gt: "brasa", prototipo: "zenite" },
     frase: "A curva começa onde os outros já frearam.",
     ganhou: ["Mergulhei no grampo e você abriu a porta.", "A tangência era minha. A vitória também."],
     perdeu: ["Passei do ponto de freada. Vou voltar mais tarde ainda.", "Você fechou o meu mergulho. Respeito."],
   },
   {
-    id: "PRADO", nome: "Gui Prado", apelido: "Kamikaze", personalidade: "kamikaze", carros: { rua: "raijin", gt: "tormenta", prototipo: "estrela" },
+    id: "PRADO", nome: "Gui Prado", apelido: "Kamikaze", personalidade: "kamikaze", estilo: "kamikaze", carros: { rua: "raijin", gt: "tormenta", prototipo: "estrela" },
     frase: "Se tem um espaço, eu vou. Se não tem, eu faço.",
     ganhou: ["Falei que ia passar. Passei.", "Você deixou meio carro de espaço. Meio carro me basta."],
     perdeu: ["Acho que eu bati em você. Desculpa. Não muito.", "O muro chegou antes da vitória."],
   },
   {
-    id: "LIMA", nome: "Nina Lima", apelido: "Calma", personalidade: "cauteloso", carros: { rua: "tropeiro", gt: "sucuarana", prototipo: "zenite" },
+    id: "LIMA", nome: "Nina Lima", apelido: "Calma", personalidade: "cauteloso", estilo: "limpo", carros: { rua: "tropeiro", gt: "sucuarana", prototipo: "zenite" },
     frase: "Quem chega por último no pódio também sobe.",
     ganhou: ["Sem pressa e sem batida. Funcionou.", "Você brigou com todo mundo. Eu só andei."],
     perdeu: ["Boa prova. Eu vou com calma até o fim do ano.", "Parabéns, sem ressentimento."],
   },
   {
-    id: "TANAKA", nome: "Hiro Tanaka", apelido: "Tufão", personalidade: "imprevisível", carros: { rua: "taifu", gt: "brasa", prototipo: "estrela" },
+    id: "TANAKA", nome: "Hiro Tanaka", apelido: "Tufão", personalidade: "imprevisível", estilo: "kamikaze", carros: { rua: "taifu", gt: "brasa", prototipo: "estrela" },
     frase: "Nem eu sei por onde eu vou entrar na curva.",
     ganhou: ["Saí de lado e ganhei. Planejado. Claro.", "Eu disse que hoje era o meu dia? Era."],
     perdeu: ["Rodei sozinho. Você só estava lá.", "Na próxima eu fico na pista. Prometo nada."],
@@ -108,6 +115,14 @@ export const PERSONAS: readonly Persona[] = [
 ]
 
 export const personaDe = (id: string): Persona | undefined => PERSONAS.find((p) => p.id === id)
+
+/** O que cada estilo faz na pista (a ficha do rival, estudo 22). */
+export const JEITO_DO_ESTILO: Record<Estilo, string> = {
+  limpo: "deixa espaço e defende com uma mudança de linha",
+  duro: "espreme na saída, mergulha na freada e encosta no vácuo",
+  sujo: "fecha em zigue-zague e pode frear na sua frente",
+  kamikaze: "mergulha de longe, mesmo quando não cabe",
+}
 
 /** A cor da equipe do rival (a mesma da pintura dele na pista: rivais.ts VISUAIS_RIVAIS). */
 export function corDoRival(id: string): number {
