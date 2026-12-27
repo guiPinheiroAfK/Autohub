@@ -17,7 +17,7 @@ import { type Pista, pontoLateral } from "./pista"
 import { type Altura, type Mancha, sorteio, texHalo } from "./cenario-pecas"
 import { atlasDeLetreiros, guardarSocorro, naRua, quadroDoAtlas, vizinhanca } from "./cenario-cidade"
 import { bloco, cilindro, juntar } from "./posto-guincho3d"
-import { texAutorama, texTapete } from "./texturas"
+import { texAutorama, texTaco, texTapete } from "./texturas"
 
 /** Medidas do quarto (m na escala do carro; ~1:64). */
 export const QUARTO = {
@@ -133,7 +133,13 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
   }
   fixas.push(bloco(LX + 8, 4, LY + 8, cx, chao + Q.teto + 2, -cy, 0xf2ece2))
   fixas.push(cilindro(14, 2, cx, chao + Q.teto - 1, -cy, 0xffffff, 24))
-  // o chão de taco do quarto (a textura do ambiente) entra pelo plano da cena; o terreno some
+  // o chão de taco do quarto, na altura dos móveis. Era o plano da cena, que numa pista com relevo
+  // (a Rampa dos Livros) fica no pé do terreno, 4 m abaixo: o autorama, a cama, a escrivaninha, o
+  // tapete e as sombras pintadas flutuavam, e a câmera de fora passava por baixo da pista
+  const taco = texTaco(); taco.repeat.set((LX + 8) / 24, (LY + 8) / 24)
+  const piso = new Mesh(new PlaneGeometry(LX + 8, LY + 8).rotateX(-Math.PI / 2).translate(cx, chao, -cy), new MeshLambertMaterial({ map: taco, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }))
+  piso.renderOrder = -3
+  s.add(piso)
 
   // ── a janela na parede sul, a cortina e a tomada ──
   const jan = { larg: 77, alto: 77, pe: 58 }, jx = Math.max(W + 60, Math.min(E - 60, cx - LX * 0.2))
@@ -156,7 +162,8 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
   // ── o pôster na parede norte ──
   const artes = atlasDeLetreiros(ARTES, "#1d1a2e")
   const quadros: BufferGeometry[] = []
-  quadros.push(quadroDoAtlas(70, 12, artes.v(2), new Matrix4().makeTranslation(cx + LX * 0.15, chao + 100, -(N - 0.6)))) // de frente para dentro (o -y da física)
+  // o texto na frente do quadro vermelho (que vai até N − 1): a 0,6 m ele ficava dentro dele e sumia
+  quadros.push(quadroDoAtlas(56, 9.6, artes.v(2), new Matrix4().makeTranslation(cx + LX * 0.15, chao + 86, -(N - 1.15)))) // de frente para dentro (o -y da física)
   fixas.push(bloco(74, 54, 1, cx + LX * 0.15, chao + 86, -(N - 0.3), 0x2a2448))
   fixas.push(bloco(60, 34, 1.2, cx + LX * 0.15, chao + 80, -(N - 0.4), 0xc2410c))
 
@@ -219,16 +226,34 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
 
   // ── os livros: capa de cor e as folhas brancas, cada pilha um pouco torta ──
   const coresLivro = [0xb91c1c, 0x1d4ed8, 0x15803d, 0xf59e0b, 0x6d28d9, 0x0f766e, 0x9f1239, 0x334155]
+  // (dono, 27/12: "o quarto parece cheio de glitches"): o livro deitado é reto e tem 13 m de comprido;
+  // assentado na altura do meio da rampa, a ponta de baixo furava o autorama (as faixas de cor
+  // atravessando a pista na subida). Agora a pilha vai até a altura mais baixa da pista em cima
+  // dela, e o livro de cima deita na inclinação da rampa, um palmo abaixo do asfalto em toda a volta
+  const meioLivro = Math.ceil(Q.livro.comp / 2 / (p.comprimento / p.n))
   for (const l of livros) {
-    const B = Q.livro, n = Math.max(1, Math.ceil((l.topo - chao) / B.grosso))
+    const B = Q.livro, zs: number[] = []
+    for (let j = -meioLivro; j <= meioLivro; j++) zs.push(p.z[(l.i + j + p.n) % p.n])
+    const baixo = Math.min(...zs) - 0.12
+    // a inclinação do livro de cima: a reta pela ponta de trás e a da frente, baixada até ficar
+    // abaixo do asfalto em todo o comprimento (na crista e no pé da rampa a pista faz curva)
+    const inc = (zs[zs.length - 1] - zs[0]) / (2 * meioLivro * (p.comprimento / p.n))
+    let topo = Infinity
+    zs.forEach((z, k) => { topo = Math.min(topo, z - inc * (k - meioLivro) * (p.comprimento / p.n)) })
+    topo -= 0.1
     let h = chao
-    for (let k = 0; k < n; k++) {
-      const e = Math.min(B.grosso, l.topo - 0.03 - h)
-      if (e < 0.2) break
+    while (baixo - h >= 0.2) {
+      const e = Math.min(B.grosso, baixo - h)
       const m = naRua(p, l.i, (rnd() - 0.5) * 1.6, h, (rnd() - 0.5) * 0.12)
       fixas.push(bloco(B.comp, e, largLivro, 0, e / 2, 0, coresLivro[Math.floor(rnd() * coresLivro.length)]).applyMatrix4(m))
       fixas.push(bloco(B.comp - 0.8, e * 0.8, largLivro + 0.3, 0.6, e / 2, 0, 0xf4efe0).applyMatrix4(m))
       h += e
+    }
+    // o livro de cima, inclinado: o topo no `topo` do meio, descendo até encostar na pilha
+    const e = Math.max(0.6, topo - h + Math.abs(inc) * B.comp / 2 + 0.3)
+    if (topo - h > 0.05) {
+      const m = naRua(p, l.i, 0, topo).multiply(new Matrix4().makeRotationZ(Math.atan(inc)))
+      fixas.push(bloco(B.comp, e, largLivro, 0, -e / 2, 0, coresLivro[Math.floor(rnd() * coresLivro.length)]).applyMatrix4(m))
     }
   }
 
