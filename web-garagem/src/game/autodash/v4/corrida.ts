@@ -67,6 +67,8 @@ export interface Corrida {
    * conta do box somam; `voltas` são as que faltam correr de verdade.
    */
   base: number
+  /** A corrida da aula da abertura (jogo-aula.ts): começa na penúltima volta, sem o pneu gasto do evento. */
+  aula?: boolean
   /**
    * A direção de prova (estudo 22): s de penalidade de cada um (rival ou EU) por passar do limite na
    * disputa, as infrações na ordem em que vieram (para o aviso) e os contatos ainda sob suspeita.

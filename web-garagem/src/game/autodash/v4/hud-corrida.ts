@@ -48,7 +48,7 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
     x.font = "bold 22px system-ui"; x.fillStyle = "#fde047"
     x.fillText(`LARGA EM P${casa + 1} DE ${c.grade.length}`, L / 2, y + 16)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText(c.base ? `começa na ${c.base + 1}ª de ${c.voltas + c.base} voltas, com o pneu gasto · cada corte ou limite soma ${CORRIDA.penalidade} s` : `${c.voltas} voltas · cada corte ou passada do limite soma ${CORRIDA.penalidade} s`, L / 2, y + 34)
+    x.fillText(c.aula ? `a penúltima volta: ${c.base + 1}ª de ${c.voltas + c.base} · cada corte ou limite soma ${CORRIDA.penalidade} s` : c.base ? `começa na ${c.base + 1}ª de ${c.voltas + c.base} voltas, com o pneu gasto · cada corte ou limite soma ${CORRIDA.penalidade} s` : `${c.voltas} voltas · cada corte ou passada do limite soma ${CORRIDA.penalidade} s`, L / 2, y + 34)
   } else if (c.fase === "corrida") {
     x.font = "bold 30px ui-monospace, monospace"; x.fillStyle = "#fde047"
     x.fillText(`P${e.posicao}`, L / 2 - 60, y + 18)

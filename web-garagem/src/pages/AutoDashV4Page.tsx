@@ -1,6 +1,7 @@
 import { Fragment, Suspense, lazy, useEffect, useState, useSyncExternalStore } from "react"
 import { useSearchParams } from "react-router-dom"
 import { jaViuAbertura } from "@/game/autodash/v4/abertura"
+import { type Parte, aulaFeita, gravarAula, lerAula } from "@/game/autodash/v4/aula-abertura"
 import { lerCampeonato, proximaProva } from "@/game/autodash/v4/campeonato"
 import { gravarCarreira, lerCarreira } from "@/game/autodash/v4/carreira"
 import { largar, provaDaEtapa } from "@/game/autodash/v4/carreira-eventos"
@@ -25,6 +26,8 @@ const SalaSorteioDoTour = lazy(() => import("./AutoDashV4SalaPage"))
  */
 type Jogo =
   | { tipo: "livre" | "tutorial" | "escola" | "arrancada" | "evento" }
+  /** A aula da abertura (aula-abertura.ts): a reta, as curvas e a corrida em Shibuya. */
+  | { tipo: "aula"; parte: Parte }
   | { tipo: "amigo"; desafio: Desafio }
   | { tipo: "prova"; prova: Prova; dia?: DesafioDoDia }
 
@@ -50,6 +53,12 @@ export default function AutoDashV4Page() {
    * de amigo no endereço vai direto ao cartão.
    */
   const [abertura, setAbertura] = useState(() => !lerTour().ativo && !jaViuAbertura() && !lerOpcoes().calma && !movimentoReduzido() && !temDesafioNoEndereco())
+  /**
+   * A primeira vez (dono, 27/12): o filme mergulha no TAIFU e cai na aula (a reta, as curvas e uma
+   * corrida curta em Shibuya), e só então o lobby. Só quando o filme abriu sozinho e a aula ainda
+   * não foi feita; o "Ver a abertura" mostra só o filme.
+   */
+  const [aulaDepois, setAulaDepois] = useState(() => abertura && !aulaFeita())
   /** Acabou de sair da abertura: o lobby entra do preto em vez de piscar o fundo da página. */
   const [saiuDaAbertura, setSaiuDaAbertura] = useState(false)
   /** Depois de uma etapa o lobby já abre na tabela da copa. */
@@ -65,7 +74,11 @@ export default function AutoDashV4Page() {
     const prova = c && (pronta ? provaDaEtapa(c, pronta) : proximaProva(c))
     if (prova) jogar({ tipo: "prova", prova })
   }
+  /** A aula: continua de onde parou (a reta, as curvas ou a corrida), ou do começo se já foi feita. */
+  const jogarAula = () => { const p = lerAula(); jogar({ tipo: "aula", parte: p && p !== "feita" ? p : "reta" }) }
   const voltar = () => {
+    // saiu da aula (acabou a corrida, Tab na corrida ou o lobby da pausa): o lobby entra do preto
+    if (jogo?.tipo === "aula") setSaiuDaAbertura(true)
     const p = jogo?.tipo === "prova" ? jogo.prova : null
     setNaCarreira(!!p?.daCarreira); setNaTabela(!!p?.campeonato && !p.daCarreira); setItem(null); setJogo(null)
   }
@@ -108,7 +121,15 @@ export default function AutoDashV4Page() {
   // cada item monta telas novas (`key`): o lobby relê as opções e o jogo nasce do zero
   const tela = () => {
     if (trocando) return <div className="fixed inset-0 bg-black" />
-    if (abertura) return <Abertura key={montado} aoFim={() => { setAbertura(false); setSaiuDaAbertura(true) }} />
+    if (abertura) {
+      const fim = () => {
+        setAbertura(false)
+        // a primeira vez: do filme para a aula (o mergulho já escureceu a tela); senão, o lobby
+        if (aulaDepois && !tour.ativo) { setAulaDepois(false); gravarAula("reta"); jogar({ tipo: "aula", parte: "reta" }) }
+        else setSaiuDaAbertura(true)
+      }
+      return <Abertura key={montado} aula={aulaDepois && !tour.ativo} aoFim={fim} />
+    }
     if (!jogo && item?.abre.tipo === "sorteio" && busca.has("sorteio")) {
       return <Suspense fallback={<div className="fixed inset-0 bg-black" />}><SalaSorteioDoTour key={montado} /></Suspense>
     }
@@ -129,7 +150,8 @@ export default function AutoDashV4Page() {
             aoEvento={() => jogar({ tipo: "evento" })}
             aoEtapa={correrEtapa}
             aoDesafioDoDia={(dia) => jogar({ tipo: "prova", prova: dia.prova, dia })}
-            aoAbertura={() => setAbertura(true)}
+            aoAbertura={() => { setAulaDepois(false); setAbertura(true) }}
+            aoAula={jogarAula}
           />
           <CartaoDesafio aoAceitar={(desafio) => jogar({ tipo: "amigo", desafio })} />
           {/* saindo da abertura: o lobby aparece do preto, com a rua já desenhada por baixo */}
@@ -147,6 +169,7 @@ export default function AutoDashV4Page() {
         escola={jogo.tipo === "escola"}
         arrancada={jogo.tipo === "arrancada"}
         evento={jogo.tipo === "evento"}
+        aula={jogo.tipo === "aula" ? jogo.parte : undefined}
         prova={jogo.tipo === "prova" ? jogo.prova : undefined}
         desafioDoDia={jogo.tipo === "prova" ? jogo.dia : undefined}
         aoSeguir={voltar}

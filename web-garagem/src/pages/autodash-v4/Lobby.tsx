@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowLeft, Gamepad2, Keyboard, Music, Paintbrush, Sparkles, Trophy, VolumeX } from "lucide-react"
+import { lerAula } from "@/game/autodash/v4/aula-abertura"
 import { CARROS, CARRO_PADRAO, PICAPE } from "@/game/autodash/v4/carros"
 import { type DesafioDoDia, desafioDe, diaDe } from "@/game/autodash/v4/desafio-do-dia"
 import { PISTA_PARQUE } from "@/game/autodash/v4/drift"
@@ -60,6 +61,8 @@ interface Props {
   aoProva: (p: Prova) => void
   /** Rever a abertura de Shibuya (estudo 22): o botão fica em Controles e som. */
   aoAbertura?: () => void
+  /** A aula da abertura (aula-abertura.ts): a reta, as curvas e a corrida curta em Shibuya. */
+  aoAula?: () => void
   /** O tour das novidades (estudo 22): o botão no alto da coluna e a janela que ele pede aberta. */
   aoTour?: () => void
   abrirJanela?: "garagem" | "carreira"
@@ -97,7 +100,7 @@ const DEITADO: Margens = { esquerda: 0, direita: 0, topo: 60, base: 0 }
  * em laço (musica-lobby.ts), com o botão de desligar. Só a pele mudou: a ordem, os lugares, as teclas
  * e os nomes acessíveis são os de antes.
  */
-export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela, naCarreira, aoProva, aoAbertura, aoTour, abrirJanela }: Props) {
+export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela, naCarreira, aoProva, aoAbertura, aoAula, aoTour, abrirJanela }: Props) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
   const [janela, setJanela] = useState<NomeJanela | null>(abrirJanela ?? (naCarreira ? "carreira" : naTabela ? "campeonato" : null))
   const [aba, setAba] = useState<Aba>("prova")
@@ -337,6 +340,12 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
                 <button type="button" onClick={() => { fechar(); aoAbertura() }} className="shrink-0 rounded-md border border-border px-3 py-1.5 font-semibold hover:bg-muted">Ver a abertura</button>
               </div>
             )}
+            {aoAula && (
+              <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4 text-[13px]">
+                <span className="text-muted-foreground">{textoDaAula()}</span>
+                <button type="button" onClick={() => { fechar(); aoAula() }} className="shrink-0 rounded-md border border-border px-3 py-1.5 font-semibold hover:bg-muted">{lerAula() && lerAula() !== "feita" ? "Continuar a aula" : "Tutorial da abertura"}</button>
+              </div>
+            )}
             <Controles />
           </Janela>
         )}
@@ -365,4 +374,11 @@ function NoCabecalho({ Icone, nome, curto, onClick }: { Icone: typeof Trophy; no
       <span aria-hidden className="hidden lg:inline">{nome}</span>
     </button>
   )
+}
+
+/** A linha do tutorial da abertura em Controles e som: o que tem nele e onde parou. */
+function textoDaAula() {
+  const p = lerAula()
+  const onde = p === "curvas" ? " Você parou nas curvas." : p === "corrida" ? " Você parou na corrida." : ""
+  return `A primeira aula: virar, frear, acelerar, marchas, embreagem, freio de mão, a curva no traçado e uma corrida curta em Shibuya.${onde}`
 }

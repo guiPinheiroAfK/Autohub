@@ -577,8 +577,26 @@ export function espalhamento(p: Pista, rs: readonly Rival[]): number {
   return Math.max(...d) - Math.min(...d)
 }
 
+/**
+ * O mergulho (dono, 27/12: "depois do AUTODASH, dá um zoom e cai numa transição para você dirigindo
+ * o carro"): quando a aula vem depois do filme, a grua desce do alto da cidade até atrás do TAIFU,
+ * a lente fecha e o nome do jogo some; a tela escurece no fim e a aula nasce do preto.
+ */
+export const MERGULHO = { dura: 1.9, atras: 6.2, alto: 1.8, frente: 16, fov: 46 } as const
+
+/** A câmera do mergulho: da grua (`base`) até a de perseguição atrás do carro, em `u` (0..1). */
+export function olharDoMergulho(base: Olhar, c: { x: number; y: number; psi: number }, chao: number, u: number): Olhar {
+  const e = u * u * (3 - 2 * u), M = MERGULHO, fx = Math.cos(c.psi), fy = Math.sin(c.psi)
+  const mix = (a: number, b: number) => a + (b - a) * e
+  return {
+    de: [mix(base.de[0], c.x - fx * M.atras), mix(base.de[1], c.y - fy * M.atras), mix(base.de[2], chao + M.alto)],
+    para: [mix(base.para[0], c.x + fx * M.frente), mix(base.para[1], c.y + fy * M.frente), mix(base.para[2], chao + 0.8)],
+    fov: mix(base.fov, M.fov), rol: 0,
+  }
+}
+
 /** O quadro que a tela mostra por cima do filme. */
-export interface QuadroAbertura { t: number; tomada: Tomada; k: number; u: number; titulo: number; fim: boolean; kmh: number }
+export interface QuadroAbertura { t: number; tomada: Tomada; k: number; u: number; titulo: number; fim: boolean; kmh: number; /** 0..1 do mergulho depois do título (0 sem ele). */ mergulho: number }
 
 type Cena = import("./render3d").Cena3D
 type Som = import("./som").SomMotor
@@ -612,6 +630,8 @@ export class Abertura {
   /** O cenário de perto da pista, para as câmeras não entrarem nele (folga-da-camera.ts; null nos testes de mentira). */
   cenario: Obstaculos | null = null
   private readonly cena: Cena
+  /** Depois do nome do jogo, o mergulho até o TAIFU (`MERGULHO`): a aula vem em seguida. */
+  mergulhar = false
 
   private constructor(cena: Cena, pista: Pista, ouvido: Ouvido) {
     this.cena = cena
@@ -682,17 +702,19 @@ export class Abertura {
       if (k !== HEROI) this.isOutros[o++] = this.is[k]
     }
     const { tomada, k, u } = tomadaEm(this.t)
-    const c = this.cena
+    const c = this.cena, heroi = this.rivais[HEROI]
     c.olharDe = olharDaTomada(tomada, k, u, this.pista, cs, this.is, this.memoria, h, this.cenario)
     c.olharDe.rol = rolDaTomada(tomada.tipo, k, u)
-    const heroi = this.rivais[HEROI]
+    const mergulho = this.mergulhar ? Math.max(0, Math.min(1, (this.t - DURACAO) / MERGULHO.dura)) : 0
+    if (mergulho > 0) c.olharDe = olharDoMergulho(c.olharDe, heroi.carro, this.pista.z[heroi.proj.i] ?? 0, mergulho)
     c.sentir(0, 0, 0)
     c.desenharRivais(this.outros, h, this.isOutros)
     c.desenhar(heroi.carro, heroi.carro.ax < -3, null, h, heroi.proj.i)
     // a física segue de onde estava, não do ponto desenhado
     for (let k = 0, ag = this.agora; k < cs.length; k++) { cs[k].x = ag[3 * k]; cs[k].y = ag[3 * k + 1]; cs[k].psi = ag[3 * k + 2] }
     this.ouvir(h, tomada.som ?? HEROI)
-    return { t: this.t, tomada, k, u, titulo: brilhoDoTitulo(this.t), fim: this.t >= DURACAO, kmh: Math.round(velocidade(cs[tomada.alvo]) * 3.6) }
+    const fim = this.t >= DURACAO + (this.mergulhar ? MERGULHO.dura : 0)
+    return { t: this.t, tomada, k, u, titulo: brilhoDoTitulo(this.t) * (1 - Math.min(1, mergulho * 1.6)), fim, kmh: Math.round(velocidade(cs[tomada.alvo]) * 3.6), mergulho }
   }
 
   /**
