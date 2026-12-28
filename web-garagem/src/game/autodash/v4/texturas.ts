@@ -94,73 +94,84 @@ const GRAMA_DA: Record<Clima["estacao"], TonsGrama> = {
   inverno: { faixas: ["#66704c", "#717a54"], manchas: ["rgba(80,80,60,.2)", "rgba(190,200,190,.14)"], fioEscuro: [70, 78, 50], fioClaro: [150, 160, 130] },
 }
 
-/** Grama: faixas de corte e tufos em duas escalas, nos tons da estação. */
+/**
+ * Grama: faixas de corte e tufos em duas escalas, nos tons da estação. Dono, 28/12 ("a grama também
+ * poderia ter um up"): as faixas de corte mais leves (eram blocos de cor que marcavam o ladrilho de
+ * 24 m), as manchas macias (degradê, não círculo de borda dura), mais folhas e de três tons, e uns
+ * trevos escuros e pontinhos de terra.
+ */
 export const texGrama = (e: Clima["estacao"] = "verao") => textura(512, (x, a) => {
-  const t = GRAMA_DA[e]
-  for (let f = 0; f < 4; f++) { x.fillStyle = t.faixas[f % 2]; x.fillRect(0, f * 128, 512, 128) }
-  for (let k = 0; k < 60; k++) {
-    x.fillStyle = a() > 0.5 ? t.manchas[0] : t.manchas[1]
-    x.beginPath(); x.arc(a() * 512, a() * 512, 15 + a() * 60, 0, 7); x.fill()
+  const t = GRAMA_DA[e], T = 512
+  x.fillStyle = t.faixas[0]; x.fillRect(0, 0, T, T)
+  // as faixas do cortador, de leve (a cor da outra faixa a 45%)
+  x.globalAlpha = 0.45; x.fillStyle = t.faixas[1]
+  for (let f = 1; f < 4; f += 2) x.fillRect(0, f * 128, T, 128)
+  x.globalAlpha = 1
+  // manchas macias, repetidas nas bordas para emendar
+  for (let k = 0; k < 36; k++) {
+    const cx = a() * T, cy = a() * T, r = 30 + a() * 80, cor = a() > 0.5 ? t.manchas[0] : t.manchas[1]
+    for (const dx of [-T, 0, T]) for (const dy of [-T, 0, T]) {
+      const g = x.createRadialGradient(cx + dx, cy + dy, 0, cx + dx, cy + dy, r)
+      g.addColorStop(0, cor); g.addColorStop(1, cor.replace(/,[^,]*\)$/, ",0)"))
+      x.fillStyle = g; x.fillRect(cx + dx - r, cy + dy - r, 2 * r, 2 * r)
+    }
   }
   const [er, eg, eb] = t.fioEscuro, [cr, cg, cb] = t.fioClaro
-  for (let k = 0; k < 14000; k++) {
-    const v = a()
-    x.fillStyle = v > 0.5 ? `rgba(${er},${Math.trunc(eg + v * 60)},${eb},.5)` : `rgba(${cr},${Math.trunc(cg + v * 40)},${cb},.35)`
-    x.fillRect(a() * 512, a() * 512, 1, 2)
+  // os trevos: grupinhos escuros
+  for (let k = 0; k < 90; k++) {
+    const cx = a() * T, cy = a() * T
+    x.fillStyle = `rgba(${er},${eg + 10},${eb},.45)`
+    for (let q = 0; q < 3; q++) { x.beginPath(); x.arc(cx + (a() - 0.5) * 5, cy + (a() - 0.5) * 5, 1.6 + a(), 0, 7); x.fill() }
   }
+  // as folhas: três tons, de 2 a 4 px de comprido
+  for (let k = 0; k < 26000; k++) {
+    const v = a(), px = a() * T, py = a() * T, h = 2 + Math.floor(a() * 3)
+    x.fillStyle = v > 0.62 ? `rgba(${er},${Math.trunc(eg + v * 50)},${eb},.5)` : v > 0.25 ? `rgba(${cr},${Math.trunc(cg + v * 40)},${cb},.4)` : `rgba(${Math.trunc((er + cr) / 2)},${Math.trunc((eg + cg) / 2)},${Math.trunc((eb + cb) / 2)},.45)`
+    x.fillRect(px, py, 1, h)
+  }
+  // pontinhos de terra
+  for (let k = 0; k < 160; k++) { x.fillStyle = "rgba(110,90,60,.35)"; x.fillRect(a() * T, a() * T, 2, 1) }
   for (const [k, cor] of (t.pontos ?? []).entries()) {
     x.fillStyle = cor
-    for (let q = 0; q < (e === "outono" ? 260 : 140) / (k + 1); q++) x.fillRect(a() * 512, a() * 512, e === "outono" ? 3 : 2, 2)
+    for (let q = 0; q < (e === "outono" ? 260 : 140) / (k + 1); q++) x.fillRect(a() * T, a() * T, e === "outono" ? 3 : 2, 2)
   }
 }, 6000 / 24)
 
 /**
- * Neve no chão (dono, 08/12: "neve com textura, não essas coisas que só deixam o mapa branco"):
- * ondas de neve que o vento deixa (uma face clara e a outra em sombra azul), buracos azulados,
- * chão aparecendo onde a camada é fina, capim seco furando a neve e o brilho dos cristais.
- * O vento sopra de um lado só: as ondas seguem a mesma direção, como na neve de verdade.
+ * Neve no chão (dono, 08/12: "neve com textura, não essas coisas que só deixam o mapa branco"; 28/12:
+ * "a neve em si, a que está por cima da grama, está feia"). Era cinza, com os traços duros das ondas
+ * e do capim que, repetidos a cada 24 m, viravam riscos brancos pelo campo todo. Agora é neve
+ * fofa: o branco puxado para o azul, o relevo só em manchas macias de luz e de sombra azul (nada
+ * de linha), a crista das ondas do vento como faixas largas e borradas, e o brilho dos cristais
+ * em pontinhos claros. O chão ainda aparece, bem de leve, onde a camada é fina.
  */
 export const texNeve = () => textura(512, (x, a) => {
   const T = 512
-  x.fillStyle = "#e6ebf1"; x.fillRect(0, 0, T, T)
-  // relevo largo: manchas de luz e de sombra em duas escalas (repetidas nas bordas para emendar)
-  const mancha = (cx: number, cy: number, r: number, cor: string) => {
+  x.fillStyle = "#f2f6fb"; x.fillRect(0, 0, T, T)
+  // manchas macias, repetidas nas bordas para emendar
+  const mancha = (cx: number, cy: number, rx: number, ry: number, ang: number, cor: string) => {
     for (const dx of [-T, 0, T]) for (const dy of [-T, 0, T]) {
-      const g = x.createRadialGradient(cx + dx, cy + dy, 0, cx + dx, cy + dy, r)
-      g.addColorStop(0, cor); g.addColorStop(1, "rgba(0,0,0,0)")
-      x.fillStyle = g; x.fillRect(cx + dx - r, cy + dy - r, 2 * r, 2 * r)
+      x.save(); x.translate(cx + dx, cy + dy); x.rotate(ang); x.scale(1, ry / rx)
+      const g = x.createRadialGradient(0, 0, 0, 0, 0, rx)
+      // termina na mesma cor, transparente: para "rgba(0,0,0,0)" o meio do degradê puxava para o
+      // cinza e a neve toda ficava suja
+      g.addColorStop(0, cor); g.addColorStop(1, cor.replace(/,[^,]*\)$/, ",0)"))
+      x.fillStyle = g; x.fillRect(-rx, -rx, 2 * rx, 2 * rx)
+      x.restore()
     }
   }
-  for (let k = 0; k < 26; k++) mancha(a() * T, a() * T, 50 + a() * 110, a() > 0.45 ? "rgba(178,194,216,.45)" : "rgba(255,255,255,.7)")
-  // chão aparecendo onde a camada é fina (terra e capim seco, meio coberto)
-  for (let k = 0; k < 3; k++) {
-    const cx = a() * T, cy = a() * T
-    for (let q = 0; q < 18; q++) {
-      x.fillStyle = a() > 0.5 ? "rgba(120,104,84,.2)" : "rgba(96,100,72,.18)"
-      x.beginPath(); x.ellipse(cx + (a() - 0.5) * 60, cy + (a() - 0.5) * 30, 4 + a() * 12, 2 + a() * 5, 0.4, 0, 7); x.fill()
-    }
+  // o relevo largo: sombra azul e luz, em duas escalas
+  for (let k = 0; k < 18; k++) mancha(a() * T, a() * T, 90 + a() * 120, 90 + a() * 120, 0, a() > 0.5 ? "rgba(206,220,240,.4)" : "rgba(255,255,255,.75)")
+  // as ondas do vento: faixas compridas e borradas, a sombra azul de um lado e a luz do outro
+  for (let k = 0; k < 22; k++) {
+    const cx = a() * T, cy = a() * T, L = 60 + a() * 90, ang = 0.25 + (a() - 0.5) * 0.3
+    mancha(cx, cy + 6, L, 10 + a() * 8, ang, "rgba(196,212,236,.34)")
+    mancha(cx, cy, L * 0.9, 7 + a() * 6, ang, "rgba(255,255,255,.8)")
   }
-  // ondas do vento: arcos alongados, a crista clara e a sombra azul logo abaixo
-  for (let k = 0; k < 55; k++) {
-    const cx = a() * T, cy = a() * T, L = 14 + a() * 40, curva = (a() - 0.5) * 14, ang = (a() - 0.5) * 0.7
-    x.save(); x.translate(cx, cy); x.rotate(ang); x.lineCap = "round"
-    x.strokeStyle = "rgba(165,182,206,.32)"; x.lineWidth = 2 + a() * 3
-    x.beginPath(); x.moveTo(-L, 2); x.quadraticCurveTo(0, 2 + curva, L, 2); x.stroke()
-    x.strokeStyle = "rgba(255,255,255,.7)"; x.lineWidth = 1.5 + a() * 2
-    x.beginPath(); x.moveTo(-L, 0); x.quadraticCurveTo(0, curva, L, 0); x.stroke()
-    x.restore()
-  }
-  // capim seco furando a neve, em tufos
-  for (let k = 0; k < 60; k++) {
-    const cx = a() * T, cy = a() * T
-    for (let f = 0; f < 6; f++) {
-      x.strokeStyle = a() > 0.5 ? "rgba(140,120,80,.75)" : "rgba(100,92,60,.7)"; x.lineWidth = 1
-      const bx = cx + (a() - 0.5) * 8
-      x.beginPath(); x.moveTo(bx, cy); x.lineTo(bx + (a() - 0.5) * 5, cy - 3 - a() * 6); x.stroke()
-    }
-  }
-  // grão: cristais brilhando e pontinhos de sombra
-  grao(x, a, T, 14000, [[0.55, "rgba(255,255,255,.9)"], [0.1, "rgba(160,178,202,.35)"], [-1, "rgba(120,130,150,.4)"]])
+  // o chão aparecendo onde a camada é fina, bem de leve
+  for (let k = 0; k < 4; k++) mancha(a() * T, a() * T, 18 + a() * 26, 8 + a() * 10, a() * 3, "rgba(150,150,140,.12)")
+  // os cristais: pontinhos claros e uns de sombra azul, miúdos
+  grao(x, a, T, 9000, [[0.6, "rgba(255,255,255,.95)"], [-1, "rgba(176,192,216,.3)"]])
 }, 6000 / 24)
 
 /**

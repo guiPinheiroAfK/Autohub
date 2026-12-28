@@ -51,6 +51,9 @@ import { type OuvirPlateia, animoDaPlateia, pertoDaPlateia } from "./plateia"
 import { CORES, VISUAL_PADRAO, type VisualCarro, coresDe, normalizarVisual } from "./visual"
 import { PASSO, type Pista, type Projecao, pontoLateral, projetar } from "./pista"
 import { muroDoLado, naFrenteDasGaragens, portaDasGaragens } from "./pit"
+import type { Dano } from "./dano"
+import { Pedacos } from "./pedacos3d"
+import { plantarTufos } from "./grama3d"
 import { amassarCarro } from "./amassado"
 import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox, type SomDaEquipe } from "./equipe3d"
 import { Torcida, assentosDaCena } from "./torcida3d"
@@ -199,6 +202,7 @@ export class Cena3D {
   private raspa = 0 // 0..1 raspando no muro neste quadro
   /** As peças soltas e as faíscas da batida (destrocos3d.ts), a batida que chegou em `sentir` e onde, e as quinas da capotagem já vistas. */
   private destrocos: Destrocos
+  private readonly pedacos = new Pedacos()
   private batidaAgora = 0
   private ondeBateu = { x: 0, y: 0, tem: false }
   /** As pilhas de pneus da barreira, que a pancada derruba (pneus-da-barreira3d.ts). */
@@ -384,7 +388,10 @@ export class Cena3D {
     this.terreno = montarTerreno(pista, grama, amb.vales?.(pista) ?? [], 30, { morros: !amb.interior, malha: !amb.interior })
     // a neve devolve quase toda a luz: com o sol fraco do céu fechado ficava cinza-barro; um
     // brilho próprio (a mesma textura) a deixa branca sem apagar o relevo pintado
-    const brilhoDaNeve = (m: MeshLambertMaterial) => { if (neve) { m.emissive.setHex(0x8a919b); m.emissiveMap = m.map } return m }
+    // (dono, 28/12: "a neve em si está feia"): o relevo do terreno, com o sol baixo do céu fechado,
+    // fazia manchas escuras pelo campo todo. Menos sol e mais brilho próprio: a neve fica branca e
+    // o relevo aparece de leve (era cor 1 e brilho 0x8a919b)
+    const brilhoDaNeve = (m: MeshLambertMaterial) => { if (neve) { m.color.setScalar(0.85); m.emissive.setHex(0x9ea7b3); m.emissiveMap = m.map } return m }
     // o plano ganha manchas grandes de pasto, roçado e lavoura (dono, 16/12: "o fundo fundo é
     // aquele verde plano eterno"): a cor por vértice escurece ou amarela a textura em talhões de
     // ~100 m, mais forte longe da pista (perto ela fica como era)
@@ -529,6 +536,8 @@ export class Cena3D {
     // a estação: bonecos e montes de neve, folhas caídas, canteiros (estacao3d.ts)
     const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y), temMuro, this.nivel)
     const evitar = (x: number, y: number) => evitarCen(x, y) || arredor(x, y) || daEstacao(x, y)
+    // os tufos de grama no Médio e no Alto (grama3d.ts; dono, 28/12: "a grama poderia ter um up")
+    if (amb.chao === "grama") plantarTufos(s, pista, clima, this.terreno.altura, evitar, this.nivel)
     plantarArvores(s, pista, this.terreno, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve)
     // a torcida de todas as arquibancadas e da grade: uma malha, animada no shader (torcida3d.ts)
     const cadaAssento = Math.max(1, Math.round(1 / NIVEIS[this.nivel].torcida))
@@ -566,6 +575,8 @@ export class Cena3D {
       { chao: amb.chao, tempo: clima.tempo, nivel: this.nivel, altura: this.terreno.altura })
     this.destrocos = new Destrocos(leve)
     s.add(this.destrocos.grupo)
+    // as peças que saem do próprio carro (a asa, a roda do carro destruído; pedacos3d.ts)
+    s.add(this.pedacos.grupo)
     this.resgates = new Resgates(s, pista, (g, x, y, psi, i) => this.assentar(g, x, y, psi, i), { rede, escuro: !!amb.escuro, alt: this.terreno.altura })
     this.linha = new LinhaDeCorrida(s, pista, def)
 
@@ -653,7 +664,7 @@ export class Cena3D {
   /** A vitrine (F8) recomeça a cena da largada: o pessoal volta para o grid. */
   reiniciarGrade() { if (this.grade) { this.grade.saindo = null; this.grade.grupo.visible = false } }
   /** A vitrine recomeça a cena da batida: as peças do chão somem. */
-  limparDestrocos() { this.destrocos.limpar(); this.pneusDaBarreira?.restaurar() }
+  limparDestrocos() { this.destrocos.limpar(); this.pedacos.limpar(); this.pneusDaBarreira?.restaurar() }
   /** Quantos rivais a cena tem montados (a vitrine F8 usa o 1º na batida de rival). */
   get quantosRivais() { return this.rivais.length }
 
@@ -840,6 +851,7 @@ export class Cena3D {
     // corrida nova: os caminhões de antes vão embora
     this.resgates.largarTodos()
     this.destrocos.limpar()
+    this.pedacos.limpar()
     this.pneusDaBarreira?.restaurar()
     // cada carro tem os próprios materiais e texturas (modelo.ts), então solta tudo
     for (const g of this.rivais) { this.scene.remove(g); soltar(g) }
@@ -933,6 +945,7 @@ export class Cena3D {
       this.particulas.fumacaDoDrift(c, h, g.position.y) // só no filme da abertura: o rival de lado também solta
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
       posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano, this.equipe?.rodasDe(k))
+      this.despedacar(c, g, this.equipe ? this.equipe.danoNaTela(k, c.dano) : c.dano)
       // o guincho depois das rodas: o carro puxado rola (resgate3d.ts)
       if (c.dano && (this.emReplay || !this.resgates.guinchar(c, g, is[k] ?? 0, this.tempo))) this.particulas.fumacaDoMotor(c, c.dano, h, g.position.y)
       esquentarFreios(g, c, h)
@@ -953,6 +966,17 @@ export class Cena3D {
       this.brilhoRivais?.posar(k, g, this.defRivais[k] ?? this.def)
     })
     this.brilhoRivais?.pronto()
+  }
+
+  /**
+   * O carro que se despedaça (pedacos3d.ts; dono, 28/12): a asa voa com a traseira muito batida e,
+   * no carro destruído, uma roda sai e a lataria solta uma chuva de lascas (uma vez por carro).
+   */
+  private despedacar(c: Carro, g: Group, d: Dano | undefined) {
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi), vx = c.vx * cp - c.vy * sp, vz = -(c.vx * sp + c.vy * cp)
+    if (!this.pedacos.carro(g, d, vx, vz) || this.emReplay) return
+    const cor = (g.userData.pintura as { tinta?: MeshPhongMaterial } | undefined)?.tinta?.color.getHex() ?? 0xb0b0b0
+    this.destrocos.batida(g.position.x, g.position.y + 0.4, g.position.z, vx, vz, 0, 0, 1, cor)
   }
 
   /**
@@ -1028,6 +1052,7 @@ export class Cena3D {
       if (!k.parado && Math.cos(k.fi) < 0.5) D.raspar(g.position.x, this.alturaEm(c.x, c.y, this.dicaChao), g.position.z, vx, vz, h)
     } else this.quinasVistas = 0
     D.quadro(h, this.chaoDosDestrocos)
+    this.pedacos.quadro(h, this.chaoDosDestrocos)
   }
 
   /**
@@ -1233,6 +1258,7 @@ export class Cena3D {
     // rodas: as da frente esterçam, todas giram com a velocidade
     this.giroRoda -= (c.vx / (g.userData.raioRoda as number)) * h
     posarRodas(g, this.volanteNaMao !== null ? c.delta : rodaNaTela(c), this.giroRoda, c.dano, this.equipe?.rodasDe(-1))
+    this.despedacar(c, g, this.equipe ? this.equipe.danoNaTela(-1, c.dano) : c.dano)
     // o guincho depois das rodas (o carro puxado rola) e, com todos os carros no lugar, os portões
     if (c.dano && (this.emReplay || !this.resgates.guinchar(c, g, i, this.tempo))) this.particulas.fumacaDoMotor(c, c.dano, h, g.position.y)
     if (!this.emReplay) this.resgates.quadro(this.tempo)
