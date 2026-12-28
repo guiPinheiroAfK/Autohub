@@ -63,6 +63,22 @@ export const texAsfalto = () => textura(256, (x, a) => {
     const g = Math.trunc(130 + a() * 125)
     x.fillStyle = `rgb(${g},${g},${g})`; x.fillRect(a() * 256, a() * 256, 1 + (a() > 0.8 ? 1 : 0), 1)
   }
+  // brita da massa aparecendo: pedrinhas claras com a sombra embaixo
+  for (let k = 0; k < 130; k++) {
+    const px = a() * 253, py = a() * 253, g = Math.trunc(215 + a() * 40)
+    x.fillStyle = "rgba(95,95,95,.55)"; x.fillRect(px, py + 1, 2, 2)
+    x.fillStyle = `rgb(${g},${g},${g})`; x.fillRect(px, py, 2, 2)
+  }
+  // trincas seladas com piche, finas; desenhadas também deslocadas de um ladrilho para emendar
+  x.strokeStyle = "rgba(70,70,74,.45)"; x.lineWidth = 1.2
+  for (let k = 0; k < 2; k++) {
+    let px = a() * 256, py = a() * 256
+    const passos: [number, number][] = [[px, py]], rumo = a() * 6.3
+    for (let j = 0; j < 7; j++) { px += Math.cos(rumo) * 11 + (a() - 0.5) * 12; py += Math.sin(rumo) * 11 + (a() - 0.5) * 12; passos.push([px, py]) }
+    for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) {
+      x.beginPath(); passos.forEach(([qx, qy], j) => (j ? x.lineTo(qx + dx, qy + dy) : x.moveTo(qx + dx, qy + dy))); x.stroke()
+    }
+  }
 }, 1 / TEX_ASFALTO)
 
 /**
