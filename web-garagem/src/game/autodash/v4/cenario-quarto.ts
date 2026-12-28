@@ -18,6 +18,19 @@ import { type Altura, type Mancha, sorteio, texHalo } from "./cenario-pecas"
 import { atlasDeLetreiros, guardarSocorro, naRua, quadroDoAtlas, vizinhanca } from "./cenario-cidade"
 import { bloco, cilindro, juntar } from "./posto-guincho3d"
 import { texAutorama, texTaco, texTapete } from "./texturas"
+import type { Grade } from "./acabamento"
+import type { Luz } from "./hora"
+
+/**
+ * A luz do quarto (ambiente.ts espalha estes valores na linha dele): o abajur aceso como "sol"
+ * (baixo, quente e de lado), o hemisfério quente do teto e o tom de madeira que o chão devolve.
+ * O pacote F afina junto com a luz assada nos vértices.
+ */
+export const QUARTO_LUZ: Pick<Luz, "sol" | "ceuLuz" | "chaoLuz" | "hemisferio" | "ambiente"> = {
+  sol: { cor: 0xffd49a, forca: 1.55, pos: [-320, 300, 260] }, ceuLuz: 0xffe3c4, chaoLuz: 0x6a4428, hemisferio: 1.05, ambiente: 0.38,
+}
+/** A cor do quarto no acabamento (acabamento.ts `GRADES`): âmbar quente e aconchegante, o neon ainda lido. */
+export const QUARTO_GRADE: Grade = { exposicao: 1.0, contraste: 1.04, saturacao: 1.06, sombra: [0.02, 0.01, 0], luz: [1.08, 1, 0.88], vinheta: 0.32 }
 
 /** Medidas do quarto (m na escala do carro; ~1:64). */
 export const QUARTO = {

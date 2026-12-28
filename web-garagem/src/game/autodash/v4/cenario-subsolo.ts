@@ -15,6 +15,18 @@ import { type Altura, sorteio, texHalo } from "./cenario-pecas"
 import { atlasDeLetreiros, carroParado, deFrente, emBlocos, guardarSocorro, naRua, quadroDoAtlas, vizinhanca } from "./cenario-cidade"
 import { SOCORRO, bloco, cilindro, juntar } from "./posto-guincho3d"
 import { texPisoGaragem } from "./texturas"
+import type { Grade } from "./acabamento"
+import type { Luz } from "./hora"
+
+/**
+ * A luz da garagem (ambiente.ts espalha estes valores na linha dele): tubo frio vindo do teto (o
+ * "sol" quase a pino, branco-azulado) e o concreto cinza devolvendo. O pacote G afina.
+ */
+export const SUBSOLO_LUZ: Pick<Luz, "sol" | "ceuLuz" | "chaoLuz" | "hemisferio" | "ambiente"> = {
+  sol: { cor: 0xe2efff, forca: 0.95, pos: [240, 600, 170] }, ceuLuz: 0xd2e2ff, chaoLuz: 0x3c3e43, hemisferio: 1.15, ambiente: 0.46,
+}
+/** A cor da garagem no acabamento (acabamento.ts `GRADES`): o verde frio da lâmpada fluorescente. */
+export const SUBSOLO_GRADE: Grade = { exposicao: 1.0, contraste: 1.1, saturacao: 0.9, sombra: [0, 0.012, 0.01], luz: [0.95, 1.03, 1], vinheta: 0.3 }
 
 export const SUBSOLO = {
   /** Folga (m) das paredes da garagem além do traçado. */

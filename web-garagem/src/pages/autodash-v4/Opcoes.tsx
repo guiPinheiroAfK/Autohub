@@ -1,11 +1,29 @@
 import { useContext, useState } from "react"
 import { type DirecaoToque, FAIXA_SENSIBILIDADE as F, type Graficos, type Opcoes as O, type TamanhoToque, gravarOpcoes, lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { NIVEIS, NOME_NIVEL, type NivelGrafico, nivelDe } from "@/game/autodash/v4/graficos"
 import { cn } from "@/lib/utils"
 import { SeletorNeon } from "./estilo"
 import { OPCAO_COMPACTA, Seletor } from "./Seletor"
 
 /** Avisa quem toca (a música do lobby) que as opções mudaram, para o volume acompanhar na hora. */
 export const OPCOES_MUDARAM = "autodash-v4-opcoes"
+
+/** O que cada nível liga, pela tabela (graficos.ts `NIVEIS`): a dica do seletor de gráficos. */
+function resumoDoNivel(n: NivelGrafico): string {
+  const c = NIVEIS[n], tem: string[] = []
+  if (c.posProcesso) tem.push("cor de cinema")
+  if (c.reflexoPx) tem.push("reflexos do cenário")
+  if (c.sombras) tem.push("sombras reais")
+  if (c.borrao) tem.push("desfoque de velocidade")
+  tem.push(c.torcida >= 1 ? "torcida completa" : "um terço da torcida")
+  tem.push(c.retrovisor ? "retrovisor" : "sem retrovisor")
+  return `${NOME_NIVEL[n]}: ${tem.join(", ")}.`
+}
+function dicaGraficos(g: Graficos, toque: boolean): string {
+  const n = nivelDe({ graficos: g }, toque)
+  const resumo = resumoDoNivel(n)
+  return g === "auto" ? `Agora: ${resumo} Torcida, partículas e reflexos mudam na próxima corrida.` : `${resumo} Torcida, partículas e reflexos mudam na próxima corrida.`
+}
 
 /** Volumes, gráficos e FPS e, no toque, a direção, o tamanho dos botões e a vibração: no lobby e na pausa. */
 export function CamposOpcoes({ o, aoMudar, toque }: { o: O; aoMudar: (m: Partial<O>) => void; toque: boolean }) {
@@ -17,10 +35,8 @@ export function CamposOpcoes({ o, aoMudar, toque }: { o: O; aoMudar: (m: Partial
       <Volume nome="Música" v={o.musica} aoMudar={(musica) => aoMudar({ musica })} />
       <Seletor<Graficos>
         nome="Gráficos" valor={o.graficos} aoMudar={(graficos) => aoMudar({ graficos })} classeOpcao={OPCAO_COMPACTA}
-        opcoes={[{ valor: "auto", rotulo: "Automático" }, { valor: "completo", rotulo: "Completo" }, { valor: "leve", rotulo: "Leve" }]}
-        dica={o.graficos === "leve" || (o.graficos === "auto" && toque)
-          ? "Leve: sem retrovisor, um terço da torcida, HUD sem sombra e resolução menor. Torcida e resolução mudam na próxima corrida."
-          : o.graficos === "auto" ? "Leve no celular e no tablet, completo no computador." : undefined}
+        opcoes={[{ valor: "auto", rotulo: "Automático" }, { valor: "baixo", rotulo: "Baixo" }, { valor: "medio", rotulo: "Médio" }, { valor: "alto", rotulo: "Alto" }]}
+        dica={dicaGraficos(o.graficos, toque)}
       />
       <Faixa nome="Sensibilidade" dica="direção" v={o.sensibilidade} faixa={F.sensibilidade} passo={0.05} mostra={(v) => `${Math.round(v * 100)}%`} aoMudar={(sensibilidade) => aoMudar({ sensibilidade })} />
       <Faixa nome="Zona morta" v={o.zonaMorta} faixa={F.zonaMorta} passo={0.01} mostra={(v) => `${Math.round(v * 100)}%`} aoMudar={(zonaMorta) => aoMudar({ zonaMorta })} />

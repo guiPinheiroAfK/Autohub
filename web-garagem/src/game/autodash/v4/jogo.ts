@@ -7,7 +7,8 @@ import { type AcaoControle, ACOES, type AcaoSinal, mapaTeclas, rotuloAcao } from
 import { type FonteSinal, type Sinais, SinaisJogador } from "./sinais"
 import { acusticaDaRodovia } from "./marcos-rodovia"
 import { type Policia, sireneDe } from "./policia"
-import { type Opcoes, aparelhoDeToque, graficosLeves, gravarOpcoes, lerOpcoes } from "./opcoes"
+import { type Opcoes, aparelhoDeToque, gravarOpcoes, lerOpcoes } from "./opcoes"
+import { NIVEIS, NOME_NIVEL as NOME_GRAFICO, type NivelGrafico, baixarNaVisita, deveBaixarNivel, nivelAbaixo, nivelDe } from "./graficos"
 import { sombraNoHud, zoomDoHud } from "./hud-zoom"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
@@ -134,6 +135,12 @@ export interface EstadoPausa {
   melhor: number | null; fantasma: boolean; linha: boolean; som: boolean
   /** Sala ao vivo: a corrida não para nem recomeça. */
   online: boolean
+  /** Os quadros por segundo da última janela (a mediana), ou null antes da primeira. */
+  fps: number | null
+  /** O nível de gráficos que vale agora (no "auto", o detectado; graficos.ts). */
+  nivel: NivelGrafico
+  /** O Automático baixou o nível nesta corrida porque pesava. */
+  baixou?: boolean
   /** Há o que ver no replay (e no modo foto). */
   replay: boolean
   /** Dá para voltar uns segundos: quantos usos restam (null: à vontade), ou false. */
@@ -466,18 +473,19 @@ export class JogoV4 {
     this.criarRelogio()
     if (this.tutorial) posicionar(this.mundo, this.tutorial)
     if (this.escola) this.porNaAula()
-    this.leve = graficosLeves(this.opcoesAparelho, aparelhoDeToque())
-    this.cena = new Cena3D(gl, this.pista, this.def, this.visual, this.clima, this.leve)
+    this.nivel = nivelDe(this.opcoesAparelho, aparelhoDeToque())
+    this.cena = new Cena3D(gl, this.pista, this.def, this.visual, this.clima, this.nivel)
     this.cena.modoCamera = lerCamera()
-    // nos gráficos leves o espelho começa desligado (a pausa e a tecla 1 ligam)
-    this.cena.retrovisorLigado = !this.leve && ler(CHAVE_RETROVISOR) !== "0"
+    // no Baixo o espelho começa desligado (a pausa e a tecla 1 ligam); no toque também, em qualquer
+    // nível (dono, 28/12: "o HUD no celular tá EXTREMAMENTE poluído"): lá o espelho é escolha da pausa
+    this.cena.retrovisorLigado = this.retrovisorDoNivel(this.nivel) && ler(CHAVE_RETROVISOR) !== "0"
     this.criarRivais()
     this.criarTransito()
     this.criarDrift()
     this.criarArrancada()
     if (this.aulaJogo) mAula.comecarAula(this)
     this.hud = hud.getContext("2d")!
-    if (this.leve) sombraNoHud(this.hud, false)
+    if (!NIVEIS[this.nivel].hudSombra) sombraNoHud(this.hud, false)
     this.aplicarAcessivel()
     this.onKey = (e) => this.tecla(e)
     this.onResize = () => this.ajustar()
@@ -550,8 +558,8 @@ export class JogoV4 {
     const r = this.caixa.getBoundingClientRect()
     const w = Math.max(320, Math.round(r.width)), h = Math.max(180, Math.round(r.height))
     this.cena.tamanho(w, h)
-    // o HUD é redesenhado inteiro a cada quadro: nos gráficos leves, 1,5 em vez de 2 (letra ainda nítida)
-    const dpr = Math.min(window.devicePixelRatio || 1, this.leve ? 1.5 : 2)
+    // o HUD é redesenhado inteiro a cada quadro: no Baixo (sem sombra no texto), 1,5 em vez de 2 (letra ainda nítida)
+    const dpr = Math.min(window.devicePixelRatio || 1, NIVEIS[this.nivel].hudSombra ? 2 : 1.5)
     const hc = this.hud.canvas
     hc.width = Math.round(w * dpr); hc.height = Math.round(h * dpr)
   }
@@ -762,17 +770,39 @@ export class JogoV4 {
     if (m.opcoes) {
       this.opcoesAparelho = { ...this.opcoesAparelho, ...m.opcoes }; gravarOpcoes(this.opcoesAparelho); this.som?.volumes(this.opcoesAparelho)
       this.leitorPad.ajustar(this.opcoesAparelho)
-      // gráficos: o HUD e o espelho mudam na hora; a resolução e a torcida, na próxima pista montada
-      const leve = graficosLeves(this.opcoesAparelho, aparelhoDeToque())
-      if (leve !== this.leve) { this.leve = leve; sombraNoHud(this.hud, !leve); if (leve) this.cena.retrovisorLigado = false; this.ajustar() }
+      // gráficos: a resolução, o acabamento, as sombras, o HUD e o espelho mudam na hora; a torcida,
+      // as partículas e o reflexo, na próxima pista montada
+      if (m.opcoes.graficos !== undefined) this.nivelBaixado = false // escolheu de novo: o automático pode baixar outra vez
+      const n = nivelDe(this.opcoesAparelho, aparelhoDeToque())
+      if (n !== this.nivel) this.trocarNivel(n)
       this.aplicarAcessivel()
     }
     return this.estadoPausa
   }
   /** Volumes, toque e vibração (opcoes.ts). */
   opcoesAparelho = lerOpcoes()
-  /** Gráficos leves (opcoes.ts `graficosLeves`), decididos ao montar a cena. */
-  private leve = false
+  /** O nível de gráficos (graficos.ts): decidido ao montar a cena, muda na pausa e no Automático. */
+  private nivel: NivelGrafico = "baixo"
+  /** O Automático já baixou o nível nesta corrida (graficos.ts `deveBaixarNivel`; o teto vale a visita toda). */
+  private nivelBaixado = false
+  /** Janelas pesadas seguidas com a resolução no piso (o Automático baixa o nível na terceira). */
+  private janelasPesadas = 0
+  /** fps da última janela de escala (a mediana do intervalo). */
+  private fpsJanela: number | null = null
+
+  /** O espelho começa ligado neste nível? (no toque, nunca: o HUD do celular já é cheio) */
+  private retrovisorDoNivel(n: NivelGrafico) { return NIVEIS[n].retrovisor && !aparelhoDeToque() }
+
+  /** Troca o nível ao vivo: a cena (pixels, acabamento, sombras), o HUD e o espelho. */
+  private trocarNivel(n: NivelGrafico) {
+    const antes = this.nivel
+    this.nivel = n
+    const retro = this.cena.aplicarNivel(n) && !aparelhoDeToque()
+    sombraNoHud(this.hud, NIVEIS[n].hudSombra)
+    if (!retro) this.cena.retrovisorLigado = false
+    else if (!this.retrovisorDoNivel(antes) && ler(CHAVE_RETROVISOR) !== "0") this.cena.retrovisorLigado = true
+    this.ajustar()
+  }
   /** Quanto os blocos do HUD crescem: no celular deitado (hud-zoom.ts). */
   get zoomHud() { return this.toquePx ? zoomDoHud(this.hud.canvas.clientHeight) : 1 }
 
@@ -821,7 +851,7 @@ export class JogoV4 {
       pista: this.pista.def.nome, carro: this.carro.nome, acerto: this.acerto.nome,
       rivais: this.aulaJogo ? (this.aulaJogo.aula.parte === "aula" ? "aula da abertura: a 1ª volta com ajuda (Tab pula)" : "corrida da abertura (Tab vai ao lobby)") : this.opcoes.prova ? this.opcoes.prova.titulo : this.online ? "corrida ao vivo (não pausa)" : this.transito ? (this.via === "expressa" ? "trânsito na expressa (sem fim)" : "trânsito na rodovia (até bater)") : this.tutorial ? "tutorial de drift (Pátio)" : this.escola ? "escola de pilotagem (Autódromo de Teste)" : this.arrancada ? "arrancada (402 m contra um rival)" : this.drift ? "drift (3 voltas, sem controle de tração)" : this.nivelRivais ? `rivais ${NOME_NIVEL[this.nivelRivais]}` : "contra o relógio",
       bancada: this.podeBancada, demonstracao: this.podeDemonstracao || !!this.demonstracao, melhor: this.mundo.melhor, fantasma: this.fantasmaLigado, linha: this.cena.linhaVisivel, som: this.som ? !this.som.mudo : ler(CHAVE_MUDO) !== "1",
-      online: !!this.online, replay: this.temReplay, rebobinar: this.podeRebobinar && this.fotos.pode(this.mundo.t) ? { resta: this.usosRestantes } : false, camera: this.cena.modoCamera, tc: nivelTc(this.ajudas), abs: this.ajudas.abs, contra: this.ajudas.contra, volante: this.leitorPad.tipo === "volante" || this.leitorPad.tipo === "volante-sem-calibrar",
+      online: !!this.online, fps: this.fpsJanela, nivel: this.nivel, baixou: this.nivelBaixado, replay: this.temReplay, rebobinar: this.podeRebobinar && this.fotos.pode(this.mundo.t) ? { resta: this.usosRestantes } : false, camera: this.cena.modoCamera, tc: nivelTc(this.ajudas), abs: this.ajudas.abs, contra: this.ajudas.contra, volante: this.leitorPad.tipo === "volante" || this.leitorPad.tipo === "volante-sem-calibrar",
       retrovisor: this.cena.retrovisorLigado, opcoes: this.opcoesAparelho,
       carreira: !!this.opcoes.prova?.daCarreira, segue: this.etapaValeu,
     }
@@ -903,7 +933,7 @@ export class JogoV4 {
     this.dicaEng = null; this.dicasRecentes = []
     const { modoCamera, linhaVisivel, retrovisorLigado } = this.cena
     this.cena.destruir()
-    this.cena = new Cena3D(this.gl, this.pista, this.def, this.visual, this.clima, this.leve)
+    this.cena = new Cena3D(this.gl, this.pista, this.def, this.visual, this.clima, this.nivel)
     this.cena.modoCamera = modoCamera; this.cena.linhaVisivel = linhaVisivel; this.cena.retrovisorLigado = retrovisorLigado
     this.cena.escala = this.escala.escala
     this.janelaIntervalo.length = this.janelaCusto.length = 0 // montar a cena pesa: não conta
@@ -1933,11 +1963,23 @@ export class JogoV4 {
    * não desliga mais nesta visita). A decisão é de escala.ts.
    */
   private ajustarEscala() {
+    const intervalo = mediana(this.janelaIntervalo)
     const d = decidirEscala(this.escala, {
-      intervalo: mediana(this.janelaIntervalo), custo: media(this.janelaCusto),
+      intervalo, custo: media(this.janelaCusto),
       retrovisor: this.cena.retrovisorLigado, podeDesligarRetro: this.retroAuto,
     })
     this.janelaIntervalo.length = this.janelaCusto.length = 0
+    this.fpsJanela = intervalo > 0 ? Math.round(1000 / intervalo) : null
+    // a resolução já caiu tudo e segue pesado: no Automático, um nível abaixo nesta visita (o
+    // aviso usa a vaga de sempre; dono, 28/12: o HUD do celular já está cheio)
+    this.janelasPesadas = intervalo > ESCALA.pesado && this.escala.escala <= ESCALA.piso ? this.janelasPesadas + 1 : 0
+    if (this.opcoesAparelho.graficos === "auto" && this.nivel !== "baixo" && deveBaixarNivel(this.janelasPesadas, this.escala.escala)) {
+      const n = nivelAbaixo(this.nivel)
+      this.janelasPesadas = 0; this.nivelBaixado = true
+      baixarNaVisita(n)
+      this.trocarNivel(n)
+      this.aviso = { titulo: `Gráficos: ${NOME_GRAFICO[n]}`, linha: "O automático baixou para manter o jogo liso", t: performance.now() }
+    }
     if (d.escala !== this.cena.escala) { this.cena.escala = d.escala; this.ajustar() }
     if (d.desligarRetro) {
       this.cena.retrovisorLigado = false

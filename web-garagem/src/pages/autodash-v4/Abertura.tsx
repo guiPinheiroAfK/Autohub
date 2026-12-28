@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { type Abertura as Filme, ELENCO, ROTEIRO, marcarAberturaVista } from "@/game/autodash/v4/abertura"
-import { aparelhoDeToque, graficosLeves, lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { aparelhoDeToque, lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { nivelDe } from "@/game/autodash/v4/graficos"
 import { MusicaDaAbertura, carregarFaixasDaAbertura } from "@/game/autodash/v4/musica-abertura"
 import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
 
@@ -38,7 +39,7 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
   useEffect(() => {
     let vivo = true, raf = 0, antes = 0
     void carregarFaixasDaAbertura() // já baixando enquanto o 3D carrega (sem rede, a partitura sintetizada toca)
-    const o = lerOpcoes(), leve = graficosLeves(o, aparelhoDeToque())
+    const o = lerOpcoes(), nivel = nivelDe(o, aparelhoDeToque())
     const ajustar = () => filme.current?.tamanho(Math.max(320, innerWidth), Math.max(180, innerHeight))
     const quadro = (t: number) => {
       const f = filme.current
@@ -59,7 +60,7 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
     canvas.className = "absolute inset-0 h-full w-full"
     palco.current?.appendChild(canvas)
     import("@/game/autodash/v4/abertura")
-      .then(({ Abertura: A }) => A.abrir(canvas, leve))
+      .then(({ Abertura: A }) => A.abrir(canvas, nivel))
       .then((f) => {
         if (!vivo) { f.fechar(); return }
         filme.current = f

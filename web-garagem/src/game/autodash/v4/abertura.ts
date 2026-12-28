@@ -25,6 +25,7 @@ import type { Obstaculos } from "./folga-da-camera"
 import { pneuNoChao } from "./som-pneu"
 import { PRONTOS, VISUAL_PADRAO, type VisualCarro, formaDoCarro } from "./visual"
 import type { MotorV4 } from "./som"
+import type { NivelGrafico } from "./graficos"
 
 /** Já viu a abertura (abre sozinha só na primeira vez; depois, pelo botão "Ver a abertura"). */
 export const CHAVE_ABERTURA = "autodash_v4_abertura_vista"
@@ -644,12 +645,13 @@ export class Abertura {
     this.ouvido = ouvido
   }
 
-  static async abrir(canvas: HTMLCanvasElement, leve: boolean): Promise<Abertura> {
+  /** `nivel`: o nível de gráficos (graficos.ts), ou true = Baixo e false = Médio (o jeito de antes). */
+  static async abrir(canvas: HTMLCanvasElement, nivel: boolean | NivelGrafico): Promise<Abertura> {
     const [{ Cena3D }, { SomMotor }, { OuvidoDaCamera }, { climaDe }] = await Promise.all([import("./render3d"), import("./som"), import("./som-de-fora"), import("./clima")])
     const pista = montarPista(PISTA_SHIBUYA), heroi = CARROS.find((c) => c.id === ELENCO[HEROI].id)!
     // na chuva (estudo 22, dono: "faróis que iluminam e passam pela chuva [...] pode deixar a animação de entrada bem zika"): só o desenho, a física do filme segue seca
     // `filme`: a fumaça grossa do drift, dos quatro (particulas3d.ts, FUMACA_DO_FILME)
-    const cena = new Cena3D(canvas, pista, heroi.def, visualDoElenco(HEROI), climaDe("verao", "chuva"), leve, true)
+    const cena = new Cena3D(canvas, pista, heroi.def, visualDoElenco(HEROI), climaDe("verao", "chuva"), nivel, true)
     cena.entrarNoReplay() // sem traçado, retrovisor, guincho nem pódio: só o filme
     cena.montarRivais(ELENCO.flatMap((e, k) => (k === HEROI ? [] : [{ nome: e.nome, pintura: visualDoElenco(k).pintura, def: CARROS.find((c) => c.id === e.id)!.def, visual: visualDoElenco(k) }])))
     const a = Abertura.naCena(cena, pista, new OuvidoDaCamera())

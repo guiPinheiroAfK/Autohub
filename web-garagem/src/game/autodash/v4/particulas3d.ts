@@ -6,6 +6,12 @@ import { type Carro, G, escorrega, velocidade } from "./carro"
 import { type Dano, ativo, destruido } from "./dano"
 import { EFEITOS, aquecerEscape, marcasDoPneu, vaporDoEscape } from "./efeitos-carro"
 import type { Pista } from "./pista"
+import type { Ambiente } from "./ambiente"
+import type { Clima } from "./clima"
+import type { NivelGrafico } from "./graficos"
+
+/** O que mais a cena conta às partículas (pacote C usa): o chão da pista, o tempo, o nível e a altura do terreno. */
+export interface ExtraDasParticulas { chao?: Ambiente["chao"]; tempo?: Clima["tempo"]; nivel?: NivelGrafico; altura?: (x: number, y: number) => number }
 
 const MARCAS = 2400 // quadriláteros de marca de pneu (anel)
 
@@ -97,8 +103,12 @@ export class Particulas {
   private pista: Pista
   private spray: readonly [number, number, number] | null
 
-  constructor(s: Scene, pista: Pista, spray: readonly [number, number, number] | null, corMarca: number, filme: FumacaDoFilme | null = null) {
+  /** O que a cena contou (o chão, o tempo, o nível, a altura do terreno). */
+  readonly extra: ExtraDasParticulas
+
+  constructor(s: Scene, pista: Pista, spray: readonly [number, number, number] | null, corMarca: number, filme: FumacaDoFilme | null = null, extra: ExtraDasParticulas = {}) {
     this.pista = pista; this.spray = spray
+    this.extra = extra
     this.filme = filme
     const n = this.nFumaca = filme ? filme.particulas : EMOCAO.fumaca
     this.fumacaVida = new Float32Array(n); this.fumacaTom = new Float32Array(n * 3); this.fumacaVel = new Float32Array(n * 3)

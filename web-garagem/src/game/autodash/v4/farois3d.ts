@@ -432,3 +432,13 @@ export class LuzesNaChuva {
 
   destruir() { this.geo.dispose(); (this.malha.material as ShaderMaterial).dispose() }
 }
+
+/**
+ * O facho vivo (PLANO.md; pacote D implementa): render3d.ts chama a cada quadro com o grupo dos
+ * faróis do jogador (`farois`, montado à noite, na névoa e na rodovia; começa visível só no
+ * escuro). `escuro`: noite; `nevoa`: a névoa do lobby; `coberto` (0..1): dentro do túnel; `chuva`:
+ * chovendo agora; `vivo`: o nível tem o facho vivo (graficos.ts `farolVivo`). Por enquanto, nada.
+ */
+export function atualizarFarois(_g: Object3D | null, _ctx: { escuro: boolean; nevoa: boolean; coberto: number; chuva: boolean; vivo: boolean }, _dt: number): void {
+  // TODO(D)
+}

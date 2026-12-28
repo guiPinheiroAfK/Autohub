@@ -2,17 +2,20 @@
 // vibração e os volumes. Guardadas no navegador; o lobby, a pausa e os botões de toque leem daqui.
 import { gravar, ler } from "./salvos"
 import { JEITOS_DOS_RIVAIS, JEITO_DOS_RIVAIS_PADRAO, type JeitoDosRivais } from "./disputa"
+import { type EscolhaGrafico, nivelDe } from "./graficos"
 
 /** Como se vira no toque: os botões ◀ ▶, um volante que o dedo arrasta ou inclinando o celular. */
 export type DirecaoToque = "botoes" | "volante" | "inclinar"
 export type TamanhoToque = "pequeno" | "normal" | "grande"
 /**
- * Gráficos (pacote 2 do celular): "leve" tira o retrovisor (desenhar o espelho é a cena de novo,
- * um terço do quadro: estudo 04-otimizacao.md), deixa um terço da torcida, desenha o HUD sem
- * sombra no texto (a sombra borrada é o mais caro do canvas 2D no celular) e não passa de 1 pixel
- * por pixel de tela. "auto": leve nas telas de toque, completo no resto.
+ * Gráficos (dono, 28/12: o controle de gráficos; antes, pacote 2 do celular, "leve"/"completo"):
+ * Baixo, Médio ou Alto (a tabela é graficos.ts `NIVEIS`), ou "auto", que escolhe pelo aparelho
+ * (graficos.ts `detectarNivel`). O Baixo é o "leve" de antes: sem retrovisor (desenhar o espelho é
+ * a cena de novo, um terço do quadro: estudo 04-otimizacao.md), um terço da torcida, HUD sem
+ * sombra no texto (a sombra borrada é o mais caro do canvas 2D no celular), 1 pixel por pixel de
+ * tela e sem pós-processo. O guardado de antes vira: "leve" → "baixo", "completo" → "alto".
  */
-export type Graficos = "auto" | "completo" | "leve"
+export type Graficos = EscolhaGrafico
 
 export interface Opcoes {
   direcao: DirecaoToque
@@ -50,6 +53,13 @@ const entre = (v: unknown, padrao: number, [min, max]: readonly [number, number]
 /** Até onde vai cada ajuste de sensibilidade (as faixas do menu). */
 export const FAIXA_SENSIBILIDADE = { sensibilidade: [0.5, 1.6], zonaMorta: [0.02, 0.25], curva: [1, 2.4], gatilho: [0.6, 2] } as const
 
+/** O guardado de gráficos (com o de antes de 28/12 migrado); estranho ou nenhum, "auto". */
+export function lerGraficos(v: unknown): Graficos {
+  if (v === "leve") return "baixo"
+  if (v === "completo") return "alto"
+  return v === "baixo" || v === "medio" || v === "alto" ? v : "auto"
+}
+
 export function lerOpcoes(txt: string | null = ler(CHAVE_OPCOES)): Opcoes {
   const p = OPCOES_PADRAO
   try {
@@ -59,7 +69,7 @@ export function lerOpcoes(txt: string | null = ler(CHAVE_OPCOES)): Opcoes {
       direcao: o.direcao === "volante" || o.direcao === "inclinar" ? o.direcao : "botoes",
       tamanho: o.tamanho === "pequeno" || o.tamanho === "grande" ? o.tamanho : "normal",
       vibrar: o.vibrar !== false,
-      graficos: o.graficos === "completo" || o.graficos === "leve" ? o.graficos : "auto",
+      graficos: lerGraficos(o.graficos),
       fps: o.fps === true,
       calma: o.calma === true, contraste: o.contraste === true, daltonico: o.daltonico === true, legendas: o.legendas === true,
       sensibilidade: entre(o.sensibilidade, p.sensibilidade, FAIXA_SENSIBILIDADE.sensibilidade),
@@ -75,8 +85,8 @@ export const gravarOpcoes = (o: Opcoes) => gravar(CHAVE_OPCOES, JSON.stringify(o
 /** O aparelho é de toque (o dedo é o ponteiro principal)? Sem `matchMedia` (testes), não. */
 export const aparelhoDeToque = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches
 
-/** Os gráficos leves valem? (no "auto", nas telas de toque) */
-export const graficosLeves = (o: Pick<Opcoes, "graficos">, toque: boolean): boolean => o.graficos === "leve" || (o.graficos === "auto" && toque)
+/** Os gráficos leves (o nível Baixo) valem? No "auto", o que graficos.ts detecta no aparelho. */
+export const graficosLeves = (o: Pick<Opcoes, "graficos">, toque: boolean): boolean => nivelDe(o, toque) === "baixo"
 
 export const INCLINAR = { morta: 2.5, cheio: 26 } // graus: parado na mão nunca é zero; volante no batente
 

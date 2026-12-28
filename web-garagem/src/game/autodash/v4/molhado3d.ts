@@ -185,8 +185,11 @@ export function molharAsfalto(mat: MeshLambertMaterial | MeshPhongMaterial, seco
     uCeuAlto: { value: alto }, uCeuBaixo: { value: baixo.lerp(alto, 0.25) }, uRuido: { value: texRuido() }, uAneis: { value: texAneis() },
   }
   if (leve) mat.defines = { ...(mat.defines ?? {}), MOLHADO_LEVE: "" }
-  mat.onBeforeCompile = (sh) => remendarShader(sh, u)
-  mat.customProgramCacheKey = () => `asfalto-molhado${leve ? "-leve" : ""}`
+  // encadeado com o que o material já tinha (o ruído do chão, variacao-chao.ts): antes, este
+  // remendo apagava qualquer outro
+  const antes = mat.onBeforeCompile, chave = mat.customProgramCacheKey()
+  mat.onBeforeCompile = (sh, r) => { antes.call(mat, sh, r); remendarShader(sh, u) }
+  mat.customProgramCacheKey = () => `${chave}|asfalto-molhado${leve ? "-leve" : ""}`
   return { uniforms: u }
 }
 

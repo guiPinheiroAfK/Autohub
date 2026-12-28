@@ -22,15 +22,19 @@ describe("o HUD no celular deitado", () => {
 })
 
 describe("gráficos leves", () => {
-  it("no automático: leve no toque, completo no computador; a escolha manda", () => {
+  // dono, 28/12: "leve"/"completo" viraram os níveis Baixo/Médio/Alto (graficos.ts); sem placa
+  // conhecida (os testes), o automático segue leve no toque e cheio no computador
+  it("no automático: leve no toque, cheio no computador; a escolha manda", () => {
     expect(graficosLeves({ graficos: "auto" }, true)).toBe(true)
     expect(graficosLeves({ graficos: "auto" }, false)).toBe(false)
-    expect(graficosLeves({ graficos: "completo" }, true)).toBe(false)
-    expect(graficosLeves({ graficos: "leve" }, false)).toBe(true)
+    expect(graficosLeves({ graficos: "alto" }, true)).toBe(false)
+    expect(graficosLeves({ graficos: "medio" }, true)).toBe(false)
+    expect(graficosLeves({ graficos: "baixo" }, false)).toBe(true)
   })
   it("as opções antigas (sem gráficos nem FPS) abrem no automático e sem FPS", () => {
     expect(lerOpcoes(JSON.stringify({ direcao: "volante", geral: 0.5 }))).toMatchObject({ direcao: "volante", graficos: "auto", fps: false })
-    expect(lerOpcoes(JSON.stringify({ graficos: "leve", fps: true }))).toMatchObject({ graficos: "leve", fps: true })
+    expect(lerOpcoes(JSON.stringify({ graficos: "leve", fps: true }))).toMatchObject({ graficos: "baixo", fps: true })
+    expect(lerOpcoes(JSON.stringify({ graficos: "completo" })).graficos).toBe("alto")
     expect(lerOpcoes(JSON.stringify({ graficos: "ultra" })).graficos).toBe(OPCOES_PADRAO.graficos)
   })
 })
