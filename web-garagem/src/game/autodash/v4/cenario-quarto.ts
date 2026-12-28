@@ -133,6 +133,19 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
   // curva para quem vinha e a câmera de trás, que corta por dentro do grampo, batia nela. Agora as
   // quatro pernas ficam longe de todo trecho (MESA_LONGE além do muro) e dos outros móveis; o tampo
   // pode passar por cima da pista, 48 m acima
+  // (dono, 28/12: "a mesa poderia ficar em cima da pista, porém o pé dela não tem que ficar no
+  // meio"): a 12 m do muro, as pernas ainda ficavam dentro do grampo, entre a reta que chega e a que
+  // sai, e a saída da curva mirava um pilar de 8 m. Agora nenhuma perna fica entre dois trechos: olhando
+  // dela em 16 rumos até 70 m, a pista só pode aparecer de um lado (nenhum par de rumos com pista a
+  // 135° ou mais um do outro)
+  const noMeio = (q: { x: number; y: number }) => {
+    const com: number[] = []
+    for (let r = 0; r < 16; r++) {
+      const a = r * Math.PI / 8
+      for (let d = 4; d <= 70; d += 3) { if (!longe(q.x + Math.cos(a) * d, q.y + Math.sin(a) * d, 0)) { com.push(a); break } }
+    }
+    return com.some((a) => com.some((b) => { const g = Math.abs(a - b) % (2 * Math.PI); return Math.min(g, 2 * Math.PI - g) >= Math.PI * 0.75 }))
+  }
   const grampo = p.curvas.find((c) => c.nome === "Perna da Escrivaninha")
   let mesa: Matrix4 | null = null, pernasDaMesa: { x: number; y: number }[] = []
   if (grampo) {
@@ -146,6 +159,7 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
       // as pernas na mesma conta da malha (bloco em ±ox, ±oy no sistema da mesa, z da cena = −y)
       const pernas = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b2]) => ({ x: mx + ux * a * ox + uy * b2 * oy, y: my + uy * a * ox - ux * b2 * oy }))
       if (!pernas.every((q) => longe(q.x, q.y, Q.mesaLonge) && q.x > W + 6 && q.x < E - 6 && q.y > S + 6 && q.y < N - 6)) continue
+      if (pernas.some(noMeio)) continue
       if (!pernas.every((q) => pes.every((o) => Math.hypot(o.x - q.x, o.y - q.y) > folgaMovel) && caixas.every((c) => !dentroDe(c, q.x, q.y)))) continue
       // o mais perto do grampo (é a Perna da Escrivaninha): com o centro da mesa no lado de fora da curva
       const d = Math.hypot(mx - centro.x, my - centro.y)

@@ -126,7 +126,9 @@ describe("as pistas novas: os carros parados em blocos", () => {
     // 28/12 (dono: subir o nível da garagem): vigas, batentes, portas, manchas, reflexos dos tubos; o
     // teto passou à metade da resolução e a zebra dos pilares virou pintura. Subsolo: 140 106 →
     // 131 150 no total, 107 447 → 102 333 por quadro e 13,4 → 12,4 chamadas por quadro
-    expect(medidas.subsolo.todo.tri).toBe(131150)
+    // 28/12 (dono: "esses prédios que parecem um png 2d"): a rua de fora em 3D (prédios, calçada,
+    // postes) no lugar do quadro pintado em cada vão: 131 150 → 134 500 e uma chamada a mais
+    expect(medidas.subsolo.todo.tri).toBe(134500)
     expect(medidas.subsolo.todo.chamadas).toBeLessThanOrEqual(11 + 5)
     expect(medidas.centro.todo.tri).toBe(45096)
     expect(medidas.centro.todo.chamadas).toBeLessThanOrEqual(17 + 2)

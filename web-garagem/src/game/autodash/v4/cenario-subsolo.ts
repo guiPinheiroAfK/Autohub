@@ -72,6 +72,37 @@ const COR_DO_ANDAR = [0x2f7fd6, 0x2fae5a, 0xf08a24]
 const andarDe = (z: number) => (z > -2 ? 0 : z > -6 ? 1 : 2)
 
 /**
+ * A fachada dos prédios do outro lado da rua (dono, 28/12: "esses prédios que parecem um png 2d"):
+ * o concreto escuro, um andar de 3 m por linha e uma janela de 2,5 m por coluna, umas acesas (quente
+ * ou fria), uns andares todos apagados, a laje marcada. Repete nos dois sentidos; cada prédio começa
+ * num ponto sorteado, para as fachadas vizinhas não se repetirem.
+ */
+function texFachada(): CanvasTexture {
+  const L = 512, cel = 32, cv = document.createElement("canvas"); cv.width = L; cv.height = L
+  const x = cv.getContext("2d")!, rnd = sorteio(5233)
+  x.fillStyle = "#171b2b"; x.fillRect(0, 0, L, L)
+  for (let a = 0; a < L / cel; a++) {
+    const apagado = rnd() < 0.22
+    for (let c = 0; c < L / cel; c++) {
+      const acesa = !apagado && rnd() < 0.42
+      x.fillStyle = acesa ? (rnd() < 0.72 ? "#ffd58a" : "#bfe3ff") : rnd() < 0.5 ? "#252c42" : "#1f2538"
+      x.fillRect(c * cel + 6, a * cel + 8, cel - 12, cel - 14)
+      if (acesa && rnd() < 0.3) { x.fillStyle = "rgba(20,20,30,0.55)"; x.fillRect(c * cel + 6, a * cel + 8, (cel - 12) / 2, cel - 14) } // a cortina
+    }
+    x.fillStyle = "#222839"; x.fillRect(0, a * cel + cel - 4, L, 4)
+  }
+  const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = RepeatWrapping
+  return t
+}
+
+/** Um quadro (4 cantos x, altura, y da física) com uv em metros de fachada (2,5 m × 3 m por janela). */
+function quadroFachada(pos: number[], uv: number[], a: readonly [number, number], b: readonly [number, number], base: number, alto: number, u0: number, v0: number) {
+  const larg = Math.hypot(b[0] - a[0], b[1] - a[1]), U = 2.5 * 16, V = 3 * 16
+  const c = [[a[0], base, a[1], u0, v0], [b[0], base, b[1], u0 + larg / U, v0], [b[0], base + alto, b[1], u0 + larg / U, v0 + alto / V], [a[0], base + alto, a[1], u0, v0 + alto / V]]
+  for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(c[k][0], c[k][1], -c[k][2]); uv.push(c[k][3], c[k][4]) }
+}
+
+/**
  * A rua vista pelas aberturas do térreo, à noite: o céu, os prédios do outro lado com janela acesa,
  * os postes e a calçada (a garagem deixa de ser uma caixa fechada).
  */
@@ -200,9 +231,11 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
   // de baixo para cima: a sujeira do pé, o concreto e a faixa na cor do andar ──
   const altoParede = Math.max(...Array.from(hTeto)) + 2, baixo = Math.min(...Array.from(hChao)) - 1, Ab = G.abertura
   const fundos: BufferGeometry[] = []
+  const ruas: { x: number; y: number; ux: number; uy: number; nx: number; ny: number; comp: number; chao: number }[] = []
   let porta = 0
   for (const [w, d, x, y, ux, uy, nx2, ny2] of [[E - W + 4, 2, (W + E) / 2, S - 1, 1, 0, 0, 1], [E - W + 4, 2, (W + E) / 2, N + 1, 1, 0, 0, -1], [2, N - S + 4, W - 1, (S + N) / 2, 0, 1, 1, 0], [2, N - S + 4, E + 1, (S + N) / 2, 0, 1, -1, 0]] as const) {
     const comp = Math.max(w, d), n = Math.max(1, Math.round(comp / Ab.vao)), passo = comp / n
+    let abriu = Infinity
     for (let k = 0; k < n; k++) {
       const a = -comp / 2 + passo * (k + 0.5), cx = x + ux * a, cy = y + uy * a
       // o chão e o teto logo para dentro da parede: só abre no térreo, onde cabe gente olhar a rua
@@ -242,14 +275,57 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
       faixa(ch + f1, pe, 0x89928e)
       faixa(topo, altoParede, 0x7b8480, 0x7b8480, false, false)
       fixas.push(bloco(ux ? passo : 0.5, 0.08, ux ? 0.5 : passo, cx + nx2 * 1.2, pe + 0.04, -(cy + ny2 * 1.2), 0xb6bac0)) // o rufo do peitoril
-      // a rua lá fora, a `fundo` m da parede, de frente para dentro
-      const r = new PlaneGeometry(passo, (topo - pe) + 7.5), uv = r.getAttribute("uv") as BufferAttribute
-      for (let q = 0; q < uv.count; q++) uv.setX(q, (k + uv.getX(q)) * passo / 120)
-      r.translate(0, (topo - pe) / 2 + 2.25, 0).rotateY(Math.atan2(nx2, -ny2)).translate(cx - nx2 * Ab.fundo, pe, -(cy - ny2 * Ab.fundo))
-      fundos.push(r)
+      // a rua lá fora: os prédios de verdade são montados depois da volta, para a parede toda
+      abriu = Math.min(abriu, ch)
     }
+    if (abriu < Infinity) ruas.push({ x, y, ux, uy, nx: nx2, ny: ny2, comp, chao: abriu })
+  }
+  // ── a rua lá fora, de verdade (dono, 28/12: "esses prédios que parecem um png 2d"): antes era um
+  // quadro pintado a 9 m de cada vão, chapado. Agora, de cada parede que abre: o asfalto, a calçada
+  // com o meio-fio e os postes acesos; a fileira de prédios do outro lado da rua (fachada com
+  // janelas, as laterais à mostra entre um e outro) e uma segunda, mais alta, atrás; e o céu pintado
+  // de antes, bem ao longe, só como o horizonte. Ao andar, um passa na frente do outro ──
+  const fachadas: number[] = [], uvFachada: number[] = [], sortePredio = sorteio(7907)
+  for (const r of ruas) {
+    const ox = -r.nx, oy = -r.ny, base = r.chao - 0.15, meio = r.comp / 2 + 14
+    const em = (a: number, d: number, h: number) => [r.x + r.ux * a + ox * d, h, r.y + r.uy * a + oy * d] as const
+    // o asfalto, a faixa do meio, a calçada de lá com o meio-fio e os postes (caixas da malha fixa)
+    const caixa = (a0: number, a1: number, d0: number, d1: number, h0: number, h1: number, cor: number) => {
+      const a = (a0 + a1) / 2, d = (d0 + d1) / 2, la = a1 - a0, ld = d1 - d0
+      fixas.push(bloco(r.ux ? la : ld, h1 - h0, r.ux ? ld : la, r.x + r.ux * a + ox * d, (h0 + h1) / 2, -(r.y + r.uy * a + oy * d), cor))
+    }
+    caixa(-meio, meio, 1, 18, base - 0.3, base, 0x1f1f25)
+    for (let a = -meio; a < meio; a += 6) caixa(a, a + 3, 10.8, 11.2, base, base + 0.02, 0xcfc6a8)
+    caixa(-meio, meio, 18, 23, base - 0.3, base + 0.18, 0x3b3a40)
+    caixa(-meio, meio, 17.85, 18.15, base, base + 0.2, 0x8d8a82)
+    for (let a = -meio + 9; a < meio; a += 26) {
+      caixa(a, a + 0.3, 19.85, 20.15, base, base + 7, 0x2b2d33)
+      caixa(a - 0.4, a + 0.7, 19.3, 20.2, base + 6.7, base + 7.1, 0xffe0a0)
+    }
+    // as duas fileiras de prédios: a da frente na calçada de lá, a de trás mais alta
+    for (const [d, hMin, hMax, fMin, fMax] of [[22, 9, 30, 10, 18], [46, 22, 60, 14, 24]] as const) {
+      for (let a = -meio; a < meio;) {
+        const larg = 9 + sortePredio() * 15, fundo = fMin + sortePredio() * (fMax - fMin), alto = 3 * Math.round((hMin + sortePredio() * (hMax - hMin)) / 3)
+        const recuo = d + sortePredio() * 3, u0 = sortePredio(), v0 = Math.floor(sortePredio() * 16) / 16
+        const pa = em(a, recuo, 0), pb = em(a + larg, recuo, 0), qa = em(a, recuo + fundo, 0), qb = em(a + larg, recuo + fundo, 0)
+        quadroFachada(fachadas, uvFachada, [pa[0], pa[2]], [pb[0], pb[2]], base, alto, u0, v0)
+        quadroFachada(fachadas, uvFachada, [qa[0], qa[2]], [pa[0], pa[2]], base, alto, u0 + 0.5, v0)
+        quadroFachada(fachadas, uvFachada, [pb[0], pb[2]], [qb[0], qb[2]], base, alto, u0 + 0.25, v0)
+        a += larg + 1 + sortePredio() * 4
+      }
+    }
+    // o céu e a silhueta pintados de antes, a 110 m: o horizonte atrás dos prédios
+    const L = r.comp + 260, ce = em(0, 110, base - 2), giro = Math.atan2(r.nx, -r.ny)
+    const fundo = new PlaneGeometry(L, 95), uv = fundo.getAttribute("uv") as BufferAttribute
+    for (let q = 0; q < uv.count; q++) uv.setX(q, uv.getX(q) * L / 240)
+    fundo.translate(0, 95 / 2, 0).rotateY(giro).translate(ce[0], ce[1], -ce[2])
+    fundos.push(fundo)
   }
   if (fundos.length) s.add(new Mesh(juntar(fundos), new MeshBasicMaterial({ map: texRuaDeFora(), fog: false })))
+  if (fachadas.length) {
+    const g = new Geometria(); g.setAttribute("position", new BufferAttribute(new Float32Array(fachadas), 3)); g.setAttribute("uv", new BufferAttribute(new Float32Array(uvFachada), 2))
+    s.add(new Mesh(g, new MeshBasicMaterial({ map: texFachada(), side: DoubleSide, fog: false })))
+  }
 
   // ── pilares na grade, onde cabem (fora da faixa do guincho e longe da pista): a saia zebrada,
   // a cinta na cor do andar e a sigla do andar pintada (T, P1, P2) ──
