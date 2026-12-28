@@ -11,14 +11,19 @@
 //    próprio Three) e um passe final que faz exposição → ombro → sRGB → saturação → contraste →
 //    sombra/luz (tinta) → vinheta → pontilhado de 1/255 (tira as faixas do céu da noite). A cor de
 //    cada pista é `GRADES`. O desfoque de velocidade é um uniforme do mesmo passe (pacote E).
-import { CustomToneMapping, HalfFloatType, UnsignedByteType, type PerspectiveCamera, RawShaderMaterial, type Scene, ShaderChunk, Vector2, Vector3, type WebGLRenderer, WebGLRenderTarget } from "three"
+// 3. O Alto (pacote E, pos-alto.ts): a textura ganha a profundidade, o GTAO lê dela em meia
+//    resolução e o passe final multiplica a cor pela oclusão; o brilho (bloom) fica pronto atrás
+//    de `NIVEIS.alto.bloom`, desligado até o dono aprovar.
+import { CustomToneMapping, DepthTexture, HalfFloatType, UnsignedByteType, type PerspectiveCamera, RawShaderMaterial, type Scene, ShaderChunk, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget } from "three"
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js"
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js"
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js"
+import type { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js"
 import { NIVEIS, type NivelGrafico } from "./graficos"
 import type { NomeAmbiente } from "./pista"
 import { QUARTO_GRADE } from "./cenario-quarto"
 import { SUBSOLO_GRADE } from "./cenario-subsolo"
+import { AO_INTERIOR, AO_PADRAO, type ParamAO, PasseAO, passeBrilho } from "./pos-alto"
 
 /** A cor de uma pista no passe final. `sombra` sobe o preto (tinta nas sombras) e `luz` multiplica o branco. */
 export interface Grade {
@@ -34,6 +39,10 @@ export interface Grade {
   luz: readonly [number, number, number]
   /** Quanto escurecem os cantos (0 = nada). */
   vinheta: number
+  /** A oclusão do Alto nesta pista (sem: `AO_PADRAO`, a do ar livre). */
+  ao?: ParamAO
+  /** Pista de noite com luz forte (neon, postes): leva o brilho, se o nível tiver. */
+  brilho?: boolean
 }
 
 const g = (exposicao: number, contraste: number, saturacao: number, sombra: Grade["sombra"], luz: Grade["luz"], vinheta: number): Grade => ({ exposicao, contraste, saturacao, sombra, luz, vinheta })
@@ -44,13 +53,14 @@ export const GRADES: Record<NomeAmbiente, Grade> = {
   dia: DIA,
   rodovia: DIA,
   serra: g(1, 1.08, 1.1, [0.01, 0, 0.02], [1.04, 1, 0.94], 0.22),
-  porto: g(1, 1.06, 1.12, [0, 0.005, 0.02], [0.98, 1, 1.05], 0.28),
+  porto: { ...g(1, 1.06, 1.12, [0, 0.005, 0.02], [0.98, 1, 1.05], 0.28), brilho: true },
   litoral: g(1, 1.05, 1.12, [0, 0, 0.01], [1.05, 1, 0.95], 0.2),
   sertao: g(0.97, 1.1, 1.05, [0, 0, 0], [1.06, 1, 0.9], 0.2),
-  cidade: g(1, 1.08, 1.15, [0.005, 0, 0.025], [1, 1, 1.03], 0.3),
-  toquio: g(1, 1.1, 1.18, [0.01, 0, 0.03], [1, 1, 1.02], 0.3),
-  quarto: QUARTO_GRADE,
-  subsolo: SUBSOLO_GRADE,
+  cidade: { ...g(1, 1.08, 1.15, [0.005, 0, 0.025], [1, 1, 1.03], 0.3), brilho: true },
+  toquio: { ...g(1, 1.1, 1.18, [0.01, 0, 0.03], [1, 1, 1.02], 0.3), brilho: true },
+  // a oclusão na escala do brinquedo entra antes: se o pacote F puser a dele no QUARTO_GRADE, vale a dele
+  quarto: { ao: AO_INTERIOR, ...QUARTO_GRADE },
+  subsolo: { brilho: true, ...SUBSOLO_GRADE },
 }
 
 /**
@@ -82,8 +92,27 @@ export const OMBRO_NO_THREE = (() => {
   return true
 })()
 
-/** O desfoque de velocidade (Alto): TODO(E) a fórmula e o máximo; com `max` 0 o passe pula os 8 toques. */
-export const BORRAO = { de: 120 / 3.6, ate: 270 / 3.6, max: 0 }
+/**
+ * O desfoque de velocidade (Alto): nada até 120 km/h, cresce (smoothstep) até o máximo em 270 km/h;
+ * o nitro aceso põe +30% e de dentro do carro vale a metade (o painel parado na frente borra mal).
+ * `max` é o passo de cada um dos 8 toques em direção ao centro (fração da tela).
+ */
+export const BORRAO = {
+  de: 120 / 3.6, ate: 270 / 3.6, max: 0.012, nitro: 0.3, cabine: 0.5,
+  /** O centro do borrão na câmera de trás: o ponto de fuga da pista, um pouco acima do meio (uv, y para cima). */
+  centro: [0.5, 0.56] as const,
+  /** Onde o carro fica na câmera de trás (centro e raios, uv): ali não borra (ele anda com a câmera). */
+  carro: [0.5, 0.3, 0.2, 0.15] as const,
+  /** Quanto o uniforme corre atrás do alvo (1/s): sobe macio, desce rápido (pausa, câmera parada). */
+  sobe: 6, desce: 14,
+}
+
+/** O borrão alvo, sem a suavização: a velocidade (m/s), o nitro (0..1) e se a câmera é a de dentro. */
+export function borraoDe(vel: number, nitro = 0, cabine = false): number {
+  const k = Math.min(1, Math.max(0, (vel - BORRAO.de) / (BORRAO.ate - BORRAO.de)))
+  if (k <= 0) return 0
+  return BORRAO.max * k * k * (3 - 2 * k) * (1 + BORRAO.nitro * Math.min(1, Math.max(0, nitro))) * (cabine ? BORRAO.cabine : 1)
+}
 
 const VERT = /* glsl */ `
 precision highp float;
@@ -107,19 +136,40 @@ uniform vec3 uGain;
 uniform float uVinheta;
 uniform float uBorrao;
 uniform vec2 uCentro;
+uniform vec4 uCarro; // centro e raios (uv) de onde o carro fica na câmera de trás: ele anda junto, não borra
+#ifdef AO
+uniform sampler2D tAO;
+uniform sampler2D tProf;
+uniform float uAO;
+uniform vec2 uCamera; // perto, longe
+uniform vec2 uAOLonge; // começa a sumir, some
+#endif
 varying vec2 vUv;
 #include <tonemapping_pars_fragment>
 #include <colorspace_pars_fragment>
 float pontilha( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
+// um pixel NaN (um shader que errou a conta) na tela vira um ponto preto; no borrão viraria um
+// risco preto: o clamp (max/min da GPU devolvem o número, não o NaN) segura antes de misturar
+vec3 cena( vec2 p ) { return clamp( texture2D( tDiffuse, p ).rgb, 0.0, 60000.0 ); }
 void main() {
-	vec3 c = texture2D( tDiffuse, vUv ).rgb;
+	vec3 c = cena( vUv );
 	// desfoque radial: 8 toques puxando para o centro, mais forte longe dele (pacote E dirige)
 	if ( uBorrao > 0.001 ) {
 		vec2 d = uCentro - vUv;
 		float peso = smoothstep( 0.08, 0.6, length( d ) );
-		for ( int i = 1; i < 8; i ++ ) c += texture2D( tDiffuse, vUv + d * ( uBorrao * float( i ) * peso ) ).rgb;
+		if ( uCarro.z > 0.0 ) peso *= smoothstep( 0.9, 1.5, length( ( vUv - uCarro.xy ) / uCarro.zw ) );
+		for ( int i = 1; i < 8; i ++ ) c += cena( vUv + d * ( uBorrao * float( i ) * peso ) );
 		c /= 8.0;
 	}
+#ifdef AO
+	// a oclusão (pos-alto.ts): some de longe (lá a profundidade não tem precisão) e nas luzes fortes
+	// (o neon e as janelas acesas continuam puros)
+	float prof = texture2D( tProf, vUv ).x;
+	float dist = uCamera.x * uCamera.y / ( uCamera.y - ( uCamera.y - uCamera.x ) * prof );
+	float claro = smoothstep( 0.9, 2.5, max( c.r, max( c.g, c.b ) ) );
+	float k = uAO * ( 1.0 - smoothstep( uAOLonge.x, uAOLonge.y, dist ) ) * ( 1.0 - claro );
+	c *= mix( 1.0, texture2D( tAO, vUv ).r, k );
+#endif
 	c = CustomToneMapping( c ); // exposição e o ombro (o mesmo do Baixo)
 	c = sRGBTransferOETF( vec4( c, 1.0 ) ).rgb;
 	float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
@@ -139,14 +189,31 @@ export function materialDoAcabamento(): RawShaderMaterial {
     uniforms: {
       tDiffuse: { value: null }, toneMappingExposure: { value: 1 },
       uContraste: { value: 1 }, uSat: { value: 1 }, uLift: { value: new Vector3() }, uGain: { value: new Vector3(1, 1, 1) },
-      uVinheta: { value: 0 }, uBorrao: { value: 0 }, uCentro: { value: new Vector2(0.5, 0.55) },
+      uVinheta: { value: 0 }, uBorrao: { value: 0 }, uCentro: { value: new Vector2(...BORRAO.centro) },
+      uCarro: { value: new Vector4(...BORRAO.carro) },
+      tAO: { value: null }, tProf: { value: null }, uAO: { value: 0 }, uCamera: { value: new Vector2(0.3, 2500) },
+      uAOLonge: { value: new Vector2(AO_PADRAO.de, AO_PADRAO.ate) },
     },
   })
 }
 
+/** O que o render3d.ts passa a cada quadro (`nitro` e `cabine` são opcionais: sem eles, 0 e de fora). */
+export interface QuadroDoAcabamento {
+  /** Velocidade do carro (m/s). */
+  vel: number
+  /** Câmera calma, replay, olhar de fora (o filme) ou a foto: sem borrão. */
+  calma: boolean
+  dt: number
+  /** 0..1 do nitro aceso. */
+  nitro?: number
+  /** A câmera de dentro do carro (o borrão vale a metade). */
+  cabine?: boolean
+}
+
 /**
  * A cena pela textura e o passe final. Só existe no Médio e no Alto, com WebGL2 de verdade
- * (`possivel`); quem usa (render3d.ts) cai no `renderer.render` de sempre se não houver.
+ * (`possivel`); quem usa (render3d.ts) cai no `renderer.render` de sempre se não houver. No Alto
+ * a textura leva a profundidade e entram os passes de pos-alto.ts (a oclusão; o brilho, se ligado).
  */
 export class Acabamento {
   readonly composer: EffectComposer
@@ -155,7 +222,18 @@ export class Acabamento {
   private nivel: NivelGrafico
   private toque: boolean
   private renderer: WebGLRenderer
+  private scene: Scene
+  private camera: PerspectiveCamera
   private tela = new Vector2()
+  private grade: Grade | null = null
+  /** A oclusão do Alto (pos-alto.ts); null nos outros. */
+  private passeAO: PasseAO | null = null
+  /** O brilho (só com `NIVEIS[n].bloom` e pista com `brilho`). */
+  private passeBrilho: UnrealBloomPass | null = null
+  /** O borrão de agora (corre atrás do alvo) e onde a câmera estava no quadro anterior. */
+  private borrao = 0
+  private camAntes = new Vector3()
+  private temCamAntes = false
 
   /** WebGL2 de verdade (os testes usam um renderer de mentira, sem `getContext`). */
   static possivel(renderer: WebGLRenderer): boolean {
@@ -164,7 +242,7 @@ export class Acabamento {
   }
 
   constructor(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, nivel: NivelGrafico, toque: boolean) {
-    this.renderer = renderer; this.nivel = nivel; this.toque = toque
+    this.renderer = renderer; this.nivel = nivel; this.toque = toque; this.scene = scene; this.camera = camera
     this.composer = new EffectComposer(renderer, this.novoAlvo())
     this.passeCena = new RenderPass(scene, camera)
     this.passeFinal = new ShaderPass(materialDoAcabamento())
@@ -172,26 +250,69 @@ export class Acabamento {
     this.composer.addPass(this.passeFinal)
     const t = renderer.getSize(this.tela)
     this.tamanho(t.x, t.y, renderer.getPixelRatio())
+    this.arrumarPasses()
   }
 
   private amostras(n: NivelGrafico) { return NIVEIS[n].amostras[this.toque ? "toque" : "mesa"] }
 
   private novoAlvo() {
     const b = this.renderer.getDrawingBufferSize(this.tela)
+    const w = Math.max(1, b.x), h = Math.max(1, b.y)
     // HalfFloat precisa poder desenhar em float (celular com WebGL2 às vezes não pode): sem isso, 8 bits
     const ext = this.renderer.extensions, flutua = ext.has("EXT_color_buffer_float") || ext.has("EXT_color_buffer_half_float")
-    const rt = new WebGLRenderTarget(Math.max(1, b.x), Math.max(1, b.y), { type: flutua ? HalfFloatType : UnsignedByteType, samples: this.amostras(this.nivel) })
+    // no Alto a profundidade fica numa textura (o MSAA resolve ela junto com a cor): o GTAO lê dela
+    const rt = new WebGLRenderTarget(w, h, {
+      type: flutua ? HalfFloatType : UnsignedByteType, samples: this.amostras(this.nivel),
+      depthTexture: NIVEIS[this.nivel].ao ? new DepthTexture(w, h) : null,
+    })
     rt.texture.name = "Acabamento.cena"
     return rt
   }
 
+  /**
+   * Põe e tira os passes do Alto conforme o nível e a pista: a oclusão entre a cena e o passe
+   * final (e o `#define AO` do passe final), o brilho depois dela.
+   */
+  private arrumarPasses() {
+    const cfg = NIVEIS[this.nivel], gr = this.grade
+    const querAO = cfg.ao && !!this.composer.readBuffer.depthTexture
+    const querBrilho = cfg.bloom && !!gr?.brilho
+    const b = this.renderer.getDrawingBufferSize(this.tela)
+    if (querAO && !this.passeAO) {
+      this.passeAO = new PasseAO(this.scene, this.camera, b.x, b.y, this.composer.readBuffer.depthTexture!, gr?.ao ?? AO_PADRAO)
+      this.composer.insertPass(this.passeAO, 1)
+    } else if (!querAO && this.passeAO) {
+      this.composer.removePass(this.passeAO); this.passeAO.dispose(); this.passeAO = null
+    }
+    if (querBrilho && !this.passeBrilho) {
+      this.passeBrilho = passeBrilho(b.x, b.y)
+      this.composer.insertPass(this.passeBrilho, this.composer.passes.indexOf(this.passeFinal))
+    } else if (!querBrilho && this.passeBrilho) {
+      this.composer.removePass(this.passeBrilho); this.passeBrilho.dispose(); this.passeBrilho = null
+    }
+    const m = this.passeFinal.material, tem = "AO" in (m.defines ?? {})
+    if (!!this.passeAO !== tem) {
+      m.defines = { ...(m.defines ?? {}) }
+      if (this.passeAO) m.defines.AO = 1; else delete m.defines.AO
+      m.needsUpdate = true
+    }
+    if (this.passeAO) {
+      const ao = gr?.ao ?? AO_PADRAO, u = this.passeFinal.uniforms
+      this.passeAO.usar(ao)
+      u.uAO.value = ao.forca; (u.uAOLonge.value as Vector2).set(ao.de, ao.ate)
+      u.tAO.value = this.passeAO.mapa
+    } else this.passeFinal.uniforms.tAO.value = null
+  }
+
   /** A cor da pista (e a exposição, que o renderer também usa no Baixo e no retrovisor). */
   usarGrade(gr: Grade) {
+    this.grade = gr
     const u = this.passeFinal.uniforms
     u.toneMappingExposure.value = gr.exposicao
     u.uContraste.value = gr.contraste; u.uSat.value = gr.saturacao
     ;(u.uLift.value as Vector3).set(...gr.sombra); (u.uGain.value as Vector3).set(...gr.luz)
     u.uVinheta.value = gr.vinheta
+    this.arrumarPasses()
   }
 
   /** Tamanho da tela (px CSS) e pixels por px, como o renderer. */
@@ -201,27 +322,53 @@ export class Acabamento {
   }
 
   /** Desenha o quadro na tela (no lugar de `renderer.render`). */
-  desenhar() { this.composer.render(0) }
-
-  /** Troca de nível ao vivo (Médio ↔ Alto): refaz a textura se as amostras mudam. */
-  ligar(nivel: NivelGrafico) {
-    const antes = this.amostras(this.nivel)
-    this.nivel = nivel
-    if (this.amostras(nivel) === antes) return
-    const t = this.renderer.getSize(this.tela), pr = this.renderer.getPixelRatio()
-    this.composer.reset(this.novoAlvo())
-    this.tamanho(t.x, t.y, pr)
+  desenhar() {
+    if (this.passeAO) {
+      // a cena cai na textura de leitura (o RenderPass não troca): a profundidade dela é a deste quadro
+      const u = this.passeFinal.uniforms
+      u.tProf.value = this.composer.readBuffer.depthTexture
+      ;(u.uCamera.value as Vector2).set(this.camera.near, this.camera.far)
+    }
+    this.composer.render(0)
   }
 
-  /** Um quadro: o desfoque de velocidade só no nível que tem (`calma` desliga). TODO(E): a fórmula de `BORRAO`. */
-  quadro({ vel, calma }: { vel: number; calma: boolean; dt: number }) {
-    const u = this.passeFinal.uniforms
-    if (!NIVEIS[this.nivel].borrao || calma || BORRAO.max <= 0) { u.uBorrao.value = 0; return }
-    const k = Math.min(1, Math.max(0, (vel - BORRAO.de) / (BORRAO.ate - BORRAO.de)))
-    u.uBorrao.value = BORRAO.max * k * k * (3 - 2 * k)
+  /** Troca de nível ao vivo (Médio ↔ Alto): refaz a textura se as amostras ou a profundidade mudam. */
+  ligar(nivel: NivelGrafico) {
+    const antes = this.amostras(this.nivel), aoAntes = NIVEIS[this.nivel].ao
+    this.nivel = nivel
+    if (this.amostras(nivel) !== antes || NIVEIS[nivel].ao !== aoAntes) {
+      // a oclusão segura a profundidade da textura velha: sai antes e volta com a nova
+      if (this.passeAO) { this.composer.removePass(this.passeAO); this.passeAO.dispose(); this.passeAO = null }
+      const t = this.renderer.getSize(this.tela), pr = this.renderer.getPixelRatio()
+      this.composer.reset(this.novoAlvo())
+      this.tamanho(t.x, t.y, pr)
+    }
+    this.arrumarPasses()
+  }
+
+  /**
+   * Um quadro: o desfoque de velocidade só no nível que tem (`calma` desliga). Vale a velocidade
+   * de quem anda menos, o carro ou a câmera: com o jogo pausado (a câmera parada) o borrão some, e
+   * num corte de câmera não dá pico.
+   */
+  quadro({ vel, calma, dt, nitro = 0, cabine = false }: QuadroDoAcabamento) {
+    const u = this.passeFinal.uniforms, cam = this.camera.position
+    let alvo = 0
+    if (NIVEIS[this.nivel].borrao && !calma && BORRAO.max > 0 && dt > 0) {
+      const anda = this.temCamAntes ? cam.distanceTo(this.camAntes) / dt : 0
+      alvo = borraoDe(Math.min(vel, anda), nitro, cabine)
+    }
+    this.camAntes.copy(cam); this.temCamAntes = true
+    if (calma || dt <= 0 || !NIVEIS[this.nivel].borrao) this.borrao = alvo // a foto e a câmera calma: na hora
+    else this.borrao += (alvo - this.borrao) * Math.min(1, dt * (alvo > this.borrao ? BORRAO.sobe : BORRAO.desce))
+    if (this.borrao < 1e-4) this.borrao = 0
+    u.uBorrao.value = this.borrao
+    ;(u.uCarro.value as Vector4).z = cabine ? 0 : BORRAO.carro[2] // de dentro não há carro na frente
   }
 
   destruir() {
+    if (this.passeAO) { this.passeAO.dispose(); this.passeAO = null }
+    if (this.passeBrilho) { this.passeBrilho.dispose(); this.passeBrilho = null }
     this.composer.dispose()
     this.passeFinal.dispose()
   }
