@@ -13,7 +13,7 @@
 //    cada pista é `GRADES`. O desfoque de velocidade é um uniforme do mesmo passe (pacote E).
 // 3. O Alto (pacote E, pos-alto.ts): a textura ganha a profundidade, o GTAO lê dela em meia
 //    resolução e o passe final multiplica a cor pela oclusão; o brilho (bloom) fica pronto atrás
-//    de `NIVEIS.alto.bloom`, desligado até o dono aprovar.
+//    de `NIVEIS.alto.bloom` (ligado no Alto desde 28/12).
 import { CustomToneMapping, DepthTexture, HalfFloatType, UnsignedByteType, type PerspectiveCamera, RawShaderMaterial, type Scene, ShaderChunk, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget } from "three"
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js"
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js"
@@ -45,6 +45,12 @@ export interface Grade {
   brilho?: boolean
 }
 
+/**
+ * O Alto com a cor mais viva que o Médio (dono, 28/12: "não mudou nada"): um pouco mais de contraste
+ * e de cor, e os cantos mais escuros, por cima da cor de cada pista.
+ */
+export const REALCE_ALTO = { contraste: 1.06, saturacao: 1.12, vinheta: 1.25 }
+
 const g = (exposicao: number, contraste: number, saturacao: number, sombra: Grade["sombra"], luz: Grade["luz"], vinheta: number): Grade => ({ exposicao, contraste, saturacao, sombra, luz, vinheta })
 const DIA = g(1, 1.05, 1.08, [0, 0, 0.01], [1, 1, 1], 0.18)
 
@@ -59,7 +65,7 @@ export const GRADES: Record<NomeAmbiente, Grade> = {
   cidade: { ...g(1, 1.08, 1.15, [0.005, 0, 0.025], [1, 1, 1.03], 0.3), brilho: true },
   toquio: { ...g(1, 1.1, 1.18, [0.01, 0, 0.03], [1, 1, 1.02], 0.3), brilho: true },
   // a oclusão na escala do brinquedo entra antes: se o pacote F puser a dele no QUARTO_GRADE, vale a dele
-  quarto: { ao: AO_INTERIOR, ...QUARTO_GRADE },
+  quarto: { ao: AO_INTERIOR, brilho: true, ...QUARTO_GRADE },
   subsolo: { brilho: true, ...SUBSOLO_GRADE },
 }
 
@@ -307,12 +313,19 @@ export class Acabamento {
   /** A cor da pista (e a exposição, que o renderer também usa no Baixo e no retrovisor). */
   usarGrade(gr: Grade) {
     this.grade = gr
-    const u = this.passeFinal.uniforms
-    u.toneMappingExposure.value = gr.exposicao
-    u.uContraste.value = gr.contraste; u.uSat.value = gr.saturacao
-    ;(u.uLift.value as Vector3).set(...gr.sombra); (u.uGain.value as Vector3).set(...gr.luz)
-    u.uVinheta.value = gr.vinheta
+    this.pintarGrade()
     this.arrumarPasses()
+  }
+
+  /** Os uniformes da cor: a da pista, com o realce no Alto (`REALCE_ALTO`). */
+  private pintarGrade() {
+    const gr = this.grade
+    if (!gr) return
+    const u = this.passeFinal.uniforms, r = this.nivel === "alto" ? REALCE_ALTO : null
+    u.toneMappingExposure.value = gr.exposicao
+    u.uContraste.value = gr.contraste * (r?.contraste ?? 1); u.uSat.value = gr.saturacao * (r?.saturacao ?? 1)
+    ;(u.uLift.value as Vector3).set(...gr.sombra); (u.uGain.value as Vector3).set(...gr.luz)
+    u.uVinheta.value = gr.vinheta * (r?.vinheta ?? 1)
   }
 
   /** Tamanho da tela (px CSS) e pixels por px, como o renderer. */
@@ -343,6 +356,7 @@ export class Acabamento {
       this.composer.reset(this.novoAlvo())
       this.tamanho(t.x, t.y, pr)
     }
+    this.pintarGrade()
     this.arrumarPasses()
   }
 

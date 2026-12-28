@@ -37,7 +37,7 @@ export const SOMBRA_REAL = {
   /** Borda macia do PCF (texels). O PCFSoftShadowMap saiu do Three 0.187 (avisa e cai no PCF). */
   raio: 3,
   /** De noite e nos interiores a luz "do sol" é a das lâmpadas: a sombra fica mais clara. */
-  noite: 0.55,
+  noite: 0.7,
   /** Rivais que projetam: os mais perto, até este raio (m). */
   rivais: 3, alcanceRival: 30,
   /** A sombra pintada do jogador no Alto (a de verdade faz o resto). */

@@ -152,8 +152,9 @@ describe("a oclusão e o brilho", () => {
     expect(w / h).toBeCloseTo(2400 / 1350, 2)
     expect(tamanhoDoAO(0, 0)).toEqual([1, 1])
   })
-  it("o brilho fica desligado até o dono aprovar (as pistas de noite já marcadas)", () => {
-    for (const n of ["baixo", "medio", "alto"] as const) expect(NIVEIS[n].bloom, n).toBe(false)
+  it("o brilho só no Alto (dono, 28/12), nas pistas de noite", () => {
+    for (const n of ["baixo", "medio"] as const) expect(NIVEIS[n].bloom, n).toBe(false)
+    expect(NIVEIS.alto.bloom).toBe(true)
     expect(GRADES.toquio.brilho).toBe(true)
     expect(GRADES.dia.brilho).toBeFalsy()
   })

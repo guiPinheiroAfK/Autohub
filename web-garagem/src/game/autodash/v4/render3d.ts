@@ -96,7 +96,7 @@ const PILOTO_PERTO = 40
 export const DESTROCOS_PERTO = 140
 
 /** O sol e o céu do Alto (multiplicam os do ambiente; só de dia e ao ar livre: `balancearLuz`). */
-export const LUZ_DO_ALTO = { sol: 1.1, ceu: 0.9 }
+export const LUZ_DO_ALTO = { sol: 1.3, ceu: 0.7 } // dono, 28/12: a sombra do Alto bem marcada (antes 1,1 e 0,9)
 
 /** m de folga entre a câmera de trás e o muro (estudo 21: antes ela passava por ele na curva). */
 export const CAMERA_NO_MURO = 0.5
@@ -760,8 +760,8 @@ export class Cena3D {
   }
 
   /**
-   * No Alto (sombra de verdade), de dia e ao ar livre, o sol sobe 10% e o céu desce 10%: com o
-   * hemisfério mandando a sombra quase sumia (pacote E). No Baixo e no Médio a luz é a de sempre;
+   * No Alto (sombra de verdade), de dia e ao ar livre, o sol sobe 30% e o céu desce 30%: com o
+   * hemisfério mandando a sombra quase sumia (pacote E; 28/12: 30%, dono quis a sombra marcada). No Baixo e no Médio a luz é a de sempre;
    * à noite e dentro de casa a "luz do sol" é a das lâmpadas e fica como está (pacote I, 28/12).
    */
   private balancearLuz() {

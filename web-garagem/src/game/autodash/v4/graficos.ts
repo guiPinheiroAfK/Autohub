@@ -24,7 +24,7 @@ export interface ConfigGrafica {
   ao: boolean
   /** Desfoque de velocidade radial (desliga com a câmera calma). */
   borrao: boolean
-  /** Brilho (bloom) nas luzes fortes: fica desligado até o pacote E aprovar nas fotos. */
+  /** Brilho (bloom) nas luzes fortes das pistas de noite (dono, 28/12: ligado no Alto). */
   bloom: boolean
   /** Lado (px) do cubo do reflexo capturado da cena; 0 = o cubo pintado de 64 px (reflexo.ts). */
   reflexoPx: 0 | 128 | 256
@@ -62,7 +62,7 @@ export const NIVEIS: Record<NivelGrafico, ConfigGrafica> = {
   },
   alto: {
     pixel: { toque: 1.25, mesa: 1.5 }, posProcesso: true, amostras: { toque: 4, mesa: 4 },
-    sombras: true, ao: true, borrao: true, bloom: false, reflexoPx: 256,
+    sombras: true, ao: true, borrao: true, bloom: true, reflexoPx: 256,
     fumaca: 900, faiscas: 400, marcas: 4000, torcida: 1,
     retrovisor: true, hudSombra: true, ruidoChao: 2, farolVivo: true,
   },

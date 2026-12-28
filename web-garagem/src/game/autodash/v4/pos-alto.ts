@@ -6,7 +6,7 @@
 //   (nada de desenhar a cena de novo: as normais saem da profundidade), em meia resolução, e NÃO
 //   compõe nada: o passe final multiplica a cor pela oclusão (`tAO`), e esmaece de longe e nas
 //   luzes fortes (o neon continua puro);
-// - o brilho (bloom), atrás de `NIVEIS.alto.bloom` (desligado até o dono aprovar nas fotos).
+// - o brilho (bloom), atrás de `NIVEIS.alto.bloom` (ligado no Alto, 28/12).
 import type { Camera, DepthTexture, Scene, Texture, WebGLRenderer, WebGLRenderTarget } from "three"
 import { Vector2 } from "three"
 import { Pass } from "three/examples/jsm/postprocessing/Pass.js"
@@ -45,8 +45,11 @@ export function tamanhoDoAO(w: number, h: number): [number, number] {
 /** Amostras do GTAO e do filtro que tira o chuvisco dele. */
 export const AO_AMOSTRAS = { gtao: 12, filtro: 8 }
 
-/** O brilho (UnrealBloomPass): metade da resolução, só o que passa de 0,9 (linear). */
-export const BRILHO = { limiar: 0.9, forca: 0.25, raio: 0.35 }
+/**
+ * O brilho (UnrealBloomPass): só o que passa de 0,85 (linear). Dono, 28/12 ("não mudou nada"): o
+ * Alto tem que se ver de cara; a força foi de 0,25 para 0,45.
+ */
+export const BRILHO = { limiar: 0.85, forca: 0.45, raio: 0.4 }
 
 /**
  * O GTAO lendo a profundidade da textura do acabamento. A textura de leitura alterna a cada
