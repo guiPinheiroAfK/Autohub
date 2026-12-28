@@ -54,7 +54,7 @@ import { muroDoLado, naFrenteDasGaragens, portaDasGaragens } from "./pit"
 import type { Dano } from "./dano"
 import { Pedacos } from "./pedacos3d"
 import { EFEITOS } from "./efeitos"
-import { LequeDoSol } from "./raios3d"
+import { RAIOS_TELA } from "./acabamento"
 import { FitasDeAr } from "./fitas3d"
 import { ENCOSTAS, comEncostas } from "./encostas"
 import { RAYLEIGH, marcarRayleigh } from "./rayleigh"
@@ -79,7 +79,7 @@ import { type CenaArrancada, type EstadoArvore, montarArrancada, posarParaquedas
 import { BrilhoRivais, atualizarFarois, fachoAlto, farois, haloDeFarol, lenteDe } from "./farois3d"
 import { NIVEIS, type NivelGrafico } from "./graficos"
 import { Acabamento, GRADES, TOM } from "./acabamento"
-import { capturarReflexo, soltarReflexo } from "./reflexo-capturado"
+import { capturarReflexo, esquecerReflexo, soltarReflexo } from "./reflexo-capturado"
 import type { LuzAssada } from "./quarto-detalhes"
 import { variarChao } from "./variacao-chao"
 import { type SombrasReais, montarSombras } from "./sombras-reais"
@@ -198,7 +198,8 @@ export class Cena3D {
   /** O azul da distância a marcar na cena no primeiro quadro (rayleigh.ts); 0 depois. */
   private forcaRayleigh = 0
   /** Os raios do sol baixo (raios3d.ts), ou null. */
-  private leque: LequeDoSol | null = null
+  private solDosRaios: Vector3 | null = null
+  private corDosRaios: [number, number, number] = [1, 0.8, 0.55]
   /** As fitas de ar da asa do jogador (fitas3d.ts), ou null. */
   private fitas: FitasDeAr | null = null
   readonly camera = new PerspectiveCamera(62, 16 / 9, 0.3, 2500)
@@ -261,6 +262,9 @@ export class Cena3D {
   private nitroFov = 0
   private orbitaGiro = 0
   private orbitaAlto = 0
+  /** A câmera livre de agora (giro, alto), para outra cena ficar igual (a página de comparação). */
+  get orbita(): [number, number] { return [this.orbitaGiro, this.orbitaAlto] }
+  set orbita([giro, alto]: [number, number]) { this.orbitaGiro = giro; this.orbitaAlto = alto }
   /** O mouse andou (px) com o botão direito apertado. */
   girarLivre(dx: number, dy: number) {
     this.orbitaGiro = Math.atan2(Math.sin(this.orbitaGiro - dx * ORBITA.porPx), Math.cos(this.orbitaGiro - dx * ORBITA.porPx))
@@ -357,6 +361,7 @@ export class Cena3D {
    * `filme`: a abertura (a fumaça grossa do drift).
    */
   constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, clima: Clima = climaDe(), nivelOuLeve: boolean | NivelGrafico = false, filme = false) {
+    esquecerReflexo()
     this.pista = pista
     this.def = def
     this.nivel = typeof nivelOuLeve === "boolean" ? (nivelOuLeve ? "baixo" : "medio") : nivelOuLeve
@@ -378,7 +383,16 @@ export class Cena3D {
     s.fog = new Fog(amb.horizonte, amb.neblina[0], amb.neblina[1])
     this.forcaRayleigh = EFEITOS.rayleigh && !amb.interior ? (amb.escuro ? RAYLEIGH.noite : 1) : 0
     // o leque de raios do sol baixo, ao ar livre e no seco (raios3d.ts; dono, 28/12)
-    if (EFEITOS.raios && !amb.interior && !amb.escuro && clima.tempo === "seco" && LequeDoSol.quer(amb.sol.pos)) this.leque = new LequeDoSol(s, amb.sol.pos)
+    // (era um leque de triângulos; o dono, 28/12: "0 realismo". Agora é na tela, no Alto: a luz do
+    // céu escorrendo do sol e cortada pelo que está na frente — acabamento.ts `RAIOS`)
+    if (EFEITOS.raios && !amb.interior && !amb.escuro && (clima.tempo === "seco" || clima.tempo === "nublado")) {
+      const d = new Vector3(...amb.sol.pos).normalize()
+      if (d.y > 0.02 && d.y < RAIOS_TELA.solAlto) {
+        this.solDosRaios = d
+        const k = new Color(amb.sol.cor); this.corDosRaios = [k.r, k.g * 0.92, k.b * 0.8]
+      }
+    }
+    this.acabamento?.raiosDeSol(this.solDosRaios, this.corDosRaios)
     if (EFEITOS.fitas && !amb.interior && clima.tempo === "chuva") this.fitas = new FitasDeAr(s)
     this.luzCeu = new HemisphereLight(amb.ceuLuz, amb.chaoLuz, amb.hemisferio); this.forcaCeu = amb.hemisferio
     this.solComSombra = !amb.escuro && !amb.interior
@@ -794,6 +808,7 @@ export class Cena3D {
       if (this.acabamento) this.acabamento.ligar(this.nivel)
       else this.acabamento = new Acabamento(this.renderer, this.scene, this.camera, this.nivel, this.toque)
       this.acabamento.usarGrade(GRADES[this.nomeAmbiente])
+      this.acabamento.raiosDeSol(this.solDosRaios, this.corDosRaios)
     } catch { this.acabamento?.destruir(); this.acabamento = null }
   }
 
@@ -1259,7 +1274,6 @@ export class Cena3D {
   desenhar(c: Carro, freando: boolean, fantasma: { x: number; y: number; psi: number } | null, dt: number, i = 0) {
     // o azul da distância (rayleigh.ts): no primeiro quadro, com a cena inteira montada; ao ar livre
     if (this.forcaRayleigh > 0) { marcarRayleigh(this.scene, this.forcaRayleigh); this.forcaRayleigh = 0 }
-    this.leque?.quadro(this.camera, this.tempo)
     this.renderer.info.reset?.() // as contas do quadro inteiro (cena, acabamento e espelho)
     // na rodovia não há traçado: o caminho é a faixa, e a linha passaria por cima do trânsito
     this.linha.pintar(c, i, this.linhaVisivel && !this.emReplay && this.pista.def.id !== PISTA_RODOVIA.id)
@@ -1390,6 +1404,9 @@ export class Cena3D {
     if (capo) { const cp = Math.cos(c.psi), sp = Math.sin(c.psi); alvo.set(c.x - cp * atras, alto + zCam, -(c.y - sp * atras)) }
     this.camPos.lerp(alvo, capo ? 1 : Math.min(1, dt * 12))
     if (this.camPos.lengthSq() === 0) this.camPos.copy(alvo)
+    // depois de um corte a câmera procura onde está a partir do carro (do zero, a busca local podia
+    // parar na largada e prender a câmera no muro de lá até o carro voltar: página de comparação, 28/12)
+    if (this.dicaCam < 0) this.dicaCam = i
     if (!capo) this.dentroDoMuro(this.camPos)
     this.camera.position.copy(this.camPos)
     // câmera livre: gira a posição de sempre em volta do carro (em zero é a de sempre, sem pulo)
@@ -1624,7 +1641,7 @@ export class Cena3D {
   destruir() {
     this.acabamento?.destruir(); this.acabamento = null
     this.sombras.destruir()
-    soltarReflexo()
+    soltarReflexo(this.renderer)
     this.parabrisa?.destruir()
     this.chuvaNaPista.destruir()
     soltar(this.scene)

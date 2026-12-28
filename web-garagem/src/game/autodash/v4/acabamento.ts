@@ -120,6 +120,10 @@ export function borraoDe(vel: number, nitro = 0, cabine = false): number {
   return BORRAO.max * k * k * (3 - 2 * k) * (1 + BORRAO.nitro * Math.min(1, Math.max(0, nitro))) * (cabine ? BORRAO.cabine : 1)
 }
 
+/** Os raios de sol na tela (Alto): amostras do pixel ao sol, quanto cada uma vale a menos, até onde
+ *  chegam (1/tela) e a força. `solAlto` (seno da altura do sol) acima do qual não há raios. */
+export const RAIOS_TELA = { amostras: 48, decai: 0.97, alcance: 3.2, forca: 1.6, solAlto: 0.55 }
+
 const VERT = /* glsl */ `
 precision highp float;
 uniform mat4 modelViewMatrix;
@@ -143,9 +147,15 @@ uniform float uVinheta;
 uniform float uBorrao;
 uniform vec2 uCentro;
 uniform vec4 uCarro; // centro e raios (uv) de onde o carro fica na câmera de trás: ele anda junto, não borra
+#if defined( AO ) || defined( RAIOS )
+uniform sampler2D tProf;
+#endif
+#ifdef RAIOS
+uniform vec4 uSol; // onde o sol cai na tela (uv), a força e a largura da tela sobre a altura
+uniform vec3 uSolCor;
+#endif
 #ifdef AO
 uniform sampler2D tAO;
-uniform sampler2D tProf;
 uniform float uAO;
 uniform vec2 uCamera; // perto, longe
 uniform vec2 uAOLonge; // começa a sumir, some
@@ -176,6 +186,25 @@ void main() {
 	float k = uAO * ( 1.0 - smoothstep( uAOLonge.x, uAOLonge.y, dist ) ) * ( 1.0 - claro );
 	c *= mix( 1.0, texture2D( tAO, vUv ).r, k );
 #endif
+#ifdef RAIOS
+	// os raios de sol (raios3d.ts, dono 28/12): a luz do céu escorre do sol até o pixel e o que
+	// está na frente dele (morro, árvore, arquibancada: o que escreveu profundidade) faz a sombra.
+	// O céu não escreve profundidade, então "é céu" é a profundidade no fundo (1).
+	if ( uSol.z > 0.0 ) {
+		vec2 passo = ( uSol.xy - vUv ) / float( RAIOS );
+		vec2 p = vUv + passo * pontilha( gl_FragCoord.xy + 7.0 );
+		float soma = 0.0, peso = 1.0;
+		for ( int i = 0; i < RAIOS; i ++ ) {
+			p += passo;
+			soma += step( 0.99999, texture2D( tProf, clamp( p, 0.0, 1.0 ) ).x ) * peso;
+			peso *= ${RAIOS_TELA.decai.toFixed(3)};
+		}
+		soma /= float( RAIOS );
+		soma *= soma; // o contraste do raio: a luz que passa entre os morros vale mais que o céu aberto
+		float longe = length( ( vUv - uSol.xy ) * vec2( uSol.w, 1.0 ) );
+		c += uSolCor * soma * uSol.z * exp( -longe * ${RAIOS_TELA.alcance.toFixed(2)} );
+	}
+#endif
 	c = CustomToneMapping( c ); // exposição e o ombro (o mesmo do Baixo)
 	c = sRGBTransferOETF( vec4( c, 1.0 ) ).rgb;
 	float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
@@ -199,6 +228,7 @@ export function materialDoAcabamento(): RawShaderMaterial {
       uCarro: { value: new Vector4(...BORRAO.carro) },
       tAO: { value: null }, tProf: { value: null }, uAO: { value: 0 }, uCamera: { value: new Vector2(0.3, 2500) },
       uAOLonge: { value: new Vector2(AO_PADRAO.de, AO_PADRAO.ate) },
+      uSol: { value: new Vector4() }, uSolCor: { value: new Vector3(1, 0.8, 0.55) },
     },
   })
 }
@@ -240,6 +270,16 @@ export class Acabamento {
   private borrao = 0
   private camAntes = new Vector3()
   private temCamAntes = false
+  /** Os raios de sol (só com a profundidade do Alto): a direção do sol, ou null. */
+  private dirSol: Vector3 | null = null
+  private olho = new Vector3()
+
+  /** Liga os raios de sol (direção do sol na cena e a cor, 0..1) ou desliga (null). */
+  raiosDeSol(dir: Vector3 | null, cor?: [number, number, number]) {
+    this.dirSol = dir && dir.clone().normalize()
+    if (cor) (this.passeFinal.uniforms.uSolCor.value as Vector3).set(...cor)
+    this.arrumarPasses()
+  }
 
   /** WebGL2 de verdade (os testes usam um renderer de mentira, sem `getContext`). */
   static possivel(renderer: WebGLRenderer): boolean {
@@ -302,6 +342,12 @@ export class Acabamento {
       if (this.passeAO) m.defines.AO = 1; else delete m.defines.AO
       m.needsUpdate = true
     }
+    const querRaios = !!this.dirSol && !!this.composer.readBuffer.depthTexture
+    if (querRaios !== "RAIOS" in (m.defines ?? {})) {
+      m.defines = { ...(m.defines ?? {}) }
+      if (querRaios) m.defines.RAIOS = RAIOS_TELA.amostras; else delete m.defines.RAIOS
+      m.needsUpdate = true
+    }
     if (this.passeAO) {
       const ao = gr?.ao ?? AO_PADRAO, u = this.passeFinal.uniforms
       this.passeAO.usar(ao)
@@ -336,6 +382,17 @@ export class Acabamento {
 
   /** Desenha o quadro na tela (no lugar de `renderer.render`). */
   desenhar() {
+    const u0 = this.passeFinal.uniforms, sol = u0.uSol.value as Vector4
+    sol.z = 0
+    if (this.dirSol && this.composer.readBuffer.depthTexture) {
+      u0.tProf.value = this.composer.readBuffer.depthTexture
+      // o sol na tela: some quando a câmera vira as costas para ele e quando sai muito da tela
+      const cam = this.camera, frente = cam.getWorldDirection(this.olho).dot(this.dirSol)
+      const q = this.olho.copy(cam.position).addScaledVector(this.dirSol, 1000).project(cam)
+      const fora = Math.max(Math.abs(q.x), Math.abs(q.y))
+      const k = Math.max(0, Math.min(1, (frente - 0.15) / 0.35)) * Math.max(0, Math.min(1, (2.2 - fora) / 1.2))
+      sol.set(q.x * 0.5 + 0.5, q.y * 0.5 + 0.5, RAIOS_TELA.forca * k, cam.aspect)
+    }
     if (this.passeAO) {
       // a cena cai na textura de leitura (o RenderPass não troca): a profundidade dela é a deste quadro
       const u = this.passeFinal.uniforms

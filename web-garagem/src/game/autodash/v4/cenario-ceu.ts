@@ -51,7 +51,9 @@ export function morros(cx: number, cy: number, raio: number, cor: number, alt: n
   const g = new BufferGeometry()
   g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
   g.setIndex(idx)
-  return new Mesh(g, new MeshBasicMaterial({ color: cor, side: DoubleSide, fog: false }))
+  const m = new Mesh(g, new MeshBasicMaterial({ color: cor, side: DoubleSide, fog: false }))
+  m.name = "morros" // rayleigh.ts acha os morros pelo nome
+  return m
 }
 
 /**

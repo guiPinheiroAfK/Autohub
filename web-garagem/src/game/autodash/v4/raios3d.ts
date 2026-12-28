@@ -2,17 +2,14 @@
 // picos"). Três peças, todas aditivas e sem luz de verdade (nada de sombra nova, nada de passe a mais):
 // - o facho da lua entrando pela janela do Quarto até o taco, azulado, mais forte perto da janela;
 // - a poeira que flutua no facho e no cone do abajur (pontinhos que só aparecem dentro da luz);
-// - no pôr do sol ao ar livre, o leque de raios saindo do sol, que só se vê olhando para ele.
-import { AdditiveBlending, BufferAttribute, CanvasTexture, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, type PerspectiveCamera, Points, PointsMaterial, type Scene, Vector3 } from "three"
+// (os raios do sol ao ar livre ficam no passe final, acabamento.ts `RAIOS`).
+import { AdditiveBlending, BufferAttribute, CanvasTexture, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, Points, PointsMaterial, type Scene, Vector3 } from "three"
 
 export const RAIOS = {
   /** A lua pela janela: a direção (cena, para dentro do quarto), a cor e o brilho na janela e no chão. */
   lua: { dir: [0.28, -0.62, -1] as const, cor: [0.55, 0.68, 1.0] as const, janela: 0.2, chao: 0.04 },
   /** A poeira: quantos grãos por facho, o tamanho (m) e quanto ela anda (m). */
   poeira: { graos: 260, tamanho: 0.7, anda: 3, brilho: 0.4 },
-  /** O pôr do sol: a distância do leque, quantos raios, o comprimento e o brilho; a altura máxima
-   *  do sol (seno) em que ainda há raios. */
-  leque: { longe: 900, raios: 9, comprimento: 520, brilho: 0.13, solBaixo: 0.42, cor: [1.0, 0.78, 0.5] as const },
 }
 
 function quad(pos: number[], cor: number[], a: Vector3, b: Vector3, c: Vector3, d: Vector3, ca: number[], cc: number[]) {
@@ -75,40 +72,4 @@ export function poeira(s: Scene, centro: Vector3, meia: Vector3, cor: number): P
   p.onBeforeRender = () => { uTempo.value = performance.now() / 1000 }
   s.add(p)
   return p
-}
-
-/** O leque de raios do sol baixo; `quadro` o põe atrás do sol, virado para a câmera, a cada quadro. */
-export class LequeDoSol {
-  readonly malha: Mesh
-  private readonly dir: Vector3
-  constructor(s: Scene, sol: readonly [number, number, number]) {
-    const L = RAIOS.leque
-    this.dir = new Vector3(...sol).normalize()
-    const pos: number[] = [], cor: number[] = []
-    let r = 31
-    const a = () => ((r = (r * 16807) % 2147483647) / 2147483647)
-    for (let k = 0; k < L.raios; k++) {
-      // um raio: um triângulo fino do sol para fora, largo na ponta, apagando
-      const ang = -Math.PI * 0.95 + (k + a() * 0.6) * (Math.PI * 1.9 / L.raios), abre = 0.04 + a() * 0.05, comp = L.comprimento * (0.6 + a() * 0.6)
-      const b = L.brilho * (0.5 + a() * 0.7)
-      const p1 = [Math.cos(ang - abre) * comp, Math.sin(ang - abre) * comp, 0], p2 = [Math.cos(ang + abre) * comp, Math.sin(ang + abre) * comp, 0]
-      pos.push(0, 0, 0, ...p1, ...p2)
-      cor.push(L.cor[0] * b, L.cor[1] * b, L.cor[2] * b, 0, 0, 0, 0, 0, 0)
-    }
-    const g = new BufferGeometry()
-    g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("color", new BufferAttribute(new Float32Array(cor), 3))
-    this.malha = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }))
-    this.malha.name = "leque-do-sol"; this.malha.frustumCulled = false; this.malha.renderOrder = -1
-    s.add(this.malha)
-  }
-
-  /** O sol baixo o bastante para ter raios? */
-  static quer(sol: readonly [number, number, number]) { const v = new Vector3(...sol).normalize(); return v.y > 0.02 && v.y < RAIOS.leque.solBaixo }
-
-  quadro(cam: PerspectiveCamera, t: number) {
-    const m = this.malha
-    m.position.copy(cam.position).addScaledVector(this.dir, RAIOS.leque.longe)
-    m.lookAt(cam.position)
-    m.rotateZ(Math.sin(t * 0.05) * 0.04) // os raios mexem devagar, como a luz passando nas nuvens
-  }
 }

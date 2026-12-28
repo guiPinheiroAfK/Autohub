@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, RotateCcw } from "lucide-react"
-import { type Carro, HZ, velocidade } from "@/game/autodash/v4/carro"
+import { ArrowLeft, Eye, RotateCcw } from "lucide-react"
+import { HZ, velocidade } from "@/game/autodash/v4/carro"
 import { GARAGEM } from "@/game/autodash/v4/carros"
 import { climaDe } from "@/game/autodash/v4/clima"
 import { EFEITOS, type Efeito, NOME_EFEITO } from "@/game/autodash/v4/efeitos"
 import type { NivelGrafico } from "@/game/autodash/v4/graficos"
 import { linhaGuardada, perfil } from "@/game/autodash/v4/linha"
-import { type Mundo, novoMundo, passoMundo, resgatar } from "@/game/autodash/v4/mundo"
+import { novoMundo, passoMundo, resgatar } from "@/game/autodash/v4/mundo"
 import { comandar, type Piloto } from "@/game/autodash/v4/piloto"
 import { PISTAS, montarPista, pontoLateral, projetar } from "@/game/autodash/v4/pista"
 import { Cena3D } from "@/game/autodash/v4/render3d"
@@ -17,106 +17,143 @@ import { visualDeFabrica } from "@/game/autodash/v4/visual"
  * A comparação dos gráficos (dono, 28/12: "monta uma cena no preview comparando os gráficos pra eu
  * conseguir entender tudo que mudou, um carro andando normalmente, sem eu poder controlar o carro,
  * apenas a câmera"). A tela dividida: à esquerda o antes (os 6 efeitos do vídeo desligados), à
- * direita o depois, com uma chave por efeito para ver cada um sozinho. O carro anda sozinho (o
- * piloto dos rivais, piloto.ts) e as duas cenas desenham o mesmo carro, no mesmo lugar; arrastar
- * gira a câmera das duas juntas. Trocar a pista, o tempo, o nível ou uma chave remonta as cenas.
+ * direita o depois, com uma chave por efeito. O carro anda sozinho (o piloto dos rivais, piloto.ts)
+ * e as duas cenas desenham o mesmo carro no mesmo lugar; arrastar gira a câmera das duas juntas.
+ *
+ * O carro (o mundo) só recomeça ao trocar de pista; uma chave remonta só o lado DEPOIS, e os dois
+ * canvases são sempre os mesmos (`destruir` mantém o contexto WebGL: remontar com canvas novo a
+ * cada clique esgotava os contextos do navegador, e a página parava de trocar).
  */
 
 const EFEITOS_TODOS = Object.keys(EFEITOS) as Efeito[]
 const TEMPOS = [["seco", "Seco"], ["chuva", "Chuva"], ["neve", "Neve"]] as const
 const NIVEIS: [NivelGrafico, string][] = [["baixo", "Baixo"], ["medio", "Médio"], ["alto", "Alto"]]
-/** Onde cada efeito aparece melhor (a dica embaixo da chave). */
-const ONDE: Record<Efeito, string> = {
-  rayleigh: "pistas abertas, olhando longe",
-  encostas: "Planalto e Serra, nos barrancos",
-  interiores: "Centro, Shibuya e Garagem",
-  raios: "Quarto (lua e abajur) e pôr do sol da Serra",
-  diamantes: "nas retas, no escape (nitro)",
-  fitas: "na chuva, acima de 140 km/h",
-}
-
 type Tempo = (typeof TEMPOS)[number][0]
 
-/** Monta uma cena com os efeitos ligados que `ligados` diz (os outros desligados só durante a montagem). */
-function montarCena(canvas: HTMLCanvasElement, w: Mundo, idCarro: string, tempo: Tempo, nivel: NivelGrafico, ligados: ReadonlySet<Efeito>) {
-  const antes = { ...EFEITOS }
-  for (const k of EFEITOS_TODOS) EFEITOS[k] = ligados.has(k)
-  try {
-    const visual = { ...visualDeFabrica(idCarro), asa: 0 }
-    const c = new Cena3D(canvas, w.pista, w.carro.def, visual, climaDe("pista", tempo), nivel)
-    c.orbitaLivre = true
-    c.retrovisorLigado = false
-    return c
-  } finally { Object.assign(EFEITOS, antes) }
+/** Onde cada efeito aparece melhor: a dica e para onde o botão "ver" leva. */
+const ONDE: Record<Efeito, { dica: string; pista: string; tempo: Tempo }> = {
+  rayleigh: { dica: "os morros e o fundo, olhando longe", pista: "serra-longa", tempo: "seco" },
+  encostas: { dica: "os barrancos íngremes do Planalto", pista: "planalto", tempo: "seco" },
+  interiores: { dica: "as janelas dos prédios do Centro", pista: "centro", tempo: "seco" },
+  raios: { dica: "olhando para o sol (Gráficos Alto); a lua no Quarto", pista: "serra-longa", tempo: "seco" },
+  diamantes: { dica: "a chama azul do nitro, nas retas", pista: "internacional", tempo: "seco" },
+  fitas: { dica: "na chuva, acima de 140 km/h", pista: "internacional", tempo: "chuva" },
+}
+
+/** O carro que anda sozinho: o mundo e o piloto, só refeitos ao trocar de pista. */
+function novoPasseio(idPista: string) {
+  const def = PISTAS.find((p) => p.id === idPista) ?? PISTAS[0], p = montarPista(def)
+  const carro = GARAGEM.find((c) => c.def.nitro) ?? GARAGEM[0]
+  const w = novoMundo(p, carro.def)
+  // o piloto dos rivais, sem pressa (85% do pneu), pela linha de corrida
+  const t = linhaGuardada(p), v = perfil(t, carro.def, { fator: 0.85, semMotor: true })
+  const piloto: Piloto = { trajeto: t, alvo: (_, j) => v[j] }
+  // larga a um terço da volta, já na linha de corrida: na largada ficava no box da pit lane e a
+  // equipe segurava o carro (o "parado" resgatava a cada 3 s e a câmera pulava)
+  const i = Math.floor(p.n / 3), q = pontoLateral(p, i, t.n[i])
+  w.carro.x = q.x; w.carro.y = q.y; w.carro.psi = p.rumo[i]; w.proj = projetar(p, q.x, q.y, i)
+  return { w, piloto, idCarro: carro.id }
 }
 
 export default function AutoDashV4GraficosPage() {
-  const [pista, setPista] = useState("planalto")
+  const [pista, setPista] = useState("serra-longa")
   const [tempo, setTempo] = useState<Tempo>("seco")
   const [nivel, setNivel] = useState<NivelGrafico>("alto")
   const [ligados, setLigados] = useState<Set<Efeito>>(() => new Set(EFEITOS_TODOS))
   const [kmh, setKmh] = useState(0)
-  const esq = useRef<HTMLDivElement>(null), dir = useRef<HTMLDivElement>(null)
-  const cenas = useRef<Cena3D[]>([])
+  const [montando, setMontando] = useState<[boolean, boolean]>([true, true])
+  const caixas = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)]
+  // os dois canvases, os mesmos a vida toda da página
+  const [telas] = useState(() => [0, 1].map(() => { const c = document.createElement("canvas"); c.className = "absolute inset-0 h-full w-full"; return c }))
+  const cenas = useRef<(Cena3D | null)[]>([null, null])
   const atras = useRef(0)
+  const passeio = useMemo(() => novoPasseio(pista), [pista])
+  // só no dev: as fotos de teste giram a câmera por aqui
+  if (import.meta.env.DEV) (globalThis as { __graficos?: unknown }).__graficos = { cenas, passeio }
 
+  // pôr os canvases nas caixas e medir
   useEffect(() => {
-    const def = PISTAS.find((p) => p.id === pista) ?? PISTAS[0], p = montarPista(def)
-    const carro = GARAGEM.find((c) => c.def.nitro) ?? GARAGEM[0]
-    const w = novoMundo(p, carro.def)
-    // o piloto dos rivais, sem pressa (85% do pneu), pela linha de corrida
-    const t = linhaGuardada(p), v = perfil(t, carro.def, { fator: 0.85, semMotor: true })
-    const piloto: Piloto = { trajeto: t, alvo: (_, j) => v[j] }
-    const q = pontoLateral(p, 0, t.n[0]); w.carro.x = q.x; w.carro.y = q.y; w.carro.psi = p.rumo[0]; w.proj = projetar(p, q.x, q.y, 0)
-    if (!esq.current || !dir.current) return
-    // um canvas novo a cada montagem: o `encerrar` da anterior devolve o contexto WebGL do canvas velho
-    const caixas = [esq.current, dir.current], telas = caixas.map((cx) => {
-      const cv = document.createElement("canvas"); cv.className = "absolute inset-0 h-full w-full"; cx.prepend(cv); return cv
-    })
-    const lista = [montarCena(telas[0], w, carro.id, tempo, nivel, new Set()), montarCena(telas[1], w, carro.id, tempo, nivel, ligados)]
-    cenas.current = lista
-    const medir = () => { caixas.forEach((cx, k) => lista[k].tamanho(cx.clientWidth, cx.clientHeight)) }
-    medir()
+    const cx = caixas.map((c) => c.current!)
+    cx.forEach((c, k) => c.prepend(telas[k]))
+    const medir = () => cx.forEach((c, k) => cenas.current[k]?.tamanho(c.clientWidth, c.clientHeight))
     const ro = new ResizeObserver(medir)
-    for (const cx of caixas) ro.observe(cx)
+    for (const c of cx) ro.observe(c)
+    return () => ro.disconnect()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Monta o lado `k` com os efeitos de `com` (os outros desligados só durante a montagem). */
+  const montarLado = (k: 0 | 1, com: ReadonlySet<Efeito>) => {
+    setMontando((m) => (k === 0 ? [true, m[1]] : [m[0], true]))
+    let feito = false, cena: Cena3D | null = null
+    // um respiro para o "Montando…" aparecer antes da montagem (ela trava a página um instante)
+    const id = window.setTimeout(() => {
+      const antes = { ...EFEITOS }
+      for (const e of EFEITOS_TODOS) EFEITOS[e] = com.has(e)
+      try {
+        cenas.current[k]?.destruir()
+        const visual = { ...visualDeFabrica(passeio.idCarro), asa: 0 }
+        cena = new Cena3D(telas[k], passeio.w.pista, passeio.w.carro.def, visual, climaDe("pista", tempo), nivel)
+        cena.orbitaLivre = true; cena.retrovisorLigado = false
+        const outra = cenas.current[k === 0 ? 1 : 0]
+        if (outra) cena.orbita = outra.orbita // a mesma câmera da outra metade
+        cena.corte(passeio.w.carro.psi) // a câmera nasce atrás do carro (sem correr da largada até ele)
+        const c = caixas[k].current
+        if (c) cena.tamanho(c.clientWidth, c.clientHeight)
+        cenas.current[k] = cena
+      } finally { Object.assign(EFEITOS, antes) }
+      feito = true
+      setMontando((m) => (k === 0 ? [false, m[1]] : [m[0], false]))
+    }, 30)
+    return () => { window.clearTimeout(id); if (feito && cena && cenas.current[k] === cena) { cena.destruir(); cenas.current[k] = null } }
+  }
+
+  // o ANTES não depende das chaves; o DEPOIS sim
+  useEffect(() => montarLado(0, new Set()), [passeio, tempo, nivel]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => montarLado(1, ligados), [passeio, tempo, nivel, ligados]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // o carro anda e as duas cenas desenham
+  useEffect(() => {
+    const { w, piloto } = passeio, p = w.pista
     let ultimo = performance.now(), sobra = 0, parado = 0, quadro = 0, vivo = true
     const passo = (agora: number) => {
       if (!vivo) return
       const dt = Math.min(0.1, (agora - ultimo) / 1000); ultimo = agora
       sobra += dt
-      const c: Carro = w.carro
-      while (sobra >= 1 / HZ) {
-        passoMundo(w, comandar(w, piloto))
-        sobra -= 1 / HZ
-      }
-      // o nitro (só no desenho) acende nas retas com o pé no fundo: a chama azul e os diamantes
+      while (sobra >= 1 / HZ) { passoMundo(w, comandar(w, piloto)); sobra -= 1 / HZ }
+      w.box.troca = 0 // nada de parada no box aqui
+      const c = w.carro
+      // o nitro (só no desenho) acende nas retas rápidas: a chama azul e os diamantes
       c.nitroAceso = Math.abs(p.k[w.proj.i]) < 1 / 500 && velocidade(c) > 25
       parado = velocidade(c) < 1 ? parado + dt : 0
-      if (parado > 3 || c.queda != null) { resgatar(w); parado = 0 }
-      // "Voltar para trás": a órbita solta por um instante e a câmera volta sozinha
+      if (parado > 4 || c.queda != null) { resgatar(w); parado = 0 }
       const solta = atras.current > agora
-      for (const cn of lista) { cn.orbitaLivre = !solta; cn.desenhar(c, false, null, dt, w.proj.i) }
+      for (const cn of cenas.current) if (cn) { cn.orbitaLivre = !solta; cn.desenhar(c, false, null, dt, w.proj.i) }
       if (++quadro % 15 === 0) setKmh(Math.round(velocidade(c) * 3.6))
       requestAnimationFrame(passo)
     }
     requestAnimationFrame(passo)
-    return () => { vivo = false; ro.disconnect(); for (const cn of lista) cn.encerrar(); for (const cv of telas) cv.remove(); cenas.current = [] }
-  }, [pista, tempo, nivel, ligados])
+    return () => { vivo = false }
+  }, [passeio])
+
+  // ao sair da página: solta as cenas (o contexto vai com o canvas)
+  useEffect(() => () => { for (const cn of cenas.current) cn?.destruir(); cenas.current = [null, null] }, [])
 
   // arrastar (mouse ou dedo) gira a câmera das duas cenas juntas
   const arrasto = useRef<{ x: number; y: number } | null>(null)
-  const descer = (e: React.PointerEvent) => { arrasto.current = { x: e.clientX, y: e.clientY }; (e.target as HTMLElement).setPointerCapture(e.pointerId) }
+  const descer = (e: React.PointerEvent) => { arrasto.current = { x: e.clientX, y: e.clientY }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) }
   const mover = (e: React.PointerEvent) => {
     const a = arrasto.current
     if (!a) return
-    for (const cn of cenas.current) cn.girarLivre(e.clientX - a.x, e.clientY - a.y)
+    for (const cn of cenas.current) cn?.girarLivre(e.clientX - a.x, e.clientY - a.y)
     arrasto.current = { x: e.clientX, y: e.clientY }
   }
   const subir = () => { arrasto.current = null }
   const alternar = (k: Efeito) => setLigados((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
+  const ver = (k: Efeito) => { setPista(ONDE[k].pista); setTempo(ONDE[k].tempo); setLigados(new Set(EFEITOS_TODOS)) }
 
   const seletor = "rounded-md border border-white/15 bg-black/60 px-2 py-1 text-xs text-white outline-none focus-visible:ring-2 focus-visible:ring-red-500"
   const tela = "relative min-h-0 flex-1 touch-none select-none"
+  const aviso = (k: 0 | 1) => montando[k] && <span className="pointer-events-none absolute inset-0 grid place-items-center bg-black/40 text-sm text-white/80">Montando a cena…</span>
   return (
     <div className="fixed inset-0 flex flex-col bg-black text-white">
       <header className="flex flex-wrap items-center gap-2 border-b border-white/10 px-3 py-2 text-xs">
@@ -135,21 +172,25 @@ export default function AutoDashV4GraficosPage() {
         <span className="ml-auto tabular-nums text-white/70">{kmh} km/h · arraste para girar a câmera</span>
       </header>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row" onPointerDown={descer} onPointerMove={mover} onPointerUp={subir} onPointerCancel={subir}>
-        <div ref={esq} className={tela}>
-          <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs font-bold">ANTES</span>
+        <div ref={caixas[0]} className={tela}>
+          <span className="pointer-events-none absolute left-2 top-2 z-10 rounded bg-black/60 px-2 py-0.5 text-xs font-bold">ANTES</span>
+          {aviso(0)}
         </div>
         <div className="h-px w-full bg-white/20 md:h-full md:w-px" />
-        <div ref={dir} className={tela}>
-          <span className="pointer-events-none absolute left-2 top-2 rounded bg-red-600/80 px-2 py-0.5 text-xs font-bold">DEPOIS</span>
+        <div ref={caixas[1]} className={tela}>
+          <span className="pointer-events-none absolute left-2 top-2 z-10 rounded bg-red-600/80 px-2 py-0.5 text-xs font-bold">DEPOIS</span>
+          {aviso(1)}
         </div>
       </div>
       <footer className="flex flex-wrap gap-1.5 border-t border-white/10 px-3 py-2">
         {EFEITOS_TODOS.map((k) => (
-          <button key={k} onClick={() => alternar(k)} aria-pressed={ligados.has(k)} title={`Aparece melhor em: ${ONDE[k]}`}
-            className={`rounded-md border px-2 py-1 text-left text-[11px] leading-tight outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${ligados.has(k) ? "border-red-500 bg-red-600/25" : "border-white/15 bg-white/5 text-white/60"}`}>
-            <span className="block font-semibold">{ligados.has(k) ? "● " : "○ "}{NOME_EFEITO[k]}</span>
-            <span className="block text-white/55">{ONDE[k]}</span>
-          </button>
+          <div key={k} className={`flex items-stretch overflow-hidden rounded-md border text-[11px] leading-tight ${ligados.has(k) ? "border-red-500 bg-red-600/25" : "border-white/15 bg-white/5 text-white/60"}`}>
+            <button onClick={() => alternar(k)} aria-pressed={ligados.has(k)} className="px-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-red-500">
+              <span className="block font-semibold">{ligados.has(k) ? "● " : "○ "}{NOME_EFEITO[k]}</span>
+              <span className="block text-white/55">{ONDE[k].dica}</span>
+            </button>
+            <button onClick={() => ver(k)} title="Ir para onde aparece melhor" className="border-l border-white/15 px-2 outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-red-500"><Eye size={13} /><span className="sr-only">Ver</span></button>
+          </div>
         ))}
       </footer>
     </div>

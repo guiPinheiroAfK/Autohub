@@ -20,7 +20,11 @@ export const REFLEXO_DA_POCA = { agua: 0.35, gelo: 0.25 }
  */
 export const PERTO_DA_FOTO = { fora: 60, dentro: 2, neon: 9 }
 
+/** O cubo do último que capturou (o que o carro e as poças montados agora pegam). */
 let rt: WebGLCubeRenderTarget | null = null
+/** O cubo de cada renderer vivo: com duas cenas na tela (a página de comparação), soltar o de uma
+ *  não pode apagar o da outra (o carro dela ficava sem reflexo, fosco). */
+const porRenderer = new Map<WebGLRenderer, WebGLCubeRenderTarget>()
 
 /**
  * O lugar do chão na foto: meia esfera escura abaixo do horizonte. Sem ela a metade de baixo do
@@ -45,7 +49,7 @@ const eCeu = (o: Object3D) => {
  * cena montada e antes dos carros, só no Médio/Alto e com renderer de verdade.
  */
 export function capturarReflexo(renderer: WebGLRenderer, scene: Scene, origem: Vector3, amb: Ambiente, px: number): void {
-  soltarReflexo()
+  soltarReflexo(renderer)
   const alvo = new WebGLCubeRenderTarget(px, { type: HalfFloatType, generateMipmaps: false })
   const perto = amb.interior ? PERTO_DA_FOTO.dentro : amb.neonNoReflexo ? PERTO_DA_FOTO.neon : PERTO_DA_FOTO.fora
   const camera = new CubeCamera(perto, 3000, alvo)
@@ -76,7 +80,7 @@ export function capturarReflexo(renderer: WebGLRenderer, scene: Scene, origem: V
     if (nevoa) { nevoa.near = de; nevoa.far = ate }
     if (chao) { scene.remove(chao); chao.geometry.dispose(); (chao.material as MeshBasicMaterial).dispose() }
   }
-  rt = alvo
+  rt = alvo; porRenderer.set(renderer, alvo)
   // na rua de neon (Shibuya) o carro fica com o cubo pintado (reflexo.ts): os letreiros inventados
   // dão muito mais cor à lataria do que a foto da rua, escura na maior parte. A foto serve ao chão.
   // Na garagem escura (o Subsolo, interior e escuro) também: a 2 m a foto pega pilar, tubo e vaga
@@ -101,10 +105,24 @@ export function reflexoDaCena(): { tex: CubeTexture; flip: 1 | -1 } | null {
   return rt ? { tex: rt.texture, flip: 1 } : null
 }
 
-/** Solta o cubo capturado (render3d.ts `destruir`): o lobby volta ao pintado. */
-export function soltarReflexo(): void {
-  if (!rt) return
-  largarReflexo(rt.texture)
-  rt.dispose()
+/**
+ * Uma cena nova vai nascer: o que ela montar antes da foto dela pega o cubo pintado, e não o da
+ * última cena (com duas na tela, a segunda pegava o cubo da primeira e, ao ser desmontada, apagava
+ * ele: o asfalto molhado da outra ficava preto). Não solta nada: o cubo continua da cena dele.
+ */
+export function esquecerReflexo(): void {
+  if (rt) largarReflexo(rt.texture)
   rt = null
+}
+
+/** Solta o cubo capturado do renderer (render3d.ts `destruir`; sem renderer, todos): o lobby volta ao pintado. */
+export function soltarReflexo(renderer?: WebGLRenderer): void {
+  const lista = renderer ? [porRenderer.get(renderer)] : [...porRenderer.values(), rt]
+  for (const alvo of new Set(lista)) {
+    if (!alvo) continue
+    largarReflexo(alvo.texture)
+    alvo.dispose()
+    if (rt === alvo) rt = null
+  }
+  if (renderer) porRenderer.delete(renderer); else porRenderer.clear()
 }
