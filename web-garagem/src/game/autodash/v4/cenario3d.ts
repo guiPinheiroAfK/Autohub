@@ -104,6 +104,8 @@ export function montarPocas(s: Scene, p: Pista, ceu: number, gelo: boolean): Mes
   const cor = gelo ? 0xd5e6f2 : misturar(ceu, 0x1c222a, 0.5)
   const m = new Mesh(mergeGeometries(gs)!, new MeshBasicMaterial({ color: cor, map: texPoca(), transparent: true, opacity: gelo ? 0.6 : 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }))
   m.renderOrder = -1
+  // no Médio/Alto a poça ganha o cubo da cena (reflexo-capturado.ts a acha pelo nome)
+  m.name = "pocas"; m.userData.gelo = gelo
   s.add(m)
   return m
 }
