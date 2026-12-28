@@ -63,10 +63,11 @@ export const texAsfalto = () => textura(256, (x, a) => {
     const g = Math.trunc(130 + a() * 125)
     x.fillStyle = `rgb(${g},${g},${g})`; x.fillRect(a() * 256, a() * 256, 1 + (a() > 0.8 ? 1 : 0), 1)
   }
-  // brita da massa aparecendo: pedrinhas claras com a sombra embaixo
-  for (let k = 0; k < 130; k++) {
-    const px = a() * 253, py = a() * 253, g = Math.trunc(215 + a() * 40)
-    x.fillStyle = "rgba(95,95,95,.55)"; x.fillRect(px, py + 1, 2, 2)
+  // brita da massa aparecendo: pedrinhas claras com a sombra embaixo. Eram 130 quase brancas
+  // (215–255): de longe viravam sal e pimenta, o asfalto ficava "sujo" (pacote I, 28/12: 70, cinza claro)
+  for (let k = 0; k < 70; k++) {
+    const px = a() * 253, py = a() * 253, g = Math.trunc(168 + a() * 34)
+    x.fillStyle = "rgba(95,95,95,.35)"; x.fillRect(px, py + 1, 2, 2)
     x.fillStyle = `rgb(${g},${g},${g})`; x.fillRect(px, py, 2, 2)
   }
   // trincas seladas com piche, finas; desenhadas também deslocadas de um ladrilho para emendar

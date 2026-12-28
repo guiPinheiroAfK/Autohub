@@ -70,6 +70,7 @@ import { BrilhoRivais, atualizarFarois, fachoAlto, farois, haloDeFarol, lenteDe 
 import { NIVEIS, type NivelGrafico } from "./graficos"
 import { Acabamento, GRADES, TOM } from "./acabamento"
 import { capturarReflexo, soltarReflexo } from "./reflexo-capturado"
+import type { LuzAssada } from "./quarto-detalhes"
 import { variarChao } from "./variacao-chao"
 import { type SombrasReais, montarSombras } from "./sombras-reais"
 import { TOM_ASFALTO, alturaNaPista, faixa, gradePintada, parede, peDoMuro, quadriculado } from "./fitas-da-pista"
@@ -93,6 +94,9 @@ const FACHO_PERTO = 90
 const PILOTO_PERTO = 40
 /** m da câmera até onde a batida de um rival solta destroços (mais longe não se vê e gastaria o pool). */
 export const DESTROCOS_PERTO = 140
+
+/** O sol e o céu do Alto (multiplicam os do ambiente; só de dia e ao ar livre: `balancearLuz`). */
+export const LUZ_DO_ALTO = { sol: 1.1, ceu: 0.9 }
 
 /** m de folga entre a câmera de trás e o muro (estudo 21: antes ela passava por ele na curva). */
 export const CAMERA_NO_MURO = 0.5
@@ -300,6 +304,12 @@ export class Cena3D {
   private pocasQueMolham: Mesh | null = null
   private luzSol!: DirectionalLight
   private forcaSol = 0
+  private luzCeu!: HemisphereLight
+  private forcaCeu = 0
+  /** De dia e ao ar livre: no Alto o sol sobe e o céu desce um pouco (`LUZ_DO_ALTO`). */
+  private solComSombra = false
+  /** O fator do sol de agora (1, ou o do Alto): o quadro multiplica a força do sol por ele. */
+  private ganhoSol = 1
   private naRodovia = false
 
   /**
@@ -349,9 +359,12 @@ export class Cena3D {
     this.ligarAcabamento()
     s.background = new Color(amb.horizonte)
     s.fog = new Fog(amb.horizonte, amb.neblina[0], amb.neblina[1])
-    s.add(new HemisphereLight(amb.ceuLuz, amb.chaoLuz, amb.hemisferio), new AmbientLight(0xffffff, amb.ambiente))
+    this.luzCeu = new HemisphereLight(amb.ceuLuz, amb.chaoLuz, amb.hemisferio); this.forcaCeu = amb.hemisferio
+    this.solComSombra = !amb.escuro && !amb.interior
+    s.add(this.luzCeu, new AmbientLight(0xffffff, amb.ambiente))
     const sol = new DirectionalLight(amb.sol.cor, amb.sol.forca); sol.position.set(...amb.sol.pos); s.add(sol)
     this.luzSol = sol; this.forcaSol = amb.sol.forca
+    this.balancearLuz()
     this.sol = amb.sol.pos
     this.sombras = montarSombras(this.renderer, sol, s, this.nivel, amb)
 
@@ -456,7 +469,11 @@ export class Cena3D {
       // na frente das garagens (pit.ts) o muro dá lugar a elas (a física segue com ele: é a porta)
       const passo = pista.comprimento / pista.n
       const semMuro = (i: number) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passo, lado, 0)) && !noVao(rede, i, lado)
-      s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), semMuro), vc(new MeshLambertMaterial({ side: DoubleSide }))))
+      const geoMuro = parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), semMuro)
+      // no Quarto a borda laranja do autorama pega a luz assada do abajur (cenario-quarto.ts): embaixo
+      // da cama ela escurece junto com o chão, em vez de brilhar por igual (pacote I, 28/12)
+      ;(s.userData.luzAssada as LuzAssada | undefined)?.assar(geoMuro)
+      s.add(new Mesh(geoMuro, vc(new MeshLambertMaterial({ side: DoubleSide }))))
     }
     if (pista.pit) ({ equipe: this.equipe, bandeirada: this.bandeirada, destaqueVaga: this.destaqueVaga } = montarPitLane(s, pista, pista.pit, matAsfalto, vc, normalizarVisual(visual).equipe, amb.muro ?? [COR.muro, COR.muroFaixa], coresDe(normalizarVisual(visual))))
     // a reta de arrancada tem o desenho dela (cenario-arrancada.ts): sem o quadriculado, o pórtico e as placas de freada
@@ -510,7 +527,7 @@ export class Cena3D {
       : new Detalhes(s, pista, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor0(x, y) || (this.entorno?.ocupa(x, y) ?? false), temMuro, pista.def.id === "serra-longa")
     const arredor = (x: number, y: number) => arredor0(x, y) || (this.entorno?.ocupa(x, y) ?? false) || (this.detalhes?.ocupa(x, y) ?? false)
     // a estação: bonecos e montes de neve, folhas caídas, canteiros (estacao3d.ts)
-    const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y), temMuro)
+    const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y), temMuro, this.nivel)
     const evitar = (x: number, y: number) => evitarCen(x, y) || arredor(x, y) || daEstacao(x, y)
     plantarArvores(s, pista, this.terreno, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve)
     // a torcida de todas as arquibancadas e da grade: uma malha, animada no shader (torcida3d.ts)
@@ -743,6 +760,18 @@ export class Cena3D {
   }
 
   /**
+   * No Alto (sombra de verdade), de dia e ao ar livre, o sol sobe 10% e o céu desce 10%: com o
+   * hemisfério mandando a sombra quase sumia (pacote E). No Baixo e no Médio a luz é a de sempre;
+   * à noite e dentro de casa a "luz do sol" é a das lâmpadas e fica como está (pacote I, 28/12).
+   */
+  private balancearLuz() {
+    const alto = this.nivel === "alto" && this.solComSombra
+    this.ganhoSol = alto ? LUZ_DO_ALTO.sol : 1
+    this.luzCeu.intensity = this.forcaCeu * (alto ? LUZ_DO_ALTO.ceu : 1)
+    this.luzSol.intensity = this.forcaSol * this.ganhoSol
+  }
+
+  /**
    * Troca o nível ao vivo (a pausa, ou o Automático baixando): os pixels, o acabamento e as sombras
    * valem já; a torcida, as partículas e o reflexo, na próxima pista montada. Devolve se o
    * retrovisor começa ligado neste nível (quem decide é o jogo, com a escolha guardada do jogador).
@@ -752,6 +781,7 @@ export class Cena3D {
       this.nivel = n
       this.ligarAcabamento()
       this.sombras.ligar(n)
+      this.balancearLuz()
       this.tamanho(this.larguraTela, this.alturaTela)
     }
     return NIVEIS[n].retrovisor
@@ -1395,7 +1425,7 @@ export class Cena3D {
     this.ceu.position.copy(this.camera.position) // o céu acompanha: nunca se chega perto dele
     // no túnel (rodovia) não bate sol nem chove
     const coberto = this.naRodovia ? noTunel(this.pista.comprimento * i / this.pista.n) : 0
-    this.luzSol.intensity = this.forcaSol * (1 - 0.7 * coberto)
+    this.luzSol.intensity = this.forcaSol * this.ganhoSol * (1 - 0.7 * coberto)
     const tp = this.pista.tempo, cai = tp?.cai ?? 1
     if (this.queda) {
       this.queda.atualizar(h, this.camera.position, this.ar, tp?.forca ?? 0.5, cai)
@@ -1410,7 +1440,7 @@ export class Cena3D {
     this.sombras.quadro(g.position, this.rivais)
     atualizarFarois(this.farolGrupo, { escuro: this.escuro, nevoa: this.nevoa, coberto, chuva: this.chove && cai > 0.05, vivo: NIVEIS[this.nivel].farolVivo }, h)
     ligarSomePerto(deTras ? this.camera.position.distanceTo(g.position) : null, this.camera, this.renderer.domElement.width)
-    this.acabamento?.quadro({ vel: v, calma: this.calma || this.emReplay || !!this.olharDe, dt: h })
+    this.acabamento?.quadro({ vel: v, calma: this.calma || this.emReplay || !!this.olharDe, dt: h, nitro: this.nitroFov, cabine: this.cockpit.visible })
     this.renderizar()
     ligarSomePerto(null)
     if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay && !this.olharDe) this.retrovisor.desenhar(c, i, this.carro)

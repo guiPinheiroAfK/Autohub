@@ -15,7 +15,9 @@
 //   (três InstancedMesh do tamanho da pista, que nunca saíam pelo frustum) foram para as malhas
 //   juntadas de cor por vértice: os mesmos 41 412 triângulos nas mesmas cores (conferido triângulo
 //   a triângulo no mundo contra o de antes). Do cenário todo: 35 → 37 chamadas (o teto é 37).
-// - Autorama do Quarto: 9 chamadas e 9 276 triângulos, já enxuto; não mexi.
+// - Autorama do Quarto: 9 chamadas e 9 276 triângulos, já enxuto; não mexi. 28/12 (o Quarto subiu
+//   o nível: luz assada do abajur, papel de parede, brinquedos): 11 chamadas e 26 354 triângulos no
+//   cenário todo, 8,8 chamadas e ~26 300 triângulos por quadro (a mesma conta de `porQuadro`).
 // - vizinhanca().perto(raio 160): 4,2 → 1,3 µs no Centro e 6,2 → 1,8 µs no Subsolo, o mesmo ponto.
 // - A equipe do box (equipe3d.ts): 99 KB → 32 KB alocados por quadro com a equipe se mexendo, e
 //   ~15–23 KB → 5,5 KB parada (o lugar na porta era um ponto e uma lista novos por pessoa por

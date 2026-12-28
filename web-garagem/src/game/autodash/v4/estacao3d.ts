@@ -7,13 +7,14 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, IcosahedronGeometry,
   InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, type Scene,
-  ShaderMaterial, SphereGeometry, TorusGeometry, DoubleSide, Vector3,
+  Matrix4, ShaderMaterial, SphereGeometry, TorusGeometry, DoubleSide, Vector3,
 } from "three"
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js"
 import type { Clima } from "./clima"
 import { type Pista, pontoLateral } from "./pista"
 import { type NivelGrafico, SAIDA_CRUA } from "./graficos"
 import { variarChao } from "./variacao-chao"
+import { emBlocos } from "./cenario-cidade"
 
 type Altura = (x: number, y: number) => number
 type Livre = (x: number, y: number) => boolean
@@ -97,7 +98,11 @@ function bonecos(s: Scene, p: Pista, alt: Altura, evitar: Livre, ocupados: { x: 
  * um bloco de quinas bem redondas, a almofada de neve. Um só, instanciado nos montes e no muro.
  */
 const NEVE_FOFA = { cor: 0xf8fafc, emissivo: 0x7c8794 }
-const almofada = () => new RoundedBoxGeometry(1, 1, 1, 3, 0.42)
+// no Baixo a quina tem 2 gomos em vez de 3 (300 triângulos em vez de 588): são ~1 900 almofadas
+// na Proto-1 com neve, ~1,1 milhão de triângulos que iam inteiros para a placa (a malha
+// instanciada tem a esfera do tamanho da pista); de longe a quina parece a mesma (pacote I, 28/12).
+// A capa do muro (`chata`, 22–36 cm de altura e a maioria das almofadas) leva um gomo a menos
+const almofada = (nivel: NivelGrafico, chata = false) => new RoundedBoxGeometry(1, 1, 1, (nivel === "baixo" ? 2 : 3) - (chata ? 1 : 0), 0.42)
 const materialNeve = (nivel: NivelGrafico) => {
   const m = new MeshLambertMaterial({ color: NEVE_FOFA.cor, emissive: NEVE_FOFA.emissivo })
   variarChao(m, "neve", nivel) // o azulado na quina e o brilho dos cristais
@@ -123,10 +128,10 @@ function montesDeNeve(s: Scene, p: Pista, alt: Altura, nivel: NivelGrafico) {
       }
     }
   }
-  const m = new InstancedMesh(almofada(), materialNeve(nivel), lista.length)
+  // em blocos pelo chão (cenario-cidade.ts `emBlocos`): os montes fora da câmera saem pelo frustum
+  // (numa malha só, os ~1 000 montes da Serra iam todos para a placa em todo quadro; pacote I, 28/12)
   const o = new Object3D()
-  lista.forEach((q, k) => { o.position.set(q.x, q.z, -q.y); o.rotation.set(0, q.r, 0); o.scale.set(...q.e); o.updateMatrix(); m.setMatrixAt(k, o.matrix) })
-  s.add(m)
+  emBlocos(s, almofada(nivel), materialNeve(nivel), lista.map((q) => { o.position.set(q.x, q.z, -q.y); o.rotation.set(0, q.r, 0); o.scale.set(...q.e); o.updateMatrix(); return { m: o.matrix.clone() } }))
 }
 
 /**
@@ -146,9 +151,8 @@ function capaNoMuro(s: Scene, p: Pista, temMuro: (i: number, lado: number) => bo
       o.updateMatrix(); mats.push(o.matrix.toArray())
     }
   }
-  const m = new InstancedMesh(almofada(), materialNeve(nivel), mats.length)
-  mats.forEach((a, k) => { o.matrix.fromArray(a); m.setMatrixAt(k, o.matrix) })
-  s.add(m)
+  // em blocos, como os montes (só a capa à vista vai para a placa)
+  emBlocos(s, almofada(nivel, true), materialNeve(nivel), mats.map((a) => ({ m: new Matrix4().fromArray(a) })))
 }
 
 /**

@@ -78,8 +78,10 @@ export function capturarReflexo(renderer: WebGLRenderer, scene: Scene, origem: V
   }
   rt = alvo
   // na rua de neon (Shibuya) o carro fica com o cubo pintado (reflexo.ts): os letreiros inventados
-  // dão muito mais cor à lataria do que a foto da rua, escura na maior parte. A foto serve ao chão
-  if (!amb.neonNoReflexo) usarReflexo(alvo.texture)
+  // dão muito mais cor à lataria do que a foto da rua, escura na maior parte. A foto serve ao chão.
+  // Na garagem escura (o Subsolo, interior e escuro) também: a 2 m a foto pega pilar, tubo e vaga
+  // em 128 px, e o para-choque curvo ficava marmorizado (pacote I, 28/12); o pintado é liso
+  if (!amb.neonNoReflexo && !(amb.interior && amb.escuro)) usarReflexo(alvo.texture)
   molharPocas(scene, alvo.texture)
 }
 

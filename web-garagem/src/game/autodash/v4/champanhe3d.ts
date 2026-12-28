@@ -15,6 +15,7 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, MeshLambertMaterial, NormalBlending,
   Points, Quaternion, ShaderMaterial, Vector2, Vector3, type WebGLRenderer,
 } from "three"
+import { SAIDA_CRUA } from "./graficos"
 
 export const CHAMPANHE = {
   /**
@@ -72,6 +73,8 @@ void main() {
   float a = mix(uAlfa0, uAlfa, vU) * smoothstep(0.25, 0.14, r);
   vec3 cor = mix(uCor0, uCor, vU) + vec3(uBrilho * (1.0 - vU) * smoothstep(0.1, 0.0, r));
   gl_FragColor = vec4(min(cor, vec3(1.0)), a);
+  // no Médio/Alto o pódio cai no alvo linear do acabamento: a cor sai como sairia na tela (graficos.ts)
+  ${SAIDA_CRUA}
 }`
 
 const _tam = new Vector2()

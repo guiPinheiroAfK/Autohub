@@ -724,6 +724,8 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
   const tex = texAutorama()
   tex.repeat.set(1 / (2 * p.muro), 1 / 22); tex.offset.set(0.5, 0)
   const autorama = luz.assar(faixa(p, -p.muro, p.muro, 0.005), 1.15)
+  // o muro laranja do autorama é montado depois, no render3d.ts: ele pega a mesma luz por aqui
+  s.userData.luzAssada = luz
   s.add(new Mesh(autorama, new MeshLambertMaterial({ map: tex, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })))
 
   // ── a luz assada em tudo o que é parado, e as malhas ──
