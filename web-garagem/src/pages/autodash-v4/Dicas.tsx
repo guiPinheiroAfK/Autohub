@@ -36,6 +36,8 @@ const DICAS: Record<ModoDica, { titulo: string; linhas: string[]; toque?: string
 }
 
 const SEGUNDOS = 9
+// no toque o cartão fica no alto do meio, onde estão as luzes da largada: espera elas apagarem
+const ESPERA_TOQUE = 5
 
 /** Cartão que aparece uma vez por modo, no começo, sem travar nada (some sozinho). */
 export function Dicas({ modo, toque }: { modo: ModoDica; toque: boolean }) {
@@ -44,12 +46,18 @@ export function Dicas({ modo, toque }: { modo: ModoDica; toque: boolean }) {
   // no toque, a escola, o tutorial e a arrancada já abrem com o cartão deles no alto do meio (a lição,
   // o estágio): o cartão da dica ficava por cima (e não conta como vista, para aparecer no computador)
   const escondida = toque && (modo === "escola" || modo === "tutorial" || modo === "arrancada")
+  const [apareceu, setApareceu] = useState(!toque)
   useEffect(() => {
-    if (vista || escondida) return
+    if (vista || escondida || apareceu) return
+    const id = setTimeout(() => setApareceu(true), ESPERA_TOQUE * 1000)
+    return () => clearTimeout(id)
+  }, [vista, escondida, apareceu])
+  useEffect(() => {
+    if (vista || escondida || !apareceu) return
     const id = setTimeout(() => { gravar(chave, "1"); setVista(true) }, SEGUNDOS * 1000)
     return () => clearTimeout(id)
-  }, [vista, escondida, chave])
-  if (vista || escondida) return null
+  }, [vista, escondida, apareceu, chave])
+  if (vista || escondida || !apareceu) return null
   const d = DICAS[modo]
   return (
     <div className={`pointer-events-none absolute left-1/2 -translate-x-1/2 ${toque ? "top-[15%] w-[min(26rem,44%)] px-3 py-2" : "bottom-[3%] w-[min(28rem,46%)] px-4 py-3"} rounded-2xl bg-black/75 text-white`} role="status">
