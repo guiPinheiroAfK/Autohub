@@ -25,7 +25,9 @@ export function porto(s: Scene, p: Pista, alt: Altura): ((x: number, y: number) 
   const agua = aguaDoPorto(p)
   if (reta && gd) {
     if (agua.length > 1) {
-      s.add(new Mesh(fita(agua, 80, 0.02, alt), new MeshLambertMaterial({ map: texRuido("#0b1a33", "#1d3a66", "#060d1c", 43, true), emissive: 0x050b18, side: DoubleSide })))
+      const lamina = new Mesh(fita(agua, 80, 0.02, alt), new MeshLambertMaterial({ map: texRuido("#0b1a33", "#1d3a66", "#060d1c", 43, true), emissive: 0x050b18, side: DoubleSide }))
+      lamina.userData.agua = 0.7 // reflexo e marolas no Médio/Alto (molhado3d.ts refletirAgua)
+      s.add(lamina)
       evitar.push((x, y) => agua.some((q) => (q.x - x) ** 2 + (q.y - y) ** 2 < 44 ** 2))
     }
   }

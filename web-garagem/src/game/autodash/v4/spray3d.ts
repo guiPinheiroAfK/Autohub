@@ -6,6 +6,7 @@
 // gráfico normal; a força sobe com a velocidade e com a pista molhada.
 import { DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type Object3D, ShaderMaterial, Vector3 } from "three"
 import type { CarroDef } from "./carro"
+import { SAIDA_CRUA } from "./graficos"
 
 /**
  * `carros`: teto de carros com cauda. `de`/`ate`: m/s em que a água começa a subir e chega ao
@@ -50,6 +51,7 @@ const FRAG = /* glsl */ `
     float a = vA * nuvem * mexe * smoothstep(0.0, 0.15, q.y);
     if (a < 0.004) discard;
     gl_FragColor = vec4(uCor, a);
+    ${SAIDA_CRUA}
   }
 `
 
