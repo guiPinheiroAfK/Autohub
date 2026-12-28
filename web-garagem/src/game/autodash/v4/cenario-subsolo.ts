@@ -8,7 +8,7 @@
 // e de cor lisa, uma malha só. Nenhuma luz de verdade: o tubo é cor própria, o halo e a luz no chão
 // são aditivos.
 import {
-  AdditiveBlending, BoxGeometry, BufferAttribute, type BufferGeometry, BufferGeometry as Geometria, CircleGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, type Scene,
+  AdditiveBlending, BufferAttribute, type BufferGeometry, BufferGeometry as Geometria, CircleGeometry, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, RepeatWrapping, type Scene, CanvasTexture, SRGBColorSpace,
 } from "three"
 import { type Pista, pontoLateral } from "./pista"
 import { type Altura, sorteio, texHalo } from "./cenario-pecas"
@@ -23,8 +23,17 @@ export const SUBSOLO = {
   alto: 7.5, altoNoPosto: 11,
   /** Malha do chão e do teto (m). */
   celula: 4,
-  /** A grade dos pilares (m) e a meia largura deles. */
-  pilar: 9, meioPilar: 0.45,
+  /**
+   * A grade dos pilares (m) e a meia largura deles. Era um pilar a cada 9 m nos dois sentidos, um
+   * paliteiro (dono, 27/12: "a garagem tem colunas DEMAIS e só parece um local fechado"); agora o vão
+   * de garagem de verdade: seis vagas entre um pilar e o outro, e uma fileira a cada duas de vagas
+   * mais o corredor.
+   */
+  pilar: { x: 16.2, y: 16 }, meioPilar: 0.45,
+  /** A saia zebrada do pilar (faixas amarelas e pretas de `faixa` m até `ate` m) e a cinta com a cor do andar. */
+  zebra: { faixa: 0.25, ate: 1.5, cinta: [1.65, 2.05] as const },
+  /** As aberturas da parede do térreo para a rua: trechos de `vao` m, um em cada `cada` fica parede; o peitoril. */
+  abertura: { vao: 12, cada: 3, peitoril: 1.1, viga: 0.9, fundo: 9 },
   /** Vaga: largura e fundo (m). */
   vaga: { larg: 2.7, fundo: 5.4 },
   /** O chão fica um palmo abaixo do asfalto. */
@@ -32,14 +41,67 @@ export const SUBSOLO = {
 }
 
 /** Placas e pinturas: o andar, a saída e o limite (texto, cor da letra). */
-const PLACAS = [["SAÍDA →", "#7dff9a"], ["TÉRREO", "#ffffff"], ["1º SUBSOLO", "#ffffff"], ["2º SUBSOLO", "#ffffff"], ["VELOCIDADE MÁX. 10 km/h", "#ffd23f"], ["ELEVADORES", "#ffffff"]] as const
+const PLACAS = [
+  ["SAÍDA →", "#7dff9a"], ["TÉRREO · T", "#ffffff"], ["1º SUBSOLO · P1", "#ffffff"], ["2º SUBSOLO · P2", "#ffffff"], ["VELOCIDADE MÁX. 10 km/h", "#ffd23f"], ["ELEVADORES", "#ffffff"],
+  ["↓ P1 · 1º SUBSOLO", "#ffffff"], ["↓ P2 · 2º SUBSOLO", "#ffffff"], ["↑ SAÍDA", "#7dff9a"], ["PAGUE ANTES DE SAIR", "#ffd23f"],
+] as const
+/** O nome curto do andar pintado nos pilares (o fundo na cor do andar). */
+const SIGLAS = ["T", "P1", "P2"] as const
 
 /** A cor do andar no pé dos pilares (térreo azul, 1º subsolo verde, 2º laranja). */
 const COR_DO_ANDAR = [0x2f7fd6, 0x2fae5a, 0xf08a24]
 const andarDe = (z: number) => (z > -2 ? 0 : z > -6 ? 1 : 2)
 
+/** As siglas dos andares lado a lado (fundo na cor do andar, letra branca). */
+function texSiglas(): { tex: CanvasTexture; v: (k: number) => [number, number] } {
+  const A = 128, cv = document.createElement("canvas"); cv.width = A * SIGLAS.length; cv.height = A
+  const x = cv.getContext("2d")!
+  SIGLAS.forEach((t, k) => {
+    x.fillStyle = "#" + COR_DO_ANDAR[k].toString(16).padStart(6, "0"); x.fillRect(k * A, 0, A, A)
+    x.fillStyle = "#ffffff"; x.fillRect(k * A + 6, 6, A - 12, 5); x.fillRect(k * A + 6, A - 11, A - 12, 5)
+    x.font = "bold 74px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(t, k * A + A / 2, A / 2 + 4)
+  })
+  const tex = new CanvasTexture(cv); tex.colorSpace = SRGBColorSpace
+  return { tex, v: (k) => [k / SIGLAS.length, (k + 1) / SIGLAS.length] }
+}
+
+/** Um quadrado de `lado` m de frente para +z, com a faixa `u` do atlas das siglas. */
+function quadroDaSigla(lado: number, u: [number, number], m: Matrix4): BufferGeometry {
+  const g = new PlaneGeometry(lado, lado), uv = g.getAttribute("uv") as BufferAttribute
+  for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) > 0.5 ? u[1] : u[0])
+  return g.applyMatrix4(m)
+}
+
+/**
+ * A rua vista pelas aberturas do térreo, à noite: o céu, os prédios do outro lado com janela acesa,
+ * os postes e a calçada (a garagem deixa de ser uma caixa fechada).
+ */
+function texRuaDeFora(): CanvasTexture {
+  const L = 1024, A = 256, cv = document.createElement("canvas"); cv.width = L; cv.height = A
+  const x = cv.getContext("2d")!, rnd = sorteio(4111)
+  const g = x.createLinearGradient(0, 0, 0, A); g.addColorStop(0, "#101a3a"); g.addColorStop(0.7, "#3a3560"); g.addColorStop(1, "#5a4a5e")
+  x.fillStyle = g; x.fillRect(0, 0, L, A)
+  for (let b = 0; b < L;) {
+    const w = 40 + rnd() * 90, h = 70 + rnd() * 140
+    x.fillStyle = ["#15182a", "#1b1f33", "#121524"][Math.floor(rnd() * 3)]; x.fillRect(b, A - 40 - h, w, h)
+    for (let a = A - 40 - h + 8; a < A - 50; a += 12) for (let c = b + 5; c < b + w - 6; c += 10) if (rnd() < 0.38) { x.fillStyle = rnd() < 0.75 ? "#ffd58a" : "#bfe3ff"; x.fillRect(c, a, 5, 6) }
+    b += w + 2 + rnd() * 6
+  }
+  // a calçada e o asfalto da rua de fora, com a luz dos postes
+  x.fillStyle = "#3b3a40"; x.fillRect(0, A - 40, L, 14); x.fillStyle = "#26252a"; x.fillRect(0, A - 26, L, 26)
+  for (let c = 60; c < L; c += 180) {
+    x.fillStyle = "#2b2d33"; x.fillRect(c, A - 130, 4, 92)
+    const h = x.createRadialGradient(c + 2, A - 128, 2, c + 2, A - 128, 46); h.addColorStop(0, "rgba(255,214,150,0.95)"); h.addColorStop(1, "rgba(255,214,150,0)")
+    x.fillStyle = h; x.fillRect(c - 46, A - 176, 96, 96)
+    const p = x.createRadialGradient(c + 2, A - 30, 2, c + 2, A - 30, 70); p.addColorStop(0, "rgba(255,200,130,0.45)"); p.addColorStop(1, "rgba(255,200,130,0)")
+    x.fillStyle = p; x.fillRect(c - 70, A - 44, 144, 44)
+  }
+  const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.wrapS = RepeatWrapping
+  return t
+}
+
 export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: number) => boolean)[] {
-  const G = SUBSOLO, rnd = sorteio(1313), viz = vizinhanca(p), o = new Object3D(), cor = new Color()
+  const G = SUBSOLO, rnd = sorteio(1313), viz = vizinhanca(p), o = new Object3D()
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
   for (let i = 0; i < p.n; i++) { x0 = Math.min(x0, p.x[i]); x1 = Math.max(x1, p.x[i]); y0 = Math.min(y0, p.y[i]); y1 = Math.max(y1, p.y[i]) }
   const W = x0 - G.folga, E = x1 + G.folga, S = y0 - G.folga, N = y1 + G.folga
@@ -109,21 +171,42 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
 
   const fixas: BufferGeometry[] = [], luzes: BufferGeometry[] = [], pinturas: BufferGeometry[] = []
 
-  // ── as paredes da garagem ──
-  const altoParede = Math.max(...Array.from(hTeto)) + 2, baixo = Math.min(...Array.from(hChao)) - 1
-  for (const [w, d, x, y] of [[E - W + 4, 2, (W + E) / 2, S - 1], [E - W + 4, 2, (W + E) / 2, N + 1], [2, N - S + 4, W - 1, (S + N) / 2], [2, N - S + 4, E + 1, (S + N) / 2]] as const) {
-    fixas.push(bloco(w, altoParede - baixo, d, x, (altoParede + baixo) / 2, -y, 0x8b8f96))
+  // ── as paredes da garagem: no térreo, abertas para a rua em parte (o peitoril embaixo, a viga em
+  // cima e a rua de fora no vão), no resto de concreto até a laje ──
+  const altoParede = Math.max(...Array.from(hTeto)) + 2, baixo = Math.min(...Array.from(hChao)) - 1, Ab = G.abertura
+  const fundos: BufferGeometry[] = []
+  for (const [w, d, x, y, ux, uy, nx2, ny2] of [[E - W + 4, 2, (W + E) / 2, S - 1, 1, 0, 0, 1], [E - W + 4, 2, (W + E) / 2, N + 1, 1, 0, 0, -1], [2, N - S + 4, W - 1, (S + N) / 2, 0, 1, 1, 0], [2, N - S + 4, E + 1, (S + N) / 2, 0, 1, -1, 0]] as const) {
+    const comp = Math.max(w, d), n = Math.max(1, Math.round(comp / Ab.vao)), passo = comp / n
+    for (let k = 0; k < n; k++) {
+      const a = -comp / 2 + passo * (k + 0.5), cx = x + ux * a, cy = y + uy * a
+      // o chão e o teto logo para dentro da parede: só abre no térreo, onde cabe gente olhar a rua
+      const dx = cx + nx2 * 4, dy = cy + ny2 * 4, ch = chaoEm(dx, dy), te = tetoEm(dx, dy)
+      const sw = ux ? passo : w, sd = ux ? d : passo // ao longo da parede o trecho; de través a espessura
+      const abre = k % Ab.cada !== 0 && k !== n - 1 && ch > -2 && te - ch > Ab.peitoril + Ab.viga + 2 && !noPatio(dx, dy)
+      if (!abre) { fixas.push(bloco(sw, altoParede - baixo, sd, cx, (altoParede + baixo) / 2, -cy, 0x8b8f96)); continue }
+      const pe = ch + G.abaixo + Ab.peitoril, topo = te - Ab.viga
+      fixas.push(bloco(sw, pe - baixo, sd, cx, (pe + baixo) / 2, -cy, 0x8b8f96), bloco(sw, altoParede - topo, sd, cx, (altoParede + topo) / 2, -cy, 0x7d8188))
+      fixas.push(bloco(ux ? passo : 0.5, 0.08, ux ? 0.5 : passo, cx + nx2 * 0.2, pe + 0.04, -(cy + ny2 * 0.2), 0xb6bac0)) // o rufo do peitoril
+      // a rua lá fora, a `fundo` m da parede, de frente para dentro
+      const r = new PlaneGeometry(passo, (topo - pe) + 7.5), uv = r.getAttribute("uv") as BufferAttribute
+      for (let q = 0; q < uv.count; q++) uv.setX(q, (k + uv.getX(q)) * passo / 120)
+      r.translate(0, (topo - pe) / 2 + 2.25, 0).rotateY(Math.atan2(nx2, -ny2)).translate(cx - nx2 * Ab.fundo, pe, -(cy - ny2 * Ab.fundo))
+      fundos.push(r)
+    }
   }
+  if (fundos.length) s.add(new Mesh(juntar(fundos), new MeshBasicMaterial({ map: texRuaDeFora(), fog: false })))
 
-  // ── pilares na grade, onde cabem (fora da faixa do guincho e longe da pista); o pé pintado com a cor do andar ──
+  // ── pilares na grade, onde cabem (fora da faixa do guincho e longe da pista): a saia zebrada,
+  // a cinta na cor do andar e a sigla do andar pintada (T, P1, P2) ──
   const pilares: { x: number; y: number; chao: number; teto: number }[] = []
   // os pilares pela casa da grade (otimização, estudo 19): "tem pilar a menos de r m daqui" olha
   // só as casas vizinhas, em vez da lista toda (que era varrida a cada vaga e no bloqueio)
-  const naGrade = new Map<number, (typeof pilares)[number]>(), x0p = W + G.pilar / 2, y0p = S + G.pilar / 2
+  const PX = G.pilar.x, PY = G.pilar.y
+  const naGrade = new Map<number, (typeof pilares)[number]>(), x0p = W + PX / 2, y0p = S + PY / 2
   let kx = 0
-  for (let x = x0p; x < E; x += G.pilar, kx++) {
+  for (let x = x0p; x < E; x += PX, kx++) {
     let ky = 0
-    for (let y = y0p; y < N; y += G.pilar, ky++) {
+    for (let y = y0p; y < N; y += PY, ky++) {
       let ok = true
       for (const [a, b] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) if (!sc.cabe(x + a * 1.2, y + b * 1.2)) ok = false
       if (!ok || noPatio(x, y)) continue
@@ -133,23 +216,35 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
   }
   /** Tem pilar com |dx| e |dy| abaixo de `r` (< meio passo da grade) de (x, y)? O mesmo que varrer a lista. */
   const pilarPerto = (x: number, y: number, r: number) => {
-    const cx = Math.round((x - x0p) / G.pilar), cy = Math.round((y - y0p) / G.pilar)
+    const cx = Math.round((x - x0p) / PX), cy = Math.round((y - y0p) / PY)
     for (let a = cx - 1; a <= cx + 1; a++) for (let b = cy - 1; b <= cy + 1; b++) {
       const q = a >= 0 && b >= 0 ? naGrade.get(a * 65536 + b) : undefined
       if (q && Math.abs(q.x - x) < r && Math.abs(q.y - y) < r) return true
     }
     return false
   }
+  const siglas = texSiglas(), quadrosSigla: BufferGeometry[] = []
   if (pilares.length) {
-    const corpo = new InstancedMesh(new BoxGeometry(2 * G.meioPilar, 1, 2 * G.meioPilar).translate(0, 0.5, 0), new MeshLambertMaterial({ color: 0xb9bcc1 }), pilares.length)
-    const pe = new InstancedMesh(new BoxGeometry(2 * G.meioPilar + 0.04, 1.4, 2 * G.meioPilar + 0.04).translate(0, 0.7, 0), new MeshLambertMaterial({ color: 0xffffff }), pilares.length)
+    const Z = G.zebra, L = 2 * G.meioPilar
+    // o corpo, a saia zebrada (faixas alternadas, um tico mais largas que o pilar) e a cinta na cor do
+    // andar vão para as fixas, cor por vértice: três chamadas a menos que as instâncias de antes
+    const saia: BufferGeometry[] = []
+    for (let k = 0, y = 0; y < Z.ate - 1e-6; k++, y += Z.faixa) saia.push(bloco(L + 0.04, Z.faixa, L + 0.04, 0, y + Z.faixa / 2, 0, k % 2 ? 0x17181b : 0xf2c21b))
+    const zebra = juntar(saia)
     pilares.forEach((q, k) => {
-      o.position.set(q.x, q.chao, -q.y); o.rotation.set(0, 0, 0); o.scale.set(1, q.teto - q.chao, 1); o.updateMatrix(); corpo.setMatrixAt(k, o.matrix)
-      o.scale.set(1, 1, 1); o.updateMatrix(); pe.setMatrixAt(k, o.matrix); pe.setColorAt(k, cor.setHex(COR_DO_ANDAR[andarDe(q.chao)]))
-      if (k % 7 === 3) fixas.push(bloco(0.3, 0.7, 0.4, G.meioPilar + 0.15, 1.6, 0, 0xc81e1e).applyMatrix4(o.matrix)) // o extintor
+      const andar = andarDe(q.chao)
+      o.position.set(q.x, q.chao, -q.y); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.updateMatrix()
+      fixas.push(bloco(L, q.teto - q.chao, L, 0, (q.teto - q.chao) / 2, 0, 0xb9bcc1).applyMatrix4(o.matrix), zebra.clone().applyMatrix4(o.matrix))
+      fixas.push(bloco(L + 0.03, Z.cinta[1] - Z.cinta[0], L + 0.03, 0, (Z.cinta[0] + Z.cinta[1]) / 2, 0, COR_DO_ANDAR[andar]).applyMatrix4(o.matrix))
+      // a sigla do andar nas quatro faces, em cima da cinta
+      for (let f = 0; f < 4; f++) quadrosSigla.push(quadroDaSigla(0.82, siglas.v(andar), new Matrix4().makeRotationY(f * Math.PI / 2).setPosition(Math.sin(f * Math.PI / 2) * (G.meioPilar + 0.03), 2.6, Math.cos(f * Math.PI / 2) * (G.meioPilar + 0.03)).premultiply(o.matrix)))
+      if (k % 3 === 1) { // o extintor no suporte, com a placa vermelha em cima
+        fixas.push(bloco(0.3, 0.7, 0.3, G.meioPilar + 0.17, 1.15, 0, 0xc81e1e).applyMatrix4(o.matrix), bloco(0.08, 0.18, 0.08, G.meioPilar + 0.17, 1.58, 0, 0x1f2328).applyMatrix4(o.matrix))
+        fixas.push(bloco(0.04, 0.4, 0.32, G.meioPilar + 0.02, 2.0, 0, 0xd11a2a).applyMatrix4(o.matrix))
+      }
     })
-    s.add(corpo, pe)
   }
+  if (quadrosSigla.length) s.add(new Mesh(juntar(quadrosSigla), new MeshLambertMaterial({ map: siglas.tex, emissive: 0x202020 })))
 
   // ── as vagas pintadas e os carros parados nelas, nas retas, de frente para a pista ──
   const V = G.vaga, carros: { m: Matrix4; cor: number }[] = []
@@ -164,19 +259,31 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
       if (!ok || pilarPerto(meio.x, meio.y, 2)) continue
       const z = chaoEm(meio.x, meio.y) + G.abaixo
       // a faixa da vaga (de um lado) e o fim dela, no chão
-      pinturas.push(new PlaneGeometry(0.12, V.fundo).rotateX(-Math.PI / 2).applyMatrix4(naRua(p, i - V.larg / 2, lado * (d0 + V.fundo / 2), z + 0.02 - G.abaixo)))
+      // (a amostra é inteira: com `i − larg / 2` o naRua lia p.rumo[1,35], dava NaN e a malha das
+      // pinturas inteira, setas e vagas, sumia pelo frustum com a esfera NaN)
+      pinturas.push(new PlaneGeometry(0.12, V.fundo).rotateX(-Math.PI / 2).applyMatrix4(naRua(p, i - Math.round(V.larg / 2 / (p.comprimento / p.n)), lado * (d0 + V.fundo / 2), z + 0.02 - G.abaixo)))
       if (rnd() < 0.72) carros.push({ m: naRua(p, i, lado * (d0 + V.fundo / 2), z - G.abaixo, Math.PI / 2 * (lado > 0 ? -1 : 1) + (rnd() - 0.5) * 0.06), cor: [0x64748b, 0x0ea5e9, 0x84cc16, 0xec4899, 0xe2e8f0, 0x7c3aed, 0x1f2937, 0xb91c1c, 0xf8fafc][Math.floor(rnd() * 9)] })
     }
   }
-  // e no miolo do térreo (e onde mais sobrar chão), fileiras de vagas entre os pilares
-  for (const q of pilares) {
-    if (rnd() < 0.5) continue
-    for (const sx of [-1, 1]) {
-      const x = q.x + sx * (G.pilar / 2), y = q.y
+  // e no miolo (onde sobrar chão), as fileiras de vagas na grade dos pilares: seis vagas por vão, de
+  // costas umas para as outras na linha dos pilares, com as faixas pintadas e a linha do fundo
+  const tomadas = new Set<number>(), casa = (x: number, y: number) => Math.round(x / 1.5) * 65536 + Math.round(y / 1.5)
+  for (const c of carros) { const e = c.m.elements; for (const [a, b] of [[0, 0], [1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4]]) tomadas.add(casa(e[12] + a, -e[14] + b)) }
+  const livreDeVaga = (x: number, y: number) => !tomadas.has(casa(x, y))
+  for (let y = y0p; y < N; y += PY) for (let x = x0p; x < E - PX; x += PX) for (const lado of [1, -1]) {
+    const yv = y + lado * V.fundo / 2
+    let antes = false
+    for (let b = 0; b < 6; b++) {
+      const xv = x + V.larg * (b + 0.5) + (PX - 6 * V.larg) / 2
       let ok = true
-      for (const [a, b] of [[0, 0], [-1.2, -2.5], [1.2, -2.5], [-1.2, 2.5], [1.2, 2.5]]) if (!sc.cabe(x + a, y + b) || noPatio(x + a, y + b)) ok = false
-      if (!ok || rnd() < 0.3) continue
-      carros.push({ m: new Matrix4().makeRotationY(Math.PI / 2 + (rnd() - 0.5) * 0.08).setPosition(x, chaoEm(x, y), -y), cor: [0x64748b, 0x0ea5e9, 0xe2e8f0, 0x1f2937, 0xb91c1c, 0xf8fafc, 0x84cc16][Math.floor(rnd() * 7)] })
+      for (const [a, c] of [[0, 0], [-1.2, -2.5], [1.2, -2.5], [-1.2, 2.5], [1.2, 2.5]]) if (!sc.cabe(xv + a, yv + c) || noPatio(xv + a, yv + c) || !livreDeVaga(xv + a, yv + c)) ok = false
+      if (!ok || pilarPerto(xv, yv, 1.6)) { antes = false; continue }
+      const z = chaoEm(xv, yv)
+      // a faixa de cada lado da vaga (a da esquerda só se a vizinha não pôs) e o fundo, no chão
+      for (const sx of antes ? [1] : [-1, 1]) pinturas.push(new PlaneGeometry(0.12, V.fundo).rotateX(-Math.PI / 2).translate(xv + sx * V.larg / 2, z + 0.02, -yv))
+      pinturas.push(new PlaneGeometry(V.larg, 0.12).rotateX(-Math.PI / 2).translate(xv, z + 0.02, -(yv - lado * V.fundo / 2)))
+      antes = true
+      if (rnd() < 0.15) carros.push({ m: new Matrix4().makeRotationY((lado > 0 ? -1 : 1) * Math.PI / 2 + (rnd() - 0.5) * 0.06).setPosition(xv + (rnd() - 0.5) * 0.3, z, -yv), cor: [0x64748b, 0x0ea5e9, 0xe2e8f0, 0x1f2937, 0xb91c1c, 0xf8fafc, 0x84cc16, 0x334155, 0x9ca3af][Math.floor(rnd() * 9)] })
     }
   }
   // em blocos pelo chão: os de fora da câmera não vão para a placa (cenario-cidade.ts, emBlocos)
@@ -192,7 +299,13 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
     if (lado > 0) { pocas.push(naRua(p, i, 0, p.z[i] + 0.05)); halos.push(q.x, h - 0.4, -q.y) }
   }
   // e nas vagas do miolo, um tubo a cada pilar
-  for (const q of pilares) if (rnd() < 0.5) { const m = new Matrix4().makeTranslation(q.x + G.pilar / 2, q.teto, -q.y); luzes.push(bloco(0.22, 0.1, 2.4, 0, -0.06, 0, 0xeef6ff).applyMatrix4(m)); fixas.push(bloco(0.4, 0.16, 2.6, 0, 0.02, 0, 0x9aa0a8).applyMatrix4(m)) }
+  // e no miolo, nos corredores entre as fileiras de vagas: duas calhas de tubo por vão
+  for (const q of pilares) for (const fx of [0.3, 0.7]) {
+    const x = q.x + PX * fx, y = q.y + PY / 2
+    if (!sc.cabe(x, y)) continue
+    const m = new Matrix4().makeTranslation(x, tetoEm(x, y), -y)
+    luzes.push(bloco(2.4, 0.1, 0.22, 0, -0.06, 0, 0xeef6ff).applyMatrix4(m)); fixas.push(bloco(2.6, 0.16, 0.4, 0, 0.02, 0, 0x9aa0a8).applyMatrix4(m))
+  }
   if (pocas.length) {
     const halo = texHalo()
     const chao = new InstancedMesh(new CircleGeometry(1, 20).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: halo, color: 0xbcd6ff, transparent: true, opacity: 0.3, blending: AdditiveBlending, depthWrite: false }), pocas.length)
@@ -207,6 +320,12 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
     const q = pontoLateral(p, i, lado * (p.muro + 1)), h = tetoEm(q.x, q.y)
     if (Math.abs(p.z[r.ini] - p.z[r.fim]) > 0.5) continue // na rampa o cano não acompanha a laje
     fixas.push(cilindro(0.16, comp, 0, 0, 0, cr, 6).rotateZ(Math.PI / 2).translate(0, -0.6, 0).applyMatrix4(naRua(p, i, lado * (p.muro + 1), h)))
+    // o duto de ventilação de chapa por cima do cano cinza, com a boca de grelha a cada 12 m e as presilhas
+    if (lado > 0) {
+      const m = naRua(p, i, lado * (p.muro + 3), h)
+      fixas.push(bloco(comp, 0.5, 0.9, 0, -0.32, 0, 0xa3aab2).applyMatrix4(m))
+      for (let a = -comp / 2 + 6; a < comp / 2 - 3; a += 12) fixas.push(bloco(0.9, 0.06, 0.6, a, -0.6, 0, 0x3a3f47).applyMatrix4(m), bloco(0.06, 0.12, 1.0, a + 2, -0.08, 0, 0x6b7280).applyMatrix4(m))
+    }
   }
 
   // ── setas e "PARE" no chão da pista, placas de SAÍDA e do andar ──
@@ -225,11 +344,17 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
     fixas.push(bloco(0.08, 1.2, 0.08, 0, -0.6, 0, 0x3a3f47).applyMatrix4(naRua(p, i, lado * (p.muro - 1.5), h)))
     placas.push(quadroDoAtlas(3.6, 0.6, atlas.v(k), naRua(p, i, lado * (p.muro - 1.5), h - 1.5, -Math.PI / 2)))
   }
-  for (const c of p.curvas) if (!c.nome.endsWith("(saída)")) placa((c.ini - 30 + p.n) % p.n, c.lado, 0)
+  // antes de cada curva: a descida para o andar de baixo, a subida para a saída, ou a saída de sempre
+  for (const c of p.curvas) {
+    if (c.nome.endsWith("(saída)")) continue
+    const dz = p.z[(c.fim + 1) % p.n] - p.z[c.ini], depois = andarDe(p.z[(c.fim + 1) % p.n])
+    placa((c.ini - 30 + p.n) % p.n, c.lado, dz < -1 ? 5 + depois : dz > 1 ? 8 : 0)
+  }
+  const rampa = p.retas.find((r) => r.nome === "Rampa de Saída")
+  if (rampa) placa(rampa.ini + 12, -1, 8)
   for (const r of p.retas) placa(Math.round((r.ini + r.fim) / 2), 1, 1 + andarDe(p.z[Math.round((r.ini + r.fim) / 2)]))
   const meioC = p.retas.find((r) => r.nome === "Corredor C")
   if (meioC) placa(meioC.ini + 30, -1, 4)
-  if (placas.length) s.add(new Mesh(juntar(placas), new MeshBasicMaterial({ map: atlas.tex, side: DoubleSide })))
   if (pinturas.length) s.add(new Mesh(juntar(pinturas), new MeshLambertMaterial({ color: 0xf2f2ee, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })))
 
   // ── a cancela da portaria e o hall dos elevadores ──
@@ -243,6 +368,11 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
       luzes.push(bloco(2.4, 1.1, 0.05, 0, 1.8, 1.32, 0xfff1cf).applyMatrix4(m))
       // o braço da cancela levantado (a pista é a saída)
       fixas.push(bloco(0.5, 1.1, 0.5, 2.2, 0.55, 1.6, 0xf2c21b).applyMatrix4(m), bloco(0.16, 6, 0.16, 2.2, 4.1, 1.6, 0xf2f2f2).applyMatrix4(m))
+      for (let k = 0; k < 6; k++) fixas.push(bloco(0.17, 0.5, 0.17, 2.2, 1.35 + k * 1, 1.6, 0xd11a2a).applyMatrix4(m)) // as listras vermelhas do braço
+      // o totem do tíquete do outro lado, com a tela acesa e o aviso de pagar antes
+      fixas.push(bloco(0.6, 1.4, 0.5, -2.4, 0.7, 1.7, 0x2f343d).applyMatrix4(m), bloco(0.9, 0.12, 0.9, -2.4, 0.06, 1.7, 0xf2c21b).applyMatrix4(m))
+      luzes.push(bloco(0.36, 0.26, 0.04, -2.4, 1.1, 1.97, 0x9fe0ff).applyMatrix4(m))
+      placas.push(quadroDoAtlas(3.4, 0.56, atlas.v(9), new Matrix4().makeTranslation(0, 3.35, 1.32).premultiply(m)))
     }
   }
   const elevador = p.curvas.find((c) => c.nome === "Curva do Elevador")
@@ -258,6 +388,7 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
     }
   }
 
+  if (placas.length) s.add(new Mesh(juntar(placas), new MeshBasicMaterial({ map: atlas.tex, side: DoubleSide })))
   if (fixas.length) s.add(new Mesh(juntar(fixas), new MeshLambertMaterial({ vertexColors: true })))
   if (luzes.length) s.add(new Mesh(juntar(luzes), new MeshBasicMaterial({ vertexColors: true })))
   return [duro, sc.bloqueio, (x, y) => pilarPerto(x, y, 1.5)]

@@ -4,6 +4,7 @@
 // leva para o posto (posto-guincho3d.ts). Aqui: quem está sendo guinchado e quando, as peças na
 // cena, a câmera de TV do resgate e o que o som e o HUD precisam saber.
 import { Euler, type Group, type InstancedMesh, Matrix4, type Mesh, type PerspectiveCamera, type Scene, Vector3 } from "three"
+import { AMBIENTES } from "./ambiente"
 import { type Carro, type CarroDef, velocidade } from "./carro"
 import { destruido } from "./dano"
 import { CAMINHAO, type CarroNoCaminhao, type FaseDoSocorro, PLATAFORMA, RAIO_RODA_GUINCHO, type Quebra, Socorro, montarAjudantes, montarCaminhao, planejar, posarCaminhao, soltarCaminhao } from "./guincho3d"
@@ -73,7 +74,10 @@ export class Resgates {
     if (!r) return
     // a faixa de terra só onde há portão e posto (nos circuitos; na arrancada e na rodovia ele vem pela pista)
     if (r.portoes.length || r.posto) scene.add(montarFaixa(pista, r, this.alt))
-    if (r.portoes.length) { this.portoes = montarPortoes(pista, r); scene.add(this.portoes.grupo) }
+    if (r.portoes.length) {
+      const amb = AMBIENTES[pista.def.ambiente ?? "dia"]
+      this.portoes = montarPortoes(pista, r, amb.portaoBaixo && amb.muro ? { cor: amb.muro[0] } : undefined); scene.add(this.portoes.grupo)
+    }
     if (r.posto) {
       this.posto = montarPosto(r.posto, this.escuro)
       scene.add(this.posto.grupo)

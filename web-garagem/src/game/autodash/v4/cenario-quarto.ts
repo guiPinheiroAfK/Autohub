@@ -17,7 +17,7 @@ import { type Pista, pontoLateral } from "./pista"
 import { type Altura, type Mancha, sorteio, texHalo } from "./cenario-pecas"
 import { atlasDeLetreiros, guardarSocorro, naRua, quadroDoAtlas, vizinhanca } from "./cenario-cidade"
 import { bloco, cilindro, juntar } from "./posto-guincho3d"
-import { texAutorama, texTapete } from "./texturas"
+import { texAutorama, texTaco, texTapete } from "./texturas"
 
 /** Medidas do quarto (m na escala do carro; ~1:64). */
 export const QUARTO = {
@@ -29,6 +29,8 @@ export const QUARTO = {
   cama: { comp: 128, larg: 90, vao: 20, estrado: 7, colchao: 15, pe: 5 },
   /** A escrivaninha (1,2 × 0,6 m, 75 cm de altura) e o lado da perna. */
   mesa: { comp: 77, larg: 38, alto: 48, tampo: 2.5, pe: 4 },
+  /** Folga (m além do muro) das pernas da escrivaninha até qualquer trecho. */
+  mesaLonge: 10,
   /** O livro deitado (21 × 30 cm, 5 cm de grossura). */
   livro: { comp: 13, larg: 20, grosso: 3 },
   /** O chão do quarto fica um palmo abaixo do autorama. */
@@ -95,22 +97,31 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
       break procura
     }
   }
-  // ── a escrivaninha: uma perna no meio do grampo da Perna da Escrivaninha ──
+  // ── a escrivaninha ao lado do grampo da Perna da Escrivaninha ──
+  // (dono, 27/12: "o quarto tá com a mesa atrapalhando ainda"): uma perna de 8 × 8 m e 48 m de alto
+  // ficava no centro do grampo (raio 16, o muro de dentro a 9,5 m), a 2–3 m da aba: tapava a saída da
+  // curva para quem vinha e a câmera de trás, que corta por dentro do grampo, batia nela. Agora as
+  // quatro pernas ficam longe de todo trecho (MESA_LONGE além do muro) e dos outros móveis; o tampo
+  // pode passar por cima da pista, 48 m acima
   const grampo = p.curvas.find((c) => c.nome === "Perna da Escrivaninha")
-  let mesa: Matrix4 | null = null
+  let mesa: Matrix4 | null = null, pernasDaMesa: { x: number; y: number }[] = []
   if (grampo) {
     const M = Q.mesa, mid = Math.round((grampo.ini + grampo.fim) / 2), centro = pontoLateral(p, mid, grampo.lado / Math.abs(p.k[mid]))
-    for (let k = 0; k < 8 && !mesa; k++) {
-      const ang = k * Math.PI / 4, ux = Math.cos(ang), uy = Math.sin(ang), vx = -uy, vy = ux
-      for (const sv of [1, -1]) {
-        const pernas = [[0, 0], [M.comp - M.pe, 0], [0, sv * (M.larg - M.pe)], [M.comp - M.pe, sv * (M.larg - M.pe)]].map(([a, b]) => ({ x: centro.x + ux * a + vx * b, y: centro.y + uy * a + vy * b }))
-        if (!pernas.slice(1).every((q) => longe(q.x, q.y, 4) && q.x > W + 4 && q.x < E - 4 && q.y > S + 4 && q.y < N - 4)) continue
-        const meio = { x: centro.x + ux * (M.comp - M.pe) / 2 + vx * sv * (M.larg - M.pe) / 2, y: centro.y + uy * (M.comp - M.pe) / 2 + vy * sv * (M.larg - M.pe) / 2 }
-        mesa = new Matrix4().makeRotationY(ang).setPosition(meio.x, chao, -meio.y)
-        for (const q of pernas) pes.push({ x: q.x, y: q.y, r: M.pe })
-        break
-      }
+    const ox = M.comp / 2 - M.pe, oy = M.larg / 2 - M.pe, folgaMovel = 12
+    let melhor = Infinity
+    for (let r = 0; r <= 120; r += 4) for (let t = 0; t < 24; t++) for (let k = 0; k < 8; k++) {
+      if (r === 0 && t > 0) break
+      const mx = centro.x + Math.cos(t * Math.PI / 12) * r, my = centro.y + Math.sin(t * Math.PI / 12) * r
+      const ang = k * Math.PI / 8, ux = Math.cos(ang), uy = Math.sin(ang)
+      // as pernas na mesma conta da malha (bloco em ±ox, ±oy no sistema da mesa, z da cena = −y)
+      const pernas = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b2]) => ({ x: mx + ux * a * ox + uy * b2 * oy, y: my + uy * a * ox - ux * b2 * oy }))
+      if (!pernas.every((q) => longe(q.x, q.y, Q.mesaLonge) && q.x > W + 6 && q.x < E - 6 && q.y > S + 6 && q.y < N - 6)) continue
+      if (!pernas.every((q) => pes.every((o) => Math.hypot(o.x - q.x, o.y - q.y) > folgaMovel) && caixas.every((c) => !dentroDe(c, q.x, q.y)))) continue
+      // o mais perto do grampo (é a Perna da Escrivaninha): com o centro da mesa no lado de fora da curva
+      const d = Math.hypot(mx - centro.x, my - centro.y)
+      if (d < melhor) { melhor = d; mesa = new Matrix4().makeRotationY(ang).setPosition(mx, chao, -my); pernasDaMesa = pernas }
     }
+    if (mesa) for (const q of pernasDaMesa) pes.push({ x: q.x, y: q.y, r: M.pe })
   }
   // o duro: fora do quarto, os pés dos móveis e a pilha de livros (nem o guincho passa)
   const duro = (x: number, y: number) => x < W + 3 || x > E - 3 || y < S + 3 || y > N - 3
@@ -133,7 +144,13 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
   }
   fixas.push(bloco(LX + 8, 4, LY + 8, cx, chao + Q.teto + 2, -cy, 0xf2ece2))
   fixas.push(cilindro(14, 2, cx, chao + Q.teto - 1, -cy, 0xffffff, 24))
-  // o chão de taco do quarto (a textura do ambiente) entra pelo plano da cena; o terreno some
+  // o chão de taco do quarto, na altura dos móveis. Era o plano da cena, que numa pista com relevo
+  // (a Rampa dos Livros) fica no pé do terreno, 4 m abaixo: o autorama, a cama, a escrivaninha, o
+  // tapete e as sombras pintadas flutuavam, e a câmera de fora passava por baixo da pista
+  const taco = texTaco(); taco.repeat.set((LX + 8) / 24, (LY + 8) / 24)
+  const piso = new Mesh(new PlaneGeometry(LX + 8, LY + 8).rotateX(-Math.PI / 2).translate(cx, chao, -cy), new MeshLambertMaterial({ map: taco, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }))
+  piso.renderOrder = -3
+  s.add(piso)
 
   // ── a janela na parede sul, a cortina e a tomada ──
   const jan = { larg: 77, alto: 77, pe: 58 }, jx = Math.max(W + 60, Math.min(E - 60, cx - LX * 0.2))
@@ -156,7 +173,8 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
   // ── o pôster na parede norte ──
   const artes = atlasDeLetreiros(ARTES, "#1d1a2e")
   const quadros: BufferGeometry[] = []
-  quadros.push(quadroDoAtlas(70, 12, artes.v(2), new Matrix4().makeTranslation(cx + LX * 0.15, chao + 100, -(N - 0.6)))) // de frente para dentro (o -y da física)
+  // o texto na frente do quadro vermelho (que vai até N − 1): a 0,6 m ele ficava dentro dele e sumia
+  quadros.push(quadroDoAtlas(56, 9.6, artes.v(2), new Matrix4().makeTranslation(cx + LX * 0.15, chao + 86, -(N - 1.15)))) // de frente para dentro (o -y da física)
   fixas.push(bloco(74, 54, 1, cx + LX * 0.15, chao + 86, -(N - 0.3), 0x2a2448))
   fixas.push(bloco(60, 34, 1.2, cx + LX * 0.15, chao + 80, -(N - 0.4), 0xc2410c))
 
@@ -219,16 +237,34 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
 
   // ── os livros: capa de cor e as folhas brancas, cada pilha um pouco torta ──
   const coresLivro = [0xb91c1c, 0x1d4ed8, 0x15803d, 0xf59e0b, 0x6d28d9, 0x0f766e, 0x9f1239, 0x334155]
+  // (dono, 27/12: "o quarto parece cheio de glitches"): o livro deitado é reto e tem 13 m de comprido;
+  // assentado na altura do meio da rampa, a ponta de baixo furava o autorama (as faixas de cor
+  // atravessando a pista na subida). Agora a pilha vai até a altura mais baixa da pista em cima
+  // dela, e o livro de cima deita na inclinação da rampa, um palmo abaixo do asfalto em toda a volta
+  const meioLivro = Math.ceil(Q.livro.comp / 2 / (p.comprimento / p.n))
   for (const l of livros) {
-    const B = Q.livro, n = Math.max(1, Math.ceil((l.topo - chao) / B.grosso))
+    const B = Q.livro, zs: number[] = []
+    for (let j = -meioLivro; j <= meioLivro; j++) zs.push(p.z[(l.i + j + p.n) % p.n])
+    const baixo = Math.min(...zs) - 0.12
+    // a inclinação do livro de cima: a reta pela ponta de trás e a da frente, baixada até ficar
+    // abaixo do asfalto em todo o comprimento (na crista e no pé da rampa a pista faz curva)
+    const inc = (zs[zs.length - 1] - zs[0]) / (2 * meioLivro * (p.comprimento / p.n))
+    let topo = Infinity
+    zs.forEach((z, k) => { topo = Math.min(topo, z - inc * (k - meioLivro) * (p.comprimento / p.n)) })
+    topo -= 0.1
     let h = chao
-    for (let k = 0; k < n; k++) {
-      const e = Math.min(B.grosso, l.topo - 0.03 - h)
-      if (e < 0.2) break
+    while (baixo - h >= 0.2) {
+      const e = Math.min(B.grosso, baixo - h)
       const m = naRua(p, l.i, (rnd() - 0.5) * 1.6, h, (rnd() - 0.5) * 0.12)
       fixas.push(bloco(B.comp, e, largLivro, 0, e / 2, 0, coresLivro[Math.floor(rnd() * coresLivro.length)]).applyMatrix4(m))
       fixas.push(bloco(B.comp - 0.8, e * 0.8, largLivro + 0.3, 0.6, e / 2, 0, 0xf4efe0).applyMatrix4(m))
       h += e
+    }
+    // o livro de cima, inclinado: o topo no `topo` do meio, descendo até encostar na pilha
+    const e = Math.max(0.6, topo - h + Math.abs(inc) * B.comp / 2 + 0.3)
+    if (topo - h > 0.05) {
+      const m = naRua(p, l.i, 0, topo).multiply(new Matrix4().makeRotationZ(Math.atan(inc)))
+      fixas.push(bloco(B.comp, e, largLivro, 0, -e / 2, 0, coresLivro[Math.floor(rnd() * coresLivro.length)]).applyMatrix4(m))
     }
   }
 

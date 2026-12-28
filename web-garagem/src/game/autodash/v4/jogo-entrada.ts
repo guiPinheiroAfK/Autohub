@@ -11,6 +11,8 @@ import { COMPOSTOS } from "./pneus"
 import { CHAVE_RETROVISOR, gravar as salvar, gravarNivelRivais, lerFantasmaSalvo, gravarAjudas, comNivelTc, nivelTc, NIVEIS_TC, gravarTransito, gravarDrift } from "./salvos"
 import type { JogoV4 as Jogo } from "./jogo"
 import type { AcaoToque, EstadoToque } from "./jogo"
+import { acoesDaAula, pular } from "./jogo-aula"
+import { gravarAula } from "./aula-abertura"
 
 export function tecla(jg: Jogo, e: KeyboardEvent) {
   // os números pela tecla física: com Shift (o freio de mão) o 3 chegava como "#" e o piloto de teste não ligava
@@ -66,6 +68,8 @@ export function tecla(jg: Jogo, e: KeyboardEvent) {
     } else jg.teclas[acao] = desce
     return
   }
+  // na aula da abertura o Tab pula a parte (dono, 27/12: "só um botão pula: TAB"), como no filme
+  if (k === "tab" && jg.aulaJogo) { e.preventDefault(); if (desce && !e.repeat) pular(jg); return }
   // Tab segurado: olha para trás (vê o carro de frente); solta, volta
   if (k === "tab") { jg.cena.olharTras = desce; e.preventDefault(); return }
   if (!desce || e.repeat) return
@@ -76,6 +80,7 @@ export function tecla(jg: Jogo, e: KeyboardEvent) {
   if (jg.arrancada && ["o", "x", "n", "u", "2", "y"].includes(k)) { jg.aviso = { titulo: "Arrancada", linha: "Carro e pista travados na arrancada (Esc → lobby)", t: performance.now() }; return }
   if (jg.pista.def.id === PISTA_RODOVIA.id && ["o", "x", "2", "y"].includes(k)) { jg.aviso = { titulo: "Trânsito", linha: "Modo e pista travados na rodovia (Esc → lobby)", t: performance.now() }; return }
   if (jg.pista.def.id === PISTA_PARQUE.id && (k === "o" || k === "x")) { jg.aviso = { titulo: "Parque de Drift", linha: "Modo e pista travados no Parque (Esc → lobby)", t: performance.now() }; return }
+  if (jg.aulaJogo && ["o", "x", "n", "u", "2", "y", "3"].includes(k)) { jg.aviso = { titulo: "Aula da abertura", linha: "Carro e pista travados na aula · Tab pula a aula · Esc pausa", t: performance.now() }; return }
   if (jg.escola && ["o", "x", "n", "u", "2", "y"].includes(k)) { jg.aviso = { titulo: "Escola de pilotagem", linha: "Modo travado na escola (Esc → lobby)", t: performance.now() }; return }
   if (jg.tutorial && ["o", "x", "n", "u", "2", "y"].includes(k)) { jg.aviso = { titulo: "Tutorial de drift", linha: "Carro e modo travados no tutorial (Esc → lobby)", t: performance.now() }; return }
   if (jg.online && ["enter", "o", "x", "n", "u", "2", "y"].includes(k)) { jg.aviso = { titulo: "Corrida ao vivo", linha: "Pista, carro e rivais travados na sala (Esc → sair)", t: performance.now() }; return }
@@ -157,6 +162,8 @@ export function lerPad(jg: Jogo) {
       else if (a === "resgate") jg.pararDeAssistir()
       else if (a === "recomeca") jg.recomecarOuSeguir()
     }
+    // na aula, o Back/Share pula a parte (o Tab do controle); no fim da corrida, segue para o lobby
+    else if (a === "recomeca" && jg.aulaJogo && !jg.acabou) pular(jg)
     else if (a === "resgate" && jg.podeAssistir) jg.assistir()
     else if (a === "resgate") jg.resgate()
     else if (a === "camera") jg.trocarCamera()
@@ -197,9 +204,14 @@ export function acaoToque(jg: Jogo, a: AcaoToque) {
 }
 
 /** A etapa do campeonato já valeu: Enter leva à tabela; nas outras provas, corre de novo. */
-export function etapaValeu(jg: Jogo) { return !!jg.opcoes.prova?.campeonato && jg.corrida?.fase === "fim" }
+export function etapaValeu(jg: Jogo) { return (!!jg.opcoes.prova?.campeonato || !!jg.aulaJogo) && jg.corrida?.fase === "fim" }
 
-export function recomecarOuSeguir(jg: Jogo) { if (jg.etapaValeu) jg.opcoes.aoSeguir?.(); else jg.recomecar() }
+export function recomecarOuSeguir(jg: Jogo) {
+  // a corrida da aula acabou: o lobby (a aula fica feita); antes disso o Enter não recomeça nada
+  if (jg.aulaJogo && jg.etapaValeu) { gravarAula("feita"); jg.opcoes.aoSeguir?.(); return }
+  if (jg.aulaJogo) return
+  if (jg.etapaValeu) jg.opcoes.aoSeguir?.(); else jg.recomecar()
+}
 
 /** A tela virou (ou deixou de ser) de toque: sem a ajuda do teclado e o painel de teclas. */
 export function usarToque(jg: Jogo, px: number) {
@@ -229,5 +241,6 @@ export function estadoToque(jg: Jogo): EstadoToqueComNitro {
     fim: jg.acabou && !jg.online, segue: jg.etapaValeu, assistir: jg.podeAssistir, assistindo: !!jg.espectador,
     hibrido: !!jg.mundo.carro.def.hibrido && (jg.mundo.carro.bateria ?? 0) > 0, drs: jg.drs.liberado || jg.drs.aberta,
     nitro: !!jg.mundo.carro.def.nitro && (jg.mundo.carro.nitro ?? 0) > 0 && !jg.acabou,
+    aula: jg.aulaJogo ? acoesDaAula(jg) : undefined,
   }
 }

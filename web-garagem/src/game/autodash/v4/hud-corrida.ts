@@ -9,6 +9,11 @@ export interface EstadoCorrida {
   corrida: Corrida
   /** Celular deitado: os blocos crescem a partir do alto no meio (hud-zoom.ts). */
   zoom?: number
+  /**
+   * HUD enxuto do toque (hud-zoom.ts hudCompacto): a posição, a volta e a penalidade vão para a
+   * faixa do alto (hud.ts); aqui ficam só a bandeira e, antes da largada, uma linha do que vem.
+   */
+  compacto?: boolean
   t: number
   /** Há um aviso no mesmo lugar (hud.ts): a grade espera ele sair. */
   comAviso: boolean
@@ -34,7 +39,18 @@ export function desenharCorrida(x: CanvasRenderingContext2D, W: number, H: numbe
   // logo abaixo do retrovisor (que ocupa o alto do meio até ~78)
   const y = 106
   x.save(); noCanto(x, L / 2, 80, e.zoom)
-  if (c.fase === "classificacao") {
+  if (e.compacto) {
+    // uma linha, miúda, logo abaixo da faixa dos botões do alto
+    x.font = "bold 13px system-ui"
+    if (c.fase === "classificacao") {
+      const resta = restaClass(c, e.t)
+      x.fillStyle = "#c4b5fd"
+      x.fillText(`CLASSIFICAÇÃO · ${e.foraDaLinha || resta === null ? "VOLTA DE SAÍDA" : resta > 0 ? `${Math.floor(resta / 60)}:${String(Math.floor(resta % 60)).padStart(2, "0")}` : "ÚLTIMA VOLTA"}`, L / 2, 92)
+    } else if (c.fase === "grade" && !e.comAviso) {
+      x.fillStyle = "#fde047"
+      x.fillText(`LARGA EM P${c.grade.findIndex((g) => g.eu) + 1} DE ${c.grade.length} · ${c.voltas} VOLTAS`, L / 2, 92)
+    } else if (c.fase === "corrida" && e.bandeira) bandeira(x, L / 2 - 20, 80, e.bandeira, e.t)
+  } else if (c.fase === "classificacao") {
     x.font = "bold 12px system-ui"; x.fillStyle = "#c4b5fd"
     x.fillText("CLASSIFICAÇÃO", L / 2, y - 8)
     x.font = "bold 22px system-ui"; x.fillStyle = "#fff"
@@ -72,10 +88,12 @@ export type BandeiraNaTela = "amarela" | "verde" | "azul" | "pretaBranca" | "saf
  * Só a bandeira, no mesmo lugar da corrida: nas voltas livres com rivais não há P nem volta
  * para mostrar, mas as bandeiras valem (dono, 19/12: "não vi nada das bandeiras").
  */
-export function desenharBandeira(x: CanvasRenderingContext2D, W: number, H: number, b: BandeiraNaTela, t: number, zoom?: number) {
+export function desenharBandeira(x: CanvasRenderingContext2D, W: number, H: number, b: BandeiraNaTela, t: number, zoom?: number, compacto?: boolean) {
   const s = H / 540, L = W / s
   x.save(); x.scale(s, s); noCanto(x, L / 2, 80, zoom)
-  bandeira(x, L / 2 - 165, 100, b, t)
+  // no enxuto, no meio do alto (à esquerda ela caía em cima da faixa da posição e do tempo)
+  if (compacto) bandeira(x, L / 2 - 20, 80, b, t)
+  else bandeira(x, L / 2 - 165, 100, b, t)
   x.restore()
 }
 
