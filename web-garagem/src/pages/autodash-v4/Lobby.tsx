@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, Gamepad2, Keyboard, Music, Paintbrush, Sparkles, Trophy, VolumeX } from "lucide-react"
+import { ArrowLeft, Keyboard, Music, Paintbrush, Settings, Sparkles, Trophy, VolumeX } from "lucide-react"
 import { lerAula } from "@/game/autodash/v4/aula-abertura"
 import { CARROS, CARRO_PADRAO, PICAPE } from "@/game/autodash/v4/carros"
 import { type DesafioDoDia, desafioDe, diaDe } from "@/game/autodash/v4/desafio-do-dia"
@@ -59,7 +59,7 @@ interface Props {
   /** Abre já no hub da carreira (voltou de uma prova dela), e corre um evento dela. */
   naCarreira?: boolean
   aoProva: (p: Prova) => void
-  /** Rever a abertura de Shibuya (estudo 22): o botão fica em Controles e som. */
+  /** Rever a abertura de Shibuya (estudo 22): o botão fica em Configurações. */
   aoAbertura?: () => void
   /** A aula da abertura (aula-abertura.ts): a corrida de Shibuya, a 1ª volta com ajuda. */
   aoAula?: () => void
@@ -126,7 +126,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
     addEventListener("keydown", gesto, true)
     return () => { removeEventListener("pointerdown", gesto, true); removeEventListener("keydown", gesto, true); m.fechar(); musica.current = null }
   }, [])
-  // a janela de Controles e som pode ter mexido no volume geral: a música acompanha quando ela fecha
+  // a janela de Configurações pode ter mexido no volume geral: a música acompanha quando ela fecha
   useEffect(() => { if (!janela) musica.current?.atualizar() }, [janela])
   useEffect(() => {
     const mudou = () => musica.current?.atualizar()
@@ -234,7 +234,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
           </h1>
           <NoCabecalho Icone={Paintbrush} nome="Garagem" curto="Garagem" onClick={() => setJanela("garagem")} />
           <NoCabecalho Icone={Trophy} nome="Recordes" curto="Recordes" onClick={() => setJanela("recordes")} />
-          <NoCabecalho Icone={Gamepad2} nome="Controles e som" curto="Ajustes" onClick={() => setJanela("controles")} />
+          <NoCabecalho Icone={Settings} nome="Configurações" curto="Ajustes" onClick={() => setJanela("controles")} />
           <NoCabecalho Icone={Keyboard} nome="Como jogar" curto="Ajuda" onClick={() => setJanela("comandos")} />
           <Link to="/autodash" title="Voltar ao AutoDash 2D" className={NO_CABECALHO}><ArrowLeft className="size-4" /><span className="sr-only lg:not-sr-only">AutoDash 2D</span></Link>
         </header>
@@ -248,7 +248,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
               <NomeCarro carro={carro} neon className="pt-1 lg:pt-0" />
               <button
                 type="button" onClick={trocarMusica} aria-pressed={comMusica} aria-label="Música do lobby"
-                title={semSom ? "O som do jogo está desligado (Controles e som)" : comMusica ? "Desligar a música do lobby" : "Ligar a música do lobby"}
+                title={semSom ? "O som do jogo está desligado (Configurações)" : comMusica ? "Desligar a música do lobby" : "Ligar a música do lobby"}
                 className={cn("pointer-events-auto inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border bg-[#0f1013]/75 px-3 text-[12px] font-semibold backdrop-blur-md transition hover:bg-[#1a1b20]", FOCO_NEON, comMusica && !semSom ? "border-[#22e2ff]/45! text-white" : "border-white/15 text-white/60")}
               >
                 {comMusica && !semSom ? <Music className="size-4" /> : <VolumeX className="size-4" />}
@@ -332,33 +332,42 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
         {janela === "conquistas" && <Conquistas aoFechar={fechar} />}
         {janela === "recordes" && <Recordes aoFechar={fechar} />}
         {janela === "controles" && (
-          <Janela titulo="Controles e som" aoFechar={fechar} className="w-[min(46rem,94vw)]">
-            <div className="mb-4 border-b border-border pb-4"><OpcoesDoAparelho toque={toque} /></div>
-            {aoAbertura && (
-              <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4 text-[13px]">
-                <span className="text-muted-foreground">A abertura: quatro JDM preparados, de noite em Shibuya (uns 40 s).</span>
-                <button type="button" onClick={() => { fechar(); aoAbertura() }} className="shrink-0 rounded-md border border-border px-3 py-1.5 font-semibold hover:bg-muted">Ver a abertura</button>
-              </div>
-            )}
-            {aoAula && (
-              <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4 text-[13px]">
-                <span className="text-muted-foreground">{textoDaAula()}</span>
-                <button type="button" onClick={() => { fechar(); aoAula() }} className="shrink-0 rounded-md border border-border px-3 py-1.5 font-semibold hover:bg-muted">{lerAula() && lerAula() !== "feita" ? "Continuar a aula" : "Tutorial da abertura"}</button>
-              </div>
-            )}
-            <Controles />
+          <Janela titulo="Configurações" aoFechar={fechar} vidro className="w-[min(48rem,calc(94vw-env(safe-area-inset-left)-env(safe-area-inset-right)))] [@media(max-height:430px)]:p-3">
+            <OpcoesDoAparelho
+              toque={toque}
+              className="h-[min(33rem,calc(92dvh-6rem))] [@media(max-height:430px)]:h-[calc(92dvh-4.75rem)]"
+              controles={<Controles />}
+              rodape={(aoAbertura || aoAula) && (
+                <div className="flex flex-col gap-2 text-[12px]">
+                  {aoAbertura && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground">A abertura: quatro JDM preparados, de noite em Shibuya (uns 40 s).</span>
+                      <button type="button" onClick={() => { fechar(); aoAbertura() }} className={BOTAO_RODAPE}>Ver a abertura</button>
+                    </div>
+                  )}
+                  {aoAula && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground">{textoDaAula()}</span>
+                      <button type="button" onClick={() => { fechar(); aoAula() }} className={BOTAO_RODAPE}>{lerAula() && lerAula() !== "feita" ? "Continuar a aula" : "Tutorial da abertura"}</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            />
           </Janela>
         )}
         {janela === "comandos" && (
           <Janela titulo="Como jogar" aoFechar={fechar} className="w-[min(44rem,94vw)]">
             <Comandos />
-            <p className="mt-3 text-[12px] text-muted-foreground">Use teclado ou controle. No celular os botões aparecem na tela; em Controles e som você escolhe virar por setas, volante ou inclinando o aparelho. O controle também anda nos menus: cruz move, A confirma, B volta.</p>
+            <p className="mt-3 text-[12px] text-muted-foreground">Use teclado ou controle. No celular os botões aparecem na tela; em Configurações você escolhe virar por setas, volante ou inclinando o aparelho. O controle também anda nos menus: cruz move, A confirma, B volta.</p>
           </Janela>
         )}
       </div>
     </>
   )
 }
+
+const BOTAO_RODAPE = cn("min-h-9 shrink-0 rounded-lg border border-white/15! px-3 py-1.5 font-semibold text-white/90 hover:border-white/30! hover:bg-white/10", FOCO_NEON)
 
 const NO_CABECALHO = "flex min-h-10 min-w-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-medium text-white/70 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-[#22e2ff]"
 
@@ -376,7 +385,7 @@ function NoCabecalho({ Icone, nome, curto, onClick }: { Icone: typeof Trophy; no
   )
 }
 
-/** A linha do tutorial da abertura em Controles e som: o que tem nele e onde parou. */
+/** A linha do tutorial da abertura em Configurações: o que tem nele e onde parou. */
 function textoDaAula() {
   const p = lerAula()
   const onde = p === "corrida" ? " Você parou na corrida (sem ajuda)." : ""

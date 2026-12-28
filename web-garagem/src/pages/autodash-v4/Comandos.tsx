@@ -22,7 +22,7 @@ const FIXAS: [string, string][] = [
   ["2", "publica a melhor volta como desafio"],
   ["M · J · I · 9 · 0", "som · telemetria · painel de teclas · fps · ajuda"],
   ["Y", "baixa as voltas guardadas"],
-  ["Controle", "analógico volante · Y volta à pista · X câmera · Start pausa · Back recomeça (os outros botões mudam em Controles e som)"],
+  ["Controle", "analógico volante · Y volta à pista · X câmera · Start pausa · Back recomeça (os outros botões mudam em Configurações)"],
 ]
 
 function linhas(): [string, string][] {

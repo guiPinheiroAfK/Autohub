@@ -7,7 +7,7 @@ import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
 
 /**
  * A abertura de Shibuya (estudo 22; abertura.ts): na primeira vez que a V4 abre, e depois pelo
- * botão "Ver a abertura" em Controles e som. Tela cheia, faixas de cinema, o letreiro de cada
+ * botão "Ver a abertura" em Configurações. Tela cheia, faixas de cinema, o letreiro de cada
  * carro na tomada dele e o nome do jogo no fim. Só o Tab (ou o botão Pular) pula. O 3D só é
  * baixado aqui; sem WebGL, a abertura some sozinha e o lobby segue.
  *
