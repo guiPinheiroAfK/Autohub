@@ -6,7 +6,7 @@ import { novoCarro } from "../carro"
 import { CARROS } from "../carros"
 import { montarEstacao } from "../estacao3d"
 import { NIVEIS, ORDEM_NIVEIS } from "../graficos"
-import { FAISCA, type ExtraDasParticulas, Particulas } from "../particulas3d"
+import { FAISCA, type ExtraDasParticulas, PNEU_SUJO, Particulas } from "../particulas3d"
 import { PISTAS, montarPista, pontoLateral } from "../pista"
 import { texRuidoDoChao, variarChao } from "../variacao-chao"
 
@@ -88,6 +88,28 @@ describe("as marcas", () => {
     expect(uv.getX(2)).toBeGreaterThan(uv.getX(0))
     expect([uv.getY(0), uv.getY(1)]).toEqual([0, 1])
   })
+
+  it("na neve, em cima do asfalto, o rastro é lama escura (não o risco branco da neve fofa)", () => {
+    const cor = andar({ chao: "terra", tempo: "neve" }, 0).marcas.getAttribute("color") as BufferAttribute
+    expect(Math.max(cor.getX(0), cor.getY(0), cor.getZ(0))).toBeLessThan(0.1)
+  }, 30_000)
+
+  it("o pneu sujo (dono, 28/12): pega a terra fora da pista e larga um rastro que apaga no asfalto", () => {
+    const { pt, p } = montar({ chao: "terra", tempo: "seco" })
+    const c = carroEm(20, pista.meia + 3, 20)
+    for (let k = 0; k < 15; k++) { pt.marcar(c, 20); c.x += Math.cos(c.psi) / 3; c.y += Math.sin(c.psi) / 3 }
+    expect(pt.sujeiraDaRoda(0)).toBe(1)
+    // de volta ao meio da pista, andando reto sem escorregar
+    const q = pontoLateral(pista, 22, 0); c.x = q.x; c.y = q.y
+    const antes = p.marcaIdx
+    for (let k = 0; k < 300; k++) { pt.marcar(c, 22); c.x += Math.cos(c.psi) / 3; c.y += Math.sin(c.psi) / 3 }
+    expect(p.marcaIdx).toBeGreaterThan(antes + 20)
+    expect(pt.sujeiraDaRoda(0)).toBeLessThan(0.2) // 100 m rodados: mais de duas meias-vidas
+    expect(pt.corDaSujeira(0)![0]).toBeGreaterThan(pt.corDaSujeira(0)![2]) // a cor do barro, não cinza
+    const cor = p.marcas.getAttribute("color") as BufferAttribute
+    expect(cor.getW(((p.marcaIdx - 1) % 2400) * 4)).toBeLessThan(cor.getW((antes % 2400) * 4)) // apagando
+    expect(PNEU_SUJO.meiaVida).toBeGreaterThan(20)
+  }, 30_000)
 })
 
 /** O shader do Three depois do remendo do material. */

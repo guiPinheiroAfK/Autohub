@@ -493,6 +493,30 @@ function lenteDosFarois(geos: readonly BufferGeometry[]): LenteDoFarol | null {
   return { x: x1 + 0.01, y: (y0 + y1) / 2, z: (z0 + z1) / 2, alto: y1 - y0, largo: z1 - z0 }
 }
 
+/**
+ * A lanterna da esquerda (z > 0) no espaço do carro (`userData.lanterna`): atrás dela, na altura e
+ * no lado dela. Dono, 28/12 ("olha essa luz"): na chuva o halo da freada ficava num lugar de média
+ * (a 0,7 m de altura e no lado do farol), solto no ar ao lado do CARCARÁ. Só a ponta de fora conta
+ * (`PONTA_DA_LANTERNA` m da quina para dentro): a faixa de lado a lado puxava o halo para o meio.
+ */
+export const PONTA_DA_LANTERNA = 0.4
+function lanternaDe(geos: readonly BufferGeometry[]): LenteDoFarol | null {
+  let zMax = -Infinity
+  for (const g of geos) { const p = g.getAttribute("position"); for (let i = 0; i < p.count; i++) zMax = Math.max(zMax, p.getZ(i)) }
+  if (zMax < 0.05) return null
+  let x0 = Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity
+  for (const g of geos) {
+    const p = g.getAttribute("position")
+    for (let i = 0; i < p.count; i++) {
+      const z = p.getZ(i)
+      if (z < Math.max(0.05, zMax - PONTA_DA_LANTERNA)) continue
+      const y = p.getY(i)
+      x0 = Math.min(x0, p.getX(i)); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z)
+    }
+  }
+  return { x: x0 - 0.01, y: (y0 + y1) / 2, z: (z0 + zMax) / 2, alto: y1 - y0, largo: zMax - z0 }
+}
+
 export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, papel: Papel = "jogador"): Group {
   const fantasma = papel === "fantasma"
   visual = normalizarVisual(visual)
@@ -796,6 +820,8 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // onde as lentes dos faróis ficam de verdade (o brilho e o facho saem delas: farois3d.ts)
     const lente = lenteDosFarois(fe.farois)
     if (lente) g.userData.farol = lente
+    const lanterna = lanternaDe(fe.lanternas)
+    if (lanterna) g.userData.lanterna = lanterna
     // a asa: um grupo no chassi que a equipe do box tira e põe (posarRodas, `asaU`)
     if (pAsa.length) {
       const asa = new Group()
@@ -908,7 +934,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   // a altura e a cambagem do desenho (ALTURAS): o chassi sobe ou desce sobre as rodas, que tombam
   const alt = ALTURAS[visual.altura] ?? ALTURAS[0]
   chassi.position.y = alt.dy
-  if (g.userData.farol) (g.userData.farol as LenteDoFarol).y += alt.dy // no grupo do carro, não no chassi
+  for (const k of ["farol", "lanterna"]) if (g.userData[k]) (g.userData[k] as LenteDoFarol).y += alt.dy // no grupo do carro, não no chassi
   g.userData.cambagem = alt.cambagem
   g.userData.carroceria = chassi.children.filter((o) => !o.userData.retrovisor && !((g.userData.chamas ?? []) as Mesh[]).includes(o as Mesh)) // some na câmera de dentro (tapava o painel)
   g.userData.pintura = { tinta, detalhe }

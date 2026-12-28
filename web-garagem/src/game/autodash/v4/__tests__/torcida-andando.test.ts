@@ -84,7 +84,7 @@ describe("a gente que anda", () => {
     const mat = t.malha.material as unknown as { onBeforeCompile: (sh: unknown) => void; customProgramCacheKey: () => string }
     const sh = { uniforms: {} as Record<string, unknown>, vertexShader: "#include <begin_vertex>" }
     mat.onBeforeCompile(sh)
-    expect(mat.customProgramCacheKey()).toBe("torcida-v4b")
+    expect(mat.customProgramCacheKey()).toBe("torcida-v4c")
     const v = sh.vertexShader
     expect(v).toContain("attribute vec3 aAnda;")
     expect(v).not.toContain("#include <begin_vertex>")

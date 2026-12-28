@@ -39,6 +39,9 @@ export const ondeFarol = (def: CarroDef, lente?: OndeFarol | null): OndeFarol =>
   lente ?? { x: def.comprimento / 2, y: 0.62, z: def.largura / 2 - 0.35 }
 /** A lente do grupo do carro (montarCarro guarda em `userData.farol`). */
 export const lenteDe = (g: Object3D | null | undefined): OndeFarol | null => (g?.userData.farol as OndeFarol | undefined) ?? null
+/** A lanterna do grupo do carro (montarCarro guarda em `userData.lanterna`), ou a média: na traseira, a 0,7 m, no lado do farol. */
+export const ondeLanterna = (def: CarroDef, g: Object3D | null | undefined): OndeFarol =>
+  (g?.userData.lanterna as OndeFarol | undefined) ?? { x: -def.comprimento / 2, y: 0.7, z: ondeFarol(def, lenteDe(g)).z }
 
 const VERT_BRILHO = /* glsl */ `
   attribute vec3 aDir;
@@ -244,7 +247,7 @@ export const LUZ_NA_CHUVA = {
   paradas: [900, 150] as const, dosCarros: 180, longe: 110, carroLonge: 160,
   facho: 17, comFacho: [4, 1] as const, baixa: 0.03,
   farol: [1, 0.93, 0.8] as const, lanterna: [0.95, 0.07, 0.04] as const,
-  halo: { farol: 0.26, lanterna: 0.26 }, reflexo: { farol: 0.75, lanterna: 0.65 }, forcaFacho: 0.16,
+  halo: { farol: 0.26, lanterna: 0.15 }, reflexo: { farol: 0.75, lanterna: 0.65 }, forcaFacho: 0.16,
 }
 /** O tipo de cada quadrado: o risco no asfalto, o facho no ar e o halo na lente (o do farol só ofusca de frente). */
 export const TIPO_LUZ = { reflexo: 0, facho: 1, halo: 2, haloFarol: 3 } as const
@@ -429,9 +432,10 @@ export class LuzesNaChuva {
       }
     }
     if (lanterna > 0) {
-      const x = p.x - (def.comprimento / 2) * c, y = p.y + 0.7, z = p.z + (def.comprimento / 2) * sn, [r, gr, b] = L.lanterna, k = lanterna
+      const t = ondeLanterna(def, g), tx = t.z * sn, tz = t.z * c
+      const x = p.x + t.x * c, y = p.y + t.y, z = p.z - t.x * sn, [r, gr, b] = L.lanterna, k = lanterna
       for (let s = 1; s >= -1; s -= 2) {
-        const lx = x + s * sx, lz = z + s * sz
+        const lx = x + s * tx, lz = z + s * tz
         this.luz(TIPO_LUZ.halo, lx, y, lz, yc, -c, 0, sn, r * k, gr * k, b * k, L.halo.lanterna)
         this.luz(TIPO_LUZ.reflexo, lx, y, lz, yc, 0, 0, 0, r * k * L.reflexo.lanterna, gr * k * L.reflexo.lanterna, b * k * L.reflexo.lanterna, 0.7)
       }

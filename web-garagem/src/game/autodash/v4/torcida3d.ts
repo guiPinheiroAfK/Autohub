@@ -18,8 +18,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Clima } from "./clima"
 import { type Pista, projetar } from "./pista"
 
-/** Quem anda: `comp` m de caminho em linha reta para o -z dele (o giro), a `vel` m/s; `sinal` = atravessa a rua só quando o sinal abre (vai, espera, volta), senão anda em volta pela calçada. */
-export interface Andar { comp: number; vel: number; sinal?: boolean }
+/** Quem anda: `comp` m de caminho em linha reta para o -z dele (o giro), a `vel` m/s; `sinal` = atravessa a rua só quando o sinal abre (vai, espera, volta); `vaiVolta` = passeia no chão aberto, indo e voltando sem sumir; senão anda em volta pela calçada (some nas pontas, nas lojas). */
+export interface Andar { comp: number; vel: number; sinal?: boolean; vaiVolta?: boolean }
 
 /**
  * Um lugar na torcida, em coordenadas do Three: o assento (ou o chão, em pé) e o giro em y (o -z
@@ -138,7 +138,13 @@ const POSE = /* glsl */ `
   float prog = 0.0, vis = 1.0, mexe = 0.0, volta = 0.0;
   if (aAnda.x > 0.0) {
     e = 0.0;
-    if (aAnda.z > 0.5) {
+    if (aAnda.z > 1.5) {
+      // o calçadão: vai até a ponta, dá meia-volta e volta (no chão aberto não há porta onde sumir)
+      float q = fract(uT * aAnda.y / (2.0 * aAnda.x) + aFase);
+      volta = step(0.5, q);
+      prog = volta > 0.5 ? 2.0 - 2.0 * q : 2.0 * q;
+      mexe = 1.0;
+    } else if (aAnda.z > 0.5) {
       // o sinal: abre no começo do ciclo, cada um sai no seu tempo; ida nos pares, volta nos ímpares
       float n = floor(uT / ${TORCIDA.sinal.ciclo.toFixed(1)});
       float loc = uT - n * ${TORCIDA.sinal.ciclo.toFixed(1)};
@@ -206,7 +212,7 @@ export class Torcida {
       Object.assign(sh.uniforms, this.u)
       sh.vertexShader = VERTICE + sh.vertexShader.replace("#include <begin_vertex>", POSE)
     }
-    mat.customProgramCacheKey = () => "torcida-v4b"
+    mat.customProgramCacheKey = () => "torcida-v4c"
     this.malha = new InstancedMesh(geo, mat, Math.max(1, n))
     this.malha.count = n
     const o = new Object3D(), cor = new Color()
@@ -222,7 +228,7 @@ export class Torcida {
       this.malha.setColorAt(k, cor.setHex(paleta[Math.floor(sorte() * paleta.length)]))
       const pr = projetar(p, a.x, -a.z, dica); dica = pr.i
       aS[k] = pr.s; aFase[k] = sorte(); aPe[k] = a.pe || a.anda ? 1 : 0; aGuarda[k] = guarda ? 1 : 0
-      if (a.anda) { aAnda[k * 3] = a.anda.comp; aAnda[k * 3 + 1] = a.anda.vel; aAnda[k * 3 + 2] = a.anda.sinal ? 1 : 0 }
+      if (a.anda) { aAnda[k * 3] = a.anda.comp; aAnda[k * 3 + 1] = a.anda.vel; aAnda[k * 3 + 2] = a.anda.vaiVolta ? 2 : a.anda.sinal ? 1 : 0 }
       if (k % AMOSTRA === 0) this.amostra.push({ x: a.x, z: a.z, s: pr.s })
     })
     geo.setAttribute("aS", new InstancedBufferAttribute(aS, 1))

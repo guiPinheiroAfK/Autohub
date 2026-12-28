@@ -54,11 +54,31 @@ const SOLO: Partial<Record<Ambiente["chao"], { torrao: Rgb; poeira: Rgb }>> = {
 /** A marca de pneu em cada piso: o fundo do sulco, a beira (o que o pneu empurrou), a opacidade e a meia largura (m). */
 interface Sulco { fundo: Rgb; beira: Rgb; alfa: number; meia: number }
 const SULCO = {
-  molhado: { fundo: linear(0.55, 0.56, 0.58), beira: linear(0.55, 0.56, 0.58), alfa: 0.3, meia: 0.12 }, // o pneu espreme a água: risco claro
+  // o pneu espreme a água e o rastro fica mais escuro e fosco que o asfalto brilhando em volta (dono,
+  // 28/12: "o carro deixa linhas brancas por onde passa, mesmo estando em cima do asfalto": era um
+  // risco cinza claro, que de noite e na chuva parecia tinta)
+  molhado: { fundo: linear(0.03, 0.03, 0.035), beira: linear(0.05, 0.05, 0.055), alfa: 0.35, meia: 0.12 },
+  // na neve, em cima do asfalto: a lama da neve que o pneu amassa, cinza escura (a branca é só fora)
+  lama: { fundo: linear(0.16, 0.17, 0.19), beira: linear(0.3, 0.32, 0.35), alfa: 0.45, meia: 0.13 },
   neve: { fundo: linear(0.6, 0.65, 0.72), beira: linear(0.98, 0.99, 1), alfa: 0.7, meia: 0.15 },
   terra: { fundo: linear(0.24, 0.17, 0.11), beira: linear(0.45, 0.36, 0.25), alfa: 0.65, meia: 0.13 },
   areia: { fundo: linear(0.55, 0.45, 0.3), beira: linear(0.86, 0.77, 0.59), alfa: 0.65, meia: 0.13 },
 } satisfies Record<string, Sulco>
+
+/**
+ * O pneu sujo (dono, 28/12: "os pneus fiquem sujos dependendo de onde o carro passar, aí sim fazer
+ * marcas no asfalto"): fora da pista, no chão mole, na brita ou na neve, cada roda pega a cor do
+ * chão; de volta ao asfalto ela larga essa cor num rastro que vai apagando, metade a cada `meiaVida`
+ * m rodados, até sumir abaixo de `some`. `alfa`: a opacidade do rastro com o pneu cheio de sujeira.
+ * Cores (sRGB): a terra da grama, a do barro, a da areia, o pó da brita e a neve.
+ */
+export const PNEU_SUJO = {
+  meiaVida: 40, some: 0.06, alfa: 0.5, meia: 0.11, passo: 1.2,
+  cor: {
+    grama: [0.28, 0.3, 0.16], restinga: [0.42, 0.38, 0.24], terra: [0.4, 0.26, 0.16], areia: [0.78, 0.68, 0.5],
+    brita: [0.62, 0.58, 0.52], neve: [0.85, 0.88, 0.92],
+  } as Record<string, readonly [number, number, number]>,
+}
 
 /**
  * O shader da marca: a beira mais clara e o fundo escuro dão a impressão de sulco, e os gomos do
@@ -150,6 +170,9 @@ export class Particulas {
   private batidaNova = 0 // 0..1 da batida ainda não transformada em faísca
   private contatoMuro: { x: number; y: number } | null = null
   private ultimaRoda = Array.from({ length: 4 }, () => ({ tem: false, x: 0, y: 0, z: 0, nx: 0, ny: 0, u: 0 }))
+  /** A sujeira de cada roda (PNEU_SUJO): quanto (0..1) e de que chão; e o rastro dela, uma emenda à parte. */
+  private sujeira = Array.from({ length: 4 }, () => ({ q: 0, sulco: null as Sulco | null }))
+  private rastro = Array.from({ length: 4 }, () => ({ tem: false, x: 0, y: 0, z: 0, u: 0 }))
   /** O chão sob o carro neste quadro (Cena3D.sentir). */
   private grama = 0
   /** O raspar no muro neste quadro (0..1). */
@@ -205,7 +228,12 @@ export class Particulas {
   }
 
   /** O carro saltou (corte de câmera, replay): as marcas não emendam com as de antes. */
-  soltarRodas() { for (const r of this.ultimaRoda) r.tem = false }
+  soltarRodas() { for (const r of this.ultimaRoda) r.tem = false; for (const r of this.rastro) r.tem = false }
+
+  /** A sujeira que a roda `k` tem agora (0..1): para o pneu do desenho e os testes. */
+  sujeiraDaRoda(k: number) { return this.sujeira[k].q < PNEU_SUJO.some ? 0 : this.sujeira[k].q }
+  /** A cor (linear) da sujeira da roda `k`, ou null limpa. */
+  corDaSujeira(k: number): Rgb | null { return this.sujeira[k].sulco?.fundo ?? null }
 
   limparMarcas() {
     const pos = this.marcas.getAttribute("position") as BufferAttribute
@@ -234,11 +262,12 @@ export class Particulas {
       // a que distância do meio da pista a roda está (além da zebra é o chão em volta)
       const lat = Math.abs((y - p.y[i]) * rx - (x - p.x[i]) * ry), fora = lat > p.meia + 1
       const mole = fora && !!chao && !!SOLO[chao]
+      this.sujar(k, x, y, fora, mole, neve, anda, i)
       const forte = frente ? risca.frente : risca.tras
       if (!(forte || (anda && (neve || mole)))) { ant.tem = false; continue }
       const d2 = ant.tem ? (x - ant.x) ** 2 + (y - ant.y) ** 2 : 0
       if (ant.tem && d2 < (forte ? 0.5 : 1.4)) continue
-      const sulco: Sulco = neve ? SULCO.neve : mole ? (chao === "areia" ? SULCO.areia : SULCO.terra) : molhado ? SULCO.molhado : this.sulcoSeco
+      const sulco: Sulco = neve ? (fora ? SULCO.neve : SULCO.lama) : mole ? (chao === "areia" ? SULCO.areia : SULCO.terra) : molhado ? SULCO.molhado : this.sulcoSeco
       // além do muro o terreno já não é a faixa da altura da pista
       const z = (lat > p.muro + 0.3 && this.extra.altura ? this.extra.altura(x, y) : p.z[i]) + 0.02
       const dx = x - ant.x, dy = y - ant.y, l = Math.hypot(dx, dy) || 1
@@ -248,6 +277,37 @@ export class Particulas {
       ant.u = emenda ? ant.u + l : 0
       ant.tem = true; ant.x = x; ant.y = y; ant.z = z
     }
+  }
+
+  /**
+   * A sujeira da roda `k` neste quadro: fora da pista, no chão mole, na brita ou na neve, ela enche;
+   * no asfalto ela larga a cor no chão (o rastro) e vai acabando com a distância.
+   */
+  private sujar(k: number, x: number, y: number, fora: boolean, mole: boolean, neve: boolean, anda: boolean, i: number) {
+    const S = PNEU_SUJO, su = this.sujeira[k], r = this.rastro[k], chao = this.extra.chao
+    const onde = neve && fora ? "neve" : this.brita > 0.2 ? "brita" : mole && chao ? chao : null
+    if (onde) {
+      const c = S.cor[onde]
+      if (c && anda) {
+        const cor = linear(c[0], c[1], c[2])
+        su.sulco = { fundo: cor, beira: [Math.min(1, cor[0] * 1.25), Math.min(1, cor[1] * 1.25), Math.min(1, cor[2] * 1.25)], alfa: S.alfa, meia: S.meia }
+        su.q = 1
+      }
+      r.u = 0
+      r.tem = false // no chão mole a marca é o sulco; o rastro começa quando volta ao asfalto
+      return
+    }
+    if (su.q < S.some || !su.sulco || !anda) { r.tem = false; return }
+    const d2 = r.tem ? (x - r.x) ** 2 + (y - r.y) ** 2 : 0
+    if (r.tem && d2 < S.passo * S.passo) return
+    const z = this.pista.z[i] + 0.021, l = Math.sqrt(d2) || 1
+    if (r.tem && d2 < 16) {
+      const nx = -(y - r.y) / l * S.meia, ny = (x - r.x) / l * S.meia
+      this.quadrilatero(r, x, y, z, nx, ny, l, su.sulco, su.q)
+      su.q *= Math.pow(0.5, l / S.meiaVida)
+      r.u += l
+    } else r.u = 0
+    r.tem = true; r.x = x; r.y = y; r.z = z
   }
 
   /** Um quadrilátero do anel, da última posição da roda `ant` até (x, y, z). */

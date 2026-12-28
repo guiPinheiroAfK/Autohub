@@ -19,7 +19,7 @@ import { type GuinchoNaTela, Resgates, type SomDoGuincho } from "./resgate3d"
 import { noVao, redeDeSocorro } from "./posto-guincho3d"
 import { SUSPENSAO, mola, porG, puloDe, rolagemDe, suspender } from "./suspensao3d"
 import type { PainelDeBordo } from "./painel3d"
-import { esquentarFreios } from "./freio3d"
+import { esquentarFreios, sujarPneus } from "./freio3d"
 import { type CorDoPainel, PaineisDeBandeira } from "./bandeiras3d"
 import { AmbientLight, Box3, BoxGeometry, Float32BufferAttribute, BufferGeometry, Color, MeshPhongMaterial, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight, Euler, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Quaternion, PlaneGeometry, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from "three"
 import { forcaDaBatida, forcaDaRaspa, temPneus } from "./bordas"
@@ -57,6 +57,7 @@ import { EFEITOS } from "./efeitos"
 import { RAIOS_TELA } from "./acabamento"
 import { FitasDeAr } from "./fitas3d"
 import { ENCOSTAS, comEncostas } from "./encostas"
+import { RELOGIO_DAS_SALAS } from "./interiores"
 import { RAYLEIGH, marcarRayleigh } from "./rayleigh"
 import { beiradasDa, desceu } from "./beirada"
 import { QUARTO } from "./cenario-quarto"
@@ -1312,6 +1313,7 @@ export class Cena3D {
     if (c.dano && (this.emReplay || !this.resgates.guinchar(c, g, i, this.tempo))) this.particulas.fumacaDoMotor(c, c.dano, h, g.position.y)
     if (!this.emReplay) this.resgates.quadro(this.tempo)
     esquentarFreios(g, c, h)
+    sujarPneus(g, (k) => this.particulas.sujeiraDaRoda(k), (k) => this.particulas.corDaSujeira(k))
     // o piloto vivo (piloto3d.ts): os braços no volante que as rodas mostram, a mão no câmbio
     // (manual) e a cabeça na tangência da curva ~1 s à frente
     // (troca no sequencial e no automático: na alavanca ou na borboleta, troca3d.ts)
@@ -1419,6 +1421,7 @@ export class Cena3D {
     }
     // tremor: um pouco com a velocidade, muito na zebra e na grama, e o tranco da batida
     this.tempo += h
+    RELOGIO_DAS_SALAS.value = this.tempo % 3600 // a TV e quem anda nas salas atrás das janelas (interiores.ts)
     // a borda das vagas do jogador pisca (garagens3d.ts)
     if (this.destaqueVaga) this.destaqueVaga.opacity = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(this.tempo * 4))
     this.tranco = Math.max(0, this.tranco - h * 3)
