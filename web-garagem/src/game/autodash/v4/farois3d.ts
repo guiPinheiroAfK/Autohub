@@ -122,10 +122,11 @@ const FRAG_FACHO = /* glsl */ `
     if (vTipo < 0.5) {
       // a poça: u adiante (0 no para-choque, 1 no fim), v de lado (-1..1, o leque já na forma)
       float u = vQ.x, v = vQ.y;
-      float ida = smoothstep(0.0, 0.06, u) * pow(1.0 - u, 1.2);
+      float ida = smoothstep(0.0, 0.06, u) * pow(max(1.0 - u, 0.0), 1.2); // pow de base negativa dá NaN no ANGLE
       // um lóbulo por farol, que abre com a distância e se junta lá na frente
       float l = uLado * (1.0 - 0.6 * u), s = 0.35 + 0.45 * u;
-      float lobo = exp(-pow((v - l) / s, 2.0)) + exp(-pow((v + l) / s, 2.0));
+      float da = (v - l) / s, db = (v + l) / s;
+      float lobo = exp(-da * da) + exp(-db * db);
       a = uPoca * ida * min(1.0, lobo) * (1.0 - v * v);
     } else {
       // o cone: forte na lente, some na ponta; de lado, uma gaussiana macia (sem a borda do quadrado)
