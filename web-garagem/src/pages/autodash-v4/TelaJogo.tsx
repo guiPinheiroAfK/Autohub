@@ -236,12 +236,14 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
             sinal={(a, desce) => jogoRef.current?.sinalToque(a, desce)}
             volante={volanteDoToque}
             acao={(a) => jogoRef.current?.acaoToque(a)}
+            pular={pularAula ? { texto: pularAula === "aula" ? "Pular a aula" : "Ir ao lobby", rotulo: pularAula === "aula" ? "Pular a aula: a ajuda sai e a corrida vale" : "Ir ao lobby", aoTocar: () => jogoRef.current?.pularAula() } : null}
           />
         )}
         {jogo && !pausa && <Espectador jogo={jogo} toque={toque} />}
         {!pausa && <Avisos avisos={avisos} aoSair={tirar} />}
         {pronto && !pausa && !cena && !aula && <Dicas modo={modoDica} toque={toque} />}
-        {pronto && !pausa && pularAula && (
+        {/* no toque o Pular vai para o canto de baixo à esquerda (Toque.tsx): aqui embaixo no meio ele cobria a velocidade */}
+        {pronto && !pausa && pularAula && !(toque && estadoToque && !estadoToque.assistindo) && (
           <button
             type="button"
             onClick={() => jogoRef.current?.pularAula()}

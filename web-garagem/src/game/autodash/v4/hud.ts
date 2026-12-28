@@ -5,7 +5,7 @@ import { COMBUSTIVEL, type Carro, fatorDoCalor, escorrega, fracaoDoLimite, veloc
 import { type Comando } from "./carro"
 import { type Ajudas, type Teclas } from "./controle"
 import { type Mundo, TEXTO_ADVERTENCIA, TEXTO_ERRO, TEXTO_PENALIDADE, deltaFantasma, tempoDaVolta } from "./mundo"
-import { noCanto } from "./hud-zoom"
+import { type MensagemDoCentro, hudCompacto, mensagemDoCentro, noCanto } from "./hud-zoom"
 import type { PlacaDRS } from "./drs"
 import { fracaoDoNitro, nitroNoCorte } from "./nitro"
 import { type Pista } from "./pista"
@@ -85,6 +85,16 @@ export interface EstadoHud {
   nitroPedido?: boolean
   /** Câmera calma (acessibilidade): sem o realce do nitro nas linhas de velocidade. */
   calma?: boolean
+  /**
+   * A posição e a volta da corrida (hud-corrida.ts, fase "corrida"). No HUD enxuto do toque elas
+   * entram na faixa do alto, em vez do placar grande no meio.
+   */
+  placar?: { posicao: number; total: number; volta: string; ultima: boolean; penal: number } | null
+  /**
+   * Há um cartão no alto do meio (a dica da aula da abertura, a lição da escola ou do tutorial, o
+   * placar do drift): no HUD enxuto, a mensagem do meio desce para embaixo dele.
+   */
+  cartaoNoMeio?: boolean
 }
 
 /**
@@ -426,8 +436,145 @@ function indicadorVento(x: CanvasRenderingContext2D, cx: number, cy: number, w: 
   x.restore()
 }
 
+// ---- o HUD enxuto do toque (hud-zoom.ts hudCompacto; dono, 28/12: "o HUD no celular tá EXTREMAMENTE poluído") ----
+
+type Peca = { texto: string; fonte: string; cor: string }
+const medir = (x: CanvasRenderingContext2D, p: Peca) => { x.font = p.fonte; return x.measureText(p.texto).width }
+
+/** O vento num ícone (a seta para onde o ar anda, vista do carro) e a força ao lado, em `cx, cy`. */
+function ventoMiudo(x: CanvasRenderingContext2D, cx: number, cy: number, w: Mundo) {
+  const f = Math.hypot(w.ar.x, w.ar.y), rel = Math.atan2(w.ar.y, w.ar.x) - w.carro.psi
+  const sx = -Math.sin(rel), sy = -Math.cos(rel), k = 5
+  x.strokeStyle = "#e0f2fe"; x.fillStyle = "#e0f2fe"; x.lineWidth = 2
+  x.beginPath(); x.arc(cx, cy, 9, 0, 7); x.strokeStyle = "rgba(224,242,254,.45)"; x.lineWidth = 1; x.stroke()
+  x.strokeStyle = "#e0f2fe"; x.lineWidth = 2
+  x.beginPath(); x.moveTo(cx - sx * k, cy - sy * k); x.lineTo(cx + sx * k, cy + sy * k); x.stroke()
+  const ax = cx + sx * (k + 2), ay = cy + sy * (k + 2), px = -sy, py = sx
+  x.beginPath(); x.moveTo(ax, ay); x.lineTo(ax - sx * 5 + px * 3, ay - sy * 5 + py * 3); x.lineTo(ax - sx * 5 - px * 3, ay - sy * 5 - py * 3); x.closePath(); x.fill()
+  x.font = "bold 10px system-ui"; x.textAlign = "left"; x.fillText(String(Math.round(f * 3.6)), cx + 12, cy + 4)
+  x.textAlign = "left"
+}
+
+/** Largura do ícone do vento com o número ao lado. */
+const LARG_VENTO = 34
+
+/**
+ * As linhas da faixa do alto do HUD enxuto. Primeira: posição, volta, tempo da volta e o delta do
+ * fantasma. Segunda, miúda: a penalidade, a melhor volta (ou a volta inválida) e só o rival logo à
+ * frente e o logo atrás (no lugar da classificação inteira, dos setores, da meta e da última).
+ */
+export function linhasDaFaixa(w: Pick<Mundo, "invalida" | "melhor">, tv: number | null | undefined, e: Pick<EstadoHud, "placar" | "posicoes" | "vizinhos" | "rebobinou">, delta: number | null): [Peca[], Peca[]] {
+  const pos = e.placar ? { p: e.placar.posicao, de: e.placar.total } : e.posicoes?.length ? { p: e.posicoes.findIndex((q) => q.eu) + 1, de: e.posicoes.length } : null
+  const l1: Peca[] = [], l2: Peca[] = [], miuda = "bold 10px system-ui"
+  if (pos && pos.p > 0) l1.push({ texto: `P${pos.p}/${pos.de}`, fonte: "bold 19px ui-monospace, monospace", cor: "#facc15" })
+  if (e.placar) l1.push({ texto: `V${e.placar.volta}`, fonte: "bold 15px ui-monospace, monospace", cor: e.placar.ultima ? "#fb923c" : "#fff" })
+  if (tv !== undefined) l1.push({ texto: formatar(tv), fonte: "bold 17px ui-monospace, monospace", cor: w.invalida && tv !== null ? COR.ruim : tv === null ? "rgba(229,231,235,.55)" : "#fff" })
+  if (delta !== null) l1.push({ texto: sinal(delta), fonte: "bold 14px ui-monospace, monospace", cor: delta <= 0 ? COR.bom : COR.ruim })
+  if (e.placar && e.placar.penal > 0) l2.push({ texto: `+${e.placar.penal} s`, fonte: miuda, cor: COR.ruim })
+  if (tv !== undefined) {
+    if (w.invalida && tv !== null) l2.push({ texto: e.rebobinou ? "INVÁLIDA · rebobinou" : "VOLTA INVÁLIDA", fonte: miuda, cor: COR.ruim })
+    else if (w.melhor !== null) l2.push({ texto: `MELHOR ${formatar(w.melhor)}`, fonte: miuda, cor: "#e5e7eb" })
+  }
+  const v = e.vizinhos
+  if (v?.frente && v.frente.m < 400) l2.push({ texto: `▲ ${v.frente.nome} ${Math.round(v.frente.m)} m`, fonte: miuda, cor: v.frente.m < 30 ? "#facc15" : "#e5e7eb" })
+  if (v?.tras && v.tras.m < 150) l2.push({ texto: `▼ ${v.tras.nome} ${Math.round(v.tras.m)} m`, fonte: miuda, cor: v.tras.m < 20 ? COR.ruim : "#cbd5e1" })
+  return [l1, l2]
+}
+
+/** Desenha a faixa do alto à esquerda (unidades do quadro de 540, sem o zoom); devolve onde ela acaba embaixo. */
+function faixaCompacta(x: CanvasRenderingContext2D, w: Mundo, e: EstadoHud, delta: number | null): number {
+  const tv = e.semVolta ? undefined : tempoDaVolta(w)
+  const [l1, l2] = linhasDaFaixa(w, tv, e, delta)
+  // só o vento não abre a faixa: nos modos sem volta nem rivais (trânsito, arrancada) o alto à esquerda é do placar deles
+  if (!l1.length && !l2.length) return 0
+  const vento = !!w.vento
+  const g1 = 10, g2 = 9, px = 14, py = 8
+  const w1 = l1.reduce((t, p) => t + medir(x, p), 0) + g1 * Math.max(0, l1.length - 1) + (vento ? LARG_VENTO + (l1.length ? g1 : 0) : 0)
+  const w2 = l2.reduce((t, p) => t + medir(x, p), 0) + g2 * Math.max(0, l2.length - 1)
+  const tem1 = l1.length > 0 || vento, h = 6 + (tem1 ? 22 : 0) + (l2.length ? 14 : 0) + 2
+  x.save(); x.shadowBlur = 0; x.textAlign = "left"
+  x.fillStyle = "rgba(0,0,0,.45)"; x.beginPath(); x.roundRect(px - 6, py - 2, Math.max(w1, w2) + 12, h, 8); x.fill()
+  x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 4
+  let cx = px
+  const y1 = py + 20
+  for (const p of l1) { x.font = p.fonte; x.fillStyle = p.cor; x.fillText(p.texto, cx, y1); cx += x.measureText(p.texto).width + g1 }
+  if (vento) ventoMiudo(x, cx + 9, y1 - 6, w)
+  cx = px
+  const y2 = tem1 ? y1 + 15 : py + 12
+  for (const p of l2) { x.font = p.fonte; x.fillStyle = p.cor; x.fillText(p.texto, cx, y2); cx += x.measureText(p.texto).width + g2 }
+  x.restore()
+  return py - 2 + h
+}
+
+/** Uma placa no meio, centrada em `L / 2` a partir de `y`: as linhas uma embaixo da outra, com a barra de cor à esquerda. */
+function placaDoCentro(x: CanvasRenderingContext2D, L: number, y: number, linhas: (Peca & { alfa?: number })[], barra?: string) {
+  const tam = (p: Peca) => Number(/(\d+)px/.exec(p.fonte)?.[1] ?? 12)
+  const larg = Math.min(L * 0.56, Math.max(...linhas.map((p) => medir(x, p))) + 28)
+  const h = linhas.reduce((t, p) => t + tam(p) + 5, 0) + 9
+  x.save(); x.shadowBlur = 0; x.textAlign = "center"
+  x.fillStyle = "rgba(0,0,0,.55)"; x.beginPath(); x.roundRect(L / 2 - larg / 2, y, larg, h, 8); x.fill()
+  if (barra) { x.fillStyle = barra; x.fillRect(L / 2 - larg / 2, y + 4, 4, h - 8) }
+  let yy = y + 5
+  for (const p of linhas) {
+    yy += tam(p) + 1
+    x.globalAlpha = p.alfa ?? 1; x.font = p.fonte; x.fillStyle = p.cor; x.fillText(p.texto, L / 2, yy, larg - 16)
+    yy += 4
+  }
+  x.restore()
+}
+
+/** O semáforo do HUD enxuto: menor, no lugar da mensagem do meio. */
+function semaforoMiudo(x: CanvasRenderingContext2D, L: number, y: number, l: Largada) {
+  const r = 9, passo = 26, x0 = L / 2 - (passo * (LARGADA.luzes - 1)) / 2, cy = y + 18
+  x.save(); x.shadowBlur = 0
+  x.fillStyle = "rgba(0,0,0,.7)"; x.beginPath(); x.roundRect(L / 2 - 76, y, 152, 36, 8); x.fill()
+  x.textAlign = "center"
+  if (!l.apagou) {
+    for (let i = 0; i < LARGADA.luzes; i++) { x.beginPath(); x.arc(x0 + i * passo, cy, r, 0, 7); x.fillStyle = i < l.acesas ? "#ef4444" : "#3f3f46"; x.fill() }
+  } else if (l.reacao === null) { x.fillStyle = COR.bom; x.font = "bold 24px system-ui"; x.fillText("VAI!", L / 2, cy + 9) }
+  else {
+    const boa = l.reacao <= LARGADA.boa
+    x.fillStyle = boa ? COR.bom : "#fff"; x.font = "bold 13px system-ui"
+    x.fillText(`${boa ? "PERFEITA" : "REAÇÃO"} ${l.reacao.toFixed(3).replace(".", ",")} s`, L / 2, cy + 5)
+  }
+  x.restore()
+}
+
+/**
+ * O meio do HUD enxuto: uma mensagem por vez (hud-zoom.ts ORDEM_DO_CENTRO), curta, acima do
+ * horizonte (não tapa o carro nem a pista logo à frente). No computador cada uma tem o seu lugar.
+ */
+function centroCompacto(x: CanvasRenderingContext2D, L: number, y: number, e: EstadoHud, erro: string | null, corte: ReturnType<typeof nitroNoCorte> | null) {
+  const pd = e.drs ?? null
+  const m: MensagemDoCentro | null = mensagemDoCentro({
+    largada: !!e.largada, erro: erro !== null, aviso: !!e.aviso, volta: !!e.fimVolta,
+    drs: !!pd && (pd.tom === "perto" || pd.tom === "disponivel" || pd.tom === "fechado"), nitro: !!corte, engenheiro: !!e.engenheiro,
+  })
+  if (m === "largada") semaforoMiudo(x, L, y, e.largada!)
+  else if (m === "erro") placaDoCentro(x, L, y, [{ texto: erro!, fonte: "bold 15px system-ui", cor: "#fbbf24" }])
+  else if (m === "aviso") placaDoCentro(x, L, y, [{ texto: e.aviso!.titulo, fonte: "bold 14px system-ui", cor: "#fff" }, ...(e.aviso!.linha ? [{ texto: e.aviso!.linha, fonte: "10px system-ui", cor: "rgba(255,255,255,.75)" }] : [])])
+  else if (m === "volta") {
+    const f = e.fimVolta!
+    const rot = f.medalha ? `MEDALHA DE ${NOME_MEDALHA[f.medalha]}!` : f.melhor ? "MELHOR VOLTA!" : f.valida ? "VOLTA" : "NÃO VALEU"
+    placaDoCentro(x, L, y, [
+      { texto: formatar(f.tempo), fonte: "bold 22px ui-monospace, monospace", cor: f.valida ? "#fff" : COR.ruim },
+      { texto: rot, fonte: "bold 11px system-ui", cor: f.medalha ? COR_MEDALHA[f.medalha] : f.melhor ? COR_SETOR.roxo : f.valida ? "#e5e7eb" : COR.ruim },
+    ], f.melhor ? COR_SETOR.roxo : undefined)
+  } else if (m === "drs") {
+    const p = pd!, cor = p.tom === "disponivel" ? "#22c55e" : p.tom === "perto" ? "#facc15" : "#f87171"
+    const alfa = p.tom === "disponivel" ? 0.65 + 0.35 * Math.sin(performance.now() / 160) : 1
+    placaDoCentro(x, L, y, [{ texto: p.texto, fonte: "bold 14px system-ui", cor, alfa }, ...(p.tom === "fechado" && p.dica ? [{ texto: p.dica, fonte: "10px system-ui", cor: "rgba(229,231,235,.9)" }] : [])], cor)
+  } else if (m === "nitro") placaDoCentro(x, L, y, [{ texto: corte === "suba" ? "NITRO NO CORTE: SUBA A MARCHA" : "NO LIMITE: O NITRO NÃO PASSA", fonte: "bold 12px system-ui", cor: "#fb923c" }])
+  else if (m === "engenheiro") placaDoCentro(x, L, y, [{ texto: e.engenheiro!.frase, fonte: "bold 12px system-ui", cor: "#fff" }], e.engenheiro!.ganhou ? COR_SETOR.verde : COR_SETOR.amarelo)
+}
+
+/** Onde a mensagem do meio do HUD enxuto começa (unidades do quadro de 540): acima do horizonte; com um cartão no meio (aula, escola, tutorial, drift), embaixo dele. */
+export const CENTRO_COMPACTO = { y: 150, comCartao: 222 }
+
 export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w: Mundo, e: EstadoHud, freando: boolean, fantasma: { x: number; y: number } | null) {
   const c = w.carro, s = H / 540 // tudo desenhado em 960×540 e escalado
+  const compacto = hudCompacto(e.toque)
+  let corte: ReturnType<typeof nitroNoCorte> | null = null
   x.clearRect(0, 0, W, H)
   x.save()
   x.scale(s, s)
@@ -498,7 +645,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillStyle = tom === "aberto" ? "#fff" : tom === "apagado" ? (larg > 40 ? "rgba(229,231,235,.4)" : "rgba(229,231,235,.7)") : cor
     x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText(larg > 40 ? "DRS OFF" : "DRS", L - 236 + larg / 2, 416)
     x.globalAlpha = 1
-    if (tom !== "apagado") {
+    if (tom !== "apagado" && !compacto) {
       // a frase em duas linhas, à esquerda, em cima das etiquetas (fundo escuro para ler na pista clara)
       x.textAlign = "left"; x.font = "bold 13px system-ui"
       const w1 = x.measureText(pd.texto).width
@@ -548,8 +695,8 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     x.fillStyle = aceso ? "#0b1220" : vazia ? "#fb923c" : "#fff"; x.font = "bold 11px system-ui"; x.textAlign = "center"
     x.fillText("N₂O", nx + 24, 416); x.textAlign = "right"
     // apertado e fechado no corte: o porquê, para não parecer que o nitro não funciona
-    const corte = e.nitroPedido && !aceso && !vazia ? nitroNoCorte(c) : null
-    if (corte) {
+    corte = e.nitroPedido && !aceso && !vazia ? nitroNoCorte(c) : null
+    if (corte && !compacto) {
       x.font = "bold 12px system-ui"; x.fillStyle = "#fb923c"
       x.fillText(corte === "suba" ? "NITRO NO CORTE: SUBA A MARCHA" : "NO LIMITE: O NITRO NÃO PASSA DAQUI", L - 36, 362)
     }
@@ -568,17 +715,32 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   // tempo da volta, última, melhor, delta
   x.textAlign = "left"
   // o alto à esquerda: a volta, os setores, as medalhas e as posições
+  const d = e.fantasmaLigado ? deltaFantasma(w) : null
+  const ultimo = w.eventos[w.eventos.length - 1]
+  const erro = ultimo && w.t - ultimo.t < 2.5 && !e.semErro
+    ? (() => { const pen = e.penalidade ? (e.advertencia ? TEXTO_ADVERTENCIA : TEXTO_PENALIDADE)[ultimo.erro] : undefined; return pen ? pen(e.penalidade!) : TEXTO_ERRO[ultimo.erro] })()
+    : null
+  let fimDaFaixa = 0
   x.save(); noCanto(x, 0, 0, z)
-  if (!e.semVolta) painelVolta(x, L, w, e)
-  if (e.posicoes && !e.teclas) faixaPosicoes(x, 24, 180, e.posicoes)
+  if (compacto) fimDaFaixa = faixaCompacta(x, w, e, d)
+  else {
+    if (!e.semVolta) painelVolta(x, L, w, e)
+    if (e.posicoes && !e.teclas) faixaPosicoes(x, 24, 180, e.posicoes)
+  }
   x.restore()
+  if (compacto) {
+    // o meio: uma mensagem por vez (semáforo, erro, aviso, volta, DRS, nitro, engenheiro)
+    const y0 = e.cartaoNoMeio ? CENTRO_COMPACTO.comCartao : CENTRO_COMPACTO.y
+    x.save(); noCanto(x, L / 2, y0, z); centroCompacto(x, L, y0, e, erro, corte); x.restore()
+  }
   // o alto no meio: letreiros, semáforo e o delta do fantasma
   x.save(); noCanto(x, L / 2, 0, z)
-  if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
-  if (e.engenheiro) letreiroEngenheiro(x, L, e.engenheiro)
-  if (e.largada) semaforo(x, L, e.largada)
-  const d = e.fantasmaLigado ? deltaFantasma(w) : null
-  if (d !== null) {
+  if (!compacto) {
+    if (e.fimVolta) letreiroVolta(x, L, e.fimVolta)
+    if (e.engenheiro) letreiroEngenheiro(x, L, e.engenheiro)
+    if (e.largada) semaforo(x, L, e.largada)
+  }
+  if (d !== null && !compacto) {
     // ao lado do retrovisor (em cima dele não se lia nem um nem outro)
     x.textAlign = "left"; x.font = "bold 24px ui-monospace, monospace"
     x.fillStyle = d <= 0 ? COR.bom : COR.ruim
@@ -613,21 +775,19 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
   // o vento cresce para a esquerda, sem cobrir o mapa (que fica do tamanho de sempre: é desenho,
   // não letra, e maior ele descia por cima do pneu)
   x.save(); noCanto(x, e.toque ? L - 170 : L - 40, 0, z)
-  if (w.vento) indicadorVento(x, e.toque ? L - 225 : L - 90, e.toque ? 62 + desce : 190, w) // no toque, ao lado do mapa: embaixo é do pneu e dos botões
+  if (w.vento && !compacto) indicadorVento(x, e.toque ? L - 225 : L - 90, e.toque ? 62 + desce : 190, w) // no toque, ao lado do mapa: embaixo é do pneu e dos botões
   x.restore()
 
-  // motivo do erro, grande, por 2,5 s
-  const ultimo = w.eventos[w.eventos.length - 1]
+  // motivo do erro, grande, por 2,5 s (no enxuto, na mensagem do meio)
   x.save(); noCanto(x, L / 2, 0, z)
-  if (ultimo && w.t - ultimo.t < 2.5 && !e.semErro) {
+  if (erro !== null && !compacto) {
     x.textAlign = "center"; x.font = "bold 24px system-ui"
     x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 330, 196, 660, 40)
-    const pen = e.penalidade ? (e.advertencia ? TEXTO_ADVERTENCIA : TEXTO_PENALIDADE)[ultimo.erro] : undefined
-    x.fillStyle = "#fbbf24"; x.fillText(pen ? pen(e.penalidade!) : TEXTO_ERRO[ultimo.erro], L / 2, 224)
+    x.fillStyle = "#fbbf24"; x.fillText(erro, L / 2, 224)
   }
 
   // abaixo do retrovisor e do painel da corrida (hud-corrida.ts vai até ~132)
-  if (e.aviso) {
+  if (e.aviso && !compacto) {
     x.textAlign = "center"; x.shadowBlur = 0
     x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(L / 2 - 260, 140, 520, 48)
     x.fillStyle = "#fff"; x.font = "bold 18px system-ui"; x.fillText(e.aviso.titulo, L / 2, 161)
@@ -638,7 +798,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
 
   if (e.etiquetas?.length) etiquetas(x, L, e.etiquetas)
   minimapa(x, w.pista, c, fantasma?.x ?? null, fantasma?.y ?? null, L - 90, 90 + desce, 140, e.rivais)
-  if (e.vizinhos) {
+  if (e.vizinhos && !compacto) {
     // o rival mais perto à frente e atrás, acima do vácuo, do acerto e da marcha (e fora dos botões do toque)
     x.save(); noCanto(x, L - daDireita, 540, z); x.shadowBlur = 0; x.textAlign = "right"; x.font = "bold 13px system-ui"
     const { frente, tras } = e.vizinhos
@@ -654,9 +814,15 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     const g = x.createLinearGradient(esq ? 0 : L, 0, esq ? 14 : L - 14, 0)
     g.addColorStop(0, "rgba(250,204,21,.85)"); g.addColorStop(1, "rgba(250,204,21,0)")
     x.fillStyle = g; x.fillRect(bx, 170, 14, 200)
-    x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(esq ? 20 : L - 196, 256, 176, 28)
-    x.fillStyle = "#facc15"; x.font = "bold 14px system-ui"; x.textAlign = esq ? "left" : "right"
-    x.fillText(esq ? "◀ CARRO À ESQUERDA" : "CARRO À DIREITA ▶", esq ? 30 : L - 30, 275)
+    // no enxuto, só a faixa e a seta na borda (o letreiro ficava em cima dos botões e dos avisos)
+    if (compacto) {
+      x.fillStyle = "#facc15"; x.font = "bold 20px system-ui"; x.textAlign = esq ? "left" : "right"
+      x.fillText(esq ? "◀" : "▶", esq ? 18 : L - 18, 277)
+    } else {
+      x.fillStyle = "rgba(0,0,0,.55)"; x.fillRect(esq ? 20 : L - 196, 256, 176, 28)
+      x.fillStyle = "#facc15"; x.font = "bold 14px system-ui"; x.textAlign = esq ? "left" : "right"
+      x.fillText(esq ? "◀ CARRO À ESQUERDA" : "CARRO À DIREITA ▶", esq ? 30 : L - 30, 275)
+    }
     x.restore()
   }
   if (e.teclas) { x.shadowBlur = 0; painelTeclas(x, 24, 250, c, e.teclas, e.rotulos) }
@@ -678,7 +844,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     }
     quebradas.forEach((l, i) => x.fillText(l, 246, 534 - (quebradas.length - 1 - i) * 15))
   }
-  if (e.fps !== null) { x.fillStyle = "#a3e635"; x.font = `bold ${e.zoom && e.zoom > 1 ? 15 : 12}px system-ui`; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, 24, 176) }
+  if (e.fps !== null) { x.fillStyle = "#a3e635"; x.font = `bold ${e.zoom && e.zoom > 1 ? 15 : 12}px system-ui`; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, compacto ? 10 : 24, compacto ? fimDaFaixa * (z ?? 1) + 16 : 176) }
   if (e.pausado) {
     // escurece o quadro congelado; o menu de pausa (HTML, da página) fica por cima
     x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(0, 0, L, 540)

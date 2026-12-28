@@ -41,17 +41,21 @@ const SEGUNDOS = 9
 export function Dicas({ modo, toque }: { modo: ModoDica; toque: boolean }) {
   const chave = `autodash_v4_dica:${modo}`
   const [vista, setVista] = useState(() => ler(chave) === "1")
+  // no toque, a escola, o tutorial e a arrancada já abrem com o cartão deles no alto do meio (a lição,
+  // o estágio): o cartão da dica ficava por cima (e não conta como vista, para aparecer no computador)
+  const escondida = toque && (modo === "escola" || modo === "tutorial" || modo === "arrancada")
   useEffect(() => {
-    if (vista) return
+    if (vista || escondida) return
     const id = setTimeout(() => { gravar(chave, "1"); setVista(true) }, SEGUNDOS * 1000)
     return () => clearTimeout(id)
-  }, [vista, chave])
-  if (vista) return null
+  }, [vista, escondida, chave])
+  if (vista || escondida) return null
   const d = DICAS[modo]
   return (
-    <div className={`pointer-events-none absolute left-1/2 -translate-x-1/2 ${toque ? "top-[22%] w-[min(32rem,72%)]" : "bottom-[3%] w-[min(28rem,46%)]"} rounded-2xl bg-black/75 px-4 py-3 text-white`} role="status">
-      <div className="font-display text-[15px] font-bold">{d.titulo}</div>
-      <ul className="mt-1 space-y-0.5 text-[13px] text-white/85">{((toque && d.toque) || d.linhas).map((l) => <li key={l}>{l}</li>)}</ul>
+    <div className={`pointer-events-none absolute left-1/2 -translate-x-1/2 ${toque ? "top-[15%] w-[min(26rem,44%)] px-3 py-2" : "bottom-[3%] w-[min(28rem,46%)] px-4 py-3"} rounded-2xl bg-black/75 text-white`} role="status">
+      {/* no toque, menor e mais alto: entre a faixa do tempo e os botões do alto, acima da mensagem do meio */}
+      <div className={`font-display font-bold ${toque ? "text-[13px]" : "text-[15px]"}`}>{d.titulo}</div>
+      <ul className={`mt-1 space-y-0.5 text-white/85 ${toque ? "text-[11px] leading-snug" : "text-[13px]"}`}>{((toque && d.toque) || d.linhas).map((l) => <li key={l}>{l}</li>)}</ul>
     </div>
   )
 }

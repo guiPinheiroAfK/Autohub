@@ -15,6 +15,8 @@ interface Props {
   sinal: (a: AcaoSinal, desce: boolean) => void
   volante: (v: number | null) => void
   acao: (a: AcaoToque) => void
+  /** O botão Pular da aula da abertura: no toque fica no canto de baixo à esquerda, em cima dos sinais (embaixo no meio ele cobria a velocidade). */
+  pular?: { texto: string; rotulo: string; aoTocar: () => void } | null
 }
 
 /**
@@ -24,7 +26,7 @@ interface Props {
  * câmera e resgate no alto. Cada botão segura uma "tecla" enquanto o dedo está nele; vários dedos
  * ao mesmo tempo valem (virar acelerando).
  */
-export function Toque({ estado, opcoes, tocar, sinal, volante, acao }: Props) {
+export function Toque({ estado, opcoes, tocar, sinal, volante, acao, pular }: Props) {
   const e: EstadoToqueComNitro = estado
   // na aula da abertura, os botões que a lição pede piscam em rosa (aula-abertura.ts `acoes`)
   const pisca = (...as: string[]) => (e.aula?.some((a) => as.includes(a)) ? "ring-4 ring-[#ff3fbf] motion-safe:animate-pulse" : undefined)
@@ -34,11 +36,15 @@ export function Toque({ estado, opcoes, tocar, sinal, volante, acao }: Props) {
   return (
     <div className="pointer-events-none absolute inset-0 select-none" style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
       <div className="absolute bottom-3 left-3 flex flex-col items-start gap-3" style={bloco("bottom left")}>
+        {/* o Pular da aula em cima dos sinais: no alto ele caía em cima da faixa da aula */}
+        {pular && <Acao onClick={pular.aoTocar} rotulo={pular.rotulo} largo>{pular.texto.toUpperCase()}</Acao>}
+        {/* os sinais (buzina, farol e alerta) num grupo só, menor e mais apagado: são de vez em quando,
+            e os três botões soltos pesavam tanto quanto a direção (dono, 28/12: "HUD poluído") */}
         {!e.arrancada && (
-          <div className="flex gap-2">
-            <Segura rotulo="Buzina" aoSegurar={(s) => sinal("buzina", s)} className="h-11 w-11"><Megaphone className="size-5" /></Segura>
-            <Segura rotulo="Piscar farol" aoSegurar={(s) => sinal("farol", s)} className="h-11 w-11"><Zap className="size-5" /></Segura>
-            <Segura rotulo="Pisca-alerta" aoSegurar={(s) => s && sinal("alerta", true)} className={cn("h-11 w-11", e.alerta && "border-amber-400 text-amber-300")}><TriangleAlert className="size-5" /></Segura>
+          <div className="flex gap-1 rounded-full border border-white/15 bg-black/25 p-1 backdrop-blur-sm">
+            <Segura rotulo="Buzina" aoSegurar={(s) => sinal("buzina", s)} className="h-10 w-10 rounded-full border-0 text-white/75"><Megaphone className="size-4" /></Segura>
+            <Segura rotulo="Piscar farol" aoSegurar={(s) => sinal("farol", s)} className="h-10 w-10 rounded-full border-0 text-white/75"><Zap className="size-4" /></Segura>
+            <Segura rotulo="Pisca-alerta" aoSegurar={(s) => s && sinal("alerta", true)} className={cn("h-10 w-10 rounded-full border-0 text-white/60", e.alerta && "text-amber-300")}><TriangleAlert className="size-4" /></Segura>
           </div>
         )}
         {opcoes.direcao === "volante" ? <div className={cn("rounded-full", pisca("esq", "dir"))}><Volante volante={volante} sens={opcoes.sensibilidade} /></div>
@@ -78,11 +84,13 @@ export function Toque({ estado, opcoes, tocar, sinal, volante, acao }: Props) {
         {e.piloto && <Acao onClick={() => acao("piloto")} rotulo="Piloto de teste mostra" largo>VER</Acao>}
         {e.servico && <Acao onClick={() => acao("servico")} rotulo="O que a equipe faz na próxima parada" largo>{e.servico}</Acao>}
         {e.pneu && <Acao onClick={() => acao("pneu")} rotulo="Pneu da próxima parada" largo>{e.pneu.toUpperCase()}</Acao>}
+        {/* a oferta do box no alto, junto da parada: embaixo no meio ela cobria a velocidade */}
+        {e.box && !e.fim && <button type="button" onClick={() => acao("box")} className="pointer-events-auto flex h-10 items-center justify-center rounded-xl bg-red-600 px-3 font-display text-[12px] font-bold text-white shadow-lg">Ir ao box</button>}
         <Acao onClick={() => acao("resgate")} rotulo="Voltar para a pista"><LifeBuoy className="size-4" /></Acao>
         <Acao onClick={() => acao("camera")} rotulo="Trocar câmera"><Camera className="size-4" /></Acao>
         <Acao onClick={() => acao("pausa")} rotulo="Pausar"><Pause className="size-4" /></Acao>
       </div>
-      {(e.box || e.fim || e.assistir) && (
+      {(e.fim || e.assistir) && (
         <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2">
           {e.assistir && (
             <button
@@ -93,12 +101,12 @@ export function Toque({ estado, opcoes, tocar, sinal, volante, acao }: Props) {
               <Eye className="size-4" /> Assistir
             </button>
           )}
-          {(e.box || e.fim) && <button
+          {e.fim && <button
             type="button"
-            onClick={() => acao(e.fim ? "recomeca" : "box")}
+            onClick={() => acao("recomeca")}
             className="pointer-events-auto flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 font-display text-[14px] font-bold text-white shadow-lg"
           >
-            {e.fim ? <><RotateCcw className="size-4" /> {e.aula !== undefined ? "Ir ao lobby" : e.segue ? "Ver a tabela" : "Correr de novo"}</> : "Ir ao box"}
+            <RotateCcw className="size-4" /> {e.aula !== undefined ? "Ir ao lobby" : e.segue ? "Ver a tabela" : "Correr de novo"}
           </button>}
         </div>
       )}

@@ -227,13 +227,33 @@ function corpoEmCache(x: CanvasRenderingContext2D, ox: number, oy: number, k: nu
 }
 
 /**
- * Desenha o carrinho no quadro de 540 linhas, à direita no meio da altura, crescendo do canto
- * direito no celular deitado (`zoom`, hud-zoom.ts). Sem pneus e sem dano, nada.
+ * No HUD enxuto do toque (hud-zoom.ts hudCompacto) o carrinho só aparece quando algo está errado:
+ * um aviso que não seja só o pneu frio da saída, um furo, uma roda torta, uma zona amassada, o
+ * motor quebrado, o pneu gasto ou fora da temperatura boa, ou o tranco de uma batida agora.
  */
-export function desenharEstado(x: CanvasRenderingContext2D, W: number, H: number, c: Carro, zoom?: number) {
+export function carroComProblema(v: VistaDoCarro): boolean {
+  if (v.golpe > 0.05 || v.motorQuebrou) return true
+  if (v.avisos.some((a) => a.nivel !== "frio")) return true
+  if (v.zonas && Object.values(v.zonas).some((n) => n !== "bom")) return true
+  return v.rodas.some((r) => r.furo || r.calor === "quente" || r.pneu === "ruim" || r.pneu === "quente" || r.suspensao !== "metal")
+}
+
+/** Quanto o carrinho cresce no HUD enxuto (menos que o resto: fica no canto, só quando precisa). */
+const ZOOM_ESTADO_COMPACTO = 1.15
+
+/**
+ * Desenha o carrinho no quadro de 540 linhas, à direita no meio da altura, crescendo do canto
+ * direito no celular deitado (`zoom`, hud-zoom.ts). Sem pneus e sem dano, nada. No HUD enxuto
+ * (`compacto`), só com problema, menor e um pouco mais baixo: embaixo do mapa e acima do freio de mão.
+ */
+export function desenharEstado(x: CanvasRenderingContext2D, W: number, H: number, c: Carro, zoom?: number, compacto?: boolean) {
   const v = vistaDoCarro(c)
   if (!v) return
-  const s = H / 540, L = W / s, cy = 262
+  if (compacto) {
+    if (!carroComProblema(v)) return
+    zoom = Math.min(zoom ?? 1, ZOOM_ESTADO_COMPACTO)
+  }
+  const s = H / 540, L = W / s, cy = compacto ? 285 : 262
   // o carrinho fica no meio da altura, um pouco abaixo do mapa; os avisos à esquerda dele, para o
   // bloco não crescer para baixo (no celular deitado, embaixo estão os botões de freio e gás)
   const dx = L - 144, cy0 = cy + 2, w = M.corpoL, h = M.corpoA

@@ -19,6 +19,8 @@ import { desenharDrift } from "./hud-drift"
 import { desenharTutorial } from "./hud-tutorial"
 import { desenharEscola } from "./hud-escola"
 import { desenharAula } from "./hud-aula"
+import { dicaAtual } from "./aula-abertura"
+import { hudCompacto } from "./hud-zoom"
 import { aparelhoDe, nomeDoComando } from "./jogo-aula"
 import { desenharArrancada } from "./hud-arrancada"
 import { CORRIDA, penalidade, infracoes, posicaoDoJogador, voltaAtual } from "./corrida"
@@ -168,9 +170,16 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
   if (jg.espectador) { jg.hudEspectador(hc); return performance.now() - t0 }
   if (jg.ajudaAuto && velocidade(w.carro) > 15) { jg.ajudaAuto = false; jg.mostrarAjuda = false }
   if (jg.teclasAuto && velocidade(w.carro) > 15) { jg.teclasAuto = false; jg.mostrarTeclas = false; salvar(CHAVE_VIU_TECLAS, "1") }
+  // a posição e a volta da corrida: no HUD enxuto do toque elas vão para a faixa do alto (hud.ts)
+  const compacto = hudCompacto(jg.toquePx)
+  const placar = compacto && jg.corrida?.fase === "corrida" ? (() => {
+    const c = jg.corrida!, todos = jg.naCorrida(), volta = voltaAtual(c, todos[0].m, jg.pista.comprimento)
+    return { posicao: posicaoDoJogador(todos), total: todos.length, volta: `${volta + c.base}/${c.voltas + c.base}`, ultima: volta === c.voltas, penal: penalidade(c, w.cortes) }
+  })() : null
+  const aula = jg.aulaJogo?.aula
   // sugere o [R] quando o carro está parado fora do traçado
   desenharHud(jg.hud, hc.width, hc.height, w, {
-    toque: jg.toquePx, zoom: jg.zoomHud,
+    toque: jg.toquePx, zoom: jg.zoomHud, placar, cartaoNoMeio: (!!aula && aula.parte === "aula" && !!dicaAtual(aula)) || !!jg.escola || !!jg.tutorial || !!jg.drift,
     rebobinou: jg.voltaRebobinada !== null && jg.voltaRebobinada === w.voltaIni,
     semErro: jg.tutorial !== null,
     penalidade: w.soPenalidade ? CORRIDA.penalidade : null,
@@ -207,7 +216,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
     const c = jg.corrida, L = jg.pista.comprimento, todos = jg.naCorrida()
     const eu = todos[0]
     desenharCorrida(jg.hud, hc.width, hc.height, {
-      corrida: c, zoom: jg.zoomHud, t: w.t, comAviso: !!jg.avisoNaTela, foraDaLinha: w.voltaIni === null,
+      corrida: c, zoom: jg.zoomHud, compacto, t: w.t, comAviso: !!jg.avisoNaTela, foraDaLinha: w.voltaIni === null,
       volta: voltaAtual(c, eu.m, L), posicao: posicaoDoJogador(todos), total: todos.length,
       penal: penalidade(c, w.cortes), bandeira: jg.bandeiraNaTela(), resultado: c.fase === "fim" ? jg.resultadoDaCorrida() : null,
       rodape: jg.rodape(jg.aulaJogo ? "Enter vai para o lobby · Esc pausa" : jg.etapaValeu ? (jg.opcoes.prova?.daCarreira ? "Enter volta para a carreira" : "Enter segue para a tabela") : jg.opcoes.prova ? "Enter tenta de novo · Esc lobby" : "Enter corre de novo (com classificação) · Esc lobby"),
@@ -216,15 +225,15 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
       jg.avisoDeBox()
       const pit = jg.pista.pit, L = jg.pista.comprimento
       desenharPneus(jg.hud, hc.width, hc.height, {
-        zoom: jg.zoomHud, pneu: w.carro.pneu, box: w.box, temPit: !!pit, tecla: "4", dano: w.carro.dano,
+        zoom: jg.zoomHud, compacto, pneu: w.carro.pneu, box: w.box, temPit: !!pit, tecla: "4", dano: w.carro.dano,
         ofertaBox: !!jg.ofertaBox, ateEntrada: jg.boxChamado && pit ? ((pit.entra - w.proj.s) % L + L) % L : null,
         guincho: jg.destruidoEm === null ? null : Math.max(0, GUINCHO - (w.t - jg.destruidoEm)),
         resgate: jg.destruidoEm === null ? null : jg.cena.guinchoNaTela(w.carro),
       })
-      desenharEstado(jg.hud, hc.width, hc.height, w.carro, jg.zoomHud) // o carrinho: pneus, freio, suspensão, motor e lataria
+      desenharEstado(jg.hud, hc.width, hc.height, w.carro, jg.zoomHud, compacto) // o carrinho: pneus, freio, suspensão, motor e lataria
     }
   }
-  else if (jg.bandeirasValem || jg.scNaSalaComanda) { const b = jg.bandeiraNaTela(); if (b) desenharBandeira(jg.hud, hc.width, hc.height, b, w.t, jg.zoomHud) }
+  else if (jg.bandeirasValem || jg.scNaSalaComanda) { const b = jg.bandeiraNaTela(); if (b) desenharBandeira(jg.hud, hc.width, hc.height, b, w.t, jg.zoomHud, compacto) }
   if (jg.relogio) {
     const r = jg.relogio, m = melhorDoRelogio(r)
     desenharRelogio(jg.hud, hc.width, hc.height, {
@@ -235,7 +244,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
   if (jg.escola) desenharEscola(jg.hud, hc.width, hc.height, jg.escola, w.t, jg.cmdEscola, jg.rodape("Enter repete a lição · R volta ao começo · Esc lobby"))
   if (jg.aulaJogo?.aula.parte === "aula") {
     const ap = aparelhoDe(jg)
-    desenharAula(jg.hud, hc.width, hc.height, { aula: jg.aulaJogo.aula, t: w.t, nome: (ac) => nomeDoComando(jg, ac, ap), teclado: ap === "teclado", zoom: jg.zoomHud })
+    desenharAula(jg.hud, hc.width, hc.height, { aula: jg.aulaJogo.aula, t: w.t, nome: (ac) => nomeDoComando(jg, ac, ap), teclado: ap === "teclado", zoom: jg.zoomHud, compacto })
   }
   if (jg.tutorial) desenharTutorial(jg.hud, hc.width, hc.height, jg.tutorial, w.t, jg.rodape("Enter repete o tutorial · Esc lobby"))
   if (jg.arrancada) desenharArrancada(jg.hud, hc.width, hc.height, { rodape: jg.online ? jg.rodape("Esc sai da sala") : rodapeDeNovo(jg, "Enter corre de novo · Esc lobby"), a: jg.arrancada, recorde: jg.recordeArrancada, novoRecorde: jg.novoRecordeArrancada, rival: jg.online?.outros()[0]?.nome ?? "RIVAL", online: !!jg.online, totalOutro: jg.totalDoOutro(), sequencial: jg.mundo.carro.cambio.manual, re: jg.mundo.carro.cambio.re, calor: jg.arrancada.estagio ? jg.calorDoPneu : undefined, burnout: temBurnout(jg.mundo.carro.def) })

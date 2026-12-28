@@ -16,6 +16,12 @@ export interface DadosDaAula {
   teclado: boolean
   /** Quanto o HUD cresce (hud-zoom.ts: o celular deitado). */
   zoom: number
+  /**
+   * HUD enxuto do toque (hud-zoom.ts hudCompacto): a posição e a volta foram para a faixa do alto
+   * à esquerda, então a aula sobe para logo abaixo dos botões do alto, mais estreita (entre a faixa
+   * e o mapa) e mais baixa; a mensagem do meio (hud.ts) desce para embaixo dela.
+   */
+  compacto?: boolean
 }
 
 const ROTULO: Record<AcaoControle, string> = {
@@ -28,15 +34,17 @@ const ROSA = "#ff3fbf", CIANO = "#22e2ff"
  * do 80 pelo zoom), na escala desta tela (que cresce a partir do 0).
  */
 const topo = (zoom: number, z: number) => (80 + 78 * zoom) / z
+/** No HUD enxuto: o alto da aula em unidades de tela (abaixo dos botões do alto, ~50 px de tela); a mensagem do meio (hud.ts CENTRO_COMPACTO.comCartao) fica embaixo do cartão. */
+const TOPO_COMPACTO = 62
 
 export function desenharAula(x: CanvasRenderingContext2D, W: number, H: number, d: DadosDaAula) {
   const a = d.aula
   if (a.parte !== "aula") return
-  const z = Math.min(1.35, d.zoom), s = (H / 540) * z, L = W / s, TOPO = topo(Math.max(1, d.zoom), z)
+  const z = Math.min(1.35, d.zoom), s = (H / 540) * z, L = W / s, TOPO = d.compacto ? TOPO_COMPACTO / z : topo(Math.max(1, d.zoom), z)
   x.save(); x.scale(s, s)
   x.textAlign = "center"; x.textBaseline = "alphabetic"
   x.shadowColor = "rgba(0,0,0,.75)"; x.shadowBlur = 6
-  const w = Math.min(520, L - 24), px = L / 2 - w / 2
+  const w = Math.min(d.compacto ? 340 : 520, L - 24), px = L / 2 - w / 2
   // a faixa: a aula, as dicas (feitas em ciano, a de agora em rosa) e quanto o carro ajuda
   x.font = "bold 11px system-ui"; x.fillStyle = "#9ff5ff"
   const ajuda = Math.round(100 * Math.max(a.ajuda.volante, a.ajuda.pedais))

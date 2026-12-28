@@ -17,6 +17,8 @@ import { COMPOSTOS, type Pneu } from "./pneus"
 export interface EstadoPneus {
   /** Celular deitado: a pit lane cresce do alto no meio (hud-zoom.ts). */
   zoom?: number
+  /** HUD enxuto do toque (hud-zoom.ts hudCompacto): a escolha da parada sobe para baixo do texto da pit lane (embaixo ficam a velocidade e os botões). */
+  compacto?: boolean
   /** Sem pneu (sala com pneus desligados e dano ligado): só o dano e a pit lane. */
   pneu?: Pneu
   box: Box
@@ -52,7 +54,7 @@ function servicoDoBox(e: EstadoPneus): string {
 function escolhaDaParada(x: CanvasRenderingContext2D, L: number, e: EstadoPneus) {
   // embaixo, sobre o volante e o painel: no meio da tela tapava a pit lane e a vaga (dono, 16/12:
   // "não dá pra ver onde to indo")
-  const b = e.box, W = 330, H = e.pneu ? 78 : 56, x0 = L / 2 - W / 2, y = 540 - H - 10
+  const b = e.box, W = 330, H = e.pneu ? 78 : 56, x0 = L / 2 - W / 2, y = e.compacto ? 196 : 540 - H - 10
   x.save()
   x.shadowBlur = 0
   x.fillStyle = "rgba(10,14,22,.78)"; x.strokeStyle = "rgba(253,224,71,.55)"; x.lineWidth = 1.5
@@ -135,14 +137,15 @@ export function desenharPneus(x: CanvasRenderingContext2D, W: number, H: number,
     if (!b.trocou && (e.pneu || e.dano)) escolhaDaParada(x, L, e)
   } else if (e.ateEntrada != null) {
     x.font = "bold 16px system-ui"; x.fillStyle = "#fde047"
-    x.fillText(`BOX · entrada da pit lane em ${Math.round(e.ateEntrada)} m (à direita)`, L / 2, my)
+    x.fillText(e.compacto ? `BOX EM ${Math.round(e.ateEntrada)} m · à direita` : `BOX · entrada da pit lane em ${Math.round(e.ateEntrada)} m (à direita)`, L / 2, my)
     escolhaDaParada(x, L, e)
   } else if (e.ofertaBox && e.dano) {
     const d = e.dano, furos = d.furos.filter((f) => f).length
     x.font = "bold 18px system-ui"; x.fillStyle = "#fb923c"
     x.fillText(furos ? (furos > 1 ? "PNEUS FURADOS" : "PNEU FURADO") : d.rodas.some((r) => r >= 0.5) ? "RODA TORTA" : pastilhaGasta(d) ? "PASTILHA GASTA" : "CARRO DANIFICADO", L / 2, my)
     x.font = "12px system-ui"; x.fillStyle = "#e5e7eb"
-    x.fillText(`5: ir ao box (${servicoDoBox(e)}) · ignore para seguir`, L / 2, my + 18)
+    // no toque o botão "Ir ao box" já diz o que fazer: a linha curta não invade o carrinho do estado à direita
+    x.fillText(e.compacto ? `box ~${Math.max(1, Math.round(planoDaParada(!!e.pneu, e.dano, e.box.servico).total))} s · ou siga` : `5: ir ao box (${servicoDoBox(e)}) · ignore para seguir`, L / 2, my + 18)
   }
   x.restore()
 }
