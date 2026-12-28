@@ -14,6 +14,8 @@
 // o papel de parede com lambri, os quadros, a prateleira, as estrelas que brilham no teto, o neon
 // embaixo da cama, o notebook aceso, os controles e o transformador do autorama, os brinquedos
 // nos cantos. Três malhas a mais (paredes, decalques e brilhos): 9 → 12 chamadas.
+import { EFEITOS } from "./efeitos"
+import { fachoDaJanela, poeira } from "./raios3d"
 import {
   AdditiveBlending, type BufferGeometry, BufferGeometry as Geometria, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Points, PointsMaterial, type Scene, SRGBColorSpace, Vector3,
 } from "three"
@@ -188,6 +190,13 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
   const jan = { larg: 77, alto: 77, pe: 58 }, jx = Math.max(W + 60, Math.min(E - 60, cx - LX * 0.2))
   const py = Math.max(S + 60, Math.min(N - 60, cy + LY * 0.25))
   const luz = new LuzAssada({ W, E, S, N, chao, teto: Q.teto }, { x: jx, larg: jan.larg, pe: jan.pe, alto: jan.alto })
+  // o facho da lua pela janela, com a poeira flutuando nele (raios3d.ts; dono, 28/12)
+  if (EFEITOS.raios) {
+    const f = fachoDaJanela(s, { x: jx, larg: jan.larg, pe: jan.pe, alto: jan.alto }, S, chao)
+    f.geometry.computeBoundingBox()
+    const bb = f.geometry.boundingBox!, c = bb.getCenter(new Vector3()), meia = bb.getSize(new Vector3()).multiplyScalar(0.35)
+    poeira(s, c, meia, 0x9fb8ff)
+  }
   /** Os decalques (atlas do quarto: pôsteres, quadros, relógio, telas acesas) e os brilhos aditivos (halos, cones). */
   const decalques: BufferGeometry[] = [], brilhos: BufferGeometry[] = []
   const decalque = (nome: NomePedaco, larg: number, alto: number, m: Matrix4) => decalques.push(quadroUV(larg, alto, uvDe(nome), m))
@@ -413,6 +422,8 @@ export function quarto(s: Scene, p: Pista, _alt: Altura, manchas: Mancha[]): ((x
     brilhos.push(halo(150, 150, 0xffb35a, 0.24, new Matrix4().makeRotationX(-Math.PI / 2).setPosition(abajur.x, chao + 0.03, -abajur.y)))
     // (o facho para cima, um cone aceso até o teto, parecia holofote: no lugar, a roda de luz no teto)
     brilhos.push(coneDeLuz(11.6, A + 20.2, 17, A + 1.2, 0xffc27a, 0.12, 0.04, m))
+    // a poeira dourada em volta da cúpula (raios3d.ts)
+    if (EFEITOS.raios) poeira(s, new Vector3(abajur.x, chao + A + 22, -abajur.y), new Vector3(34, 22, 34), 0xffc27a)
     brilhos.push(halo(120, 120, 0xffc98a, 0.16, new Matrix4().makeRotationX(Math.PI / 2).setPosition(abajur.x, chao + Q.teto - 0.3, -abajur.y)))
     luz.fontes.push({ x: abajur.x, y: abajur.y, h: chao + A + 26, cor: [1.0, 0.64, 0.34], raio: 72, forca: 2.0 })
     luz.fontes.push({ x: abajur.x, y: abajur.y, h: chao + A + 40, cor: [1.0, 0.72, 0.45], raio: 40, forca: 0.5, livre: true }) // o que sai por cima da cúpula

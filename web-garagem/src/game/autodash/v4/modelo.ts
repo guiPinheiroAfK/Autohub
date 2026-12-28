@@ -13,6 +13,7 @@
 // junta os retrovisores e o detalhe com as peças foscas: não tem câmera de dentro nem troca de
 // pintura na corrida; estudo 12). As peças que
 // mudam de cor sozinhas (lanterna na freada) usam cor por vértice.
+import { comDiamantes } from "./diamantes"
 import {
   AdditiveBlending, Box3, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, PlaneGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
   InstancedMesh, Matrix4, Mesh, AddOperation, MixOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, ShaderChunk, Shape, Sphere, Vector3,
@@ -863,7 +864,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     }
     const dc = decalques({ numero: numeroTeto, placa })
     if (dc) chassi.add(dc)
-    const chama = new Mesh(juntar(pChama), new MeshBasicMaterial({ color: CORES.chama, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }))
+    const chama = new Mesh(juntar(pChama), comDiamantes(new MeshBasicMaterial({ color: CORES.chama, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false })))
     chama.position.set(fm ? fm.trasEscape : tras - 0.1, fm ? fm.yEscape : forma.escape.y, 0); chama.visible = false
     chassi.add(chama)
     g.userData.chamas = [chama]

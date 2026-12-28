@@ -8,6 +8,7 @@
 // cor lisa, uma malha só; o que é pintado (siglas, portas, manchas, sombras), outra, com o atlas de
 // subsolo-texturas.ts. Nenhuma luz de verdade: o tubo é cor própria; o halo e o reflexo no chão são
 // uma malha aditiva só.
+import { comInteriores } from "./interiores"
 import {
   AdditiveBlending, BufferAttribute, type BufferGeometry, BufferGeometry as Geometria, DoubleSide, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, RepeatWrapping, type Scene, CanvasTexture, SRGBColorSpace,
 } from "three"
@@ -324,7 +325,8 @@ export function subsolo(s: Scene, p: Pista, _alt: Altura): ((x: number, y: numbe
   if (fundos.length) s.add(new Mesh(juntar(fundos), new MeshBasicMaterial({ map: texRuaDeFora(), fog: false })))
   if (fachadas.length) {
     const g = new Geometria(); g.setAttribute("position", new BufferAttribute(new Float32Array(fachadas), 3)); g.setAttribute("uv", new BufferAttribute(new Float32Array(uvFachada), 2))
-    s.add(new Mesh(g, new MeshBasicMaterial({ map: texFachada(), side: DoubleSide, fog: false })))
+    // cada janela acesa abre para uma sala (interiores.ts): 16 janelas por 1 de uv
+    s.add(new Mesh(g, comInteriores(new MeshBasicMaterial({ map: texFachada(), side: DoubleSide, fog: false }), [16, 16], "mapa")))
   }
 
   // ── pilares na grade, onde cabem (fora da faixa do guincho e longe da pista): a saia zebrada,

@@ -16,6 +16,7 @@ import { type Pista, pontoLateral } from "./pista"
 import { type Altura, sorteio, texHalo } from "./cenario-pecas"
 import { type Rede, bloco, cilindro, juntar, redeDeSocorro } from "./posto-guincho3d"
 import { texFachadaNoite } from "./texturas"
+import { comInteriores } from "./interiores"
 import { PECAS, type VidaDaTerra } from "./fundo-vivo"
 import { morroDaFavela } from "./cenario-porto"
 
@@ -301,7 +302,8 @@ export function cidade(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     fachadas.push({ i, lado, dist, larg, h: C.predios[k] })
     if (comVaga) vagas.push({ i, lado, dist: lim + 1.4 })
   }
-  const matPredio = new MeshLambertMaterial({ map: fachada, emissiveMap: acesas, emissive: 0xffffff })
+  // cada janela acesa abre para uma sala (interiores.ts): 8 janelas por 1 de uv
+  const matPredio = comInteriores(new MeshLambertMaterial({ map: fachada, emissiveMap: acesas, emissive: 0xffffff }), [8, 8], "emissivo")
   const cor = new Color()
   for (const t of tipos) {
     if (!t.lista.length) continue

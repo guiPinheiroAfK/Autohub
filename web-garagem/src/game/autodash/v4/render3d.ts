@@ -53,6 +53,11 @@ import { PASSO, type Pista, type Projecao, pontoLateral, projetar } from "./pist
 import { muroDoLado, naFrenteDasGaragens, portaDasGaragens } from "./pit"
 import type { Dano } from "./dano"
 import { Pedacos } from "./pedacos3d"
+import { EFEITOS } from "./efeitos"
+import { LequeDoSol } from "./raios3d"
+import { FitasDeAr } from "./fitas3d"
+import { ENCOSTAS, comEncostas } from "./encostas"
+import { RAYLEIGH, marcarRayleigh } from "./rayleigh"
 import { beiradasDa, desceu } from "./beirada"
 import { QUARTO } from "./cenario-quarto"
 import { plantarTufos } from "./grama3d"
@@ -190,6 +195,12 @@ const EMOCAO = {
 export class Cena3D {
   readonly renderer: WebGLRenderer
   readonly scene = new Scene()
+  /** O azul da distância a marcar na cena no primeiro quadro (rayleigh.ts); 0 depois. */
+  private forcaRayleigh = 0
+  /** Os raios do sol baixo (raios3d.ts), ou null. */
+  private leque: LequeDoSol | null = null
+  /** As fitas de ar da asa do jogador (fitas3d.ts), ou null. */
+  private fitas: FitasDeAr | null = null
   readonly camera = new PerspectiveCamera(62, 16 / 9, 0.3, 2500)
   private carro: Group
   private fantasma: Group
@@ -365,6 +376,10 @@ export class Cena3D {
     this.ligarAcabamento()
     s.background = new Color(amb.horizonte)
     s.fog = new Fog(amb.horizonte, amb.neblina[0], amb.neblina[1])
+    this.forcaRayleigh = EFEITOS.rayleigh && !amb.interior ? (amb.escuro ? RAYLEIGH.noite : 1) : 0
+    // o leque de raios do sol baixo, ao ar livre e no seco (raios3d.ts; dono, 28/12)
+    if (EFEITOS.raios && !amb.interior && !amb.escuro && clima.tempo === "seco" && LequeDoSol.quer(amb.sol.pos)) this.leque = new LequeDoSol(s, amb.sol.pos)
+    if (EFEITOS.fitas && !amb.interior && clima.tempo === "chuva") this.fitas = new FitasDeAr(s)
     this.luzCeu = new HemisphereLight(amb.ceuLuz, amb.chaoLuz, amb.hemisferio); this.forcaCeu = amb.hemisferio
     this.solComSombra = !amb.escuro && !amb.interior
     s.add(this.luzCeu, new AmbientLight(0xffffff, amb.ambiente))
@@ -413,6 +428,8 @@ export class Cena3D {
       brilhoDaNeve(this.terreno.malha.material as MeshLambertMaterial)
       this.terreno.malha.name = "terreno"
       variarChao(this.terreno.malha.material as MeshLambertMaterial, neve ? "neve" : "chao", this.nivel)
+      // a encosta íngreme vira a rocha do bioma (encostas.ts; dono, 28/12)
+      if (EFEITOS.encostas) comEncostas(this.terreno.malha.material as MeshLambertMaterial, neve ? "neve" : (amb.chao in ENCOSTAS.rocha ? amb.chao : "grama"))
       this.sombras.marcarChao(this.terreno.malha)
       s.add(this.terreno.malha)
     }
@@ -674,7 +691,7 @@ export class Cena3D {
   /** A vitrine (F8) recomeça a cena da largada: o pessoal volta para o grid. */
   reiniciarGrade() { if (this.grade) { this.grade.saindo = null; this.grade.grupo.visible = false } }
   /** A vitrine recomeça a cena da batida: as peças do chão somem. */
-  limparDestrocos() { this.destrocos.limpar(); this.pedacos.limpar(); this.pneusDaBarreira?.restaurar() }
+  limparDestrocos() { this.destrocos.limpar(); this.pedacos.limpar(); this.fitas?.limpar(); this.pneusDaBarreira?.restaurar() }
   /** Quantos rivais a cena tem montados (a vitrine F8 usa o 1º na batida de rival). */
   get quantosRivais() { return this.rivais.length }
 
@@ -1240,6 +1257,9 @@ export class Cena3D {
 
   /** Desenha um quadro. `fantasma` é a pose do fantasma, ou null. */
   desenhar(c: Carro, freando: boolean, fantasma: { x: number; y: number; psi: number } | null, dt: number, i = 0) {
+    // o azul da distância (rayleigh.ts): no primeiro quadro, com a cena inteira montada; ao ar livre
+    if (this.forcaRayleigh > 0) { marcarRayleigh(this.scene, this.forcaRayleigh); this.forcaRayleigh = 0 }
+    this.leque?.quadro(this.camera, this.tempo)
     this.renderer.info.reset?.() // as contas do quadro inteiro (cena, acabamento e espelho)
     // na rodovia não há traçado: o caminho é a faixa, e a linha passaria por cima do trânsito
     this.linha.pintar(c, i, this.linhaVisivel && !this.emReplay && this.pista.def.id !== PISTA_RODOVIA.id)
@@ -1316,10 +1336,15 @@ export class Cena3D {
     ;((g.userData.chamas as Mesh[] | undefined) ?? []).forEach((m, k) => {
       const cor = (m.material as MeshBasicMaterial).color, quer = nitro !== null ? CHAMA_NITRO.cor : CORES.chama
       if (cor.getHex() !== quer) cor.setHex(quer)
+      // os diamantes de choque (diamantes.ts) acendem no nitro
+      const md = m.material as MeshBasicMaterial
+      if (md.userData.uNitro) { md.userData.uNitro.value = nitro !== null ? 1 : 0; md.userData.uTempoD.value = this.tempo }
       m.visible = forca > 0.02
       if (m.visible) { const tr = 0.85 + 0.15 * Math.sin(this.tempo * 90 + k * 2.1); m.scale.set((0.5 + 1.1 * forca) * tr, (0.8 + 0.4 * forca) * tr, 0.8 + 0.4 * forca) }
     })
     if (!this.emReplay) this.particulas.vaporDoEscape(c, g, h)
+    // as fitas de ar nas pontas da asa, na chuva e rápido (fitas3d.ts)
+    this.fitas?.quadro(g, c.def, velocidade(c) * 3.6, !this.emReplay, h, this.camera.position)
     this.fantasma.visible = !!fantasma
     if (fantasma) {
       this.dicaFantasma = projetar(p, fantasma.x, fantasma.y, this.dicaFantasma).i

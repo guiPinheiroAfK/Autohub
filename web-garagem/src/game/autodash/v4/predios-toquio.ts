@@ -16,6 +16,7 @@
 //
 // E cada prédio tem o quanto de luz acende (`luz`), a altura do andar deslocada (os andares de dois
 // vizinhos não se alinham) e, nos do tipo loja de departamento, a textura esticada na altura dele.
+import { comInteriores } from "./interiores"
 import { BoxGeometry, type BufferAttribute, CanvasTexture, ClampToEdgeWrapping, InstancedBufferAttribute, MeshLambertMaterial, RepeatWrapping, SRGBColorSpace } from "three"
 
 /** Os tipos de fachada: a coluna de cada um no atlas. */
@@ -105,7 +106,8 @@ export function materialDePredios(): MeshLambertMaterial {
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vLuz;")
   }
   m.customProgramCacheKey = () => "predios-toquio"
-  return m
+  // cada janela acesa abre para uma sala (interiores.ts): o atlas tem 8 colunas de 8 janelas
+  return comInteriores(m, [8 * COLUNAS, 8], "emissivo")
 }
 
 /**
