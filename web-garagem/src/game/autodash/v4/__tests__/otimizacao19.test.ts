@@ -121,7 +121,10 @@ describe("as pistas novas: os carros parados em blocos", () => {
     // 27/12 (dono: "a garagem tem colunas demais"): a grade de pilares mais aberta, as vagas no meio
     // do andar, a rua pelas aberturas, e a calçada atrás da barreira no Centro sem a tela; 137 230 e
     // 41 412 antes. Os tetos por quadro abaixo continuam os mesmos
-    expect(medidas.subsolo.todo.tri).toBe(140106)
+    // 28/12 (dono: subir o nível da garagem): vigas, batentes, portas, manchas, reflexos dos tubos; o
+    // teto passou à metade da resolução e a zebra dos pilares virou pintura. Subsolo: 140 106 →
+    // 131 150 no total, 107 447 → 102 333 por quadro e 13,4 → 12,4 chamadas por quadro
+    expect(medidas.subsolo.todo.tri).toBe(131150)
     expect(medidas.subsolo.todo.chamadas).toBeLessThanOrEqual(11 + 5)
     expect(medidas.centro.todo.tri).toBe(45096)
     expect(medidas.centro.todo.chamadas).toBeLessThanOrEqual(17 + 2)
