@@ -23,6 +23,16 @@ export const TUFOS = {
   alto: [0.3, 0.55] as const,
 }
 
+/**
+ * Os tufos dos outros biomas (dono, 28/12: "melhorar a qualidade do terreno dos outros biomas;
+ * quanto mais imersivo melhor"): o capim da restinga no Litoral e o capim seco da caatinga no
+ * Sertão, que só verdeja na chuva. `densidade`: fração da da grama (o Sertão é ralo).
+ */
+export const TUFOS_DO_BIOMA = {
+  restinga: { densidade: 0.8, tom: { verao: [0x4a6e2a, 0xb8c46a], primavera: [0x4a742c, 0xc0d070], outono: [0x6a6a34, 0xd6c27a], inverno: [0x5e6440, 0xc4b88a] } },
+  terra: { densidade: 0.45, tom: { verao: [0x7a5a34, 0xd8bd7c], primavera: [0x6a6a34, 0xc8c070], outono: [0x80603a, 0xdcc084], inverno: [0x76603e, 0xcdb88a] }, chuva: [0x3e6a26, 0x9cc85a] },
+} as const satisfies Record<string, { densidade: number; tom: Record<Clima["estacao"], readonly [number, number]>; chuva?: readonly [number, number] }>
+
 /** O tom da folha por estação: o pé e a ponta. */
 const TOM: Record<Clima["estacao"], [number, number]> = {
   verao: [0x3c7a2a, 0xa6d86a], primavera: [0x40822c, 0xb0e070], outono: [0x6a6a2c, 0xcfc06a], inverno: [0x55603e, 0xa8b088],
@@ -34,8 +44,8 @@ function sorteio(semente: number) {
 }
 
 /** Uma touceira de 1 m de alto: seis folhas largas em leque, cada uma um triângulo, o pé escuro e a ponta clara. */
-function touceira(e: Clima["estacao"]): BufferGeometry {
-  const [pe, ponta] = TOM[e], pos: number[] = [], cor: number[] = []
+function touceira([pe, ponta]: [number, number]): BufferGeometry {
+  const pos: number[] = [], cor: number[] = []
   const rgb = (c: number) => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255]
   const cp = rgb(pe), cq = rgb(ponta)
   for (let k = 0; k < 6; k++) {
@@ -53,10 +63,12 @@ function touceira(e: Clima["estacao"]): BufferGeometry {
 }
 
 /** Planta os tufos em volta da pista. `evitar`: onde já há alguma coisa no chão. */
-export function plantarTufos(s: Scene, p: Pista, c: Clima, alt: Altura, evitar: (x: number, y: number) => boolean, nivel: NivelGrafico) {
+export function plantarTufos(s: Scene, p: Pista, c: Clima, alt: Altura, evitar: (x: number, y: number) => boolean, nivel: NivelGrafico, chao: "grama" | "restinga" | "terra" = "grama") {
   if (nivel === "baixo" || c.tempo === "neve" || temCalcada(p)) return
+  const bioma = chao === "grama" ? null : TUFOS_DO_BIOMA[chao]
+  const tom: [number, number] = bioma ? [...((chao === "terra" && c.tempo === "chuva" ? TUFOS_DO_BIOMA.terra.chuva : bioma.tom[c.estacao]))] : TOM[c.estacao]
   const rnd = sorteio(4021 + p.n), T = TUFOS, passo = p.comprimento / p.n
-  const n = Math.round(p.comprimento * T.porMetro[nivel])
+  const n = Math.round(p.comprimento * T.porMetro[nivel] * (bioma?.densidade ?? 1))
   const longe = (x: number, y: number, folga: number) => { for (let j = 0; j < p.n; j += 4) if ((p.x[j] - x) ** 2 + (p.y[j] - y) ** 2 < folga * folga) return false; return true }
   const itens: { m: Matrix4; cor: number }[] = [], o = new Object3D()
   for (let k = 0; k < n * 2; k++) {
@@ -79,5 +91,5 @@ export function plantarTufos(s: Scene, p: Pista, c: Clima, alt: Altura, evitar: 
       itens.push({ m: o.matrix.clone(), cor: (v << 16) | (v << 8) | Math.round(v * (0.85 + rnd() * 0.15)) })
     }
   }
-  emBlocos(s, touceira(c.estacao), new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), itens)
+  emBlocos(s, touceira(tom), new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), itens)
 }

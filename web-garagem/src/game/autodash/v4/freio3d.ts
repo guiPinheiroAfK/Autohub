@@ -12,7 +12,7 @@
 // Com o dano ligado o disco da frente é o da física (dano.ts `Dano.disco`, estudo 22: o que cede
 // quente), e o desenho só segue ele; o de trás continua a conta daqui.
 
-import { type BufferGeometry, Color, Float32BufferAttribute, InstancedBufferAttribute, type InstancedMesh, MeshLambertMaterial } from "three"
+import { type BufferGeometry, Color, Float32BufferAttribute, InstancedBufferAttribute, type InstancedMesh, MeshPhongMaterial } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Carro } from "./carro"
 
@@ -58,6 +58,8 @@ export function comDisco(pecas: BufferGeometry[], fundo: BufferGeometry | null, 
     const N = g.getAttribute("normal"), d = new Float32Array(g.getAttribute("position").count)
     if (brilha && N) for (let k = 0; k < N.count; k++) d[k] = Math.abs(N.getZ(k)) > 0.9 ? 1 : 0
     g.setAttribute("disco", new Float32BufferAttribute(d, 1))
+    // o reflexo de metal (rodas3d.ts ACABAMENTO_RODA): quem não marcou é borracha, sem reflexo
+    if (!g.getAttribute("metal")) g.setAttribute("metal", new Float32BufferAttribute(new Float32Array(d.length), 1))
     return g
   }
   const todas = [...pecas.map((p) => marcar(p, false)), ...(fundo ? [marcar(fundo, true)] : []), ...(fechado ? [marcar(fechado, false)] : [])]
@@ -66,17 +68,23 @@ export function comDisco(pecas: BufferGeometry[], fundo: BufferGeometry | null, 
   return g
 }
 
-/** O material das rodas: cor por vértice e, nos vértices do disco, o `brilho` da roda como luz própria. */
-export function materialDaRoda(): MeshLambertMaterial {
-  const m = new MeshLambertMaterial({ vertexColors: true })
+/**
+ * O material das rodas: cor por vértice, nos vértices do disco o `brilho` da roda como luz própria
+ * e, onde a roda é metal (atributo `metal`), o reflexo do sol (Phong; a borracha não reflete).
+ */
+export const REFLEXO_RODA = { brilho: 70, cor: 0x9a9a9a }
+
+export function materialDaRoda(): MeshPhongMaterial {
+  const m = new MeshPhongMaterial({ vertexColors: true, shininess: REFLEXO_RODA.brilho, specular: REFLEXO_RODA.cor })
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
-      .replace("void main() {", "attribute float disco;\nattribute vec3 brilho;\nvarying vec3 vBrilho;\nvoid main() {\n  vBrilho = brilho * disco;")
+      .replace("void main() {", "attribute float disco;\nattribute float metal;\nattribute vec3 brilho;\nvarying vec3 vBrilho;\nvarying float vMetal;\nvoid main() {\n  vBrilho = brilho * disco;\n  vMetal = metal;")
     s.fragmentShader = s.fragmentShader
-      .replace("void main() {", "varying vec3 vBrilho;\nvoid main() {")
+      .replace("void main() {", "varying vec3 vBrilho;\nvarying float vMetal;\nvoid main() {")
       .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive + vBrilho;")
+      .replace("material.specularColor = specular;", "material.specularColor = specular * vMetal;")
   }
-  m.customProgramCacheKey = () => "roda-com-disco"
+  m.customProgramCacheKey = () => "roda-com-disco-metal"
   return m
 }
 

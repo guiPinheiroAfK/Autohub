@@ -3,7 +3,7 @@
 // A roda continua uma malha instanciada para as quatro (cor por vértice, o disco que avermelha
 // do freio3d.ts); a pinça não gira com a roda, então é uma segunda malha instanciada (1 chamada,
 // só no carro do jogador), posta pelo pivô (esterça e tomba junto, não gira).
-import { BoxGeometry, type BufferGeometry, CircleGeometry, Color, CylinderGeometry, InstancedMesh, MeshLambertMaterial, RingGeometry } from "three"
+import { BoxGeometry, type BufferGeometry, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, InstancedMesh, MeshLambertMaterial, RingGeometry } from "three"
 import { peca } from "./feicao"
 import { comDisco } from "./freio3d"
 import { letrasNoPneu } from "./estetica3d"
@@ -32,6 +32,28 @@ export const CORES_RODA = { disco: 0x44474d, labioUsinado: 0x7a7f87 }
 
 /** O lábio do aro: a fração de dentro do raio do aro (a malha tem o lábio polido mais largo). */
 export const LABIO = { comum: 0.88, malha: 0.82 }
+
+/**
+ * A roda um pouco mais de verdade sem um triângulo a mais (dono, 28/12: "só deixar levemente mais
+ * real"; o BRASA com tudo ligado já fica a 33 triângulos dos 5 mil): o aro e os raios brilham como
+ * metal (`metal`: a força do reflexo, materialDaRoda em freio3d.ts), o disco de freio um pouco; o
+ * pneu ganha sombra pintada nos vértices: a banda clareia para o lado de fora (o ombro pegando
+ * luz) e o flanco escurece junto do aro (a borracha some para dentro). Fatores sobre a cor.
+ */
+export const ACABAMENTO_RODA = { metal: { aro: 1, disco: 0.35 }, banda: { dentro: 0.75, fora: 1.25 }, flanco: { aro: 0.6, borda: 1.15 } }
+
+/** O quanto a peça brilha como metal (o atributo `metal`, por vértice). */
+function metal<T extends BufferGeometry>(g: T, k: number): T {
+  g.setAttribute("metal", new Float32BufferAttribute(new Float32Array(g.getAttribute("position").count).fill(k), 1))
+  return g
+}
+
+/** Escurece/clareia a cor dos vértices de `g` pelo fator que `f` dá a cada posição. */
+function sombrear(g: BufferGeometry, f: (x: number, y: number, z: number) => number) {
+  const p = g.getAttribute("position"), c = g.getAttribute("color")
+  for (let k = 0; k < p.count; k++) { const m = f(p.getX(k), p.getY(k), p.getZ(k)); c.setXYZ(k, Math.min(1, c.getX(k) * m), Math.min(1, c.getY(k) * m), Math.min(1, c.getZ(k) * m)) }
+  return g
+}
 
 /** Lados do pneu e do aro (a banda e o flanco têm os mesmos lados: as bordas casam). */
 const LADOS_PNEU = 18, LADOS_ARO = 12
@@ -62,12 +84,12 @@ export function geometriaDaRoda(R: number, larguraPneu: number, fracAro: number,
   raio.setIndex(Array.from(raio.index!.array).slice(24, 30))
   // os raios em pares (`duplo`) abrem 0,07 rad para cada lado do lugar do raio
   const angulos = Array.from({ length: ar.raios }, (_, k) => (k * 2 * Math.PI) / ar.raios).flatMap((a) => (ar.duplo ? [a - 0.07, a + 0.07] : [a]))
-  const raios = angulos.map((a) => peca(raio, [0, 0, 0], { rz: a, cor: corAro }))
+  const raios = angulos.map((a) => metal(peca(raio, [0, 0, 0], { rz: a, cor: corAro }), ACABAMENTO_RODA.metal.aro))
   const extras: BufferGeometry[] = []
   // o cubo, onde os braços se encontram (por cima deles)
-  if (ar.raios) extras.push(peca(naFace(new CircleGeometry(rA * 0.2, 6), CAMADAS_RODA.labio), [0, 0, 0], { cor: corAro }))
+  if (ar.raios) extras.push(metal(peca(naFace(new CircleGeometry(rA * 0.2, 6), CAMADAS_RODA.labio), [0, 0, 0], { cor: corAro }), ACABAMENTO_RODA.metal.aro))
   // o lábio do aro, por fora dos raios: a borda que faz a roda ler como roda (o aro fechado já tem a borda)
-  if (!ar.disco) extras.push(peca(naFace(new RingGeometry(rA * labioDe, rA, LADOS_ARO, 1), CAMADAS_RODA.labio), [0, 0, 0], { cor: corDoLabio(corAro) }))
+  if (!ar.disco) extras.push(metal(peca(naFace(new RingGeometry(rA * labioDe, rA, LADOS_ARO, 1), CAMADAS_RODA.labio), [0, 0, 0], { cor: corDoLabio(corAro) }), ACABAMENTO_RODA.metal.aro))
   // a roda de aço: os furos escuros em volta do cubo, por cima do disco
   if (ar.furos) for (let k = 0; k < ar.furos; k++) {
     const a = (k * 2 * Math.PI) / ar.furos, d = rA * 0.6
@@ -76,8 +98,12 @@ export function geometriaDaRoda(R: number, larguraPneu: number, fracAro: number,
   const marca = letras === null ? [] : letrasNoPneu(R, larguraPneu, letras, fracAro, 1)
   // o fundo do aro, que aparece entre os raios, é o disco de freio e avermelha com o calor
   // (freio3d.ts), na mesma malha. O aro fechado ("Disco", "Aço") não deixa ver: o fundo leva a cor dele
-  const pneu = [peca(banda, [0, 0, 0], { cor: CORES.pneu }), peca(flanco, [0, 0, 0], { cor: CORES.pneu })]
-  return comDisco([...pneu, ...raios, ...marca, ...extras], ar.disco ? null : peca(fundo, [0, 0, 0], { cor: CORES_RODA.disco }), ar.disco ? peca(fundo, [0, 0, 0], { cor: corAro }) : null)
+  const A = ACABAMENTO_RODA
+  const pneu = [
+    sombrear(peca(banda, [0, 0, 0], { cor: CORES.pneu }), (_x, _y, z) => (z > 0 ? A.banda.fora : A.banda.dentro)),
+    sombrear(peca(flanco, [0, 0, 0], { cor: CORES.pneu }), (x, y) => (Math.hypot(x, y) < (rA + R) / 2 ? A.flanco.aro : A.flanco.borda)),
+  ]
+  return comDisco([...pneu, ...raios, ...marca, ...extras], ar.disco ? null : metal(peca(fundo, [0, 0, 0], { cor: CORES_RODA.disco }), A.metal.disco), ar.disco ? metal(peca(fundo, [0, 0, 0], { cor: corAro }), A.metal.aro) : null)
 }
 
 /** A cor da pinça à mostra: a escolhida, a grafite do aro "Pinça à mostra", ou null (não aparece, como hoje). */

@@ -31,6 +31,8 @@ export type Peca =
 export interface PistaDef {
   id: string
   nome: string
+  /** Onde a pista passa no alto a borda some e o carro pode cair (beirada.ts). */
+  beirada?: boolean
   largura: number      // m de asfalto
   grama: number        // m de grama de cada lado até o muro
   /** Pit lane na reta dos boxes (pit.ts): só nos autódromos com boxes e grama larga. */
@@ -409,6 +411,8 @@ export const PISTA_QUARTO: PistaDef = {
   largura: 10,
   grama: 1.5, // a aba do autorama até a borda
   ambiente: "quarto",
+  // em cima da pilha de livros a borda do autorama some: dá para cair no taco (beirada.ts)
+  beirada: true,
   pecas: [
     { tipo: "reta", m: 0, livre: true, nome: "Reta do Tapete", alt: 0 },
     { tipo: "arco", raio: 22, graus: 90, nome: "Curva da Cômoda", alt: 0 },

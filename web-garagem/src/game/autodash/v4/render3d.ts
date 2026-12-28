@@ -53,6 +53,8 @@ import { PASSO, type Pista, type Projecao, pontoLateral, projetar } from "./pist
 import { muroDoLado, naFrenteDasGaragens, portaDasGaragens } from "./pit"
 import type { Dano } from "./dano"
 import { Pedacos } from "./pedacos3d"
+import { beiradasDa, desceu } from "./beirada"
+import { QUARTO } from "./cenario-quarto"
 import { plantarTufos } from "./grama3d"
 import { amassarCarro } from "./amassado"
 import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox, type SomDaEquipe } from "./equipe3d"
@@ -451,11 +453,17 @@ export class Cena3D {
     const pit = pista.pit, fundoGaragens = portaDasGaragens(pista) + GARAGEM_3D.fundo + 4
     const naGaragem = (x: number, y: number) => { if (!pit) return false; const pr = projetar(pista, x, y); return naFrenteDasGaragens(pit, pr.s, pr.lado) && Math.abs(pr.lado) < fundoGaragens }
     const rede = redeDeSocorro(pista, (x, y) => cen.evitar(x, y) || naGaragem(x, y), this.terreno.altura, pista.def.id !== PISTA_ARRANCADA.id && pista.def.id !== PISTA_RODOVIA.id)
+    // (dono, 28/12: "a zebra fica clipando por cima do chão às vezes"): a 1–1,5 cm do asfalto, de
+    // longe a profundidade não separa uma da outra (no Quarto a câmera vê a centenas de metros) e o
+    // chão ganhava em pedaços. A pintura vai para a frente no teste de profundidade (polygon offset).
+    // A linha da beira pega a luz da cena (era sem luz: de noite e dentro de casa, com o brilho do
+    // Alto, o branco puro estourava num risco aceso)
+    const pintado = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }
     for (const lado of [-1, 1]) {
-      s.add(new Mesh(faixa(pista, lado * (m - 0.35), lado * (m - 0.15), 0.01), new MeshBasicMaterial({ color: COR.linha })))
+      s.add(new Mesh(faixa(pista, lado * (m - 0.35), lado * (m - 0.15), 0.01), new MeshLambertMaterial({ color: COR.linha, ...pintado })))
       // zebra nas curvas: por dentro e por fora, 3 m de cada cor
       const naCurva = (i: number) => Math.abs(pista.k[i]) > 1 / 400
-      s.add(new Mesh(faixa(pista, lado * m, lado * (m + 1.1), 0.015, naCurva, (i) => (Math.floor(i / 3) % 2 ? COR.zebraA : COR.zebraB)), vc(new MeshLambertMaterial())))
+      s.add(new Mesh(faixa(pista, lado * m, lado * (m + 1.1), 0.015, naCurva, (i) => (Math.floor(i / 3) % 2 ? COR.zebraA : COR.zebraB)), vc(new MeshLambertMaterial(pintado))))
       // caixa de brita por fora das curvas que a pista pede, do fim da zebra até o muro
       if (pista.brita.some((b) => b === lado)) {
         const brita = texBrita(); brita.anisotropy = aniso
@@ -467,7 +475,7 @@ export class Cena3D {
         const noEscape = (i: number) => pista.escape[i] === lado
         const z0 = m + 1.1, z1 = pista.muro - 0.2
         s.add(new Mesh(faixa(pista, lado * z0, lado * z1, 0.011, noEscape, TOM_ASFALTO), matAsfalto))
-        const pinta = vc(new MeshLambertMaterial())
+        const pinta = vc(new MeshLambertMaterial(pintado))
         const azul = Math.min(z1, z0 + ESCAPE_PINTURA.azul), vermelho = Math.min(z1, azul + ESCAPE_PINTURA.vermelho)
         s.add(new Mesh(faixa(pista, lado * z0, lado * azul, 0.013, noEscape, () => (neve ? 0x8fa6c4 : ESCAPE_PINTURA.corAzul)), pinta))
         if (vermelho > azul) s.add(new Mesh(faixa(pista, lado * azul, lado * vermelho, 0.013, noEscape, () => (neve ? 0xc49a9a : ESCAPE_PINTURA.corVermelho)), pinta))
@@ -475,7 +483,9 @@ export class Cena3D {
       const [muroA, muroB] = amb.muro ?? [COR.muro, COR.muroFaixa]
       // na frente das garagens (pit.ts) o muro dá lugar a elas (a física segue com ele: é a porta)
       const passo = pista.comprimento / pista.n
-      const semMuro = (i: number) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passo, lado, 0)) && !noVao(rede, i, lado)
+      // no alto da pilha de livros do Quarto a borda some (beirada.ts): dá para cair
+      const beira = beiradasDa(pista)
+      const semMuro = (i: number) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passo, lado, 0)) && !noVao(rede, i, lado) && !beira?.[i]
       const geoMuro = parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), semMuro)
       // no Quarto a borda laranja do autorama pega a luz assada do abajur (cenario-quarto.ts): embaixo
       // da cama ela escurece junto com o chão, em vez de brilhar por igual (pacote I, 28/12)
@@ -537,7 +547,7 @@ export class Cena3D {
     const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y), temMuro, this.nivel)
     const evitar = (x: number, y: number) => evitarCen(x, y) || arredor(x, y) || daEstacao(x, y)
     // os tufos de grama no Médio e no Alto (grama3d.ts; dono, 28/12: "a grama poderia ter um up")
-    if (amb.chao === "grama") plantarTufos(s, pista, clima, this.terreno.altura, evitar, this.nivel)
+    if (amb.chao === "grama" || amb.chao === "restinga" || amb.chao === "terra") plantarTufos(s, pista, clima, this.terreno.altura, evitar, this.nivel, amb.chao)
     plantarArvores(s, pista, this.terreno, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve)
     // a torcida de todas as arquibancadas e da grade: uma malha, animada no shader (torcida3d.ts)
     const cadaAssento = Math.max(1, Math.round(1 / NIVEIS[this.nivel].torcida))
@@ -1247,6 +1257,11 @@ export class Cena3D {
       g.rotation.x += k.fi
       g.position.y += k.y - h * Math.cos(k.fi)
       g.position.x -= h * Math.sin(k.fi) * Math.sin(c.psi); g.position.z -= h * Math.sin(k.fi) * Math.cos(c.psi)
+    }
+    // caindo da beirada (beirada.ts): desce até o taco e tomba de bico
+    if (c.queda != null) {
+      g.position.y -= desceu(c.queda, Math.max(0, g.position.y - QUARTO.chao - 0.05))
+      g.rotation.x += Math.min(1.2, c.queda * 1.4) * 0.35; g.rotation.z -= Math.min(1.2, c.queda * 1.4)
     }
     if (this.equipe) g.position.y += this.equipe.ergueDe(-1) // no macaco do box (equipe3d.ts)
     this.soltarDestrocos(c, g, Math.min(dt, 1 / 30), i)

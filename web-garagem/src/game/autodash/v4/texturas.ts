@@ -138,6 +138,23 @@ export const texGrama = (e: Clima["estacao"] = "verao") => textura(512, (x, a) =
 }, 6000 / 24)
 
 /**
+ * Uma mancha macia (elipse com degradê até sumir), repetida nas bordas para o ladrilho emendar.
+ * O degradê termina na mesma cor, transparente: para "rgba(0,0,0,0)" o meio puxava para o cinza
+ * e a neve ficava suja (28/12). Os chãos dos outros biomas usavam círculos de borda dura, que,
+ * repetidos a cada 24 m, liam como bolinhas carimbadas no campo: agora são estas.
+ */
+function manchaMacia(x: CanvasRenderingContext2D, T: number, cx: number, cy: number, rx: number, ry: number, ang: number, cor: string) {
+  for (const dx of [-T, 0, T]) for (const dy of [-T, 0, T]) {
+    if (cx + dx + rx < 0 || cx + dx - rx > T || cy + dy + rx < 0 || cy + dy - rx > T) continue
+    x.save(); x.translate(cx + dx, cy + dy); x.rotate(ang); x.scale(1, ry / rx)
+    const g = x.createRadialGradient(0, 0, 0, 0, 0, rx)
+    g.addColorStop(0, cor); g.addColorStop(1, cor.replace(/,[^,]*\)$/, ",0)"))
+    x.fillStyle = g; x.fillRect(-rx, -rx, 2 * rx, 2 * rx)
+    x.restore()
+  }
+}
+
+/**
  * Neve no chão (dono, 08/12: "neve com textura, não essas coisas que só deixam o mapa branco"; 28/12:
  * "a neve em si, a que está por cima da grama, está feia"). Era cinza, com os traços duros das ondas
  * e do capim que, repetidos a cada 24 m, viravam riscos brancos pelo campo todo. Agora é neve
@@ -148,18 +165,7 @@ export const texGrama = (e: Clima["estacao"] = "verao") => textura(512, (x, a) =
 export const texNeve = () => textura(512, (x, a) => {
   const T = 512
   x.fillStyle = "#f2f6fb"; x.fillRect(0, 0, T, T)
-  // manchas macias, repetidas nas bordas para emendar
-  const mancha = (cx: number, cy: number, rx: number, ry: number, ang: number, cor: string) => {
-    for (const dx of [-T, 0, T]) for (const dy of [-T, 0, T]) {
-      x.save(); x.translate(cx + dx, cy + dy); x.rotate(ang); x.scale(1, ry / rx)
-      const g = x.createRadialGradient(0, 0, 0, 0, 0, rx)
-      // termina na mesma cor, transparente: para "rgba(0,0,0,0)" o meio do degradê puxava para o
-      // cinza e a neve toda ficava suja
-      g.addColorStop(0, cor); g.addColorStop(1, cor.replace(/,[^,]*\)$/, ",0)"))
-      x.fillStyle = g; x.fillRect(-rx, -rx, 2 * rx, 2 * rx)
-      x.restore()
-    }
-  }
+  const mancha = (cx: number, cy: number, rx: number, ry: number, ang: number, cor: string) => manchaMacia(x, T, cx, cy, rx, ry, ang, cor)
   // o relevo largo: sombra azul e luz, em duas escalas
   for (let k = 0; k < 18; k++) mancha(a() * T, a() * T, 90 + a() * 120, 90 + a() * 120, 0, a() > 0.5 ? "rgba(206,220,240,.4)" : "rgba(255,255,255,.75)")
   // as ondas do vento: faixas compridas e borradas, a sombra azul de um lado e a luz do outro
@@ -200,10 +206,9 @@ export const texLamaDeNeve = () => textura(512, (x, a) => {
 /** Concreto da cidade: placas de 4 m com junta, manchas e grão (a Rua do Porto). */
 export const texConcreto = () => textura(512, (x, a) => {
   x.fillStyle = "#8d8f94"; x.fillRect(0, 0, 512, 512)
-  for (let k = 0; k < 50; k++) {
-    x.fillStyle = a() > 0.5 ? "rgba(40,40,48,.16)" : "rgba(200,200,210,.10)"
-    x.beginPath(); x.arc(a() * 512, a() * 512, 10 + a() * 50, 0, 7); x.fill()
-  }
+  // manchas macias de sujeira e de concreto lavado, e umas de óleo, pequenas e escuras
+  for (let k = 0; k < 50; k++) { const rr = 14 + a() * 60; manchaMacia(x, 512, a() * 512, a() * 512, rr, rr * (0.5 + a() * 0.5), a() * 3, a() > 0.5 ? "rgba(40,40,48,.22)" : "rgba(205,205,214,.16)") }
+  for (let k = 0; k < 10; k++) { const rr = 5 + a() * 12; manchaMacia(x, 512, a() * 512, a() * 512, rr, rr * 0.7, a() * 3, "rgba(20,20,26,.3)") }
   for (let k = 0; k < 12000; k++) { const g = Math.trunc(100 + a() * 90); x.fillStyle = `rgba(${g},${g},${g + 6},.5)`; x.fillRect(a() * 512, a() * 512, 1, 1) }
   x.fillStyle = "rgba(30,30,36,.55)"
   for (let k = 0; k < 6; k++) { x.fillRect(k * 512 / 6, 0, 2, 512); x.fillRect(0, k * 512 / 6, 512, 2) }
@@ -216,10 +221,9 @@ export const texConcreto = () => textura(512, (x, a) => {
  */
 export const texAreia = (t: Clima["tempo"] = "seco") => textura(512, (x, a) => {
   x.fillStyle = t === "chuva" ? "#a8936c" : "#d9c193"; x.fillRect(0, 0, 512, 512)
-  for (let k = 0; k < 60; k++) {
-    x.fillStyle = a() > 0.6 ? "rgba(150,120,80,.16)" : "rgba(250,235,200,.18)"
-    x.beginPath(); x.arc(a() * 512, a() * 512, 15 + a() * 60, 0, 7); x.fill()
-  }
+  for (let k = 0; k < 60; k++) { const rr = 20 + a() * 70; manchaMacia(x, 512, a() * 512, a() * 512, rr, rr * (0.4 + a() * 0.5), 0.4 + (a() - 0.5) * 0.4, a() > 0.6 ? "rgba(150,120,80,.22)" : "rgba(250,235,200,.24)") }
+  // as marolas que o vento desenha na areia: faixas finas e macias, todas para o mesmo lado
+  for (let k = 0; k < 40; k++) { const cx = a() * 512, cy = a() * 512, L = 30 + a() * 60; manchaMacia(x, 512, cx, cy + 3, L, 3 + a() * 2, 0.4, "rgba(160,130,90,.2)"); manchaMacia(x, 512, cx, cy, L, 2.5 + a() * 2, 0.4, "rgba(255,246,220,.3)") }
   for (let k = 0; k < 9000; k++) { const g = a(); x.fillStyle = g > 0.5 ? "rgba(255,244,214,.45)" : "rgba(150,122,82,.4)"; x.fillRect(a() * 512, a() * 512, 1, 1) }
   for (let k = 0; k < 90; k++) { // tufos de capim da restinga
     const cx = a() * 512, cy = a() * 512
@@ -254,14 +258,8 @@ const RESTINGA: Record<Clima["estacao"], { fundo: string; mato: [string, string]
 export const texRestinga = (e: Clima["estacao"] = "verao") => textura(512, (x, a) => {
   const t = RESTINGA[e]
   x.fillStyle = t.fundo; x.fillRect(0, 0, 512, 512)
-  for (let k = 0; k < 26; k++) { // clareiras de areia
-    x.fillStyle = a() > 0.5 ? "rgba(214,190,140,.55)" : "rgba(196,176,128,.4)"
-    x.beginPath(); x.arc(a() * 512, a() * 512, 10 + a() * 38, 0, 7); x.fill()
-  }
-  for (let k = 0; k < 70; k++) { // moitas e manchas de mato
-    x.fillStyle = a() > 0.5 ? t.mato[0] : t.mato[1]
-    x.beginPath(); x.arc(a() * 512, a() * 512, 6 + a() * 30, 0, 7); x.fill()
-  }
+  for (let k = 0; k < 26; k++) { const rr = 14 + a() * 46; manchaMacia(x, 512, a() * 512, a() * 512, rr, rr * (0.5 + a() * 0.5), a() * 3, a() > 0.5 ? "rgba(214,190,140,.6)" : "rgba(196,176,128,.45)") } // clareiras de areia
+  for (let k = 0; k < 70; k++) { const rr = 8 + a() * 34; manchaMacia(x, 512, a() * 512, a() * 512, rr, rr * (0.6 + a() * 0.4), a() * 3, a() > 0.5 ? t.mato[0] : t.mato[1]) } // moitas e manchas de mato
   for (let k = 0; k < 9000; k++) { const g = a(); x.fillStyle = g > 0.55 ? t.fio[0] : g > 0.2 ? t.fio[1] : "rgba(220,200,150,.4)"; x.fillRect(a() * 512, a() * 512, 1, 2) }
   if (t.flores) for (let k = 0; k < 160; k++) { x.fillStyle = t.flores[k % t.flores.length]; x.fillRect(a() * 512, a() * 512, 2, 2) }
 }, 6000 / 24)
@@ -274,10 +272,9 @@ export const texRestinga = (e: Clima["estacao"] = "verao") => textura(512, (x, a
 export const texTerra = (e: Clima["estacao"] = "verao", t: Clima["tempo"] = "seco") => textura(512, (x, a) => {
   const chuva = t === "chuva"
   x.fillStyle = chuva ? "#8a5a3a" : "#b07a50"; x.fillRect(0, 0, 512, 512)
-  for (let k = 0; k < 50; k++) { // manchas de terra mais clara e mais escura
-    x.fillStyle = a() > 0.5 ? "rgba(200,150,105,.3)" : "rgba(120,72,44,.25)"
-    x.beginPath(); x.arc(a() * 512, a() * 512, 14 + a() * 50, 0, 7); x.fill()
-  }
+  for (let k = 0; k < 50; k++) { const rr = 18 + a() * 60; manchaMacia(x, 512, a() * 512, a() * 512, rr, rr * (0.5 + a() * 0.5), a() * 3, a() > 0.5 ? "rgba(200,150,105,.36)" : "rgba(120,72,44,.3)") } // terra mais clara e mais escura
+  // pedrinhas: um ponto claro com a sombra embaixo
+  for (let k = 0; k < 260; k++) { const px = a() * 512, py = a() * 512, rr = 1 + a() * 2.2; x.fillStyle = "rgba(70,44,30,.45)"; x.fillRect(px, py + 1, rr + 1, rr); x.fillStyle = a() > 0.5 ? "rgba(214,200,180,.8)" : "rgba(170,150,130,.8)"; x.fillRect(px, py, rr, rr) }
   // as rachaduras da terra seca: linhas quebradas que se encontram
   x.strokeStyle = chuva ? "rgba(70,40,25,.35)" : "rgba(92,54,32,.55)"; x.lineWidth = 1.2
   for (let k = 0; k < 70; k++) {
@@ -294,7 +291,7 @@ export const texTerra = (e: Clima["estacao"] = "verao", t: Clima["tempo"] = "sec
     x.fillStyle = capim[k % 2]
     for (let f = 0; f < 8; f++) x.fillRect(cx + (a() - 0.5) * 12, cy + (a() - 0.5) * 7, 1, 3 + a() * 5)
   }
-  if (chuva) for (let k = 0; k < 40; k++) { x.fillStyle = "rgba(70,120,45,.35)"; x.beginPath(); x.arc(a() * 512, a() * 512, 10 + a() * 30, 0, 7); x.fill() }
+  if (chuva) for (let k = 0; k < 40; k++) { const rr = 12 + a() * 34; manchaMacia(x, 512, a() * 512, a() * 512, rr, rr * 0.7, a() * 3, "rgba(70,120,45,.4)") }
   if (e === "primavera" && !chuva) for (let k = 0; k < 120; k++) { x.fillStyle = ["#facc15", "#ffffff", "#f472b6"][k % 3]; x.fillRect(a() * 512, a() * 512, 2, 2) }
 }, 6000 / 24)
 
@@ -328,27 +325,48 @@ function pontilhar(x: CanvasRenderingContext2D, a: () => number, T: number, n: n
 
 /**
  * Taco do Quarto (estudo 19, frente 1): tábuas de madeira no chão, na escala do brinquedo (~1:64:
- * a tábua de 7 cm vira ~4,8 m). Cinco tábuas por ladrilho de 24 m, com emenda desencontrada, veio e
- * a fresta escura entre elas.
+ * a tábua de 7 cm vira ~4,8 m). Cinco tábuas por ladrilho de 24 m, com emenda desencontrada.
+ * Dono, 28/12 ("subir a qualidade do cenário do quarto"): o veio era um risco reto e a tábua uma
+ * cor chapada. Agora o veio ondula pela tábua, há nós com os anéis em volta, a tábua tem o
+ * chanfro (a borda mais escura, o meio com o brilho do verniz) e manchas macias de uso.
  */
 export const texTaco = () => textura(512, (x, a) => {
-  const tons = ["#9a6334", "#a86e3b", "#8c5a2f", "#b0763f", "#93602f"]
-  const L = 512 / 5
+  const T = 512, tons = ["#9a6334", "#a86e3b", "#8c5a2f", "#b0763f", "#93602f"]
+  const L = T / 5
   for (let f = 0; f < 5; f++) {
     // a emenda de cada fileira cai num lugar diferente (o desenho de tábua corrida)
-    const corte = a() * 512
-    for (const [y0, x0, w] of [[f * L, -512 + corte, 512], [f * L, corte, 512]] as const) {
+    const corte = a() * T
+    for (const [y0, x0, w] of [[f * L, -T + corte, T], [f * L, corte, T]] as const) {
+      x.save(); x.beginPath(); x.rect(x0, y0, w, L); x.clip()
       x.fillStyle = tons[Math.floor(a() * tons.length)]; x.fillRect(x0, y0, w, L)
-      // o veio: riscos compridos um pouco mais claros ou escuros, ao longo da tábua
-      for (let k = 0; k < 40; k++) {
-        x.fillStyle = a() > 0.5 ? "rgba(60,32,12,.18)" : "rgba(255,220,170,.10)"
-        x.fillRect(x0 + a() * w, y0 + a() * L, 30 + a() * 120, 1 + (a() > 0.8 ? 1 : 0))
+      // o verniz: o meio da tábua mais claro, as bordas do chanfro mais escuras
+      const v = x.createLinearGradient(0, y0, 0, y0 + L)
+      v.addColorStop(0, "rgba(50,26,10,.32)"); v.addColorStop(0.12, "rgba(255,225,180,0)"); v.addColorStop(0.45, "rgba(255,228,186,.12)")
+      v.addColorStop(0.88, "rgba(255,225,180,0)"); v.addColorStop(1, "rgba(40,20,8,.38)")
+      x.fillStyle = v; x.fillRect(x0, y0, w, L)
+      // o veio: linhas que ondulam ao longo da tábua, umas escuras e umas claras
+      x.lineWidth = 1
+      for (let k = 0; k < 26; k++) {
+        const yb = y0 + 4 + a() * (L - 8), amp = 1 + a() * 4, onda = 60 + a() * 140, fase = a() * 7
+        x.strokeStyle = a() > 0.4 ? `rgba(58,30,12,${0.12 + a() * 0.14})` : `rgba(255,222,172,${0.06 + a() * 0.08})`
+        x.beginPath()
+        for (let px = x0; px <= x0 + w; px += 8) { const py = yb + Math.sin(px / onda + fase) * amp; if (px === x0) x.moveTo(px, py); else x.lineTo(px, py) }
+        x.stroke()
       }
+      // um ou dois nós: o miolo escuro e os anéis que o veio contorna
+      for (let k = 0, nk = a() > 0.45 ? 1 + (a() > 0.7 ? 1 : 0) : 0; k < nk; k++) {
+        const cx = x0 + a() * w, cy = y0 + L * (0.3 + a() * 0.4), r = 3 + a() * 4
+        for (let q = 4; q >= 1; q--) { x.strokeStyle = `rgba(60,30,10,${0.1 + 0.06 * (4 - q)})`; x.beginPath(); x.ellipse(cx, cy, r * q * 1.8, r * q * 0.6, 0, 0, 7); x.stroke() }
+        x.fillStyle = "rgba(50,24,8,.7)"; x.beginPath(); x.ellipse(cx, cy, r, r * 0.7, 0, 0, 7); x.fill()
+      }
+      x.restore()
       x.fillStyle = "rgba(40,22,8,.75)"; x.fillRect(x0 + w - 2, y0, 2, L)
     }
-    x.fillStyle = "rgba(40,22,8,.8)"; x.fillRect(0, f * L, 512, 3)
+    x.fillStyle = "rgba(40,22,8,.8)"; x.fillRect(0, f * L, T, 3)
   }
-  pontilhar(x, a, 512, 3000, "rgba(255,230,190,.12)", "rgba(50,28,10,.14)")
+  // o uso: manchas macias, umas mais gastas (claras) e umas mais escuras
+  for (let k = 0; k < 14; k++) { const r = 30 + a() * 70; manchaMacia(x, T, a() * T, a() * T, r, r * 0.6, a() * 3, a() > 0.5 ? "rgba(255,226,180,.1)" : "rgba(50,26,10,.12)") }
+  pontilhar(x, a, T, 3000, "rgba(255,230,190,.12)", "rgba(50,28,10,.14)")
 }, 6000 / 24)
 
 /**
