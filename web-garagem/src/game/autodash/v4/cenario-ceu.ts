@@ -1,23 +1,78 @@
 // AutoDash V4 — o que fica longe: céu, estrelas, lua, nuvens, balões, morros e a cidade no horizonte.
 import {
-  BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, DoubleSide, IcosahedronGeometry, Float32BufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Points, PointsMaterial, SphereGeometry,
+  BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, DoubleSide, IcosahedronGeometry, Float32BufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Points, PointsMaterial, ShaderMaterial, SphereGeometry, Vector3,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Ambiente } from "./ambiente"
 import { sorteio } from "./cenario-pecas"
+import { EFEITOS } from "./efeitos"
 
-/** Céu: esfera por dentro com degradê do horizonte ao zênite. */
+/**
+ * O céu e o sol (dono, 29/12: "céu também precisa dar um UP"). A esfera por dentro com o degradê
+ * do horizonte ao zênite (as mesmas cores de antes, que a névoa também usa: o horizonte do céu é a
+ * cor da névoa) e, de dia, o sol no rumo da luz da cena: o disco, o halo em volta e o céu mais
+ * claro do lado dele, perto do horizonte (o sol baixo do fim de tarde acende o horizonte todo dali).
+ * Com o céu fechado o disco some e fica só a claridade; de noite e dentro de casa, sem sol.
+ */
+export const CEU = {
+  /** Tamanho do disco (graus de raio) e o brilho dele (acima de 1: o bloom do Alto pega). */
+  disco: 1.1, brilhoDisco: 2.4,
+  /** O halo: o largo (expoente baixo) e o justo em volta do disco. */
+  haloLargo: [10, 0.16] as const, haloJusto: [120, 0.5] as const,
+  /** A claridade do horizonte do lado do sol (expoente no ângulo e força), mais forte com o sol baixo. */
+  horizonte: [2.5, 0.22] as const,
+  /** Quanto do sol fica por tempo (o disco; a claridade fica mais). */
+  tempo: { seco: [1, 1], nublado: [0, 0.45], chuva: [0, 0.18], neve: [0, 0.3] } as Record<string, readonly [number, number]>,
+}
+
+const CEU_VERT = /* glsl */ `
+varying vec3 vDir;
+void main() {
+  vDir = normalize(position);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`
+const CEU_FRAG = /* glsl */ `
+uniform vec3 uZenite;
+uniform vec3 uHorizonte;
+uniform vec3 uSolDir;
+uniform vec3 uSolCor;
+uniform float uDisco;
+uniform float uClaro;
+varying vec3 vDir;
+void main() {
+  vec3 d = normalize(vDir);
+  float h = max(d.y, 0.0);
+  vec3 c = mix(uHorizonte, uZenite, pow(h, 0.6));
+  float a = max(dot(d, uSolDir), 0.0);
+  float baixo = 1.0 - smoothstep(0.0, 0.6, uSolDir.y); // o sol baixo acende mais o horizonte
+  float perto = pow(1.0 - h, 4.0);
+  c += uSolCor * uClaro * (pow(a, ${CEU.haloLargo[0].toFixed(1)}) * ${CEU.haloLargo[1].toFixed(2)} + pow(a, ${CEU.haloJusto[0].toFixed(1)}) * ${CEU.haloJusto[1].toFixed(2)});
+  c += uSolCor * uClaro * pow(a, ${CEU.horizonte[0].toFixed(1)}) * perto * ${CEU.horizonte[1].toFixed(2)} * (0.5 + baixo);
+  float disco = smoothstep(${Math.cos((CEU.disco * 1.25 * Math.PI) / 180).toFixed(6)}, ${Math.cos((CEU.disco * Math.PI) / 180).toFixed(6)}, a) * uDisco;
+  c = mix(c, uSolCor * ${CEU.brilhoDisco.toFixed(2)}, disco);
+  gl_FragColor = vec4(c, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`
+
+/** Céu: esfera por dentro com degradê do horizonte ao zênite e o sol (de dia, ao ar livre). */
 export function ceu(raio: number, amb: Ambiente): Mesh {
   const g = new SphereGeometry(raio, 32, 16)
-  const pos = g.getAttribute("position"), cores = new Float32Array(pos.count * 3)
-  const a = new Color(amb.horizonte), b = new Color(amb.zenite), c = new Color()
-  for (let i = 0; i < pos.count; i++) {
-    const h = Math.max(0, pos.getY(i) / raio)
-    c.copy(a).lerp(b, Math.pow(h, 0.6))
-    cores.set([c.r, c.g, c.b], i * 3)
-  }
-  g.setAttribute("color", new BufferAttribute(cores, 3))
-  return new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false }))
+  const sol = EFEITOS.sol && !amb.escuro && !amb.interior
+  const [disco, claro] = sol ? CEU.tempo[amb.clima?.tempo ?? "seco"] ?? [1, 1] : [0, 0]
+  const mat = new ShaderMaterial({
+    vertexShader: CEU_VERT, fragmentShader: CEU_FRAG, side: BackSide, fog: false, depthWrite: false,
+    uniforms: {
+      uZenite: { value: new Color(amb.zenite) }, uHorizonte: { value: new Color(amb.horizonte) },
+      uSolDir: { value: new Vector3(...amb.sol.pos).normalize() }, uSolCor: { value: new Color(amb.sol.cor) },
+      uDisco: { value: disco }, uClaro: { value: claro },
+    },
+  })
+  const m = new Mesh(g, mat)
+  m.name = "ceu"
+  return m
 }
 
 /** Anel de morros baixos no horizonte, em duas camadas (a de trás mais clara). */
@@ -138,14 +193,59 @@ export function estrelas(raio: number): Points {
 }
 
 /** Nuvens: bolas brancas achatadas, em grupos. */
+/**
+ * As nuvens de longe, iluminadas pelo sol (o lado dele mais claro e quente, a barriga mais escura)
+ * e andando devagar em volta da pista com o vento (`NUVENS.gira` rad/s, render3d.ts as gira pelo
+ * nome "nuvens"). Antes eram uma cor chapada e paradas no céu.
+ */
+export const NUVENS = { gira: 0.0016, sombra: 0.24, luz: 0.12, quente: 0.12 }
+
+const NUVEM_VERT = /* glsl */ `
+varying vec3 vN;
+void main() {
+  // a normal da nuvem achatada (a inversa da escala: sem isso o topo e a barriga viravam lado)
+  mat3 mi = mat3(instanceMatrix);
+  vec3 nn = normal / vec3(dot(mi[0], mi[0]), dot(mi[1], mi[1]), dot(mi[2], mi[2]));
+  vN = normalize(mat3(modelMatrix) * mi * nn);
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+}
+`
+const NUVEM_FRAG = /* glsl */ `
+uniform vec3 uCor;
+uniform vec3 uSolCor;
+uniform vec3 uSolDir;
+uniform float uOpaco;
+varying vec3 vN;
+void main() {
+  vec3 n = normalize(vN);
+  float l = max(dot(n, uSolDir), 0.0);
+  // o branco de antes no lado do sol; a barriga mais escura; o lado de lá um pouco mais apagado
+  vec3 c = uCor * (1.0 - ${NUVENS.sombra.toFixed(2)} * (0.5 - 0.5 * n.y) - ${NUVENS.luz.toFixed(2)} * (1.0 - l));
+  c += uSolCor * ${NUVENS.quente.toFixed(2)} * l * l;
+  gl_FragColor = vec4(c, uOpaco);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`
+
 export function nuvens(cx: number, cy: number, raio: number, amb: Ambiente): InstancedMesh {
   const rnd = sorteio(91), N = 70
-  const m = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshBasicMaterial({ color: amb.nuvem, fog: false, transparent: true, opacity: 0.92 }), N)
+  // de noite o sol é a lua (fraca): quase sem lado iluminado
+  const solK = amb.escuro ? 0.25 : 1
+  const mat = new ShaderMaterial({
+    vertexShader: NUVEM_VERT, fragmentShader: NUVEM_FRAG, transparent: true, fog: false,
+    uniforms: { uCor: { value: new Color(amb.nuvem) }, uSolCor: { value: new Color(amb.sol.cor).multiplyScalar(solK) }, uSolDir: { value: new Vector3(...amb.sol.pos).normalize() }, uOpaco: { value: 0.92 } },
+  })
+  // com a chave desligada, a cor chapada de antes (a página de comparação)
+  const m = new InstancedMesh(new IcosahedronGeometry(1, 1), EFEITOS.nuvensLonge ? mat : new MeshBasicMaterial({ color: amb.nuvem, fog: false, transparent: true, opacity: 0.92 }), N)
+  if (!EFEITOS.nuvensLonge) mat.dispose()
+  // o centro da malha no meio da pista: girar a malha leva as nuvens em volta dela
+  m.position.set(cx, 0, -cy)
   const o = new Object3D()
   let k = 0
   for (let n = 0; n < amb.nuvens; n++) {
     const t = rnd() * Math.PI * 2, d = raio * (0.6 + rnd() * 1.4), y = 260 + rnd() * 160
-    const x = cx + Math.cos(t) * d, z = -(cy + Math.sin(t) * d)
+    const x = Math.cos(t) * d, z = -Math.sin(t) * d
     for (let q = 0; q < 5 && k < N; q++, k++) {
       const s = 30 + rnd() * 40
       o.position.set(x + (rnd() - 0.5) * 120, y + rnd() * 15, z + (rnd() - 0.5) * 60)
@@ -154,6 +254,9 @@ export function nuvens(cx: number, cy: number, raio: number, amb: Ambiente): Ins
     }
   }
   m.count = k
+  m.frustumCulled = false // as instâncias vão longe do centro da malha
+  m.name = "nuvens"
+  m.userData.gira = EFEITOS.nuvensLonge
   return m
 }
 

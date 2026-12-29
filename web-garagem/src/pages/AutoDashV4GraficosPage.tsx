@@ -45,6 +45,8 @@ const ONDE: Record<Efeito, { dica: string; pista: string; tempo: Tempo; hora?: H
   espelho: { dica: "o asfalto molhado espelhando carros e postes (Alto)", pista: "shibuya", tempo: "chuva" },
   nuvens: { dica: "o céu cinza e baixo na chuva e na neve", pista: "serra-longa", tempo: "chuva" },
   refletores: { dica: "o cone de luz dos postes, de noite e na chuva", pista: "internacional", tempo: "chuva", hora: "noite" },
+  sol: { dica: "olhando para o sol: o disco, o halo e o horizonte claro", pista: "serra-longa", tempo: "seco" },
+  nuvensLonge: { dica: "as nuvens de longe com o lado do sol claro, andando", pista: "proto-1", tempo: "seco" },
 }
 
 /** O carro que anda sozinho: o mundo e o piloto, só refeitos ao trocar de pista. */

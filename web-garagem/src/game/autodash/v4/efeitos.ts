@@ -22,6 +22,10 @@ export const EFEITOS = {
   nuvens: true,
   /** O cone de luz dos refletores no ar, de noite (refletores3d.ts). */
   refletores: true,
+  /** O sol no céu: o disco, o halo e o horizonte claro do lado dele (cenario-ceu.ts). */
+  sol: true,
+  /** As nuvens de longe iluminadas pelo sol e andando com o vento (cenario-ceu.ts). */
+  nuvensLonge: true,
 }
 
 export type Efeito = keyof typeof EFEITOS
@@ -37,6 +41,8 @@ export const NOME_EFEITO: Record<Efeito, string> = {
   espelho: "Asfalto espelho",
   nuvens: "Céu carregado",
   refletores: "Facho dos refletores",
+  sol: "Sol no céu",
+  nuvensLonge: "Nuvens com luz e vento",
 }
 
 // para fotografar o antes: "autodash-v4-sem-efeitos" no localStorage com os nomes separados por vírgula

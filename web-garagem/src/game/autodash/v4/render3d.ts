@@ -21,7 +21,7 @@ import { SUSPENSAO, mola, porG, puloDe, rolagemDe, suspender } from "./suspensao
 import type { PainelDeBordo } from "./painel3d"
 import { esquentarFreios, sujarPneus } from "./freio3d"
 import { type CorDoPainel, PaineisDeBandeira } from "./bandeiras3d"
-import { AmbientLight, Box3, BoxGeometry, Float32BufferAttribute, BufferGeometry, Color, MeshPhongMaterial, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight, Euler, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Quaternion, PlaneGeometry, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from "three"
+import { AmbientLight, Box3, BoxGeometry, Float32BufferAttribute, BufferGeometry, Color, MeshPhongMaterial, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight, Euler, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, PerspectiveCamera, Quaternion, PlaneGeometry, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from "three"
 import { forcaDaBatida, forcaDaRaspa, temPneus } from "./bordas"
 import { type Carro, type CarroDef, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { soltar } from "./soltar"
@@ -44,6 +44,7 @@ import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
 import { ChuvaNaPista, MOLHADO, luzesNaChuvaNa } from "./molhado3d"
 import { EspelhoMolhado, malhasDoMaterial } from "./espelho3d"
 import { CeuCarregado } from "./nuvens3d"
+import { NUVENS } from "./cenario-ceu"
 import { FACHO } from "./refletores3d"
 import { ALERTA, SEM_SINAIS, type Sinais } from "./sinais"
 import { LuzesSinais } from "./sinais3d"
@@ -325,6 +326,8 @@ export class Cena3D {
   private alturaDoEspelho = 0
   /** O teto de nuvem baixo da chuva, da neve e do nublado (nuvens3d.ts), Médio e Alto. */
   private ceuCarregado: CeuCarregado | null = null
+  /** As nuvens de longe (cenario-ceu.ts), que giram devagar em volta da pista com o vento. */
+  private nuvensDeLonge: Object3D | null = null
   /** As luzes na chuva cuidam do halo dos faróis (sem os Points de antes). */
   private haloNaChuva = false
   /** O material da borda das vagas do jogador (pisca). */
@@ -491,6 +494,8 @@ export class Cena3D {
     // portões de serviço abrem vão no muro e na tela (posto-guincho3d.ts)
     const cen = montarCenario(s, pista, this.terreno.altura, amb, corChao)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
+    const nuv = s.getObjectByName("nuvens")
+    this.nuvensDeLonge = nuv?.userData.gira ? nuv : null
     if (!leve && EFEITOS.nuvens && CeuCarregado.quer(clima.tempo, !!amb.interior)) { this.ceuCarregado = new CeuCarregado(amb, clima.tempo); this.ceu.add(this.ceuCarregado.malha) }
     if (cen.pneus.onde.length) this.pneusDaBarreira = new PneusDaBarreira(cen.pneus.pilha, cen.pneus.faixa, cen.pneus.onde, leve)
     // as garagens recuadas (pit.ts) ocupam o que era mato atrás do muro: ali não nasce nada
@@ -1527,6 +1532,7 @@ export class Cena3D {
     })
     this.entorno?.quadro(this.tempo, c.x, c.y)
     this.ceuCarregado?.quadro(h)
+    if (this.nuvensDeLonge) this.nuvensDeLonge.rotation.y += NUVENS.gira * h
     this.ceu.position.copy(this.camera.position) // o céu acompanha: nunca se chega perto dele
     // no túnel (rodovia) não bate sol nem chove
     const coberto = this.naRodovia ? noTunel(this.pista.comprimento * i / this.pista.n) : 0
