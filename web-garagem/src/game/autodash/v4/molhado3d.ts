@@ -21,6 +21,7 @@ import { Precipitacao } from "./estacao3d"
 import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
 import { CaudasDeAgua, SPRAY3D } from "./spray3d"
 import { reflexoDaCena } from "./reflexo-capturado"
+import { ESPELHO_FRAG, ESPELHO_REFLEXO, type EspelhoMolhado } from "./espelho3d"
 
 export const MOLHADO = {
   /** Quanto a água escurece o asfalto seco (o material da chuva já nasce escuro: lá é 0). */
@@ -118,6 +119,9 @@ uniform samplerCube uEnvChuva;
 uniform float uEnvFlip;
 uniform float uEnvK;
 #endif
+#ifdef MOLHADO_ESPELHO
+${ESPELHO_FRAG}
+#endif
 varying vec3 vMundoM;
 float molhPoca;
 vec2 molhIncl;
@@ -163,6 +167,7 @@ if (uMolhado > 0.001) {
   vec3 env = textureCube(uEnvChuva, vec3(uEnvFlip * Rm.x, max(Rm.y, 0.0), Rm.z)).rgb;
   ceu = mix(ceu, env * ${MOLHADO.cubo.ganho.toFixed(2)}, uEnvK);
 #endif
+${ESPELHO_REFLEXO}
   float espelho = mix(${MOLHADO.reflexo.cima.toFixed(2)}, ${MOLHADO.reflexo.rente.toFixed(2)}, fres) * mix(${MOLHADO.reflexo.foraDaPoca.toFixed(2)}, 1.0, molhPoca) * uMolhado;
   outgoingLight = outgoingLight * (1.0 - espelho * 0.5) + ceu * espelho;
 }
@@ -191,7 +196,7 @@ export function remendarShader(sh: { vertexShader: string; fragmentShader: strin
  * escape). `seco`: o material é o do tempo seco (Lambert, claro): a água o escurece aqui; o da
  * chuva já nasce escuro (Phong). Com uMolhado 0 o shader pula tudo: a pista seca fica igual.
  */
-export function molharAsfalto(mat: MeshLambertMaterial | MeshPhongMaterial, seco: boolean, ceu: { zenite: number; horizonte: number }, leve: boolean): AsfaltoMolhado {
+export function molharAsfalto(mat: MeshLambertMaterial | MeshPhongMaterial, seco: boolean, ceu: { zenite: number; horizonte: number }, leve: boolean, espelho: EspelhoMolhado | null = null): AsfaltoMolhado {
   const alto = new Color(ceu.zenite), baixo = new Color(ceu.horizonte)
   const u: Record<string, { value: unknown }> = {
     uMolhado: { value: 0 }, uChuva: { value: 0 }, uEscurece: { value: seco ? MOLHADO.escurece : 0 }, uT: { value: 0 },
@@ -204,11 +209,13 @@ export function molharAsfalto(mat: MeshLambertMaterial | MeshPhongMaterial, seco
     mat.defines = { ...(mat.defines ?? {}), MOLHADO_ENV: "" }
     u.uEnvChuva = { value: cubo.tex }; u.uEnvFlip = { value: cubo.flip }; u.uEnvK = { value: MOLHADO.cubo.mistura }
   }
+  // o espelho de verdade (espelho3d.ts, só no Alto): os carros, os postes e as árvores na água
+  if (espelho && !leve) { mat.defines = { ...(mat.defines ?? {}), MOLHADO_ESPELHO: "" }; Object.assign(u, espelho.uniforms) }
   // encadeado com o que o material já tinha (o ruído do chão, variacao-chao.ts): antes, este
   // remendo apagava qualquer outro
   const antes = mat.onBeforeCompile, chave = mat.customProgramCacheKey()
   mat.onBeforeCompile = (sh, r) => { antes.call(mat, sh, r); remendarShader(sh, u) }
-  mat.customProgramCacheKey = () => `${chave}|asfalto-molhado${leve ? "-leve" : ""}${cubo ? "-cubo" : ""}`
+  mat.customProgramCacheKey = () => `${chave}|asfalto-molhado${leve ? "-leve" : ""}${cubo ? "-cubo" : ""}${espelho && !leve ? "-espelho" : ""}`
   return { uniforms: u }
 }
 
@@ -329,6 +336,8 @@ export interface PecasDaChuva {
   vidro: Vidro | null
   sol: DirectionalLight
   ceu: Object3D
+  /** O espelho da água (espelho3d.ts), no Alto com a pista molhada; senão nada. */
+  espelho?: EspelhoMolhado | null
 }
 
 /** A noite de mentira da vitrine: o que ela mexeu, para devolver. */
@@ -355,7 +364,7 @@ export class ChuvaNaPista {
 
   constructor(p: PecasDaChuva) {
     this.p = p
-    this.asfalto = molharAsfalto(p.asfalto, p.seco, p.amb, p.leve)
+    this.asfalto = molharAsfalto(p.asfalto, p.seco, p.amb, p.leve, p.espelho ?? null)
     // o mar e o porto (os cenários marcam com `userData.agua` = a força): aqui o cubo já existe
     if (!p.leve) p.cena.traverse((o) => {
       const forca = o.userData.agua as number | undefined

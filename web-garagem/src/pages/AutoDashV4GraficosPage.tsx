@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import { ArrowLeft, Eye, RotateCcw } from "lucide-react"
 import { HZ, velocidade } from "@/game/autodash/v4/carro"
 import { GARAGEM } from "@/game/autodash/v4/carros"
+import { CHAVE_HORA, gravarHora } from "@/game/autodash/v4/hora"
 import { climaDe } from "@/game/autodash/v4/clima"
 import { EFEITOS, type Efeito, NOME_EFEITO } from "@/game/autodash/v4/efeitos"
 import type { NivelGrafico } from "@/game/autodash/v4/graficos"
@@ -31,13 +32,19 @@ const NIVEIS: [NivelGrafico, string][] = [["baixo", "Baixo"], ["medio", "Médio"
 type Tempo = (typeof TEMPOS)[number][0]
 
 /** Onde cada efeito aparece melhor: a dica e para onde o botão "ver" leva. */
-const ONDE: Record<Efeito, { dica: string; pista: string; tempo: Tempo }> = {
+/** A hora das duas metades: a da pista, ou a noite (os refletores só acendem de noite). */
+type HoraDaCena = "pista" | "noite"
+const ONDE: Record<Efeito, { dica: string; pista: string; tempo: Tempo; hora?: HoraDaCena }> = {
   rayleigh: { dica: "os morros e o fundo, olhando longe", pista: "serra-longa", tempo: "seco" },
   encostas: { dica: "os barrancos íngremes do Planalto", pista: "planalto", tempo: "seco" },
   interiores: { dica: "as janelas dos prédios do Centro", pista: "centro", tempo: "seco" },
   raios: { dica: "olhando para o sol (Gráficos Alto); a lua no Quarto", pista: "serra-longa", tempo: "seco" },
   diamantes: { dica: "a chama azul do nitro, nas retas", pista: "internacional", tempo: "seco" },
   fitas: { dica: "na chuva, acima de 140 km/h", pista: "internacional", tempo: "chuva" },
+  gotas: { dica: "na chuva, com a câmera de fora (Médio e Alto)", pista: "internacional", tempo: "chuva" },
+  espelho: { dica: "o asfalto molhado espelhando carros e postes (Alto)", pista: "shibuya", tempo: "chuva" },
+  nuvens: { dica: "o céu cinza e baixo na chuva e na neve", pista: "serra-longa", tempo: "chuva" },
+  refletores: { dica: "o cone de luz dos postes, de noite e na chuva", pista: "internacional", tempo: "chuva", hora: "noite" },
 }
 
 /** O carro que anda sozinho: o mundo e o piloto, só refeitos ao trocar de pista. */
@@ -58,6 +65,7 @@ function novoPasseio(idPista: string) {
 export default function AutoDashV4GraficosPage() {
   const [pista, setPista] = useState("serra-longa")
   const [tempo, setTempo] = useState<Tempo>("seco")
+  const [hora, setHora] = useState<HoraDaCena>("pista")
   const [nivel, setNivel] = useState<NivelGrafico>("alto")
   const [ligados, setLigados] = useState<Set<Efeito>>(() => new Set(EFEITOS_TODOS))
   const [kmh, setKmh] = useState(0)
@@ -92,7 +100,11 @@ export default function AutoDashV4GraficosPage() {
       try {
         cenas.current[k]?.destruir()
         const visual = { ...visualDeFabrica(passeio.idCarro), asa: 0 }
-        cena = new Cena3D(telas[k], passeio.w.pista, passeio.w.carro.def, visual, climaDe("pista", tempo), nivel)
+        // a hora da página sem mexer na do jogador: a cena lê a gravada só ao montar
+        const horaAntes = localStorage.getItem(CHAVE_HORA)
+        if (hora === "noite") gravarHora("noite")
+        try { cena = new Cena3D(telas[k], passeio.w.pista, passeio.w.carro.def, visual, climaDe("pista", tempo), nivel) }
+        finally { if (horaAntes === null) localStorage.removeItem(CHAVE_HORA); else localStorage.setItem(CHAVE_HORA, horaAntes) }
         cena.orbitaLivre = true; cena.retrovisorLigado = false
         const outra = cenas.current[k === 0 ? 1 : 0]
         if (outra) cena.orbita = outra.orbita // a mesma câmera da outra metade
@@ -108,8 +120,8 @@ export default function AutoDashV4GraficosPage() {
   }
 
   // o ANTES não depende das chaves; o DEPOIS sim
-  useEffect(() => montarLado(0, new Set()), [passeio, tempo, nivel]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => montarLado(1, ligados), [passeio, tempo, nivel, ligados]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => montarLado(0, new Set()), [passeio, tempo, hora, nivel]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => montarLado(1, ligados), [passeio, tempo, hora, nivel, ligados]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // o carro anda e as duas cenas desenham
   useEffect(() => {
@@ -149,7 +161,7 @@ export default function AutoDashV4GraficosPage() {
   }
   const subir = () => { arrasto.current = null }
   const alternar = (k: Efeito) => setLigados((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
-  const ver = (k: Efeito) => { setPista(ONDE[k].pista); setTempo(ONDE[k].tempo); setLigados(new Set(EFEITOS_TODOS)) }
+  const ver = (k: Efeito) => { setPista(ONDE[k].pista); setTempo(ONDE[k].tempo); setHora(ONDE[k].hora ?? "pista"); setLigados(new Set(EFEITOS_TODOS)) }
 
   const seletor = "rounded-md border border-white/15 bg-black/60 px-2 py-1 text-xs text-white outline-none focus-visible:ring-2 focus-visible:ring-red-500"
   const tela = "relative min-h-0 flex-1 touch-none select-none"
@@ -164,6 +176,10 @@ export default function AutoDashV4GraficosPage() {
         </select>
         <select className={seletor} value={tempo} onChange={(e) => setTempo(e.target.value as Tempo)} aria-label="Tempo">
           {TEMPOS.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+        </select>
+        <select className={seletor} value={hora} onChange={(e) => setHora(e.target.value as HoraDaCena)} aria-label="Hora">
+          <option value="pista">Hora da pista</option>
+          <option value="noite">Noite</option>
         </select>
         <select className={seletor} value={nivel} onChange={(e) => setNivel(e.target.value as NivelGrafico)} aria-label="Gráficos">
           {NIVEIS.map(([id, nome]) => <option key={id} value={id}>Gráficos {nome}</option>)}

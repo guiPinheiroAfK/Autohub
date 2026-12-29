@@ -190,9 +190,10 @@ function iluminarPista(s: Scene, p: Pista, alt: Altura) {
     o.rotation.y = p.rumo[i] + (lado > 0 ? 0 : Math.PI) // o +z local aponta para a pista
     o.updateMatrix(); lugares.push(o)
     const c = pontoLateral(p, i, lado * (d - 3))
-    lampadas.push({ x: c.x, y: o.position.y + H - 0.3, z: -c.y, cor: 0xe3ecff })
+    const lamp = { x: c.x, y: o.position.y + H - 0.3, z: -c.y, cor: 0xe3ecff }
+    lampadas.push(lamp)
     const a = pontoLateral(p, i, lado * p.meia * 0.35)
-    pocas.push({ x: a.x, y: p.z[i] + 0.06, z: -a.y, raio: 15, cor: 0xaebfe6 })
+    pocas.push({ x: a.x, y: p.z[i] + 0.06, z: -a.y, raio: 15, cor: 0xaebfe6, de: lamp })
   }
   if (!lugares.length) return
   const haste = mergeGeometries([new CylinderGeometry(0.1, 0.17, H, 6).translate(0, H / 2, 0), new BoxGeometry(0.1, 0.1, 3).translate(0, H - 0.1, 1.5)])!

@@ -14,6 +14,14 @@ export const EFEITOS = {
   diamantes: true,
   /** As fitas de ar nas pontas da asa em alta velocidade na chuva (fitas3d.ts). */
   fitas: true,
+  /** Gotas na lente da câmera de fora, na chuva (acabamento.ts `GOTAS`; dono, 28/12, do vídeo dos 12 termos). */
+  gotas: true,
+  /** O asfalto molhado espelhando carros, postes e árvores (espelho3d.ts, só no Alto). */
+  espelho: true,
+  /** O céu carregado: o teto de nuvens baixo e cinza na chuva e na neve (nuvens3d.ts). */
+  nuvens: true,
+  /** O cone de luz dos refletores no ar, de noite (refletores3d.ts). */
+  refletores: true,
 }
 
 export type Efeito = keyof typeof EFEITOS
@@ -25,6 +33,10 @@ export const NOME_EFEITO: Record<Efeito, string> = {
   raios: "Raios de sol",
   diamantes: "Diamantes no nitro",
   fitas: "Fitas de ar na asa",
+  gotas: "Gotas na lente",
+  espelho: "Asfalto espelho",
+  nuvens: "Céu carregado",
+  refletores: "Facho dos refletores",
 }
 
 // para fotografar o antes: "autodash-v4-sem-efeitos" no localStorage com os nomes separados por vírgula

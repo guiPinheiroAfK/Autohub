@@ -1,0 +1,131 @@
+// AutoDash V4 — o asfalto molhado que espelha (dono, 28/12, do vídeo dos 12 termos: "reflexo
+// planar, o asfalto vira espelho"). Antes a película de água refletia o céu e o cubo capturado na
+// largada (molhado3d.ts): o neon e os prédios parados, mas nunca os carros, os postes passando ou as
+// árvores do lado. Agora, no Alto e com o chão molhado, a cena é desenhada de novo vista de baixo do
+// plano da pista (a câmera espelhada, como o Reflector do Three), numa textura de meia tela, e o
+// asfalto lê dela no lugar do céu: o que está em cima da pista aparece de cabeça para baixo na água.
+//
+// O plano é horizontal, na altura da pista embaixo do carro: na subida e na descida o reflexo de
+// longe escorrega um pouco, o que a água mexida e o borrão vertical (o asfalto é áspero: o reflexo
+// vira riscos de cima para baixo) escondem. O que fica abaixo do plano não entra (o plano de corte
+// oblíquo da câmera espelhada), e o próprio asfalto sai do desenho do espelho.
+//
+// Custo: mais um desenho da cena por quadro, em meia resolução, sem sombra nova; só no Alto e só
+// com a pista molhada de verdade (`ESPELHO.liga`). Ninguém mais paga.
+import {
+  HalfFloatType, Matrix4, Vector2, type Mesh, type Object3D, PerspectiveCamera, Plane, type Scene, UnsignedByteType, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget,
+} from "three"
+
+export const ESPELHO = {
+  /** Fração da tela do desenho espelhado (em cada lado). */
+  escala: 0.5,
+  /** A partir de quanto molhado (0..1) o espelho é desenhado. */
+  liga: 0.05,
+  /** m que o plano fica abaixo da pista (o asfalto não se espelha nele mesmo). */
+  abaixo: 0.02,
+  /** Quanto o espelho entra no lugar do céu refletido (na poça, cheio; fora dela, `foraDaPoca`). */
+  forca: 0.9, foraDaPoca: 0.55,
+  /** O borrão vertical do asfalto áspero: quantos toques e até onde (uv da tela). */
+  toques: 5, borrao: 0.035,
+  /** Quanto as ondinhas das gotas entortam o espelho (m). */
+  entorta: 0.25,
+}
+
+/** O pedaço de shader do asfalto que lê o espelho (entra depois do céu, antes da mistura). */
+export const ESPELHO_FRAG = /* glsl */ `
+uniform sampler2D uEspelho;
+uniform mat4 uEspelhoMat;
+uniform float uEspelhoK;
+`
+export const ESPELHO_REFLEXO = /* glsl */ `
+#ifdef MOLHADO_ESPELHO
+  if (uEspelhoK > 0.001) {
+    vec4 pe = uEspelhoMat * vec4(vMundoM + vec3(molhIncl.x, 0.0, molhIncl.y) * ${ESPELHO.entorta.toFixed(2)}, 1.0);
+    vec2 ue = pe.xy / pe.w;
+    if (pe.w > 0.0 && ue.x > 0.0 && ue.x < 1.0 && ue.y > 0.0 && ue.y < 1.0) {
+      vec3 soma = vec3(0.0);
+      for (int k = 0; k < ${ESPELHO.toques}; k++) {
+        float t = float(k) / float(${ESPELHO.toques - 1}) - 0.5;
+        soma += texture2D(uEspelho, clamp(ue + vec2(0.0, t * ${ESPELHO.borrao.toFixed(3)} * (0.35 + 0.65 * (1.0 - molhPoca))), 0.0, 1.0)).rgb; // a poça é mais lisa: espelha mais nítido
+      }
+      soma /= float(${ESPELHO.toques});
+      // nas bordas da tela o espelho some devagar (lá não há o que espelhar)
+      float borda = smoothstep(0.0, 0.06, ue.x) * smoothstep(1.0, 0.94, ue.x) * smoothstep(0.0, 0.06, ue.y) * smoothstep(1.0, 0.94, ue.y);
+      ceu = mix(ceu, soma, uEspelhoK * borda * mix(${ESPELHO.foraDaPoca.toFixed(2)}, 1.0, molhPoca));
+    }
+  }
+#endif
+`
+
+/** O espelho de uma cena: a câmera espelhada, a textura e os uniformes que o asfalto lê. */
+export class EspelhoMolhado {
+  readonly uniforms = { uEspelho: { value: null as unknown }, uEspelhoMat: { value: new Matrix4() }, uEspelhoK: { value: 0 } }
+  private readonly alvo: WebGLRenderTarget
+  private readonly cam = new PerspectiveCamera()
+  private readonly esconder: Object3D[]
+  private readonly plano = new Plane()
+  private readonly v = { pos: new Vector3(), olho: new Vector3(), alvo: new Vector3(), n: new Vector3(0, 1, 0), p: new Vector3(), rot: new Matrix4(), q: new Vector4(), corte: new Vector4(), frente: new Vector3(), olhar: new Vector3(), tela: new Vector2() }
+
+  /** `esconder`: o que não entra no desenho espelhado (o asfalto, que é o próprio espelho). */
+  constructor(renderer: WebGLRenderer, esconder: Object3D[]) {
+    const ext = renderer.extensions, flutua = ext.has("EXT_color_buffer_float") || ext.has("EXT_color_buffer_half_float")
+    this.alvo = new WebGLRenderTarget(1, 1, { type: flutua ? HalfFloatType : UnsignedByteType })
+    this.alvo.texture.name = "Espelho.molhado"
+    this.uniforms.uEspelho.value = this.alvo.texture
+    this.esconder = esconder
+  }
+
+  /**
+   * Desenha o espelho deste quadro no plano `y` (a pista embaixo do carro), com força `k` (0..1: o
+   * molhado). Com `k` pequeno não desenha nada e o asfalto fica no céu de sempre.
+   */
+  desenhar(renderer: WebGLRenderer, cena: Scene, camera: PerspectiveCamera, y: number, k: number) {
+    const u = this.uniforms
+    u.uEspelhoK.value = k > ESPELHO.liga ? Math.min(1, k) * ESPELHO.forca : 0
+    if (u.uEspelhoK.value === 0) return
+    const V = this.v, c = this.cam, b = renderer.getDrawingBufferSize(V.tela)
+    const w = Math.max(1, Math.round(b.x * ESPELHO.escala)), h = Math.max(1, Math.round(b.y * ESPELHO.escala))
+    if (this.alvo.width !== w || this.alvo.height !== h) this.alvo.setSize(w, h)
+    camera.updateMatrixWorld()
+    const plano = V.alvo.set(camera.position.x, y - ESPELHO.abaixo, camera.position.z), olho = V.olho.setFromMatrixPosition(camera.matrixWorld)
+    if (olho.y < plano.y) { u.uEspelhoK.value = 0; return } // a câmera embaixo do plano (no túnel, num corte): nada
+    // a posição e o olhar espelhados no plano (as contas do Reflector do Three)
+    V.pos.subVectors(plano, olho).reflect(V.n).negate().add(plano)
+    V.rot.extractRotation(camera.matrixWorld)
+    const frente = V.frente.set(0, 0, -1).applyMatrix4(V.rot).add(olho)
+    const alvo = V.olhar.subVectors(plano, frente).reflect(V.n).negate().add(plano)
+    c.position.copy(V.pos)
+    c.up.set(0, 1, 0).applyMatrix4(V.rot).reflect(V.n)
+    c.lookAt(alvo)
+    c.far = camera.far; c.near = camera.near
+    c.updateMatrixWorld()
+    c.projectionMatrix.copy(camera.projectionMatrix)
+    u.uEspelhoMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse)
+    // o plano de corte oblíquo: o que está embaixo da pista não aparece no espelho
+    this.plano.setFromNormalAndCoplanarPoint(V.n, plano).applyMatrix4(c.matrixWorldInverse)
+    const P = c.projectionMatrix.elements, cp = V.corte.set(this.plano.normal.x, this.plano.normal.y, this.plano.normal.z, this.plano.constant)
+    V.q.set((Math.sign(cp.x) + P[8]) / P[0], (Math.sign(cp.y) + P[9]) / P[5], -1, (1 + P[10]) / P[14])
+    cp.multiplyScalar(2 / cp.dot(V.q))
+    P[2] = cp.x; P[6] = cp.y; P[10] = cp.z + 1; P[14] = cp.w
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
+    // desenha sem o asfalto, sem refazer a sombra e com a névoa e o resto como estão
+    const antes = renderer.getRenderTarget(), sombra = renderer.shadowMap.autoUpdate, vis = this.esconder.map((o) => o.visible)
+    for (const o of this.esconder) o.visible = false
+    renderer.shadowMap.autoUpdate = false
+    renderer.setRenderTarget(this.alvo)
+    renderer.clear()
+    renderer.render(cena, c)
+    renderer.setRenderTarget(antes)
+    renderer.shadowMap.autoUpdate = sombra
+    this.esconder.forEach((o, i) => { o.visible = vis[i] })
+  }
+
+  destruir() { this.alvo.dispose() }
+}
+
+/** As malhas da cena que usam o material `mat` (o asfalto): elas saem do desenho do espelho. */
+export function malhasDoMaterial(cena: Scene, mat: unknown): Mesh[] {
+  const out: Mesh[] = []
+  cena.traverse((o) => { const m = o as Mesh; if (m.isMesh && (m.material === mat || (Array.isArray(m.material) && m.material.includes(mat as never)))) out.push(m) })
+  return out
+}

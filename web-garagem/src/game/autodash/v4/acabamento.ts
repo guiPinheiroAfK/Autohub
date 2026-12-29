@@ -122,6 +122,17 @@ export function borraoDe(vel: number, nitro = 0, cabine = false): number {
 
 /** Os raios de sol na tela (Alto): amostras do pixel ao sol, quanto cada uma vale a menos, até onde
  *  chegam (1/tela) e a força. `solAlto` (seno da altura do sol) acima do qual não há raios. */
+/**
+ * As gotas na lente (dono, 28/12, do vídeo dos 12 termos: "refração na lente, a gota escorre na
+ * câmera"): na chuva, com a câmera de fora, gotas grudam na lente, ficam um tempo, escorrem e
+ * somem; cada uma entorta a imagem atrás dela (lente de água: a cena aparece de cabeça para baixo
+ * e encolhida dentro da gota). Duas camadas (`celulas`: quantas gotas cabem na altura da tela), só
+ * em `cobre` das células; `vida` s de cada gota; `entorta`: quanto a gota desloca a imagem (uv);
+ * `sobe`/`desce`: s para aparecer na chuva e para secar no túnel ou de dentro do carro. Andando
+ * rápido o vento estica as gotas e elas correm para fora (`vento` m/s até o máximo).
+ */
+export const GOTAS_LENTE = { celulas: [13, 27] as const, cobre: 0.32, vida: 5, entorta: 0.018, sobe: 2.5, desce: 0.8, vento: 60 }
+
 export const RAIOS_TELA = { amostras: 48, decai: 0.97, alcance: 3.2, forca: 1.6, solAlto: 0.55 }
 
 const VERT = /* glsl */ `
@@ -150,6 +161,9 @@ uniform vec4 uCarro; // centro e raios (uv) de onde o carro fica na câmera de t
 #if defined( AO ) || defined( RAIOS )
 uniform sampler2D tProf;
 #endif
+#ifdef GOTAS
+uniform vec4 uGotas; // força, tempo (s), vento (0..1), largura da tela sobre a altura
+#endif
 #ifdef RAIOS
 uniform vec4 uSol; // onde o sol cai na tela (uv), a força e a largura da tela sobre a altura
 uniform vec3 uSolCor;
@@ -167,8 +181,44 @@ float pontilha( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) 
 // um pixel NaN (um shader que errou a conta) na tela vira um ponto preto; no borrão viraria um
 // risco preto: o clamp (max/min da GPU devolvem o número, não o NaN) segura antes de misturar
 vec3 cena( vec2 p ) { return clamp( texture2D( tDiffuse, p ).rgb, 0.0, 60000.0 ); }
+#ifdef GOTAS
+// uma camada de gotas: devolve o desvio da imagem (xy) e quanto tem de gota no pixel (z)
+vec3 camadaDeGotas( vec2 uv, float n, float semente ) {
+	vec2 p = vec2( ( uv.x - 0.5 ) * uGotas.w, uv.y ) * n;
+	vec2 id = floor( p ), f = fract( p ) - 0.5;
+	float h = pontilha( id + semente ), h2 = fract( h * 17.31 ), h3 = fract( h * 31.77 );
+	if ( h3 > ${GOTAS_LENTE.cobre.toFixed(2)} ) return vec3( 0.0 );
+	float vida = fract( uGotas.y / ${GOTAS_LENTE.vida.toFixed(1)} * ( 0.7 + 0.6 * h2 ) + h );
+	// pousa, fica e, no fim da vida, escorre para baixo (e para fora com o vento)
+	float escorre = smoothstep( 0.55, 1.0, vida );
+	vec2 c0 = ( vec2( h, h2 ) - 0.5 ) * 0.5;
+	c0.y -= escorre * 0.45;
+	c0.x += escorre * 0.3 * uGotas.z * sign( uv.x - 0.5 );
+	vec2 d = f - c0;
+	d.y *= 1.0 / ( 1.0 + escorre * 0.8 + uGotas.z * 1.2 ); // estica escorrendo e no vento
+	float r = 0.08 + 0.14 * fract( h * 5.13 );
+	float k = 1.0 - smoothstep( r * 0.55, r, length( d ) ); // borda macia: água, não vidro
+	k *= smoothstep( 0.0, 0.06, vida ) * ( 1.0 - smoothstep( 0.92, 1.0, vida ) );
+	return vec3( d / r, k );
+}
+#endif
 void main() {
+#ifdef GOTAS
+	vec2 uvG = vUv;
+	float gota = 0.0;
+	if ( uGotas.x > 0.001 ) {
+		vec3 a = camadaDeGotas( vUv, ${GOTAS_LENTE.celulas[0].toFixed(1)}, 3.1 ), b = camadaDeGotas( vUv, ${GOTAS_LENTE.celulas[1].toFixed(1)}, 7.7 );
+		vec3 g = a.z > b.z ? a : b;
+		gota = g.z * uGotas.x;
+		// a lente de água: a imagem atrás dela vem do outro lado da gota, invertida
+		uvG = clamp( vUv - g.xy * gota * ${GOTAS_LENTE.entorta.toFixed(3)} * ( 1.0 + 0.5 * dot( g.xy, g.xy ) ), 0.0, 1.0 );
+	}
+	vec3 c = mix( cena( vUv ), cena( uvG ), smoothstep( 0.0, 0.6, gota ) );
+	// o alto da gota pega um brilho pequeno (a luz da cena batendo na água)
+	c += vec3( 0.06 ) * gota * smoothstep( 0.5, 0.9, -dot( normalize( uvG - vUv + 1e-5 ), vec2( 0.7, -0.7 ) ) );
+#else
 	vec3 c = cena( vUv );
+#endif
 	// desfoque radial: 8 toques puxando para o centro, mais forte longe dele (pacote E dirige)
 	if ( uBorrao > 0.001 ) {
 		vec2 d = uCentro - vUv;
@@ -229,6 +279,7 @@ export function materialDoAcabamento(): RawShaderMaterial {
       tAO: { value: null }, tProf: { value: null }, uAO: { value: 0 }, uCamera: { value: new Vector2(0.3, 2500) },
       uAOLonge: { value: new Vector2(AO_PADRAO.de, AO_PADRAO.ate) },
       uSol: { value: new Vector4() }, uSolCor: { value: new Vector3(1, 0.8, 0.55) },
+      uGotas: { value: new Vector4(0, 0, 0, 1) },
     },
   })
 }
@@ -354,6 +405,21 @@ export class Acabamento {
       u.uAO.value = ao.forca; (u.uAOLonge.value as Vector2).set(ao.de, ao.ate)
       u.tAO.value = this.passeAO.mapa
     } else this.passeFinal.uniforms.tAO.value = null
+  }
+
+  /** A força das gotas na lente agora (0..1), correndo atrás do alvo (GOTAS_LENTE.sobe/desce). */
+  private gotas = 0
+  /**
+   * As gotas na lente neste quadro: `alvo` 0..1 (a chuva caindo, de fora, fora do túnel) e `vel`
+   * (m/s) do carro. O `#define GOTAS` entra na primeira vez que precisa e fica (não recompila a cada pingo).
+   */
+  gotasNaLente(alvo: number, vel: number, dt: number) {
+    const G = GOTAS_LENTE, u = this.passeFinal.uniforms.uGotas.value as Vector4
+    this.gotas += (alvo - this.gotas) * Math.min(1, dt / (alvo > this.gotas ? G.sobe : G.desce))
+    if (this.gotas < 1e-3) this.gotas = 0
+    const m = this.passeFinal.material
+    if (this.gotas > 0 && !("GOTAS" in (m.defines ?? {}))) { m.defines = { ...(m.defines ?? {}), GOTAS: 1 }; m.needsUpdate = true }
+    u.set(this.gotas, (u.y + dt) % 3600, Math.min(1, Math.abs(vel) / G.vento), this.camera.aspect)
   }
 
   /** A cor da pista (e a exposição, que o renderer também usa no Baixo e no retrovisor). */

@@ -24,6 +24,7 @@ import { FACHADA, type Predio, TONS_PREDIO, atributoDeFachada, caixaDePredio, fa
 import { ATLAS_RUA, LOJAS_TOQUIO, RUA, caixaSem, fio, lojaDe, materialDaRua, pinturaNoChao, prisma, quadro4, quadroDaRua, texRuaToquio, toldo } from "./rua-toquio"
 import type { Andar } from "./torcida3d"
 import { pontoDoVoo } from "./abertura"
+import { type Facho, fachos } from "./refletores3d"
 
 /** Letreiros de neon na fachada (marcas inventadas ou palavras comuns) e a cor do tubo. */
 export const NEON_TOQUIO = [
@@ -793,6 +794,7 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
 
   // ── postes: a luz branca de Tóquio, com a mancha no chão molhado ──
   let ladoPoste = 1
+  const conesDosPostes: Facho[] = []
   for (let i = 6; i < p.n; i += Math.round(T.poste / (p.comprimento / p.n)), ladoPoste = -ladoPoste) {
     const pe = pontoLateral(p, i, ladoPoste * (p.muro + 0.8))
     const q = viz.perto(pe.x, pe.y, p.muro + 2)
@@ -805,9 +807,13 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     fixas.push(haste.applyMatrix4(o.matrix))
     luzes.push(tingir(new BoxGeometry(1, 0.16, 0.36).translate(cab.x, h + A - 0.26, -cab.y), cor.setHex(0xf2f6ff)))
     halo(cab.x, h + A - 0.45, -cab.y, cor.setHex(0xe8f0ff), 0.85)
+    conesDosPostes.push({ topo: { x: cab.x, y: h + A - 0.35, z: -cab.y }, chao: { x: cab.x, y: p.z[i] + 0.06, z: -cab.y }, raio: 8, cor: 0xdfe8ff })
     brilhos.push(manchaNoChao(cab.x, p.z[i] + 0.06, -cab.y, 13, 13, 0, cor.setHex(0x8fa4d8).multiplyScalar(0.5)))
     reflexo(i, ladoPoste, 3, cor.setHex(0xdfe8ff), 0.3)
   }
+
+  const cones = fachos(conesDosPostes)
+  if (cones) s.add(cones)
 
   // ── a linha elevada do trem por cima da reta Sob o Trilho, os pórticos, a estação e o trem ──
   const sob = p.retas.find((r) => r.nome === "Sob o Trilho"), est = p.curvas.find((c) => c.nome === "Esquina da Estação")

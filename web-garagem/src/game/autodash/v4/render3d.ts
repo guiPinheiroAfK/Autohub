@@ -41,7 +41,10 @@ import type { Jeito } from "./troca3d"
 import { animarPiloto, mostrarPiloto, vestirPiloto } from "./piloto3d"
 import { type VisualPiloto, coresDoPiloto, lerPiloto } from "./traje"
 import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
-import { ChuvaNaPista, luzesNaChuvaNa } from "./molhado3d"
+import { ChuvaNaPista, MOLHADO, luzesNaChuvaNa } from "./molhado3d"
+import { EspelhoMolhado, malhasDoMaterial } from "./espelho3d"
+import { CeuCarregado } from "./nuvens3d"
+import { FACHO } from "./refletores3d"
 import { ALERTA, SEM_SINAIS, type Sinais } from "./sinais"
 import { LuzesSinais } from "./sinais3d"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
@@ -314,6 +317,14 @@ export class Cena3D {
   private parabrisa: ParaBrisaMolhado | null = null
   /** A película de água, as luzes na chuva e os focos da chuva (molhado3d.ts, estudo 22). */
   private chuvaNaPista!: ChuvaNaPista
+  /** O espelho da água no asfalto (espelho3d.ts): no Alto, com a pista que molha. */
+  private espelho: EspelhoMolhado | null = null
+  /** As gotas na lente, guardadas na montagem (a página de comparação monta cada metade com as suas chaves). */
+  private comGotas = EFEITOS.gotas
+  /** A altura (y do Three) da pista embaixo do carro, onde fica o plano do espelho. */
+  private alturaDoEspelho = 0
+  /** O teto de nuvem baixo da chuva, da neve e do nublado (nuvens3d.ts), Médio e Alto. */
+  private ceuCarregado: CeuCarregado | null = null
   /** As luzes na chuva cuidam do halo dos faróis (sem os Points de antes). */
   private haloNaChuva = false
   /** O material da borda das vagas do jogador (pisca). */
@@ -480,6 +491,7 @@ export class Cena3D {
     // portões de serviço abrem vão no muro e na tela (posto-guincho3d.ts)
     const cen = montarCenario(s, pista, this.terreno.altura, amb, corChao)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
+    if (!leve && EFEITOS.nuvens && CeuCarregado.quer(clima.tempo, !!amb.interior)) { this.ceuCarregado = new CeuCarregado(amb, clima.tempo); this.ceu.add(this.ceuCarregado.malha) }
     if (cen.pneus.onde.length) this.pneusDaBarreira = new PneusDaBarreira(cen.pneus.pilha, cen.pneus.faixa, cen.pneus.onde, leve)
     // as garagens recuadas (pit.ts) ocupam o que era mato atrás do muro: ali não nasce nada
     const pit = pista.pit, fundoGaragens = portaDasGaragens(pista) + GARAGEM_3D.fundo + 4
@@ -649,12 +661,17 @@ export class Cena3D {
     // o retrovisor depois de tudo montado: ele separa as peças miúdas do cenário (some longe no espelho)
     this.retrovisor = new Retrovisor(this.renderer, s, pista, [this.ceu, this.linha.mesh])
     s.add(this.fantasma, this.carro)
+    // o espelho da água (Alto): o asfalto sai do desenho espelhado (ele é o espelho)
+    if (this.nivel === "alto" && EFEITOS.espelho && (chuva || muda || (MOLHADO.sempreMolhadas[pista.def.id] ?? 0) > 0)) this.espelho = new EspelhoMolhado(this.renderer, malhasDoMaterial(s, matAsfalto))
     // a película de água no asfalto e as luzes na chuva (molhado3d.ts), com a cena toda montada
-    this.chuvaNaPista = new ChuvaNaPista({
+    this.chuvaNaPista = new ChuvaNaPista({ espelho: this.espelho,
       cena: s, asfalto: matAsfalto, seco: !(chuva || muda), amb, pista: pista.def.id, molhavel: chuva || muda, leve,
       chao: (x, z) => this.terreno.altura(x, -z), carro: this.carro, def, rivais: () => this.rivais, defRivais: () => this.defRivais,
       queda: () => (this.queda && quedaDo(clima) !== "neve" ? this.queda : null), parabrisa: () => this.parabrisa, cockpit: this.cockpit, vidro, sol: this.luzSol, ceu: this.ceu,
     })
+    // o facho dos postes (refletores3d.ts): os cenários montam; no Baixo (ou com a chave desligada) some
+    const fachos = !leve && EFEITOS.refletores
+    s.traverse((o) => { if (o.userData.facho) o.visible = fachos })
   }
 
   /** A vitrine (F8, "Chuva de verdade"): chuva e noite por cima de qualquer prova, só no desenho. */
@@ -788,6 +805,7 @@ export class Cena3D {
 
   /** O quadro na tela: pelo acabamento (Médio/Alto) ou direto. */
   private renderizar() {
+    if (this.espelho && this.nivel === "alto") this.espelho.desenhar(this.renderer, this.scene, this.camera, this.alturaDoEspelho, this.chuvaNaPista.asfalto.uniforms.uMolhado.value as number)
     if (this.acabamento) this.acabamento.desenhar()
     else this.renderer.render(this.scene, this.camera)
   }
@@ -1508,11 +1526,13 @@ export class Cena3D {
       b.rotation.z = -(1 - Math.min(1, fa / 6)) * 1.1 // vento fraco: o pano cai
     })
     this.entorno?.quadro(this.tempo, c.x, c.y)
+    this.ceuCarregado?.quadro(h)
     this.ceu.position.copy(this.camera.position) // o céu acompanha: nunca se chega perto dele
     // no túnel (rodovia) não bate sol nem chove
     const coberto = this.naRodovia ? noTunel(this.pista.comprimento * i / this.pista.n) : 0
     this.luzSol.intensity = this.forcaSol * this.ganhoSol * (1 - 0.7 * coberto)
     const tp = this.pista.tempo, cai = tp?.cai ?? 1
+    this.alturaDoEspelho = this.pista.z[i] // o plano do espelho da água: a pista embaixo do carro
     if (this.queda) {
       this.queda.atualizar(h, this.camera.position, this.ar, tp?.forca ?? 0.5, cai)
       this.queda.obj.visible = coberto < 1 && cai > 0
@@ -1527,6 +1547,10 @@ export class Cena3D {
     atualizarFarois(this.farolGrupo, { escuro: this.escuro, nevoa: this.nevoa, coberto, chuva: this.chove && cai > 0.05, vivo: NIVEIS[this.nivel].farolVivo }, h)
     ligarSomePerto(deTras ? this.camera.position.distanceTo(g.position) : null, this.camera, this.renderer.domElement.width)
     this.acabamento?.quadro({ vel: v, calma: this.calma || this.emReplay || !!this.olharDe, dt: h, nitro: this.nitroFov, cabine: this.cockpit.visible })
+    // as gotas na lente: chovendo, de fora do carro e fora do túnel (de dentro é o para-brisa que molha)
+    // a força dos fachos: a água no ar (chuva caindo, névoa) acende o cone; no túnel, o seco
+    FACHO.forca.value = FACHO.seco + (this.chove ? (FACHO.chuva - FACHO.seco) * cai * (1 - coberto) : 0) + (this.nevoa ? FACHO.nevoa : 0)
+    this.acabamento?.gotasNaLente(this.comGotas && this.chove && !this.cockpit.visible && coberto < 0.5 ? Math.min(1, (tp?.forca ?? 0.6) * cai * 1.3) : 0, v, h)
     this.renderizar()
     ligarSomePerto(null)
     if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay && !this.olharDe) this.retrovisor.desenhar(c, i, this.carro)
@@ -1647,6 +1671,8 @@ export class Cena3D {
     soltarReflexo(this.renderer)
     this.parabrisa?.destruir()
     this.chuvaNaPista.destruir()
+    this.espelho?.destruir(); this.espelho = null
+    this.ceuCarregado?.destruir(); this.ceuCarregado = null
     soltar(this.scene)
     this.retrovisor.destruir()
     this.renderer.dispose()
