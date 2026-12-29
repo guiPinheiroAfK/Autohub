@@ -47,6 +47,7 @@ const ONDE: Record<Efeito, { dica: string; pista: string; tempo: Tempo; hora?: H
   refletores: { dica: "o cone de luz dos postes, de noite e na chuva", pista: "internacional", tempo: "chuva", hora: "noite" },
   sol: { dica: "olhando para o sol: o disco, o halo e o horizonte claro", pista: "serra-longa", tempo: "seco" },
   mata: { dica: "bosques com clareira, três espécies, arbustos na borda (mais densa no Médio e no Alto)", pista: "internacional", tempo: "seco" },
+  beira: { dica: "guard-rail triplo nas curvas, placas de freada 300/200/100; na Serra muretas de pedra, arrimo e o mirante", pista: "serra-longa", tempo: "seco" },
   montanhas: { dica: "cristas, vales, rocha, neve no inverno e a luz do sol nas faces", pista: "serra-longa", tempo: "seco" },
   nuvensLonge: { dica: "as nuvens de longe com o lado do sol claro, andando", pista: "proto-1", tempo: "seco" },
 }

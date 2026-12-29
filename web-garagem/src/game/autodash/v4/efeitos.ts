@@ -30,6 +30,8 @@ export const EFEITOS = {
   montanhas: true,
   /** A mata: espécies, bosques com clareira, arbustos e mais densa no Médio/Alto (mata3d.ts). */
   mata: true,
+  /** A beira da pista: guard-rail nas curvas, placas de freada 300/200/100, e na Serra muretas, arrimo e mirante (beira3d.ts). */
+  beira: true,
 }
 
 export type Efeito = keyof typeof EFEITOS
@@ -49,6 +51,7 @@ export const NOME_EFEITO: Record<Efeito, string> = {
   nuvensLonge: "Nuvens com luz e vento",
   montanhas: "Montanhas de relevo",
   mata: "Mata densa e variada",
+  beira: "Guard-rail, placas e muretas",
 }
 
 // para fotografar o antes: "autodash-v4-sem-efeitos" no localStorage com os nomes separados por vírgula

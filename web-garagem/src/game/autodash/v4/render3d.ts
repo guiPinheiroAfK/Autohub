@@ -90,6 +90,7 @@ import { variarChao } from "./variacao-chao"
 import { type SombrasReais, montarSombras } from "./sombras-reais"
 import { TOM_ASFALTO, alturaNaPista, faixa, gradePintada, parede, peDoMuro, quadriculado } from "./fitas-da-pista"
 import { placa } from "./placas3d"
+import { guardRail, placasDeFreada, trechosDeGuardRail } from "./beira3d"
 
 /** A pintura da área de escape: a faixa azul colada na zebra e a vermelha depois (m e cor). */
 const ESCAPE_PINTURA = { azul: 2.2, vermelho: 1.6, corAzul: 0x2f5fb3, corVermelho: 0xc23a32 }
@@ -112,6 +113,9 @@ export const DESTROCOS_PERTO = 140
 
 /** O sol e o céu do Alto (multiplicam os do ambiente; só de dia e ao ar livre: `balancearLuz`). */
 export const LUZ_DO_ALTO = { sol: 1.3, ceu: 0.7 } // dono, 28/12: a sombra do Alto bem marcada (antes 1,1 e 0,9)
+
+/** Os ambientes de autódromo de campo, onde as curvas levam guard-rail no lugar do concreto (beira3d.ts). */
+const GUARD_RAIL_EM: readonly string[] = ["dia", "serra", "litoral", "sertao"]
 
 /** m de folga entre a câmera de trás e o muro (estudo 21: antes ela passava por ele na curva). */
 export const CAMERA_NO_MURO = 0.5
@@ -508,6 +512,12 @@ export class Cena3D {
     // A linha da beira pega a luz da cena (era sem luz: de noite e dentro de casa, com o brilho do
     // Alto, o branco puro estourava num risco aceso)
     const pintado = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }
+    // o guard-rail triplo nas curvas dos autódromos de campo (beira3d.ts): ali o muro de concreto
+    // não é desenhado (a física segue com ele; a face do aço fica na linha do muro)
+    const passoGR = pista.comprimento / pista.n
+    const comGuardRail = EFEITOS.beira && GUARD_RAIL_EM.includes(pista.def.ambiente ?? "dia") && pista.def.id !== PISTA_ARRANCADA.id && pista.def.id !== PISTA_RODOVIA.id
+    const trechosGR = comGuardRail ? trechosDeGuardRail(pista, (i, lado) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passoGR, lado, 0)) && !noVao(rede, i, lado)) : null
+    if (trechosGR) s.add(...guardRail(pista, trechosGR))
     for (const lado of [-1, 1]) {
       s.add(new Mesh(faixa(pista, lado * (m - 0.35), lado * (m - 0.15), 0.01), new MeshLambertMaterial({ color: COR.linha, ...pintado })))
       // zebra nas curvas: por dentro e por fora, 3 m de cada cor
@@ -534,7 +544,7 @@ export class Cena3D {
       const passo = pista.comprimento / pista.n
       // no alto da pilha de livros do Quarto a borda some (beirada.ts): dá para cair
       const beira = beiradasDa(pista)
-      const semMuro = (i: number) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passo, lado, 0)) && !noVao(rede, i, lado) && !beira?.[i]
+      const semMuro = (i: number) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passo, lado, 0)) && !noVao(rede, i, lado) && !beira?.[i] && !trechosGR?.[lado > 0 ? 0 : 1][i]
       const geoMuro = parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), semMuro)
       // no Quarto a borda laranja do autorama pega a luz assada do abajur (cenario-quarto.ts): embaixo
       // da cama ela escurece junto com o chão, em vez de brilhar por igual (pacote I, 28/12)
@@ -566,7 +576,8 @@ export class Cena3D {
       if (drs) { s.add(drs); this.zonaDRS = { linha: linhaDoDRS(pista)!, fim: retaDoDRS(pista)!.fim % pista.n } }
     }
     // placas de freada por fora de cada curva fechada
-    for (const c of naArrancada || naRodovia ? [] : pista.curvas) {
+    if (EFEITOS.beira && !naArrancada && !naRodovia) s.add(...placasDeFreada(pista, Math.min(m + 2.2, pista.muro - 0.7)))
+    else for (const c of naArrancada || naRodovia ? [] : pista.curvas) {
       if (c.raio > 120 || c.nome.endsWith("(saída)")) continue
       for (const d of [150, 100, 50]) {
         const i = (c.ini - d + pista.n) % pista.n
