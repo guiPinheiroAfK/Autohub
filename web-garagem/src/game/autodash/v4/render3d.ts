@@ -42,7 +42,7 @@ import { animarPiloto, mostrarPiloto, vestirPiloto } from "./piloto3d"
 import { type VisualPiloto, coresDoPiloto, lerPiloto } from "./traje"
 import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
 import { ChuvaNaPista, MOLHADO, luzesNaChuvaNa } from "./molhado3d"
-import { EspelhoMolhado, malhasDoMaterial } from "./espelho3d"
+import { EspelhoMolhado, malhasDoMaterial, miudosDoEspelho } from "./espelho3d"
 import { CeuCarregado } from "./nuvens3d"
 import { NUVENS } from "./cenario-ceu"
 import { FACHO } from "./refletores3d"
@@ -692,7 +692,7 @@ export class Cena3D {
     this.retrovisor = new Retrovisor(this.renderer, s, pista, [this.ceu, this.linha.mesh])
     s.add(this.fantasma, this.carro)
     // o espelho da água (Alto): o asfalto sai do desenho espelhado (ele é o espelho)
-    if (this.nivel === "alto" && EFEITOS.espelho && (chuva || muda || (MOLHADO.sempreMolhadas[pista.def.id] ?? 0) > 0)) this.espelho = new EspelhoMolhado(this.renderer, malhasDoMaterial(s, matAsfalto))
+    if (this.nivel === "alto" && EFEITOS.espelho && (chuva || muda || (MOLHADO.sempreMolhadas[pista.def.id] ?? 0) > 0)) this.espelho = new EspelhoMolhado(this.renderer, [...malhasDoMaterial(s, matAsfalto), ...miudosDoEspelho(s)])
     // a película de água no asfalto e as luzes na chuva (molhado3d.ts), com a cena toda montada
     this.chuvaNaPista = new ChuvaNaPista({ espelho: this.espelho,
       cena: s, asfalto: matAsfalto, seco: !(chuva || muda), amb, pista: pista.def.id, molhavel: chuva || muda, leve,

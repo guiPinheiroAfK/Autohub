@@ -13,7 +13,7 @@
 // Custo: mais um desenho da cena por quadro, em meia resolução, sem sombra nova; só no Alto e só
 // com a pista molhada de verdade (`ESPELHO.liga`). Ninguém mais paga.
 import {
-  HalfFloatType, Matrix4, Vector2, type Mesh, type Object3D, PerspectiveCamera, Plane, type Scene, UnsignedByteType, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget,
+  HalfFloatType, type InstancedMesh, Matrix4, type Points, Vector2, type Mesh, type Object3D, PerspectiveCamera, Plane, Quaternion, type Scene, UnsignedByteType, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget,
 } from "three"
 
 export const ESPELHO = {
@@ -29,6 +29,23 @@ export const ESPELHO = {
   toques: 5, borrao: 0.035,
   /** Quanto as ondinhas das gotas entortam o espelho (m). */
   entorta: 0.25,
+  /**
+   * O miúdo que não entra no espelho (dono, 29/12: na chuva "parece que tá em 480p"): o espelho
+   * desenhava a cena inteira de novo (+1,4 milhão de triângulos e ~100 chamadas na Internacional), o
+   * quadro passava do limite e a escala automática baixava a resolução da tela toda. Tufos, arbustos,
+   * torcida, pedras, postes, folhas e a chuva são instâncias pequenas (raio da peça abaixo de `raio`
+   * m, mais de `copias` cópias) que no reflexo borrado do asfalto ninguém distingue; árvores, muros,
+   * carros e o céu ficam.
+   */
+  miudo: { raio: 2.5, copias: 24 },
+  /**
+   * O espelho é redesenhado a cada `cada` quadros (como o retrovisor); no outro o asfalto lê a imagem
+   * anterior com a câmera dela (`uEspelhoMat`), então o reflexo segue no lugar certo. A 120 fps a
+   * diferença é de 8 ms e some no borrão da água; o custo do espelho cai à metade.
+   */
+  cada: 2,
+  /** A câmera que andou mais que isto (m) ou girou mais que `giro` (rad) desde o último desenho redesenha já (um corte, a troca de câmera). */
+  salto: 3, giro: 0.08,
 }
 
 /** O pedaço de shader do asfalto que lê o espelho (entra depois do céu, antes da mistura). */
@@ -64,6 +81,9 @@ export class EspelhoMolhado {
   private readonly cam = new PerspectiveCamera()
   private readonly esconder: Object3D[]
   private readonly plano = new Plane()
+  private quadro = 0
+  private valido = false
+  private readonly ultima = { pos: new Vector3(), rot: new Quaternion() }
   private readonly v = { pos: new Vector3(), olho: new Vector3(), alvo: new Vector3(), n: new Vector3(0, 1, 0), p: new Vector3(), rot: new Matrix4(), q: new Vector4(), corte: new Vector4(), frente: new Vector3(), olhar: new Vector3(), tela: new Vector2() }
 
   /** `esconder`: o que não entra no desenho espelhado (o asfalto, que é o próprio espelho). */
@@ -82,13 +102,18 @@ export class EspelhoMolhado {
   desenhar(renderer: WebGLRenderer, cena: Scene, camera: PerspectiveCamera, y: number, k: number) {
     const u = this.uniforms
     u.uEspelhoK.value = k > ESPELHO.liga ? Math.min(1, k) * ESPELHO.forca : 0
-    if (u.uEspelhoK.value === 0) return
+    if (u.uEspelhoK.value === 0) { this.valido = false; return }
     const V = this.v, c = this.cam, b = renderer.getDrawingBufferSize(V.tela)
     const w = Math.max(1, Math.round(b.x * ESPELHO.escala)), h = Math.max(1, Math.round(b.y * ESPELHO.escala))
-    if (this.alvo.width !== w || this.alvo.height !== h) this.alvo.setSize(w, h)
+    if (this.alvo.width !== w || this.alvo.height !== h) { this.alvo.setSize(w, h); this.valido = false }
+    // um quadro sim, um não (`ESPELHO.cada`): no outro fica a imagem e a câmera do anterior
+    const L = this.ultima, pulou = camera.position.distanceTo(L.pos) > ESPELHO.salto || camera.quaternion.angleTo(L.rot) > ESPELHO.giro
+    if (this.valido && !pulou && ++this.quadro < ESPELHO.cada) return
+    this.quadro = 0; L.pos.copy(camera.position); L.rot.copy(camera.quaternion)
     camera.updateMatrixWorld()
     const plano = V.alvo.set(camera.position.x, y - ESPELHO.abaixo, camera.position.z), olho = V.olho.setFromMatrixPosition(camera.matrixWorld)
-    if (olho.y < plano.y) { u.uEspelhoK.value = 0; return } // a câmera embaixo do plano (no túnel, num corte): nada
+    if (olho.y < plano.y) { u.uEspelhoK.value = 0; this.valido = false; return } // a câmera embaixo do plano (no túnel, num corte): nada
+    this.valido = true
     // a posição e o olhar espelhados no plano (as contas do Reflector do Three)
     V.pos.subVectors(plano, olho).reflect(V.n).negate().add(plano)
     V.rot.extractRotation(camera.matrixWorld)
@@ -121,6 +146,19 @@ export class EspelhoMolhado {
   }
 
   destruir() { this.alvo.dispose() }
+}
+
+/** O miúdo da cena que sai do desenho do espelho (`ESPELHO.miudo`): instâncias pequenas e as partículas. */
+export function miudosDoEspelho(cena: Scene): Object3D[] {
+  const out: Object3D[] = []
+  cena.traverse((o) => {
+    if ((o as Points).isPoints) { out.push(o); return }
+    const m = o as InstancedMesh
+    if (!m.isInstancedMesh || m.count <= ESPELHO.miudo.copias) return
+    if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere()
+    if (m.geometry.boundingSphere!.radius < ESPELHO.miudo.raio) out.push(o)
+  })
+  return out
 }
 
 /** As malhas da cena que usam o material `mat` (o asfalto): elas saem do desenho do espelho. */
