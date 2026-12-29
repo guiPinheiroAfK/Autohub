@@ -47,6 +47,8 @@ export interface EstadoHud {
   ajuda: boolean       // mostrar os comandos
   fps: number | null   // null = escondido
   msPorQuadro: number
+  /** O que a placa desenhou no último quadro (com o fps ligado): chamadas e triângulos. */
+  desenho?: { chamadas: number; triangulos: number }
   /** Painel de teclas (para gravar a tela e ver mão e resposta juntas); null = escondido. */
   teclas: { apertadas: Teclas; cmd: Comando | null; acao: string | null } | null
   /** As teclas de cada ação de dirigir, para o painel e a ajuda ("W / ↑"; controles.ts). */
@@ -844,7 +846,7 @@ export function desenharHud(x: CanvasRenderingContext2D, W: number, H: number, w
     }
     quebradas.forEach((l, i) => x.fillText(l, 246, 534 - (quebradas.length - 1 - i) * 15))
   }
-  if (e.fps !== null) { x.fillStyle = "#a3e635"; x.font = `bold ${e.zoom && e.zoom > 1 ? 15 : 12}px system-ui`; x.fillText(`${e.fps.toFixed(0)} fps · ${e.msPorQuadro.toFixed(1)} ms`, compacto ? 10 : 24, compacto ? fimDaFaixa * (z ?? 1) + 16 : 176) }
+  if (e.fps !== null) { x.fillStyle = "#a3e635"; x.font = `bold ${e.zoom && e.zoom > 1 ? 15 : 12}px system-ui`; x.fillText(`${e.fps.toFixed(0)} fps · ${(1000 / Math.max(1, e.fps)).toFixed(1)} ms/quadro · ${e.msPorQuadro.toFixed(1)} ms jogo${e.desenho ? ` · ${e.desenho.chamadas} chamadas · ${(e.desenho.triangulos / 1000).toFixed(0)} mil tri` : ""}`, compacto ? 10 : 24, compacto ? fimDaFaixa * (z ?? 1) + 16 : 176) }
   if (e.pausado) {
     // escurece o quadro congelado; o menu de pausa (HTML, da página) fica por cima
     x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(0, 0, L, 540)
