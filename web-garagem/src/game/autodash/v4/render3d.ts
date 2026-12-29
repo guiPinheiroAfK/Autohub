@@ -597,7 +597,7 @@ export class Cena3D {
     const evitar = (x: number, y: number) => evitarCen(x, y) || arredor(x, y) || daEstacao(x, y)
     // os tufos de grama no Médio e no Alto (grama3d.ts; dono, 28/12: "a grama poderia ter um up")
     if (amb.chao === "grama" || amb.chao === "restinga" || amb.chao === "terra") plantarTufos(s, pista, clima, this.terreno.altura, evitar, this.nivel, amb.chao)
-    plantarArvores(s, pista, this.terreno, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve)
+    plantarArvores(s, pista, this.terreno, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve, this.nivel)
     // a torcida de todas as arquibancadas e da grade: uma malha, animada no shader (torcida3d.ts)
     const cadaAssento = Math.max(1, Math.round(1 / NIVEIS[this.nivel].torcida))
     const assentos = assentosDaCena(s).filter((_, k) => k % cadaAssento === 0)

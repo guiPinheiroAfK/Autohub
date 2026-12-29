@@ -28,6 +28,8 @@ export const EFEITOS = {
   nuvensLonge: true,
   /** As montanhas de relevo: cristas, vales, cor por altura, neve e luz do sol (cenario-ceu.ts). */
   montanhas: true,
+  /** A mata: espécies, bosques com clareira, arbustos e mais densa no Médio/Alto (mata3d.ts). */
+  mata: true,
 }
 
 export type Efeito = keyof typeof EFEITOS
@@ -46,6 +48,7 @@ export const NOME_EFEITO: Record<Efeito, string> = {
   sol: "Sol no céu",
   nuvensLonge: "Nuvens com luz e vento",
   montanhas: "Montanhas de relevo",
+  mata: "Mata densa e variada",
 }
 
 // para fotografar o antes: "autodash-v4-sem-efeitos" no localStorage com os nomes separados por vírgula

@@ -194,7 +194,7 @@ export const RELEVO = {
   /** Cadeias, picos e recorte: quantos pontos no círculo e o peso de cada. */
   escalas: [[5, 0.45], [17, 0.33], [61, 0.22]] as const,
   /** Os vales: quantos na volta, quão fundos (fração da altura) e quão estreitos (expoente). */
-  vales: [37, 0.38, 2.2] as const,
+  vales: [23, 0.22, 3] as const,
   /** A cor por altura (fração do cume): até onde vai a mata e de onde começa a rocha. */
   mata: 0.5, rocha: 0.78,
   /** Inclinação (1 - normal.y) acima da qual a face vira pedra (encosta em pé). */
@@ -206,6 +206,8 @@ export const RELEVO = {
 
 function morrosDeRelevo(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero: number, pe: PeDoMorro, chapada: boolean, e: EstiloMorro): Mesh {
   const R = RELEVO, rnd = sorteio(semente), N = R.voltas
+  // o ar achata o longe: a camada de trás tem menos vale e menos diferença de luz entre as faces
+  const longe = Math.max(0, 1 - e.ar[1] * 5), contraste = Math.max(0.25, 1 - e.ar[1] * 4)
   const escalas = R.escalas.map(([f, w]) => [ruidoDaVolta(rnd, f), w] as const)
   const vale = ruidoDaVolta(rnd, R.vales[0]), recorte = ruidoDaVolta(rnd, 97)
   const crista: number[] = []
@@ -214,20 +216,25 @@ function morrosDeRelevo(cx: number, cy: number, raio: number, cor: number, alt: 
     let v = 0
     for (const [n, w] of escalas) { const x = n(t); v += w * (x * (1 - aspero) + aspero * (1 - Math.abs(2 * x - 1))) }
     // o recorte fino de cada ponto (o pico da serra) e o contraste: o ruído somado fica no meio
-    v += aspero * 0.18 * (Math.pow(rnd(), 1.6) - 0.3)
+    v += aspero * 0.3 * (Math.pow(rnd(), 1.6) - 0.3)
     crista.push(Math.min(1, Math.max(0, (v - 0.2) / 0.62)))
   }
   if (chapada) achatar(crista, semente)
-  const altura = (k: number) => alt * (0.35 + crista[k] * 1.1)
+  // a encosta segue o perfil alisado; o recorte fino só aparece perto do cume (senão cada coluna
+  // da encosta subia e descia inteira e virava nervura do pé ao cume)
+  let liso = crista.slice()
+  for (let v = 0; v < 3; v++) liso = liso.map((_, k) => (liso[(k + N - 1) % N] + 2 * liso[k] + liso[(k + 1) % N]) / 4)
+  const alturaEm = (k: number, u: number) => alt * (0.35 + (liso[k] + (crista[k] - liso[k]) * Math.pow(Math.min(1, u), 2.2)) * 1.1)
+  const altura = (k: number) => alturaEm(k, 1)
   const topoMax = alt * 1.45
   // o anel u da volta i: raio e altura (os vales afundam a encosta, mais no meio dela)
   const ponto = (i: number, u: number, out: Vector3) => {
     const k = i % N, t = (i / N) * Math.PI * 2
     const recua = u === 0 ? 1 + 0.06 * Math.sin(t * 7 + semente) * (pe.largura / raio) : 1
     const r = u === 0 ? (raio - pe.largura) * recua : raio - pe.largura * (1 - u) * (1 - u * 0.15) + (u > 0.5 ? (recorte(t) - 0.5) * pe.largura * 0.12 * u : 0)
-    const corte = Math.pow(vale(t * 1 + u * 0.4), R.vales[2]) * R.vales[1] * Math.sin(Math.PI * Math.min(1, u * 1.05))
+    const corte = Math.pow(vale(t), R.vales[2]) * R.vales[1] * Math.sin(Math.PI * Math.min(1, u * 1.05)) * longe
     const forma = u <= 0 ? 0 : Math.pow(u, 1.25) * (3 - 2 * u) / (1 + 0) // sobe devagar no pé, mais em pé perto do cume
-    const y = u === 0 ? -2 : altura(k) * Math.min(1, forma) * (1 - corte)
+    const y = u === 0 ? -2 : alturaEm(k, u) * Math.min(1, forma) * (1 - corte)
     return out.set(cx + Math.cos(t) * r, y, -(cy + Math.sin(t) * r))
   }
   const costas = (i: number, out: Vector3) => { const k = i % N, t = (i / N) * Math.PI * 2, r = raio + pe.largura * 0.6; return out.set(cx + Math.cos(t) * r, altura(k) * 0.75, -(cy + Math.sin(t) * r)) }
@@ -237,22 +244,24 @@ function morrosDeRelevo(cx: number, cy: number, raio: number, cor: number, alt: 
   const sol = new Vector3(...e.sol).normalize(), A = new Vector3(), B = new Vector3(), C = new Vector3(), D = new Vector3(), n = new Vector3(), ab = new Vector3(), ac = new Vector3(), c = new Color()
   const pega = (i: number, a: number, out: Vector3) => (a < R.aneis.length ? ponto(i, R.aneis[a], out) : costas(i, out))
   let o = 0
-  const face = (p: Vector3, q: Vector3, r: Vector3) => {
-    ab.subVectors(q, p); ac.subVectors(r, p); n.crossVectors(ab, ac).normalize()
+  // a normal é a do quadrado inteiro (os dois triângulos juntos): face a face, as tiras finas da
+  // encosta alternavam claro e escuro e viravam listras verticais
+  const face = (p: Vector3, q: Vector3, r: Vector3, s: Vector3) => {
+    ab.subVectors(s, p); ac.subVectors(r, q); n.crossVectors(ab, ac).normalize()
     if (n.y < 0) n.negate()
-    const hy = Math.max(0, (p.y + q.y + r.y) / 3) / topoMax, inclina = 1 - n.y
+    const hy = Math.max(0, (p.y + q.y + r.y + s.y) / 4) / topoMax, inclina = 1 - n.y
     // a cor da altura: mata → encosta → rocha → neve; o muito em pé é pedra
     if (hy < R.mata) c.copy(mata).lerp(encosta, hy / R.mata)
     else c.copy(encosta).lerp(rocha, 0.5 * Math.min(1, Math.max(0, (hy - R.mata) / (R.rocha - R.mata))))
     if (inclina > R.emPe) c.lerp(rocha, Math.min(1, (inclina - R.emPe) / 0.15) * 0.35)
     if (e.neve !== null && hy > e.neve && inclina < 0.75) c.lerp(neve, Math.min(1, (hy - e.neve) / 0.08))
-    const l = Math.max(0, n.dot(sol)), k = e.noite ? 0.92 + 0.12 * l : R.sombra + R.luz * l
+    const l = Math.max(0, n.dot(sol)), k0 = e.noite ? 0.92 + 0.12 * l : R.sombra + R.luz * l, k = 1 + (k0 - 1) * contraste
     c.multiplyScalar(k).lerp(ar, e.ar[1])
-    for (const v of [p, q, r]) { pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z; cores[o] = c.r; cores[o + 1] = c.g; cores[o + 2] = c.b; o += 3 }
+    for (const v of [p, q, r, r, q, s]) { pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z; cores[o] = c.r; cores[o + 1] = c.g; cores[o + 2] = c.b; o += 3 }
   }
   for (let i = 0; i < N; i++) for (let a = 0; a < aneis - 1; a++) {
     pega(i, a, A); pega(i + 1, a, B); pega(i, a + 1, C); pega(i + 1, a + 1, D)
-    face(A, B, C); face(C, B, D)
+    face(A, B, C, D)
   }
   const g = new BufferGeometry()
   g.setAttribute("position", new BufferAttribute(pos, 3))
