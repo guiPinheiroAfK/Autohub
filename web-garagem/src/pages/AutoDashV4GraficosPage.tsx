@@ -46,6 +46,7 @@ const ONDE: Record<Efeito, { dica: string; pista: string; tempo: Tempo; hora?: H
   nuvens: { dica: "o céu cinza e baixo na chuva e na neve", pista: "serra-longa", tempo: "chuva" },
   refletores: { dica: "o cone de luz dos postes, de noite e na chuva", pista: "internacional", tempo: "chuva", hora: "noite" },
   sol: { dica: "olhando para o sol: o disco, o halo e o horizonte claro", pista: "serra-longa", tempo: "seco" },
+  montanhas: { dica: "cristas, vales, rocha, neve no inverno e a luz do sol nas faces", pista: "serra-longa", tempo: "seco" },
   nuvensLonge: { dica: "as nuvens de longe com o lado do sol claro, andando", pista: "proto-1", tempo: "seco" },
 }
 

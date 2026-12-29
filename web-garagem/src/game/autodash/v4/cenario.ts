@@ -11,7 +11,8 @@ import { type NomeAmbiente, type Pista, pontoLateral } from "./pista"
 import { type Altura, type Lampada, type Mancha, type PocaDeLuz, acenderLampadas, arquibancada, boxes, caixa, direcaoDaSombra, livre, matOutdoor, sorteio } from "./cenario-pecas"
 import { type Ambiente, ambienteDe } from "./ambiente"
 import { climaDe } from "./clima"
-import { type PeDoMorro, baloes, ceu, estrelas, lua, morros, nuvens } from "./cenario-ceu"
+import { type EstiloMorro, type PeDoMorro, baloes, ceu, estrelas, lua, morros, nuvens } from "./cenario-ceu"
+import { EFEITOS } from "./efeitos"
 import { areaAoLado, naArea } from "./entorno3d"
 import { FUNDO_VIVO, FundoVivo, PECAS, type VidaDaTerra } from "./fundo-vivo"
 import { vidaDaSerra } from "./cenario-serra"
@@ -45,10 +46,18 @@ export function montarCenario(s: Scene, p: Pista, alt: Altura = () => 0, amb: Am
     return { cor: new Color(corChao).lerp(new Color(amb.horizonte), f).getHex(), largura }
   }
   // dentro de casa (Quarto, Subsolo) a parede é o horizonte: sem morro nem nuvem
-  if (!amb.interior) s.add(
-    morros(cx, cy, rLonge, amb.morroLonge, hLonge, 3, amb.aspero, predios, pe(rLonge, hLonge), amb.chapada),
-    morros(cx, cy, rPerto, amb.morro, hPerto, 11, amb.aspero * 0.6, predios, pe(rPerto, hPerto), amb.chapada),
-  )
+  if (!amb.interior) {
+    // a neve da estação nos cumes (fração da altura onde começa) e a cor da pedra do bioma
+    const c = amb.clima, neve = c?.tempo === "neve" ? 0.3 : c?.estacao === "inverno" ? 0.55 : amb.aspero >= 0.5 ? 0.86 : null
+    const estilo = (ar: number): EstiloMorro => ({ neve: amb.chapada ? (c?.tempo === "neve" ? 0.3 : null) : neve, rocha: amb.chapada ? 0xa0643f : 0x7c7770, sol: amb.sol.pos, ar: [amb.horizonte, ar], noite: !!amb.escuro })
+    s.add(
+      morros(cx, cy, rLonge, amb.morroLonge, hLonge, 3, amb.aspero, predios, pe(rLonge, hLonge), amb.chapada, estilo(0.12)),
+      morros(cx, cy, rPerto, amb.morro, hPerto, 11, amb.aspero * 0.6, predios, pe(rPerto, hPerto), amb.chapada, estilo(0)),
+    )
+    // a terceira camada, a mais longe e mais apagada (antes do fim da vista: a câmera vê até 2500 m)
+    const rFundo = Math.min(rLonge * 1.3, 2400 - raio)
+    if (EFEITOS.montanhas && !predios && rFundo - rLonge > 180) s.add(morros(cx, cy, rFundo, amb.morroLonge, hLonge * 1.35, 29, Math.min(1, amb.aspero * 1.2), false, pe(rFundo, hLonge * 1.35), amb.chapada, estilo(0.35)))
+  }
   if (amb.nuvens && !amb.interior) s.add(nuvens(cx, cy, raio + 600, amb))
   const evitar: ((x: number, y: number) => boolean)[] = [], manchas: Mancha[] = []
   if (amb.extras) evitar.push(...amb.extras(s, p, alt, manchas, amb.sol.pos, !!amb.escuro, amb.clima ?? climaDe("pista", "seco")))

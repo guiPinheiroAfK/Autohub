@@ -84,8 +84,17 @@ export function ceu(raio: number, amb: Ambiente): Mesh {
  */
 export interface PeDoMorro { cor: number; largura: number }
 
-export function morros(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero = 0, predios = false, pe?: PeDoMorro, chapada = false): Mesh {
+/**
+ * Como pintar a montanha de verdade (dono, 29/12, melhoria 2): `neve` é a fração da altura do
+ * cume onde começa a neve (null: sem neve), `rocha` a cor da pedra, `sol` a direção do sol (as faces
+ * viradas para ele mais claras), `ar` a cor do horizonte e quanto dela entra (a camada mais longe é
+ * mais apagada), `noite` deixa o lado do sol quase igual ao outro.
+ */
+export interface EstiloMorro { neve: number | null; rocha: number; sol: readonly [number, number, number]; ar: [number, number]; noite?: boolean }
+
+export function morros(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero = 0, predios = false, pe?: PeDoMorro, chapada = false, estilo?: EstiloMorro): Mesh {
   if (predios) return skyline(cx, cy, raio, cor, alt, semente)
+  if (pe && estilo && EFEITOS.montanhas) { const m = morrosDeRelevo(cx, cy, raio, cor, alt, semente, aspero, pe, chapada, estilo); m.name = "morros"; return m }
   if (pe) { const m = morrosComPe(cx, cy, raio, cor, alt, semente, aspero, pe, chapada); m.name = "morros"; return m }
   const rnd = sorteio(semente), N = aspero > 0 ? 180 : 96
   const alturas = Array.from({ length: N }, () => rnd())
@@ -158,6 +167,96 @@ function morrosComPe(cx: number, cy: number, raio: number, cor: number, alt: num
   g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
   g.setAttribute("color", new BufferAttribute(new Float32Array(cores), 3))
   g.setIndex(idx)
+  return new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, fog: false }))
+}
+
+/** Ruído de valor que fecha a volta (`f` pontos no círculo, interpolado em cosseno). */
+function ruidoDaVolta(rnd: () => number, f: number): (t: number) => number {
+  const v = Array.from({ length: f }, () => rnd())
+  return (t) => {
+    const x = ((t / (Math.PI * 2)) % 1 + 1) % 1 * f, i = Math.floor(x), u = x - i
+    const w = (1 - Math.cos(u * Math.PI)) / 2
+    return v[i % f] * (1 - w) + v[(i + 1) % f] * w
+  }
+}
+
+/**
+ * As montanhas de relevo (dono, 29/12: "um leve realismo"): o perfil das cristas em três escalas
+ * (as cadeias, os picos e o recorte), com `aspero` virando aresta (o ruído "dobrado" faz pico de
+ * serra), e na encosta os vales descendo do cume (cortes que afundam a encosta, mais fundos
+ * embaixo). Faces chapadas (low poly): cada uma com a cor da altura dela — a mata embaixo, a encosta,
+ * a rocha no alto e no que é muito em pé, a neve acima da linha da estação — e mais clara se virada
+ * para o sol. O pé fica onde estava (fora da pista: o teste do horizonte confere).
+ */
+export const RELEVO = {
+  /** Voltas do círculo (o detalhe do perfil) e os anéis da encosta (u: 0 no pé, 1 no cume). */
+  voltas: 240, aneis: [0, 0.18, 0.38, 0.58, 0.76, 0.9, 1] as const,
+  /** Cadeias, picos e recorte: quantos pontos no círculo e o peso de cada. */
+  escalas: [[5, 0.45], [17, 0.33], [61, 0.22]] as const,
+  /** Os vales: quantos na volta, quão fundos (fração da altura) e quão estreitos (expoente). */
+  vales: [37, 0.38, 2.2] as const,
+  /** A cor por altura (fração do cume): até onde vai a mata e de onde começa a rocha. */
+  mata: 0.5, rocha: 0.78,
+  /** Inclinação (1 - normal.y) acima da qual a face vira pedra (encosta em pé). */
+  emPe: 0.82,
+  /** A luz do sol nas faces: o escuro (de costas) e o ganho (de frente). */
+  sombra: 0.86, luz: 0.22,
+  neve: 0xf1f4f7,
+}
+
+function morrosDeRelevo(cx: number, cy: number, raio: number, cor: number, alt: number, semente: number, aspero: number, pe: PeDoMorro, chapada: boolean, e: EstiloMorro): Mesh {
+  const R = RELEVO, rnd = sorteio(semente), N = R.voltas
+  const escalas = R.escalas.map(([f, w]) => [ruidoDaVolta(rnd, f), w] as const)
+  const vale = ruidoDaVolta(rnd, R.vales[0]), recorte = ruidoDaVolta(rnd, 97)
+  const crista: number[] = []
+  for (let i = 0; i < N; i++) {
+    const t = (i / N) * Math.PI * 2
+    let v = 0
+    for (const [n, w] of escalas) { const x = n(t); v += w * (x * (1 - aspero) + aspero * (1 - Math.abs(2 * x - 1))) }
+    // o recorte fino de cada ponto (o pico da serra) e o contraste: o ruído somado fica no meio
+    v += aspero * 0.18 * (Math.pow(rnd(), 1.6) - 0.3)
+    crista.push(Math.min(1, Math.max(0, (v - 0.2) / 0.62)))
+  }
+  if (chapada) achatar(crista, semente)
+  const altura = (k: number) => alt * (0.35 + crista[k] * 1.1)
+  const topoMax = alt * 1.45
+  // o anel u da volta i: raio e altura (os vales afundam a encosta, mais no meio dela)
+  const ponto = (i: number, u: number, out: Vector3) => {
+    const k = i % N, t = (i / N) * Math.PI * 2
+    const recua = u === 0 ? 1 + 0.06 * Math.sin(t * 7 + semente) * (pe.largura / raio) : 1
+    const r = u === 0 ? (raio - pe.largura) * recua : raio - pe.largura * (1 - u) * (1 - u * 0.15) + (u > 0.5 ? (recorte(t) - 0.5) * pe.largura * 0.12 * u : 0)
+    const corte = Math.pow(vale(t * 1 + u * 0.4), R.vales[2]) * R.vales[1] * Math.sin(Math.PI * Math.min(1, u * 1.05))
+    const forma = u <= 0 ? 0 : Math.pow(u, 1.25) * (3 - 2 * u) / (1 + 0) // sobe devagar no pé, mais em pé perto do cume
+    const y = u === 0 ? -2 : altura(k) * Math.min(1, forma) * (1 - corte)
+    return out.set(cx + Math.cos(t) * r, y, -(cy + Math.sin(t) * r))
+  }
+  const costas = (i: number, out: Vector3) => { const k = i % N, t = (i / N) * Math.PI * 2, r = raio + pe.largura * 0.6; return out.set(cx + Math.cos(t) * r, altura(k) * 0.75, -(cy + Math.sin(t) * r)) }
+  const aneis = R.aneis.length + 1 // mais as costas
+  const pos = new Float32Array(N * (aneis - 1) * 6 * 3), cores = new Float32Array(pos.length)
+  const mata = new Color(pe.cor), encosta = new Color(cor), rocha = new Color(e.rocha), neve = new Color(R.neve), ar = new Color(e.ar[0])
+  const sol = new Vector3(...e.sol).normalize(), A = new Vector3(), B = new Vector3(), C = new Vector3(), D = new Vector3(), n = new Vector3(), ab = new Vector3(), ac = new Vector3(), c = new Color()
+  const pega = (i: number, a: number, out: Vector3) => (a < R.aneis.length ? ponto(i, R.aneis[a], out) : costas(i, out))
+  let o = 0
+  const face = (p: Vector3, q: Vector3, r: Vector3) => {
+    ab.subVectors(q, p); ac.subVectors(r, p); n.crossVectors(ab, ac).normalize()
+    if (n.y < 0) n.negate()
+    const hy = Math.max(0, (p.y + q.y + r.y) / 3) / topoMax, inclina = 1 - n.y
+    // a cor da altura: mata → encosta → rocha → neve; o muito em pé é pedra
+    if (hy < R.mata) c.copy(mata).lerp(encosta, hy / R.mata)
+    else c.copy(encosta).lerp(rocha, 0.5 * Math.min(1, Math.max(0, (hy - R.mata) / (R.rocha - R.mata))))
+    if (inclina > R.emPe) c.lerp(rocha, Math.min(1, (inclina - R.emPe) / 0.15) * 0.35)
+    if (e.neve !== null && hy > e.neve && inclina < 0.75) c.lerp(neve, Math.min(1, (hy - e.neve) / 0.08))
+    const l = Math.max(0, n.dot(sol)), k = e.noite ? 0.92 + 0.12 * l : R.sombra + R.luz * l
+    c.multiplyScalar(k).lerp(ar, e.ar[1])
+    for (const v of [p, q, r]) { pos[o] = v.x; pos[o + 1] = v.y; pos[o + 2] = v.z; cores[o] = c.r; cores[o + 1] = c.g; cores[o + 2] = c.b; o += 3 }
+  }
+  for (let i = 0; i < N; i++) for (let a = 0; a < aneis - 1; a++) {
+    pega(i, a, A); pega(i + 1, a, B); pega(i, a + 1, C); pega(i + 1, a + 1, D)
+    face(A, B, C); face(C, B, D)
+  }
+  const g = new BufferGeometry()
+  g.setAttribute("position", new BufferAttribute(pos, 3))
+  g.setAttribute("color", new BufferAttribute(cores, 3))
   return new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, fog: false }))
 }
 
