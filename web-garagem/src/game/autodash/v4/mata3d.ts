@@ -19,13 +19,18 @@ import type { NivelGrafico } from "./graficos"
 import { misturar } from "./hora"
 import { type Pista, pontoLateral } from "./pista"
 import type { Terreno } from "./terreno"
+import { EFEITOS } from "./efeitos"
 
 export type Bioma = "pinheiro" | "palmeira" | "caatinga"
+
+const BRANCO_GEADA = new Color(0xe6ecf0)
 
 export const MATA = {
   /** Quantas árvores a mais que o número da pista, por nível; e os arbustos (fração das árvores). */
   densidade: { baixo: 1, medio: 2.2, alto: 3.2 } as Record<NivelGrafico, number>,
   arbustos: { baixo: 0.4, medio: 0.8, alto: 1 } as Record<NivelGrafico, number>,
+  /** Na neve, quanto a copa da folhosa e o arbusto vão para o branco [folhosa, arbusto]. */
+  geada: [0.62, 0.7] as const,
   /** O mínimo de árvores por km de pista (antes do nível): a pista longa com o número da curta ficava rala. */
   porKm: 150,
   /** m do ladrilho do campo de bosques; onde vira bosque (smoothstep) e a chance de árvore solta. */
@@ -112,11 +117,13 @@ export function plantarMata(s: Scene, p: Pista, terreno: Terreno, N: number, cop
     for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (const j of grade.get(chave(gi + a, gj + b)) ?? []) if ((p.x[j] - x) ** 2 + (p.y[j] - y) ** 2 < folga * folga) return false
     return true
   }
-  const tom = (base: number[]) => {
+  // na neve (melhoria 5) a folhosa e o arbusto ficam cobertos: a copa vai para o branco (o pinheiro tem a capa dele)
+  const geada = (k: number) => !neve || !EFEITOS.estacoes || (k === 0 && bioma === "pinheiro") ? 0 : k === 2 ? M.geada[1] : M.geada[0]
+  const tom = (base: number[], k: number) => {
     cor.setHex(base[Math.floor(rnd() * base.length)]).multiplyScalar(1 - M.tom + rnd() * 2 * M.tom)
     const m = (rnd() - 0.5) * M.matiz // um puxa para o amarelo, outro para o azul
     cor.r *= 1 + m; cor.b *= 1 - m
-    if (neve) cor.lerp(new Color(0xe6ecf0), 0.18)
+    if (neve) cor.lerp(BRANCO_GEADA, Math.max(0.18, geada(k)))
     return cor.clone()
   }
   const plantar = (k: 0 | 1 | 2, x: number, y: number, esc: number) => {
@@ -127,7 +134,7 @@ export function plantarMata(s: Scene, p: Pista, terreno: Terreno, N: number, cop
       troncos.m.push(o.matrix.clone()); troncos.c.push(cor.setHex(f.corTronco).multiplyScalar(0.85 + rnd() * 0.3).clone())
     }
     o.position.set(x, h + f.pe * esc, -y); o.scale.setScalar(esc); o.updateMatrix()
-    lista[k].m.push(o.matrix.clone()); lista[k].c.push(tom(cores[k]))
+    lista[k].m.push(o.matrix.clone()); lista[k].c.push(tom(cores[k], k))
     if (!f.mancha) return
     // a sombra da copa no chão, para longe do sol (como antes: encurta perto da pista)
     let d = Math.min(8, (f.pe + 1.5) * esc * luz.porMetro) / 2, cx = x, cy = y

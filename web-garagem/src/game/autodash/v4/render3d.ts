@@ -90,7 +90,7 @@ import { variarChao } from "./variacao-chao"
 import { type SombrasReais, montarSombras } from "./sombras-reais"
 import { TOM_ASFALTO, alturaNaPista, faixa, gradePintada, parede, peDoMuro, quadriculado } from "./fitas-da-pista"
 import { placa } from "./placas3d"
-import { guardRail, placasDeFreada, trechosDeGuardRail } from "./beira3d"
+import { MOLHADO as BEIRA_MOLHADA, guardRail, placasDeFreada, trechosDeGuardRail } from "./beira3d"
 
 /** A pintura da área de escape: a faixa azul colada na zebra e a vermelha depois (m e cor). */
 const ESCAPE_PINTURA = { azul: 2.2, vermelho: 1.6, corAzul: 0x2f5fb3, corVermelho: 0xc23a32 }
@@ -100,6 +100,10 @@ const ESCAPE_PINTURA = { azul: 2.2, vermelho: 1.6, corAzul: 0x2f5fb3, corVermelh
 const ASFALTO_MOLHADO = { cor: new Color(0x80868e), brilho: new Color(0x5a6068) }
 /** O que as rodas levantam (spray) na chuva e na neve, em cor RGB 0..1. */
 const SPRAY = { chuva: [0.78, 0.8, 0.84], neve: [0.95, 0.96, 0.98] } as const
+/** A brita coberta de neve: a cor da pedra bem baixa e um brilho próprio branco-azulado por cima. */
+const BRITA_NA_NEVE = { cor: 0.32, brilho: 0xb4bcc6 }
+/** A grama e a terra molhadas na chuva: a cor da textura multiplicada por isto. */
+const CHAO_MOLHADO = 0.84
 
 /** Teto de carros com sinal ligado ao mesmo tempo, e m da câmera até onde os do trânsito aparecem. */
 const CARROS_COM_SINAL = 64, SINAL_LONGE = 260
@@ -441,7 +445,8 @@ export class Cena3D {
     // (dono, 28/12: "a neve em si está feia"): o relevo do terreno, com o sol baixo do céu fechado,
     // fazia manchas escuras pelo campo todo. Menos sol e mais brilho próprio: a neve fica branca e
     // o relevo aparece de leve (era cor 1 e brilho 0x8a919b)
-    const brilhoDaNeve = (m: MeshLambertMaterial) => { if (neve) { m.color.setScalar(0.85); m.emissive.setHex(0x9ea7b3); m.emissiveMap = m.map } return m }
+    // e na chuva (melhoria 5) a grama e a terra molhadas ficam um tom mais escuras
+    const brilhoDaNeve = (m: MeshLambertMaterial) => { if (neve) { m.color.setScalar(0.85); m.emissive.setHex(0x9ea7b3); m.emissiveMap = m.map } else if (chuva && EFEITOS.estacoes) m.color.setScalar(CHAO_MOLHADO); return m }
     // o plano ganha manchas grandes de pasto, roçado e lavoura (dono, 16/12: "o fundo fundo é
     // aquele verde plano eterno"): a cor por vértice escurece ou amarela a textura em talhões de
     // ~100 m, mais forte longe da pista (perto ela fica como era)
@@ -472,6 +477,7 @@ export class Cena3D {
     if (this.terreno.malha || neve) {
       const tex = (neve ? texLamaDeNeve : texChao)(); tex.anisotropy = aniso; tex.repeat.set(1 / 24, 1 / 24)
       const mat = new MeshLambertMaterial({ map: tex })
+      if (chuva && EFEITOS.estacoes) mat.color.setScalar(CHAO_MOLHADO)
       variarChao(mat, neve ? "neve" : "faixa", this.nivel)
       for (const lado of [-1, 1]) { const f = new Mesh(faixa(pista, lado * pista.meia, lado * (pista.muro + 0.3), this.terreno.malha ? -0.01 : -0.008), mat); this.sombras.marcarChao(f); s.add(f) }
     }
@@ -517,7 +523,7 @@ export class Cena3D {
     const passoGR = pista.comprimento / pista.n
     const comGuardRail = EFEITOS.beira && GUARD_RAIL_EM.includes(pista.def.ambiente ?? "dia") && pista.def.id !== PISTA_ARRANCADA.id && pista.def.id !== PISTA_RODOVIA.id
     const trechosGR = comGuardRail ? trechosDeGuardRail(pista, (i, lado) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passoGR, lado, 0)) && !noVao(rede, i, lado)) : null
-    if (trechosGR) s.add(...guardRail(pista, trechosGR))
+    if (trechosGR) s.add(...guardRail(pista, trechosGR, EFEITOS.estacoes ? clima.tempo : "seco"))
     for (const lado of [-1, 1]) {
       s.add(new Mesh(faixa(pista, lado * (m - 0.35), lado * (m - 0.15), 0.01), new MeshLambertMaterial({ color: COR.linha, ...pintado })))
       // zebra nas curvas: por dentro e por fora, 3 m de cada cor
@@ -526,7 +532,12 @@ export class Cena3D {
       // caixa de brita por fora das curvas que a pista pede, do fim da zebra até o muro
       if (pista.brita.some((b) => b === lado)) {
         const brita = texBrita(); brita.anisotropy = aniso
-        s.add(new Mesh(faixa(pista, lado * (m + 1.1), lado * (pista.muro - 0.2), 0.012, (i) => pista.brita[i] === lado), new MeshLambertMaterial({ map: brita })))
+        // a estação (melhoria 5): na neve a brita fica coberta (o brilho próprio branco por cima, as
+        // pedras escuras aparecendo); na chuva, molhada e mais escura
+        const mBrita = new MeshLambertMaterial({ map: brita })
+        if (EFEITOS.estacoes && neve) { mBrita.color.setScalar(BRITA_NA_NEVE.cor); mBrita.emissive.setHex(BRITA_NA_NEVE.brilho) }
+        else if (EFEITOS.estacoes && chuva) mBrita.color.setScalar(BEIRA_MOLHADA)
+        s.add(new Mesh(faixa(pista, lado * (m + 1.1), lado * (pista.muro - 0.2), 0.012, (i) => pista.brita[i] === lado), mBrita))
       }
       // área de escape asfaltada (pista.ts ESCAPE): asfalto do fim da zebra até o muro, com a faixa
       // azul colada na zebra e a vermelha logo depois, como nos circuitos de F1 de hoje
@@ -549,7 +560,8 @@ export class Cena3D {
       // no Quarto a borda laranja do autorama pega a luz assada do abajur (cenario-quarto.ts): embaixo
       // da cama ela escurece junto com o chão, em vez de brilhar por igual (pacote I, 28/12)
       ;(s.userData.luzAssada as LuzAssada | undefined)?.assar(geoMuro)
-      s.add(new Mesh(geoMuro, vc(new MeshLambertMaterial({ side: DoubleSide }))))
+      // o concreto molhado na chuva escurece como a pedra e o aço (melhoria 5)
+      s.add(new Mesh(geoMuro, vc(new MeshLambertMaterial({ side: DoubleSide, color: new Color(1, 1, 1).multiplyScalar(chuva && EFEITOS.estacoes ? BEIRA_MOLHADA : 1) }))))
     }
     if (pista.pit) ({ equipe: this.equipe, bandeirada: this.bandeirada, destaqueVaga: this.destaqueVaga } = montarPitLane(s, pista, pista.pit, matAsfalto, vc, normalizarVisual(visual).equipe, amb.muro ?? [COR.muro, COR.muroFaixa], coresDe(normalizarVisual(visual))))
     // a reta de arrancada tem o desenho dela (cenario-arrancada.ts): sem o quadriculado, o pórtico e as placas de freada
@@ -604,7 +616,9 @@ export class Cena3D {
       : new Detalhes(s, pista, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor0(x, y) || (this.entorno?.ocupa(x, y) ?? false), temMuro, pista.def.id === "serra-longa")
     const arredor = (x: number, y: number) => arredor0(x, y) || (this.entorno?.ocupa(x, y) ?? false) || (this.detalhes?.ocupa(x, y) ?? false)
     // a estação: bonecos e montes de neve, folhas caídas, canteiros (estacao3d.ts)
-    const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y), temMuro, this.nivel)
+    // onde o muro virou guard-rail a capa de neve é a tira fina em cima da lâmina (melhoria 5)
+    const noGuardRail = EFEITOS.estacoes && trechosGR ? (i: number, lado: number) => !!trechosGR[lado > 0 ? 0 : 1][i] : undefined
+    const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y), temMuro, this.nivel, noGuardRail)
     const evitar = (x: number, y: number) => evitarCen(x, y) || arredor(x, y) || daEstacao(x, y)
     // os tufos de grama no Médio e no Alto (grama3d.ts; dono, 28/12: "a grama poderia ter um up")
     if (amb.chao === "grama" || amb.chao === "restinga" || amb.chao === "terra") plantarTufos(s, pista, clima, this.terreno.altura, evitar, this.nivel, amb.chao)

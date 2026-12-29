@@ -26,6 +26,8 @@ export const ESTACAO3D = {
   folhasPorMetro: 1.4,
   /** Canteiros de flores por km (primavera). */
   canteirosPorKm: 14,
+  /** A neve em cima do guard-rail (beira3d.ts): o topo da lâmina de cima, a altura [base, sorteio], a largura e o recuo. */
+  neveNoGuardRail: { topo: 0.95, alt: [0.09, 0.05], larg: 0.26, recuo: 0.05 },
 }
 
 function sorteio(semente: number) {
@@ -43,9 +45,9 @@ function longeDaPista(p: Pista, x: number, y: number, folga: number) {
  * As peças da estação em volta da pista. Devolve onde não plantar árvore (os bonecos e os
  * canteiros têm o lugar deles).
  */
-export function montarEstacao(s: Scene, p: Pista, c: Clima, alt: Altura, evitar: Livre, temMuro: (i: number, lado: number) => boolean = () => true, nivel: NivelGrafico = "baixo"): Livre {
+export function montarEstacao(s: Scene, p: Pista, c: Clima, alt: Altura, evitar: Livre, temMuro: (i: number, lado: number) => boolean = () => true, nivel: NivelGrafico = "baixo", noGuardRail?: (i: number, lado: number) => boolean): Livre {
   const ocupados: { x: number; y: number; r: number }[] = []
-  if (c.tempo === "neve") { bonecos(s, p, alt, evitar, ocupados, nivel); montesDeNeve(s, p, alt, nivel); capaNoMuro(s, p, temMuro, nivel) }
+  if (c.tempo === "neve") { bonecos(s, p, alt, evitar, ocupados, nivel); montesDeNeve(s, p, alt, nivel); capaNoMuro(s, p, temMuro, nivel, noGuardRail) }
   else if (c.estacao === "outono") folhasCaidas(s, p, alt)
   else if (c.estacao === "primavera") canteiros(s, p, alt, evitar, ocupados)
   return (x, y) => ocupados.some((o) => (o.x - x) ** 2 + (o.y - y) ** 2 < o.r * o.r)
@@ -138,16 +140,18 @@ function montesDeNeve(s: Scene, p: Pista, alt: Altura, nivel: NivelGrafico) {
  * A capa de neve em cima do muro, dos dois lados: almofadas de ~2,5 m enfileiradas, cada uma de
  * uma altura, um pouco mais largas que o muro (a neve que se acumula e sobra para os lados).
  */
-function capaNoMuro(s: Scene, p: Pista, temMuro: (i: number, lado: number) => boolean, nivel: NivelGrafico) {
+function capaNoMuro(s: Scene, p: Pista, temMuro: (i: number, lado: number) => boolean, nivel: NivelGrafico, noGuardRail?: (i: number, lado: number) => boolean) {
   const rnd = sorteio(71 + p.n), passo = p.comprimento / p.n, cada = Math.max(1, Math.round(2.6 / passo))
   const o = new Object3D(), mats: number[][] = []
   for (const lado of [-1, 1]) {
     for (let i = 0; i < p.n; i += cada) {
       if (!temMuro(i, lado)) continue
-      const q = pontoLateral(p, i, lado * p.muro), h = 0.22 + rnd() * 0.14
-      o.position.set(q.x, p.z[i] + 0.9 + h * 0.32, -q.y)
+      // no guard-rail (melhoria 5) a neve é a tira fina em cima da lâmina de cima, um pouco para fora
+      const rail = noGuardRail?.(i, lado), G = ESTACAO3D.neveNoGuardRail
+      const q = pontoLateral(p, i, lado * (p.muro + (rail ? G.recuo : 0))), h = rail ? G.alt[0] + rnd() * G.alt[1] : 0.22 + rnd() * 0.14
+      o.position.set(q.x, p.z[i] + (rail ? G.topo : 0.9) + h * 0.32, -q.y)
       o.rotation.set(0, p.rumo[i] + (rnd() - 0.5) * 0.06, 0)
-      o.scale.set(cada * passo * (1.02 + rnd() * 0.12), h, 0.5 + rnd() * 0.16)
+      o.scale.set(cada * passo * (1.02 + rnd() * 0.12), h, rail ? G.larg + rnd() * 0.05 : 0.5 + rnd() * 0.16)
       o.updateMatrix(); mats.push(o.matrix.toArray())
     }
   }

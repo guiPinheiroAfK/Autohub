@@ -32,6 +32,8 @@ export const EFEITOS = {
   mata: true,
   /** A beira da pista: guard-rail nas curvas, placas de freada 300/200/100, e na Serra muretas, arrimo e mirante (beira3d.ts). */
   beira: true,
+  /** A estação e o tempo em tudo: neve na mata e na brita, guard-rail e pedra molhados, neve no guard-rail e nas muretas (melhoria 5). */
+  estacoes: true,
 }
 
 export type Efeito = keyof typeof EFEITOS
@@ -52,6 +54,7 @@ export const NOME_EFEITO: Record<Efeito, string> = {
   montanhas: "Montanhas de relevo",
   mata: "Mata densa e variada",
   beira: "Guard-rail, placas e muretas",
+  estacoes: "Estação e clima em tudo",
 }
 
 // para fotografar o antes: "autodash-v4-sem-efeitos" no localStorage com os nomes separados por vírgula

@@ -4,7 +4,7 @@ import { ArrowLeft, Eye, RotateCcw } from "lucide-react"
 import { HZ, velocidade } from "@/game/autodash/v4/carro"
 import { GARAGEM } from "@/game/autodash/v4/carros"
 import { CHAVE_HORA, gravarHora } from "@/game/autodash/v4/hora"
-import { climaDe } from "@/game/autodash/v4/clima"
+import { ESTACOES, type Estacao, ajustarClima, climaDe } from "@/game/autodash/v4/clima"
 import { EFEITOS, type Efeito, NOME_EFEITO } from "@/game/autodash/v4/efeitos"
 import type { NivelGrafico } from "@/game/autodash/v4/graficos"
 import { linhaGuardada, perfil } from "@/game/autodash/v4/linha"
@@ -27,14 +27,15 @@ import { visualDeFabrica } from "@/game/autodash/v4/visual"
  */
 
 const EFEITOS_TODOS = Object.keys(EFEITOS) as Efeito[]
-const TEMPOS = [["seco", "Seco"], ["chuva", "Chuva"], ["neve", "Neve"]] as const
+const TEMPOS = [["seco", "Seco"], ["nublado", "Nublado"], ["chuva", "Chuva"], ["neve", "Neve"]] as const
+const ESTACOES_CENA = ESTACOES.filter((e) => e.id !== "pista").map((e) => [e.id, e.nome] as const)
 const NIVEIS: [NivelGrafico, string][] = [["baixo", "Baixo"], ["medio", "Médio"], ["alto", "Alto"]]
 type Tempo = (typeof TEMPOS)[number][0]
 
 /** Onde cada efeito aparece melhor: a dica e para onde o botão "ver" leva. */
 /** A hora das duas metades: a da pista, ou a noite (os refletores só acendem de noite). */
 type HoraDaCena = "pista" | "noite"
-const ONDE: Record<Efeito, { dica: string; pista: string; tempo: Tempo; hora?: HoraDaCena }> = {
+const ONDE: Record<Efeito, { dica: string; pista: string; tempo: Tempo; hora?: HoraDaCena; estacao?: Exclude<Estacao, "pista"> }> = {
   rayleigh: { dica: "os morros e o fundo, olhando longe", pista: "serra-longa", tempo: "seco" },
   encostas: { dica: "os barrancos íngremes do Planalto", pista: "planalto", tempo: "seco" },
   interiores: { dica: "as janelas dos prédios do Centro", pista: "centro", tempo: "seco" },
@@ -49,6 +50,7 @@ const ONDE: Record<Efeito, { dica: string; pista: string; tempo: Tempo; hora?: H
   mata: { dica: "bosques com clareira, três espécies, arbustos na borda (mais densa no Médio e no Alto)", pista: "internacional", tempo: "seco" },
   beira: { dica: "guard-rail triplo nas curvas, placas de freada 300/200/100; na Serra muretas de pedra, arrimo e o mirante", pista: "serra-longa", tempo: "seco" },
   montanhas: { dica: "cristas, vales, rocha, neve no inverno e a luz do sol nas faces", pista: "serra-longa", tempo: "seco" },
+  estacoes: { dica: "na neve: brita coberta, folhosas e arbustos brancos, neve no guard-rail e nas muretas; na chuva, aço e pedra molhados", pista: "serra-longa", tempo: "neve" },
   nuvensLonge: { dica: "as nuvens de longe com o lado do sol claro, andando", pista: "proto-1", tempo: "seco" },
 }
 
@@ -69,7 +71,11 @@ function novoPasseio(idPista: string) {
 
 export default function AutoDashV4GraficosPage() {
   const [pista, setPista] = useState("serra-longa")
-  const [tempo, setTempo] = useState<Tempo>("seco")
+  const [tempo, setTempoCru] = useState<Tempo>("seco")
+  const [estacao, setEstacaoCru] = useState<Exclude<Estacao, "pista">>("verao")
+  // neve só no inverno (clima.ts ajustarClima): escolher neve põe o inverno; sair do inverno volta ao seco
+  const setTempo = (t: Tempo) => { const c = ajustarClima({ estacao, tempo }, { tempo: t }); setTempoCru(c.tempo as Tempo); setEstacaoCru(c.estacao as typeof estacao) }
+  const setEstacao = (e: typeof estacao) => { const c = ajustarClima({ estacao, tempo }, { estacao: e }); setTempoCru(c.tempo as Tempo); setEstacaoCru(e) }
   const [hora, setHora] = useState<HoraDaCena>("pista")
   const [nivel, setNivel] = useState<NivelGrafico>("alto")
   const [ligados, setLigados] = useState<Set<Efeito>>(() => new Set(EFEITOS_TODOS))
@@ -108,7 +114,7 @@ export default function AutoDashV4GraficosPage() {
         // a hora da página sem mexer na do jogador: a cena lê a gravada só ao montar
         const horaAntes = localStorage.getItem(CHAVE_HORA)
         if (hora === "noite") gravarHora("noite")
-        try { cena = new Cena3D(telas[k], passeio.w.pista, passeio.w.carro.def, visual, climaDe("pista", tempo), nivel) }
+        try { cena = new Cena3D(telas[k], passeio.w.pista, passeio.w.carro.def, visual, climaDe(estacao, tempo), nivel) }
         finally { if (horaAntes === null) localStorage.removeItem(CHAVE_HORA); else localStorage.setItem(CHAVE_HORA, horaAntes) }
         cena.orbitaLivre = true; cena.retrovisorLigado = false
         const outra = cenas.current[k === 0 ? 1 : 0]
@@ -125,8 +131,8 @@ export default function AutoDashV4GraficosPage() {
   }
 
   // o ANTES não depende das chaves; o DEPOIS sim
-  useEffect(() => montarLado(0, new Set()), [passeio, tempo, hora, nivel]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => montarLado(1, ligados), [passeio, tempo, hora, nivel, ligados]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => montarLado(0, new Set()), [passeio, tempo, estacao, hora, nivel]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => montarLado(1, ligados), [passeio, tempo, estacao, hora, nivel, ligados]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // o carro anda e as duas cenas desenham
   useEffect(() => {
@@ -166,7 +172,7 @@ export default function AutoDashV4GraficosPage() {
   }
   const subir = () => { arrasto.current = null }
   const alternar = (k: Efeito) => setLigados((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
-  const ver = (k: Efeito) => { setPista(ONDE[k].pista); setTempo(ONDE[k].tempo); setHora(ONDE[k].hora ?? "pista"); setLigados(new Set(EFEITOS_TODOS)) }
+  const ver = (k: Efeito) => { setPista(ONDE[k].pista); setTempoCru(ONDE[k].tempo); setEstacaoCru(ONDE[k].tempo === "neve" ? "inverno" : ONDE[k].estacao ?? "verao"); setHora(ONDE[k].hora ?? "pista"); setLigados(new Set(EFEITOS_TODOS)) }
 
   const seletor = "rounded-md border border-white/15 bg-black/60 px-2 py-1 text-xs text-white outline-none focus-visible:ring-2 focus-visible:ring-red-500"
   const tela = "relative min-h-0 flex-1 touch-none select-none"
@@ -181,6 +187,9 @@ export default function AutoDashV4GraficosPage() {
         </select>
         <select className={seletor} value={tempo} onChange={(e) => setTempo(e.target.value as Tempo)} aria-label="Tempo">
           {TEMPOS.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
+        </select>
+        <select className={seletor} value={estacao} onChange={(e) => setEstacao(e.target.value as typeof estacao)} aria-label="Estação">
+          {ESTACOES_CENA.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}
         </select>
         <select className={seletor} value={hora} onChange={(e) => setHora(e.target.value as HoraDaCena)} aria-label="Hora">
           <option value="pista">Hora da pista</option>

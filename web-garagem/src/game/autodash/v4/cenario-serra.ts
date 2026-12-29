@@ -2,6 +2,8 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, type Scene } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { EFEITOS } from "./efeitos"
+import { MOLHADO } from "./beira3d"
+import type { Clima } from "./clima"
 import { type Pista, pontoLateral } from "./pista"
 import { type Altura, type Mancha, direcaoDaSombra, estender, fita, fora, livre, sorteio, texRuido } from "./cenario-pecas"
 import { mirante, passarela } from "./cenario-litoral"
@@ -27,7 +29,7 @@ export function leitoDoRio(p: Pista): { x: number; y: number }[] {
   return estender(p, leito, 900)
 }
 
-export function serra(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number]): ((x: number, y: number) => boolean)[] {
+export function serra(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number], _escuro = false, clima?: Clima): ((x: number, y: number) => boolean)[] {
   const evitar: ((x: number, y: number) => boolean)[] = []
   const ladoFora = fora(p)
 
@@ -85,7 +87,7 @@ export function serra(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: r
     pedras.count = k
     s.add(pedras)
   }
-  if (EFEITOS.beira) s.add(...beiraDaSerra(p, alt, (x, y) => evitar.some((e) => e(x, y))))
+  if (EFEITOS.beira) s.add(...beiraDaSerra(p, alt, (x, y) => evitar.some((e) => e(x, y)), EFEITOS.estacoes ? clima : undefined))
   return evitar
 }
 
@@ -99,10 +101,16 @@ export const BEIRA_SERRA = {
   arrimo: { recuo: 3, alt: 2.6, talude: 12, inclina: 0.055, minimo: 60 },
   pedras: [0x8a8378, 0x7b746a, 0x9a9286, 0x6f695f, 0x857d70] as const,
   talude: 0x5f7a3a,
+  /** O talude e o topo das pedras por estação e tempo (melhoria 5): a grama seca no outono e no inverno, a neve por cima. */
+  taludeDa: { outono: 0x7a6e3c, inverno: 0x5e6648, neve: 0xdfe5eb } as Record<string, number>,
+  neveEmCima: 0xeef2f6,
 }
 
-function beiraDaSerra(p: Pista, alt: Altura, ocupado: (x: number, y: number) => boolean): Mesh[] {
+function beiraDaSerra(p: Pista, alt: Altura, ocupado: (x: number, y: number) => boolean, clima?: Clima): Mesh[] {
   const B = BEIRA_SERRA, rnd = sorteio(613), ladoFora = fora(p), passo = p.comprimento / p.n
+  // a estação: na neve o topo das pedras fica branco; na chuva a pedra molhada escurece
+  const neve = clima?.tempo === "neve", molhada = clima?.tempo === "chuva" ? MOLHADO : 1
+  const talude = B.taludeDa[neve ? "neve" : clima?.estacao ?? ""] ?? B.talude, branco = new Color(B.neveEmCima)
   const pos: number[] = [], cor: number[] = [], c = new Color()
   // um prisma (as quatro faces e o topo) entre duas seções da pista, a `d` m da linha do meio
   const bloco = (i: number, j: number, d0: number, d1: number, h0: number, h1: number, hex: number) => {
@@ -110,9 +118,9 @@ function beiraDaSerra(p: Pista, alt: Altura, ocupado: (x: number, y: number) => 
     const za = p.z[i], zb = p.z[j]
     const V = [[a0, za + h0], [a1, za + h0], [a1, za + h1], [a0, za + h1], [b0, zb + h0], [b1, zb + h0], [b1, zb + h1], [b0, zb + h1]] as const
     const F = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 4, 7, 3], [1, 2, 6, 5], [3, 7, 6, 2]]
-    c.setHex(hex)
     F.forEach((f, k) => {
-      const t = k === 4 ? 1.08 : k === 2 ? 0.9 : 1 // o topo pega mais luz
+      const t = (k === 4 ? 1.08 : k === 2 ? 0.9 : 1) * molhada // o topo pega mais luz
+      if (k === 4 && neve) c.copy(branco); else c.setHex(hex)
       for (const v of [f[0], f[1], f[2], f[0], f[2], f[3]]) { const [q, z] = V[v]; pos.push(q.x, z, -q.y); cor.push(c.r * t, c.g * t, c.b * t) }
     })
   }
@@ -143,7 +151,7 @@ function beiraDaSerra(p: Pista, alt: Altura, ocupado: (x: number, y: number) => 
       const t0 = pontoLateral(p, k, ladoDentro * (d + 0.5)), t1 = pontoLateral(p, k + 2, ladoDentro * (d + 0.5))
       const u0 = pontoLateral(p, k, ladoDentro * (d + 0.5 + A.talude)), u1 = pontoLateral(p, k + 2, ladoDentro * (d + 0.5 + A.talude))
       const za = p.z[k], zb = p.z[k + 2], ga = alt(u0.x, u0.y), gb = alt(u1.x, u1.y)
-      c.setHex(B.talude)
+      c.setHex(talude)
       for (const [q, z] of [[t0, za + h], [u0, Math.max(ga, za + h * 0.25)], [u1, Math.max(gb, zb + h * 0.25)], [t0, za + h], [u1, Math.max(gb, zb + h * 0.25)], [t1, zb + h]] as const) {
         pos.push(q.x, z, -q.y); cor.push(c.r, c.g, c.b)
       }

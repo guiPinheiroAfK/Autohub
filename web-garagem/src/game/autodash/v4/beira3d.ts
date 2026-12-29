@@ -2,7 +2,8 @@
 // guard-rail triplo de aço nas curvas, no lugar do muro de concreto, e as placas de freada
 // 300/200/100 num atlas e numa malha só. Só desenho: a física segue com o muro onde ele estava
 // (bordas.ts), e a face do guard-rail fica exatamente na linha do muro.
-import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry, SRGBColorSpace } from "three"
+import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, PlaneGeometry, SRGBColorSpace } from "three"
+import type { Clima } from "./clima"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { placasDoMuro } from "./arredores"
 import { type Pista, pontoLateral } from "./pista"
@@ -20,6 +21,8 @@ export const BEIRA = {
   /** O poste: a cada quantos m, o recuo atrás da lâmina e a altura. */
   poste: { cada: 4, recuo: 0.2, alt: 0.95 },
   cor: { lamina: 0xb9c0c6, poste: 0x5f666d },
+  /** Na chuva o aço molhado brilha: o brilho especular da lâmina (MeshPhong). */
+  molhado: { especular: 0x8a9098, brilho: 70 },
   /** As placas de freada, da maior para a menor, e o espaço que pedem antes da curva (m). */
   freada: [[[300, 200, 100], 330], [[150, 100, 50], 170], [[100, 50], 0]] as const,
 }
@@ -55,7 +58,10 @@ export function trechosDeGuardRail(p: Pista, temMuro: (i: number, lado: number) 
 }
 
 /** As lâminas (uma malha) e os postes (instanciados) do guard-rail dos dois lados. */
-export function guardRail(p: Pista, trechos: [Uint8Array, Uint8Array]): Object3D[] {
+/** Quanto a cor escurece molhada (aço, pedra, brita): a água tira o pó claro da superfície. */
+export const MOLHADO = 0.72
+
+export function guardRail(p: Pista, trechos: [Uint8Array, Uint8Array], tempo: Clima["tempo"] = "seco"): Object3D[] {
   const B = BEIRA, L = B.laminas, P = B.perfil.length, passo = p.comprimento / p.n
   const pos: number[] = [], idx: number[] = []
   const postes: { x: number; y: number; z: number; r: number }[] = []
@@ -91,9 +97,13 @@ export function guardRail(p: Pista, trechos: [Uint8Array, Uint8Array]): Object3D
   g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
   g.setIndex(idx)
   g.computeVertexNormals()
-  const laminas = new Mesh(g, new MeshLambertMaterial({ color: B.cor.lamina, side: 2 }))
+  // na chuva (melhoria 5) a lâmina escurece e ganha o brilho do aço molhado; o poste só escurece
+  const chuva = tempo === "chuva"
+  const laminas = new Mesh(g, chuva
+    ? new MeshPhongMaterial({ color: new Color(B.cor.lamina).multiplyScalar(MOLHADO), specular: B.molhado.especular, shininess: B.molhado.brilho, side: 2 })
+    : new MeshLambertMaterial({ color: B.cor.lamina, side: 2 }))
   laminas.name = "guard-rail"
-  const ps = new InstancedMesh(new BoxGeometry(0.14, B.poste.alt + 1, 0.1).translate(0, (B.poste.alt - 1) / 2, 0), new MeshLambertMaterial({ color: B.cor.poste }), postes.length)
+  const ps = new InstancedMesh(new BoxGeometry(0.14, B.poste.alt + 1, 0.1).translate(0, (B.poste.alt - 1) / 2, 0), new MeshLambertMaterial({ color: new Color(B.cor.poste).multiplyScalar(chuva ? MOLHADO : 1) }), postes.length)
   const o = new Object3D()
   postes.forEach((q, k) => { o.position.set(q.x, q.z, -q.y); o.rotation.set(0, q.r, 0); o.updateMatrix(); ps.setMatrixAt(k, o.matrix) })
   return postes.length ? [laminas, ps] : [laminas]
