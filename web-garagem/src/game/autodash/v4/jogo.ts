@@ -399,6 +399,8 @@ export class JogoV4 {
 
   // campos explícitos: `erasableSyntaxOnly` proíbe propriedades no construtor
   constructor(gl: HTMLCanvasElement, hud: HTMLCanvasElement, caixa: HTMLElement, opcoes: OpcoesJogo = {}) {
+    // só no desenvolvimento: a medição de desempenho mexe na escala e no retrovisor pela página
+    if (import.meta.env.DEV) (globalThis as { __jogo?: unknown }).__jogo = this
     this.leitorPad.usar(this.controles.botoes)
     this.leitorPad.ajustar(this.opcoesAparelho)
     this.leitorPad.usarVolante(lerVolanteSalvo())
@@ -1650,6 +1652,8 @@ export class JogoV4 {
   /** Desenha o quadro atual (3D + HUD). Devolve os ms gastos. */
   /** Quando a coluna de cronometragem foi repintada (ms, performance.now). */
   placarEm = -Infinity
+  /** Quando o HUD foi pintado pela última vez (jogo-desenho.ts: no máximo `HUD_MS` por pintura). */
+  hudEm = -Infinity
 
   desenhar(dt: number): number {
     // os carros na fração do passo em que o relógio está (pose-de-desenho.ts); a física volta no fim

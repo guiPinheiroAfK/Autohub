@@ -13,20 +13,24 @@
 // Custo: mais um desenho da cena por quadro, em meia resolução, sem sombra nova; só no Alto e só
 // com a pista molhada de verdade (`ESPELHO.liga`). Ninguém mais paga.
 import {
-  HalfFloatType, type InstancedMesh, Matrix4, type Points, Vector2, type Mesh, type Object3D, PerspectiveCamera, Plane, Quaternion, type Scene, UnsignedByteType, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget,
+  HalfFloatType, type InstancedMesh, Sphere, Matrix4, type Points, Vector2, type Mesh, type Object3D, PerspectiveCamera, Plane, Quaternion, type Scene, UnsignedByteType, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget,
 } from "three"
 
 export const ESPELHO = {
-  /** Fração da tela do desenho espelhado (em cada lado). */
-  escala: 0.5,
+  /**
+   * Fração da tela do desenho espelhado (em cada lado). Dono, 29/12: o reflexo forte e nítido
+   * ainda passava a sensação de imagem pobre; mais fraco e mais borrado (a água áspera), ele é
+   * água em cima do asfalto e não um espelho de resolução baixa, e custa menos à placa.
+   */
+  escala: 0.4,
   /** A partir de quanto molhado (0..1) o espelho é desenhado. */
   liga: 0.05,
   /** m que o plano fica abaixo da pista (o asfalto não se espelha nele mesmo). */
   abaixo: 0.02,
   /** Quanto o espelho entra no lugar do céu refletido (na poça, cheio; fora dela, `foraDaPoca`). */
-  forca: 0.9, foraDaPoca: 0.55,
+  forca: 0.65, foraDaPoca: 0.35,
   /** O borrão vertical do asfalto áspero: quantos toques e até onde (uv da tela). */
-  toques: 5, borrao: 0.035,
+  toques: 5, borrao: 0.05,
   /** Quanto as ondinhas das gotas entortam o espelho (m). */
   entorta: 0.25,
   /**
@@ -38,6 +42,12 @@ export const ESPELHO = {
    * carros e o céu ficam.
    */
   miudo: { raio: 2.5, copias: 24 },
+  /**
+   * As peças soltas pequenas (raio abaixo de `raio` m: boxes, placas, postes, os planos dos letreiros)
+   * só entram no espelho até `ate` m da câmera; os carros até `carros` m (29/12: no reflexo fraco e
+   * borrado de longe ninguém distingue, e eram ~50 das ~90 chamadas do espelho).
+   */
+  soltas: { raio: 15, ate: 60, carros: 80 },
   /**
    * O espelho é redesenhado a cada `cada` quadros (como o retrovisor); no outro o asfalto lê a imagem
    * anterior com a câmera dela (`uEspelhoMat`), então o reflexo segue no lugar certo. A 120 fps a
@@ -80,6 +90,11 @@ export class EspelhoMolhado {
   private readonly alvo: WebGLRenderTarget
   private readonly cam = new PerspectiveCamera()
   private readonly esconder: Object3D[]
+  /** As peças soltas pequenas (`ESPELHO.soltas`), com o centro no mundo; montadas no primeiro desenho. */
+  private soltas: { o: Object3D; x: number; y: number; z: number; r: number }[] | null = null
+  private readonly escondidas: Object3D[] = []
+  /** Os carros (rivais, safety car): saem do espelho longe da câmera. */
+  carros: () => readonly Object3D[] = () => []
   private readonly plano = new Plane()
   private quadro = 0
   private valido = false
@@ -136,6 +151,11 @@ export class EspelhoMolhado {
     // desenha sem o asfalto, sem refazer a sombra e com a névoa e o resto como estão
     const antes = renderer.getRenderTarget(), sombra = renderer.shadowMap.autoUpdate, vis = this.esconder.map((o) => o.visible)
     for (const o of this.esconder) o.visible = false
+    const S = ESPELHO.soltas, e = this.escondidas, olhoC = camera.position
+    for (const m of (this.soltas ??= soltasDoEspelho(cena))) {
+      if (m.o.visible && Math.hypot(m.x - olhoC.x, m.y - olhoC.y, m.z - olhoC.z) - m.r > S.ate) { m.o.visible = false; e.push(m.o) }
+    }
+    for (const g of this.carros()) if (g.visible && g.position.distanceToSquared(olhoC) > S.carros * S.carros) { g.visible = false; e.push(g) }
     renderer.shadowMap.autoUpdate = false
     renderer.setRenderTarget(this.alvo)
     renderer.clear()
@@ -143,6 +163,8 @@ export class EspelhoMolhado {
     renderer.setRenderTarget(antes)
     renderer.shadowMap.autoUpdate = sombra
     this.esconder.forEach((o, i) => { o.visible = vis[i] })
+    for (const o of e) o.visible = true
+    e.length = 0
   }
 
   destruir() { this.alvo.dispose() }
@@ -158,6 +180,27 @@ export function miudosDoEspelho(cena: Scene): Object3D[] {
     if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere()
     if (m.geometry.boundingSphere!.radius < ESPELHO.miudo.raio) out.push(o)
   })
+  return out
+}
+
+/**
+ * As peças soltas pequenas da cena (`ESPELHO.soltas`): malhas comuns (não instanciadas) com raio no
+ * mundo abaixo do limite, fora dos carros. A cena é parada, então o centro é contado uma vez.
+ */
+function soltasDoEspelho(cena: Scene) {
+  const out: { o: Object3D; x: number; y: number; z: number; r: number }[] = [], esfera = new Sphere()
+  cena.updateMatrixWorld()
+  const ver = (o: Object3D) => {
+    if (o.userData.raioRoda !== undefined) return // um carro: vai por `carros`
+    const m = o as Mesh
+    if (m.isMesh && !(o as InstancedMesh).isInstancedMesh) {
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere()
+      esfera.copy(m.geometry.boundingSphere!).applyMatrix4(m.matrixWorld)
+      if (esfera.radius < ESPELHO.soltas.raio) out.push({ o, x: esfera.center.x, y: esfera.center.y, z: esfera.center.z, r: esfera.radius })
+    }
+    for (const c of o.children) ver(c)
+  }
+  for (const c of cena.children) ver(c)
   return out
 }
 

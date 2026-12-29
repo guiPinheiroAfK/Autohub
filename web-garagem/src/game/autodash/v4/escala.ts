@@ -7,6 +7,11 @@
 // quem está apertando: se é a CPU, baixar a resolução não ajuda, então o retrovisor (um
 // terço do desenho) é que sai; se é a GPU, a resolução cai um degrau, nunca abaixo de 0,6.
 //
+// Para subir de volta basta o intervalo calmo, mesmo com a CPU ocupada (29/12): num monitor de
+// 144 Hz o quadro é curto e a CPU sempre passa da metade dele, então um tranco no carregamento
+// da pista deixava a resolução baixa a corrida inteira (o "parece 480p" do dono). Subir a
+// resolução só pesa na placa; se pesar, ela desce de novo e o degrau fica marcado.
+//
 // Num monitor de 60 Hz o intervalo fica em 16,7 ms mesmo com folga, então "pesado" só
 // conta abaixo de 50 fps, e para subir a resolução é preciso várias janelas calmas
 // seguidas (mais ainda para voltar ao degrau que já pesou: assim não fica subindo e
@@ -55,7 +60,7 @@ export function decidirEscala(e: EstadoEscala, j: Janela): Decisao {
     e.escala = Math.max(ESCALA.piso, degrau(e.escala - ESCALA.passo))
     return { escala: e.escala, desligarRetro: false }
   }
-  if (e.escala < 1 && j.intervalo <= ESCALA.folga && !cpu) {
+  if (e.escala < 1 && j.intervalo <= ESCALA.folga) {
     e.calmas++
     const alvo = Math.min(1, degrau(e.escala + ESCALA.passo))
     if (e.calmas >= (alvo >= e.pesou ? ESCALA.calmaNoTeto : ESCALA.calma)) {

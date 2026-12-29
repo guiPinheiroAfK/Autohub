@@ -21,7 +21,7 @@ import { SUSPENSAO, mola, porG, puloDe, rolagemDe, suspender } from "./suspensao
 import type { PainelDeBordo } from "./painel3d"
 import { esquentarFreios, sujarPneus } from "./freio3d"
 import { type CorDoPainel, PaineisDeBandeira } from "./bandeiras3d"
-import { AmbientLight, Box3, BoxGeometry, Float32BufferAttribute, BufferGeometry, Color, MeshPhongMaterial, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight, Euler, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, PerspectiveCamera, Quaternion, PlaneGeometry, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from "three"
+import { type InstancedMesh, type Material, type SkinnedMesh, AmbientLight, Box3, BoxGeometry, Float32BufferAttribute, BufferGeometry, Color, MeshPhongMaterial, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight, Euler, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, PerspectiveCamera, Quaternion, PlaneGeometry, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from "three"
 import { forcaDaBatida, forcaDaRaspa, temPneus } from "./bordas"
 import { type Carro, type CarroDef, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { soltar } from "./soltar"
@@ -692,7 +692,10 @@ export class Cena3D {
     this.retrovisor = new Retrovisor(this.renderer, s, pista, [this.ceu, this.linha.mesh])
     s.add(this.fantasma, this.carro)
     // o espelho da água (Alto): o asfalto sai do desenho espelhado (ele é o espelho)
-    if (this.nivel === "alto" && EFEITOS.espelho && (chuva || muda || (MOLHADO.sempreMolhadas[pista.def.id] ?? 0) > 0)) this.espelho = new EspelhoMolhado(this.renderer, [...malhasDoMaterial(s, matAsfalto), ...miudosDoEspelho(s)])
+    if (this.nivel === "alto" && EFEITOS.espelho && (chuva || muda || (MOLHADO.sempreMolhadas[pista.def.id] ?? 0) > 0)) {
+      this.espelho = new EspelhoMolhado(this.renderer, [...malhasDoMaterial(s, matAsfalto), ...miudosDoEspelho(s)])
+      this.espelho.carros = () => this.rivais
+    }
     // a película de água no asfalto e as luzes na chuva (molhado3d.ts), com a cena toda montada
     this.chuvaNaPista = new ChuvaNaPista({ espelho: this.espelho,
       cena: s, asfalto: matAsfalto, seco: !(chuva || muda), amb, pista: pista.def.id, molhavel: chuva || muda, leve,
@@ -960,6 +963,7 @@ export class Cena3D {
       return g
     })
     if (this.escuro && quais.length && !this.haloNaChuva) { this.brilhoRivais = new BrilhoRivais(quais.length); this.scene.add(this.brilhoRivais.pontos) }
+    this.materiaisAfinados = false
   }
 
   /**
@@ -1251,6 +1255,8 @@ export class Cena3D {
   }
   private dicaChao = 0
   private dicaCam = -1
+  /** Os materiais da cena já passaram por `afinarMateriais` (de novo a cada troca de rivais). */
+  private materiaisAfinados = false
   private readonly projCam: Projecao = { i: 0, s: 0, lado: 0, rumo: 0 }
   /**
    * A câmera de trás (Three) do lado de dentro do muro: na curva, atrás do carro, ela passava
@@ -1323,6 +1329,7 @@ export class Cena3D {
   desenhar(c: Carro, freando: boolean, fantasma: { x: number; y: number; psi: number } | null, dt: number, i = 0) {
     // o azul da distância (rayleigh.ts): no primeiro quadro, com a cena inteira montada; ao ar livre
     if (this.forcaRayleigh > 0) { marcarRayleigh(this.scene, this.forcaRayleigh); this.forcaRayleigh = 0 }
+    if (!this.materiaisAfinados) { afinarMateriais(this.scene); this.materiaisAfinados = true }
     this.renderer.info.reset?.() // as contas do quadro inteiro (cena, acabamento e espelho)
     // na rodovia não há traçado: o caminho é a faixa, e a linha passaria por cima do trânsito
     this.linha.pintar(c, i, this.linhaVisivel && !this.emReplay && this.pista.def.id !== PISTA_RODOVIA.id)
@@ -1757,4 +1764,44 @@ function talhoes(g: BufferGeometry, p: Pista, neve: boolean, ox: number, oy: num
     for (let c = 0; c < 3; c++) cor[3 * k + c] = 1 + (tom[c] - 1) * forca
   }
   g.setAttribute("color", new Float32BufferAttribute(cor, 3))
+}
+
+/**
+ * O que fazia o Three refazer a conta do shader a cada objeto, todo quadro (otimização de 29/12, na
+ * Internacional com chuva, Alto): com a cena montada, uma vez.
+ * - Transparente de dupla face (alambrado, torcida, faixas): o Three desenhava duas vezes (o verso e
+ *   depois a frente) e marcava o material para recompilar nas duas. São peças planas: uma passada
+ *   só (`forceSinglePass`) dá a mesma imagem com a metade das chamadas.
+ * - Um material usado ao mesmo tempo por malha instanciada e malha comum (ou instanciada com e sem
+ *   cor por instância): cada jeito de desenhar fica com a cópia dele do material.
+ * A aparência não muda.
+ */
+export function afinarMateriais(cena: Object3D) {
+  const porMat = new Map<Material, Map<string, Mesh[]>>()
+  // os carros ficam de fora (o vidro deles não é plano: o verso precisa vir antes)
+  const fora = new Set<Material>()
+  for (const c of cena.children) if (c.userData.raioRoda !== undefined) c.traverse((o) => { const m = (o as Mesh).material; if (m) for (const x of ([] as Material[]).concat(m)) fora.add(x) })
+  cena.traverse((o) => {
+    const m = o as Mesh
+    if (!m.isMesh) return
+    if (Array.isArray(m.material) || fora.has(m.material)) return
+    if (m.material.transparent && m.material.side === DoubleSide) m.material.forceSinglePass = true
+    const im = o as InstancedMesh, jeito = im.isInstancedMesh ? (im.instanceColor ? "ic" : "i") : (o as SkinnedMesh).isSkinnedMesh ? "s" : "m"
+    let j = porMat.get(m.material)
+    if (!j) { j = new Map(); porMat.set(m.material, j) }
+    const l = j.get(jeito); if (l) l.push(m); else j.set(jeito, [m])
+  })
+  let copias = 0
+  for (const [mat, jeitos] of porMat) {
+    if (jeitos.size < 2) continue
+    // o jeito com mais malhas fica com o original; os outros ganham uma cópia cada
+    const ordem = [...jeitos.values()].sort((a, b) => b.length - a.length)
+    for (const l of ordem.slice(1)) {
+      // o `clone` do Three não leva o remendo de shader (rayleigh.ts, a película molhada): vai junto
+      const c = mat.clone(); c.onBeforeCompile = mat.onBeforeCompile; c.customProgramCacheKey = mat.customProgramCacheKey
+      c.userData = mat.userData
+      copias++; for (const m of l) m.material = c
+    }
+  }
+  return copias
 }

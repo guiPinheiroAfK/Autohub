@@ -99,12 +99,15 @@ export const OMBRO_NO_THREE = (() => {
 })()
 
 /**
- * O desfoque de velocidade (Alto): nada até 120 km/h, cresce (smoothstep) até o máximo em 270 km/h;
+ * O desfoque de velocidade (Alto): nada até 150 km/h, cresce (smoothstep) até o máximo em 290 km/h;
+ * (dono, 29/12: o borrão forte dava a sensação de imagem "comendo bits": os 8 toques em passos
+ * iguais deixavam cópias em degrau; agora cada pixel começa num ponto do passo, pelo ruído, e o
+ * desfoque fica liso, e mais fraco)
  * o nitro aceso põe +30% e de dentro do carro vale a metade (o painel parado na frente borra mal).
  * `max` é o passo de cada um dos 8 toques em direção ao centro (fração da tela).
  */
 export const BORRAO = {
-  de: 120 / 3.6, ate: 270 / 3.6, max: 0.012, nitro: 0.3, cabine: 0.5,
+  de: 150 / 3.6, ate: 290 / 3.6, max: 0.008, nitro: 0.3, cabine: 0.5,
   /** O centro do borrão na câmera de trás: o ponto de fuga da pista, um pouco acima do meio (uv, y para cima). */
   centro: [0.5, 0.56] as const,
   /** Onde o carro fica na câmera de trás (centro e raios, uv): ali não borra (ele anda com a câmera). */
@@ -224,7 +227,9 @@ void main() {
 		vec2 d = uCentro - vUv;
 		float peso = smoothstep( 0.08, 0.6, length( d ) );
 		if ( uCarro.z > 0.0 ) peso *= smoothstep( 0.9, 1.5, length( ( vUv - uCarro.xy ) / uCarro.zw ) );
-		for ( int i = 1; i < 8; i ++ ) c += cena( vUv + d * ( uBorrao * float( i ) * peso ) );
+		// o passo começa num ponto diferente em cada pixel (ruído de gradiente intercalado): sem degraus
+		float salto = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+		for ( int i = 1; i < 8; i ++ ) c += cena( vUv + d * ( uBorrao * ( float( i ) - salto ) * peso ) );
 		c /= 8.0;
 	}
 #ifdef AO

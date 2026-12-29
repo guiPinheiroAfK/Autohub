@@ -133,6 +133,12 @@ export function somDoRival(jg: Jogo) {
   return { rpm: melhor.rpm, dist: e.dist, aproxima: e.aproxima, lado: e.lado, gas: melhor.gas, marcha: melhor.marcha, trocando: melhor.trocando, cortou: melhor.cortou, motor: melhor.motor ?? jg.carro.motor }
 }
 
+/**
+ * O menor intervalo (ms) entre duas pinturas do HUD: até ~100 fps pinta todo quadro; a 120 fps um
+ * sim, um não (60 por segundo) e a 144 fps 72 por segundo.
+ */
+export const HUD_MS = 9
+
 export function desenharQuadro(jg: Jogo, dt: number): number {
   const t0 = performance.now()
   const w = jg.mundo, tv = tempoDaVolta(w)
@@ -170,6 +176,11 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
   if (jg.espectador) { jg.hudEspectador(hc); return performance.now() - t0 }
   if (jg.ajudaAuto && velocidade(w.carro) > 15) { jg.ajudaAuto = false; jg.mostrarAjuda = false }
   if (jg.teclasAuto && velocidade(w.carro) > 15) { jg.teclasAuto = false; jg.mostrarTeclas = false; salvar(CHAVE_VIU_TECLAS, "1") }
+  // o HUD a no máximo ~110 pinturas por segundo (29/12): acima disso (monitor de 144 Hz) o número
+  // da velocidade muda mais rápido do que se lê, e o canvas 2D repintado custava ~1 ms por quadro.
+  // No quadro pulado o canvas fica com a pintura anterior.
+  if (t0 - jg.hudEm < HUD_MS) return performance.now() - t0
+  jg.hudEm = t0
   // a posição e a volta da corrida: no HUD enxuto do toque elas vão para a faixa do alto (hud.ts)
   const compacto = hudCompacto(jg.toquePx)
   const placar = compacto && jg.corrida?.fase === "corrida" ? (() => {

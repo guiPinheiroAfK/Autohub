@@ -119,15 +119,15 @@ describe("a sombra de verdade (só no Alto)", () => {
 
 describe("o borrão de velocidade (Alto)", () => {
   const kmh = (v: number) => v / 3.6
-  it("nada até 120 km/h, cheio em 270, +30% no nitro e metade de dentro do carro", () => {
+  it("nada até 150 km/h, cheio em 290, +30% no nitro e metade de dentro do carro", () => {
     expect(borraoDe(kmh(100))).toBe(0)
-    expect(borraoDe(kmh(120))).toBe(0)
-    expect(borraoDe(kmh(160))).toBeGreaterThan(0)
-    expect(borraoDe(kmh(160))).toBeLessThan(BORRAO.max / 2)
-    expect(borraoDe(kmh(270))).toBeCloseTo(BORRAO.max)
+    expect(borraoDe(kmh(150))).toBe(0)
+    expect(borraoDe(kmh(180))).toBeGreaterThan(0)
+    expect(borraoDe(kmh(180))).toBeLessThan(BORRAO.max / 2)
+    expect(borraoDe(kmh(290))).toBeCloseTo(BORRAO.max)
     expect(borraoDe(kmh(400))).toBeCloseTo(BORRAO.max)
-    expect(borraoDe(kmh(270), 1)).toBeCloseTo(BORRAO.max * 1.3)
-    expect(borraoDe(kmh(270), 0, true)).toBeCloseTo(BORRAO.max * 0.5)
+    expect(borraoDe(kmh(290), 1)).toBeCloseTo(BORRAO.max * 1.3)
+    expect(borraoDe(kmh(290), 0, true)).toBeCloseTo(BORRAO.max * 0.5)
     expect(BORRAO.max).toBeGreaterThan(0)
   })
   it("só o Alto tem; o centro fica um pouco abaixo do meio", () => {
