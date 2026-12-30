@@ -391,7 +391,14 @@ export class Cena3D {
   /** O nível Baixo (os gráficos leves de antes). */
   get leve() { return this.nivel === "baixo" }
   private readonly toque = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches
-  private get tetoPixel() { return Math.min(window.devicePixelRatio || 1, NIVEIS[this.nivel].pixel[this.toque ? "toque" : "mesa"]) }
+  private get tetoPixel() { return this.pixelLeve ? 1 : Math.min(window.devicePixelRatio || 1, NIVEIS[this.nivel].pixel[this.toque ? "toque" : "mesa"]) }
+  /** A nitidez "leve" das opções: 1 pixel por pixel do sistema, em qualquer nível (opcoes.ts `nitidez`). */
+  private pixelLeve = false
+  set nitidez(n: "nativa" | "leve") {
+    if ((n === "leve") === this.pixelLeve) return
+    this.pixelLeve = n === "leve"
+    if (this.larguraTela > 1) this.tamanho(this.larguraTela, this.alturaTela)
+  }
   /** O passe final do Médio e do Alto (acabamento.ts); null no Baixo ou sem WebGL2 de verdade. */
   private acabamento: Acabamento | null = null
   /** A sombra do sol de verdade (sombras-reais.ts, só no Alto). */

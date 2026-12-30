@@ -95,6 +95,14 @@ export function AbaGraficos({ o, aoMudar, toque, pausa, nivel, fps, baixou }: Pr
             opcoes={[{ valor: "bonito", rotulo: "Bonito" }, { valor: "leve", rotulo: "Leve" }, { valor: "desligado", rotulo: "Desligado" }]}
           />
         </Linha>
+        {(window.devicePixelRatio || 1) > 1 && (
+          <Linha nome="Nitidez" dica={`A tela está em ${Math.round((window.devicePixelRatio || 1) * 100)}% no sistema. Nítida desenha em todos os pixels; Leve desenha 1 por pixel do sistema: um pouco menos nítida e bem mais leve na placa. Muda na hora.`}>
+            <Seletor<Opcoes["nitidez"]>
+              semRotulo nome="Nitidez" valor={o.nitidez} aoMudar={(nitidez) => aoMudar({ nitidez })} classeOpcao={OPCAO_COMPACTA}
+              opcoes={[{ valor: "nativa", rotulo: "Nítida" }, { valor: "leve", rotulo: "Leve" }]}
+            />
+          </Linha>
+        )}
         {!toque && (
           <Linha nome="Retrovisor" dica={o.retroModo === "tab" ? "Aparece depois de olhar para trás (Tab) e some sozinho." : "Sempre na tela (a tecla 1 liga e desliga)."}>
             <Seletor<Opcoes["retroModo"]>

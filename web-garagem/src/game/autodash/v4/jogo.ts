@@ -823,6 +823,7 @@ export class JogoV4 {
     const o = this.opcoesAparelho
     this.cena.calma = o.calma
     this.cena.reflexo = o.reflexo
+    this.cena.nitidez = o.nitidez
     this.cena.retroTemporario = o.retroModo === "tab"; this.cena.retroSegundos = o.retroSegundos
     contornoNoHud(this.hud, o.contraste)
     usarPaleta(o.daltonico)

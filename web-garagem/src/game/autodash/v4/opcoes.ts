@@ -28,6 +28,11 @@ export interface Opcoes {
   /** O asfalto molhado espelhando a pista no Alto (espelho3d.ts `ESTILOS_REFLEXO`; dono, 30/12). */
   reflexo: EstiloReflexo
   /**
+   * A nitidez (dono, 30/12): "nativa" desenha nos pixels de verdade da tela (com o Windows em 125%,
+   * 1,25 × 1,25 = 1,56 vezes os pixels); "leve", 1 pixel por pixel do Windows, ~2 ms a menos no F4.
+   */
+  nitidez: "nativa" | "leve"
+  /**
    * O retrovisor (dono, 30/12): "sempre" na tela, ou "tab", que aparece só depois de olhar para trás
    * (o Tab), por `retroSegundos` (5..30), e some de novo; a tecla 1 e a pausa seguem ligando e desligando.
    */
@@ -59,7 +64,7 @@ export function emPreview(h: string = typeof location === "undefined" ? "" : loc
   return /^deploy-preview-\d+--/.test(h)
 }
 
-export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, reflexo: "bonito", retroModo: "sempre", retroSegundos: 15, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1, musica: 1 }
+export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, reflexo: "bonito", nitidez: "nativa", retroModo: "sempre", retroSegundos: 15, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1, musica: 1 }
 export const ESCALA_TOQUE: Record<TamanhoToque, number> = { pequeno: 0.85, normal: 1, grande: 1.18 }
 export const CHAVE_OPCOES = "autodash_v4_opcoes"
 
@@ -91,6 +96,7 @@ export function lerOpcoes(txt: string | null = ler(CHAVE_OPCOES)): Opcoes {
       graficos: lerGraficos(o.graficos),
       fps: o.fps === true,
       reflexo: o.reflexo === "leve" || o.reflexo === "desligado" ? o.reflexo : "bonito",
+      nitidez: o.nitidez === "leve" ? "leve" : "nativa",
       retroModo: o.retroModo === "tab" ? "tab" : "sempre", retroSegundos: Math.round(entre(o.retroSegundos, p.retroSegundos, FAIXA_RETRO)),
       calma: o.calma === true, contraste: o.contraste === true, daltonico: o.daltonico === true, legendas: o.legendas === true,
       sensibilidade: entre(o.sensibilidade, p.sensibilidade, FAIXA_SENSIBILIDADE.sensibilidade),
