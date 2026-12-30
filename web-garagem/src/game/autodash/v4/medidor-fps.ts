@@ -30,12 +30,14 @@ export interface AlvoDoMedidor {
   semHud(v: boolean): void
   semDesenho(v: boolean): void
   toque: boolean
+  /** Os buracos do som até agora (som.ts `buracos`); null sem a conta do navegador. */
+  buracos(): number | null
 }
 
 export interface CasoDoMedidor { nome: string; liga(): void; desliga(): void }
 
-interface Medida { cpu: number; placa: number; total: number; chamadas: number }
-export interface LinhaDoMedidor { nome: string; cpu: number; placa: number; total: number; chamadas: number; ganho: number }
+interface Medida { cpu: number; placa: number; total: number; chamadas: number; buracos: number }
+export interface LinhaDoMedidor { nome: string; cpu: number; placa: number; total: number; chamadas: number; buracos: number; ganho: number }
 
 /** Mediana (a média estoura com um quadro que pegou a coleta de lixo). */
 function mediana(v: number[]) {
@@ -128,6 +130,7 @@ export class MedidorFps {
   private readonly cabecalho: string
   private readonly escalaAntes: number
   private readonly alvo: AlvoDoMedidor
+  private buracosEm = 0
 
   constructor(alvo: AlvoDoMedidor, casos?: CasoDoMedidor[]) {
     this.alvo = alvo
@@ -157,10 +160,11 @@ export class MedidorFps {
   quadro(cpu: number, total: number, chamadas: number): boolean {
     if (this.linhas) return false
     const t = performance.now() - this.desde
+    if (t >= MEDIDOR.aquece && !this.amostras.cpu.length) this.buracosEm = this.alvo.buracos() ?? 0
     if (t >= MEDIDOR.aquece) { this.amostras.cpu.push(cpu); this.amostras.total.push(total); this.amostras.chamadas.push(chamadas) }
     if (t < MEDIDOR.aquece + MEDIDOR.mede) return true
     const c = mediana(this.amostras.cpu), tt = mediana(this.amostras.total)
-    const m: Medida = { cpu: c, total: tt, placa: Math.max(0, tt - c), chamadas: mediana(this.amostras.chamadas) }
+    const m: Medida = { cpu: c, total: tt, placa: Math.max(0, tt - c), chamadas: mediana(this.amostras.chamadas), buracos: (this.alvo.buracos() ?? 0) - this.buracosEm }
     this.amostras = { cpu: [], total: [], chamadas: [] }
     if (this.naBase) {
       this.bases.push(m)
@@ -191,7 +195,7 @@ export class MedidorFps {
     const media = (v: number[]) => v.reduce((s, x) => s + x, 0) / Math.max(1, v.length)
     this.linhas = this.casos.map((c, i) => {
       const v = junta[i]
-      return { nome: c.nome, cpu: media(v.map((x) => x.cpu)), placa: media(v.map((x) => x.placa)), total: media(v.map((x) => x.total)), chamadas: media(v.map((x) => x.chamadas)), ganho: media(v.map((x) => x.ganho)) }
+      return { nome: c.nome, cpu: media(v.map((x) => x.cpu)), placa: media(v.map((x) => x.placa)), total: media(v.map((x) => x.total)), chamadas: media(v.map((x) => x.chamadas)), buracos: v.reduce((s, x) => s + x.buracos, 0), ganho: media(v.map((x) => x.ganho)) }
     })
     this.escrever()
   }
@@ -203,15 +207,16 @@ export class MedidorFps {
     const linhas = [this.cabecalho, ""]
     if (base) {
       const lim = Math.max(base.cpu, base.placa)
-      linhas.push(`BASE        cpu ${f(base.cpu)} ms · placa ${f(base.placa)} ms · em fila ${f(base.total)} ms · ${Math.round(mediana(b.map((x) => x.chamadas)))} chamadas`)
+      linhas.push(`BASE        cpu ${f(base.cpu)} ms · placa ${f(base.placa)} ms · em fila ${f(base.total)} ms · ${Math.round(mediana(b.map((x) => x.chamadas)))} chamadas · som: ${b.reduce((s, x) => s + x.buracos, 0)} buracos nas bases`)
       linhas.push(`            sem vsync daria ~${Math.round(1000 / lim)} fps; o gargalo é a ${base.cpu >= base.placa ? "CPU" : "PLACA"}`)
       linhas.push(`            bases: ${b.map((x) => x.total.toFixed(1)).join(" ")}`, "")
     }
     if (this.linhas) {
-      linhas.push("ganho (ms)   cpu   placa  total  chamadas  caso")
-      for (const l of [...this.linhas].sort((x, y) => y.ganho - x.ganho)) linhas.push(`${f(l.ganho)}  ${f(l.cpu)} ${f(l.placa)} ${f(l.total)}  ${String(Math.round(l.chamadas)).padStart(6)}    ${l.nome}`)
+      linhas.push("ganho (ms)   cpu   placa  total  chamadas  buracos  caso")
+      for (const l of [...this.linhas].sort((x, y) => y.ganho - x.ganho)) linhas.push(`${f(l.ganho)}  ${f(l.cpu)} ${f(l.placa)} ${f(l.total)}  ${String(Math.round(l.chamadas)).padStart(6)}  ${String(l.buracos).padStart(7)}   ${l.nome}`)
       linhas.push("", "ganho: quanto o quadro em fila (cpu + placa) caiu contra as bases vizinhas;")
-      linhas.push("abaixo de ~0,3 ms é ruído. Copie e mande para o Claude.")
+      linhas.push("abaixo de ~0,3 ms é ruído. buracos: as vezes que o som atrasou (o estalo).")
+      linhas.push("Copie e mande para o Claude.")
     } else {
       const atual = this.etapa < this.fila.length ? this.casos[this.fila[this.etapa]].nome : "a última base"
       linhas.push(`medindo ${this.naBase ? "a base" : atual} (${this.etapa + 1}/${this.fila.length}) — não mexa;`)

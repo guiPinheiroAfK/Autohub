@@ -1054,5 +1054,18 @@ export class SomMotor {
     }
   }
 
+  /**
+   * Quantas vezes o áudio atrasou e tocou buraco (o estalo; Chrome, `AudioContext.playbackStats`),
+   * somando os contextos (o meu, o motor e o dos rivais). null onde o navegador não conta.
+   */
+  buracos(): number | null {
+    const ctxs = [this.ctx, (this.bus as unknown as { ctx?: AudioContext | null } | null)?.ctx, (this.busRival as unknown as { ctx?: AudioContext | null } | null)?.ctx]
+    let n: number | null = null
+    for (const c of ctxs) {
+      const st = (c as (AudioContext & { playbackStats?: { underrunEvents: number } }) | null | undefined)?.playbackStats
+      if (st) n = (n ?? 0) + st.underrunEvents
+    }
+    return n
+  }
   fechar() { void this.ctx.close(); this.bus?.dispose(); this.busRival?.dispose() }
 }

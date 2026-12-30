@@ -200,7 +200,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
     ajudas: jg.ajudas, fantasmaLigado: jg.fantasmaLigado && !jg.desafio && !jg.transito && !jg.temDrift && !alvo, pausado: jg.pausado,
     ajuda: jg.mostrarAjuda || jg.paradoT > RESGATE.parado,
     fps: jg.mostrarFps || jg.opcoesAparelho.fps ? 1000 / media(jg.quadros) : null, msPorQuadro: media(jg.custo),
-    desenho: jg.mostrarFps || jg.opcoesAparelho.fps ? { chamadas: jg.cena.renderer.info.render.calls, triangulos: jg.cena.renderer.info.render.triangles } : undefined,
+    desenho: jg.mostrarFps || jg.opcoesAparelho.fps ? { chamadas: jg.cena.renderer.info.render.calls, triangulos: jg.cena.renderer.info.render.triangles, buracos: jg.som?.buracos() ?? null } : undefined,
     rotulos: jg.rotulos,
     teclas: jg.mostrarTeclas ? {
       apertadas: jg.teclas, cmd: jg.cmd,

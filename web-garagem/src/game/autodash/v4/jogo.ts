@@ -1666,6 +1666,7 @@ export class JogoV4 {
       cena: this.cena, toque: aparelhoDeToque(),
       nivel: () => this.nivel, trocarNivel: (n) => this.trocarNivel(n), ajustar: () => this.ajustar(),
       semHud: (v) => { this.semHud = v }, semDesenho: (v) => { this.semDesenho = v },
+      buracos: () => this.som?.buracos() ?? null,
     })
   }
 
