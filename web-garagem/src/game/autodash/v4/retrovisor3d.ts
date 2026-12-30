@@ -10,6 +10,11 @@ import { PASSO, type Pista } from "./pista"
 // `longe`/`miudo`: na passada dele some o que tem raio < 25 m e está a mais de 300 m.
 // Baixar o `far` para 300 m tirava mais chamadas, mas apagava os morros (16% dos
 // pixels do espelho); assim muda 0,02% (estudos-v5/04-otimizacao.md, passo 2).
+// 30/12 (dono: "notei que o retrovisor pesava muito"; o F4 no PC dele: 90 chamadas e 1,1 ms): o
+// espelho não refaz a sombra do sol (a do quadro vale; a imagem não muda) e a chuva que cai não
+// entra nele (dono: "o retrovisor podemos testar só esconder a chuva"). Tirar também a torcida, os
+// tufos e o alambrado levava de 100 a 65 chamadas, mas o dono preferiu o espelho com o cenário todo;
+// o alcance de 150 m para as peças pequenas não mudou nada (70).
 export const RETROVISOR = { largura: 0.3, topo: 0.012, fov: 18, aspecto: 4, px: 512, alto: 1.15, borda: 3, cada: 2, ms: 19, longe: 300, miudo: 25 }
 
 export class Retrovisor {
@@ -22,15 +27,17 @@ export class Retrovisor {
   private valido = false // a textura tem uma imagem recente (senão redesenha já)
   /** Peças paradas e pequenas do cenário (centro e raio no mundo), para o espelho pular as longe. */
   private miudos: { o: Object3D; x: number; y: number; z: number; r: number }[] = []
+  /** O que nunca entra no espelho (a chuva que cai). */
+  private readonly semNele: readonly Object3D[]
   private escondidos: Object3D[] = []
   private tela = new Vector2()
   private renderer: WebGLRenderer
   private scene: Scene
   private pista: Pista
 
-  /** `fora`: o que nunca some no espelho (o céu, a linha pintada). */
-  constructor(renderer: WebGLRenderer, scene: Scene, pista: Pista, fora: readonly Object3D[]) {
-    this.renderer = renderer; this.scene = scene; this.pista = pista
+  /** `fora`: o que nunca some no espelho (o céu, a linha pintada); `semNele`: o que nunca entra (a chuva). */
+  constructor(renderer: WebGLRenderer, scene: Scene, pista: Pista, fora: readonly Object3D[], semNele: readonly Object3D[] = []) {
+    this.renderer = renderer; this.scene = scene; this.pista = pista; this.semNele = semNele
     // retrovisor: a imagem de trás num quadro preto, espelhada (o que está à esquerda fica à esquerda)
     this.alvo.texture.colorSpace = SRGBColorSpace
     this.alvo.texture.repeat.x = -1; this.alvo.texture.offset.x = 1
@@ -78,10 +85,14 @@ export class Retrovisor {
       for (const m of this.miudos) {
         if (m.o.visible && Math.hypot(m.x - cam.x, m.y - cam.y, m.z - cam.z) - m.r > R.longe) { m.o.visible = false; e.push(m.o) }
       }
+      for (const o of this.semNele) if (o.visible) { o.visible = false; e.push(o) }
       carro.visible = false
+      const sombra = r.shadowMap.autoUpdate
+      r.shadowMap.autoUpdate = false
       r.setRenderTarget(this.alvo)
       r.render(this.scene, this.cam)
       r.setRenderTarget(null)
+      r.shadowMap.autoUpdate = sombra
       carro.visible = true
       for (const o of e) o.visible = true
       e.length = 0

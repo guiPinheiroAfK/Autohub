@@ -698,7 +698,7 @@ export class Cena3D {
     const vidro = this.cockpit.userData.parabrisa as Vidro | null
     if ((chuva || neve || muda) && vidro) { this.parabrisa = new ParaBrisaMolhado(vidro, neve, !!amb.escuro, !leve); this.parabrisa.grupo.visible = true; this.cockpit.add(this.parabrisa.grupo) }
     // o retrovisor depois de tudo montado: ele separa as peças miúdas do cenário (some longe no espelho)
-    this.retrovisor = new Retrovisor(this.renderer, s, pista, [this.ceu, this.linha.mesh])
+    this.retrovisor = new Retrovisor(this.renderer, s, pista, [this.ceu, this.linha.mesh], this.queda ? [this.queda.obj] : [])
     s.add(this.fantasma, this.carro)
     // o espelho da água (desenha só no Alto): o asfalto sai do desenho espelhado (ele é o espelho).
     // Nasce também no Médio (30/12: a pista montada no Médio e o nível subido para o Alto ficava
