@@ -28,6 +28,11 @@ export interface Opcoes {
   /** O asfalto molhado espelhando a pista no Alto (espelho3d.ts `ESTILOS_REFLEXO`; dono, 30/12). */
   reflexo: EstiloReflexo
   /**
+   * O retrovisor (dono, 30/12): "sempre" na tela, ou "tab", que aparece só depois de olhar para trás
+   * (o Tab), por `retroSegundos` (5..30), e some de novo; a tecla 1 e a pausa seguem ligando e desligando.
+   */
+  retroModo: "sempre" | "tab"; retroSegundos: number
+  /**
    * Sensibilidade (pacote 3, dono 20/12: "controle de sensibilidade"). `sensibilidade`: quão
    * rápido o volante vira nas teclas e nas setas do toque e quanto o dedo ou o celular precisa
    * virar (1 = como sempre). `zonaMorta` e `curva`: o analógico do controle (curva > 1 = mais
@@ -54,12 +59,15 @@ export function emPreview(h: string = typeof location === "undefined" ? "" : loc
   return /^deploy-preview-\d+--/.test(h)
 }
 
-export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, reflexo: "bonito", sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1, musica: 1 }
+export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, reflexo: "bonito", retroModo: "sempre", retroSegundos: 15, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1, musica: 1 }
 export const ESCALA_TOQUE: Record<TamanhoToque, number> = { pequeno: 0.85, normal: 1, grande: 1.18 }
 export const CHAVE_OPCOES = "autodash_v4_opcoes"
 
 const volume = (v: unknown, padrao: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : padrao)
 const entre = (v: unknown, padrao: number, [min, max]: readonly [number, number]) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : padrao)
+
+/** Os segundos do retrovisor depois do Tab (`retroModo` "tab"). */
+export const FAIXA_RETRO = [5, 30] as const
 
 /** Até onde vai cada ajuste de sensibilidade (as faixas do menu). */
 export const FAIXA_SENSIBILIDADE = { sensibilidade: [0.5, 1.6], zonaMorta: [0.02, 0.25], curva: [1, 2.4], gatilho: [0.6, 2] } as const
@@ -83,6 +91,7 @@ export function lerOpcoes(txt: string | null = ler(CHAVE_OPCOES)): Opcoes {
       graficos: lerGraficos(o.graficos),
       fps: o.fps === true,
       reflexo: o.reflexo === "leve" || o.reflexo === "desligado" ? o.reflexo : "bonito",
+      retroModo: o.retroModo === "tab" ? "tab" : "sempre", retroSegundos: Math.round(entre(o.retroSegundos, p.retroSegundos, FAIXA_RETRO)),
       calma: o.calma === true, contraste: o.contraste === true, daltonico: o.daltonico === true, legendas: o.legendas === true,
       sensibilidade: entre(o.sensibilidade, p.sensibilidade, FAIXA_SENSIBILIDADE.sensibilidade),
       zonaMorta: entre(o.zonaMorta, p.zonaMorta, FAIXA_SENSIBILIDADE.zonaMorta),

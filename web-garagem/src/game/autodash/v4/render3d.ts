@@ -262,7 +262,17 @@ export class Cena3D {
   private marchaAntes = 1; private chama = 0 // estouro do escapamento na redução (s restantes)
   private gasChama = 0 // o gás do quadro de antes (a chama ao tirar o pé)
   modoCamera = 0 // 0 atrás, 1 capô, 2 longe, 3 dentro
-  olharTras = false // Tab segurado: vê o carro de frente
+  /** Tab segurado: vê o carro de frente. Ao soltar, no retrovisor "tab", ele aparece por `retroSegundos`. */
+  get olharTras() { return this.olhandoTras }
+  set olharTras(v: boolean) {
+    if (this.olhandoTras && !v) this.retroAte = performance.now() + this.retroSegundos * 1000
+    this.olhandoTras = v
+  }
+  private olhandoTras = false
+  /** O retrovisor só depois de olhar para trás (opcoes.ts `retroModo`), por `retroSegundos`. */
+  retroTemporario = false
+  retroSegundos = 15
+  private retroAte = -Infinity
   /**
    * Câmera livre (pacote 3, dono 20/12: "câmera livre quando aperta o botão direito, igual o
    * Roblox"): segurando o botão direito, o mouse gira a câmera de fora em volta do carro
@@ -1634,7 +1644,7 @@ export class Cena3D {
     try {
       this.renderizar()
       ligarSomePerto(null)
-      if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay && !this.olharDe) this.retrovisor.desenhar(c, i, this.carro, this.espelhoDesenhou)
+      if (this.retrovisorLigado && (!this.retroTemporario || performance.now() < this.retroAte) && !vista && !this.podio && !this.emReplay && !this.olharDe) this.retrovisor.desenhar(c, i, this.carro, this.espelhoDesenhou)
       else this.retrovisor.invalidar()
     } finally {
       this.scene.matrixWorldAutoUpdate = true

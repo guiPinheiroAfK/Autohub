@@ -5,9 +5,9 @@ import type { Carro } from "./carro"
 import { miudosDoEspelho } from "./espelho3d"
 import { PASSO, type Pista } from "./pista"
 
-// `cada`: o espelho é redesenhado a cada 2 quadros (no outro fica a imagem anterior), e no máximo
-// uma vez a cada `ms` (30/12): a 144 fps, a cada 3 quadros (~48 por segundo; a 60 fps segue um sim,
-// um não). É um terço das chamadas do quadro, e a imagem pequena lá no alto não pede mais;
+// `ms`: o espelho é redesenhado no máximo uma vez a cada 33 ms, 30 por segundo em qualquer fps (30/12,
+// dono: "capar ele abaixo da frente, meio que só para saber o que está acontecendo"; era ~48); nos
+// outros quadros fica a imagem anterior. É um terço das chamadas do quadro, e a imagem pequena lá no alto não pede mais;
 // `longe`/`miudo`: na passada dele some o que tem raio < 25 m e está a mais de 300 m.
 // Baixar o `far` para 300 m tirava mais chamadas, mas apagava os morros (16% dos
 // pixels do espelho); assim muda 0,02% (estudos-v5/04-otimizacao.md, passo 2).
@@ -18,7 +18,7 @@ import { PASSO, type Pista } from "./pista"
 // da chuva, `miudosDoEspelho`), as partículas e os transparentes parados do cenário (alambrado,
 // faixas, vidros), que naquele quadro de 512 px ninguém distingue: ~100 → 65. O alcance de 150 m
 // para as peças pequenas não mudou nada (70).
-export const RETROVISOR = { largura: 0.3, topo: 0.012, fov: 18, aspecto: 4, px: 512, alto: 1.15, borda: 3, cada: 2, ms: 19, longe: 300, miudo: 25 }
+export const RETROVISOR = { largura: 0.3, topo: 0.012, fov: 18, aspecto: 4, px: 512, alto: 1.15, borda: 3, cada: 1, ms: 33, longe: 300, miudo: 25 }
 
 export class Retrovisor {
   private cam = new PerspectiveCamera(RETROVISOR.fov, RETROVISOR.aspecto, 0.3, 900)

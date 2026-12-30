@@ -58,13 +58,17 @@ export const ESPELHO = {
    */
   soltas: { raio: 15, ate: 60, carros: 80 },
   /**
-   * O espelho é redesenhado a cada `cada` quadros (como o retrovisor); no outro o asfalto lê a imagem
-   * anterior com a câmera dela (`uEspelhoMat`), então o reflexo segue no lugar certo. A 120 fps a
-   * diferença é de 8 ms e some no borrão da água; o custo do espelho cai à metade.
+   * O espelho é redesenhado no máximo uma vez a cada `ms` (30/12, dono: "o reflexo puro cair para 30
+   * a 60 fps, sempre assim": 40 por segundo, em qualquer fps; antes era um quadro sim, um não, 72 por
+   * segundo a 144 fps). Nos outros quadros o asfalto lê a imagem anterior com a câmera dela
+   * (`uEspelhoMat`), então o reflexo segue no lugar certo; só o que anda atrasa, e some no borrão.
    */
-  cada: 2,
-  /** A câmera que andou mais que isto (m) ou girou mais que `giro` (rad) desde o último desenho redesenha já (um corte, a troca de câmera). */
-  salto: 3, giro: 0.08,
+  ms: 25,
+  /**
+   * A câmera que andou mais que isto (m) ou girou mais que `giro` (rad) desde o último desenho
+   * redesenha já (um corte, a troca de câmera). A 300 km/h, em 25 ms o carro anda ~2,1 m.
+   */
+  salto: 6, giro: 0.12,
 }
 
 /** O pedaço de shader do asfalto que lê o espelho (entra depois do céu, antes da mistura). */
@@ -108,7 +112,7 @@ export class EspelhoMolhado {
   /** Os carros (rivais, safety car): saem do espelho longe da câmera. */
   carros: () => readonly Object3D[] = () => []
   private readonly plano = new Plane()
-  private quadro = 0
+  private desenhouEm = -Infinity
   private valido = false
   private readonly ultima = { pos: new Vector3(), rot: new Quaternion() }
   private readonly v = { pos: new Vector3(), olho: new Vector3(), alvo: new Vector3(), n: new Vector3(0, 1, 0), p: new Vector3(), rot: new Matrix4(), q: new Vector4(), corte: new Vector4(), frente: new Vector3(), olhar: new Vector3(), tela: new Vector2() }
@@ -140,10 +144,10 @@ export class EspelhoMolhado {
     const V = this.v, c = this.cam, b = renderer.getDrawingBufferSize(V.tela)
     const w = Math.max(1, Math.round(b.x * E.escala)), h = Math.max(1, Math.round(b.y * E.escala))
     if (this.alvo.width !== w || this.alvo.height !== h) { this.alvo.setSize(w, h); this.valido = false }
-    // um quadro sim, um não (`ESPELHO.cada`): no outro fica a imagem e a câmera do anterior
-    const L = this.ultima, pulou = camera.position.distanceTo(L.pos) > ESPELHO.salto || camera.quaternion.angleTo(L.rot) > ESPELHO.giro
-    if (this.valido && !pulou && ++this.quadro < ESPELHO.cada) return false
-    this.quadro = 0; L.pos.copy(camera.position); L.rot.copy(camera.quaternion)
+    // no máximo um desenho a cada `ESPELHO.ms`: nos outros quadros fica a imagem e a câmera do anterior
+    const L = this.ultima, pulou = camera.position.distanceTo(L.pos) > ESPELHO.salto || camera.quaternion.angleTo(L.rot) > ESPELHO.giro, agora = performance.now()
+    if (this.valido && !pulou && agora - this.desenhouEm < ESPELHO.ms) return false
+    this.desenhouEm = agora; L.pos.copy(camera.position); L.rot.copy(camera.quaternion)
     camera.updateMatrixWorld()
     const plano = V.alvo.set(camera.position.x, y - ESPELHO.abaixo, camera.position.z), olho = V.olho.setFromMatrixPosition(camera.matrixWorld)
     if (olho.y < plano.y) { u.uEspelhoK.value = 0; this.valido = false; return false } // a câmera embaixo do plano (no túnel, num corte): nada

@@ -2,12 +2,12 @@
 import { type KeyboardEvent } from "react"
 import { Check, Minus } from "lucide-react"
 import { NIVEIS, NOME_NIVEL, type ConfigGrafica, type EscolhaGrafico, type NivelGrafico, nivelDe } from "@/game/autodash/v4/graficos"
-import type { Opcoes } from "@/game/autodash/v4/opcoes"
+import { FAIXA_RETRO, type Opcoes } from "@/game/autodash/v4/opcoes"
 import { cn } from "@/lib/utils"
 import { useAcento } from "./acento"
 import type { EstiloReflexo } from "@/game/autodash/v4/espelho3d"
 import { OPCAO_COMPACTA, Seletor } from "../Seletor"
-import { Chave, Linha } from "./comum"
+import { Chave, Faixa, Linha } from "./comum"
 
 const ESCOLHAS: readonly EscolhaGrafico[] = ["auto", "baixo", "medio", "alto"]
 const FRASE: Record<EscolhaGrafico, string> = {
@@ -95,6 +95,17 @@ export function AbaGraficos({ o, aoMudar, toque, pausa, nivel, fps, baixou }: Pr
             opcoes={[{ valor: "bonito", rotulo: "Bonito" }, { valor: "leve", rotulo: "Leve" }, { valor: "desligado", rotulo: "Desligado" }]}
           />
         </Linha>
+        {!toque && (
+          <Linha nome="Retrovisor" dica={o.retroModo === "tab" ? "Aparece depois de olhar para trás (Tab) e some sozinho." : "Sempre na tela (a tecla 1 liga e desliga)."}>
+            <Seletor<Opcoes["retroModo"]>
+              semRotulo nome="Retrovisor" valor={o.retroModo} aoMudar={(retroModo) => aoMudar({ retroModo })} classeOpcao={OPCAO_COMPACTA}
+              opcoes={[{ valor: "sempre", rotulo: "Sempre" }, { valor: "tab", rotulo: "Depois do Tab" }]}
+            />
+          </Linha>
+        )}
+        {!toque && o.retroModo === "tab" && (
+          <Faixa nome="Tempo do retrovisor" dica="Quanto ele fica na tela depois de soltar o Tab." v={o.retroSegundos} faixa={FAIXA_RETRO} passo={1} mostra={(v) => `${v} s`} aoMudar={(retroSegundos) => aoMudar({ retroSegundos })} />
+        )}
         <Chave nome="Contador de FPS" dica="Os quadros por segundo no canto da tela." ligado={o.fps} aoMudar={(fps) => aoMudar({ fps })} />
       </div>
     </div>
