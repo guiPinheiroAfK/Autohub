@@ -5,7 +5,9 @@ import { NIVEIS, NOME_NIVEL, type ConfigGrafica, type EscolhaGrafico, type Nivel
 import type { Opcoes } from "@/game/autodash/v4/opcoes"
 import { cn } from "@/lib/utils"
 import { useAcento } from "./acento"
-import { Chave } from "./comum"
+import type { EstiloReflexo } from "@/game/autodash/v4/espelho3d"
+import { OPCAO_COMPACTA, Seletor } from "../Seletor"
+import { Chave, Linha } from "./comum"
 
 const ESCOLHAS: readonly EscolhaGrafico[] = ["auto", "baixo", "medio", "alto"]
 const FRASE: Record<EscolhaGrafico, string> = {
@@ -86,7 +88,13 @@ export function AbaGraficos({ o, aoMudar, toque, pausa, nivel, fps, baixou }: Pr
         {pausa ? "Resolução, cor, sombras e textos do painel mudam na hora; torcida, partículas e reflexos, na próxima corrida." : "Vale a partir da próxima corrida."}
         {toque && " No celular o retrovisor começa desligado em qualquer nível (ligue na pausa)."}
       </p>
-      <div className="border-t border-white/10">
+      <div className="divide-y divide-white/10 border-t border-white/10">
+        <Linha nome="Reflexo da chuva" dica="O asfalto molhado espelhando carros, postes e árvores (só no Alto). O Bonito pesa mais na placa; muda na hora.">
+          <Seletor<EstiloReflexo>
+            semRotulo nome="Reflexo da chuva" valor={o.reflexo} aoMudar={(reflexo) => aoMudar({ reflexo })} classeOpcao={OPCAO_COMPACTA}
+            opcoes={[{ valor: "bonito", rotulo: "Bonito" }, { valor: "leve", rotulo: "Leve" }, { valor: "desligado", rotulo: "Desligado" }]}
+          />
+        </Linha>
         <Chave nome="Contador de FPS" dica="Os quadros por segundo no canto da tela." ligado={o.fps} aoMudar={(fps) => aoMudar({ fps })} />
       </div>
     </div>

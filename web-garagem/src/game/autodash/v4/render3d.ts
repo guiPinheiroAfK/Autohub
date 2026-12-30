@@ -42,7 +42,7 @@ import { animarPiloto, mostrarPiloto, vestirPiloto } from "./piloto3d"
 import { type VisualPiloto, coresDoPiloto, lerPiloto } from "./traje"
 import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
 import { ChuvaNaPista, MOLHADO, luzesNaChuvaNa } from "./molhado3d"
-import { EspelhoMolhado, malhasDoMaterial, miudosDoEspelho } from "./espelho3d"
+import { EspelhoMolhado, type EstiloReflexo, malhasDoMaterial, miudosDoEspelho } from "./espelho3d"
 import { CeuCarregado } from "./nuvens3d"
 import { NUVENS } from "./cenario-ceu"
 import { FACHO } from "./refletores3d"
@@ -298,6 +298,9 @@ export class Cena3D {
   get carrosRivais(): readonly Group[] { return this.rivais }
   /** O medidor de FPS (medidor-fps.ts): o espelho da chuva desligado e o que some do desenho. */
   espelhoLigado = true
+  /** Gráficos → Reflexo da chuva (opcoes.ts); vale na hora. */
+  set reflexo(e: EstiloReflexo) { this.estiloReflexo = e; if (this.espelho) this.espelho.estilo = e }
+  private estiloReflexo: EstiloReflexo = "bonito"
   ocultos: readonly Object3D[] = []
   get temEspelho() { return !!this.espelho && this.nivel === "alto" }
   private podio: Group | null = null // pódio depois da bandeirada (podio.ts)
@@ -703,6 +706,7 @@ export class Cena3D {
     if (!leve && EFEITOS.espelho && (chuva || muda || (MOLHADO.sempreMolhadas[pista.def.id] ?? 0) > 0)) {
       this.espelho = new EspelhoMolhado(this.renderer, [...malhasDoMaterial(s, matAsfalto), ...miudosDoEspelho(s)])
       this.espelho.carros = () => this.rivais
+      this.espelho.estilo = this.estiloReflexo
     }
     // a película de água no asfalto e as luzes na chuva (molhado3d.ts), com a cena toda montada
     this.chuvaNaPista = new ChuvaNaPista({ espelho: this.espelho,

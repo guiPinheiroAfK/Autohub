@@ -822,6 +822,7 @@ export class JogoV4 {
   private aplicarAcessivel() {
     const o = this.opcoesAparelho
     this.cena.calma = o.calma
+    this.cena.reflexo = o.reflexo
     contornoNoHud(this.hud, o.contraste)
     usarPaleta(o.daltonico)
     this.legendas.ligadas = o.legendas
@@ -941,6 +942,7 @@ export class JogoV4 {
     this.cena = new Cena3D(this.gl, this.pista, this.def, this.visual, this.clima, this.nivel)
     this.cena.modoCamera = modoCamera; this.cena.linhaVisivel = linhaVisivel; this.cena.retrovisorLigado = retrovisorLigado
     this.cena.escala = this.escala.escala
+    this.aplicarAcessivel() // a câmera calma e o reflexo da chuva valem na cena nova
     this.janelaIntervalo.length = this.janelaCusto.length = 0 // montar a cena pesa: não conta
     this.ajustar()
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))

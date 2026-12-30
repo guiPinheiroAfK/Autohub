@@ -16,21 +16,30 @@ import {
   HalfFloatType, type InstancedMesh, Sphere, Matrix4, type Points, Vector2, type Mesh, type Object3D, PerspectiveCamera, Plane, Quaternion, type Scene, UnsignedByteType, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget,
 } from "three"
 
+/**
+ * Como o asfalto molhado espelha (Gráficos → Reflexo da chuva, só no Alto). Dono, 30/12: "saudades da
+ * chuva no asfalto, era muito bonito, acho bom termos isso como configuração". O Bonito é o de antes
+ * de 29/12 (forte, nítido, meia tela): com a placa folgada (FXAA e sem oclusão) ele cabe; o Leve é o
+ * de 29/12, mais fraco e borrado; Desligado: o asfalto molhado reflete só o céu.
+ */
+export type EstiloReflexo = "bonito" | "leve" | "desligado"
+export const ESTILOS_REFLEXO: Record<Exclude<EstiloReflexo, "desligado">, { escala: number; forca: number; foraDaPoca: number; borrao: number }> = {
+  bonito: { escala: 0.5, forca: 0.9, foraDaPoca: 0.55, borrao: 0.035 },
+  leve: { escala: 0.4, forca: 0.65, foraDaPoca: 0.35, borrao: 0.05 },
+}
+
 export const ESPELHO = {
   /**
    * Fração da tela do desenho espelhado (em cada lado). Dono, 29/12: o reflexo forte e nítido
    * ainda passava a sensação de imagem pobre; mais fraco e mais borrado (a água áspera), ele é
    * água em cima do asfalto e não um espelho de resolução baixa, e custa menos à placa.
    */
-  escala: 0.4,
   /** A partir de quanto molhado (0..1) o espelho é desenhado. */
   liga: 0.05,
   /** m que o plano fica abaixo da pista (o asfalto não se espelha nele mesmo). */
   abaixo: 0.02,
-  /** Quanto o espelho entra no lugar do céu refletido (na poça, cheio; fora dela, `foraDaPoca`). */
-  forca: 0.65, foraDaPoca: 0.35,
   /** O borrão vertical do asfalto áspero: quantos toques e até onde (uv da tela). */
-  toques: 5, borrao: 0.05,
+  toques: 5,
   /** Quanto as ondinhas das gotas entortam o espelho (m). */
   entorta: 0.25,
   /**
@@ -63,6 +72,7 @@ export const ESPELHO_FRAG = /* glsl */ `
 uniform sampler2D uEspelho;
 uniform mat4 uEspelhoMat;
 uniform float uEspelhoK;
+uniform vec2 uEspelhoP; // o borrão vertical (uv) e quanto espelha fora da poça (ESTILOS_REFLEXO)
 `
 export const ESPELHO_REFLEXO = /* glsl */ `
 #ifdef MOLHADO_ESPELHO
@@ -73,12 +83,12 @@ export const ESPELHO_REFLEXO = /* glsl */ `
       vec3 soma = vec3(0.0);
       for (int k = 0; k < ${ESPELHO.toques}; k++) {
         float t = float(k) / float(${ESPELHO.toques - 1}) - 0.5;
-        soma += texture2D(uEspelho, clamp(ue + vec2(0.0, t * ${ESPELHO.borrao.toFixed(3)} * (0.35 + 0.65 * (1.0 - molhPoca))), 0.0, 1.0)).rgb; // a poça é mais lisa: espelha mais nítido
+        soma += texture2D(uEspelho, clamp(ue + vec2(0.0, t * uEspelhoP.x * (0.35 + 0.65 * (1.0 - molhPoca))), 0.0, 1.0)).rgb; // a poça é mais lisa: espelha mais nítido
       }
       soma /= float(${ESPELHO.toques});
       // nas bordas da tela o espelho some devagar (lá não há o que espelhar)
       float borda = smoothstep(0.0, 0.06, ue.x) * smoothstep(1.0, 0.94, ue.x) * smoothstep(0.0, 0.06, ue.y) * smoothstep(1.0, 0.94, ue.y);
-      ceu = mix(ceu, soma, uEspelhoK * borda * mix(${ESPELHO.foraDaPoca.toFixed(2)}, 1.0, molhPoca));
+      ceu = mix(ceu, soma, uEspelhoK * borda * mix(uEspelhoP.y, 1.0, molhPoca));
     }
   }
 #endif
@@ -86,7 +96,9 @@ export const ESPELHO_REFLEXO = /* glsl */ `
 
 /** O espelho de uma cena: a câmera espelhada, a textura e os uniformes que o asfalto lê. */
 export class EspelhoMolhado {
-  readonly uniforms = { uEspelho: { value: null as unknown }, uEspelhoMat: { value: new Matrix4() }, uEspelhoK: { value: 0 } }
+  readonly uniforms = { uEspelho: { value: null as unknown }, uEspelhoMat: { value: new Matrix4() }, uEspelhoK: { value: 0 }, uEspelhoP: { value: new Vector2(ESTILOS_REFLEXO.bonito.borrao, ESTILOS_REFLEXO.bonito.foraDaPoca) } }
+  /** O estilo (Gráficos → Reflexo da chuva); muda na hora. */
+  estilo: EstiloReflexo = "bonito"
   private readonly alvo: WebGLRenderTarget
   private readonly cam = new PerspectiveCamera()
   private readonly esconder: Object3D[]
@@ -119,10 +131,13 @@ export class EspelhoMolhado {
    */
   desenhar(renderer: WebGLRenderer, cena: Scene, camera: PerspectiveCamera, y: number, k: number) {
     const u = this.uniforms
-    u.uEspelhoK.value = k > ESPELHO.liga ? Math.min(1, k) * ESPELHO.forca : 0
+    if (this.estilo === "desligado") { this.desligar(); return }
+    const E = ESTILOS_REFLEXO[this.estilo]
+    ;(u.uEspelhoP.value as Vector2).set(E.borrao, E.foraDaPoca)
+    u.uEspelhoK.value = k > ESPELHO.liga ? Math.min(1, k) * E.forca : 0
     if (u.uEspelhoK.value === 0) { this.valido = false; return }
     const V = this.v, c = this.cam, b = renderer.getDrawingBufferSize(V.tela)
-    const w = Math.max(1, Math.round(b.x * ESPELHO.escala)), h = Math.max(1, Math.round(b.y * ESPELHO.escala))
+    const w = Math.max(1, Math.round(b.x * E.escala)), h = Math.max(1, Math.round(b.y * E.escala))
     if (this.alvo.width !== w || this.alvo.height !== h) { this.alvo.setSize(w, h); this.valido = false }
     // um quadro sim, um não (`ESPELHO.cada`): no outro fica a imagem e a câmera do anterior
     const L = this.ultima, pulou = camera.position.distanceTo(L.pos) > ESPELHO.salto || camera.quaternion.angleTo(L.rot) > ESPELHO.giro
