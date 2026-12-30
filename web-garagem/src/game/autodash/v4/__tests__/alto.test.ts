@@ -139,8 +139,8 @@ describe("o borrão de velocidade (Alto)", () => {
 })
 
 describe("a oclusão e o brilho", () => {
-  it("a oclusão é do Alto; o quarto (escala do brinquedo) usa o raio grande", () => {
-    expect(NIVEIS.alto.ao).toBe(true)
+  it("nenhum nível liga a oclusão (30/12, pesada e picotada no PC do dono); o quarto usa o raio grande", () => {
+    expect(NIVEIS.alto.ao).toBe(false)
     expect(NIVEIS.medio.ao).toBe(false)
     expect(GRADES.quarto.ao?.raio ?? AO_PADRAO.raio).toBeGreaterThan(AO_PADRAO.raio)
     expect(AO_INTERIOR.ate).toBeGreaterThan(AO_PADRAO.ate)

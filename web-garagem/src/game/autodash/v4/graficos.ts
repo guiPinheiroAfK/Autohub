@@ -23,7 +23,11 @@ export interface ConfigGrafica {
    * dono quase não ganhou fps); a bancada (bancada.ts) mede outras frações.
    */
   cena: { toque: number; mesa: number }
-  /** Amostras de antisserrilhado da textura do acabamento (sem pós-processo vale o da tela). */
+  /**
+   * Amostras de antisserrilhado da textura do acabamento (sem pós-processo vale o da tela). 0 com
+   * pós-processo: o passe final faz FXAA (acabamento.ts). No computador é 0 (30/12, o medidor no
+   * PC do dono: o MSAA 4× custava 3,65 ms de placa por quadro na Radeon integrada; o FXAA ~0,3).
+   */
   amostras: { toque: number; mesa: number }
   /** Sombra de verdade do sol no jogador e nos 3 rivais mais perto (sombras-reais.ts). */
   sombras: boolean
@@ -62,15 +66,17 @@ export const NIVEIS: Record<NivelGrafico, ConfigGrafica> = {
     retrovisor: false, hudSombra: false, ruidoChao: 1, farolVivo: false,
   },
   medio: {
-    pixel: { toque: 1.25, mesa: 1.5 }, cena: { toque: 1, mesa: 1 }, posProcesso: true, amostras: { toque: 2, mesa: 4 },
+    pixel: { toque: 1.25, mesa: 1.5 }, cena: { toque: 1, mesa: 1 }, posProcesso: true, amostras: { toque: 2, mesa: 0 },
     sombras: false, ao: false, borrao: false, bloom: false, reflexoPx: 128,
     fumaca: 900, faiscas: 400, marcas: 4000, torcida: 1,
     retrovisor: true, hudSombra: true, ruidoChao: 2, farolVivo: true,
   },
   alto: {
-    pixel: { toque: 1.25, mesa: 1.5 }, cena: { toque: 1, mesa: 1 }, posProcesso: true, amostras: { toque: 4, mesa: 4 },
-    // sem borrão de velocidade (30/12, o dono: "o motion blur incomoda"); o código fica (acabamento.ts)
-    sombras: true, ao: true, borrao: false, bloom: true, reflexoPx: 256,
+    pixel: { toque: 1.25, mesa: 1.5 }, cena: { toque: 1, mesa: 1 }, posProcesso: true, amostras: { toque: 4, mesa: 0 },
+    // sem borrão de velocidade (30/12, o dono: "o motion blur incomoda") e sem oclusão (30/12: 2,2 ms
+    // de placa no PC do dono, e a meia resolução com poucas amostras deixava o Alto "picotado"); o
+    // código dos dois fica (acabamento.ts, pos-alto.ts)
+    sombras: true, ao: false, borrao: false, bloom: true, reflexoPx: 256,
     fumaca: 900, faiscas: 400, marcas: 4000, torcida: 1,
     retrovisor: true, hudSombra: true, ruidoChao: 2, farolVivo: true,
   },

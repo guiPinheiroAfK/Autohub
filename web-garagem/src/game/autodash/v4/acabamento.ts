@@ -198,6 +198,26 @@ vec3 nitida( vec2 p ) {
 	vec3 menor = min( c, min( min( n, s ), min( l, o ) ) ), maior = max( c, max( max( n, s ), max( l, o ) ) );
 	return clamp( c + ( c - 0.25 * ( n + s + l + o ) ) * uNitidez.z, menor, maior );
 }
+uniform vec3 uFxaa; // 1/largura e 1/altura da textura da cena, e ligado (sem MSAA na textura)
+// a luma para achar a borda vem da cor já "dobrada" (c / (1 + c)): o neon e o sol, em HDR, não viram borda em tudo
+float lumaFxaa( vec3 c ) { return dot( c / ( 1.0 + c ), vec3( 0.299, 0.587, 0.114 ) ); }
+// FXAA (o de Timothy Lottes, a versão curta): mede a borda nos quatro cantos e borra só ao longo dela
+vec3 fxaa( vec2 p ) {
+	vec2 px = uFxaa.xy;
+	vec3 cM = cena( p ), cNO = cena( p + vec2( -1.0, 1.0 ) * px ), cNE = cena( p + vec2( 1.0, 1.0 ) * px );
+	vec3 cSO = cena( p + vec2( -1.0, -1.0 ) * px ), cSE = cena( p + vec2( 1.0, -1.0 ) * px );
+	float lM = lumaFxaa( cM ), lNO = lumaFxaa( cNO ), lNE = lumaFxaa( cNE ), lSO = lumaFxaa( cSO ), lSE = lumaFxaa( cSE );
+	float lMin = min( lM, min( min( lNO, lNE ), min( lSO, lSE ) ) ), lMax = max( lM, max( max( lNO, lNE ), max( lSO, lSE ) ) );
+	if ( lMax - lMin < max( 0.0312, lMax * 0.125 ) ) return cM; // sem borda: o pixel como está
+	vec2 dir = vec2( ( lSO + lSE ) - ( lNO + lNE ), ( lNO + lSO ) - ( lNE + lSE ) );
+	float reduz = max( ( lNO + lNE + lSO + lSE ) * 0.03125, 1.0 / 128.0 );
+	dir = clamp( dir / ( min( abs( dir.x ), abs( dir.y ) ) + reduz ), -8.0, 8.0 ) * px;
+	vec3 a = 0.5 * ( cena( p + dir * ( 1.0 / 3.0 - 0.5 ) ) + cena( p + dir * ( 2.0 / 3.0 - 0.5 ) ) );
+	vec3 b = a * 0.5 + 0.25 * ( cena( p - dir * 0.5 ) + cena( p + dir * 0.5 ) );
+	float lB = lumaFxaa( b );
+	return ( lB < lMin || lB > lMax ) ? a : b;
+}
+vec3 base( vec2 p ) { return uFxaa.z > 0.0 ? fxaa( p ) : nitida( p ); }
 #ifdef GOTAS
 // uma camada de gotas: devolve o desvio da imagem (xy) e quanto tem de gota no pixel (z)
 vec3 camadaDeGotas( vec2 uv, float n, float semente ) {
@@ -230,11 +250,11 @@ void main() {
 		// a lente de água: a imagem atrás dela vem do outro lado da gota, invertida
 		uvG = clamp( vUv - g.xy * gota * ${GOTAS_LENTE.entorta.toFixed(3)} * ( 1.0 + 0.5 * dot( g.xy, g.xy ) ), 0.0, 1.0 );
 	}
-	vec3 c = mix( nitida( vUv ), cena( uvG ), smoothstep( 0.0, 0.6, gota ) );
+	vec3 c = mix( base( vUv ), cena( uvG ), smoothstep( 0.0, 0.6, gota ) );
 	// o alto da gota pega um brilho pequeno (a luz da cena batendo na água)
 	c += vec3( 0.06 ) * gota * smoothstep( 0.5, 0.9, -dot( normalize( uvG - vUv + 1e-5 ), vec2( 0.7, -0.7 ) ) );
 #else
-	vec3 c = nitida( vUv );
+	vec3 c = base( vUv );
 #endif
 	// desfoque radial: 8 toques puxando para o centro, mais forte longe dele (pacote E dirige)
 	if ( uBorrao > 0.001 ) {
@@ -298,7 +318,7 @@ export function materialDoAcabamento(): RawShaderMaterial {
       tAO: { value: null }, tProf: { value: null }, uAO: { value: 0 }, uCamera: { value: new Vector2(0.3, 2500) },
       uAOLonge: { value: new Vector2(AO_PADRAO.de, AO_PADRAO.ate) },
       uSol: { value: new Vector4() }, uSolCor: { value: new Vector3(1, 0.8, 0.55) },
-      uGotas: { value: new Vector4(0, 0, 0, 1) }, uNitidez: { value: new Vector3() },
+      uGotas: { value: new Vector4(0, 0, 0, 1) }, uNitidez: { value: new Vector3() }, uFxaa: { value: new Vector3() },
     },
   })
 }
@@ -470,6 +490,8 @@ export class Acabamento {
     this.composer.setSize(w, h)
     const rt = this.composer.readBuffer
     ;(this.passeFinal.uniforms.uNitidez.value as Vector3).set(1 / Math.max(1, rt.width), 1 / Math.max(1, rt.height), k0 < 0.999 ? NITIDEZ : 0)
+    // sem MSAA na textura da cena, o antisserrilhado é o FXAA do passe final
+    ;(this.passeFinal.uniforms.uFxaa.value as Vector3).set(1 / Math.max(1, rt.width), 1 / Math.max(1, rt.height), this.amostras(this.nivel) === 0 ? 1 : 0)
   }
 
   /** Desenha o quadro na tela (no lugar de `renderer.render`). */
