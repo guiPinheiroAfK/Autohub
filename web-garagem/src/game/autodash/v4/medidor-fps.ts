@@ -14,6 +14,8 @@
 // - placa: o que a placa ainda tinha para fazer depois disso (o total menos a cpu);
 // - total: os dois em fila. Sem vsync, o jogo roda perto do maior dos dois (cpu e placa correm juntas).
 // No fim, a tabela fica na tela com um botão para copiar.
+// A guia saiu da tela (o dono troca de guia no serviço): o navegador para o jogo, o medidor pausa
+// e, na volta, refaz do começo (com o aquecimento) só a medida que foi cortada.
 import { type Object3D, Vector2 } from "three"
 import { NIVEIS, type ConfigGrafica, type NivelGrafico } from "./graficos"
 import type { Cena3D } from "./render3d"
@@ -153,12 +155,27 @@ export class MedidorFps {
       borderRadius: "8px", whiteSpace: "pre", pointerEvents: "auto",
     } satisfies Partial<CSSStyleDeclaration>)
     document.body.appendChild(this.painel)
+    document.addEventListener("visibilitychange", this.aoMudarGuia)
+    this.escrever()
+  }
+
+  /** Quantas vezes a guia saiu da tela no meio (cada uma refaz a medida cortada). */
+  private pausas = 0
+  private pausado = typeof document !== "undefined" && document.hidden
+  private readonly aoMudarGuia = () => {
+    if (document.hidden) { if (!this.pausado && !this.linhas) this.pausas++; this.pausado = true; return }
+    if (!this.pausado) return
+    // de volta: a medida cortada começa de novo, com o caso (ou a base) que já estava ligado
+    this.pausado = false
+    this.amostras = { cpu: [], total: [], chamadas: [] }
+    this.desde = performance.now()
     this.escrever()
   }
 
   /** Um quadro medido (ms): cpu até antes de esperar a placa, total depois da espera; e as chamadas de desenho. */
   quadro(cpu: number, total: number, chamadas: number): boolean {
     if (this.linhas) return false
+    if (this.pausado) return true
     const t = performance.now() - this.desde
     if (t >= MEDIDOR.aquece && !this.amostras.cpu.length) this.buracosEm = this.alvo.buracos() ?? 0
     if (t >= MEDIDOR.aquece) { this.amostras.cpu.push(cpu); this.amostras.total.push(total); this.amostras.chamadas.push(chamadas) }
@@ -181,6 +198,7 @@ export class MedidorFps {
 
   /** Para no meio (F4 de novo): desfaz o caso que estava ligado. */
   parar() {
+    document.removeEventListener("visibilitychange", this.aoMudarGuia)
     if (!this.naBase && this.etapa < this.fila.length) this.casos[this.fila[this.etapa]].desliga()
     this.devolverEscala()
     this.painel.remove()
@@ -189,6 +207,7 @@ export class MedidorFps {
   private devolverEscala() { this.alvo.cena.escala = this.escalaAntes; this.alvo.ajustar() }
 
   private fechar() {
+    document.removeEventListener("visibilitychange", this.aoMudarGuia)
     this.devolverEscala()
     const b = this.bases, junta = this.casos.map(() => [] as (Medida & { ganho: number })[])
     this.medidas.forEach((m, k) => junta[this.fila[k]].push({ ...m, ganho: (b[k].total + b[k + 1].total) / 2 - m.total }))
@@ -205,6 +224,7 @@ export class MedidorFps {
     const f = (x: number) => x.toFixed(2).padStart(6)
     const b = this.bases, base = b.length ? { cpu: mediana(b.map((x) => x.cpu)), placa: mediana(b.map((x) => x.placa)), total: mediana(b.map((x) => x.total)) } : null
     const linhas = [this.cabecalho, ""]
+    if (this.pausas) linhas.splice(1, 0, `a guia saiu da tela ${this.pausas}× no meio; cada medida cortada foi refeita`)
     if (base) {
       const lim = Math.max(base.cpu, base.placa)
       linhas.push(`BASE        cpu ${f(base.cpu)} ms · placa ${f(base.placa)} ms · em fila ${f(base.total)} ms · ${Math.round(mediana(b.map((x) => x.chamadas)))} chamadas · som: ${b.reduce((s, x) => s + x.buracos, 0)} buracos nas bases`)
@@ -219,6 +239,7 @@ export class MedidorFps {
       linhas.push("Copie e mande para o Claude.")
     } else {
       const atual = this.etapa < this.fila.length ? this.casos[this.fila[this.etapa]].nome : "a última base"
+      if (this.pausado) linhas.push("PAUSADO: a guia saiu da tela. Volte para ela e a medida recomeça sozinha.")
       linhas.push(`medindo ${this.naBase ? "a base" : atual} (${this.etapa + 1}/${this.fila.length}) — não mexa;`)
       linhas.push(`faltam ~${Math.ceil(((this.fila.length - this.etapa) * 2 + 1) * (MEDIDOR.aquece + MEDIDOR.mede) / 1000)} s. F4 para parar.`)
     }

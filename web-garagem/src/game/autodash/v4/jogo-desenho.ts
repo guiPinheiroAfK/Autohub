@@ -111,22 +111,48 @@ export function quadroSinais(jg: Jogo, dt: number) {
   })
 }
 
+/**
+ * Quem o motor do rival toca (só um, o AudioBus do motor antigo): o mais perto, com folga. No
+ * pelotão de 11 (dono, 30/12: "senti o som bugando e travando") dois rivais de motores diferentes
+ * à mesma distância trocavam de dono 6 vezes em menos de 1 s, e cada troca refaz o motor no
+ * worklet (outro modelo físico, outro banco gravado). Agora o que está soando só perde a vez para
+ * um bem mais perto (`troca` da distância) ou, depois de `segura` s, para qualquer um mais perto.
+ */
+export const OUVIR_RIVAL = { troca: 0.7, segura: 1.5 }
+
+/** Fica com o atual? d2: distâncias ao quadrado; `desde`: há quantos s o atual soa. */
+export function seguraORival(dAtual2: number, dNovo2: number, desde: number): boolean {
+  if (dNovo2 >= dAtual2) return true
+  return desde < OUVIR_RIVAL.segura && dNovo2 > dAtual2 * OUVIR_RIVAL.troca ** 2
+}
+
 export function somDoRival(jg: Jogo) {
   const c = jg.ouvidoCamera
   // quem pode soar: os rivais da pista, o rival da arrancada e os amigos da sala ao vivo (o
   // giro, a marcha e o pé deles vêm no pacote de estado)
   // acha o mais perto primeiro e só dele monta a fonte (sem uma lista de objetos por quadro)
   type Fonte = { carro: Carro; gas: number; rpm: number; marcha: number; trocando: boolean; cortou: boolean; motor?: MotorV4 }
-  let melhor: Fonte | null = null, d2 = Infinity
-  const perto = (k: Carro) => { const d = (k.x - c.x) ** 2 + (k.y - c.y) ** 2; if (d >= d2) return false; d2 = d; return true }
+  let melhor: Fonte | null = null, d2 = Infinity, atual: Fonte | null = null, dAtual2 = Infinity
+  const ouvido = jg.rivalOuvido
+  const ver = (k: Carro, fonte: () => Fonte) => {
+    const d = (k.x - c.x) ** 2 + (k.y - c.y) ** 2
+    if (k === ouvido) { atual = fonte(); dAtual2 = d }
+    if (d < d2) { d2 = d; melhor = k === ouvido ? atual : fonte() }
+  }
   const doCambio = (k: Carro, gas: number): Fonte => ({ carro: k, gas, rpm: k.cambio.rpm, marcha: k.cambio.marcha, trocando: k.cambio.trocando > 0, cortou: k.cambio.cortou })
-  for (const r of jg.rivais) if (perto(r.carro)) { melhor = doCambio(r.carro, r.gas ?? 1); melhor.motor = CARROS.find((x) => x.id === r.idCarro)?.motor ?? jg.carro.motor }
+  for (const r of jg.rivais) ver(r.carro, () => ({ ...doCambio(r.carro, r.gas ?? 1), motor: CARROS.find((x) => x.id === r.idCarro)?.motor ?? jg.carro.motor }))
   const ra = jg.rivalArrancada
-  if (ra && perto(ra.carro)) melhor = doCambio(ra.carro, ra.gas)
+  if (ra) ver(ra.carro, () => doCambio(ra.carro, ra.gas))
   if (jg.online) for (const j of jg.online.outros()) {
     const r = jg.online.sessao.remotos.get(j.id), p = r?.ultimo
-    if (r && p && perto(r.carro)) melhor = { carro: r.carro, gas: p.gas, rpm: p.rpm, marcha: Math.max(1, p.marcha), trocando: false, cortou: false }
+    if (r && p) ver(r.carro, () => ({ carro: r.carro, gas: p.gas, rpm: p.rpm, marcha: Math.max(1, p.marcha), trocando: false, cortou: false }))
   }
+  // o que já soa fica, com folga (OUVIR_RIVAL)
+  const agora = performance.now() / 1000
+  if (atual && melhor !== atual && seguraORival(dAtual2, d2, agora - jg.rivalOuvidoDesde)) { melhor = atual; d2 = dAtual2 }
+  const escolhido = melhor as Fonte | null
+  if (escolhido?.carro !== ouvido) { jg.rivalOuvido = escolhido?.carro ?? null; jg.rivalOuvidoDesde = agora }
+  melhor = escolhido
   // de longe já se ouve chegando (antes calava a 120 m); distância, Doppler e lado são da câmera
   if (!melhor || d2 > DE_FORA.alcance ** 2) return null
   const e = jg.ouvidoCamera.de(melhor.carro)

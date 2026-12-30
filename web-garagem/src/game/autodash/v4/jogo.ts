@@ -846,6 +846,8 @@ export class JogoV4 {
     this.som.volumes(this.opcoesAparelho)
     if (ler(CHAVE_MUDO) === "1") this.som.alternar()
     if (this.pausado && !this.online) this.som.pausar(true)
+    // o som nasce na primeira tecla, quase sempre com a corrida já montada: os bancos dos rivais vão já
+    if (this.rivais.length) this.som.motoresDaCorrida(this.motoresDaProva())
     return true
   }
 
@@ -1014,9 +1016,10 @@ export class JogoV4 {
 
   criarRivais(daGrade = false) {
     mCor.criarRivais(this, daGrade)
-    // o som do rival solta os bancos de motor que saíram da prova (som.ts motoresDaCorrida)
-    this.som?.motoresDaCorrida([this.carro.motor, ...this.rivais.map((r) => CARROS.find((x) => x.id === r.idCarro)?.motor ?? this.carro.motor)])
+    // o som do rival solta os bancos de motor que saíram da prova e já baixa os de agora (som.ts motoresDaCorrida)
+    this.som?.motoresDaCorrida(this.motoresDaProva())
   }
+  private motoresDaProva() { return [this.carro.motor, ...this.rivais.map((r) => CARROS.find((x) => x.id === r.idCarro)?.motor ?? this.carro.motor)] }
 
   pneuDoEngenheiro(): Composto { return mBox.pneuDoEngenheiro(this) }
 
@@ -1616,6 +1619,9 @@ export class JogoV4 {
   }
 
   readonly ouvidoCamera = new OuvidoDaCamera()
+  /** O rival que o motor de fora está tocando e desde quando (s; jogo-desenho.ts `somDoRival`). */
+  rivalOuvido: Carro | null = null
+  rivalOuvidoDesde = 0
   private somDoRival() { return mDes.somDoRival(this) }
 
   private cruzouLinha(fechou: boolean, melhorAntes: number | null) { return mCor.cruzouLinha(this, fechou, melhorAntes) }

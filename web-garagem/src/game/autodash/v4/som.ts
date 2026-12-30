@@ -816,6 +816,12 @@ export class SomMotor {
    * com o perfil do carro dele. null se o Web Audio não deixa: fica o sintetizado.
    */
   private motorDoRival(motor: MotorV4 | undefined): AudioBus | null {
+    this.criarBusDoRival()
+    const id = motor ?? MOTORES_V4[0]
+    if (this.busRival && id !== this.motorRival) { this.busRival.setProfile(ENGINE_PROFILES[id]); this.motorRival = id; this.noRival.add(id) }
+    return this.busRival
+  }
+  private criarBusDoRival(): AudioBus | null {
     if (!this.busRival && !this.rivalFalhou) {
       try {
         const bus = new AudioBus()
@@ -827,8 +833,6 @@ export class SomMotor {
         this.volumes(this.nivel)
       } catch { this.rivalFalhou = true; this.busRival = null; this.saidaRival = null }
     }
-    const id = motor ?? MOTORES_V4[0]
-    if (this.busRival && id !== this.motorRival) { this.busRival.setProfile(ENGINE_PROFILES[id]); this.motorRival = id; this.noRival.add(id) }
     return this.busRival
   }
   /** Os motores cujo banco gravado já foi para o AudioBus do rival (ele nunca solta um banco). */
@@ -841,9 +845,17 @@ export class SomMotor {
    * e nasce de novo no próximo rival que soar, só com os bancos de agora.
    */
   motoresDaCorrida(ids: readonly MotorV4[]) {
-    if (!this.busRival || [...this.noRival].every((m) => ids.includes(m))) return
-    this.busRival.dispose()
-    this.busRival = null; this.saidaRival = null; this.motorRival = null; this.noRival.clear()
+    if (this.busRival && ![...this.noRival].every((m) => ids.includes(m))) {
+      this.busRival.dispose()
+      this.busRival = null; this.saidaRival = null; this.motorRival = null; this.noRival.clear()
+    }
+    // os bancos de todos os motores da prova já na largada (só com rival: sozinho, nem nasce)
+    if (ids.length < 2) return
+    const bus = this.criarBusDoRival()
+    if (!bus) return
+    const novos = [...new Set(ids)].filter((m) => !this.noRival.has(m))
+    for (const m of novos) this.noRival.add(m)
+    void bus.precarregar(novos.map((m) => ENGINE_PROFILES[m]))
   }
 
   /**
