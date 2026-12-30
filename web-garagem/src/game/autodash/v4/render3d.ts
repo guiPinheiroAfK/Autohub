@@ -58,6 +58,7 @@ import { muroDoLado, naFrenteDasGaragens, portaDasGaragens } from "./pit"
 import type { Dano } from "./dano"
 import { Pedacos } from "./pedacos3d"
 import { EFEITOS } from "./efeitos"
+import { JUNTAR, guardados, juntarParado } from "./juntar3d"
 import { RAIOS_TELA } from "./acabamento"
 import { FitasDeAr } from "./fitas3d"
 import { ENCOSTAS, comEncostas } from "./encostas"
@@ -339,6 +340,8 @@ export class Cena3D {
   private espelho: EspelhoMolhado | null = null
   /** O espelho da chuva desenhou a cena neste quadro: o retrovisor fica para o próximo (30/12: os dois no mesmo quadro davam um tranco de ~2 ms). */
   private espelhoDesenhou = false
+  /** Quantas peças do cenário viraram quantas malhas na montagem (juntar3d.ts). */
+  juntado = { antes: 0, depois: 0 }
   /** As gotas na lente, guardadas na montagem (a página de comparação monta cada metade com as suas chaves). */
   private comGotas = EFEITOS.gotas
   /** A altura (y do Three) da pista embaixo do carro, onde fica o plano do espelho. */
@@ -659,6 +662,9 @@ export class Cena3D {
       s.add(montarTela(pista, (i, lado) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passoTela, lado, 0)) && !doFiscal(i, lado) && !noVao(rede, i, lado), Math.min(8, this.renderer.capabilities.getMaxAnisotropy())))
     }
 
+    // o cenário parado juntado por material (juntar3d.ts): a cor desce para os vértices, menos chamadas
+    // em todas as passadas; antes do cubo do reflexo e antes de qualquer desenho
+    if (JUNTAR.ligado) this.juntado = juntarParado(s, guardados(this))
     // o reflexo do Médio e do Alto: o cubo da própria cena, tirado uma vez com o cenário montado e
     // antes dos carros (reflexo-capturado.ts), na largada
     const px = NIVEIS[this.nivel].reflexoPx
