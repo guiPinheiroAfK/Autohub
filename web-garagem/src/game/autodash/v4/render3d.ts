@@ -697,8 +697,10 @@ export class Cena3D {
     // o retrovisor depois de tudo montado: ele separa as peças miúdas do cenário (some longe no espelho)
     this.retrovisor = new Retrovisor(this.renderer, s, pista, [this.ceu, this.linha.mesh])
     s.add(this.fantasma, this.carro)
-    // o espelho da água (Alto): o asfalto sai do desenho espelhado (ele é o espelho)
-    if (this.nivel === "alto" && EFEITOS.espelho && (chuva || muda || (MOLHADO.sempreMolhadas[pista.def.id] ?? 0) > 0)) {
+    // o espelho da água (desenha só no Alto): o asfalto sai do desenho espelhado (ele é o espelho).
+    // Nasce também no Médio (30/12: a pista montada no Médio e o nível subido para o Alto ficava
+    // com a chuva caindo e o asfalto seco); sem desenhar, é uma textura de 1 pixel
+    if (!leve && EFEITOS.espelho && (chuva || muda || (MOLHADO.sempreMolhadas[pista.def.id] ?? 0) > 0)) {
       this.espelho = new EspelhoMolhado(this.renderer, [...malhasDoMaterial(s, matAsfalto), ...miudosDoEspelho(s)])
       this.espelho.carros = () => this.rivais
     }
@@ -845,6 +847,7 @@ export class Cena3D {
   /** O quadro na tela: pelo acabamento (Médio/Alto) ou direto. */
   private renderizar() {
     if (this.espelho && this.nivel === "alto" && this.espelhoLigado) this.espelho.desenhar(this.renderer, this.scene, this.camera, this.alturaDoEspelho, this.chuvaNaPista.asfalto.uniforms.uMolhado.value as number)
+    else this.espelho?.desligar() // fora do Alto: o asfalto volta ao céu refletido (sem a imagem velha)
     if (this.acabamento) this.acabamento.desenhar()
     else this.renderer.render(this.scene, this.camera)
   }

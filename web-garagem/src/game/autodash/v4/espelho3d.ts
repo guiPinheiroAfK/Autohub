@@ -110,6 +110,9 @@ export class EspelhoMolhado {
     this.esconder = esconder
   }
 
+  /** Sem espelho neste quadro: o asfalto fica no céu de sempre. */
+  desligar() { this.uniforms.uEspelhoK.value = 0; this.valido = false }
+
   /**
    * Desenha o espelho deste quadro no plano `y` (a pista embaixo do carro), com força `k` (0..1: o
    * molhado). Com `k` pequeno não desenha nada e o asfalto fica no céu de sempre.
