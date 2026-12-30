@@ -91,6 +91,12 @@ export function casosDoMedidor(a: AlvoDoMedidor): CasoDoMedidor[] {
     if (cfg.amostras[lado] > 2) chave("antisserrilhado 2×", { amostras: { ...cfg.amostras, [lado]: 2 } })
     if (cfg.amostras[lado] > 0) chave("sem antisserrilhado", { amostras: { ...cfg.amostras, [lado]: 0 } })
     if (cfg.farolVivo) chave("sem facho vivo dos faróis", { farolVivo: false })
+    // os pequenos juntos (dono, 30/12: "juntar várias delas pra ver se realmente tem algum efeito")
+    const pequenos: Partial<ConfigGrafica> = {}
+    if (cfg.sombras) pequenos.sombras = false
+    if (cfg.bloom) pequenos.bloom = false
+    if (cfg.farolVivo) pequenos.farolVivo = false
+    if (Object.keys(pequenos).length > 1) chave("pacote de pequenas: sem sombras, brilho e facho", pequenos)
   }
   if ((window.devicePixelRatio || 1) > 1 && cfg.pixel[lado] > 1) chave(`1 pixel por pixel (tela em ${window.devicePixelRatio}×)`, { pixel: { ...cfg.pixel, [lado]: 1 } })
   for (const e of [0.85, 0.7, 0.5]) {
