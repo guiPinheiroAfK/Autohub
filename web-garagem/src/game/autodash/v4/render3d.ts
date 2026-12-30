@@ -337,6 +337,8 @@ export class Cena3D {
   private chuvaNaPista!: ChuvaNaPista
   /** O espelho da água no asfalto (espelho3d.ts): no Alto, com a pista que molha. */
   private espelho: EspelhoMolhado | null = null
+  /** O espelho da chuva desenhou a cena neste quadro: o retrovisor fica para o próximo (30/12: os dois no mesmo quadro davam um tranco de ~2 ms). */
+  private espelhoDesenhou = false
   /** As gotas na lente, guardadas na montagem (a página de comparação monta cada metade com as suas chaves). */
   private comGotas = EFEITOS.gotas
   /** A altura (y do Three) da pista embaixo do carro, onde fica o plano do espelho. */
@@ -850,7 +852,8 @@ export class Cena3D {
 
   /** O quadro na tela: pelo acabamento (Médio/Alto) ou direto. */
   private renderizar() {
-    if (this.espelho && this.nivel === "alto" && this.espelhoLigado) this.espelho.desenhar(this.renderer, this.scene, this.camera, this.alturaDoEspelho, this.chuvaNaPista.asfalto.uniforms.uMolhado.value as number)
+    this.espelhoDesenhou = false
+    if (this.espelho && this.nivel === "alto" && this.espelhoLigado) this.espelhoDesenhou = this.espelho.desenhar(this.renderer, this.scene, this.camera, this.alturaDoEspelho, this.chuvaNaPista.asfalto.uniforms.uMolhado.value as number)
     else this.espelho?.desligar() // fora do Alto: o asfalto volta ao céu refletido (sem a imagem velha)
     if (this.acabamento) this.acabamento.desenhar()
     else this.renderer.render(this.scene, this.camera)
@@ -1625,7 +1628,7 @@ export class Cena3D {
     try {
       this.renderizar()
       ligarSomePerto(null)
-      if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay && !this.olharDe) this.retrovisor.desenhar(c, i, this.carro)
+      if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay && !this.olharDe) this.retrovisor.desenhar(c, i, this.carro, this.espelhoDesenhou)
       else this.retrovisor.invalidar()
     } finally {
       this.scene.matrixWorldAutoUpdate = true

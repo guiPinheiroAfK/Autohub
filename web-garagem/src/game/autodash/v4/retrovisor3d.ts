@@ -2,6 +2,7 @@
 // quadro preto no alto da tela, espelhada (o que está à esquerda fica à esquerda).
 import { type Group, type InstancedMesh, Mesh, MeshBasicMaterial, type Object3D, OrthographicCamera, PerspectiveCamera, PlaneGeometry, SRGBColorSpace, Scene, Sphere, Vector2, type WebGLRenderer, WebGLRenderTarget } from "three"
 import type { Carro } from "./carro"
+import { miudosDoEspelho } from "./espelho3d"
 import { PASSO, type Pista } from "./pista"
 
 // `cada`: o espelho é redesenhado a cada 2 quadros (no outro fica a imagem anterior), e no máximo
@@ -12,9 +13,11 @@ import { PASSO, type Pista } from "./pista"
 // pixels do espelho); assim muda 0,02% (estudos-v5/04-otimizacao.md, passo 2).
 // 30/12 (dono: "notei que o retrovisor pesava muito"; o F4 no PC dele: 90 chamadas e 1,1 ms): o
 // espelho não refaz a sombra do sol (a do quadro vale; a imagem não muda) e a chuva que cai não
-// entra nele (dono: "o retrovisor podemos testar só esconder a chuva"). Tirar também a torcida, os
-// tufos e o alambrado levava de 100 a 65 chamadas, mas o dono preferiu o espelho com o cenário todo;
-// o alcance de 150 m para as peças pequenas não mudou nada (70).
+// entra nele (dono: "o retrovisor podemos testar só esconder a chuva": ~100 → 99 chamadas). Depois
+// ("pode tirar"): saem também o miúdo instanciado (torcida, tufos, pedras, postes: o mesmo do espelho
+// da chuva, `miudosDoEspelho`), as partículas e os transparentes parados do cenário (alambrado,
+// faixas, vidros), que naquele quadro de 512 px ninguém distingue: ~100 → 65. O alcance de 150 m
+// para as peças pequenas não mudou nada (70).
 export const RETROVISOR = { largura: 0.3, topo: 0.012, fov: 18, aspecto: 4, px: 512, alto: 1.15, borda: 3, cada: 2, ms: 19, longe: 300, miudo: 25 }
 
 export class Retrovisor {
@@ -27,8 +30,8 @@ export class Retrovisor {
   private valido = false // a textura tem uma imagem recente (senão redesenha já)
   /** Peças paradas e pequenas do cenário (centro e raio no mundo), para o espelho pular as longe. */
   private miudos: { o: Object3D; x: number; y: number; z: number; r: number }[] = []
-  /** O que nunca entra no espelho (a chuva que cai). */
-  private readonly semNele: readonly Object3D[]
+  /** O que nunca entra no espelho (a chuva que cai, o miúdo, os transparentes parados). */
+  private semNele: readonly Object3D[]
   private escondidos: Object3D[] = []
   private tela = new Vector2()
   private renderer: WebGLRenderer
@@ -57,8 +60,17 @@ export class Retrovisor {
   private acharMiudos(s: Scene, fora: readonly Object3D[]) {
     const esfera = new Sphere()
     s.updateMatrixWorld(true)
+    const sai = new Set<Object3D>([...this.semNele, ...miudosDoEspelho(s).filter((o) => !fora.includes(o))])
+    const carros = new Set<Object3D>()
+    s.traverse((o) => { if (o.userData.raioRoda !== undefined) o.traverse((d) => { carros.add(d) }) })
     s.traverse((o) => {
       const m = o as Mesh
+      if (m.isMesh && !carros.has(o) && !fora.includes(o) && [m.material].flat().some((x) => x.transparent)) sai.add(o)
+    })
+    this.semNele = [...sai]
+    s.traverse((o) => {
+      const m = o as Mesh
+      if (this.semNele.includes(o)) return
       if (!m.isMesh || (o as InstancedMesh).isInstancedMesh || !o.frustumCulled || fora.includes(o)) return
       const g = m.geometry
       if (!g.boundingSphere) g.computeBoundingSphere()
@@ -67,12 +79,15 @@ export class Retrovisor {
     })
   }
 
-  /** Desenha o espelho no alto da tela (sem o próprio carro, `carro`). */
-  desenhar(c: Carro, i: number, carro: Group) {
+  /**
+   * Desenha o espelho no alto da tela (sem o próprio carro, `carro`). `ocupado`: outra passada pesada
+   * (o espelho da chuva) já desenhou a cena neste quadro; com uma imagem válida, espera o próximo.
+   */
+  desenhar(c: Carro, i: number, carro: Group, ocupado = false) {
     const R = RETROVISOR, r = this.renderer, p = this.pista
     // a cena de trás só a cada `cada` quadros; no outro o quadro mostra a imagem anterior
     const agora = performance.now()
-    if (!this.valido || (++this.quadro >= R.cada && agora - this.desenhouEm >= R.ms)) {
+    if (!this.valido || (++this.quadro >= R.cada && agora - this.desenhouEm >= R.ms && !ocupado)) {
       this.quadro = 0
       this.desenhouEm = agora
       this.valido = true

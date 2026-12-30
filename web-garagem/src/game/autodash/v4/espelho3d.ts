@@ -127,25 +127,26 @@ export class EspelhoMolhado {
 
   /**
    * Desenha o espelho deste quadro no plano `y` (a pista embaixo do carro), com força `k` (0..1: o
-   * molhado). Com `k` pequeno não desenha nada e o asfalto fica no céu de sempre.
+   * molhado). Com `k` pequeno não desenha nada e o asfalto fica no céu de sempre. Devolve se desenhou
+   * a cena de novo neste quadro (o retrovisor espera o quadro seguinte).
    */
-  desenhar(renderer: WebGLRenderer, cena: Scene, camera: PerspectiveCamera, y: number, k: number) {
+  desenhar(renderer: WebGLRenderer, cena: Scene, camera: PerspectiveCamera, y: number, k: number): boolean {
     const u = this.uniforms
-    if (this.estilo === "desligado") { this.desligar(); return }
+    if (this.estilo === "desligado") { this.desligar(); return false }
     const E = ESTILOS_REFLEXO[this.estilo]
     ;(u.uEspelhoP.value as Vector2).set(E.borrao, E.foraDaPoca)
     u.uEspelhoK.value = k > ESPELHO.liga ? Math.min(1, k) * E.forca : 0
-    if (u.uEspelhoK.value === 0) { this.valido = false; return }
+    if (u.uEspelhoK.value === 0) { this.valido = false; return false }
     const V = this.v, c = this.cam, b = renderer.getDrawingBufferSize(V.tela)
     const w = Math.max(1, Math.round(b.x * E.escala)), h = Math.max(1, Math.round(b.y * E.escala))
     if (this.alvo.width !== w || this.alvo.height !== h) { this.alvo.setSize(w, h); this.valido = false }
     // um quadro sim, um não (`ESPELHO.cada`): no outro fica a imagem e a câmera do anterior
     const L = this.ultima, pulou = camera.position.distanceTo(L.pos) > ESPELHO.salto || camera.quaternion.angleTo(L.rot) > ESPELHO.giro
-    if (this.valido && !pulou && ++this.quadro < ESPELHO.cada) return
+    if (this.valido && !pulou && ++this.quadro < ESPELHO.cada) return false
     this.quadro = 0; L.pos.copy(camera.position); L.rot.copy(camera.quaternion)
     camera.updateMatrixWorld()
     const plano = V.alvo.set(camera.position.x, y - ESPELHO.abaixo, camera.position.z), olho = V.olho.setFromMatrixPosition(camera.matrixWorld)
-    if (olho.y < plano.y) { u.uEspelhoK.value = 0; this.valido = false; return } // a câmera embaixo do plano (no túnel, num corte): nada
+    if (olho.y < plano.y) { u.uEspelhoK.value = 0; this.valido = false; return false } // a câmera embaixo do plano (no túnel, num corte): nada
     this.valido = true
     // a posição e o olhar espelhados no plano (as contas do Reflector do Three)
     V.pos.subVectors(plano, olho).reflect(V.n).negate().add(plano)
@@ -183,6 +184,7 @@ export class EspelhoMolhado {
     this.esconder.forEach((o, i) => { o.visible = vis[i] })
     for (const o of e) o.visible = true
     e.length = 0
+    return true
   }
 
   destruir() { this.alvo.dispose() }
