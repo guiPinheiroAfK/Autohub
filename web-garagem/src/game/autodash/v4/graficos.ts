@@ -69,7 +69,8 @@ export const NIVEIS: Record<NivelGrafico, ConfigGrafica> = {
   },
   alto: {
     pixel: { toque: 1.25, mesa: 1.5 }, cena: { toque: 1, mesa: 1 }, posProcesso: true, amostras: { toque: 4, mesa: 4 },
-    sombras: true, ao: true, borrao: true, bloom: true, reflexoPx: 256,
+    // sem borrão de velocidade (30/12, o dono: "o motion blur incomoda"); o código fica (acabamento.ts)
+    sombras: true, ao: true, borrao: false, bloom: true, reflexoPx: 256,
     fumaca: 900, faiscas: 400, marcas: 4000, torcida: 1,
     retrovisor: true, hudSombra: true, ruidoChao: 2, farolVivo: true,
   },

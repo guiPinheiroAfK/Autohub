@@ -130,8 +130,8 @@ describe("o borrão de velocidade (Alto)", () => {
     expect(borraoDe(kmh(290), 0, true)).toBeCloseTo(BORRAO.max * 0.5)
     expect(BORRAO.max).toBeGreaterThan(0)
   })
-  it("só o Alto tem; o centro fica um pouco abaixo do meio", () => {
-    expect(NIVEIS.alto.borrao).toBe(true)
+  it("nenhum nível liga (30/12, o dono não gostou); o centro fica um pouco abaixo do meio", () => {
+    expect(NIVEIS.alto.borrao).toBe(false)
     expect(NIVEIS.medio.borrao).toBe(false)
     expect(NIVEIS.baixo.borrao).toBe(false)
     expect(BORRAO.centro).toEqual([0.5, 0.56])
