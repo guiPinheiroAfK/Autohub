@@ -19,8 +19,8 @@ export interface ConfigGrafica {
   /**
    * Fração da resolução em que a cena 3D é desenhada, no toque e no computador (só com pós-processo):
    * o passe final amplia para a tela inteira com nitidez (acabamento.ts, `NITIDEZ`); o HUD segue na
-   * resolução da tela. 30/12, otimização agressiva: na Radeon integrada a cena era ~8 ms de placa
-   * por quadro, quase tudo sombrear pixel (nenhum objeto sozinho pesava).
+   * resolução da tela. Em 1 em todos (30/12: a 85% os carros perderam qualidade na abertura e o
+   * dono quase não ganhou fps); a bancada (bancada.ts) mede outras frações.
    */
   cena: { toque: number; mesa: number }
   /** Amostras de antisserrilhado da textura do acabamento (sem pós-processo vale o da tela). */
@@ -62,15 +62,13 @@ export const NIVEIS: Record<NivelGrafico, ConfigGrafica> = {
     retrovisor: false, hudSombra: false, ruidoChao: 1, farolVivo: false,
   },
   medio: {
-    pixel: { toque: 1.25, mesa: 1.5 }, cena: { toque: 1, mesa: 0.85 }, posProcesso: true, amostras: { toque: 2, mesa: 2 },
+    pixel: { toque: 1.25, mesa: 1.5 }, cena: { toque: 1, mesa: 1 }, posProcesso: true, amostras: { toque: 2, mesa: 4 },
     sombras: false, ao: false, borrao: false, bloom: false, reflexoPx: 128,
     fumaca: 900, faiscas: 400, marcas: 4000, torcida: 1,
     retrovisor: true, hudSombra: true, ruidoChao: 2, farolVivo: true,
   },
   alto: {
-    // MSAA 2× no computador (30/12, otimização agressiva): na Radeon integrada o 4× custava ~0,8 ms
-    // de placa por quadro a mais, e a 1080p com o acabamento a borda quase não muda
-    pixel: { toque: 1.25, mesa: 1.5 }, cena: { toque: 1, mesa: 0.85 }, posProcesso: true, amostras: { toque: 4, mesa: 2 },
+    pixel: { toque: 1.25, mesa: 1.5 }, cena: { toque: 1, mesa: 1 }, posProcesso: true, amostras: { toque: 4, mesa: 4 },
     sombras: true, ao: true, borrao: true, bloom: true, reflexoPx: 256,
     fumaca: 900, faiscas: 400, marcas: 4000, torcida: 1,
     retrovisor: true, hudSombra: true, ruidoChao: 2, farolVivo: true,

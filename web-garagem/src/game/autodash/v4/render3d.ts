@@ -294,6 +294,12 @@ export class Cena3D {
   private ceu: Mesh
   private def: CarroDef
   private rivais: Group[] = []
+  /** Os rivais montados (o medidor de FPS os esconde). */
+  get carrosRivais(): readonly Group[] { return this.rivais }
+  /** O medidor de FPS (medidor-fps.ts): o espelho da chuva desligado e o que some do desenho. */
+  espelhoLigado = true
+  ocultos: readonly Object3D[] = []
+  get temEspelho() { return !!this.espelho && this.nivel === "alto" }
   private podio: Group | null = null // pódio depois da bandeirada (podio.ts)
   private equipe: EquipeDoBox | null = null
   private torcida: Torcida | null = null
@@ -838,7 +844,7 @@ export class Cena3D {
 
   /** O quadro na tela: pelo acabamento (Médio/Alto) ou direto. */
   private renderizar() {
-    if (this.espelho && this.nivel === "alto") this.espelho.desenhar(this.renderer, this.scene, this.camera, this.alturaDoEspelho, this.chuvaNaPista.asfalto.uniforms.uMolhado.value as number)
+    if (this.espelho && this.nivel === "alto" && this.espelhoLigado) this.espelho.desenhar(this.renderer, this.scene, this.camera, this.alturaDoEspelho, this.chuvaNaPista.asfalto.uniforms.uMolhado.value as number)
     if (this.acabamento) this.acabamento.desenhar()
     else this.renderer.render(this.scene, this.camera)
   }
@@ -1608,6 +1614,7 @@ export class Cena3D {
     // (30/12; 5 chamadas por carro, na cena e no retrovisor)
     const nevoa = this.scene.fog as Fog | null, longe = this.longeDaNevoa
     if (nevoa) for (const r of this.rivais) if (r.visible && r.position.distanceToSquared(this.camera.position) > nevoa.far * nevoa.far) { r.visible = false; longe.push(r) }
+    for (const o of this.ocultos) if (o.visible) { o.visible = false; longe.push(o) }
     try {
       this.renderizar()
       ligarSomePerto(null)
@@ -1619,7 +1626,7 @@ export class Cena3D {
       longe.length = 0
     }
   }
-  private readonly longeDaNevoa: Group[] = []
+  private readonly longeDaNevoa: Object3D[] = []
 
   /**
    * O cenário de perto da pista como pontos (folga-da-camera.ts), sem os carros nem o céu: o filme da

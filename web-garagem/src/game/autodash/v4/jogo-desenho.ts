@@ -171,6 +171,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
   const real = jg.pad?.real && !jg.demo && !jg.autopiloto ? jg.pad.real : null
   jg.cena.volanteNaMao = real ? noCarro(real.giro, real.graus, w.carro.def).volante : null
   if (jg.espectador) jg.passoEspectador(dt)
+  if (jg.semDesenho) return performance.now() - t0 // o medidor de FPS (medidor-fps.ts): só o jogo
   jg.cena.desenhar(w.carro, jg.freando, pose, dt, w.proj.i)
   const hc = jg.hud.canvas
   if (jg.espectador) { jg.hudEspectador(hc); return performance.now() - t0 }
@@ -179,7 +180,7 @@ export function desenharQuadro(jg: Jogo, dt: number): number {
   // o HUD a no máximo ~110 pinturas por segundo (29/12): acima disso (monitor de 144 Hz) o número
   // da velocidade muda mais rápido do que se lê, e o canvas 2D repintado custava ~1 ms por quadro.
   // No quadro pulado o canvas fica com a pintura anterior.
-  if (t0 - jg.hudEm < HUD_MS) return performance.now() - t0
+  if (t0 - jg.hudEm < HUD_MS || jg.semHud) return performance.now() - t0
   jg.hudEm = t0
   // a posição e a volta da corrida: no HUD enxuto do toque elas vão para a faixa do alto (hud.ts)
   const compacto = hudCompacto(jg.toquePx)

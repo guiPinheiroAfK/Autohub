@@ -8,6 +8,7 @@ import { type FonteSinal, type Sinais, SinaisJogador } from "./sinais"
 import { acusticaDaRodovia } from "./marcos-rodovia"
 import { type Policia, sireneDe } from "./policia"
 import { type Opcoes, aparelhoDeToque, emPreview, gravarOpcoes, lerOpcoes } from "./opcoes"
+import { MedidorFps } from "./medidor-fps"
 import { NIVEIS, NOME_NIVEL as NOME_GRAFICO, type NivelGrafico, baixarNaVisita, deveBaixarNivel, nivelAbaixo, nivelDe } from "./graficos"
 import { sombraNoHud, zoomDoHud } from "./hud-zoom"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
@@ -1654,6 +1655,19 @@ export class JogoV4 {
   placarEm = -Infinity
   /** Quando o HUD foi pintado pela última vez (jogo-desenho.ts: no máximo `HUD_MS` por pintura). */
   hudEm = -Infinity
+  /** O medidor de FPS (F4, medidor-fps.ts): o que ele desliga do desenho enquanto mede. */
+  semHud = false
+  semDesenho = false
+  private medidor: MedidorFps | null = null
+  private readonly pixelDoMedidor = new Uint8Array(4)
+  alternarMedidor() {
+    if (this.medidor) { this.medidor.parar(); this.medidor = null; return }
+    this.medidor = new MedidorFps({
+      cena: this.cena, toque: aparelhoDeToque(),
+      nivel: () => this.nivel, trocarNivel: (n) => this.trocarNivel(n), ajustar: () => this.ajustar(),
+      semHud: (v) => { this.semHud = v }, semDesenho: (v) => { this.semDesenho = v },
+    })
+  }
 
   desenhar(dt: number): number {
     // os carros na fração do passo em que o relógio está (pose-de-desenho.ts); a física volta no fim
@@ -1686,6 +1700,7 @@ export class JogoV4 {
 
   private quadro(t: number) {
     if (this.raf === -1) return
+    const tq = performance.now()
     const intervalo = this.ultimoT ? t - this.ultimoT : 0
     const dt = this.ultimoT ? Math.min(0.25, intervalo / 1000) : 1 / 60
     this.ultimoT = t
@@ -1763,7 +1778,14 @@ export class JogoV4 {
     const ms = this.desenhar(dt)
     guardar(this.quadros, dt * 1000); guardar(this.custo, ms)
     if (intervalo > 0) { this.janelaIntervalo.push(intervalo); this.janelaCusto.push(ms) }
-    if (this.janelaIntervalo.length >= ESCALA.janela) this.ajustarEscala()
+    if (this.medidor) {
+      // o quadro espera a placa terminar (1 pixel lido da tela): cpu antes, cpu + placa depois
+      const cpu = performance.now() - tq, r = this.cena.renderer, gl = r.getContext()
+      r.setRenderTarget(null)
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixelDoMedidor)
+      if (!this.medidor.quadro(cpu, performance.now() - tq, r.info.render.calls)) this.medidor = null // acabou: a tabela fica na tela
+      this.janelaIntervalo.length = this.janelaCusto.length = 0 // a escala automática não decide enquanto mede
+    } else if (this.janelaIntervalo.length >= ESCALA.janela) this.ajustarEscala()
     this.raf = requestAnimationFrame((tt) => this.quadro(tt))
   }
 
