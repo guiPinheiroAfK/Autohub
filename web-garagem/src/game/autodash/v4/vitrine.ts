@@ -117,11 +117,14 @@ export class Vitrine {
   private vigia: IntersectionObserver | null = null
 
   /** `rua`: a esquina de Shibuya já montada (rua-do-lobby.ts, carregada à parte); sem ela, a oficina. */
+  /** O aparelho leve: a rua fica nos 30 quadros por segundo. */
+  private readonly leve: boolean
   constructor(canvas: HTMLCanvasElement, def: CarroDef, visual: VisualCarro, margens: Margens = SEM_MARGENS, opcoes: OpcoesDaVitrine = {}, rua: RuaDoLobby | null = null) {
     this.canvas = canvas
     this.margens = margens
     this.def = def
     this.visual = visual
+    this.leve = !!opcoes.leve
     this.parado = !!opcoes.calma || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)
     this.renderer = new WebGLRenderer({ canvas, antialias: true })
     this.renderer.autoClear = false
@@ -194,7 +197,10 @@ export class Vitrine {
     this.raf = requestAnimationFrame(this.quadro)
     // parado no lobby, 30 quadros por segundo bastam para o carro girando (dono, 24/12: o lobby
     // parado gastava CPU e memória à toa); arrastando ou na entrada, todos os quadros
-    if (!this.arrastando && this.entrou < 0 && t - this.t0 < 1000 / VITRINE_QPS - 2) return
+    // na rua do lobby (a gente andando, o carro que passa) a 30 o movimento picava (dono, 30/12):
+    // ela vai em todos os quadros; no aparelho leve segue nos 30
+    const qps = this.rua?.anima && !this.leve ? 0 : VITRINE_QPS
+    if (qps && !this.arrastando && this.entrou < 0 && t - this.t0 < 1000 / qps - 2) return
     const dt = Math.min(0.05, (t - this.t0) / 1000); this.t0 = t
     if (!this.aVista || this.pausada) return // rolou para fora da tela (celular) ou uma janela cobre: não desenha
     // a rua mexe sozinha (a gente, a chuva, o carro que passa): todo quadro é novo
