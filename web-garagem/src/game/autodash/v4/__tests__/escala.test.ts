@@ -52,3 +52,12 @@ describe("escala automática", () => {
     expect(e.escala).toBe(1)
   })
 })
+
+describe("o contador de FPS no preview", () => {
+  it("liga só no deploy preview do Netlify", async () => {
+    const { emPreview } = await import("../opcoes")
+    expect(emPreview("deploy-preview-92--autohubbr.netlify.app")).toBe(true)
+    expect(emPreview("autohubbr.netlify.app")).toBe(false)
+    expect(emPreview("localhost")).toBe(false)
+  })
+})

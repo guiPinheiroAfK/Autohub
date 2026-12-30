@@ -26,6 +26,7 @@ export const ESCALA = {
   passo: 0.1,
   calma: 4,        // janelas calmas para subir um degrau
   calmaNoTeto: 30, // ... para voltar ao degrau que já pesou
+  carregando: 3000, // ms depois de montar a pista (ou os rivais) em que nenhuma janela decide
 }
 
 export interface EstadoEscala {

@@ -4,11 +4,13 @@ import { type Group, type InstancedMesh, Mesh, MeshBasicMaterial, type Object3D,
 import type { Carro } from "./carro"
 import { PASSO, type Pista } from "./pista"
 
-// `cada`: o espelho é redesenhado a cada 2 quadros (no outro fica a imagem anterior);
+// `cada`: o espelho é redesenhado a cada 2 quadros (no outro fica a imagem anterior), e no máximo
+// uma vez a cada `ms` (30/12): a 144 fps, a cada 3 quadros (~48 por segundo; a 60 fps segue um sim,
+// um não). É um terço das chamadas do quadro, e a imagem pequena lá no alto não pede mais;
 // `longe`/`miudo`: na passada dele some o que tem raio < 25 m e está a mais de 300 m.
 // Baixar o `far` para 300 m tirava mais chamadas, mas apagava os morros (16% dos
 // pixels do espelho); assim muda 0,02% (estudos-v5/04-otimizacao.md, passo 2).
-export const RETROVISOR = { largura: 0.3, topo: 0.012, fov: 18, aspecto: 4, px: 512, alto: 1.15, borda: 3, cada: 2, longe: 300, miudo: 25 }
+export const RETROVISOR = { largura: 0.3, topo: 0.012, fov: 18, aspecto: 4, px: 512, alto: 1.15, borda: 3, cada: 2, ms: 19, longe: 300, miudo: 25 }
 
 export class Retrovisor {
   private cam = new PerspectiveCamera(RETROVISOR.fov, RETROVISOR.aspecto, 0.3, 900)
@@ -16,6 +18,7 @@ export class Retrovisor {
   private cena = new Scene()
   private camQuadro = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private quadro = 0
+  private desenhouEm = -Infinity
   private valido = false // a textura tem uma imagem recente (senão redesenha já)
   /** Peças paradas e pequenas do cenário (centro e raio no mundo), para o espelho pular as longe. */
   private miudos: { o: Object3D; x: number; y: number; z: number; r: number }[] = []
@@ -61,8 +64,10 @@ export class Retrovisor {
   desenhar(c: Carro, i: number, carro: Group) {
     const R = RETROVISOR, r = this.renderer, p = this.pista
     // a cena de trás só a cada `cada` quadros; no outro o quadro mostra a imagem anterior
-    if (!this.valido || ++this.quadro >= R.cada) {
+    const agora = performance.now()
+    if (!this.valido || (++this.quadro >= R.cada && agora - this.desenhouEm >= R.ms)) {
       this.quadro = 0
+      this.desenhouEm = agora
       this.valido = true
       const cp = Math.cos(c.psi), sp = Math.sin(c.psi), z0 = p.z[i]
       this.cam.position.set(c.x - cp * 0.3, z0 + R.alto, -(c.y - sp * 0.3))

@@ -7,7 +7,7 @@ import { type AcaoControle, ACOES, type AcaoSinal, mapaTeclas, rotuloAcao } from
 import { type FonteSinal, type Sinais, SinaisJogador } from "./sinais"
 import { acusticaDaRodovia } from "./marcos-rodovia"
 import { type Policia, sireneDe } from "./policia"
-import { type Opcoes, aparelhoDeToque, gravarOpcoes, lerOpcoes } from "./opcoes"
+import { type Opcoes, aparelhoDeToque, emPreview, gravarOpcoes, lerOpcoes } from "./opcoes"
 import { NIVEIS, NOME_NIVEL as NOME_GRAFICO, type NivelGrafico, baixarNaVisita, deveBaixarNivel, nivelAbaixo, nivelDe } from "./graficos"
 import { sombraNoHud, zoomDoHud } from "./hud-zoom"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
@@ -239,7 +239,7 @@ export class JogoV4 {
   mostrarAjuda = false // a primeira vez de cada modo tem as Dicas (TelaJogo); a tecla 0 abre a lista toda
   /** A ajuda some sozinha quando o carro anda de verdade pela primeira vez (H mostra de novo). */
   ajudaAuto = true
-  mostrarFps = false
+  mostrarFps = emPreview()
   private raf = 0
   ultimoT = 0
   private sobra = 0
@@ -1968,6 +1968,13 @@ export class JogoV4 {
    */
   private ajustarEscala() {
     const intervalo = mediana(this.janelaIntervalo)
+    // logo depois de montar a pista o quadro pesa por compilar shaders e subir texturas: essa janela
+    // não decide nada (30/12: um tranco na largada desligava o retrovisor pela visita inteira)
+    if (performance.now() - this.cena.montadaEm < ESCALA.carregando) {
+      this.janelaIntervalo.length = this.janelaCusto.length = 0
+      this.fpsJanela = intervalo > 0 ? Math.round(1000 / intervalo) : null
+      return
+    }
     const d = decidirEscala(this.escala, {
       intervalo, custo: media(this.janelaCusto),
       retrovisor: this.cena.retrovisorLigado, podeDesligarRetro: this.retroAuto,

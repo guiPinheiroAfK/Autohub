@@ -14,7 +14,13 @@ import { COR } from "./cores3d"
  * ponto anda `ao / (1 - lado·k)` amostras, não `ao`.
  */
 export function alturaNaPista(p: Pista, x: number, y: number, dica = -1): number {
-  const { i, lado } = projetar(p, x, y, dica), h = p.rumo[i]
+  const { i, lado } = projetar(p, x, y, dica)
+  return alturaNaAmostra(p, x, y, i, lado)
+}
+
+/** A altura da pista em (x, y) já projetado na amostra `i`, a `lado` m da linha (sem procurar de novo). */
+export function alturaNaAmostra(p: Pista, x: number, y: number, i: number, lado: number): number {
+  const h = p.rumo[i]
   const ao = (x - p.x[i]) * Math.cos(h) + (y - p.y[i]) * Math.sin(h)
   const f = Math.max(-1, Math.min(1, (ao / PASSO) / Math.max(0.05, 1 - lado * p.k[i])))
   const j = (i + (f >= 0 ? 1 : -1) + p.n) % p.n

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { type Abertura as Filme, ELENCO, ROTEIRO, marcarAberturaVista } from "@/game/autodash/v4/abertura"
-import { aparelhoDeToque, lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { aparelhoDeToque, emPreview, lerOpcoes } from "@/game/autodash/v4/opcoes"
 import { nivelDe } from "@/game/autodash/v4/graficos"
 import { MusicaDaAbertura, carregarFaixasDaAbertura } from "@/game/autodash/v4/musica-abertura"
 import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
@@ -35,9 +35,14 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
   const [mergulho, setMergulho] = useState(0)
   const faseRef = useRef(fase)
   faseRef.current = fase
+  // o contador de FPS (Opções → Gráficos, ou a tecla 9): escrito direto no texto, sem render do React
+  const fpsRef = useRef<HTMLDivElement>(null)
+  const fpsLigado = useRef(lerOpcoes().fps || emPreview())
 
   useEffect(() => {
     let vivo = true, raf = 0, antes = 0
+    // a janela do contador: quadros, soma dos intervalos e do tempo de desenhar (ms), meio segundo por vez
+    let nQ = 0, somaIntervalo = 0, somaCusto = 0
     void carregarFaixasDaAbertura() // já baixando enquanto o 3D carrega (sem rede, a partitura sintetizada toca)
     const o = lerOpcoes(), nivel = nivelDe(o, aparelhoDeToque())
     const ajustar = () => filme.current?.tamanho(Math.max(320, innerWidth), Math.max(180, innerHeight))
@@ -45,14 +50,25 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
       const f = filme.current
       if (!vivo || !f) return
       const dt = antes ? (t - antes) / 1000 : 1 / 60
+      if (antes) { nQ++; somaIntervalo += t - antes }
       antes = t
+      const t0 = performance.now()
       if (faseRef.current === "rodando" || faseRef.current === "saindo") {
         const q = f.quadro(dt)
+        somaCusto += performance.now() - t0
         musica.current?.em(q.t)
         setTomada(q.k)
         setTitulo(Math.round(q.titulo * 20) / 20)
         setMergulho(Math.round(q.mergulho * 20) / 20)
         if (q.fim && faseRef.current === "rodando") sair(true)
+      }
+      const el = fpsRef.current
+      if (el) {
+        el.style.display = fpsLigado.current ? "block" : "none"
+        if (somaIntervalo >= 500 && nQ) {
+          el.textContent = `${Math.round(1000 * nQ / somaIntervalo)} fps · ${(somaIntervalo / nQ).toFixed(1)} ms/quadro · ${(somaCusto / nQ).toFixed(1)} ms jogo`
+          nQ = 0; somaIntervalo = 0; somaCusto = 0
+        }
       }
       raf = requestAnimationFrame(quadro)
     }
@@ -116,6 +132,7 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
   useEffect(() => {
     const tecla = (e: KeyboardEvent | PointerEvent) => {
       if ("key" in e && (e.key === "Shift" || e.key === "Control" || e.key === "Alt" || e.key === "Meta")) return
+      if ("key" in e && e.key === "9" && faseRef.current !== "espera") { fpsLigado.current = !fpsLigado.current; return } // o contador, como no jogo
       if (faseRef.current === "espera") { e.preventDefault(); comecar() }
       else if (faseRef.current === "rodando" && "key" in e && e.key === "Tab") { e.preventDefault(); sair() }
     }
@@ -134,6 +151,7 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
       aria-label="Abertura do AutoDash: corrida de noite em Shibuya"
     >
       <div ref={palco} className="absolute inset-0" />
+      <div ref={fpsRef} className="pointer-events-none absolute left-3 top-[9.5vh] z-10 font-mono text-xs font-bold tabular-nums text-lime-400" style={{ display: "none" }} />
       {/* as faixas de cinema */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[9vh] bg-black" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[9vh] bg-black" />

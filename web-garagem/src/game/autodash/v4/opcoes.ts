@@ -43,6 +43,14 @@ export interface Opcoes {
   musica: number
 }
 
+/**
+ * No deploy preview do Netlify (deploy-preview-N--…) o contador de FPS começa ligado: é lá que o dono
+ * mede cada rodada no PC dele (30/12). A tecla 9 desliga; a produção segue com a opção de sempre.
+ */
+export function emPreview(h: string = typeof location === "undefined" ? "" : location.hostname): boolean {
+  return /^deploy-preview-\d+--/.test(h)
+}
+
 export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1, musica: 1 }
 export const ESCALA_TOQUE: Record<TamanhoToque, number> = { pequeno: 0.85, normal: 1, grande: 1.18 }
 export const CHAVE_OPCOES = "autodash_v4_opcoes"

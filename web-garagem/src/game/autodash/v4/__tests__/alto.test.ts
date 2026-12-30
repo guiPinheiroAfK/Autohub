@@ -146,7 +146,8 @@ describe("a oclusão e o brilho", () => {
     expect(AO_INTERIOR.ate).toBeGreaterThan(AO_PADRAO.ate)
   })
   it("a oclusão: meia resolução, com teto de pixels nas telas grandes", () => {
-    expect(tamanhoDoAO(1280, 720)).toEqual([640, 360])
+    expect(tamanhoDoAO(960, 540)).toEqual([480, 270])
+    expect(tamanhoDoAO(1280, 720)).toEqual([560, 315]) // já no teto (30/12: 560×315)
     const [w, h] = tamanhoDoAO(2400, 1350)
     expect(w * h).toBeLessThanOrEqual(AO_TETO_PIXELS * 1.01)
     expect(w / h).toBeCloseTo(2400 / 1350, 2)

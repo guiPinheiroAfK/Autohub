@@ -34,16 +34,18 @@ export const AO_INTERIOR: ParamAO = { raio: 1.6, de: 70, ate: 140, forca: 0.55 }
 /**
  * O tamanho da textura da oclusão: meia resolução, mas no máximo ~800×450 de pixels (o custo é
  * por pixel: numa tela de 2400×1350 a meia resolução sozinha custava ~4 ms numa Radeon integrada;
- * com o teto, ~1,5 ms). A oclusão é macia: de mais longe não se nota a resolução.
+ * com o teto, ~1,5 ms). A oclusão é macia: de mais longe não se nota a resolução. 30/12: o teto foi
+ * de 800×450 para 560×315 e as amostras de 12/8 para 8/4 (o GTAO e o filtro custavam 2,2 ms de
+ * placa por quadro na Internacional; agora ~0,3 ms).
  */
-export const AO_TETO_PIXELS = 800 * 450
+export const AO_TETO_PIXELS = 560 * 315
 export function tamanhoDoAO(w: number, h: number): [number, number] {
   const k = Math.min(0.5, Math.sqrt(AO_TETO_PIXELS / Math.max(1, w * h)))
   return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]
 }
 
 /** Amostras do GTAO e do filtro que tira o chuvisco dele. */
-export const AO_AMOSTRAS = { gtao: 12, filtro: 8 }
+export const AO_AMOSTRAS = { gtao: 8, filtro: 4 }
 
 /**
  * O brilho (UnrealBloomPass): só o que passa de 0,85 (linear). Dono, 28/12 ("não mudou nada"): o

@@ -65,9 +65,12 @@ describe("a tabela dos níveis", () => {
     for (let i = 1; i < ORDEM_NIVEIS.length; i++) {
       const a = NIVEIS[ORDEM_NIVEIS[i - 1]], b = NIVEIS[ORDEM_NIVEIS[i]]
       for (const k of Object.keys(a) as (keyof typeof a)[]) {
+        if (k === "cena") continue // a fração da cena 3D vale junto com o teto de pixels (abaixo)
         const va = num(a[k]), vb = num(b[k])
         va.forEach((x, j) => expect(vb[j], `${ORDEM_NIVEIS[i]}.${k}`).toBeGreaterThanOrEqual(x))
       }
+      // os pixels da cena 3D (teto × fração; 30/12) também não caem
+      for (const l of ["toque", "mesa"] as const) expect(b.pixel[l] * b.cena[l], `${ORDEM_NIVEIS[i]}.pixel×cena`).toBeGreaterThanOrEqual(a.pixel[l] * a.cena[l])
     }
   })
   it("o Baixo é o leve de antes: sem pós-processo, sem retrovisor, um terço da torcida, 1 pixel por pixel", () => {

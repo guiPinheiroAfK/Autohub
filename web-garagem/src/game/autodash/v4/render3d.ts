@@ -88,7 +88,7 @@ import { capturarReflexo, esquecerReflexo, soltarReflexo } from "./reflexo-captu
 import type { LuzAssada } from "./quarto-detalhes"
 import { variarChao } from "./variacao-chao"
 import { type SombrasReais, montarSombras } from "./sombras-reais"
-import { TOM_ASFALTO, alturaNaPista, faixa, gradePintada, parede, peDoMuro, quadriculado } from "./fitas-da-pista"
+import { TOM_ASFALTO, alturaNaAmostra, alturaNaPista, faixa, gradePintada, parede, peDoMuro, quadriculado } from "./fitas-da-pista"
 import { placa } from "./placas3d"
 import { MOLHADO as BEIRA_MOLHADA, guardRail, placasDeFreada, trechosDeGuardRail } from "./beira3d"
 
@@ -964,6 +964,7 @@ export class Cena3D {
     })
     if (this.escuro && quais.length && !this.haloNaChuva) { this.brilhoRivais = new BrilhoRivais(quais.length); this.scene.add(this.brilhoRivais.pontos) }
     this.materiaisAfinados = false
+    this.montadaEm = performance.now()
   }
 
   /**
@@ -1257,6 +1258,11 @@ export class Cena3D {
   private dicaCam = -1
   /** Os materiais da cena já passaram por `afinarMateriais` (de novo a cada troca de rivais). */
   private materiaisAfinados = false
+  /**
+   * Quando a cena (ou os rivais) foi montada (performance.now): os primeiros segundos compilam
+   * shaders e sobem texturas, e a escala automática não decide por eles (jogo.ts).
+   */
+  montadaEm = performance.now()
   private readonly projCam: Projecao = { i: 0, s: 0, lado: 0, rumo: 0 }
   /**
    * A câmera de trás (Three) do lado de dentro do muro: na curva, atrás do carro, ela passava
@@ -1276,13 +1282,18 @@ export class Cena3D {
    * terreno é mais baixo e a mancha flutuaria); a altura é a de `alturaNaPista`.
    */
   private chao = (v: Vector3) => {
-    const p = this.pista, pr = projetar(p, v.x, -v.z, this.dicaChao), lim = p.muro - 0.05
-    if (Math.abs(pr.lado) > lim) {
-      const puxa = Math.sign(pr.lado) * lim - pr.lado // para a esquerda (física) é (-sen, cos); no Three, (-sen, -cos)
+    // os pontos da sombra ficam a poucos metros do carro (a dica): ±6 amostras bastam, e a mesma
+    // projeção dá a altura (29/12: eram duas buscas de ±40 por ponto, 18 pontos por carro, todo quadro)
+    const p = this.pista, pr = projetar(p, v.x, -v.z, this.dicaChao, this.projChao, 6), lim = p.muro - 0.05
+    let lado = pr.lado
+    if (Math.abs(lado) > lim) {
+      const puxa = Math.sign(lado) * lim - lado // para a esquerda (física) é (-sen, cos); no Three, (-sen, -cos)
       v.x -= Math.sin(pr.rumo) * puxa; v.z -= Math.cos(pr.rumo) * puxa
+      lado += puxa
     }
-    v.y = p.plana ? 0 : alturaNaPista(p, v.x, -v.z, pr.i)
+    v.y = p.plana ? 0 : alturaNaAmostra(p, v.x, -v.z, pr.i, lado)
   }
+  private readonly projChao: Projecao = { i: 0, s: 0, lado: 0, rumo: 0 }
 
   /**
    * A equipe do box e a bandeira (equipe3d.ts), depois de `desenharRivais` e antes de
@@ -1589,11 +1600,26 @@ export class Cena3D {
     // a força dos fachos: a água no ar (chuva caindo, névoa) acende o cone; no túnel, o seco
     FACHO.forca.value = FACHO.seco + (this.chove ? (FACHO.chuva - FACHO.seco) * cai * (1 - coberto) : 0) + (this.nevoa ? FACHO.nevoa : 0)
     this.acabamento?.gotasNaLente(this.comGotas && this.chove && !this.cockpit.visible && coberto < 0.5 ? Math.min(1, (tp?.forca ?? 0.6) * cai * 1.3) : 0, v, h)
-    this.renderizar()
-    ligarSomePerto(null)
-    if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay && !this.olharDe) this.retrovisor.desenhar(c, i, this.carro)
-    else this.retrovisor.invalidar()
+    // as matrizes da cena uma vez por quadro (30/12): o espelho da chuva, a cena e o retrovisor
+    // desenham a mesma cena parada, e o Three percorria a árvore inteira em cada um
+    this.scene.updateMatrixWorld()
+    this.scene.matrixWorldAutoUpdate = false
+    // o rival além do fim da névoa não aparece (a névoa já o apagou): sai do desenho deste quadro
+    // (30/12; 5 chamadas por carro, na cena e no retrovisor)
+    const nevoa = this.scene.fog as Fog | null, longe = this.longeDaNevoa
+    if (nevoa) for (const r of this.rivais) if (r.visible && r.position.distanceToSquared(this.camera.position) > nevoa.far * nevoa.far) { r.visible = false; longe.push(r) }
+    try {
+      this.renderizar()
+      ligarSomePerto(null)
+      if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay && !this.olharDe) this.retrovisor.desenhar(c, i, this.carro)
+      else this.retrovisor.invalidar()
+    } finally {
+      this.scene.matrixWorldAutoUpdate = true
+      for (const r of longe) r.visible = true
+      longe.length = 0
+    }
   }
+  private readonly longeDaNevoa: Group[] = []
 
   /**
    * O cenário de perto da pista como pontos (folga-da-camera.ts), sem os carros nem o céu: o filme da

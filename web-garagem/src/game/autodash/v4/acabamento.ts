@@ -106,6 +106,9 @@ export const OMBRO_NO_THREE = (() => {
  * o nitro aceso põe +30% e de dentro do carro vale a metade (o painel parado na frente borra mal).
  * `max` é o passo de cada um dos 8 toques em direção ao centro (fração da tela).
  */
+/** Quanto o passe final realça a cena desenhada abaixo da resolução da tela (`NIVEIS.*.cena`). */
+export const NITIDEZ = 0.6
+
 export const BORRAO = {
   de: 150 / 3.6, ate: 290 / 3.6, max: 0.008, nitro: 0.3, cabine: 0.5,
   /** O centro do borrão na câmera de trás: o ponto de fuga da pista, um pouco acima do meio (uv, y para cima). */
@@ -184,6 +187,17 @@ float pontilha( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) 
 // um pixel NaN (um shader que errou a conta) na tela vira um ponto preto; no borrão viraria um
 // risco preto: o clamp (max/min da GPU devolvem o número, não o NaN) segura antes de misturar
 vec3 cena( vec2 p ) { return clamp( texture2D( tDiffuse, p ).rgb, 0.0, 60000.0 ); }
+uniform vec3 uNitidez; // 1/largura e 1/altura da textura da cena, e a força (0: sem)
+// a cena desenhada abaixo da resolução da tela volta nítida: realça o pixel contra os quatro
+// vizinhos, preso entre o menor e o maior deles (sem halo no neon; como o CAS dos jogos)
+vec3 nitida( vec2 p ) {
+	vec3 c = cena( p );
+	if ( uNitidez.z <= 0.0 ) return c;
+	vec3 n = cena( p + vec2( 0.0, uNitidez.y ) ), s = cena( p - vec2( 0.0, uNitidez.y ) );
+	vec3 l = cena( p + vec2( uNitidez.x, 0.0 ) ), o = cena( p - vec2( uNitidez.x, 0.0 ) );
+	vec3 menor = min( c, min( min( n, s ), min( l, o ) ) ), maior = max( c, max( max( n, s ), max( l, o ) ) );
+	return clamp( c + ( c - 0.25 * ( n + s + l + o ) ) * uNitidez.z, menor, maior );
+}
 #ifdef GOTAS
 // uma camada de gotas: devolve o desvio da imagem (xy) e quanto tem de gota no pixel (z)
 vec3 camadaDeGotas( vec2 uv, float n, float semente ) {
@@ -216,11 +230,11 @@ void main() {
 		// a lente de água: a imagem atrás dela vem do outro lado da gota, invertida
 		uvG = clamp( vUv - g.xy * gota * ${GOTAS_LENTE.entorta.toFixed(3)} * ( 1.0 + 0.5 * dot( g.xy, g.xy ) ), 0.0, 1.0 );
 	}
-	vec3 c = mix( cena( vUv ), cena( uvG ), smoothstep( 0.0, 0.6, gota ) );
+	vec3 c = mix( nitida( vUv ), cena( uvG ), smoothstep( 0.0, 0.6, gota ) );
 	// o alto da gota pega um brilho pequeno (a luz da cena batendo na água)
 	c += vec3( 0.06 ) * gota * smoothstep( 0.5, 0.9, -dot( normalize( uvG - vUv + 1e-5 ), vec2( 0.7, -0.7 ) ) );
 #else
-	vec3 c = cena( vUv );
+	vec3 c = nitida( vUv );
 #endif
 	// desfoque radial: 8 toques puxando para o centro, mais forte longe dele (pacote E dirige)
 	if ( uBorrao > 0.001 ) {
@@ -284,7 +298,7 @@ export function materialDoAcabamento(): RawShaderMaterial {
       tAO: { value: null }, tProf: { value: null }, uAO: { value: 0 }, uCamera: { value: new Vector2(0.3, 2500) },
       uAOLonge: { value: new Vector2(AO_PADRAO.de, AO_PADRAO.ate) },
       uSol: { value: new Vector4() }, uSolCor: { value: new Vector3(1, 0.8, 0.55) },
-      uGotas: { value: new Vector4(0, 0, 0, 1) },
+      uGotas: { value: new Vector4(0, 0, 0, 1) }, uNitidez: { value: new Vector3() },
     },
   })
 }
@@ -445,10 +459,17 @@ export class Acabamento {
     u.uVinheta.value = gr.vinheta * (r?.vinheta ?? 1)
   }
 
-  /** Tamanho da tela (px CSS) e pixels por px, como o renderer. */
+  /**
+   * Tamanho da tela (px CSS) e pixels por px, como o renderer. A cena é desenhada na fração
+   * `NIVEIS[nivel].cena` disso, e o passe final amplia para a tela com nitidez.
+   */
   tamanho(w: number, h: number, pr: number) {
-    this.composer.setPixelRatio(pr)
+    // a fração arredondada para pixels inteiros (a textura não tem meio pixel, e a nitidez lê o vizinho)
+    const k0 = NIVEIS[this.nivel].cena[this.toque ? "toque" : "mesa"], k = w > 0 ? Math.round(w * pr * k0) / (w * pr) : k0
+    this.composer.setPixelRatio(pr * k)
     this.composer.setSize(w, h)
+    const rt = this.composer.readBuffer
+    ;(this.passeFinal.uniforms.uNitidez.value as Vector3).set(1 / Math.max(1, rt.width), 1 / Math.max(1, rt.height), k0 < 0.999 ? NITIDEZ : 0)
   }
 
   /** Desenha o quadro na tela (no lugar de `renderer.render`). */
@@ -477,13 +498,13 @@ export class Acabamento {
   ligar(nivel: NivelGrafico) {
     const antes = this.amostras(this.nivel), aoAntes = NIVEIS[this.nivel].ao
     this.nivel = nivel
+    const t = this.renderer.getSize(this.tela), pr = this.renderer.getPixelRatio()
     if (this.amostras(nivel) !== antes || NIVEIS[nivel].ao !== aoAntes) {
       // a oclusão segura a profundidade da textura velha: sai antes e volta com a nova
       if (this.passeAO) { this.composer.removePass(this.passeAO); this.passeAO.dispose(); this.passeAO = null }
-      const t = this.renderer.getSize(this.tela), pr = this.renderer.getPixelRatio()
       this.composer.reset(this.novoAlvo())
-      this.tamanho(t.x, t.y, pr)
     }
+    this.tamanho(t.x, t.y, pr) // a fração da cena muda com o nível
     this.pintarGrade()
     this.arrumarPasses()
   }
