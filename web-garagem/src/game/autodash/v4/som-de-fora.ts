@@ -30,6 +30,10 @@ export const DE_FORA = {
   som: 343,
   /** m até onde um rival ainda se ouve. */
   alcance: 400,
+  /** s da média da velocidade da câmera (sem ela, o tremido do quadro virava Doppler). */
+  suaveCamera: 0.5,
+  /** m: até `semDoppler` o carro está colado na câmera (atrás, de dentro) e não há Doppler; ele volta todo em `comDoppler`. */
+  semDoppler: 4, comDoppler: 10,
 }
 
 /** Volume (0..1) pela distância: 1 até `perto`, depois inverso da distância. */
@@ -64,8 +68,13 @@ export class OuvidoDaCamera {
     const x = pos.x, y = -pos.z
     if (this.pronto && dt > 0) {
       // um corte de câmera (pulo grande) não é velocidade
+      // (dono, 31/12 e 01/01: acima de 170 km/h o som "fica todo clipado bugado"): a câmera anda
+      // aos saltos de passo da física (240 Hz) dentro de quadros de outro ritmo, então a diferença
+      // de um quadro para o outro oscilava até ±40 m/s a 210 km/h, e o Doppler fazia o motor
+      // desafinar 50 a 115 cents a cada quadro. A velocidade agora é a média dos últimos ~0,5 s (o balanço da câmera também sai)
       const vx = (x - this.x) / dt, vy = (y - this.y) / dt
-      if (Math.hypot(vx, vy) < 150) { this.vx += (vx - this.vx) * 0.5; this.vy += (vy - this.vy) * 0.5 } else { this.vx = 0; this.vy = 0 }
+      const k = 1 - Math.exp(-dt / DE_FORA.suaveCamera)
+      if (Math.hypot(vx, vy) < 150) { this.vx += (vx - this.vx) * k; this.vy += (vy - this.vy) * k } else { this.vx = 0; this.vy = 0 }
     }
     this.x = x; this.y = y; this.pronto = true
     const n = Math.hypot(frente.x, frente.z)
@@ -84,7 +93,9 @@ export class OuvidoDaCamera {
     const ux = dx / d, uy = dy / d, cs = Math.cos(c.psi), sn = Math.sin(c.psi)
     const vx = c.vx * cs - c.vy * sn, vy = c.vx * sn + c.vy * cs
     // aproximando: a velocidade relativa contra a direção do ouvido até ele
-    const aproxima = -((vx - this.vx) * ux + (vy - this.vy) * uy)
+    // colado na câmera (atrás do carro, de dentro) não há Doppler: o carro anda com ela
+    const junto = Math.min(1, Math.max(0, (d - DE_FORA.semDoppler) / (DE_FORA.comDoppler - DE_FORA.semDoppler)))
+    const aproxima = -((vx - this.vx) * ux + (vy - this.vy) * uy) * junto
     // a direita da câmera é (fy, -fx) no chão
     const lado = ux * this.fy - uy * this.fx
     return { dist: d, aproxima, lado }
