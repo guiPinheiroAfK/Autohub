@@ -83,11 +83,13 @@ export class Retrovisor {
    * Desenha o espelho no alto da tela (sem o próprio carro, `carro`). `ocupado`: outra passada pesada
    * (o espelho da chuva) já desenhou a cena neste quadro; com uma imagem válida, espera o próximo.
    */
+  /** ms no mínimo entre duas imagens (opcoes.ts `retroQps`: 0 é a cada quadro do jogo). */
+  ms: number = RETROVISOR.ms
   desenhar(c: Carro, i: number, carro: Group, ocupado = false) {
     const R = RETROVISOR, r = this.renderer, p = this.pista
     // a cena de trás só a cada `cada` quadros; no outro o quadro mostra a imagem anterior
     const agora = performance.now()
-    if (!this.valido || (++this.quadro >= R.cada && agora - this.desenhouEm >= R.ms && !ocupado)) {
+    if (!this.valido || (++this.quadro >= R.cada && agora - this.desenhouEm >= this.ms && !ocupado)) {
       this.quadro = 0
       this.desenhouEm = agora
       this.valido = true

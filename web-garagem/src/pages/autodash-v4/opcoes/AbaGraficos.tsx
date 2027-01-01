@@ -2,7 +2,7 @@
 import { type KeyboardEvent } from "react"
 import { Check, Minus } from "lucide-react"
 import { NIVEIS, NOME_NIVEL, type ConfigGrafica, type EscolhaGrafico, type NivelGrafico, nivelDe } from "@/game/autodash/v4/graficos"
-import { FAIXA_RETRO, type Opcoes } from "@/game/autodash/v4/opcoes"
+import { FAIXA_RETRO, type Opcoes, QPS_RETRO } from "@/game/autodash/v4/opcoes"
 import { cn } from "@/lib/utils"
 import { useAcento } from "./acento"
 import type { EstiloReflexo } from "@/game/autodash/v4/espelho3d"
@@ -113,6 +113,14 @@ export function AbaGraficos({ o, aoMudar, toque, pausa, nivel, fps, baixou }: Pr
         )}
         {!toque && o.retroModo === "tab" && (
           <Faixa nome="Tempo do retrovisor" dica="Quanto ele fica na tela depois de soltar o Tab." v={o.retroSegundos} faixa={FAIXA_RETRO} passo={1} mostra={(v) => `${v} s`} aoMudar={(retroSegundos) => aoMudar({ retroSegundos })} />
+        )}
+        {!toque && (
+          <Linha nome="FPS do retrovisor" dica="Quantas imagens por segundo o retrovisor tira. Livre acompanha o jogo (até o limite da tela); mais é mais liso e pesa mais na placa.">
+            <Seletor<string>
+              semRotulo nome="FPS do retrovisor" valor={String(o.retroQps)} aoMudar={(q) => aoMudar({ retroQps: Number(q) })} classeOpcao={OPCAO_COMPACTA}
+              opcoes={QPS_RETRO.map((q) => ({ valor: String(q), rotulo: q ? String(q) : "Livre" }))}
+            />
+          </Linha>
         )}
         <Chave nome="Contador de FPS" dica="Os quadros por segundo no canto da tela." ligado={o.fps} aoMudar={(fps) => aoMudar({ fps })} />
       </div>

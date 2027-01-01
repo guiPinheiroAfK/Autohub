@@ -10,7 +10,7 @@ describe("opções salvas", () => {
   })
   it("cada campo se defende sozinho", () => {
     const o = lerOpcoes(JSON.stringify({ direcao: "volante", tamanho: "gigante", geral: 4, motor: "alto", efeitos: 0.5, vibrar: false }))
-    expect(o).toEqual({ direcao: "volante", tamanho: "normal", vibrar: false, graficos: "auto", fps: false, reflexo: "bonito", nitidez: "nativa", retroModo: "sempre", retroSegundos: 15, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 0.5, musica: 1 })
+    expect(o).toEqual({ direcao: "volante", tamanho: "normal", vibrar: false, graficos: "auto", fps: false, reflexo: "bonito", nitidez: "nativa", retroModo: "sempre", retroSegundos: 15, retroQps: 30, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 0.5, musica: 1 })
   })
   it("gráficos: o guardado de antes de 28/12 migra para os níveis, o estranho vira automático", () => {
     expect(lerOpcoes(JSON.stringify({ graficos: "leve" })).graficos).toBe("baixo")

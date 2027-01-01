@@ -37,6 +37,8 @@ export interface Opcoes {
    * (o Tab), por `retroSegundos` (5..30), e some de novo; a tecla 1 e a pausa seguem ligando e desligando.
    */
   retroModo: "sempre" | "tab"; retroSegundos: number
+  /** Imagens por segundo do retrovisor (dono, 31/12): 30, 60, 90, 120 ou 0 (livre: todo quadro do jogo). */
+  retroQps: number
   /**
    * Sensibilidade (pacote 3, dono 20/12: "controle de sensibilidade"). `sensibilidade`: quão
    * rápido o volante vira nas teclas e nas setas do toque e quanto o dedo ou o celular precisa
@@ -64,7 +66,10 @@ export function emPreview(h: string = typeof location === "undefined" ? "" : loc
   return /^deploy-preview-\d+--/.test(h)
 }
 
-export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, reflexo: "bonito", nitidez: "nativa", retroModo: "sempre", retroSegundos: 15, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1, musica: 1 }
+/** As escolhas de imagens por segundo do retrovisor (0: livre, todo quadro do jogo). */
+export const QPS_RETRO: readonly number[] = [30, 60, 90, 120, 0]
+
+export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, reflexo: "bonito", nitidez: "nativa", retroModo: "sempre", retroSegundos: 15, retroQps: 30, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1, musica: 1 }
 export const ESCALA_TOQUE: Record<TamanhoToque, number> = { pequeno: 0.85, normal: 1, grande: 1.18 }
 export const CHAVE_OPCOES = "autodash_v4_opcoes"
 
@@ -98,6 +103,7 @@ export function lerOpcoes(txt: string | null = ler(CHAVE_OPCOES)): Opcoes {
       reflexo: o.reflexo === "leve" || o.reflexo === "desligado" ? o.reflexo : "bonito",
       nitidez: o.nitidez === "leve" ? "leve" : "nativa",
       retroModo: o.retroModo === "tab" ? "tab" : "sempre", retroSegundos: Math.round(entre(o.retroSegundos, p.retroSegundos, FAIXA_RETRO)),
+      retroQps: QPS_RETRO.includes(o.retroQps as number) ? o.retroQps as number : p.retroQps,
       calma: o.calma === true, contraste: o.contraste === true, daltonico: o.daltonico === true, legendas: o.legendas === true,
       sensibilidade: entre(o.sensibilidade, p.sensibilidade, FAIXA_SENSIBILIDADE.sensibilidade),
       zonaMorta: entre(o.zonaMorta, p.zonaMorta, FAIXA_SENSIBILIDADE.zonaMorta),

@@ -272,6 +272,9 @@ export class Cena3D {
   /** O retrovisor só depois de olhar para trás (opcoes.ts `retroModo`), por `retroSegundos`. */
   retroTemporario = false
   retroSegundos = 15
+  /** Quantas imagens por segundo o retrovisor tira (opcoes.ts `retroQps`; 0: todo quadro). */
+  private qpsRetro = 30
+  set retroQps(q: number) { this.qpsRetro = q; if (this.retrovisor) this.retrovisor.ms = msDoRetro(q) }
   private retroAte = -Infinity
   /**
    * Câmera livre (pacote 3, dono 20/12: "câmera livre quando aperta o botão direito, igual o
@@ -724,6 +727,7 @@ export class Cena3D {
     if ((chuva || neve || muda) && vidro) { this.parabrisa = new ParaBrisaMolhado(vidro, neve, !!amb.escuro, !leve); this.parabrisa.grupo.visible = true; this.cockpit.add(this.parabrisa.grupo) }
     // o retrovisor depois de tudo montado: ele separa as peças miúdas do cenário (some longe no espelho)
     this.retrovisor = new Retrovisor(this.renderer, s, pista, [this.ceu, this.linha.mesh], this.queda ? [this.queda.obj] : [])
+    this.retrovisor.ms = msDoRetro(this.qpsRetro)
     s.add(this.fantasma, this.carro)
     // o espelho da água (desenha só no Alto): o asfalto sai do desenho espelhado (ele é o espelho).
     // Nasce também no Médio (30/12: a pista montada no Médio e o nível subido para o Alto ficava
@@ -1871,3 +1875,6 @@ export function afinarMateriais(cena: Object3D) {
   }
   return copias
 }
+
+/** O intervalo do retrovisor para `q` imagens por segundo (com folga para o quadro que chega um pouco antes). */
+function msDoRetro(q: number) { return q > 0 ? 1000 / q - 1.5 : 0 }

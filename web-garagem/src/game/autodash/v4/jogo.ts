@@ -824,7 +824,7 @@ export class JogoV4 {
     this.cena.calma = o.calma
     this.cena.reflexo = o.reflexo
     this.cena.nitidez = o.nitidez
-    this.cena.retroTemporario = o.retroModo === "tab"; this.cena.retroSegundos = o.retroSegundos
+    this.cena.retroTemporario = o.retroModo === "tab"; this.cena.retroSegundos = o.retroSegundos; this.cena.retroQps = o.retroQps
     contornoNoHud(this.hud, o.contraste)
     usarPaleta(o.daltonico)
     this.legendas.ligadas = o.legendas
