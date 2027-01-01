@@ -38,6 +38,10 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
   // o contador de FPS (Opções → Gráficos, ou a tecla 9): escrito direto no texto, sem render do React
   const fpsRef = useRef<HTMLDivElement>(null)
   const fpsLigado = useRef(lerOpcoes().fps || emPreview())
+  // o medidor F4 (medidor-fps.ts), como no jogo: só no preview e no dev; enquanto mede, o filme
+  // recomeça no fim em vez de sair (dono, 31/12: "precisamos de uma tabela para medir a abertura")
+  const medidor = useRef<import("@/game/autodash/v4/medidor-fps").MedidorFps | null>(null)
+  const pixel = useRef(new Uint8Array(4))
 
   useEffect(() => {
     let vivo = true, raf = 0, antes = 0
@@ -60,7 +64,15 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
         setTomada(q.k)
         setTitulo(Math.round(q.titulo * 20) / 20)
         setMergulho(Math.round(q.mergulho * 20) / 20)
-        if (q.fim && faseRef.current === "rodando") sair(true)
+        const m = medidor.current
+        if (m) {
+          // o quadro espera a placa (1 pixel lido da tela): cpu antes, cpu + placa depois (como em jogo.ts)
+          const cpu = performance.now() - t0, r = f.pecasDoMedidor().cena.renderer, gl = r.getContext()
+          r.setRenderTarget(null)
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel.current)
+          if (!m.quadro(cpu, performance.now() - t0, r.info.render.calls)) medidor.current = null
+          if (q.fim || q.mergulho > 0) f.reiniciar()
+        } else if (q.fim && faseRef.current === "rodando") sair(true)
       }
       const el = fpsRef.current
       if (el) {
@@ -80,6 +92,7 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
       .then((f) => {
         if (!vivo) { f.fechar(); return }
         filme.current = f
+        if (import.meta.env.DEV) (globalThis as { __abertura?: unknown }).__abertura = f
         f.mergulhar = aulaRef.current
         ajustar()
         // o primeiro quadro já desenhado (a cidade parada) por baixo do "toque para começar"
@@ -118,6 +131,31 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
     marcarAberturaVista() // visto ao começar: se a aba fechar no meio, não volta a abrir sozinha
     setFase("rodando")
   }
+  const alternarMedidor = () => {
+    const f = filme.current
+    if (!f) return
+    if (medidor.current) { medidor.current.parar(); medidor.current = null; return }
+    void import("@/game/autodash/v4/medidor-fps").then(({ MedidorFps, casosDoMedidor }) => {
+      if (!filme.current || medidor.current) return
+      const p = f.pecasDoMedidor(), c = p.cena
+      let nivel = c.nivelGrafico
+      const ajustar = () => f.tamanho(Math.max(320, innerWidth), Math.max(180, innerHeight))
+      const alvo = {
+        cena: c, toque: aparelhoDeToque(), nivel: () => nivel,
+        trocarNivel: (n: typeof nivel) => { nivel = n; c.aplicarNivel(n); ajustar() },
+        ajustar, semHud: () => {}, semDesenho: (v: boolean) => { f.semDesenho = v }, buracos: p.buracos,
+      }
+      // sem o que a abertura não tem (HUD, retrovisor) e sem o acabamento desligado sozinho (no
+      // filme ele trava o quadro: o Baixo inteiro já mede a cena sem ele)
+      const casos = casosDoMedidor(alvo).filter((k) => !/HUD|retrovisor|acabamento/.test(k.nome))
+      // os quatro carros (o herói junto) e a fumaça do drift: o que entra na tela junto com eles
+      const esconde = (nome: string, l: typeof p.carros) => { if (l.length) casos.splice(casos.length - 1, 0, { nome: `${nome} (${l.length})`, liga: () => { c.ocultos = l }, desliga: () => { c.ocultos = [] } }) }
+      esconde("sem os carros, herói junto", p.carros)
+      esconde("sem fumaça e partículas", p.fumaca)
+      // quatro rodadas: cada tomada do filme pesa diferente, e mais rodadas misturam as tomadas
+      medidor.current = new MedidorFps(alvo, casos, 4)
+    })
+  }
   /** `natural`: o filme chegou ao fim (a música termina sozinha, soando); senão o jogador pulou. */
   const sair = (natural = false) => {
     if (faseRef.current === "saindo") return
@@ -133,6 +171,7 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
     const tecla = (e: KeyboardEvent | PointerEvent) => {
       if ("key" in e && (e.key === "Shift" || e.key === "Control" || e.key === "Alt" || e.key === "Meta")) return
       if ("key" in e && e.key === "9" && faseRef.current !== "espera") { fpsLigado.current = !fpsLigado.current; return } // o contador, como no jogo
+      if ("key" in e && e.key === "F4" && !e.repeat && faseRef.current === "rodando" && (import.meta.env.DEV || emPreview())) { e.preventDefault(); alternarMedidor(); return }
       if (faseRef.current === "espera") { e.preventDefault(); comecar() }
       else if (faseRef.current === "rodando" && "key" in e && e.key === "Tab") { e.preventDefault(); sair() }
     }

@@ -611,14 +611,14 @@ type Ouvido = import("./som-de-fora").OuvidoDaCamera
  */
 export class Abertura {
   readonly pista: Pista
-  readonly rivais: Rival[]
-  private readonly carros: Carro[]
-  private readonly is: number[]
+  rivais: Rival[] = []
+  private carros: Carro[] = []
+  private is: number[] = []
   /** Os outros três (sem o herói) e onde estão na pista: as listas do desenho, cheias a cada quadro sem nascer de novo. */
-  private readonly outros: Carro[]
-  private readonly isOutros: number[]
-  private readonly longe: number[] = []
-  private readonly memoria = novaMemoria()
+  private outros: Carro[] = []
+  private isOutros: number[] = []
+  private longe: number[] = []
+  private memoria = novaMemoria()
   private t = 0
   private sobra = 0
   /** x, y e psi de cada carro antes do último passo e no passo de agora (o desenho interpola entre os dois). */
@@ -637,12 +637,36 @@ export class Abertura {
   private constructor(cena: Cena, pista: Pista, ouvido: Ouvido) {
     this.cena = cena
     this.pista = pista
-    this.rivais = montarElenco(pista)
+    this.ouvido = ouvido
+    this.montar()
+  }
+
+  /** O elenco na largada do filme. */
+  private montar() {
+    this.rivais = montarElenco(this.pista)
     this.carros = this.rivais.map((r) => r.carro)
     this.is = this.rivais.map((r) => r.proj.i)
     this.outros = this.carros.filter((_, k) => k !== HEROI)
     this.isOutros = this.outros.map(() => 0)
-    this.ouvido = ouvido
+    this.longe = []
+    this.memoria = novaMemoria()
+    this.t = 0; this.sobra = 0; this.temAntes = false
+  }
+
+  /** O filme do começo (o medidor F4 roda o filme em volta enquanto mede; dono, 31/12). */
+  reiniciar() { this.montar() }
+
+  /** O medidor F4 sem desenhar nada: só a física e o som do filme. */
+  semDesenho = false
+
+  /** Para o medidor F4 (Abertura.tsx monta os casos): a cena, os quatro carros e a fumaça, e os buracos do som. */
+  pecasDoMedidor() {
+    const carros: import("three").Object3D[] = [], fumaca: import("three").Object3D[] = []
+    for (const o of this.cena.scene.children) {
+      if (o.userData.raioRoda !== undefined) carros.push(o)
+      else o.traverse((m) => { if ((m as { isPoints?: boolean }).isPoints && m.visible) fumaca.push(m) })
+    }
+    return { cena: this.cena, carros, fumaca, buracos: () => this.som?.buracos() ?? null }
   }
 
   /** `nivel`: o nível de gráficos (graficos.ts), ou true = Baixo e false = Médio (o jeito de antes). */
@@ -710,8 +734,10 @@ export class Abertura {
     const mergulho = this.mergulhar ? Math.max(0, Math.min(1, (this.t - DURACAO) / MERGULHO.dura)) : 0
     if (mergulho > 0) c.olharDe = olharDoMergulho(c.olharDe, heroi.carro, this.pista.z[heroi.proj.i] ?? 0, mergulho)
     c.sentir(0, 0, 0)
-    c.desenharRivais(this.outros, h, this.isOutros)
-    c.desenhar(heroi.carro, heroi.carro.ax < -3, null, h, heroi.proj.i)
+    if (!this.semDesenho) {
+      c.desenharRivais(this.outros, h, this.isOutros)
+      c.desenhar(heroi.carro, heroi.carro.ax < -3, null, h, heroi.proj.i)
+    }
     // a física segue de onde estava, não do ponto desenhado
     for (let k = 0, ag = this.agora; k < cs.length; k++) { cs[k].x = ag[3 * k]; cs[k].y = ag[3 * k + 1]; cs[k].psi = ag[3 * k + 2] }
     this.ouvir(h, tomada.som ?? HEROI)

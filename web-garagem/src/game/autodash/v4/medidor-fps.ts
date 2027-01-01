@@ -140,11 +140,12 @@ export class MedidorFps {
   private readonly alvo: AlvoDoMedidor
   private buracosEm = 0
 
-  constructor(alvo: AlvoDoMedidor, casos?: CasoDoMedidor[]) {
+  /** `rodadas`: quantas vezes passa por todos (a abertura usa mais: cada tomada pesa diferente). */
+  constructor(alvo: AlvoDoMedidor, casos?: CasoDoMedidor[], rodadas = MEDIDOR.rodadas) {
     this.alvo = alvo
     this.casos = casos ?? casosDoMedidor(alvo)
     const ida = this.casos.map((_, i) => i)
-    this.fila = Array.from({ length: MEDIDOR.rodadas }, (_, r) => r % 2 ? [...ida].reverse() : ida).flat()
+    this.fila = Array.from({ length: rodadas }, (_, r) => r % 2 ? [...ida].reverse() : ida).flat()
     // a resolução inteira durante a medida (a escala automática fica parada; jogo.ts)
     this.escalaAntes = alvo.cena.escala
     alvo.cena.escala = 1; alvo.ajustar()
