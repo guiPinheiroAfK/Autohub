@@ -677,6 +677,9 @@ export class Abertura {
     // `filme`: a fumaça grossa do drift, dos quatro (particulas3d.ts, FUMACA_DO_FILME)
     const cena = new Cena3D(canvas, pista, heroi.def, visualDoElenco(HEROI), climaDe("verao", "chuva"), nivel, true)
     cena.entrarNoReplay() // sem traçado, retrovisor, guincho nem pódio: só o filme
+    // sem as gotas na lente (dono, 31/12: "quem viu sem as gotículas acha mais bonito que com"):
+    // a chuva segue caindo, no chão e nos faróis; só a câmera não molha
+    cena.semGotasNaLente()
     cena.montarRivais(ELENCO.flatMap((e, k) => (k === HEROI ? [] : [{ nome: e.nome, pintura: visualDoElenco(k).pintura, def: CARROS.find((c) => c.id === e.id)!.def, visual: visualDoElenco(k) }])))
     const a = Abertura.naCena(cena, pista, new OuvidoDaCamera())
     a.cenario = cena.obstaculos()

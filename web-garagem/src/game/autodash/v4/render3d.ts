@@ -357,6 +357,8 @@ export class Cena3D {
   juntado = { antes: 0, depois: 0 }
   /** As gotas na lente, guardadas na montagem (a página de comparação monta cada metade com as suas chaves). */
   private comGotas = EFEITOS.gotas
+  /** Sem as gotas na lente (a abertura, dono 31/12: "quem viu sem as gotículas acha mais bonito"). */
+  semGotasNaLente() { this.comGotas = false }
   /** A altura (y do Three) da pista embaixo do carro, onde fica o plano do espelho. */
   private alturaDoEspelho = 0
   /** O teto de nuvem baixo da chuva, da neve e do nublado (nuvens3d.ts), Médio e Alto. */

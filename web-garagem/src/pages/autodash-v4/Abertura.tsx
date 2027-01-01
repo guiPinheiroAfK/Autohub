@@ -207,11 +207,14 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
         <div className="mt-1 text-[clamp(11px,1.5vw,15px)] uppercase tracking-[0.2em] text-white/75">{quem?.linha}</div>
       </div>
 
-      {/* o nome do jogo, no fim */}
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center" style={{ opacity: titulo }}>
+      {/* o nome do jogo, no fim. Cada um numa camada própria (dono, 31/12: "quando sobe o AutoDash
+          tá dando uma boa lagada"): o brilho em volta das letras é um desfoque de até 110 px, e a
+          opacidade e o zoom mudando a cada quadro faziam o navegador repintar esse desfoque na tela
+          cheia; numa camada própria ele é pintado uma vez e só composto */}
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center" style={{ opacity: titulo, willChange: "opacity", visibility: titulo > 0 ? "visible" : "hidden" }}>
         <div
           className="text-[clamp(44px,11vw,150px)] font-black italic leading-none tracking-tight"
-          style={{ color: "#fff", textShadow: "0 0 8px #fff, 0 0 26px #ff3fbf, 0 0 60px #ff3fbf, 0 0 110px #22e2ff", transform: `scale(${1.08 - 0.08 * titulo})` }}
+          style={{ color: "#fff", textShadow: "0 0 8px #fff, 0 0 26px #ff3fbf, 0 0 60px #ff3fbf, 0 0 110px #22e2ff", transform: `scale(${1.08 - 0.08 * titulo})`, willChange: "transform" }}
         >
           AUTODASH
         </div>
