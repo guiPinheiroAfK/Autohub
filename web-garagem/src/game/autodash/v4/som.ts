@@ -74,7 +74,7 @@ export const PANCADA = { lataria: 0.12, fibra: 0.3, estalos: 7, cacos: 9, clang:
  * menos que um tom no mesmo ganho, por isso o número maior que o do assobio antigo, 0,045);
  * `flutter` é o "tu-tu-tu" do compressor tirando o pé com pressão.
  */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.5, pneuFora: 0.5, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.5, alivio: 0.22, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, eletrico: 0.07, turbo: 0.3, flutter: 0.34, nitro: 0.16, estouro: 0.52, assoalho: 0.22, pedra: 0.1 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.5, pneuFora: 0.5, vento: 0.14, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.5, alivio: 0.22, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, eletrico: 0.07, turbo: 0.3, flutter: 0.34, nitro: 0.16, estouro: 0.52, assoalho: 0.22, pedra: 0.1 }
 
 const entre = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x))
 /** 0 na turbina pequena (enche cedo), 1 na grande (`entra` alto, enche tarde). */
@@ -690,8 +690,12 @@ export class SomMotor {
 
     // vento: pelo ar relativo (vento contra assobia mais)
     const kmh = (a.ar ?? v) * 3.6
-    set(this.ventoFiltro.frequency, 250 + kmh * 9, 0.1)
-    set(this.ganhoVento.gain, mudo * MIXAGEM.vento * Math.min(1, (kmh / 220) ** 2), 0.1)
+    // (dono, 31/12: passou de 170 km/h "o vento se mistura e estraga tudo, fica todo clipado"):
+    // medido, a saída não estoura; era o vento abrindo até ~2,7 kHz, um chiado largo só 5 dB abaixo
+    // do motor, que soa como distorção por cima dele. Agora fica um sopro grave (até ~1,1 kHz) e
+    // mais baixo, que cresce devagar no alto
+    set(this.ventoFiltro.frequency, 220 + kmh * 3.2, 0.1)
+    set(this.ganhoVento.gain, mudo * MIXAGEM.vento * Math.min(1, (kmh / 260) ** 2), 0.1)
 
     // zebra (blocos de 3 m: duas batidas por bloco): o baque grave e o chocalho por cima; e a grama
     const zb = somDaZebra(v, a.parado ? 0 : a.zebra)
