@@ -115,9 +115,12 @@ const BURNOUT_FUMACA = { gira: 3, ate: 8, porS: 110, vida: 3.4, cresce: 2.4, alf
  * apaga um pouco, em vez de o halo atravessar a nuvem (antes do para-brisa, que é a ordem 2 e copia
  * a tela: de dentro do carro a nuvem aparece pelo vidro).
  */
+// Mais rala desde 31/12 (dono: "pode deixar rala"): a fumaça do filme custava ~0,9 ms de placa por
+// quadro na abertura (uma nuvem de pontos transparentes por cima de metade da tela). ~40% menos
+// partículas e cada uma um pouco mais fina; o tamanho e o tempo de vida seguem.
 export const FUMACA_DO_FILME = {
-  particulas: 2600, porS: 170, vida: 3.2, cresce: 1.8, alfa: 0.75, tom: 0.6, ordem: 1.5,
-  leve: { particulas: 1400, porS: 95, vida: 2.6, cresce: 1.4, alfa: 0.75, tom: 0.6, ordem: 1.5 },
+  particulas: 1600, porS: 105, vida: 3.2, cresce: 1.8, alfa: 0.62, tom: 0.6, ordem: 1.5,
+  leve: { particulas: 900, porS: 60, vida: 2.6, cresce: 1.4, alfa: 0.62, tom: 0.6, ordem: 1.5 },
 }
 export type FumacaDoFilme = Omit<typeof FUMACA_DO_FILME, "leve">
 
