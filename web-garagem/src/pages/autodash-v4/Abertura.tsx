@@ -48,7 +48,9 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
     // a janela do contador: quadros, soma dos intervalos e do tempo de desenhar (ms), meio segundo por vez
     let nQ = 0, somaIntervalo = 0, somaCusto = 0
     void carregarFaixasDaAbertura() // já baixando enquanto o 3D carrega (sem rede, a partitura sintetizada toca)
-    const o = lerOpcoes(), nivel = nivelDe(o, aparelhoDeToque())
+    // no máximo o Médio (dono, 31/12): no F4 do filme o Alto custava ~3 ms a mais de placa, e na
+    // tela os dois ficam praticamente iguais
+    const o = lerOpcoes(), escolhido = nivelDe(o, aparelhoDeToque()), nivel = escolhido === "alto" ? "medio" : escolhido
     const ajustar = () => filme.current?.tamanho(Math.max(320, innerWidth), Math.max(180, innerHeight))
     const quadro = (t: number) => {
       const f = filme.current
