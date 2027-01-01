@@ -13,7 +13,7 @@ import type { Nivel } from "@/game/autodash/v4/ritmo"
 import type { Margens } from "@/game/autodash/v4/vitrine"
 import { lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
 import { MUSICA_LOBBY, MusicaDoLobby, gravarMusicaDoLobby, musicaDoLobbyLigada, podeTocarNoLobby } from "@/game/autodash/v4/musica-lobby"
-import { lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { lerOpcoes, modoDev } from "@/game/autodash/v4/opcoes"
 import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
 import { sincronizarProgresso } from "@/game/autodash/v4/progresso-conta"
 import { cn } from "@/lib/utils"
@@ -22,7 +22,7 @@ import { Carreira } from "./Carreira"
 import { Comandos } from "./Comandos"
 import { Conquistas } from "./Conquistas"
 import { Controles } from "./Controles"
-import { BOTAO_NEON, BOTAO_VIDRO, FOCO_NEON, PAINEL_NEON, SeletorNeon } from "./estilo"
+import { BOTAO_NEON, FOCO_NEON, PAINEL_NEON, SeletorNeon } from "./estilo"
 import { CartaoCarreira, Eventos } from "./Eventos"
 import { NomeCarro } from "./FichaCarro"
 import { Garagem } from "./Garagem"
@@ -63,7 +63,7 @@ interface Props {
   aoAbertura?: () => void
   /** A aula da abertura (aula-abertura.ts): a corrida de Shibuya, a 1ª volta com ajuda. */
   aoAula?: () => void
-  /** O tour das novidades (estudo 22): o botão no alto da coluna e a janela que ele pede aberta. */
+  /** O tour das novidades (estudo 22): o botão fica no modo desenvolvedor das Configurações. */
   aoTour?: () => void
   abrirJanela?: "garagem" | "carreira"
 }
@@ -128,8 +128,10 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
   }, [])
   // a janela de Configurações pode ter mexido no volume geral: a música acompanha quando ela fecha
   useEffect(() => { if (!janela) musica.current?.atualizar() }, [janela])
+  // o modo desenvolvedor (Configurações) bloqueia o online na hora
+  const [dev, setDev] = useState(modoDev)
   useEffect(() => {
-    const mudou = () => musica.current?.atualizar()
+    const mudou = () => { musica.current?.atualizar(); setDev(modoDev()) }
     addEventListener(OPCOES_MUDARAM, mudou)
     return () => removeEventListener(OPCOES_MUDARAM, mudou)
   }, [])
@@ -212,7 +214,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
   const social = (
     <>
       <Eventos key={janela} desafio={doDia} aoCampeonato={() => setJanela("campeonato")} aoDesafio={() => aoDesafioDoDia(doDia)} aoConquistas={() => setJanela("conquistas")} />
-      <Amigos conta={conta} />
+      <Amigos conta={conta} bloqueado={dev} />
     </>
   )
   const faixa = boasVindas && <BoasVindas aoEscola={irEscola} aoCarreira={() => setJanela("carreira")} aoFechar={fecharFaixa} />
@@ -261,11 +263,6 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
 
           {/* comece aqui: a carreira; no PC a coluna inteira da esquerda, com os eventos e os amigos */}
           <div className="flex flex-col gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto lg:[scrollbar-width:none]">
-            {aoTour && (
-              <button type="button" onClick={aoTour} className={cn(BOTAO_VIDRO, "w-full shrink-0 justify-center gap-2 rounded-2xl px-4 py-3 text-[14px]")}>
-                <Sparkles className="size-4" /> Novidades: ver tudo · {TOTAL_TOUR} itens
-              </button>
-            )}
             <CartaoCarreira key={janela} aoCarreira={() => setJanela("carreira")} />
             {larga && social}
           </div>
@@ -337,6 +334,11 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
               toque={toque}
               className="h-[min(33rem,calc(92dvh-6rem))] [@media(max-height:430px)]:h-[calc(92dvh-4.75rem)]"
               controles={<Controles />}
+              dev={aoTour && (
+                <button type="button" onClick={() => { fechar(); aoTour() }} className={cn(BOTAO_RODAPE, "inline-flex items-center gap-2 self-start")}>
+                  <Sparkles className="size-4" /> Tour das novidades · {TOTAL_TOUR} itens
+                </button>
+              )}
               rodape={(aoAbertura || aoAula) && (
                 <div className="flex flex-col gap-2 text-[12px]">
                   {aoAbertura && (

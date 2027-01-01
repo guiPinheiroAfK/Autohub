@@ -7,7 +7,7 @@ import { gravarCarreira, lerCarreira } from "@/game/autodash/v4/carreira"
 import { largar, provaDaEtapa } from "@/game/autodash/v4/carreira-eventos"
 import type { DesafioDoDia } from "@/game/autodash/v4/desafio-do-dia"
 import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
-import { lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { lerOpcoes, modoDev } from "@/game/autodash/v4/opcoes"
 import type { Prova } from "@/game/autodash/v4/prova"
 import { CENA_PASSEIO, ITENS_TOUR, type ItemTour, assinarTour, comecarTour, devolverOpcoes, devolverSeSobrou, irPara, lerTour, montarItem } from "@/game/autodash/v4/tour"
 import { Abertura } from "./autodash-v4/Abertura"
@@ -40,7 +40,8 @@ type Jogo =
 export default function AutoDashV4Page() {
   const [busca, setBusca] = useSearchParams()
   // antes de qualquer leitura das opções: começa o tour do endereço ou devolve as de um que ficou pela metade
-  useState(() => { if (busca.has("tour")) comecarTour(); else devolverSeSobrou() })
+  // o `?tour` é do modo desenvolvedor (Configurações): desligado, o endereço só abre o jogo
+  useState(() => { if (busca.has("tour") && modoDev()) comecarTour(); else devolverSeSobrou() })
   const tour = useSyncExternalStore(assinarTour, lerTour, lerTour)
   /** A `vez` do tour que está na tela; -1 (recarregou no meio): monta o item de novo. */
   const [montado, setMontado] = useState(() => (tour.ativo && tour.montou ? -1 : tour.vez))

@@ -7,7 +7,6 @@ import { CENAS_ANIMACAO } from "./vitrine-animacoes"
 import { PISTA_PARQUE } from "./drift"
 import { PISTA_RODOVIA } from "./trafego"
 import { alternarBarraDoTour } from "./tour"
-import { emPreview } from "./opcoes"
 import { COMPOSTOS } from "./pneus"
 import { CHAVE_RETROVISOR, gravar as salvar, gravarNivelRivais, lerFantasmaSalvo, gravarAjudas, comNivelTc, nivelTc, NIVEIS_TC, gravarTransito, gravarDrift } from "./salvos"
 import type { JogoV4 as Jogo } from "./jogo"
@@ -25,16 +24,18 @@ export function tecla(jg: Jogo, e: KeyboardEvent) {
   // pausado, o jogo fica surdo: só Esc e P valem, e o resto (setas, espaço, Tab, Enter)
   // é do menu da página, sem preventDefault
   if (jg.sala) return // o replay tem os comandos dele (Replay.tsx)
+  // F4, F6, F7, F8 e F9: as ferramentas de teste, só no modo desenvolvedor (Configurações)
+  const dev = jg.opcoesAparelho.dev
   // F6: a barra do tour das novidades (tour.ts), com ou sem pausa
-  if (desce && !e.repeat && e.key === "F6") { e.preventDefault(); alternarBarraDoTour(); return }
+  if (dev && desce && !e.repeat && e.key === "F6") { e.preventDefault(); alternarBarraDoTour(); return }
   // F8: a vitrine das animações (vitrine-animacoes.ts); aberta, as teclas são dela
-  if (desce && !e.repeat && e.key === "F8" && !jg.pausado) { e.preventDefault(); jg.alternarVitrine(); return }
+  if (dev && desce && !e.repeat && e.key === "F8" && !jg.pausado) { e.preventDefault(); jg.alternarVitrine(); return }
   // F9: a demonstração do bot (demonstracao.ts); de novo, encerra
-  if (desce && !e.repeat && e.key === "F9" && !jg.pausado) { e.preventDefault(); jg.alternarDemonstracao(); return }
-  // F4: o medidor de FPS (medidor-fps.ts), só no deploy preview e no dev
-  if (desce && !e.repeat && e.key === "F4" && (import.meta.env.DEV || emPreview()) && !jg.pausado && !jg.vitrine) { e.preventDefault(); jg.alternarMedidor(); return }
+  if (dev && desce && !e.repeat && e.key === "F9" && !jg.pausado) { e.preventDefault(); jg.alternarDemonstracao(); return }
+  // F4: o medidor de FPS (medidor-fps.ts)
+  if (dev && desce && !e.repeat && e.key === "F4" && !jg.pausado && !jg.vitrine) { e.preventDefault(); jg.alternarMedidor(); return }
   // F7: a bancada do pacote do carro (bancada.ts); aberta, os números são dela e o resto segue do jogo
-  if (desce && !e.repeat && e.key === "F7" && !jg.pausado && !jg.vitrine) { e.preventDefault(); jg.alternarBancada(); return }
+  if (dev && desce && !e.repeat && e.key === "F7" && !jg.pausado && !jg.vitrine) { e.preventDefault(); jg.alternarBancada(); return }
   if (jg.bancada && !jg.pausado && /^\d$/.test(k)) { e.preventDefault(); if (desce && !e.repeat) jg.teclaDaBancada(k); if (jg.bancada && "1234560".includes(k)) return }
   if (jg.vitrine) {
     e.preventDefault()

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { PortaoDev } from "./autodash-v4/BloqueioDev"
 import { Link } from "react-router-dom"
 import { ArrowLeft, Eye, RotateCcw } from "lucide-react"
 import { HZ, velocidade } from "@/game/autodash/v4/carro"
@@ -70,6 +71,10 @@ function novoPasseio(idPista: string) {
 }
 
 export default function AutoDashV4GraficosPage() {
+  return <PortaoDev precisa="ligado"><Pagina /></PortaoDev>
+}
+
+function Pagina() {
   const [pista, setPista] = useState("serra-longa")
   const [tempo, setTempoCru] = useState<Tempo>("seco")
   const [estacao, setEstacaoCru] = useState<Exclude<Estacao, "pista">>("verao")

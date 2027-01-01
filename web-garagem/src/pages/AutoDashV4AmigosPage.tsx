@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react"
+import { PortaoDev } from "./autodash-v4/BloqueioDev"
 import { Link, useNavigate } from "react-router-dom"
 import { ArrowLeft, Copy, Flag, Radio, Send, Users } from "lucide-react"
 import { CARROS } from "@/game/autodash/v4/carros"
@@ -18,6 +19,10 @@ const botao = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm o
  * Three.js: lê os fantasmas salvos direto do navegador.
  */
 export default function AutoDashV4AmigosPage() {
+  return <PortaoDev precisa="desligado"><Pagina /></PortaoDev>
+}
+
+function Pagina() {
   const nav = useNavigate()
   const [nome, setNome] = useState(lerNome)
   const [publicado, setPublicado] = useState<Record<string, Publicado | "publicando" | "erro">>({})

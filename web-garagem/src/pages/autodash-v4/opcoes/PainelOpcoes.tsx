@@ -1,7 +1,7 @@
 // A tela de Configurações em abas, no lobby e na pausa. Teclado e controle: ←→ troca de aba
 // quando o foco está nelas, Enter ou ↓ entra, ↑↓ anda pelas linhas (↑ na primeira volta às abas).
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react"
-import { Accessibility, Flag, Gamepad2, MonitorCog, Volume2 } from "lucide-react"
+import { Accessibility, Flag, Gamepad2, MonitorCog, Volume2, Wrench } from "lucide-react"
 import type { NivelGrafico } from "@/game/autodash/v4/graficos"
 import { type DirecaoToque, FAIXA_SENSIBILIDADE as F, type Opcoes, type TamanhoToque } from "@/game/autodash/v4/opcoes"
 import { cn } from "@/lib/utils"
@@ -10,12 +10,13 @@ import { AbaGraficos } from "./AbaGraficos"
 import { useAcento } from "./acento"
 import { Chave, Faixa, Linha } from "./comum"
 
-type Aba = "graficos" | "som" | "controles" | "acessibilidade" | "jogo"
+type Aba = "graficos" | "som" | "controles" | "acessibilidade" | "dev" | "jogo"
 const ABAS: { id: Aba; nome: string; Icone: typeof Flag }[] = [
   { id: "graficos", nome: "Gráficos", Icone: MonitorCog },
   { id: "som", nome: "Som", Icone: Volume2 },
   { id: "controles", nome: "Controles", Icone: Gamepad2 },
   { id: "acessibilidade", nome: "Acessibilidade", Icone: Accessibility },
+  { id: "dev", nome: "Desenvolvedor", Icone: Wrench },
   { id: "jogo", nome: "Jogo", Icone: Flag },
 ]
 const FOCAVEIS = '[data-linha], button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), select, [tabindex="0"]'
@@ -28,8 +29,11 @@ export interface PainelProps {
   aoMudar: (m: Partial<Opcoes>) => void
   toque: boolean
   contexto: "lobby" | "pausa"
-  /** `jogo`: a aba da corrida (só na pausa); `controles`: o remapeamento; `rodape`: no fim da aba. */
-  extras?: { jogo?: ReactNode; controles?: ReactNode; rodape?: ReactNode }
+  /**
+   * `jogo`: a aba da corrida (só na pausa); `controles`: o remapeamento; `rodape`: no fim da aba;
+   * `dev`: o que o modo desenvolvedor abre daqui (o tour das novidades, no lobby).
+   */
+  extras?: { jogo?: ReactNode; controles?: ReactNode; rodape?: ReactNode; dev?: ReactNode }
   fps?: number | null
   nivel?: NivelGrafico
   baixou?: boolean
@@ -138,12 +142,43 @@ export function PainelOpcoes({ o, aoMudar, toque, contexto, extras, fps, nivel, 
             <Chave nome="Legendas" dica="Posição, última volta, infração, buzina, sirene, box e batida aparecem escritos." ligado={o.legendas} aoMudar={(legendas) => aoMudar({ legendas })} />
           </div>
         )}
+        {aba === "dev" && (
+          <div className="divide-y divide-white/10">
+            <Chave nome="Modo desenvolvedor" dica="Libera as ferramentas de teste. Ligado, o online fica bloqueado." ligado={o.dev} aoMudar={(dev) => aoMudar({ dev })} />
+            {o.dev && (
+              <div className="flex flex-col gap-2 py-3 text-[12px] text-muted-foreground">
+                <p>Na corrida (teclado):</p>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                  {FERRAMENTAS_DEV.map(([k, t]) => (
+                    <div key={k} className="contents"><dt className="font-mono text-foreground">{k}</dt><dd>{t}</dd></div>
+                  ))}
+                </dl>
+                {contexto === "lobby" && (
+                  <p className="flex flex-wrap gap-x-3 gap-y-1">
+                    <a href="/autodash/v4/graficos" className="font-semibold text-foreground underline-offset-2 hover:underline">Estudo dos gráficos</a>
+                    <a href="/autodash/v4/sonda" className="font-semibold text-foreground underline-offset-2 hover:underline">Sonda de conexão</a>
+                  </p>
+                )}
+                {extras?.dev}
+              </div>
+            )}
+          </div>
+        )}
         {aba === "jogo" && <div className="divide-y divide-white/10">{extras?.jogo}</div>}
         {extras?.rodape && <div className="mt-3 border-t border-white/10 pt-3">{extras.rodape}</div>}
       </div>
     </div>
   )
 }
+
+/** As teclas que o modo desenvolvedor libera na corrida (jogo-entrada.ts). */
+const FERRAMENTAS_DEV: [string, string][] = [
+  ["F4", "medidor de FPS (também na abertura)"],
+  ["F6", "barra do tour das novidades"],
+  ["F7", "bancada do carro (as voltas não valem)"],
+  ["F8", "vitrine das animações"],
+  ["F9", "demonstração do bot (pista livre)"],
+]
 
 function Volume({ nome, dica, v, aoMudar }: { nome: string; dica: string; v: number; aoMudar: (v: number) => void }) {
   return <Faixa nome={nome} dica={dica} v={Math.round(v * 100)} faixa={[0, 100]} passo={5} mostra={String} aoMudar={(n) => aoMudar(n / 100)} />

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { type Abertura as Filme, ELENCO, ROTEIRO, marcarAberturaVista } from "@/game/autodash/v4/abertura"
-import { aparelhoDeToque, emPreview, lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { aparelhoDeToque, lerOpcoes, modoDev } from "@/game/autodash/v4/opcoes"
 import { nivelDe } from "@/game/autodash/v4/graficos"
 import { MusicaDaAbertura, carregarFaixasDaAbertura } from "@/game/autodash/v4/musica-abertura"
 import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
@@ -37,7 +37,7 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
   faseRef.current = fase
   // o contador de FPS (Opções → Gráficos, ou a tecla 9): escrito direto no texto, sem render do React
   const fpsRef = useRef<HTMLDivElement>(null)
-  const fpsLigado = useRef(lerOpcoes().fps || emPreview())
+  const fpsLigado = useRef(lerOpcoes().fps)
   // o medidor F4 (medidor-fps.ts), como no jogo: só no preview e no dev; enquanto mede, o filme
   // recomeça no fim em vez de sair (dono, 31/12: "precisamos de uma tabela para medir a abertura")
   const medidor = useRef<import("@/game/autodash/v4/medidor-fps").MedidorFps | null>(null)
@@ -173,7 +173,7 @@ export function Abertura({ aoFim, aula = false }: { aoFim: () => void; aula?: bo
     const tecla = (e: KeyboardEvent | PointerEvent) => {
       if ("key" in e && (e.key === "Shift" || e.key === "Control" || e.key === "Alt" || e.key === "Meta")) return
       if ("key" in e && e.key === "9" && faseRef.current !== "espera") { fpsLigado.current = !fpsLigado.current; return } // o contador, como no jogo
-      if ("key" in e && e.key === "F4" && !e.repeat && faseRef.current === "rodando" && (import.meta.env.DEV || emPreview())) { e.preventDefault(); alternarMedidor(); return }
+      if ("key" in e && e.key === "F4" && !e.repeat && faseRef.current === "rodando" && modoDev()) { e.preventDefault(); alternarMedidor(); return }
       if (faseRef.current === "espera") { e.preventDefault(); comecar() }
       else if (faseRef.current === "rodando" && "key" in e && e.key === "Tab") { e.preventDefault(); sair() }
     }

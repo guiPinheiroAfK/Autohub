@@ -10,7 +10,16 @@ const ITEM = "flex min-h-11 min-w-0 flex-col items-center justify-center rounded
  * carro sorteados), a sala ao vivo (criar ou entrar com a chave) e o desafio de fantasma.
  * Cada botão diz numa linha o que faz (estudo 20).
  */
-export function Amigos({ conta }: { conta?: string | null }) {
+export function Amigos({ conta, bloqueado }: { conta?: string | null; bloqueado?: boolean }) {
+  // o modo desenvolvedor (Configurações) mexe no carro e no jogo: com ele ligado, nada de online
+  if (bloqueado) {
+    return (
+      <section aria-label="Com amigos" className="rounded-xl border border-white/10 bg-[#121317]/80 p-2.5 backdrop-blur">
+        <h2 className={cn(ROTULO_BLOCO, "mb-1.5 block")}>Com amigos</h2>
+        <p className="px-0.5 text-[12px] text-white/60">O online está bloqueado no modo desenvolvedor. Desligue em Configurações → Desenvolvedor.</p>
+      </section>
+    )
+  }
   return (
     <section aria-label="Com amigos" className="rounded-xl border border-white/10 bg-[#121317]/80 p-2.5 backdrop-blur">
       <h2 className={cn(ROTULO_BLOCO, "mb-1.5 block")}>Com amigos</h2>

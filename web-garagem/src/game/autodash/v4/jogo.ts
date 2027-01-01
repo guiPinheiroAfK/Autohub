@@ -7,7 +7,7 @@ import { type AcaoControle, ACOES, type AcaoSinal, mapaTeclas, rotuloAcao } from
 import { type FonteSinal, type Sinais, SinaisJogador } from "./sinais"
 import { acusticaDaRodovia } from "./marcos-rodovia"
 import { type Policia, sireneDe } from "./policia"
-import { type Opcoes, aparelhoDeToque, emPreview, gravarOpcoes, lerOpcoes } from "./opcoes"
+import { type Opcoes, aparelhoDeToque, gravarOpcoes, lerOpcoes } from "./opcoes"
 import { MedidorFps } from "./medidor-fps"
 import { NIVEIS, NOME_NIVEL as NOME_GRAFICO, type NivelGrafico, baixarNaVisita, deveBaixarNivel, nivelAbaixo, nivelDe } from "./graficos"
 import { sombraNoHud, zoomDoHud } from "./hud-zoom"
@@ -240,7 +240,7 @@ export class JogoV4 {
   mostrarAjuda = false // a primeira vez de cada modo tem as Dicas (TelaJogo); a tecla 0 abre a lista toda
   /** A ajuda some sozinha quando o carro anda de verdade pela primeira vez (H mostra de novo). */
   ajudaAuto = true
-  mostrarFps = emPreview()
+  mostrarFps = false
   private raf = 0
   ultimoT = 0
   private sobra = 0
@@ -1804,8 +1804,8 @@ export class JogoV4 {
   bancada: Bancada | null = null
   /** A bancada já mexeu no carro nesta corrida (fica até a próxima): as voltas não valem. */
   bancadaUsou = false
-  /** A bancada vale aqui: fora da sala, da carreira e do desafio. */
-  get podeBancada() { return !this.online && !this.opcoes.prova && !this.desafio && !this.sala }
+  /** A bancada vale aqui: só no modo desenvolvedor, fora da sala, da carreira e do desafio. */
+  get podeBancada() { return this.opcoesAparelho.dev && !this.online && !this.opcoes.prova && !this.desafio && !this.sala }
   alternarBancada() {
     if (this.bancada) { this.bancada = null; return }
     if (this.podeBancada) this.bancada = novaBancada(this.defOriginal)

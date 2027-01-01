@@ -56,20 +56,18 @@ export interface Opcoes {
   geral: number; motor: number; efeitos: number
   /** A música do lobby e da abertura (dono, 26/12: "tinha que poder abaixar o volume da música"), 0..1, × o geral. */
   musica: number
-}
-
-/**
- * No deploy preview do Netlify (deploy-preview-N--…) o contador de FPS começa ligado: é lá que o dono
- * mede cada rodada no PC dele (30/12). A tecla 9 desliga; a produção segue com a opção de sempre.
- */
-export function emPreview(h: string = typeof location === "undefined" ? "" : location.hostname): boolean {
-  return /^deploy-preview-\d+--/.test(h)
+  /**
+   * Modo desenvolvedor (dono, 01/01): libera as ferramentas de teste (medidor F4, barra do tour F6,
+   * bancada F7, vitrine F8, demonstração do bot F9, o tour das novidades e as páginas de estudo).
+   * Ligado, o online fica bloqueado. O contador de FPS não é disso: é uma opção de todo mundo.
+   */
+  dev: boolean
 }
 
 /** As escolhas de imagens por segundo do retrovisor (0: livre, todo quadro do jogo). */
 export const QPS_RETRO: readonly number[] = [30, 60, 90, 120, 0]
 
-export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, reflexo: "bonito", nitidez: "nativa", retroModo: "sempre", retroSegundos: 15, retroQps: 30, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1, musica: 1 }
+export const OPCOES_PADRAO: Opcoes = { direcao: "botoes", tamanho: "normal", vibrar: true, graficos: "auto", fps: false, reflexo: "bonito", nitidez: "nativa", retroModo: "sempre", retroSegundos: 15, retroQps: 30, sensibilidade: 1, zonaMorta: 0.08, curva: 1.6, gatilho: 1, calma: false, contraste: false, daltonico: false, legendas: false, geral: 1, motor: 1, efeitos: 1, musica: 1, dev: false }
 export const ESCALA_TOQUE: Record<TamanhoToque, number> = { pequeno: 0.85, normal: 1, grande: 1.18 }
 export const CHAVE_OPCOES = "autodash_v4_opcoes"
 
@@ -110,9 +108,13 @@ export function lerOpcoes(txt: string | null = ler(CHAVE_OPCOES)): Opcoes {
       curva: entre(o.curva, p.curva, FAIXA_SENSIBILIDADE.curva),
       gatilho: entre(o.gatilho, p.gatilho, FAIXA_SENSIBILIDADE.gatilho),
       geral: volume(o.geral, p.geral), motor: volume(o.motor, p.motor), efeitos: volume(o.efeitos, p.efeitos), musica: volume(o.musica, p.musica),
+      dev: o.dev === true,
     }
   } catch { return { ...p } }
 }
+/** O modo desenvolvedor está ligado (opções guardadas)? */
+export const modoDev = (): boolean => lerOpcoes().dev
+
 export const gravarOpcoes = (o: Opcoes) => gravar(CHAVE_OPCOES, JSON.stringify(o))
 
 /** O aparelho é de toque (o dedo é o ponteiro principal)? Sem `matchMedia` (testes), não. */

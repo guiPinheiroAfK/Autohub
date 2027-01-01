@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { PortaoDev } from "./autodash-v4/BloqueioDev"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowLeft, Bot, Check, Copy, Dices, Flag, KeyRound, Paintbrush, Users } from "lucide-react"
 import { CARROS, CARRO_PADRAO, GARAGEM, nomeDaClasse } from "@/game/autodash/v4/carros"
@@ -85,6 +86,10 @@ const corridaDe = (l: Ligado) => (l.corrida ??= new CorridaOnline(l.sessao, mont
  * acerta e pinta o carro e marca pronto; o dono inicia (com classificação, se escolheu).
  */
 export default function AutoDashV4SalaPage() {
+  return <PortaoDev precisa="desligado"><Pagina /></PortaoDev>
+}
+
+function Pagina() {
   const nav = useNavigate()
   const [busca] = useSearchParams()
   const [chaveInicial] = useState(() => {
