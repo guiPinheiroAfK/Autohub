@@ -1,8 +1,9 @@
 import { useState, useEffect, type FormEvent } from "react"
-import { useNavigate, Link } from "react-router-dom"
+import { useNavigate, useSearchParams, Link } from "react-router-dom"
 import { Eye, EyeOff } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { api } from "@/lib/api/client"
+import { guardarVoltar, tirarVoltar } from "@/lib/voltar"
 
 function GoogleIcon() {
   return (
@@ -47,6 +48,9 @@ type View = "form" | "esqueci" | "esqueci-ok"
 export default function LoginPage() {
   const { login, register } = useAuth()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  // o AutoDash 3D manda ?voltar=/autodash/v4: depois de entrar, volta para o jogo
+  useEffect(() => { guardarVoltar(params.get("voltar")) }, [params])
   const [tab, setTab] = useState<Tab>("login")
   const [view, setView] = useState<View>("form")
   const [loading, setLoading] = useState(false)
@@ -77,7 +81,7 @@ export default function LoginPage() {
       } else {
         await register(nome, email, password)
       }
-      navigate("/")
+      navigate(tirarVoltar())
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro desconhecido")
     } finally {
