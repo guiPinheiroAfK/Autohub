@@ -2,6 +2,7 @@
 import { Hono } from "hono"
 import { z } from "zod"
 import { sql } from "../db/client.ts"
+import { urlHttp } from "../lib/validacao.ts"
 
 export const veiculosRoutes = new Hono<AppEnv>()
 
@@ -16,9 +17,9 @@ const veiculoSchema = z.object({
   perfil: z.enum(["daily", "street_build", "restomod", "track", "project"]),
   status: z.enum(["planejamento", "em_andamento", "concluido", "pausado"]).default("planejamento"),
   visibilidade: z.enum(["publico", "privado"]).default("privado"),
-  capaUrl: z.string().url().optional().nullable(),
+  capaUrl: urlHttp().optional().nullable(),
   metaPotenciaWhp: z.number().int().positive().optional().nullable(),
-  youtubeUrl: z.string().url().optional().nullable(),
+  youtubeUrl: urlHttp().optional().nullable(),
 })
 
 // Busca a garagem do usuário autenticado

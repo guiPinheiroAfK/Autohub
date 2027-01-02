@@ -1,6 +1,7 @@
 import { Hono } from "hono"
 import { z } from "zod"
 import { sql } from "../db/client.ts"
+import { urlHttp } from "../lib/validacao.ts"
 import type { AppEnv } from "../types.ts"
 
 export const eventosPublicoRoutes = new Hono<AppEnv>()
@@ -12,8 +13,8 @@ const eventoSchema = z.object({
   dataInicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   dataFim: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   local: z.string().max(150).optional(),
-  url: z.string().url().optional().nullable(),
-  imagemUrl: z.string().url().optional().nullable(),
+  url: urlHttp().optional().nullable(),
+  imagemUrl: urlHttp().optional().nullable(),
   tipo: z.enum(["encontro", "corrida", "rally", "drift", "exposicao", "show", "patrocinado"]).default("encontro"),
 })
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { linkSeguro } from "@/lib/link"
 import { imagemOtimizada } from "@/lib/cloudinary"
 import { useParams, Link } from "react-router-dom"
 import { ExternalLink, AtSign, MessageCircle, Globe, Store, Tag, Clock } from "lucide-react"
@@ -147,9 +148,9 @@ export default function LojaPage() {
                 WhatsApp
               </a>
             )}
-            {loja.website && (
+            {linkSeguro(loja.website) && (
               <a
-                href={loja.website}
+                href={linkSeguro(loja.website)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[12px] text-muted-foreground hover:text-foreground transition-colors"

@@ -1,6 +1,7 @@
 import { Hono } from "hono"
 import { z } from "zod"
 import { sql } from "../db/client.ts"
+import { urlHttp } from "../lib/validacao.ts"
 import type { AppEnv } from "../types.ts"
 
 export const lojasPublicoRoutes = new Hono<AppEnv>()
@@ -11,11 +12,11 @@ export const lojasRoutes = new Hono<AppEnv>()
 export const lojaSchema = z.object({
   nome: z.string().min(2).max(100),
   descricao: z.string().max(500).optional().nullable(),
-  logoUrl: z.string().url().optional().nullable(),
-  bannerUrl: z.string().url().optional().nullable(),
+  logoUrl: urlHttp().optional().nullable(),
+  bannerUrl: urlHttp().optional().nullable(),
   instagram: z.string().max(50).optional().nullable(),
   whatsapp: z.string().max(20).optional().nullable(),
-  website: z.string().url().optional().nullable(),
+  website: urlHttp().optional().nullable(),
 })
 
 async function getGaragemId(userId: string): Promise<string | null> {

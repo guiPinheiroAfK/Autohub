@@ -2,6 +2,7 @@
 import { z } from "zod"
 import bcrypt from "bcryptjs"
 import { sql } from "../../db/client.ts"
+import { urlHttp } from "../../lib/validacao.ts"
 import { enviarVerificacaoEmail, enviarResetSenha } from "../../lib/email.ts"
 import type { AppEnv } from "../../types.ts"
 
@@ -128,7 +129,7 @@ authContaRoutes.patch("/perfil", async (c) => {
   const body = await c.req.json().catch(() => null)
   const schema = z.object({
     nome: z.string().trim().min(2).max(120).optional(),
-    avatar_url: z.string().url().nullable().optional(),
+    avatar_url: urlHttp().nullable().optional(),
   })
   const parsed = schema.safeParse(body)
   if (!parsed.success) return c.json({ error: "Dados inválidos" }, 400)

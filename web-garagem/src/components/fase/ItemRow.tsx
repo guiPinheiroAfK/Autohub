@@ -1,4 +1,5 @@
 import { MapPin, ExternalLink, Pencil, Trash2 } from "lucide-react"
+import { linkSeguro } from "@/lib/link"
 import { cn } from "@/lib/utils"
 import { formatFaixa } from "@/lib/format"
 import type { AnyItem, AnyStatus, ItemFormValue } from "./types"
@@ -22,7 +23,7 @@ interface ItemRowProps {
 export function ItemRow({ item, index, editing, savingEdit, onEdit, onCancelEdit, onSaveEdit, onToggle, onDelete }: ItemRowProps) {
                   const fornecedor = itemFornecedor(item)
                   const pais = itemPais(item)
-                  const link = itemLink(item)
+                  const link = linkSeguro(itemLink(item))
                   const itemStatus = item.status as AnyStatus
                   const done = itemStatus === "concluido"
 
