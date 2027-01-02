@@ -173,8 +173,8 @@ export default function ConfiguracaoPage() {
           <>
             <div className="flex flex-col gap-3 px-5 py-4">
               <div>
-                <label className="text-[12px] font-medium text-foreground">Nome da garagem</label>
-                <input
+                <label htmlFor="configuracao-1" className="text-[12px] font-medium text-foreground">Nome da garagem</label>
+                <input id="configuracao-1"
                   value={nomeGaragem}
                   onChange={e => setNomeGaragem(e.target.value)}
                   className="mt-1.5 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-[13px] text-foreground placeholder:text-faint-foreground focus:border-purple/50 focus:outline-none"
@@ -182,8 +182,8 @@ export default function ConfiguracaoPage() {
                 />
               </div>
               <div>
-                <label className="text-[12px] font-medium text-foreground">Bio</label>
-                <textarea
+                <label htmlFor="configuracao-2" className="text-[12px] font-medium text-foreground">Bio</label>
+                <textarea id="configuracao-2"
                   value={bio}
                   onChange={e => setBio(e.target.value)}
                   rows={2}

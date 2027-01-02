@@ -51,8 +51,8 @@ export function ModalCriarEvento({ onClose, onCreated }: { onClose: () => void; 
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5 max-h-[80vh] overflow-y-auto">
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-foreground">Título *</label>
-            <input
+            <label htmlFor="modal-criar-evento-1" className="text-[12px] font-medium text-foreground">Título *</label>
+            <input id="modal-criar-evento-1"
               value={titulo}
               onChange={e => setTitulo(e.target.value)}
               placeholder="Ex: Encontro de Japoneses SP"
@@ -64,8 +64,8 @@ export function ModalCriarEvento({ onClose, onCreated }: { onClose: () => void; 
 
           <div className="flex gap-3">
             <div className="flex flex-1 flex-col gap-1.5">
-              <label className="text-[12px] font-medium text-foreground">Data início *</label>
-              <input
+              <label htmlFor="modal-criar-evento-2" className="text-[12px] font-medium text-foreground">Data início *</label>
+              <input id="modal-criar-evento-2"
                 type="date"
                 value={dataInicio}
                 onChange={e => setDataInicio(e.target.value)}
@@ -74,8 +74,8 @@ export function ModalCriarEvento({ onClose, onCreated }: { onClose: () => void; 
               />
             </div>
             <div className="flex flex-1 flex-col gap-1.5">
-              <label className="text-[12px] font-medium text-foreground">Data fim</label>
-              <input
+              <label htmlFor="modal-criar-evento-3" className="text-[12px] font-medium text-foreground">Data fim</label>
+              <input id="modal-criar-evento-3"
                 type="date"
                 value={dataFim}
                 onChange={e => setDataFim(e.target.value)}
@@ -87,8 +87,8 @@ export function ModalCriarEvento({ onClose, onCreated }: { onClose: () => void; 
 
           <div className="flex gap-3">
             <div className="flex flex-1 flex-col gap-1.5">
-              <label className="text-[12px] font-medium text-foreground">Tipo</label>
-              <select
+              <label htmlFor="modal-criar-evento-4" className="text-[12px] font-medium text-foreground">Tipo</label>
+              <select id="modal-criar-evento-4"
                 value={tipo}
                 onChange={e => setTipo(e.target.value)}
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px] text-foreground focus:border-purple/50 focus:outline-none"
@@ -99,8 +99,8 @@ export function ModalCriarEvento({ onClose, onCreated }: { onClose: () => void; 
               </select>
             </div>
             <div className="flex flex-1 flex-col gap-1.5">
-              <label className="text-[12px] font-medium text-foreground">Local</label>
-              <input
+              <label htmlFor="modal-criar-evento-5" className="text-[12px] font-medium text-foreground">Local</label>
+              <input id="modal-criar-evento-5"
                 value={local}
                 onChange={e => setLocal(e.target.value)}
                 placeholder="Ex: Autódromo de Interlagos, SP"
@@ -111,8 +111,8 @@ export function ModalCriarEvento({ onClose, onCreated }: { onClose: () => void; 
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-foreground">Descrição</label>
-            <textarea
+            <label htmlFor="modal-criar-evento-6" className="text-[12px] font-medium text-foreground">Descrição</label>
+            <textarea id="modal-criar-evento-6"
               value={descricao}
               onChange={e => setDescricao(e.target.value)}
               rows={3}
@@ -123,8 +123,8 @@ export function ModalCriarEvento({ onClose, onCreated }: { onClose: () => void; 
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-foreground">Link / site oficial</label>
-            <input
+            <label htmlFor="modal-criar-evento-7" className="text-[12px] font-medium text-foreground">Link / site oficial</label>
+            <input id="modal-criar-evento-7"
               type="url"
               value={url}
               onChange={e => setUrl(e.target.value)}

@@ -54,8 +54,8 @@ export function NovoAnuncioDrawer({ onClose, onCreated }: { onClose: () => void;
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 overflow-y-auto p-5" style={{ maxHeight: "80vh" }}>
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-foreground">Título *</label>
-            <input
+            <label htmlFor="novo-anuncio-drawer-1" className="text-[12px] font-medium text-foreground">Título *</label>
+            <input id="novo-anuncio-drawer-1"
               value={titulo}
               onChange={e => setTitulo(e.target.value)}
               placeholder="Ex: Kit turbo GT2860RS completo"
@@ -65,8 +65,8 @@ export function NovoAnuncioDrawer({ onClose, onCreated }: { onClose: () => void;
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-foreground">Descrição</label>
-            <textarea
+            <label htmlFor="novo-anuncio-drawer-2" className="text-[12px] font-medium text-foreground">Descrição</label>
+            <textarea id="novo-anuncio-drawer-2"
               value={descricao}
               onChange={e => setDescricao(e.target.value)}
               rows={3}
@@ -78,8 +78,8 @@ export function NovoAnuncioDrawer({ onClose, onCreated }: { onClose: () => void;
 
           <div className="flex gap-3">
             <div className="flex flex-1 flex-col gap-1.5">
-              <label className="text-[12px] font-medium text-foreground">Preço</label>
-              <input
+              <label htmlFor="novo-anuncio-drawer-3" className="text-[12px] font-medium text-foreground">Preço</label>
+              <input id="novo-anuncio-drawer-3"
                 type="number"
                 min={0}
                 step="0.01"
@@ -90,8 +90,8 @@ export function NovoAnuncioDrawer({ onClose, onCreated }: { onClose: () => void;
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-[12px] font-medium text-foreground">Moeda</label>
-              <select
+              <label htmlFor="novo-anuncio-drawer-4" className="text-[12px] font-medium text-foreground">Moeda</label>
+              <select id="novo-anuncio-drawer-4"
                 value={moeda}
                 onChange={e => setMoeda(e.target.value as Moeda)}
                 className="rounded-lg border border-border bg-background px-2 py-2 text-[13px] text-foreground focus:border-purple/50 focus:outline-none"
@@ -103,8 +103,8 @@ export function NovoAnuncioDrawer({ onClose, onCreated }: { onClose: () => void;
 
           <div className="flex gap-3">
             <div className="flex flex-1 flex-col gap-1.5">
-              <label className="text-[12px] font-medium text-foreground">Categoria *</label>
-              <select
+              <label htmlFor="novo-anuncio-drawer-5" className="text-[12px] font-medium text-foreground">Categoria *</label>
+              <select id="novo-anuncio-drawer-5"
                 value={categoria}
                 onChange={e => setCategoria(e.target.value)}
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px] text-foreground focus:border-purple/50 focus:outline-none"
@@ -113,8 +113,8 @@ export function NovoAnuncioDrawer({ onClose, onCreated }: { onClose: () => void;
               </select>
             </div>
             <div className="flex flex-1 flex-col gap-1.5">
-              <label className="text-[12px] font-medium text-foreground">Condição *</label>
-              <select
+              <label htmlFor="novo-anuncio-drawer-6" className="text-[12px] font-medium text-foreground">Condição *</label>
+              <select id="novo-anuncio-drawer-6"
                 value={condicao}
                 onChange={e => setCondicao(e.target.value)}
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px] text-foreground focus:border-purple/50 focus:outline-none"
@@ -127,8 +127,8 @@ export function NovoAnuncioDrawer({ onClose, onCreated }: { onClose: () => void;
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-foreground">Localização</label>
-            <input
+            <label htmlFor="novo-anuncio-drawer-7" className="text-[12px] font-medium text-foreground">Localização</label>
+            <input id="novo-anuncio-drawer-7"
               value={localizacao}
               onChange={e => setLocalizacao(e.target.value)}
               placeholder="Ex: São Paulo - SP"

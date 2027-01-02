@@ -210,8 +210,8 @@ export default function MinhaLojaPage() {
           {/* Campos */}
           <div className="flex flex-col gap-3 pt-2">
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-foreground">Nome da loja *</label>
-              <input
+              <label htmlFor="minha-loja-1" className="text-[11px] font-medium text-foreground">Nome da loja *</label>
+              <input id="minha-loja-1"
                 value={nome}
                 onChange={e => setNome(e.target.value)}
                 placeholder="Ex: Turbo Parts BR"
@@ -222,8 +222,8 @@ export default function MinhaLojaPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-foreground">Descrição</label>
-              <textarea
+              <label htmlFor="minha-loja-2" className="text-[11px] font-medium text-foreground">Descrição</label>
+              <textarea id="minha-loja-2"
                 value={descricao}
                 onChange={e => setDescricao(e.target.value)}
                 rows={2}
@@ -235,8 +235,8 @@ export default function MinhaLojaPage() {
 
             <div className="grid grid-cols-3 gap-2">
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-foreground">Instagram</label>
-                <input
+                <label htmlFor="minha-loja-3" className="text-[11px] font-medium text-foreground">Instagram</label>
+                <input id="minha-loja-3"
                   value={instagram}
                   onChange={e => setInstagram(e.target.value)}
                   placeholder="@loja"
@@ -245,8 +245,8 @@ export default function MinhaLojaPage() {
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-foreground">WhatsApp</label>
-                <input
+                <label htmlFor="minha-loja-4" className="text-[11px] font-medium text-foreground">WhatsApp</label>
+                <input id="minha-loja-4"
                   value={whatsapp}
                   onChange={e => setWhatsapp(e.target.value)}
                   placeholder="+55 11..."
@@ -255,8 +255,8 @@ export default function MinhaLojaPage() {
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-foreground">Site</label>
-                <input
+                <label htmlFor="minha-loja-5" className="text-[11px] font-medium text-foreground">Site</label>
+                <input id="minha-loja-5"
                   type="url"
                   value={website}
                   onChange={e => setWebsite(e.target.value)}

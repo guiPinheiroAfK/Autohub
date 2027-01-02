@@ -229,7 +229,7 @@ export function Header() {
 
         {/* Logo / back */}
         {naHome ? (
-          <Link to="/info" className="flex shrink-0 items-center justify-center group">
+          <Link to="/info" aria-label="Sobre o AutoHub" className="flex shrink-0 items-center justify-center group">
             <div className="flex size-8 items-center justify-center rounded-lg bg-purple-bg text-purple transition-transform group-hover:scale-105">
               <Logo className={`size-[22px] ${spinning ? "animate-wheel-spin" : ""}`} />
             </div>
@@ -237,9 +237,10 @@ export function Header() {
         ) : (
           <Link
             to="/"
+            aria-label="Voltar para a garagem"
             className="flex shrink-0 size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-surface hover:text-foreground"
           >
-            <ArrowLeft className="size-4" />
+            <ArrowLeft className="size-4" aria-hidden />
           </Link>
         )}
 
