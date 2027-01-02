@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import { Store, Upload, ExternalLink, AtSign, MessageCircle, Globe, Save, Trash2 } from "lucide-react"
 import { api } from "@/lib/api/client"
 import { useAuth } from "@/context/AuthContext"
+import { enviarImagem } from "@/lib/cloudinary"
 
 interface Loja {
   id: string
@@ -59,17 +60,9 @@ export default function MinhaLojaPage() {
     const setUploading = tipo === "logo" ? setUploadingLogo : setUploadingBanner
     setUploading(true)
     try {
-      const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME
-      const preset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET
-      const form = new FormData()
-      form.append("file", file)
-      form.append("upload_preset", preset)
-      form.append("folder", `autohub/lojas/${tipo}`)
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: "POST", body: form })
-      if (!res.ok) throw new Error("Falha no upload")
-      const json = await res.json() as { secure_url: string }
-      if (tipo === "logo") setLogoUrl(json.secure_url)
-      else setBannerUrl(json.secure_url)
+      const url = await enviarImagem(file, `autohub/lojas/${tipo}`)
+      if (tipo === "logo") setLogoUrl(url)
+      else setBannerUrl(url)
     } catch {
       alert("Erro ao enviar imagem")
     } finally {

@@ -2,6 +2,7 @@ import { useState } from "react"
 import { api } from "@/lib/api/client"
 import type { VeiculoDetalheAPI } from "@/types"
 import type { VeiculoDataSetter } from "./types"
+import { enviarImagem } from "@/lib/cloudinary"
 
 interface Params {
     id: string | undefined
@@ -24,19 +25,7 @@ export function useMidiaVeiculo({ id, data, setData, setCapaUrl, youtubeUrl }: P
         }
         setUploadingCapa(true)
         try {
-            const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME
-            const preset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET
-            const form = new FormData()
-            form.append("file", file)
-            form.append("upload_preset", preset)
-            form.append("folder", "autohub/capas")
-            const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-                method: "POST",
-                body: form,
-            })
-            if (!res.ok) throw new Error("Falha no upload")
-            const json = await res.json() as { secure_url: string }
-            const url = json.secure_url
+            const url = await enviarImagem(file, "autohub/capas")
             await api.patch(`/api/veiculos/${id}`, { capaUrl: url })
             setCapaUrl(url)
             setData({ ...data, capa_url: url })
