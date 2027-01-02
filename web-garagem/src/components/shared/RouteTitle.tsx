@@ -18,10 +18,12 @@ const TITULOS: Array<[RegExp, string]> = [
   [/^\/novo$/, "Novo veículo"],
   [/^\/veiculo\//, "Veículo"],
   [/^\/loja\//, "Loja"],
+  [/^\/g\/[^/]+\/[^/]+$/, "Build"],
   [/^\/g\//, "Garagem"],
   [/^\/verificar-email$/, "Verificar e-mail"],
   [/^\/resetar-senha$/, "Redefinir senha"],
   [/^\/convite$/, "Convite"],
+  [/^\/landingpage-pitch$/, "Conheça o AutoHub"],
   [/^\/$/, "Minha garagem"],
 ]
 

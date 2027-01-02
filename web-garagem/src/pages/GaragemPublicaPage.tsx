@@ -201,7 +201,7 @@ export default function GaragemPublicaPage() {
             return (
               <div key={v.id} className="group flex flex-col gap-3 rounded-xl border border-border bg-surface p-5 transition-colors hover:border-border-strong">
                 {v.capa_url ? (
-                  <img src={v.capa_url} alt={v.apelido} className="h-32 w-full rounded-lg object-cover" />
+                  <img src={v.capa_url} alt={v.apelido} loading="lazy" decoding="async" className="h-32 w-full rounded-lg object-cover" />
                 ) : (
                   <div className="flex h-32 items-center justify-center rounded-lg bg-surface-2 text-3xl">🚗</div>
                 )}

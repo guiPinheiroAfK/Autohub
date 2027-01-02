@@ -19,13 +19,19 @@ async function request<T>(
 
   const res = await fetch(`${BASE}${path}`, { ...options, headers })
 
-  if (res.status === 401) {
-    localStorage.removeItem("autohub_token")
-    window.location.href = "/login"
-    throw new Error("Não autorizado")
-  }
-
   const data = await res.json().catch(() => ({}))
+
+  // 401 com token = sessão expirada: limpa e manda para o login (voltando para cá depois).
+  // Sem token (ex.: o próprio /auth/login com senha errada) é só um erro comum: antes a
+  // página recarregava e a mensagem "Credenciais inválidas" nunca aparecia.
+  if (res.status === 401 && token) {
+    localStorage.removeItem("autohub_token")
+    const aqui = window.location.pathname + window.location.search
+    if (window.location.pathname !== "/login") {
+      window.location.href = aqui === "/" ? "/login" : `/login?voltar=${encodeURIComponent(aqui)}`
+    }
+    throw new Error(data?.error ?? "Sessão expirada. Entre de novo.")
+  }
 
   if (!res.ok) {
     throw new Error(data?.error ?? `Erro ${res.status}`)

@@ -116,12 +116,14 @@ export function AnuncioCard({
           >
             {a.garagem_nome}
           </Link>
-          <Link
-            to={`/loja/${a.garagem_slug}`}
-            className="shrink-0 text-[11px] text-purple hover:underline"
-          >
-            · Ver loja
-          </Link>
+          {a.tem_loja !== false && (
+            <Link
+              to={`/loja/${a.garagem_slug}`}
+              className="shrink-0 text-[11px] text-purple hover:underline"
+            >
+              · Ver loja
+            </Link>
+          )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {a.total_interesses > 0 && (

@@ -1,6 +1,7 @@
 ﻿import { Hono } from "hono"
 import { cors } from "hono/cors"
 import { logger } from "hono/logger"
+import { HTTPException } from "hono/http-exception"
 import { authMiddleware } from "./middleware/auth.ts"
 import { authRoutes } from "./routes/auth/credenciais.ts"
 import { veiculosRoutes } from "./routes/veiculos.ts"
@@ -35,6 +36,16 @@ app.use(
         credentials: true,
     })
 )
+
+// ── Erros em JSON ───────────────────────────────────────────────────────────
+// O front lê `error` do corpo; sem isto uma exceção voltava como texto e a tela
+// mostrava só "Erro 500".
+app.onError((err, c) => {
+    if (err instanceof HTTPException) return err.getResponse()
+    console.error(err)
+    return c.json({ error: "Erro interno. Tente de novo em instantes." }, 500)
+})
+app.notFound((c) => c.json({ error: "Rota não encontrada" }, 404))
 
 // ── Healthcheck ─────────────────────────────────────────────────────────────
 app.get("/", (c) => c.json({ ok: true, service: "api" }))

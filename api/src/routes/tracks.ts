@@ -1,9 +1,22 @@
 ﻿import { Hono } from "hono"
+import { z } from "zod"
 import { sql } from "../db/client.ts"
 import { isAdmin } from "../lib/admin.ts"
 import type { AppEnv } from "../types.ts"
 
 export const tracksRoutes = new Hono<AppEnv>()
+
+/** Lote de pontos GPS de uma corrida (POST /runs/:id/pontos). */
+export const pontosSchema = z.object({
+  pontos: z.array(z.object({
+    offset_ms: z.number().min(0).transform(Math.round),
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+    // velocidade estranha do GPS (negativa, absurda) vira "sem velocidade" em vez de perder o lote
+    velocidade_kmh: z.number().nullable().optional()
+      .transform((v) => (v != null && v >= 0 && v < 1000 ? v : null)),
+  })).max(2000),
+})
 
 function slugify(nome: string) {
   return nome
@@ -219,26 +232,31 @@ tracksRoutes.post("/runs/:id/pontos", async (c) => {
   const userId = c.get("userId")
   const runId = c.req.param("id")
 
+  // Valida antes de ir ao banco: JSON quebrado ou ponto sem número virava erro 500.
+  const parsed = pontosSchema.safeParse(await c.req.json().catch(() => null))
+  if (!parsed.success) return c.json({ error: "Pontos inválidos" }, 400)
+  const { pontos } = parsed.data
+
   const [run] = await sql`
     SELECT id FROM runs WHERE id = ${runId} AND usuario_id = ${userId} AND status = 'em_andamento'
   `
   if (!run) return c.json({ error: "Run não encontrada" }, 404)
 
-  const body = await c.req.json<{
-    pontos: Array<{ offset_ms: number; lat: number; lng: number; velocidade_kmh?: number }>
-  }>()
+  if (!pontos.length) return c.json({ ok: true })
 
-  if (!body.pontos?.length) return c.json({ ok: true })
+  // Um INSERT só para o lote (antes era um por ponto, cada um uma ida HTTP ao Neon).
+  await sql`
+    INSERT INTO run_pontos (run_id, offset_ms, lat, lng, velocidade_kmh)
+    SELECT ${runId}, p.offset_ms, p.lat, p.lng, p.velocidade_kmh
+    FROM unnest(
+      ${pontos.map((p) => p.offset_ms)}::int[],
+      ${pontos.map((p) => p.lat)}::numeric[],
+      ${pontos.map((p) => p.lng)}::numeric[],
+      ${pontos.map((p) => p.velocidade_kmh ?? null)}::numeric[]
+    ) AS p(offset_ms, lat, lng, velocidade_kmh)
+  `
 
-  // Insere em lote usando VALUES list
-  for (const p of body.pontos) {
-    await sql`
-      INSERT INTO run_pontos (run_id, offset_ms, lat, lng, velocidade_kmh)
-      VALUES (${runId}, ${p.offset_ms}, ${p.lat}, ${p.lng}, ${p.velocidade_kmh ?? null})
-    `
-  }
-
-  return c.json({ ok: true, saved: body.pontos.length })
+  return c.json({ ok: true, saved: pontos.length })
 })
 
 // ── POST /api/tracks/runs/:id/finalizar ──────────────────────────────────────

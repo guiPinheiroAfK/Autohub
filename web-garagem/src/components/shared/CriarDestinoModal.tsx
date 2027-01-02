@@ -131,8 +131,8 @@ export function CriarDestinoModal({
           {/* Form */}
           <div className="flex flex-col gap-4 p-5">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">Nome da chegada</label>
-              <input
+              <label htmlFor="criar-destino-modal-1" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">Nome da chegada</label>
+              <input id="criar-destino-modal-1"
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
                 placeholder="Ex: Morro do Cristo"
@@ -142,8 +142,8 @@ export function CriarDestinoModal({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">Região (opcional)</label>
-              <select
+              <label htmlFor="criar-destino-modal-2" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">Região (opcional)</label>
+              <select id="criar-destino-modal-2"
                 value={regiao}
                 onChange={(e) => setRegiao(e.target.value)}
                 className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground focus:border-purple focus:outline-none"
@@ -154,8 +154,8 @@ export function CriarDestinoModal({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">Descrição (opcional)</label>
-              <textarea
+              <label htmlFor="criar-destino-modal-3" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">Descrição (opcional)</label>
+              <textarea id="criar-destino-modal-3"
                 value={descricao}
                 onChange={(e) => setDescricao(e.target.value)}
                 placeholder="O que torna essa chegada especial?"
