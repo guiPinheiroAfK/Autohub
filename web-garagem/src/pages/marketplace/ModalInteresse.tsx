@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { X } from "lucide-react"
 import { api } from "@/lib/api/client"
 
@@ -11,6 +11,12 @@ export function ModalInteresse({ anuncioId, titulo, onClose, onSuccess }: {
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState("")
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose() }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [onClose])
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setLoading(true); setErro("")
@@ -19,7 +25,10 @@ export function ModalInteresse({ anuncioId, titulo, onClose, onSuccess }: {
       onSuccess()
       onClose()
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro ao enviar interesse")
+      const msg = e instanceof Error ? e.message : "Erro ao enviar interesse"
+      // 409: o interesse já existe (outra aba, clique duplo) — o estado certo é "demonstrado"
+      if (msg.includes("já demonstrou")) { onSuccess(); onClose(); return }
+      setErro(msg)
     } finally {
       setLoading(false)
     }
@@ -28,13 +37,13 @@ export function ModalInteresse({ anuncioId, titulo, onClose, onSuccess }: {
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="fixed left-1/2 top-1/2 z-50 w-full max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-surface shadow-xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="modal-interesse-titulo" className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-surface shadow-xl">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <div>
-            <h2 className="font-display text-base font-semibold text-foreground">Demonstrar interesse</h2>
+            <h2 id="modal-interesse-titulo" className="font-display text-base font-semibold text-foreground">Demonstrar interesse</h2>
             <p className="text-[11px] text-faint-foreground truncate max-w-[220px]">{titulo}</p>
           </div>
-          <button onClick={onClose} className="text-faint-foreground hover:text-foreground">
+          <button onClick={onClose} aria-label="Fechar" className="text-faint-foreground hover:text-foreground">
             <X className="size-5" />
           </button>
         </div>

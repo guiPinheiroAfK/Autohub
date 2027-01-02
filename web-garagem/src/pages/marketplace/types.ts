@@ -1,12 +1,12 @@
 export interface Anuncio {
   id: string
   titulo: string
-  descricao?: string
-  preco?: number
+  descricao?: string | null
+  preco?: number | string | null
   moeda: "BRL" | "USD" | "PYG"
   categoria: string
   condicao: "novo" | "usado" | "recondicionado"
-  localizacao?: string
+  localizacao?: string | null
   status: "ativo" | "pausado" | "vendido"
   criado_em: string
   garagem_id: string

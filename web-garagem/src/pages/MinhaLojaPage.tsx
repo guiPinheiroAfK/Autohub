@@ -72,7 +72,10 @@ export default function MinhaLojaPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!nome.trim()) { setErro("Nome é obrigatório."); return }
+    if (nome.trim().length < 2) { setErro("O nome precisa de pelo menos 2 caracteres."); return }
+    // aceita "minhaloja.com.br" sem o protocolo (a api exige URL completa)
+    const site = website.trim()
+    const siteUrl = site && !/^https?:\/\//i.test(site) ? `https://${site}` : site
     setSaving(true); setErro(""); setOk("")
     try {
       const payload = {
@@ -80,7 +83,7 @@ export default function MinhaLojaPage() {
         descricao: descricao.trim() || null,
         instagram: instagram.trim() || null,
         whatsapp: whatsapp.trim() || null,
-        website: website.trim() || null,
+        website: siteUrl || null,
         logoUrl: logoUrl || null,
         bannerUrl: bannerUrl || null,
       }
@@ -102,7 +105,12 @@ export default function MinhaLojaPage() {
 
   async function handleDeletar() {
     if (!confirm("Tem certeza? Esta ação não pode ser desfeita.")) return
-    await api.delete("/api/lojas")
+    try {
+      await api.delete("/api/lojas")
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro ao excluir a loja")
+      return
+    }
     setLoja(null)
     setNome(""); setDescricao(""); setInstagram(""); setWhatsapp(""); setWebsite("")
     setLogoUrl(""); setBannerUrl("")
@@ -250,7 +258,7 @@ export default function MinhaLojaPage() {
               <div className="flex flex-col gap-1">
                 <label htmlFor="minha-loja-5" className="text-[11px] font-medium text-foreground">Site</label>
                 <input id="minha-loja-5"
-                  type="url"
+                  type="text" inputMode="url"
                   value={website}
                   onChange={e => setWebsite(e.target.value)}
                   placeholder="https://..."

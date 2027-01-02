@@ -2,6 +2,9 @@ import { useEffect, useState } from "react"
 import { useParams, Link } from "react-router-dom"
 import { ExternalLink, AtSign, MessageCircle, Globe, Store, Tag, Clock } from "lucide-react"
 import { api } from "@/lib/api/client"
+import { formatPreco, timeAgo } from "@/pages/marketplace/format"
+import { CATEGORIAS } from "@/pages/marketplace/constants"
+import type { Moeda } from "@/pages/marketplace/types"
 
 interface Loja {
   id: string
@@ -23,8 +26,8 @@ interface Loja {
 interface AnuncioLoja {
   id: string
   titulo: string
-  preco?: number | null
-  moeda: string
+  preco?: number | string | null
+  moeda: Moeda
   categoria: string
   condicao: string
   status: string
@@ -32,28 +35,8 @@ interface AnuncioLoja {
   criado_em: string
 }
 
-const CATEGORIAS: Record<string, string> = {
-  motor: "Motor", suspensao: "Suspensão", freios: "Freios", eletrica: "Elétrica",
-  carroceria: "Carroceria", rodas: "Rodas", interior: "Interior",
-  acessorios: "Acessórios", veiculo_completo: "Veículo Completo", outro: "Outro",
-}
 
-function formatPreco(preco: number | null | undefined, moeda: string) {
-  if (!preco) return "A combinar"
-  if (moeda === "BRL") return `R$ ${preco.toLocaleString("pt-BR", { minimumFractionDigits: 0 })}`
-  if (moeda === "USD") return `US$ ${preco.toLocaleString("en-US", { minimumFractionDigits: 0 })}`
-  if (moeda === "PYG") return `₲ ${preco.toLocaleString("es-PY", { minimumFractionDigits: 0 })}`
-  return `${preco}`
-}
 
-function timeAgo(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime()
-  const d = Math.floor(diff / 86400000)
-  if (d === 0) return "hoje"
-  if (d === 1) return "ontem"
-  if (d < 30) return `${d} dias atrás`
-  return `${Math.floor(d / 30)} meses atrás`
-}
 
 export default function LojaPage() {
   const { garagemSlug } = useParams<{ garagemSlug: string }>()

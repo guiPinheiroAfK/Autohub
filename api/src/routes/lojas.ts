@@ -6,9 +6,11 @@ import type { AppEnv } from "../types.ts"
 export const lojasPublicoRoutes = new Hono<AppEnv>()
 export const lojasRoutes = new Hono<AppEnv>()
 
-const lojaSchema = z.object({
+// exportado para teste. O front manda null nos campos vazios: todos os opcionais aceitam null
+// (descricao não aceitava, e criar/salvar loja sem descrição dava "Dados inválidos").
+export const lojaSchema = z.object({
   nome: z.string().min(2).max(100),
-  descricao: z.string().max(500).optional(),
+  descricao: z.string().max(500).optional().nullable(),
   logoUrl: z.string().url().optional().nullable(),
   bannerUrl: z.string().url().optional().nullable(),
   instagram: z.string().max(50).optional().nullable(),

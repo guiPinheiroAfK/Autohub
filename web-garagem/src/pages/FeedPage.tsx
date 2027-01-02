@@ -42,7 +42,7 @@ const STATUS_COLOR: Record<string, string> = {
 function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime()
   const d = Math.floor(diff / 86400000)
-  if (d === 0) return "hoje"
+  if (d <= 0) return "hoje" // relógio do servidor um pouco à frente dava "-1 dias"
   if (d === 1) return "ontem"
   if (d < 7) return `${d} dias atrás`
   if (d < 30) return `${Math.floor(d / 7)} sem. atrás`
