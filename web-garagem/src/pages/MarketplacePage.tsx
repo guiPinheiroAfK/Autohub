@@ -29,6 +29,16 @@ export default function MarketplacePage() {
     handleStatusChange, handlePatrocinar, handleExcluir, interesses, marcarInteresse,
   } = useMeusAnuncios()
 
+  // pausado/vendido some de "Todos"; patrocinado sobe para o topo: a lista pública acompanha
+  async function mudarStatus(id: string, status: string) {
+    await handleStatusChange(id, status)
+    recarregar()
+  }
+  async function patrocinar(id: string) {
+    await handlePatrocinar(id)
+    recarregar()
+  }
+
   async function excluir(a: Anuncio) {
     if (await handleExcluir(a.id)) setAnuncios(prev => prev.filter(x => x.id !== a.id))
   }
@@ -266,10 +276,10 @@ export default function MarketplacePage() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {meusAnuncios.map(a => (
                 <div key={a.id} className="flex flex-col gap-2">
-                  <AnuncioCard a={a} user={user} onStatusChange={handleStatusChange} onEditar={setEditando} onExcluir={excluir} />
+                  <AnuncioCard a={a} user={user} onStatusChange={mudarStatus} onEditar={setEditando} onExcluir={excluir} />
                   {!a.patrocinado && a.status === "ativo" && (
                     <button
-                      onClick={() => handlePatrocinar(a.id)}
+                      onClick={() => patrocinar(a.id)}
                       className="flex items-center justify-center gap-1.5 rounded-lg border border-amber/30 py-1.5 text-[11px] font-medium text-amber hover:bg-amber-bg transition-colors"
                     >
                       <Sparkles className="size-3" />

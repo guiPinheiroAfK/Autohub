@@ -88,12 +88,13 @@ export default function MinhaLojaPage() {
         bannerUrl: bannerUrl || null,
       }
       if (loja) {
-        await api.patch<Loja>("/api/lojas", payload)
-        setLoja({ ...loja, ...payload, logo_url: logoUrl || null, banner_url: bannerUrl || null })
+        // a api devolve a linha salva (snake_case), que é o formato de Loja
+        setLoja(await api.patch<Loja>("/api/lojas", payload))
       } else {
         const created = await api.post<Loja>("/api/lojas", payload)
         setLoja(created)
       }
+      setWebsite(siteUrl) // mostra o endereço como ficou salvo (com https://)
       setOk(loja ? "Salvo!" : "Loja criada!")
       setTimeout(() => setOk(""), 2500)
     } catch (e) {

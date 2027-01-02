@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useRef } from "react"
 import { imagemOtimizada } from "@/lib/cloudinary"
 import { Link } from "react-router-dom"
 import { Wrench, TrendingUp, Users, Clock, MessageCircle, Heart, AlertCircle } from "lucide-react"
@@ -199,12 +199,17 @@ export default function FeedPage() {
   const [sort, setSort] = useState<"relevante" | "recentes">("relevante")
   const [erro, setErro] = useState<string | null>(null)
 
+  // trocar a ordem no meio de um carregamento: a resposta da ordem antiga é descartada
+  const pedido = useRef(0)
+
   const load = useCallback(async (off: number) => {
+    const meu = ++pedido.current
     const setter = off === 0 ? setLoading : setLoadingMore
     setter(true)
     setErro(null)
     try {
       const r = await api.get<{ veiculos: VeiculoFeed[] }>(`/api/feed?limit=${POR_PAGINA}&offset=${off}&sort=${sort}`)
+      if (meu !== pedido.current) return
       const lista = r.veiculos ?? []
       // o ranking "em alta" muda com o tempo: um build pode reaparecer na página seguinte
       setVeiculos(prev => {
@@ -216,9 +221,9 @@ export default function FeedPage() {
       setOffset(off + lista.length)
     } catch (e) {
       // antes o erro sumia e a tela dizia "Nenhum build público ainda"
-      setErro(e instanceof Error ? e.message : "Não foi possível carregar o feed")
+      if (meu === pedido.current) setErro(e instanceof Error ? e.message : "Não foi possível carregar o feed")
     } finally {
-      setter(false)
+      if (meu === pedido.current) { setLoading(false); setLoadingMore(false) }
     }
   }, [sort])
 

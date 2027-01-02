@@ -20,9 +20,11 @@ export function useAnuncios() {
   const aplicados = useRef<Filtros>({ q: "", categoria: "", condicao: "" })
   // descarta respostas velhas quando o usuário troca de filtro rápido
   const pedido = useRef(0)
+  const [filtrosAtivos, setFiltrosAtivos] = useState(false)
 
   const carregar = useCallback((pg: number, f: Filtros = aplicados.current) => {
     aplicados.current = f
+    setFiltrosAtivos(Boolean(f.q || f.categoria || f.condicao))
     const meu = ++pedido.current
     setLoading(true)
     setErro(null)
@@ -74,6 +76,6 @@ export function useAnuncios() {
     anuncios, setAnuncios, total, pagina, loading, erro,
     busca, setBusca, categFiltro, condicaoFiltro,
     handleBusca, handleFiltro, limpar, irParaPagina, recarregar,
-    filtrando: Boolean(busca || categFiltro || condicaoFiltro),
+    filtrando: filtrosAtivos,
   }
 }
