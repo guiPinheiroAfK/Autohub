@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react"
+import { imagemOtimizada } from "@/lib/cloudinary"
 import { Link, useLocation } from "react-router-dom"
 import { MessageCircle, Send, Trash2 } from "lucide-react"
 import { api } from "@/lib/api/client"
@@ -99,7 +100,7 @@ export function ComentariosSection({ veiculoId }: { veiculoId: string }) {
             <div key={c.id} className="group flex items-start gap-3 rounded-xl border border-border bg-surface p-3">
               <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-purple-bg text-[10px] font-bold text-purple">
                 {c.autor_avatar
-                  ? <img src={c.autor_avatar} className="size-full rounded-full object-cover" alt="" loading="lazy" />
+                  ? <img src={imagemOtimizada(c.autor_avatar, 64)} className="size-full rounded-full object-cover" alt="" loading="lazy" decoding="async" />
                   : (c.autor_nome?.[0] ?? "?").toUpperCase()
                 }
               </div>

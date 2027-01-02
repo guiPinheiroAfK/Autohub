@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { imagemOtimizada } from "@/lib/cloudinary"
 import { useParams, Link } from "react-router-dom"
 import { ArrowLeft, CheckCircle2, Circle, Clock3, Zap, ChevronDown, ChevronUp } from "lucide-react"
 import { api } from "@/lib/api/client"
@@ -142,8 +143,9 @@ export default function VeiculoPublicoPage() {
       {/* ── Hero ───────────────────────────────────────────────────────── */}
       {veiculo.capa_url ? (
         <img
-          src={veiculo.capa_url}
+          src={imagemOtimizada(veiculo.capa_url, 1280)}
           alt={veiculo.apelido}
+          decoding="async"
           className="h-56 w-full rounded-2xl object-cover border border-border"
         />
       ) : (
@@ -186,7 +188,7 @@ export default function VeiculoPublicoPage() {
         >
           <div className="flex size-5 items-center justify-center rounded-full bg-purple-bg text-[9px] font-bold text-purple">
             {garagem.dono_avatar
-              ? <img src={garagem.dono_avatar} className="size-full rounded-full object-cover" alt="" />
+              ? <img src={imagemOtimizada(garagem.dono_avatar, 96)} className="size-full rounded-full object-cover" alt="" loading="lazy" decoding="async" />
               : (garagem.dono_nome?.[0] ?? "?").toUpperCase()
             }
           </div>

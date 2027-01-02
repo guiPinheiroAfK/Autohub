@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react"
+import { imagemOtimizada } from "@/lib/cloudinary"
 import { Link } from "react-router-dom"
 import { Wrench, TrendingUp, Users, Clock, MessageCircle, Heart, AlertCircle } from "lucide-react"
 import { api } from "@/lib/api/client"
@@ -91,7 +92,7 @@ function BuildCard({ v, curtidoInicial }: { v: VeiculoFeed; curtidoInicial: bool
       <Link to={`/g/${v.garagem_slug}/${v.id}`} className="block overflow-hidden">
         {v.capa_url ? (
           <img
-            src={v.capa_url}
+            src={imagemOtimizada(v.capa_url, 720)}
             alt={v.apelido}
             className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             loading="lazy"
@@ -139,7 +140,7 @@ function BuildCard({ v, curtidoInicial }: { v: VeiculoFeed; curtidoInicial: bool
           >
             <div className="flex size-5 items-center justify-center rounded-full bg-purple-bg text-[9px] font-bold text-purple overflow-hidden">
               {v.dono_avatar
-                ? <img src={v.dono_avatar} className="size-full object-cover" alt="" loading="lazy" decoding="async" />
+                ? <img src={imagemOtimizada(v.dono_avatar, 64)} className="size-full object-cover" alt="" loading="lazy" decoding="async" />
                 : (v.dono_nome?.[0] ?? "?").toUpperCase()
               }
             </div>

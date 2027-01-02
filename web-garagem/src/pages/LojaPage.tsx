@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { imagemOtimizada } from "@/lib/cloudinary"
 import { useParams, Link } from "react-router-dom"
 import { ExternalLink, AtSign, MessageCircle, Globe, Store, Tag, Clock } from "lucide-react"
 import { api } from "@/lib/api/client"
@@ -83,8 +84,9 @@ export default function LojaPage() {
       <div className="relative">
         {loja.banner_url ? (
           <img
-            src={loja.banner_url}
+            src={imagemOtimizada(loja.banner_url, 1280)}
             alt={loja.nome}
+            decoding="async"
             className="h-48 w-full rounded-2xl object-cover border border-border"
           />
         ) : (
@@ -97,8 +99,9 @@ export default function LojaPage() {
         {loja.logo_url && (
           <div className="absolute -bottom-6 left-5">
             <img
-              src={loja.logo_url}
+              src={imagemOtimizada(loja.logo_url, 128)}
               alt="logo"
+              decoding="async"
               className="size-16 rounded-xl border-2 border-border bg-surface object-cover shadow-lg"
             />
           </div>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react"
+import { imagemOtimizada } from "@/lib/cloudinary"
 import { Camera, X, ChevronLeft, ChevronRight, Trash2, Upload } from "lucide-react"
 import { api } from "@/lib/api/client"
 import { cn } from "@/lib/utils"
@@ -160,9 +161,10 @@ export function FotoGaleria({ veiculoId }: { veiculoId: string }) {
             className="group relative aspect-square w-[88px] overflow-hidden rounded-lg border border-border bg-surface sm:w-[104px]"
           >
             <img
-              src={foto.url}
+              src={imagemOtimizada(foto.url, 240)}
               alt={foto.legenda ?? "Foto"}
               loading="lazy"
+              decoding="async"
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
             <div className="absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/15" />

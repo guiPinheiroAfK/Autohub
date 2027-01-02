@@ -3,7 +3,7 @@ import { Sun, Moon, Globe, Lock, Save, Check, Mail, AlertCircle, Camera, KeyRoun
 import { useSettings, type Theme } from "@/context/SettingsContext"
 import { useAuth } from "@/context/AuthContext"
 import { api } from "@/lib/api/client"
-import { enviarImagem, uploadConfigurado } from "@/lib/cloudinary"
+import { enviarImagem, imagemOtimizada, uploadConfigurado } from "@/lib/cloudinary"
 import { cn } from "@/lib/utils"
 
 function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -216,7 +216,7 @@ export default function ConfiguracaoPage() {
           <div className="flex items-center gap-4">
             <div className="relative size-16 shrink-0 overflow-hidden rounded-full border border-border bg-surface-2">
               {avatarUrl
-                ? <img src={avatarUrl} alt="Sua foto" width={64} height={64} className="size-full object-cover" referrerPolicy="no-referrer" />
+                ? <img src={imagemOtimizada(avatarUrl, 128)} alt="Sua foto" width={64} height={64} className="size-full object-cover" referrerPolicy="no-referrer" />
                 : <div className="flex size-full items-center justify-center font-display text-xl text-faint-foreground">
                     {(nome || user?.nome || "?").charAt(0).toUpperCase()}
                   </div>}
