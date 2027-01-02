@@ -93,66 +93,50 @@ publicoRoutes.get("/g/:slug/:veiculoId", async (c) => {
 //
 // Empate desfeito por criado_em DESC para manter a paginação estável.
 // Use ?sort=recentes para a ordem puramente cronológica.
+/** Número inteiro da query, com padrão e limites (NaN ou texto viravam LIMIT NaN → 500). */
+function inteiroEntre(v: string | undefined, padrao: number, min: number, max: number): number {
+  const n = Math.trunc(Number(v ?? padrao))
+  return Number.isFinite(n) ? Math.min(Math.max(n, min), max) : padrao
+}
+
 publicoRoutes.get("/feed", async (c) => {
-  const limit = Math.min(Number(c.req.query("limit") ?? 20), 50)
-  const offset = Number(c.req.query("offset") ?? 0)
+  const limit = inteiroEntre(c.req.query("limit"), 20, 1, 50)
+  const offset = inteiroEntre(c.req.query("offset"), 0, 0, 100_000)
   const sort = c.req.query("sort") === "recentes" ? "recentes" : "relevante"
 
-  const veiculos = sort === "recentes"
-    ? await sql`
-        SELECT v.id, v.apelido, v.marca, v.modelo, v.ano_fabricacao, v.ano_modelo,
-               v.perfil, v.status, v.capa_url, v.criado_em,
-               g.slug as garagem_slug, g.nome as garagem_nome,
-               u.nome as dono_nome, u.avatar_url as dono_avatar,
-               COUNT(DISTINCT f.id)::int   as total_fases,
-               COUNT(DISTINCT i.id)::int   as total_itens,
-               COUNT(DISTINCT i2.id)::int  as itens_concluidos,
-               COUNT(DISTINCT c.id)::int   as total_comentarios,
-               COUNT(DISTINCT cu.usuario_id)::int as total_curtidas
-        FROM veiculos v
-        JOIN garagens g ON g.id = v.garagem_id
-        JOIN usuarios u ON u.id = g.usuario_id
-        LEFT JOIN fases f       ON f.veiculo_id  = v.id
-        LEFT JOIN itens i       ON i.fase_id     = f.id
-        LEFT JOIN itens i2      ON i2.fase_id    = f.id AND i2.status = 'concluido'
-        LEFT JOIN comentarios c ON c.veiculo_id  = v.id
-        LEFT JOIN curtidas cu   ON cu.veiculo_id = v.id
-        WHERE v.visibilidade = 'publico'
-          AND g.publica = true
-          AND u.email NOT LIKE 'teste\_%@autohub.test'
-        GROUP BY v.id, g.slug, g.nome, u.nome, u.avatar_url
-        ORDER BY v.criado_em DESC
-        LIMIT ${limit} OFFSET ${offset}
-      `
-    : await sql`
-        SELECT v.id, v.apelido, v.marca, v.modelo, v.ano_fabricacao, v.ano_modelo,
-               v.perfil, v.status, v.capa_url, v.criado_em,
-               g.slug as garagem_slug, g.nome as garagem_nome,
-               u.nome as dono_nome, u.avatar_url as dono_avatar,
-               COUNT(DISTINCT f.id)::int   as total_fases,
-               COUNT(DISTINCT i.id)::int   as total_itens,
-               COUNT(DISTINCT i2.id)::int  as itens_concluidos,
-               COUNT(DISTINCT c.id)::int   as total_comentarios,
-               COUNT(DISTINCT cu.usuario_id)::int as total_curtidas
-        FROM veiculos v
-        JOIN garagens g ON g.id = v.garagem_id
-        JOIN usuarios u ON u.id = g.usuario_id
-        LEFT JOIN fases f       ON f.veiculo_id  = v.id
-        LEFT JOIN itens i       ON i.fase_id     = f.id
-        LEFT JOIN itens i2      ON i2.fase_id    = f.id AND i2.status = 'concluido'
-        LEFT JOIN comentarios c ON c.veiculo_id  = v.id
-        LEFT JOIN curtidas cu   ON cu.veiculo_id = v.id
-        WHERE v.visibilidade = 'publico'
-          AND g.publica = true
-          AND u.email NOT LIKE 'teste\_%@autohub.test'
-        GROUP BY v.id, g.slug, g.nome, u.nome, u.avatar_url
-        ORDER BY (
-          (COUNT(DISTINCT c.id) * 3 + COUNT(DISTINCT cu.usuario_id) * 2
-           + COUNT(DISTINCT f.id) + COUNT(DISTINCT i2.id) + 1)
-          / power(EXTRACT(EPOCH FROM (now() - v.criado_em)) / 3600 + 2, 1.5)
-        ) DESC, v.criado_em DESC
-        LIMIT ${limit} OFFSET ${offset}
-      `
+  // Contagens por subconsulta: antes eram cinco LEFT JOIN (fases × itens × comentários ×
+  // curtidas) multiplicando as linhas antes do COUNT(DISTINCT).
+  const ordem = sort === "recentes"
+    ? sql`ORDER BY b.criado_em DESC, b.id`
+    : sql`ORDER BY (
+          (b.total_comentarios * 3 + b.total_curtidas * 2 + b.total_fases + b.itens_concluidos + 1)
+          / power(EXTRACT(EPOCH FROM (now() - b.criado_em)) / 3600 + 2, 1.5)
+        ) DESC, b.criado_em DESC, b.id`
+
+  const veiculos = await sql`
+    WITH b AS (
+      SELECT v.id, v.apelido, v.marca, v.modelo, v.ano_fabricacao, v.ano_modelo,
+             v.perfil, v.status, v.capa_url, v.criado_em,
+             g.slug as garagem_slug, g.nome as garagem_nome,
+             u.nome as dono_nome, u.avatar_url as dono_avatar,
+             (SELECT COUNT(*)::int FROM fases f WHERE f.veiculo_id = v.id) as total_fases,
+             (SELECT COUNT(*)::int FROM itens i JOIN fases f ON f.id = i.fase_id
+               WHERE f.veiculo_id = v.id) as total_itens,
+             (SELECT COUNT(*)::int FROM itens i JOIN fases f ON f.id = i.fase_id
+               WHERE f.veiculo_id = v.id AND i.status = 'concluido') as itens_concluidos,
+             (SELECT COUNT(*)::int FROM comentarios cm WHERE cm.veiculo_id = v.id) as total_comentarios,
+             (SELECT COUNT(*)::int FROM curtidas cu WHERE cu.veiculo_id = v.id) as total_curtidas
+      FROM veiculos v
+      JOIN garagens g ON g.id = v.garagem_id
+      JOIN usuarios u ON u.id = g.usuario_id
+      WHERE v.visibilidade = 'publico'
+        AND g.publica = true
+        AND u.email NOT LIKE 'teste\_%@autohub.test'
+    )
+    SELECT * FROM b
+    ${ordem}
+    LIMIT ${limit} OFFSET ${offset}
+  `
 
   return c.json({ veiculos, offset, limit, sort })
 })

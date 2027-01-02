@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react"
 import { Link } from "react-router-dom"
-import { Wrench, TrendingUp, Users, Clock, MessageCircle, Heart } from "lucide-react"
+import { Wrench, TrendingUp, Users, Clock, MessageCircle, Heart, AlertCircle } from "lucide-react"
 import { api } from "@/lib/api/client"
 import { useAuth } from "@/context/AuthContext"
 
@@ -25,6 +25,8 @@ interface VeiculoFeed {
   total_curtidas: number
 }
 
+const POR_PAGINA = 12
+
 const PERFIL_LABEL: Record<string, string> = {
   daily: "Daily", street_build: "Street Build", restomod: "Restomod",
   track: "Track", project: "Project Car",
@@ -44,7 +46,9 @@ function timeAgo(iso: string): string {
   if (d === 1) return "ontem"
   if (d < 7) return `${d} dias atrás`
   if (d < 30) return `${Math.floor(d / 7)} sem. atrás`
-  return `${Math.floor(d / 30)} meses atrás`
+  if (d < 365) { const m = Math.floor(d / 30); return m === 1 ? "1 mês atrás" : `${m} meses atrás` }
+  const a = Math.floor(d / 365)
+  return a === 1 ? "1 ano atrás" : `${a} anos atrás`
 }
 
 function BuildCard({ v, curtidoInicial }: { v: VeiculoFeed; curtidoInicial: boolean }) {
@@ -52,6 +56,9 @@ function BuildCard({ v, curtidoInicial }: { v: VeiculoFeed; curtidoInicial: bool
   const [curtido, setCurtido] = useState(curtidoInicial)
   const [curtidas, setCurtidas] = useState(v.total_curtidas)
   const [curtindoLoading, setCurtindoLoading] = useState(false)
+  // A lista do que o usuário curtiu chega depois dos cards: sem isto o coração ficava
+  // sempre vazio e um clique tentava curtir de novo.
+  useEffect(() => { setCurtido(curtidoInicial) }, [curtidoInicial])
 
   const progresso = v.total_itens > 0
     ? Math.round((v.itens_concluidos / v.total_itens) * 100)
@@ -61,16 +68,18 @@ function BuildCard({ v, curtidoInicial }: { v: VeiculoFeed; curtidoInicial: bool
     e.preventDefault()
     if (!user || curtindoLoading) return
     setCurtindoLoading(true)
+    // Otimista: o coração muda na hora e volta se a api falhar.
+    const antes = { curtido, curtidas }
+    setCurtido(!curtido)
+    setCurtidas(c => Math.max(0, c + (curtido ? -1 : 1)))
     try {
-      if (curtido) {
-        const r = await api.delete<{ total: number }>(`/api/social/curtidas/${v.id}`)
-        setCurtido(false)
-        setCurtidas(r.total)
-      } else {
-        const r = await api.post<{ total: number }>(`/api/social/curtidas/${v.id}`, {})
-        setCurtido(true)
-        setCurtidas(r.total)
-      }
+      const r = curtido
+        ? await api.delete<{ total: number }>(`/api/social/curtidas/${v.id}`)
+        : await api.post<{ total: number }>(`/api/social/curtidas/${v.id}`, {})
+      setCurtidas(r.total)
+    } catch {
+      setCurtido(antes.curtido)
+      setCurtidas(antes.curtidas)
     } finally {
       setCurtindoLoading(false)
     }
@@ -86,6 +95,7 @@ function BuildCard({ v, curtidoInicial }: { v: VeiculoFeed; curtidoInicial: bool
             alt={v.apelido}
             className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             loading="lazy"
+            decoding="async"
           />
         ) : (
           <div className="flex h-44 items-center justify-center bg-surface-2 text-5xl transition-transform duration-300 group-hover:scale-[1.03]">
@@ -129,7 +139,7 @@ function BuildCard({ v, curtidoInicial }: { v: VeiculoFeed; curtidoInicial: bool
           >
             <div className="flex size-5 items-center justify-center rounded-full bg-purple-bg text-[9px] font-bold text-purple overflow-hidden">
               {v.dono_avatar
-                ? <img src={v.dono_avatar} className="size-full object-cover" alt="" />
+                ? <img src={v.dono_avatar} className="size-full object-cover" alt="" loading="lazy" decoding="async" />
                 : (v.dono_nome?.[0] ?? "?").toUpperCase()
               }
             </div>
@@ -147,6 +157,8 @@ function BuildCard({ v, curtidoInicial }: { v: VeiculoFeed; curtidoInicial: bool
                   : "hover:text-red disabled:opacity-40"
               }`}
               title={user ? (curtido ? "Descurtir" : "Curtir") : "Entre para curtir"}
+              aria-label={curtido ? `Descurtir ${v.apelido}` : `Curtir ${v.apelido}`}
+              aria-pressed={curtido}
             >
               <Heart
                 className={`size-3.5 transition-all ${curtido ? "fill-red" : ""} ${curtindoLoading ? "animate-pulse" : ""}`}
@@ -183,22 +195,31 @@ export default function FeedPage() {
   const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(true)
   const [mesCurtidas, setMeusCurtidas] = useState<Set<string>>(new Set())
+  const [sort, setSort] = useState<"relevante" | "recentes">("relevante")
+  const [erro, setErro] = useState<string | null>(null)
 
   const load = useCallback(async (off: number) => {
     const setter = off === 0 ? setLoading : setLoadingMore
     setter(true)
+    setErro(null)
     try {
-      const r = await api.get<{ veiculos: VeiculoFeed[] }>(`/api/feed?limit=12&offset=${off}`)
+      const r = await api.get<{ veiculos: VeiculoFeed[] }>(`/api/feed?limit=${POR_PAGINA}&offset=${off}&sort=${sort}`)
       const lista = r.veiculos ?? []
-      setVeiculos(prev => off === 0 ? lista : [...prev, ...lista])
-      setHasMore(lista.length === 12)
+      // o ranking "em alta" muda com o tempo: um build pode reaparecer na página seguinte
+      setVeiculos(prev => {
+        if (off === 0) return lista
+        const ja = new Set(prev.map(v => v.id))
+        return [...prev, ...lista.filter(v => !ja.has(v.id))]
+      })
+      setHasMore(lista.length === POR_PAGINA)
       setOffset(off + lista.length)
-    } catch {
-      // silencioso
+    } catch (e) {
+      // antes o erro sumia e a tela dizia "Nenhum build público ainda"
+      setErro(e instanceof Error ? e.message : "Não foi possível carregar o feed")
     } finally {
       setter(false)
     }
-  }, [])
+  }, [sort])
 
   useEffect(() => { load(0) }, [load])
 
@@ -231,8 +252,32 @@ export default function FeedPage() {
         </div>
       </div>
 
+      {/* ── Ordem ────────────────────────────────────────────────────── */}
+      <div className="flex rounded-lg border border-border bg-surface p-1 self-start" role="group" aria-label="Ordem do feed">
+        {([["relevante", "Em alta"], ["recentes", "Recentes"]] as const).map(([k, rotulo]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => setSort(k)}
+            aria-pressed={sort === k}
+            className={`rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors ${
+              sort === k ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {rotulo}
+          </button>
+        ))}
+      </div>
+
       {/* ── Grid ─────────────────────────────────────────────────────── */}
-      {loading ? (
+      {erro && veiculos.length === 0 && !loading ? (
+        <div className="flex flex-col items-center gap-3 py-24 text-center" role="alert">
+          <AlertCircle className="size-10 text-red" />
+          <p className="font-semibold text-foreground">Não foi possível carregar o feed</p>
+          <p className="text-sm text-muted-foreground">{erro}</p>
+          <button onClick={() => load(0)} className="text-sm text-purple hover:underline">Tentar de novo</button>
+        </div>
+      ) : loading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1,2,3,4,5,6].map(i => (
             <div key={i} className="h-[320px] animate-pulse rounded-2xl border border-border bg-surface" />
@@ -259,6 +304,9 @@ export default function FeedPage() {
             ))}
           </div>
 
+          {erro && (
+            <p className="text-center text-sm text-red" role="alert">{erro}</p>
+          )}
           {hasMore && (
             <button
               onClick={() => load(offset)}
