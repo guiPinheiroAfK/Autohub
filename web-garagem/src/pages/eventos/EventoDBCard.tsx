@@ -1,4 +1,5 @@
 import { MapPin, ExternalLink } from "lucide-react"
+import { linkSeguro } from "@/lib/link"
 import { cn } from "@/lib/utils"
 import { MESES } from "./constants"
 import { parseData } from "./datas"
@@ -49,8 +50,8 @@ export function EventoDBCard({ evento }: { evento: EventoDB }) {
         )}
 
         <div className="flex items-center gap-2 flex-wrap">
-          {evento.url && (
-            <a href={evento.url} target="_blank" rel="noopener noreferrer"
+          {linkSeguro(evento.url) && (
+            <a href={linkSeguro(evento.url)} target="_blank" rel="noopener noreferrer"
                className="flex w-fit items-center gap-1 text-[11px] text-purple hover:underline">
               Site oficial <ExternalLink className="size-3" />
             </a>

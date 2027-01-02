@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { AlertTriangle, Plus, Search, ShoppingBag, Sparkles, Tag, X } from "lucide-react"
+import { AlertCircle, AlertTriangle, Plus, Search, ShoppingBag, Sparkles, Tag, X } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { cn } from "@/lib/utils"
 import type { Anuncio } from "@/pages/marketplace/types"
@@ -16,13 +16,32 @@ export default function MarketplacePage() {
   const { user } = useAuth()
   const [tab, setTab] = useState<"todos" | "meus">("todos")
   const [criandoAnuncio, setCriandoAnuncio] = useState(false)
+  const [editando, setEditando] = useState<Anuncio | null>(null)
   const [anuncioInteresse, setAnuncioInteresse] = useState<Anuncio | null>(null)
 
   const {
-    anuncios, setAnuncios, total, pagina, setPagina, loading,
-    busca, setBusca, categFiltro, condicaoFiltro, carregar, handleBusca, handleFiltro,
+    anuncios, setAnuncios, total, pagina, loading, erro,
+    busca, setBusca, categFiltro, condicaoFiltro,
+    handleBusca, handleFiltro, limpar, irParaPagina, recarregar, filtrando,
   } = useAnuncios()
-  const { meusAnuncios, carregarMeus, handleStatusChange, handlePatrocinar } = useMeusAnuncios()
+  const {
+    meusAnuncios, loadingMeus, erroMeus, carregarMeus,
+    handleStatusChange, handlePatrocinar, handleExcluir, interesses, marcarInteresse,
+  } = useMeusAnuncios()
+
+  // pausado/vendido some de "Todos"; patrocinado sobe para o topo: a lista pública acompanha
+  async function mudarStatus(id: string, status: string) {
+    await handleStatusChange(id, status)
+    recarregar()
+  }
+  async function patrocinar(id: string) {
+    await handlePatrocinar(id)
+    recarregar()
+  }
+
+  async function excluir(a: Anuncio) {
+    if (await handleExcluir(a.id)) setAnuncios(prev => prev.filter(x => x.id !== a.id))
+  }
 
   const totalPaginas = Math.ceil(total / POR_PAGINA)
 
@@ -89,8 +108,11 @@ export default function MarketplacePage() {
           {/* Busca + filtros */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <form onSubmit={handleBusca} className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint-foreground" />
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint-foreground" aria-hidden />
               <input
+                type="search"
+                aria-label="Buscar anúncios"
+                enterKeyHint="search"
                 value={busca}
                 onChange={e => setBusca(e.target.value)}
                 placeholder="Buscar peças, acessórios..."
@@ -99,6 +121,7 @@ export default function MarketplacePage() {
             </form>
 
             <select
+              aria-label="Categoria"
               value={categFiltro}
               onChange={e => handleFiltro(e.target.value, condicaoFiltro)}
               className="rounded-xl border border-border bg-surface px-3 py-2.5 text-[13px] text-foreground focus:border-purple/50 focus:outline-none"
@@ -108,6 +131,7 @@ export default function MarketplacePage() {
             </select>
 
             <select
+              aria-label="Condição"
               value={condicaoFiltro}
               onChange={e => handleFiltro(categFiltro, e.target.value)}
               className="rounded-xl border border-border bg-surface px-3 py-2.5 text-[13px] text-foreground focus:border-purple/50 focus:outline-none"
@@ -118,9 +142,9 @@ export default function MarketplacePage() {
               <option value="recondicionado">Recondicionado</option>
             </select>
 
-            {(categFiltro || condicaoFiltro || busca) && (
+            {filtrando && (
               <button
-                onClick={() => { setBusca(""); handleFiltro("", "") }}
+                onClick={limpar}
                 className="flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground"
               >
                 <X className="size-3.5" /> Limpar
@@ -129,7 +153,13 @@ export default function MarketplacePage() {
           </div>
 
           {/* Grade */}
-          {loading ? (
+          {erro ? (
+            <div className="flex flex-col items-center gap-3 py-20 text-center" role="alert">
+              <AlertCircle className="size-10 text-red" />
+              <p className="text-sm text-muted-foreground">{erro}</p>
+              <button onClick={recarregar} className="text-sm text-purple hover:underline">Tentar de novo</button>
+            </div>
+          ) : loading ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: 9 }).map((_, i) => (
                 <div key={i} className="h-44 animate-pulse rounded-xl bg-surface" />
@@ -138,8 +168,12 @@ export default function MarketplacePage() {
           ) : anuncios.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-20 text-center">
               <ShoppingBag className="size-10 text-faint-foreground" />
-              <p className="text-sm text-muted-foreground">Nenhum anúncio encontrado.</p>
-              {user && (
+              <p className="text-sm text-muted-foreground">
+                {filtrando ? "Nenhum anúncio com esses filtros." : "Nenhum anúncio encontrado."}
+              </p>
+              {filtrando ? (
+                <button onClick={limpar} className="text-sm text-purple hover:underline">Limpar filtros</button>
+              ) : user && (
                 <button
                   onClick={() => setCriandoAnuncio(true)}
                   className="text-sm text-purple hover:underline"
@@ -159,7 +193,7 @@ export default function MarketplacePage() {
                       <>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                           {patrocinados.map(a => (
-                            <AnuncioCard key={a.id} a={a} user={user} onInteresse={setAnuncioInteresse} />
+                            <AnuncioCard key={a.id} a={a} user={user} jaInteressado={interesses.has(a.id)} onInteresse={setAnuncioInteresse} />
                           ))}
                         </div>
                         {normais.length > 0 && (
@@ -174,7 +208,7 @@ export default function MarketplacePage() {
                     {normais.length > 0 && (
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {normais.map(a => (
-                          <AnuncioCard key={a.id} a={a} user={user} onInteresse={setAnuncioInteresse} />
+                          <AnuncioCard key={a.id} a={a} user={user} jaInteressado={interesses.has(a.id)} onInteresse={setAnuncioInteresse} />
                         ))}
                       </div>
                     )}
@@ -188,8 +222,8 @@ export default function MarketplacePage() {
           {totalPaginas > 1 && (
             <div className="flex items-center justify-center gap-2">
               <button
-                disabled={pagina === 0}
-                onClick={() => { const p = pagina - 1; setPagina(p); carregar(p) }}
+                disabled={pagina === 0 || loading}
+                onClick={() => irParaPagina(pagina - 1)}
                 className="rounded-lg border border-border px-3 py-1.5 text-[13px] text-muted-foreground hover:text-foreground disabled:opacity-40"
               >
                 Anterior
@@ -198,8 +232,8 @@ export default function MarketplacePage() {
                 {pagina + 1} / {totalPaginas}
               </span>
               <button
-                disabled={pagina >= totalPaginas - 1}
-                onClick={() => { const p = pagina + 1; setPagina(p); carregar(p) }}
+                disabled={pagina >= totalPaginas - 1 || loading}
+                onClick={() => irParaPagina(pagina + 1)}
                 className="rounded-lg border border-border px-3 py-1.5 text-[13px] text-muted-foreground hover:text-foreground disabled:opacity-40"
               >
                 Próxima
@@ -217,7 +251,17 @@ export default function MarketplacePage() {
 
       {tab === "meus" && user && (
         <div className="flex flex-col gap-4">
-          {meusAnuncios.length === 0 ? (
+          {loadingMeus ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3].map(i => <div key={i} className="h-44 animate-pulse rounded-xl bg-surface" />)}
+            </div>
+          ) : erroMeus ? (
+            <div className="flex flex-col items-center gap-3 py-20 text-center" role="alert">
+              <AlertCircle className="size-10 text-red" />
+              <p className="text-sm text-muted-foreground">{erroMeus}</p>
+              <button onClick={carregarMeus} className="text-sm text-purple hover:underline">Tentar de novo</button>
+            </div>
+          ) : meusAnuncios.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-20 text-center">
               <Tag className="size-10 text-faint-foreground" />
               <p className="text-sm text-muted-foreground">Você ainda não tem anúncios.</p>
@@ -232,10 +276,10 @@ export default function MarketplacePage() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {meusAnuncios.map(a => (
                 <div key={a.id} className="flex flex-col gap-2">
-                  <AnuncioCard a={a} user={user} onStatusChange={handleStatusChange} />
+                  <AnuncioCard a={a} user={user} onStatusChange={mudarStatus} onEditar={setEditando} onExcluir={excluir} />
                   {!a.patrocinado && a.status === "ativo" && (
                     <button
-                      onClick={() => handlePatrocinar(a.id)}
+                      onClick={() => patrocinar(a.id)}
                       className="flex items-center justify-center gap-1.5 rounded-lg border border-amber/30 py-1.5 text-[11px] font-medium text-amber hover:bg-amber-bg transition-colors"
                     >
                       <Sparkles className="size-3" />
@@ -250,12 +294,14 @@ export default function MarketplacePage() {
       )}
 
       {/* Drawer de novo anúncio */}
-      {criandoAnuncio && (
+      {(criandoAnuncio || editando) && (
         <NovoAnuncioDrawer
-          onClose={() => setCriandoAnuncio(false)}
+          key={editando?.id ?? "novo"}
+          anuncio={editando ?? undefined}
+          onClose={() => { setCriandoAnuncio(false); setEditando(null) }}
           onCreated={() => {
             carregarMeus()
-            if (tab === "todos") carregar(0)
+            recarregar()
           }}
         />
       )}
@@ -267,7 +313,8 @@ export default function MarketplacePage() {
           titulo={anuncioInteresse.titulo}
           onClose={() => setAnuncioInteresse(null)}
           onSuccess={() => {
-            // Atualiza contador localmente
+            // Atualiza contador e o botão ("Interesse demonstrado") localmente
+            marcarInteresse(anuncioInteresse.id)
             setAnuncios(prev => prev.map(a =>
               a.id === anuncioInteresse!.id
                 ? { ...a, total_interesses: a.total_interesses + 1 }

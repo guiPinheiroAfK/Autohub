@@ -2,6 +2,7 @@
 import { z } from "zod"
 import bcrypt from "bcryptjs"
 import { sql } from "../../db/client.ts"
+import { urlHttp } from "../../lib/validacao.ts"
 import { enviarVerificacaoEmail, enviarResetSenha } from "../../lib/email.ts"
 import type { AppEnv } from "../../types.ts"
 
@@ -102,7 +103,7 @@ authContaRoutes.patch("/garagem", async (c) => {
   const userId = c.get("userId") as string
   const body = await c.req.json().catch(() => null)
   const schema = z.object({
-    nome: z.string().min(2).max(80).optional(),
+    nome: z.string().trim().min(2).max(80).optional(),
     bio: z.string().max(300).nullable().optional(),
     publica: z.boolean().optional(),
   })
@@ -127,8 +128,8 @@ authContaRoutes.patch("/perfil", async (c) => {
   const userId = c.get("userId") as string
   const body = await c.req.json().catch(() => null)
   const schema = z.object({
-    nome: z.string().min(2).max(120).optional(),
-    avatar_url: z.string().url().nullable().optional(),
+    nome: z.string().trim().min(2).max(120).optional(),
+    avatar_url: urlHttp().nullable().optional(),
   })
   const parsed = schema.safeParse(body)
   if (!parsed.success) return c.json({ error: "Dados inválidos" }, 400)
@@ -139,4 +140,35 @@ authContaRoutes.patch("/perfil", async (c) => {
 
   const [u] = await sql`SELECT id, nome, email, avatar_url FROM usuarios WHERE id = ${userId}`
   return c.json({ usuario: u })
+})
+
+// Exportado para teste. Conta só-Google não tem senha atual: cria a primeira sem pedir.
+export const trocaSenhaSchema = z.object({
+  senha_atual: z.string().min(1).optional(),
+  nova_senha: z.string().min(8).max(200),
+})
+
+// PATCH /api/auth/senha — trocar a senha estando logado
+authContaRoutes.patch("/senha", async (c) => {
+  const userId = c.get("userId") as string
+  const body = await c.req.json().catch(() => null)
+  const parsed = trocaSenhaSchema.safeParse(body)
+  if (!parsed.success) return c.json({ error: "A nova senha precisa de pelo menos 8 caracteres" }, 400)
+  const { senha_atual, nova_senha } = parsed.data
+
+  const [u] = await sql`SELECT hashed_password FROM usuarios WHERE id = ${userId}`
+  if (!u) return c.json({ error: "Usuário não encontrado" }, 404)
+
+  const temSenha = u.hashed_password !== "google_oauth_no_password"
+  if (temSenha) {
+    if (!senha_atual) return c.json({ error: "Informe a senha atual" }, 400)
+    const confere = await bcrypt.compare(senha_atual, u.hashed_password as string)
+    if (!confere) return c.json({ error: "Senha atual incorreta" }, 400)
+  }
+
+  const hashed = await bcrypt.hash(nova_senha, 12)
+  await sql`UPDATE usuarios SET hashed_password = ${hashed} WHERE id = ${userId}`
+  // links de redefinição pendentes deixam de valer depois de uma troca
+  await sql`UPDATE senha_resets SET usado = true WHERE usuario_id = ${userId} AND usado = false`
+  return c.json({ ok: true })
 })

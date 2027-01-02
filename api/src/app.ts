@@ -85,6 +85,7 @@ api.get("/auth/me", async (c) => {
     const userId = c.get("userId") as string
     const [usuario] = await sql`
         SELECT u.id, u.nome, u.email, u.avatar_url, u.email_verificado, u.criado_em,
+               (u.hashed_password <> 'google_oauth_no_password') as tem_senha,
                g.id as garagem_id, g.slug as garagem_slug, g.nome as garagem_nome,
                g.bio as garagem_bio, g.publica as garagem_publica
         FROM usuarios u
@@ -99,6 +100,8 @@ api.get("/auth/me", async (c) => {
         email: usuario.email,
         avatarUrl: usuario.avatar_url,
         emailVerificado: usuario.email_verificado,
+        // contas criadas só pelo Google não têm senha: a tela de configurações muda o formulário
+        temSenha: usuario.tem_senha,
         admin: isAdmin(usuario.email),
         garagem: {
             id: usuario.garagem_id,

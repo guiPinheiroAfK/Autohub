@@ -12,8 +12,11 @@ interface AuthUser {
   id: string
   nome: string
   email: string
-  avatarUrl?: string
+  avatarUrl?: string | null
   admin?: boolean
+  emailVerificado?: boolean
+  /** false em conta criada só pelo Google (ainda sem senha) */
+  temSenha?: boolean
   garagem: {
     id: string
     slug: string

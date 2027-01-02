@@ -1,38 +1,62 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { X } from "lucide-react"
 import { api } from "@/lib/api/client"
-import type { Moeda } from "./types"
+import type { Anuncio, Moeda } from "./types"
 import { CATEGORIAS_ARRAY, MOEDAS } from "./constants"
 
-export function NovoAnuncioDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const [titulo, setTitulo] = useState("")
-  const [descricao, setDescricao] = useState("")
-  const [preco, setPreco] = useState("")
-  const [moeda, setMoeda] = useState<Moeda>("BRL")
-  const [categoria, setCategoria] = useState("outro")
-  const [condicao, setCondicao] = useState("usado")
-  const [localizacao, setLocalizacao] = useState("")
+/** Cria um anúncio, ou edita `anuncio` quando ele vem (PATCH). */
+export function NovoAnuncioDrawer({ anuncio, onClose, onCreated }: { anuncio?: Anuncio; onClose: () => void; onCreated: () => void }) {
+  const editando = Boolean(anuncio)
+  const [titulo, setTitulo] = useState(anuncio?.titulo ?? "")
+  const [descricao, setDescricao] = useState(anuncio?.descricao ?? "")
+  const [preco, setPreco] = useState(anuncio?.preco != null ? String(Number(anuncio.preco)) : "")
+  const [moeda, setMoeda] = useState<Moeda>(anuncio?.moeda ?? "BRL")
+  const [categoria, setCategoria] = useState(anuncio?.categoria ?? "outro")
+  const [condicao, setCondicao] = useState<string>(anuncio?.condicao ?? "usado")
+  const [localizacao, setLocalizacao] = useState(anuncio?.localizacao ?? "")
+
+  // Esc fecha, como o clique fora
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose() }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [onClose])
   const [saving, setSaving] = useState(false)
   const [erro, setErro] = useState("")
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (titulo.trim().length < 3) { setErro("Título muito curto."); return }
+    const valor = preco.trim() ? Number(preco.replace(",", ".")) : null
+    if (valor !== null && !(valor > 0)) { setErro("Preço inválido: use um número maior que zero ou deixe em branco."); return }
     setSaving(true); setErro("")
     try {
-      await api.post("/api/marketplace", {
-        titulo: titulo.trim(),
-        descricao: descricao.trim() || undefined,
-        preco: preco ? Number(preco) : undefined,
-        moeda,
-        categoria,
-        condicao,
-        localizacao: localizacao.trim() || undefined,
-      })
+      if (anuncio) {
+        // null apaga o campo na edição
+        await api.patch(`/api/marketplace/${anuncio.id}`, {
+          titulo: titulo.trim(),
+          descricao: descricao.trim() || null,
+          preco: valor,
+          moeda,
+          categoria,
+          condicao,
+          localizacao: localizacao.trim() || null,
+        })
+      } else {
+        await api.post("/api/marketplace", {
+          titulo: titulo.trim(),
+          descricao: descricao.trim() || undefined,
+          preco: valor ?? undefined,
+          moeda,
+          categoria,
+          condicao,
+          localizacao: localizacao.trim() || undefined,
+        })
+      }
       onCreated()
       onClose()
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro ao criar anúncio")
+      setErro(e instanceof Error ? e.message : editando ? "Erro ao salvar anúncio" : "Erro ao criar anúncio")
     } finally {
       setSaving(false)
     }
@@ -44,10 +68,10 @@ export function NovoAnuncioDrawer({ onClose, onCreated }: { onClose: () => void;
       <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" onClick={onClose} />
 
       {/* Drawer */}
-      <div className="fixed bottom-0 left-0 right-0 z-50 flex flex-col gap-0 rounded-t-2xl border-t border-border bg-surface shadow-xl sm:bottom-auto sm:left-auto sm:right-8 sm:top-20 sm:w-[460px] sm:rounded-2xl sm:border">
+      <div role="dialog" aria-modal="true" aria-labelledby="novo-anuncio-titulo" className="fixed bottom-0 left-0 right-0 z-50 flex flex-col gap-0 rounded-t-2xl border-t border-border bg-surface shadow-xl sm:bottom-auto sm:left-auto sm:right-8 sm:top-20 sm:w-[460px] sm:rounded-2xl sm:border">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <h2 className="font-display text-base font-semibold text-foreground">Novo anúncio</h2>
-          <button onClick={onClose} className="text-faint-foreground hover:text-foreground">
+          <h2 id="novo-anuncio-titulo" className="font-display text-base font-semibold text-foreground">{editando ? "Editar anúncio" : "Novo anúncio"}</h2>
+          <button onClick={onClose} aria-label="Fechar" className="text-faint-foreground hover:text-foreground">
             <X className="size-5" />
           </button>
         </div>
@@ -151,7 +175,7 @@ export function NovoAnuncioDrawer({ onClose, onCreated }: { onClose: () => void;
               disabled={saving}
               className="flex-1 rounded-lg bg-purple py-2.5 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
-              {saving ? "Publicando..." : "Publicar anúncio"}
+              {saving ? (editando ? "Salvando..." : "Publicando...") : (editando ? "Salvar alterações" : "Publicar anúncio")}
             </button>
           </div>
         </form>

@@ -27,23 +27,42 @@ function timeAgo(iso: string) {
   return `${Math.floor(h / 24)}d`
 }
 
+// O Header remonta a cada troca de Layout (garagem pública, loja, área logada):
+// guarda a última contagem por 30s para não pedir de novo a cada navegação.
+let contagemCache: { valor: number; em: number; token: string | null } | null = null
+const CACHE_MS = 30_000
+const tokenAtual = () => localStorage.getItem("autohub_token")
+/** cache só vale para a mesma sessão (trocar de conta não herda a contagem) */
+const cacheValido = () => contagemCache && contagemCache.token === tokenAtual() ? contagemCache : null
+
 function NotifDropdown() {
   const { t } = useLang()
   const [open, setOpen] = useState(false)
   const [notifs, setNotifs] = useState<Notif[]>([])
-  const [naoLidas, setNaoLidas] = useState(0)
+  const [naoLidas, setNaoLidasState] = useState(() => cacheValido()?.valor ?? 0)
+  const setNaoLidas = (v: number | ((p: number) => number)) => setNaoLidasState(p => {
+    const novo = typeof v === "function" ? v(p) : v
+    contagemCache = { valor: novo, em: Date.now(), token: tokenAtual() }
+    return novo
+  })
   const [loading, setLoading] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     function fetchCount() {
+      // aba escondida não consulta; ao voltar, o visibilitychange pede de novo
+      if (document.hidden) return
+      const c = cacheValido()
+      if (c && Date.now() - c.em < CACHE_MS) return
       api.get<{ nao_lidas: number }>("/api/social/notificacoes")
         .then(r => setNaoLidas(r.nao_lidas))
         .catch(() => {})
     }
     fetchCount()
     const id = setInterval(fetchCount, 60000)
-    return () => clearInterval(id)
+    document.addEventListener("visibilitychange", fetchCount)
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", fetchCount) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {

@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react"
+import { linkSeguro } from "@/lib/link"
+import { imagemOtimizada } from "@/lib/cloudinary"
 import { useParams, Link } from "react-router-dom"
 import { ExternalLink, AtSign, MessageCircle, Globe, Store, Tag, Clock } from "lucide-react"
 import { api } from "@/lib/api/client"
+import { formatPreco, timeAgo } from "@/pages/marketplace/format"
+import { CATEGORIAS } from "@/pages/marketplace/constants"
+import type { Moeda } from "@/pages/marketplace/types"
 
 interface Loja {
   id: string
@@ -23,8 +28,8 @@ interface Loja {
 interface AnuncioLoja {
   id: string
   titulo: string
-  preco?: number | null
-  moeda: string
+  preco?: number | string | null
+  moeda: Moeda
   categoria: string
   condicao: string
   status: string
@@ -32,28 +37,8 @@ interface AnuncioLoja {
   criado_em: string
 }
 
-const CATEGORIAS: Record<string, string> = {
-  motor: "Motor", suspensao: "Suspensão", freios: "Freios", eletrica: "Elétrica",
-  carroceria: "Carroceria", rodas: "Rodas", interior: "Interior",
-  acessorios: "Acessórios", veiculo_completo: "Veículo Completo", outro: "Outro",
-}
 
-function formatPreco(preco: number | null | undefined, moeda: string) {
-  if (!preco) return "A combinar"
-  if (moeda === "BRL") return `R$ ${preco.toLocaleString("pt-BR", { minimumFractionDigits: 0 })}`
-  if (moeda === "USD") return `US$ ${preco.toLocaleString("en-US", { minimumFractionDigits: 0 })}`
-  if (moeda === "PYG") return `₲ ${preco.toLocaleString("es-PY", { minimumFractionDigits: 0 })}`
-  return `${preco}`
-}
 
-function timeAgo(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime()
-  const d = Math.floor(diff / 86400000)
-  if (d === 0) return "hoje"
-  if (d === 1) return "ontem"
-  if (d < 30) return `${d} dias atrás`
-  return `${Math.floor(d / 30)} meses atrás`
-}
 
 export default function LojaPage() {
   const { garagemSlug } = useParams<{ garagemSlug: string }>()
@@ -100,8 +85,9 @@ export default function LojaPage() {
       <div className="relative">
         {loja.banner_url ? (
           <img
-            src={loja.banner_url}
+            src={imagemOtimizada(loja.banner_url, 1280)}
             alt={loja.nome}
+            decoding="async"
             className="h-48 w-full rounded-2xl object-cover border border-border"
           />
         ) : (
@@ -114,8 +100,9 @@ export default function LojaPage() {
         {loja.logo_url && (
           <div className="absolute -bottom-6 left-5">
             <img
-              src={loja.logo_url}
+              src={imagemOtimizada(loja.logo_url, 128)}
               alt="logo"
+              decoding="async"
               className="size-16 rounded-xl border-2 border-border bg-surface object-cover shadow-lg"
             />
           </div>
@@ -161,9 +148,9 @@ export default function LojaPage() {
                 WhatsApp
               </a>
             )}
-            {loja.website && (
+            {linkSeguro(loja.website) && (
               <a
-                href={loja.website}
+                href={linkSeguro(loja.website)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[12px] text-muted-foreground hover:text-foreground transition-colors"

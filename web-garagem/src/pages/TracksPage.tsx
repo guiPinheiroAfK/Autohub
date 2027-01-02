@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { Flag, Clock, ChevronRight, Route, Gauge, Plus, BadgeCheck, User, MapPin } from "lucide-react"
 import { api } from "@/lib/api/client"
 import { useAuth } from "@/context/AuthContext"
-import { CriarDestinoModal } from "@/components/shared/CriarDestinoModal"
 import type { Rota } from "@/types/tracks"
+
+// O modal traz o Leaflet (mapa + CSS): só baixa quando alguém clica em criar destino.
+const CriarDestinoModal = lazy(() =>
+  import("@/components/shared/CriarDestinoModal").then((m) => ({ default: m.CriarDestinoModal })))
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -203,11 +206,13 @@ export default function TracksPage() {
       </p>
 
       {modalAberto && (
-        <CriarDestinoModal
-          isAdmin={!!user?.admin}
-          onClose={() => setModalAberto(false)}
-          onCriado={(rota) => { setRotas((prev) => [rota, ...prev]); setModalAberto(false) }}
-        />
+        <Suspense fallback={null}>
+          <CriarDestinoModal
+            isAdmin={!!user?.admin}
+            onClose={() => setModalAberto(false)}
+            onCriado={(rota) => { setRotas((prev) => [rota, ...prev]); setModalAberto(false) }}
+          />
+        </Suspense>
       )}
     </div>
   )
