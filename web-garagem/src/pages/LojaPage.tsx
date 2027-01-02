@@ -87,7 +87,7 @@ export default function LojaPage() {
     <div className="flex flex-col items-center gap-4 py-24 text-center">
       <Store className="size-10 text-faint-foreground" />
       <p className="font-semibold text-foreground">Loja não encontrada</p>
-      <p className="text-sm text-muted-foreground">{erro ?? "Esta loja não existe ou não está disponível."}</p>
+      <p className="text-sm text-muted-foreground">{erro && erro !== "Loja não encontrada" ? erro : "O link pode estar errado ou a loja não está mais disponível."}</p>
       <Link to="/marketplace" className="text-sm text-purple hover:underline">
         Voltar ao marketplace
       </Link>

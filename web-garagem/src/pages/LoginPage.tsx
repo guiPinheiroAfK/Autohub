@@ -40,7 +40,8 @@ function WheelSVG({ size = 56, opacity = 1 }: { size?: number; opacity?: number 
   )
 }
 
-const API_ORIGIN = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://localhost:8000" : "")
+// VITE_API_URL é só do proxy do Vite e não pode entrar no bundle: em produção o caminho é relativo.
+const API_ORIGIN = import.meta.env.DEV ? "http://localhost:8000" : ""
 
 type Tab = "login" | "register"
 type View = "form" | "esqueci" | "esqueci-ok"
@@ -219,9 +220,11 @@ export default function LoginPage() {
                   Digite seu e-mail e enviaremos um link para redefinir a senha.
                 </p>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">E-mail</label>
+                  <label htmlFor="esqueci-email" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">E-mail</label>
                   <input
+                    id="esqueci-email"
                     type="email"
+                    autoComplete="email"
                     required
                     value={email}
                     onChange={e => setEmail(e.target.value)}
@@ -271,6 +274,7 @@ export default function LoginPage() {
                     key={t}
                     type="button"
                     onClick={() => { setTab(t); setError(null) }}
+                    aria-pressed={tab === t}
                     className={[
                       "flex-1 rounded-md py-1.5 text-sm font-medium transition-colors",
                       tab === t
@@ -286,9 +290,11 @@ export default function LoginPage() {
               <form onSubmit={handleSubmit} className="flex flex-col gap-4">
                 {tab === "register" && (
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">Nome</label>
+                    <label htmlFor="login-nome" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">Nome</label>
                     <input
+                      id="login-nome"
                       type="text"
+                      autoComplete="name"
                       required
                       minLength={2}
                       value={nome}
@@ -300,9 +306,11 @@ export default function LoginPage() {
                 )}
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">E-mail</label>
+                  <label htmlFor="login-email" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">E-mail</label>
                   <input
+                    id="login-email"
                     type="email"
+                    autoComplete="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -313,7 +321,7 @@ export default function LoginPage() {
 
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">Senha</label>
+                    <label htmlFor="login-senha" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">Senha</label>
                     {tab === "login" && (
                       <button
                         type="button"
@@ -326,7 +334,9 @@ export default function LoginPage() {
                   </div>
                   <div className="relative">
                     <input
+                      id="login-senha"
                       type={showPass ? "text" : "password"}
+                      autoComplete={tab === "login" ? "current-password" : "new-password"}
                       required
                       minLength={8}
                       value={password}
@@ -337,6 +347,7 @@ export default function LoginPage() {
                     <button
                       type="button"
                       onClick={() => setShowPass(v => !v)}
+                      aria-label={showPass ? "Esconder senha" : "Mostrar senha"}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-faint-foreground hover:text-foreground"
                     >
                       {showPass ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
