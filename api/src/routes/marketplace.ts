@@ -31,7 +31,9 @@ marketplacePublicoRoutes.get("/marketplace", async (c) => {
            a.localizacao, a.status, a.criado_em, a.patrocinado, a.patrocinado_ate,
            g.id as garagem_id, g.nome as garagem_nome, g.slug as garagem_slug,
            u.nome as vendedor_nome,
-           (SELECT COUNT(*)::int FROM marketplace_interesses WHERE anuncio_id = a.id) as total_interesses
+           (SELECT COUNT(*)::int FROM marketplace_interesses WHERE anuncio_id = a.id) as total_interesses,
+           -- "Ver loja" só faz sentido se o vendedor criou a loja (senão o link dá 404)
+           EXISTS (SELECT 1 FROM marketplace_lojas l WHERE l.garagem_id = g.id) as tem_loja
     FROM marketplace_anuncios a
     JOIN garagens g ON g.id = a.garagem_id
     JOIN usuarios u ON u.id = g.usuario_id
@@ -47,6 +49,7 @@ marketplacePublicoRoutes.get("/marketplace", async (c) => {
   const [{ total }] = await sql`
     SELECT COUNT(*)::int as total FROM marketplace_anuncios
     WHERE status = 'ativo'
+      AND (NOT patrocinado OR patrocinado_ate IS NULL OR patrocinado_ate > now())
       ${categoria ? sql`AND categoria = ${categoria}` : sql``}
       ${condicao  ? sql`AND condicao  = ${condicao}`  : sql``}
       ${q ? sql`AND (titulo ILIKE ${'%' + q + '%'} OR descricao ILIKE ${'%' + q + '%'})` : sql``}

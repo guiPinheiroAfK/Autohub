@@ -12,6 +12,8 @@ export interface Anuncio {
   garagem_id: string
   garagem_nome: string
   garagem_slug: string
+  /** false quando o vendedor não criou a loja (api antiga não manda: trata como true) */
+  tem_loja?: boolean
   vendedor_nome: string
   total_interesses: number
   patrocinado?: boolean
