@@ -13,6 +13,7 @@ vi.mock("three", async (orig) => {
     capabilities = { getMaxAnisotropy: () => 8, isWebGL2: true }
     domElement = { width: 1280, height: 720 }
     shadowMap = {}
+    extensions = { has: () => false, get: () => null }
     setPixelRatio() {} setSize() {} clear() {} clearDepth() {} dispose() {} forceContextLoss() {} setRenderTarget() {} getRenderTarget() { return null }
     setViewport() {} setScissor() {} setScissorTest() {} setClearColor() {} getPixelRatio() { return 1 }
     getDrawingBufferSize(v: { set: (a: number, b: number) => unknown }) { return v.set(1280, 720) }

@@ -105,6 +105,7 @@ vi.mock("../../audio", () => ({
     setProfile(p: { id: string }) { this.perfis.push(p.id) }
     dispose() { this.fechado = true }
     engine() {} shift() {}
+    precarregar() { return Promise.resolve() }
   },
 }))
 
