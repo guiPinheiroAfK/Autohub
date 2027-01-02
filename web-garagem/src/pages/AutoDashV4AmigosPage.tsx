@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { PortaoDev } from "./autodash-v4/BloqueioDev"
 import { Link, useNavigate } from "react-router-dom"
 import { ArrowLeft, Copy, Flag, Radio, Send, Users } from "lucide-react"
 import { CARROS } from "@/game/autodash/v4/carros"
 import { formatar } from "@/game/autodash/v4/hud"
 import { type Publicado, abrir, gravarNome, lerNome, publicar } from "@/game/autodash/v4/online/fantasma-amigo"
+import { nomeDaConta, useContaDoJogo } from "./autodash-v4/ContaNoLobby"
 import { PISTAS } from "@/game/autodash/v4/pista"
 import { chaveFantasma, lerFantasmaSalvo } from "@/game/autodash/v4/salvos"
 
@@ -25,6 +26,9 @@ export default function AutoDashV4AmigosPage() {
 function Pagina() {
   const nav = useNavigate()
   const [nome, setNome] = useState(lerNome)
+  // sem nome ainda, o da conta do AutoHub (ContaNoLobby.tsx); dá para trocar
+  const { user } = useContaDoJogo()
+  useEffect(() => { if (user) setNome((n) => n || nomeDaConta(user.nome)) }, [user])
   const [publicado, setPublicado] = useState<Record<string, Publicado | "publicando" | "erro">>({})
   const [entrada, setEntrada] = useState("")
   const [erroAbrir, setErroAbrir] = useState<string | null>(null)

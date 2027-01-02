@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils"
 import { Campeonato } from "./Campeonato"
 import { Carreira } from "./Carreira"
 import { Comandos } from "./Comandos"
+import { ContaNoLobby, type EstadoSalvo } from "./ContaNoLobby"
 import { Conquistas } from "./Conquistas"
 import { Controles } from "./Controles"
 import { BOTAO_NEON, FOCO_NEON, PAINEL_NEON, SeletorNeon } from "./estilo"
@@ -148,14 +149,14 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
 
   // progresso na conta (progresso-conta.ts): a cada volta ao lobby, junta o do navegador com o
   // da conta; se chegou coisa da conta, o lobby lê de novo
-  const [conta, setConta] = useState<string | null>(null)
+  const [salvo, setSalvo] = useState<EstadoSalvo>(null)
   const [, setRelido] = useState(0)
   useEffect(() => {
     let vivo = true
     void sincronizarProgresso().then(({ r, mudouAqui }) => {
       if (!vivo) return
-      setConta(r === "sem-conta" ? "Entre na conta do AutoHub para levar o progresso a outro aparelho." : r === "erro" ? "Não deu para falar com a conta agora; o progresso fica neste navegador." : "Progresso salvo na sua conta.")
-      if (mudouAqui) { setE(lerEscolhas()); setRelido((n) => n + 1) }
+      setSalvo(r === "sem-conta" ? "aparelho" : r === "erro" ? "erro" : "conta")
+      if (mudouAqui) { setE(lerEscolhas()); setCorPicape(lerVisual(PICAPE.id).pintura); setRelido((n) => n + 1) }
     })
     return () => { vivo = false }
   }, [])
@@ -214,7 +215,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
   const social = (
     <>
       <Eventos key={janela} desafio={doDia} aoCampeonato={() => setJanela("campeonato")} aoDesafio={() => aoDesafioDoDia(doDia)} aoConquistas={() => setJanela("conquistas")} />
-      <Amigos conta={conta} bloqueado={dev} />
+      <Amigos conta={salvo === "aparelho" ? "Entre na conta do AutoHub (no alto) para levar o progresso a outro aparelho." : null} bloqueado={dev} />
     </>
   )
   const faixa = boasVindas && <BoasVindas aoEscola={irEscola} aoCarreira={() => setJanela("carreira")} aoFechar={fecharFaixa} />
@@ -239,6 +240,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
           <NoCabecalho Icone={Settings} nome="Configurações" curto="Ajustes" onClick={() => setJanela("controles")} />
           <NoCabecalho Icone={Keyboard} nome="Como jogar" curto="Ajuda" onClick={() => setJanela("comandos")} />
           <Link to="/autodash" title="Voltar ao AutoDash 2D" className={NO_CABECALHO}><ArrowLeft className="size-4" /><span className="sr-only lg:not-sr-only">AutoDash 2D</span></Link>
+          <ContaNoLobby salvo={salvo} className="ml-0.5 lg:ml-2" />
         </header>
 
         {/* o miolo não segura o ponteiro: onde não há painel, arrastar gira o carro. A ordem do

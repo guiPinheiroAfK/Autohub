@@ -1,6 +1,6 @@
 // Pacote 3, frente 5: o progresso da V4 na conta. Juntar é pelo melhor de cada coisa.
 import { describe, expect, it } from "vitest"
-import { HISTORICO_NA_CONTA, type Pacote, aplicar, coletar, juntar, juntarChave, sincronizarProgresso, vaiParaConta } from "../progresso-conta"
+import { HISTORICO_NA_CONTA, type Pacote, aplicar, coletar, juntar, juntarChave, juntarDaVez, CHAVE_BASE, sincronizarProgresso, vaiParaConta } from "../progresso-conta"
 
 class Mem {
   m = new Map<string, string>()
@@ -19,7 +19,7 @@ describe("o que vai para a conta", () => {
     expect(vaiParaConta("autodash_v4_opcoes")).toBe(false)
     expect(vaiParaConta("autohub_token")).toBe(false)
     const a = new Mem(); a.setItem("autodash_v4_trofeus", "{}"); a.setItem("autodash_v4_carro", "oni"); a.setItem("autohub_token", "x")
-    expect(Object.keys(coletar(a).chaves)).toEqual(["autodash_v4_trofeus"])
+    expect(Object.keys(coletar(a).chaves)).toEqual(["autodash_v4_trofeus", "autodash_v4_carro"])
   })
   it("o histórico vai cortado nas voltas mais novas", () => {
     const a = new Mem(); a.setItem("autodash_v4_historico", j(Array.from({ length: HISTORICO_NA_CONTA + 50 }, (_, k) => ({ quando: String(k).padStart(5, "0"), sessao: "s", ordem: k }))))
@@ -90,5 +90,30 @@ describe("sincronizar", () => {
     const a = new Mem(); a.setItem("autohub_token", "t"); a.setItem("autodash_v4_trofeus", j({ a: 3 }))
     const r = await sincronizarProgresso(a, (async () => { throw new Error("rede") }) as typeof fetch)
     expect(r.r).toBe("erro"); expect(a.getItem("autodash_v4_trofeus")).toBe(j({ a: 3 }))
+  })
+})
+
+describe("as chaves da vez (carreira, garagem, piloto, carro, nome)", () => {
+  const carreira = (provas: number) => JSON.stringify({ numeros: { provas }, xp: 0, extrato: [] })
+  it("vale quem mudou desde a última vez", () => {
+    expect(juntarDaVez("autodash_v4_carro", "kitsune", "taifu", "kitsune")).toBe("taifu")
+    expect(juntarDaVez("autodash_v4_carro", "brasa", "kitsune", "kitsune")).toBe("brasa")
+  })
+  it("sem base, a conta vale; os dois mudaram, este aparelho", () => {
+    expect(juntarDaVez("autodash_v4_nome", "EU", "CONTA", undefined)).toBe("CONTA")
+    expect(juntarDaVez("autodash_v4_nome", "EU", "CONTA", "VELHO")).toBe("EU")
+  })
+  it("a carreira mudada nos dois fica com a mais adiantada", () => {
+    expect(juntarDaVez("autodash_v4_carreira", carreira(3), carreira(9), carreira(1))).toBe(carreira(9))
+    expect(juntarDaVez("autodash_v4_carreira", carreira(9), carreira(3), undefined)).toBe(carreira(9))
+  })
+  it("a garagem junta carro por carro", () => {
+    const g = (carros: Record<string, unknown>) => JSON.stringify({ v: 1, carros })
+    const r = JSON.parse(juntarDaVez("autodash_v4_visual", g({ a: { p: 2 }, b: { p: 1 } }), g({ a: { p: 1 }, c: { p: 5 } }), g({ a: { p: 1 } }))!)
+    expect(r.carros).toEqual({ a: { p: 2 }, b: { p: 1 }, c: { p: 5 } })
+  })
+  it("a base não vai para a conta", () => {
+    expect(vaiParaConta(CHAVE_BASE)).toBe(false)
+    expect(vaiParaConta("autodash_v4_carreira")).toBe(true)
   })
 })
