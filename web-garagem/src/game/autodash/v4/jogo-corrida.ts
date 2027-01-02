@@ -38,6 +38,7 @@ import { ROTEIRO } from "./guincho3d"
 import { contarVolta } from "./fantasma-alvo"
 import { cerimoniaAtiva } from "./fim-de-corrida"
 import { tocarDoFim } from "./som-champanhe"
+import { rivaisDaAula } from "./jogo-aula"
 
 /**
  * Rivais do zero (O troca o nível; recomeçar também os põe de volta no lugar). Cada um é
@@ -47,6 +48,8 @@ import { tocarDoFim } from "./som-champanhe"
  * dele: a classe é empatada (balanco.test), então o mesmo tempo vale para todos.
  */
 export function criarRivais(jg: Jogo, daGrade = false) {
+  // a aula da abertura (jogo-aula.ts) tem a corrida dela: lançada, com os três do filme
+  if (jg.aulaJogo) { rivaisDaAula(jg); return }
   const nivel = jg.online || jg.temTransito || jg.temDrift || jg.arrancada ? null : jg.nivelRivais, pista = jg.pista.def.id, carro = jg.carro.id
   // corrida (corrida.ts): primeiro a classificação, sozinho e sem semáforo; a grade vem depois
   if (!daGrade) jg.irParaGradeEm = null

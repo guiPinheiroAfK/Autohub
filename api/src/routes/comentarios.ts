@@ -13,7 +13,7 @@ comentariosPublicoRoutes.get("/:veiculoId", async (c) => {
   if (!v || v.visibilidade !== "publico") return c.json({ error: "Não encontrado" }, 404)
 
   const comentarios = await sql`
-    SELECT c.id, c.texto, c.criado_em,
+    SELECT c.id, c.texto, c.criado_em, c.usuario_id as autor_id,
            u.nome as autor_nome, u.avatar_url as autor_avatar
     FROM comentarios c
     JOIN usuarios u ON u.id = c.usuario_id
@@ -28,25 +28,6 @@ comentariosPublicoRoutes.get("/:veiculoId", async (c) => {
 // Montado em /api/comentarios no grupo protegido do app.ts
 // Separado do público para não colidir no GET
 export const comentariosAuthRoutes = new Hono<AppEnv>()
-
-// GET é público — não usa auth do grupo pai
-comentariosAuthRoutes.get("/:veiculoId", async (c) => {
-  const { veiculoId } = c.req.param()
-
-  const [v] = await sql`SELECT visibilidade FROM veiculos WHERE id = ${veiculoId}`
-  if (!v || v.visibilidade !== "publico") return c.json({ error: "Não encontrado" }, 404)
-
-  const comentarios = await sql`
-    SELECT c.id, c.texto, c.criado_em,
-           u.nome as autor_nome, u.avatar_url as autor_avatar
-    FROM comentarios c
-    JOIN usuarios u ON u.id = c.usuario_id
-    WHERE c.veiculo_id = ${veiculoId}
-    ORDER BY c.criado_em ASC
-    LIMIT 100
-  `
-  return c.json(comentarios)
-})
 
 // POST /:veiculoId
 comentariosAuthRoutes.post("/:veiculoId", async (c) => {
@@ -74,7 +55,7 @@ comentariosAuthRoutes.post("/:veiculoId", async (c) => {
 
   // Notifica o dono do build se for outro usuário
   const [garagem] = await sql`
-    SELECT g.usuario_id FROM garagens g
+    SELECT g.usuario_id, g.slug FROM garagens g
                                JOIN veiculos v ON v.garagem_id = g.id
     WHERE v.id = ${veiculoId}
   `
@@ -86,13 +67,14 @@ comentariosAuthRoutes.post("/:veiculoId", async (c) => {
                'update_build',
                ${`${user.nome} comentou no seu build`},
                ${texto.slice(0, 120)},
-               ${`/g/.../${veiculoId}`}
+               ${`/g/${garagem.slug}/${veiculoId}`}
              )
     `
   }
 
   return c.json({
     ...comentario,
+    autor_id: userId,
     autor_nome: user.nome,
     autor_avatar: user.avatar_url,
   }, 201)

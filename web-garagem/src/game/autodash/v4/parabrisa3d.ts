@@ -5,10 +5,11 @@
 // Duas malhas: o vidro (as gotas são todas do shader, que sabe onde o limpador acabou de passar:
 // estudo 22, frente 6) e as duas palhetas juntas. Nada disso existe no seco nem nas câmeras de fora.
 import {
-  BoxGeometry, type BufferGeometry, type Camera, Color, Float32BufferAttribute, FramebufferTexture, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector2,
+  BoxGeometry, type BufferGeometry, type Camera, Color, Float32BufferAttribute, FramebufferTexture, Group, Mesh, PlaneGeometry, ShaderMaterial, UnsignedByteType, Vector2,
   Vector3, type WebGLRenderer,
 } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { SAIDA_CRUA } from "./graficos"
 
 export interface Vidro { base: Vector3; topo: Vector3; largura: number }
 
@@ -102,6 +103,7 @@ const FRAG = /* glsl */ `
   uniform sampler2D uQuadro;
   uniform vec2 uOrigem;
   uniform vec2 uTamQuadro;
+  uniform float uQuadroLinear;
   uniform float uRefrPx;
   uniform vec3 uCeu;
   uniform vec3 uChao;
@@ -192,6 +194,8 @@ const FRAG = /* glsl */ `
     if (uUsaQuadro > 0.5) {
       vec2 sc = (gl_FragCoord.xy - uOrigem - n * uRefrPx) / uTamQuadro;
       fundo = texture2D(uQuadro, clamp(sc, vec2(0.001), vec2(0.999))).rgb;
+      // a textura do acabamento é linear: volta para o sRGB cru em que este shader pensa
+      if (uQuadroLinear > 0.5) fundo = sRGBTransferOETF(vec4(fundo, 1.0)).rgb;
     } else {
       fundo = mix(uChao, uCeu, clamp(0.5 - n.y * 0.6, 0.0, 1.0));
     }
@@ -200,6 +204,7 @@ const FRAG = /* glsl */ `
     vec3 cor = fundo * (1.0 - 0.5 * borda) + vec3(0.35 * brilho) * uLuz;
     cor = mix(cor, vec3(0.93, 0.95, 0.98) * uLuz, neve);
     gl_FragColor = vec4(cor, clamp(cob, 0.0, 1.0) * (uUsaQuadro > 0.5 ? 0.97 : 0.8));
+    ${SAIDA_CRUA}
   }
 `
 const VERT = /* glsl */ `
@@ -228,7 +233,7 @@ const VERT_PALHETA = /* glsl */ `
 const FRAG_PALHETA = /* glsl */ `
   uniform float uLuz;
   varying float vLuz;
-  void main() { gl_FragColor = vec4(vec3(0.07, 0.075, 0.08) * vLuz * uLuz + vec3(0.015), 1.0); }
+  void main() { gl_FragColor = vec4(vec3(0.07, 0.075, 0.08) * vLuz * uLuz + vec3(0.015), 1.0); ${SAIDA_CRUA} }
 `
 
 /** Uma palheta deitada em +x a partir do pivô: a mola no pivô, o braço até a ponta e a borracha. */
@@ -285,7 +290,7 @@ export class ParaBrisaMolhado {
         uTau: { value: this.tau }, uIda: { value: this.ida }, uCiclo: { value: this.ciclo }, uIdaAntes: { value: this.ida }, uCicloAntes: { value: 1e4 },
         uForca: { value: 0 }, uLuz: { value: escuro ? 0.45 : 1 }, uT: { value: 0 }, uVida1: { value: (neve ? LIMPADOR.encheNeve : LIMPADOR.enche) * GOTAS.enche }, uFluxo: { value: 0 }, uDeriva: { value: 0 }, uVelY: { value: -GOTAS.escorre.desce },
         uAng: { value: LIMPADOR.de }, uGira: { value: 0 }, uNeve: { value: neve ? 1 : 0 },
-        uUsaQuadro: { value: 0 }, uQuadro: { value: null }, uOrigem: { value: new Vector2() }, uTamQuadro: { value: new Vector2(1, 1) }, uRefrPx: { value: 20 },
+        uUsaQuadro: { value: 0 }, uQuadro: { value: null }, uOrigem: { value: new Vector2() }, uTamQuadro: { value: new Vector2(1, 1) }, uQuadroLinear: { value: 0 }, uRefrPx: { value: 20 },
         uCeu: { value: new Color(ceu) }, uChao: { value: new Color(chao) },
       },
     })
@@ -325,7 +330,24 @@ export class ParaBrisaMolhado {
    */
   private copiar(r: WebGLRenderer, cam: Camera) {
     const u = this.mat.uniforms
-    if (!this.refrata || r.getRenderTarget() !== null || (u.uForca.value as number) < 0.02) { u.uUsaQuadro.value = 0; return }
+    // no Médio e no Alto a cena vai para a textura do acabamento (acabamento.ts). Com MSAA o WebGL2
+    // não copia do framebuffer multiamostrado: o vidro lê a textura já resolvida do quadro anterior
+    // (a cena de agora vai para o renderbuffer, não para ela; um quadro de atraso não se vê). Com o
+    // "multisampled render to texture" do celular a textura é a do desenho: fundo falso. Sem MSAA, a
+    // cópia sai no tipo dela (HalfFloat). Outro alvo qualquer (o retrovisor): fundo falso
+    const alvo = r.getRenderTarget(), doAcabamento = alvo?.texture?.name === "Acabamento.cena"
+    if (!this.refrata || (alvo !== null && !doAcabamento) || (u.uForca.value as number) < 0.02) { u.uUsaQuadro.value = 0; return }
+    u.uQuadroLinear.value = alvo ? 1 : 0
+    if (alvo && alvo.samples > 0) {
+      if (r.extensions.has("WEBGL_multisampled_render_to_texture")) { u.uUsaQuadro.value = 0; return }
+      u.uQuadro.value = alvo.texture
+      ;(u.uOrigem.value as Vector2).set(0, 0)
+      ;(u.uTamQuadro.value as Vector2).set(alvo.width, alvo.height)
+      u.uRefrPx.value = alvo.height * GOTAS.refrata
+      u.uUsaQuadro.value = 1
+      return
+    }
+    const tipo = alvo ? alvo.texture.type : UnsignedByteType
     try {
       const buf = r.getDrawingBufferSize(this.tela), W = buf.x, H = buf.y
       const g = this.vidro.geometry as PlaneGeometry, a = g.parameters.width / 2, b = g.parameters.height / 2
@@ -344,9 +366,10 @@ export class ParaBrisaMolhado {
       // a textura em degraus de 64 px: muda pouco, e nunca maior que a tela
       const tw = Math.min(W, Math.ceil((x1 - x0) / 64) * 64), th = Math.min(H, Math.ceil((y1 - y0) / 64) * 64)
       const q = this.quadro
-      if (!q || q.image.width < tw || q.image.height < th || q.image.width > tw * 1.6 || q.image.height > th * 1.6) {
+      if (!q || q.type !== tipo || q.image.width < tw || q.image.height < th || q.image.width > tw * 1.6 || q.image.height > th * 1.6) {
         q?.dispose()
         this.quadro = new FramebufferTexture(tw, th)
+        this.quadro.type = tipo
       }
       const t = this.quadro!, ox = Math.min(x0, W - t.image.width), oy = Math.min(y0, H - t.image.height)
       ;(u.uOrigem.value as Vector2).set(ox, oy)

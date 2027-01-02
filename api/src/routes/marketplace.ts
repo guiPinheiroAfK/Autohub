@@ -20,6 +20,17 @@ const anuncioSchema = z.object({
   localizacao: z.string().max(100).optional(),
 })
 
+/** Edição: tudo opcional; descrição, preço e localização aceitam null para apagar. */
+export const edicaoSchema = z.object({
+  titulo:      z.string().trim().min(3).max(120).optional(),
+  descricao:   z.string().max(1000).nullable().optional(),
+  preco:       z.number().positive().nullable().optional(),
+  moeda:       z.enum(MOEDAS).optional(),
+  categoria:   z.enum(CATEGORIAS).optional(),
+  condicao:    z.enum(CONDICOES).optional(),
+  localizacao: z.string().max(100).nullable().optional(),
+})
+
 // GET /marketplace — listagem pública com filtros
 marketplacePublicoRoutes.get("/marketplace", async (c) => {
   const { categoria, condicao, q, limit = "20", offset = "0" } = c.req.query()
@@ -31,7 +42,9 @@ marketplacePublicoRoutes.get("/marketplace", async (c) => {
            a.localizacao, a.status, a.criado_em, a.patrocinado, a.patrocinado_ate,
            g.id as garagem_id, g.nome as garagem_nome, g.slug as garagem_slug,
            u.nome as vendedor_nome,
-           (SELECT COUNT(*)::int FROM marketplace_interesses WHERE anuncio_id = a.id) as total_interesses
+           (SELECT COUNT(*)::int FROM marketplace_interesses WHERE anuncio_id = a.id) as total_interesses,
+           -- "Ver loja" só faz sentido se o vendedor criou a loja (senão o link dá 404)
+           EXISTS (SELECT 1 FROM marketplace_lojas l WHERE l.garagem_id = g.id) as tem_loja
     FROM marketplace_anuncios a
     JOIN garagens g ON g.id = a.garagem_id
     JOIN usuarios u ON u.id = g.usuario_id
@@ -47,6 +60,7 @@ marketplacePublicoRoutes.get("/marketplace", async (c) => {
   const [{ total }] = await sql`
     SELECT COUNT(*)::int as total FROM marketplace_anuncios
     WHERE status = 'ativo'
+      AND (NOT patrocinado OR patrocinado_ate IS NULL OR patrocinado_ate > now())
       ${categoria ? sql`AND categoria = ${categoria}` : sql``}
       ${condicao  ? sql`AND condicao  = ${condicao}`  : sql``}
       ${q ? sql`AND (titulo ILIKE ${'%' + q + '%'} OR descricao ILIKE ${'%' + q + '%'})` : sql``}
@@ -58,8 +72,8 @@ marketplacePublicoRoutes.get("/marketplace", async (c) => {
 // GET /marketplace/:id — detalhes públicos
 marketplacePublicoRoutes.get("/marketplace/:id", async (c, next) => {
   const { id } = c.req.param()
-  // "meus" é rota protegida — deixa passar para o próximo handler
-  if (id === "meus") return next()
+  // "meus" e "meus-interesses" são rotas protegidas — deixa passar para o próximo handler
+  if (id === "meus" || id === "meus-interesses") return next()
 
   const [anuncio] = await sql`
     SELECT a.id, a.titulo, a.descricao, a.preco, a.moeda, a.categoria, a.condicao,
@@ -83,13 +97,31 @@ marketplaceRoutes.get("/meus", async (c) => {
   const [garagem] = await sql`SELECT id FROM garagens WHERE usuario_id = ${userId}`
   if (!garagem) return c.json({ anuncios: [] })
 
+  // Mesmas colunas da listagem pública: sem garagem_id o card não reconhecia o dono
+  // (sumia o menu de status e aparecia "Tenho interesse" no próprio anúncio), e sem
+  // patrocinado o botão "Patrocinar" voltava depois de patrocinar.
   const anuncios = await sql`
-    SELECT id, titulo, preco, moeda, categoria, condicao, status, criado_em
-    FROM marketplace_anuncios
-    WHERE garagem_id = ${garagem.id}
-    ORDER BY criado_em DESC
+    SELECT a.id, a.titulo, a.descricao, a.preco, a.moeda, a.categoria, a.condicao,
+           a.localizacao, a.status, a.criado_em, a.patrocinado, a.patrocinado_ate,
+           g.id as garagem_id, g.nome as garagem_nome, g.slug as garagem_slug,
+           u.nome as vendedor_nome,
+           (SELECT COUNT(*)::int FROM marketplace_interesses WHERE anuncio_id = a.id) as total_interesses,
+           EXISTS (SELECT 1 FROM marketplace_lojas l WHERE l.garagem_id = g.id) as tem_loja
+    FROM marketplace_anuncios a
+    JOIN garagens g ON g.id = a.garagem_id
+    JOIN usuarios u ON u.id = g.usuario_id
+    WHERE a.garagem_id = ${garagem.id}
+    ORDER BY a.criado_em DESC
   `
   return c.json({ anuncios })
+})
+
+// GET /api/marketplace/meus-interesses — ids dos anúncios em que o usuário demonstrou
+// interesse. Uma requisição para a página toda (antes cada card pedia o seu).
+marketplaceRoutes.get("/meus-interesses", async (c) => {
+  const userId = c.get("userId") as string
+  const rows = await sql`SELECT anuncio_id FROM marketplace_interesses WHERE usuario_id = ${userId}`
+  return c.json({ anuncios: rows.map((r) => r.anuncio_id as string) })
 })
 
 // POST /api/marketplace — criar anúncio
@@ -125,19 +157,23 @@ marketplaceRoutes.patch("/:id", async (c) => {
   if (!anuncio) return c.json({ error: "Não encontrado ou sem permissão" }, 404)
 
   const body = await c.req.json().catch(() => null)
-  const parsed = anuncioSchema.partial().safeParse(body)
+  const parsed = edicaoSchema.safeParse(body)
   if (!parsed.success) return c.json({ error: "Dados inválidos" }, 400)
 
+  // undefined = não mexe; null = apaga (antes o COALESCE impedia apagar descrição,
+  // preço ou localização ao editar).
   const d = parsed.data
+  const campo = <T,>(v: T | undefined, atual: unknown) => (v === undefined ? atual : v)
+  const [atual] = await sql`SELECT * FROM marketplace_anuncios WHERE id = ${id}`
   const [updated] = await sql`
     UPDATE marketplace_anuncios SET
-      titulo        = COALESCE(${d.titulo ?? null}, titulo),
-      descricao     = COALESCE(${d.descricao ?? null}, descricao),
-      preco         = COALESCE(${d.preco ?? null}, preco),
-      moeda         = COALESCE(${d.moeda ?? null}, moeda),
-      categoria     = COALESCE(${d.categoria ?? null}, categoria),
-      condicao      = COALESCE(${d.condicao ?? null}, condicao),
-      localizacao   = COALESCE(${d.localizacao ?? null}, localizacao),
+      titulo        = ${campo(d.titulo, atual.titulo)},
+      descricao     = ${campo(d.descricao, atual.descricao)},
+      preco         = ${campo(d.preco, atual.preco)},
+      moeda         = ${campo(d.moeda, atual.moeda)},
+      categoria     = ${campo(d.categoria, atual.categoria)},
+      condicao      = ${campo(d.condicao, atual.condicao)},
+      localizacao   = ${campo(d.localizacao, atual.localizacao)},
       atualizado_em = now()
     WHERE id = ${id}
     RETURNING *

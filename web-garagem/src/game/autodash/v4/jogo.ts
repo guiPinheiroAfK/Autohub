@@ -7,7 +7,9 @@ import { type AcaoControle, ACOES, type AcaoSinal, mapaTeclas, rotuloAcao } from
 import { type FonteSinal, type Sinais, SinaisJogador } from "./sinais"
 import { acusticaDaRodovia } from "./marcos-rodovia"
 import { type Policia, sireneDe } from "./policia"
-import { type Opcoes, aparelhoDeToque, graficosLeves, gravarOpcoes, lerOpcoes } from "./opcoes"
+import { type Opcoes, aparelhoDeToque, gravarOpcoes, lerOpcoes } from "./opcoes"
+import { MedidorFps } from "./medidor-fps"
+import { NIVEIS, NOME_NIVEL as NOME_GRAFICO, type NivelGrafico, baixarNaVisita, deveBaixarNivel, nivelAbaixo, nivelDe } from "./graficos"
 import { sombraNoHud, zoomDoHud } from "./hud-zoom"
 import { forcaDaBatida, forcaDaRaspa } from "./bordas"
 import { type Carro, type Comando, HZ, deriva, fracaoDoLimite, velocidade } from "./carro"
@@ -83,6 +85,8 @@ import * as mEsp from "./jogo-espectador"
 import * as mEnt from "./jogo-entrada"
 import * as mCor from "./jogo-corrida"
 import * as mDes from "./jogo-desenho"
+import * as mAula from "./jogo-aula"
+import type { Parte } from "./aula-abertura"
 
 export type { ResumoVolta }
 export const arredondar = (_k: string, v: unknown) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v)
@@ -101,6 +105,11 @@ export interface OpcoesJogo {
   tutorial?: boolean
   /** Escola de pilotagem (escola.ts): o Autódromo de Teste e as lições de corrida. */
   escola?: boolean
+  /**
+   * A aula da abertura (aula-abertura.ts, jogo-aula.ts): a parte em que começa (a reta, as curvas
+   * ou a corrida em Shibuya). No fim (ou no Tab da corrida) chama `aoSeguir`.
+   */
+  aula?: Parte
   /** Arrancada (arrancada.ts): 402 m na reta de arrancada, lado a lado com um rival. */
   arrancada?: boolean
   /** O evento de teste (corrida.ts, EVENTO): a corrida começa na 4ª volta, com o pneu gasto. */
@@ -127,6 +136,12 @@ export interface EstadoPausa {
   melhor: number | null; fantasma: boolean; linha: boolean; som: boolean
   /** Sala ao vivo: a corrida não para nem recomeça. */
   online: boolean
+  /** Os quadros por segundo da última janela (a mediana), ou null antes da primeira. */
+  fps: number | null
+  /** O nível de gráficos que vale agora (no "auto", o detectado; graficos.ts). */
+  nivel: NivelGrafico
+  /** O Automático baixou o nível nesta corrida porque pesava. */
+  baixou?: boolean
   /** Há o que ver no replay (e no modo foto). */
   replay: boolean
   /** Dá para voltar uns segundos: quantos usos restam (null: à vontade), ou false. */
@@ -172,6 +187,8 @@ export interface EstadoToque {
   segue: boolean
   /** O carro tem híbrido com carga (botão ⚡), e a asa móvel está liberada ou aberta (botão DRS). */
   hibrido: boolean; drs: boolean
+  /** Na aula da abertura: os botões que a lição de agora pede (piscam) e se há o que pular. */
+  aula?: readonly AcaoControle[] | null
 }
 
 /** O que a tela de quem assiste mostra (a página pergunta umas vezes por segundo). */
@@ -256,6 +273,8 @@ export class JogoV4 {
   som: SomMotor | null = null
   /** Receita do desenho do carro atual (visual.ts), salva por carro; a pintura (V) mora nela. */
   get visual() {
+    // na aula da abertura, o TAIFU do filme ("Shibuya · Tufão azul")
+    if (this.aulaJogo) return mAula.visualDaAula()
     const v = lerVisual(this.carro.id), p = this.opcoes.prova?.adesivo
     // na carreira, o adesivo do patrocinador vai no carro (estudo 19); fora dela, a receita pura
     return p ? { ...v, patrocinador: p } : v
@@ -309,6 +328,8 @@ export class JogoV4 {
   /** Escola de pilotagem (escola.ts): só quando a página abre o jogo nela. */
   escola: Escola | null = null
   cmdEscola: Comando | null = null
+  /** A aula da abertura (jogo-aula.ts): só quando a página abre o jogo nela. */
+  aulaJogo: mAula.AulaNoJogo | null = null
   /** Arrancada (arrancada.ts): a prova, o rival na outra faixa e o recorde do carro. */
   arrancada: Arrancada | null = null
   rivalArrancada: RivalArrancada | null = null
@@ -379,6 +400,8 @@ export class JogoV4 {
 
   // campos explícitos: `erasableSyntaxOnly` proíbe propriedades no construtor
   constructor(gl: HTMLCanvasElement, hud: HTMLCanvasElement, caixa: HTMLElement, opcoes: OpcoesJogo = {}) {
+    // só no desenvolvimento: a medição de desempenho mexe na escala e no retrovisor pela página
+    if (import.meta.env.DEV) (globalThis as { __jogo?: unknown }).__jogo = this
     this.leitorPad.usar(this.controles.botoes)
     this.leitorPad.ajustar(this.opcoesAparelho)
     this.leitorPad.usarVolante(lerVolanteSalvo())
@@ -408,6 +431,7 @@ export class JogoV4 {
       this.largada = null
       this.escola = novaEscola(this.carro.id)
     }
+    if (opcoes.aula) mAula.configurarAula(this, opcoes.aula)
     if (opcoes.arrancada || opcoes.online?.arrancada) {
       this.carro = lerCarroDaArrancada()
       this.acerto = lerAcerto(this.carro)
@@ -452,17 +476,19 @@ export class JogoV4 {
     this.criarRelogio()
     if (this.tutorial) posicionar(this.mundo, this.tutorial)
     if (this.escola) this.porNaAula()
-    this.leve = graficosLeves(this.opcoesAparelho, aparelhoDeToque())
-    this.cena = new Cena3D(gl, this.pista, this.def, this.visual, this.clima, this.leve)
+    this.nivel = nivelDe(this.opcoesAparelho, aparelhoDeToque())
+    this.cena = new Cena3D(gl, this.pista, this.def, this.visual, this.clima, this.nivel)
     this.cena.modoCamera = lerCamera()
-    // nos gráficos leves o espelho começa desligado (a pausa e a tecla 1 ligam)
-    this.cena.retrovisorLigado = !this.leve && ler(CHAVE_RETROVISOR) !== "0"
+    // no Baixo o espelho começa desligado (a pausa e a tecla 1 ligam); no toque também, em qualquer
+    // nível (dono, 28/12: "o HUD no celular tá EXTREMAMENTE poluído"): lá o espelho é escolha da pausa
+    this.cena.retrovisorLigado = this.retrovisorDoNivel(this.nivel) && ler(CHAVE_RETROVISOR) !== "0"
     this.criarRivais()
     this.criarTransito()
     this.criarDrift()
     this.criarArrancada()
+    if (this.aulaJogo) mAula.comecarAula(this)
     this.hud = hud.getContext("2d")!
-    if (this.leve) sombraNoHud(this.hud, false)
+    if (!NIVEIS[this.nivel].hudSombra) sombraNoHud(this.hud, false)
     this.aplicarAcessivel()
     this.onKey = (e) => this.tecla(e)
     this.onResize = () => this.ajustar()
@@ -535,8 +561,8 @@ export class JogoV4 {
     const r = this.caixa.getBoundingClientRect()
     const w = Math.max(320, Math.round(r.width)), h = Math.max(180, Math.round(r.height))
     this.cena.tamanho(w, h)
-    // o HUD é redesenhado inteiro a cada quadro: nos gráficos leves, 1,5 em vez de 2 (letra ainda nítida)
-    const dpr = Math.min(window.devicePixelRatio || 1, this.leve ? 1.5 : 2)
+    // o HUD é redesenhado inteiro a cada quadro: no Baixo (sem sombra no texto), 1,5 em vez de 2 (letra ainda nítida)
+    const dpr = Math.min(window.devicePixelRatio || 1, NIVEIS[this.nivel].hudSombra ? 2 : 1.5)
     const hc = this.hud.canvas
     hc.width = Math.round(w * dpr); hc.height = Math.round(h * dpr)
   }
@@ -696,7 +722,7 @@ export class JogoV4 {
    * A etapa do campeonato já valeu, ou a prova da carreira acabou (estudo 20): Enter segue (para a
    * tabela ou o hub da carreira) e a prova não recomeça.
    */
-  get etapaValeu() { return seguirNoFim(this.opcoes.prova, this.acabou, mEnt.etapaValeu(this)) }
+  get etapaValeu() { return seguirNoFim(this.opcoes.prova, this.acabou, mEnt.etapaValeu(this)) || (!!this.aulaJogo && this.corrida?.fase === "fim") }
   recomecarOuSeguir() { return mEnt.recomecarOuSeguir(this) }
 
   /**
@@ -747,17 +773,39 @@ export class JogoV4 {
     if (m.opcoes) {
       this.opcoesAparelho = { ...this.opcoesAparelho, ...m.opcoes }; gravarOpcoes(this.opcoesAparelho); this.som?.volumes(this.opcoesAparelho)
       this.leitorPad.ajustar(this.opcoesAparelho)
-      // gráficos: o HUD e o espelho mudam na hora; a resolução e a torcida, na próxima pista montada
-      const leve = graficosLeves(this.opcoesAparelho, aparelhoDeToque())
-      if (leve !== this.leve) { this.leve = leve; sombraNoHud(this.hud, !leve); if (leve) this.cena.retrovisorLigado = false; this.ajustar() }
+      // gráficos: a resolução, o acabamento, as sombras, o HUD e o espelho mudam na hora; a torcida,
+      // as partículas e o reflexo, na próxima pista montada
+      if (m.opcoes.graficos !== undefined) this.nivelBaixado = false // escolheu de novo: o automático pode baixar outra vez
+      const n = nivelDe(this.opcoesAparelho, aparelhoDeToque())
+      if (n !== this.nivel) this.trocarNivel(n)
       this.aplicarAcessivel()
     }
     return this.estadoPausa
   }
   /** Volumes, toque e vibração (opcoes.ts). */
   opcoesAparelho = lerOpcoes()
-  /** Gráficos leves (opcoes.ts `graficosLeves`), decididos ao montar a cena. */
-  private leve = false
+  /** O nível de gráficos (graficos.ts): decidido ao montar a cena, muda na pausa e no Automático. */
+  private nivel: NivelGrafico = "baixo"
+  /** O Automático já baixou o nível nesta corrida (graficos.ts `deveBaixarNivel`; o teto vale a visita toda). */
+  private nivelBaixado = false
+  /** Janelas pesadas seguidas com a resolução no piso (o Automático baixa o nível na terceira). */
+  private janelasPesadas = 0
+  /** fps da última janela de escala (a mediana do intervalo). */
+  private fpsJanela: number | null = null
+
+  /** O espelho começa ligado neste nível? (no toque, nunca: o HUD do celular já é cheio) */
+  private retrovisorDoNivel(n: NivelGrafico) { return NIVEIS[n].retrovisor && !aparelhoDeToque() }
+
+  /** Troca o nível ao vivo: a cena (pixels, acabamento, sombras), o HUD e o espelho. */
+  private trocarNivel(n: NivelGrafico) {
+    const antes = this.nivel
+    this.nivel = n
+    const retro = this.cena.aplicarNivel(n) && !aparelhoDeToque()
+    sombraNoHud(this.hud, NIVEIS[n].hudSombra)
+    if (!retro) this.cena.retrovisorLigado = false
+    else if (!this.retrovisorDoNivel(antes) && ler(CHAVE_RETROVISOR) !== "0") this.cena.retrovisorLigado = true
+    this.ajustar()
+  }
   /** Quanto os blocos do HUD crescem: no celular deitado (hud-zoom.ts). */
   get zoomHud() { return this.toquePx ? zoomDoHud(this.hud.canvas.clientHeight) : 1 }
 
@@ -774,6 +822,9 @@ export class JogoV4 {
   private aplicarAcessivel() {
     const o = this.opcoesAparelho
     this.cena.calma = o.calma
+    this.cena.reflexo = o.reflexo
+    this.cena.nitidez = o.nitidez
+    this.cena.retroTemporario = o.retroModo === "tab"; this.cena.retroSegundos = o.retroSegundos; this.cena.retroQps = o.retroQps
     contornoNoHud(this.hud, o.contraste)
     usarPaleta(o.daltonico)
     this.legendas.ligadas = o.legendas
@@ -798,15 +849,17 @@ export class JogoV4 {
     this.som.volumes(this.opcoesAparelho)
     if (ler(CHAVE_MUDO) === "1") this.som.alternar()
     if (this.pausado && !this.online) this.som.pausar(true)
+    // o som nasce na primeira tecla, quase sempre com a corrida já montada: os bancos dos rivais vão já
+    if (this.rivais.length) this.som.motoresDaCorrida(this.motoresDaProva())
     return true
   }
 
   get estadoPausa(): EstadoPausa {
     return {
       pista: this.pista.def.nome, carro: this.carro.nome, acerto: this.acerto.nome,
-      rivais: this.opcoes.prova ? this.opcoes.prova.titulo : this.online ? "corrida ao vivo (não pausa)" : this.transito ? (this.via === "expressa" ? "trânsito na expressa (sem fim)" : "trânsito na rodovia (até bater)") : this.tutorial ? "tutorial de drift (Pátio)" : this.escola ? "escola de pilotagem (Autódromo de Teste)" : this.arrancada ? "arrancada (402 m contra um rival)" : this.drift ? "drift (3 voltas, sem controle de tração)" : this.nivelRivais ? `rivais ${NOME_NIVEL[this.nivelRivais]}` : "contra o relógio",
+      rivais: this.aulaJogo ? (this.aulaJogo.aula.parte === "aula" ? "aula da abertura: a 1ª volta com ajuda (Tab pula)" : "corrida da abertura (Tab vai ao lobby)") : this.opcoes.prova ? this.opcoes.prova.titulo : this.online ? "corrida ao vivo (não pausa)" : this.transito ? (this.via === "expressa" ? "trânsito na expressa (sem fim)" : "trânsito na rodovia (até bater)") : this.tutorial ? "tutorial de drift (Pátio)" : this.escola ? "escola de pilotagem (Autódromo de Teste)" : this.arrancada ? "arrancada (402 m contra um rival)" : this.drift ? "drift (3 voltas, sem controle de tração)" : this.nivelRivais ? `rivais ${NOME_NIVEL[this.nivelRivais]}` : "contra o relógio",
       bancada: this.podeBancada, demonstracao: this.podeDemonstracao || !!this.demonstracao, melhor: this.mundo.melhor, fantasma: this.fantasmaLigado, linha: this.cena.linhaVisivel, som: this.som ? !this.som.mudo : ler(CHAVE_MUDO) !== "1",
-      online: !!this.online, replay: this.temReplay, rebobinar: this.podeRebobinar && this.fotos.pode(this.mundo.t) ? { resta: this.usosRestantes } : false, camera: this.cena.modoCamera, tc: nivelTc(this.ajudas), abs: this.ajudas.abs, contra: this.ajudas.contra, volante: this.leitorPad.tipo === "volante" || this.leitorPad.tipo === "volante-sem-calibrar",
+      online: !!this.online, fps: this.fpsJanela, nivel: this.nivel, baixou: this.nivelBaixado, replay: this.temReplay, rebobinar: this.podeRebobinar && this.fotos.pode(this.mundo.t) ? { resta: this.usosRestantes } : false, camera: this.cena.modoCamera, tc: nivelTc(this.ajudas), abs: this.ajudas.abs, contra: this.ajudas.contra, volante: this.leitorPad.tipo === "volante" || this.leitorPad.tipo === "volante-sem-calibrar",
       retrovisor: this.cena.retrovisorLigado, opcoes: this.opcoesAparelho,
       carreira: !!this.opcoes.prova?.daCarreira, segue: this.etapaValeu,
     }
@@ -879,7 +932,7 @@ export class JogoV4 {
   }
 
   /** Monta tudo de novo para a pista e o acerto atuais (cena, mundo, recordes, largada). */
-  private remontar() {
+  remontar() {
     this.prepararTempo()
     this.chave = this.chaveDoFantasma()
     this.chaveTel = chaveTelemetria(this.pista.def.id, this.def.id)
@@ -888,9 +941,10 @@ export class JogoV4 {
     this.dicaEng = null; this.dicasRecentes = []
     const { modoCamera, linhaVisivel, retrovisorLigado } = this.cena
     this.cena.destruir()
-    this.cena = new Cena3D(this.gl, this.pista, this.def, this.visual, this.clima, this.leve)
+    this.cena = new Cena3D(this.gl, this.pista, this.def, this.visual, this.clima, this.nivel)
     this.cena.modoCamera = modoCamera; this.cena.linhaVisivel = linhaVisivel; this.cena.retrovisorLigado = retrovisorLigado
     this.cena.escala = this.escala.escala
+    this.aplicarAcessivel() // a câmera calma e o reflexo da chuva valem na cena nova
     this.janelaIntervalo.length = this.janelaCusto.length = 0 // montar a cena pesa: não conta
     this.ajustar()
     this.mundo = this.novo(lerFantasmaSalvo(this.chave))
@@ -945,7 +999,8 @@ export class JogoV4 {
     this.comEmbreagem = sim && this.querEmbreagem
     this.mundo.carro.cambio.manual = sim
     this.mundo.carro.cambio.comEmbreagem = this.comEmbreagem
-    salvar(CHAVE_CAMBIO, this.comEmbreagem ? "embreagem" : sim ? "sequencial" : "automatico")
+    // na 1ª volta da aula o câmbio é o automático dela: o do jogador volta na corrida (jogo-aula.ts)
+    if (!this.aulaJogo || this.aulaJogo.aula.parte === "corrida") salvar(CHAVE_CAMBIO, this.comEmbreagem ? "embreagem" : sim ? "sequencial" : "automatico")
     this.aviso = sim
       ? { titulo: this.comEmbreagem ? "Manual com embreagem" : "Câmbio sequencial", linha: `${this.rotulos.sobe} sobe · ${this.rotulos.reduz} reduz · Z volta ao automático`, t: performance.now() }
       : { titulo: "Câmbio automático", linha: `${this.rotulos.sobe} ou ${this.rotulos.reduz} liga o sequencial de novo`, t: performance.now() }
@@ -965,9 +1020,10 @@ export class JogoV4 {
 
   criarRivais(daGrade = false) {
     mCor.criarRivais(this, daGrade)
-    // o som do rival solta os bancos de motor que saíram da prova (som.ts motoresDaCorrida)
-    this.som?.motoresDaCorrida([this.carro.motor, ...this.rivais.map((r) => CARROS.find((x) => x.id === r.idCarro)?.motor ?? this.carro.motor)])
+    // o som do rival solta os bancos de motor que saíram da prova e já baixa os de agora (som.ts motoresDaCorrida)
+    this.som?.motoresDaCorrida(this.motoresDaProva())
   }
+  private motoresDaProva() { return [this.carro.motor, ...this.rivais.map((r) => CARROS.find((x) => x.id === r.idCarro)?.motor ?? this.carro.motor)] }
 
   pneuDoEngenheiro(): Composto { return mBox.pneuDoEngenheiro(this) }
 
@@ -1167,6 +1223,17 @@ export class JogoV4 {
 
   get chaveArrancada() { return mArr.chaveArrancada(this) }
 
+  /** Tab ou o botão Pular da aula da abertura: a parte seguinte (na corrida, o lobby). */
+  pularAula() { if (this.aulaJogo && !this.pausado) mAula.pular(this) }
+  /** O que vem depois de pular, para o botão: "aula" (a ajuda sai e a corrida vale) ou "lobby". */
+  get proximoDaAula(): string | null {
+    if (!this.aulaJogo) return null
+    return this.aulaJogo.aula.parte === "aula" ? "aula" : "lobby"
+  }
+
+  /** O botão do controle de uma ação (o HUD da aula diz qual apertar). */
+  botaoDe(a: AcaoControle) { return this.controles.botoes[a] }
+
   /** O carro escolhido sem a preparação (o rival da arrancada e o de treino da Escola andam nele). */
   get defOriginal() { return defDe(this.carro, this.acerto) }
 
@@ -1310,6 +1377,8 @@ export class JogoV4 {
       if (this.arrancada && !acabou) { const ev: EventoArrancada[] = []; cmd = comandoDaArrancada(this.arrancada, this.mundo.carro, cmd, ev); this.sonsDaArrancada(ev) }
       // o nitro (nitro.ts): o botão próprio, só no carro com a garrafa
       if (this.mundo.carro.def.nitro) cmd.nitro = !acabou && !this.autopiloto && !this.demo && (this.nitroTecla || this.nitroPad)
+      // na 1ª volta da aula, o piloto da linha ajuda (gás, freio e volante; a ajuda vai saindo)
+      if (this.aulaJogo && !acabou && !this.autopiloto) cmd = mAula.comandoDaAula(this, cmd)
       this.freando = cmd.freio > 0.05
       this.gas = cmd.gas
       this.cmd = cmd
@@ -1482,7 +1551,8 @@ export class JogoV4 {
    */
   placaDoDRS(): PlacaDRS | null {
     const zona = this.cena.zonaDRS
-    if (!zona || this.arrancada) return null
+    // na 1ª volta da aula não há DRS (uma placa a mais para quem está aprendendo)
+    if (!zona || this.arrancada || this.aulaJogo?.aula.parte === "aula") return null
     const w = this.mundo, n = this.pista.n, i = w.proj.i, m = this.momentoDRS()
     const naZona = naZonaDRS(i, zona, n), ate = ateALinha(i, zona, n, this.pista.comprimento / n)
     let motivo: string | null = null, nota: string | undefined
@@ -1553,6 +1623,9 @@ export class JogoV4 {
   }
 
   readonly ouvidoCamera = new OuvidoDaCamera()
+  /** O rival que o motor de fora está tocando e desde quando (s; jogo-desenho.ts `somDoRival`). */
+  rivalOuvido: Carro | null = null
+  rivalOuvidoDesde = 0
   private somDoRival() { return mDes.somDoRival(this) }
 
   private cruzouLinha(fechou: boolean, melhorAntes: number | null) { return mCor.cruzouLinha(this, fechou, melhorAntes) }
@@ -1590,6 +1663,22 @@ export class JogoV4 {
   /** Desenha o quadro atual (3D + HUD). Devolve os ms gastos. */
   /** Quando a coluna de cronometragem foi repintada (ms, performance.now). */
   placarEm = -Infinity
+  /** Quando o HUD foi pintado pela última vez (jogo-desenho.ts: no máximo `HUD_MS` por pintura). */
+  hudEm = -Infinity
+  /** O medidor de FPS (F4, medidor-fps.ts): o que ele desliga do desenho enquanto mede. */
+  semHud = false
+  semDesenho = false
+  private medidor: MedidorFps | null = null
+  private readonly pixelDoMedidor = new Uint8Array(4)
+  alternarMedidor() {
+    if (this.medidor) { this.medidor.parar(); this.medidor = null; return }
+    this.medidor = new MedidorFps({
+      cena: this.cena, toque: aparelhoDeToque(),
+      nivel: () => this.nivel, trocarNivel: (n) => this.trocarNivel(n), ajustar: () => this.ajustar(),
+      semHud: (v) => { this.semHud = v }, semDesenho: (v) => { this.semDesenho = v },
+      buracos: () => this.som?.buracos() ?? null,
+    })
+  }
 
   desenhar(dt: number): number {
     // os carros na fração do passo em que o relógio está (pose-de-desenho.ts); a física volta no fim
@@ -1622,6 +1711,7 @@ export class JogoV4 {
 
   private quadro(t: number) {
     if (this.raf === -1) return
+    const tq = performance.now()
     const intervalo = this.ultimoT ? t - this.ultimoT : 0
     const dt = this.ultimoT ? Math.min(0.25, intervalo / 1000) : 1 / 60
     this.ultimoT = t
@@ -1699,7 +1789,14 @@ export class JogoV4 {
     const ms = this.desenhar(dt)
     guardar(this.quadros, dt * 1000); guardar(this.custo, ms)
     if (intervalo > 0) { this.janelaIntervalo.push(intervalo); this.janelaCusto.push(ms) }
-    if (this.janelaIntervalo.length >= ESCALA.janela) this.ajustarEscala()
+    if (this.medidor) {
+      // o quadro espera a placa terminar (1 pixel lido da tela): cpu antes, cpu + placa depois
+      const cpu = performance.now() - tq, r = this.cena.renderer, gl = r.getContext()
+      r.setRenderTarget(null)
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixelDoMedidor)
+      if (!this.medidor.quadro(cpu, performance.now() - tq, r.info.render.calls)) this.medidor = null // acabou: a tabela fica na tela
+      this.janelaIntervalo.length = this.janelaCusto.length = 0 // a escala automática não decide enquanto mede
+    } else if (this.janelaIntervalo.length >= ESCALA.janela) this.ajustarEscala()
     this.raf = requestAnimationFrame((tt) => this.quadro(tt))
   }
 
@@ -1707,8 +1804,8 @@ export class JogoV4 {
   bancada: Bancada | null = null
   /** A bancada já mexeu no carro nesta corrida (fica até a próxima): as voltas não valem. */
   bancadaUsou = false
-  /** A bancada vale aqui: fora da sala, da carreira e do desafio. */
-  get podeBancada() { return !this.online && !this.opcoes.prova && !this.desafio && !this.sala }
+  /** A bancada vale aqui: só no modo desenvolvedor, fora da sala, da carreira e do desafio. */
+  get podeBancada() { return this.opcoesAparelho.dev && !this.online && !this.opcoes.prova && !this.desafio && !this.sala }
   alternarBancada() {
     if (this.bancada) { this.bancada = null; return }
     if (this.podeBancada) this.bancada = novaBancada(this.defOriginal)
@@ -1903,11 +2000,30 @@ export class JogoV4 {
    * não desliga mais nesta visita). A decisão é de escala.ts.
    */
   private ajustarEscala() {
+    const intervalo = mediana(this.janelaIntervalo)
+    // logo depois de montar a pista o quadro pesa por compilar shaders e subir texturas: essa janela
+    // não decide nada (30/12: um tranco na largada desligava o retrovisor pela visita inteira)
+    if (performance.now() - this.cena.montadaEm < ESCALA.carregando) {
+      this.janelaIntervalo.length = this.janelaCusto.length = 0
+      this.fpsJanela = intervalo > 0 ? Math.round(1000 / intervalo) : null
+      return
+    }
     const d = decidirEscala(this.escala, {
-      intervalo: mediana(this.janelaIntervalo), custo: media(this.janelaCusto),
+      intervalo, custo: media(this.janelaCusto),
       retrovisor: this.cena.retrovisorLigado, podeDesligarRetro: this.retroAuto,
     })
     this.janelaIntervalo.length = this.janelaCusto.length = 0
+    this.fpsJanela = intervalo > 0 ? Math.round(1000 / intervalo) : null
+    // a resolução já caiu tudo e segue pesado: no Automático, um nível abaixo nesta visita (o
+    // aviso usa a vaga de sempre; dono, 28/12: o HUD do celular já está cheio)
+    this.janelasPesadas = intervalo > ESCALA.pesado && this.escala.escala <= ESCALA.piso ? this.janelasPesadas + 1 : 0
+    if (this.opcoesAparelho.graficos === "auto" && this.nivel !== "baixo" && deveBaixarNivel(this.janelasPesadas, this.escala.escala)) {
+      const n = nivelAbaixo(this.nivel)
+      this.janelasPesadas = 0; this.nivelBaixado = true
+      baixarNaVisita(n)
+      this.trocarNivel(n)
+      this.aviso = { titulo: `Gráficos: ${NOME_GRAFICO[n]}`, linha: "O automático baixou para manter o jogo liso", t: performance.now() }
+    }
     if (d.escala !== this.cena.escala) { this.cena.escala = d.escala; this.ajustar() }
     if (d.desligarRetro) {
       this.cena.retrovisorLigado = false

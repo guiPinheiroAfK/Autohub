@@ -25,6 +25,7 @@ import type { Obstaculos } from "./folga-da-camera"
 import { pneuNoChao } from "./som-pneu"
 import { PRONTOS, VISUAL_PADRAO, type VisualCarro, formaDoCarro } from "./visual"
 import type { MotorV4 } from "./som"
+import type { NivelGrafico } from "./graficos"
 
 /** Já viu a abertura (abre sozinha só na primeira vez; depois, pelo botão "Ver a abertura"). */
 export const CHAVE_ABERTURA = "autodash_v4_abertura_vista"
@@ -577,8 +578,26 @@ export function espalhamento(p: Pista, rs: readonly Rival[]): number {
   return Math.max(...d) - Math.min(...d)
 }
 
+/**
+ * O mergulho (dono, 27/12: "depois do AUTODASH, dá um zoom e cai numa transição para você dirigindo
+ * o carro"): quando a aula vem depois do filme, a grua desce do alto da cidade até atrás do TAIFU,
+ * a lente fecha e o nome do jogo some; a tela escurece no fim e a aula nasce do preto.
+ */
+export const MERGULHO = { dura: 1.9, atras: 6.2, alto: 1.8, frente: 16, fov: 46 } as const
+
+/** A câmera do mergulho: da grua (`base`) até a de perseguição atrás do carro, em `u` (0..1). */
+export function olharDoMergulho(base: Olhar, c: { x: number; y: number; psi: number }, chao: number, u: number): Olhar {
+  const e = u * u * (3 - 2 * u), M = MERGULHO, fx = Math.cos(c.psi), fy = Math.sin(c.psi)
+  const mix = (a: number, b: number) => a + (b - a) * e
+  return {
+    de: [mix(base.de[0], c.x - fx * M.atras), mix(base.de[1], c.y - fy * M.atras), mix(base.de[2], chao + M.alto)],
+    para: [mix(base.para[0], c.x + fx * M.frente), mix(base.para[1], c.y + fy * M.frente), mix(base.para[2], chao + 0.8)],
+    fov: mix(base.fov, M.fov), rol: 0,
+  }
+}
+
 /** O quadro que a tela mostra por cima do filme. */
-export interface QuadroAbertura { t: number; tomada: Tomada; k: number; u: number; titulo: number; fim: boolean; kmh: number }
+export interface QuadroAbertura { t: number; tomada: Tomada; k: number; u: number; titulo: number; fim: boolean; kmh: number; /** 0..1 do mergulho depois do título (0 sem ele). */ mergulho: number }
 
 type Cena = import("./render3d").Cena3D
 type Som = import("./som").SomMotor
@@ -592,14 +611,14 @@ type Ouvido = import("./som-de-fora").OuvidoDaCamera
  */
 export class Abertura {
   readonly pista: Pista
-  readonly rivais: Rival[]
-  private readonly carros: Carro[]
-  private readonly is: number[]
+  rivais: Rival[] = []
+  private carros: Carro[] = []
+  private is: number[] = []
   /** Os outros três (sem o herói) e onde estão na pista: as listas do desenho, cheias a cada quadro sem nascer de novo. */
-  private readonly outros: Carro[]
-  private readonly isOutros: number[]
-  private readonly longe: number[] = []
-  private readonly memoria = novaMemoria()
+  private outros: Carro[] = []
+  private isOutros: number[] = []
+  private longe: number[] = []
+  private memoria = novaMemoria()
   private t = 0
   private sobra = 0
   /** x, y e psi de cada carro antes do último passo e no passo de agora (o desenho interpola entre os dois). */
@@ -612,25 +631,55 @@ export class Abertura {
   /** O cenário de perto da pista, para as câmeras não entrarem nele (folga-da-camera.ts; null nos testes de mentira). */
   cenario: Obstaculos | null = null
   private readonly cena: Cena
+  /** Depois do nome do jogo, o mergulho até o TAIFU (`MERGULHO`): a aula vem em seguida. */
+  mergulhar = false
 
   private constructor(cena: Cena, pista: Pista, ouvido: Ouvido) {
     this.cena = cena
     this.pista = pista
-    this.rivais = montarElenco(pista)
+    this.ouvido = ouvido
+    this.montar()
+  }
+
+  /** O elenco na largada do filme. */
+  private montar() {
+    this.rivais = montarElenco(this.pista)
     this.carros = this.rivais.map((r) => r.carro)
     this.is = this.rivais.map((r) => r.proj.i)
     this.outros = this.carros.filter((_, k) => k !== HEROI)
     this.isOutros = this.outros.map(() => 0)
-    this.ouvido = ouvido
+    this.longe = []
+    this.memoria = novaMemoria()
+    this.t = 0; this.sobra = 0; this.temAntes = false
   }
 
-  static async abrir(canvas: HTMLCanvasElement, leve: boolean): Promise<Abertura> {
+  /** O filme do começo (o medidor F4 roda o filme em volta enquanto mede; dono, 31/12). */
+  reiniciar() { this.montar() }
+
+  /** O medidor F4 sem desenhar nada: só a física e o som do filme. */
+  semDesenho = false
+
+  /** Para o medidor F4 (Abertura.tsx monta os casos): a cena, os quatro carros e a fumaça, e os buracos do som. */
+  pecasDoMedidor() {
+    const carros: import("three").Object3D[] = [], fumaca: import("three").Object3D[] = []
+    for (const o of this.cena.scene.children) {
+      if (o.userData.raioRoda !== undefined) carros.push(o)
+      else o.traverse((m) => { if ((m as { isPoints?: boolean }).isPoints && m.visible) fumaca.push(m) })
+    }
+    return { cena: this.cena, carros, fumaca, buracos: () => this.som?.buracos() ?? null }
+  }
+
+  /** `nivel`: o nível de gráficos (graficos.ts), ou true = Baixo e false = Médio (o jeito de antes). */
+  static async abrir(canvas: HTMLCanvasElement, nivel: boolean | NivelGrafico): Promise<Abertura> {
     const [{ Cena3D }, { SomMotor }, { OuvidoDaCamera }, { climaDe }] = await Promise.all([import("./render3d"), import("./som"), import("./som-de-fora"), import("./clima")])
     const pista = montarPista(PISTA_SHIBUYA), heroi = CARROS.find((c) => c.id === ELENCO[HEROI].id)!
     // na chuva (estudo 22, dono: "faróis que iluminam e passam pela chuva [...] pode deixar a animação de entrada bem zika"): só o desenho, a física do filme segue seca
     // `filme`: a fumaça grossa do drift, dos quatro (particulas3d.ts, FUMACA_DO_FILME)
-    const cena = new Cena3D(canvas, pista, heroi.def, visualDoElenco(HEROI), climaDe("verao", "chuva"), leve, true)
+    const cena = new Cena3D(canvas, pista, heroi.def, visualDoElenco(HEROI), climaDe("verao", "chuva"), nivel, true)
     cena.entrarNoReplay() // sem traçado, retrovisor, guincho nem pódio: só o filme
+    // sem as gotas na lente (dono, 31/12: "quem viu sem as gotículas acha mais bonito que com"):
+    // a chuva segue caindo, no chão e nos faróis; só a câmera não molha
+    cena.semGotasNaLente()
     cena.montarRivais(ELENCO.flatMap((e, k) => (k === HEROI ? [] : [{ nome: e.nome, pintura: visualDoElenco(k).pintura, def: CARROS.find((c) => c.id === e.id)!.def, visual: visualDoElenco(k) }])))
     const a = Abertura.naCena(cena, pista, new OuvidoDaCamera())
     a.cenario = cena.obstaculos()
@@ -682,17 +731,21 @@ export class Abertura {
       if (k !== HEROI) this.isOutros[o++] = this.is[k]
     }
     const { tomada, k, u } = tomadaEm(this.t)
-    const c = this.cena
+    const c = this.cena, heroi = this.rivais[HEROI]
     c.olharDe = olharDaTomada(tomada, k, u, this.pista, cs, this.is, this.memoria, h, this.cenario)
     c.olharDe.rol = rolDaTomada(tomada.tipo, k, u)
-    const heroi = this.rivais[HEROI]
+    const mergulho = this.mergulhar ? Math.max(0, Math.min(1, (this.t - DURACAO) / MERGULHO.dura)) : 0
+    if (mergulho > 0) c.olharDe = olharDoMergulho(c.olharDe, heroi.carro, this.pista.z[heroi.proj.i] ?? 0, mergulho)
     c.sentir(0, 0, 0)
-    c.desenharRivais(this.outros, h, this.isOutros)
-    c.desenhar(heroi.carro, heroi.carro.ax < -3, null, h, heroi.proj.i)
+    if (!this.semDesenho) {
+      c.desenharRivais(this.outros, h, this.isOutros)
+      c.desenhar(heroi.carro, heroi.carro.ax < -3, null, h, heroi.proj.i)
+    }
     // a física segue de onde estava, não do ponto desenhado
     for (let k = 0, ag = this.agora; k < cs.length; k++) { cs[k].x = ag[3 * k]; cs[k].y = ag[3 * k + 1]; cs[k].psi = ag[3 * k + 2] }
     this.ouvir(h, tomada.som ?? HEROI)
-    return { t: this.t, tomada, k, u, titulo: brilhoDoTitulo(this.t), fim: this.t >= DURACAO, kmh: Math.round(velocidade(cs[tomada.alvo]) * 3.6) }
+    const fim = this.t >= DURACAO + (this.mergulhar ? MERGULHO.dura : 0)
+    return { t: this.t, tomada, k, u, titulo: brilhoDoTitulo(this.t) * (1 - Math.min(1, mergulho * 1.6)), fim, kmh: Math.round(velocidade(cs[tomada.alvo]) * 3.6), mergulho }
   }
 
   /**

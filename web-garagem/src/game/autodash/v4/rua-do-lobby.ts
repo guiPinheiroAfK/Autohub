@@ -375,15 +375,16 @@ export class RuaDoLobby {
     const lugares: Assento[] = [], N = leve ? R.gente.leve : R.gente.n
     for (let k = 0; k < N; k++) {
       const v = R.gente.vel[0] + rnd() * (R.gente.vel[1] - R.gente.vel[0])
+      // (dono, 30/12: "as pessoas do nada diminuem e somem ... no meio da faixa de pedestre") quem
+      // anda só some onde não se vê: a calçada de lá vai de uma ponta da rua à outra (some fora da
+      // tela), e a viela passeia indo e voltando, do fundo (na névoa) até perto da boca, sem sumir
       if (k % 3 === 2) {
-        // na viela, indo e vindo
-        const s = rnd() < 0.5 ? -1 : 1, vem = rnd() < 0.5, comp = 12 + rnd() * 22, z0 = vem ? -(R.rua + R.calcada + 8 + rnd() * 30) - comp : -(R.rua + R.calcada + 2 + rnd() * 20)
-        lugares.push({ x: s * (R.beco + 0.75), h: M, z: z0, giro: vem ? Math.PI : 0, pe: true, anda: { comp, vel: v } })
+        const s = rnd() < 0.5 ? -1 : 1, perto = R.rua + R.calcada + 3 + rnd() * 6, comp = R.fundoBeco - perto - rnd() * 10
+        lugares.push({ x: s * (R.beco + 0.75), h: M, z: -perto, giro: 0, pe: true, anda: { comp, vel: v, vaiVolta: true } })
         continue
       }
-      const vai = rnd() < 0.5, comp = 16 + rnd() * 20, z = fz + 0.9 + rnd() * (R.calcada - 1.6)
-      const x0 = vai ? -40 + rnd() * (78 - comp) : 40 - rnd() * (78 - comp)
-      lugares.push({ x: x0, h: M, z, giro: vai ? -Math.PI / 2 : Math.PI / 2, pe: true, anda: { comp, vel: v } })
+      const vai = rnd() < 0.5, z = fz + 0.9 + rnd() * (R.calcada - 1.6)
+      lugares.push({ x: vai ? -R.ponta : R.ponta, h: M, z, giro: vai ? -Math.PI / 2 : Math.PI / 2, pe: true, anda: { comp: R.ponta * 2, vel: v } })
     }
     this.torcida = new Torcida(lugares, SEM_PISTA, 41, CHUVA)
     this.resto.add(this.torcida.malha)

@@ -17,6 +17,8 @@ interface Props<T> {
   className?: string
   classeOpcao?: string
   ref?: Ref<HTMLDivElement>
+  /** Sem o nome ao lado (quem chama já escreveu); o `nome` segue como rótulo acessível. */
+  semRotulo?: boolean
 }
 
 /**
@@ -28,7 +30,7 @@ export const OPCAO_COMPACTA = "px-2.5 py-1 text-[12px]"
 
 /** As opções numa trilha só, como um controle segmentado; a escolhida acende em vermelho (no lobby, a borda fina em ciano). */
 
-export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desligado, className, classeOpcao, ref }: Props<T>) {
+export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desligado, className, classeOpcao, ref, semRotulo }: Props<T>) {
   const validas = opcoes.filter((o) => !o.desligada)
   const neon = useContext(SeletorNeon)
   const tecla = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -42,8 +44,8 @@ export function Seletor<T>({ nome, opcoes, valor, aoMudar, aoNavegar, dica, desl
     aoNavegar?.(e)
   }
   return (
-    <div className={cn("grid grid-cols-1 items-center gap-1 sm:grid-cols-[6.5rem_1fr] sm:gap-3", className)}>
-      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">{nome}</span>
+    <div className={cn("grid grid-cols-1 items-center gap-1", !semRotulo && "sm:grid-cols-[6.5rem_1fr] sm:gap-3", className)}>
+      {!semRotulo && <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint-foreground">{nome}</span>}
       <div
         ref={ref}
         role="radiogroup"

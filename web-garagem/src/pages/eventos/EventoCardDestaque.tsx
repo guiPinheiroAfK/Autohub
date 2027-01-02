@@ -1,4 +1,5 @@
 import { MapPin, ExternalLink, Clock } from "lucide-react"
+import { linkSeguro } from "@/lib/link"
 import { TIPO_COLOR, TIPO_LABEL, type Evento } from "@/data/eventos"
 import { cn } from "@/lib/utils"
 import { MESES, TIPO_EMOJI } from "./constants"
@@ -51,8 +52,8 @@ export function EventoCardDestaque({ evento }: { evento: Evento }) {
             {evento.descricao}
           </p>
 
-          {evento.link && (
-            <a href={evento.link} target="_blank" rel="noopener noreferrer"
+          {linkSeguro(evento.link) && (
+            <a href={linkSeguro(evento.link)} target="_blank" rel="noopener noreferrer"
                className="mt-2.5 flex w-fit items-center gap-1 text-[11px] font-medium text-purple hover:underline">
               Site oficial <ExternalLink className="size-3" />
             </a>

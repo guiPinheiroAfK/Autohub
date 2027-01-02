@@ -7,6 +7,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Pista } from "./pista"
 import { lugaresNoDegrau } from "./torcida3d"
 import type { Ambiente } from "./ambiente"
+import { fachos } from "./refletores3d"
 
 /** Altura do chão no ponto (x, y) (terreno.ts); sem relevo, zero. */
 export type Altura = (x: number, y: number) => number
@@ -195,7 +196,8 @@ export function fita(l: { x: number; y: number }[], larg: number, y: number, alt
 /** Uma lâmpada no ar e a mancha de luz dela no chão (coordenadas do Three; `raio` do chão em m). */
 export interface Lampada { x: number; y: number; z: number; cor: number }
 
-export interface PocaDeLuz extends Lampada { raio: number }
+/** `de`: a lâmpada que acende esta mancha (com ela, o cone de luz entre as duas: refletores3d.ts). */
+export interface PocaDeLuz extends Lampada { raio: number; de?: Lampada }
 
 /** Todas as lâmpadas de uma vez: o chão claro embaixo e o brilho no ar (duas chamadas). */
 export function acenderLampadas(s: Scene, lampadas: readonly Lampada[], pocas: readonly PocaDeLuz[]) {
@@ -208,6 +210,9 @@ export function acenderLampadas(s: Scene, lampadas: readonly Lampada[], pocas: r
   g.setAttribute("position", new Float32BufferAttribute(lampadas.flatMap((q) => [q.x, q.y, q.z]), 3))
   g.setAttribute("color", new Float32BufferAttribute(lampadas.flatMap((q) => cor.setHex(q.cor).toArray()), 3))
   s.add(chao, new Points(g, new PointsMaterial({ map: halo, vertexColors: true, size: 4.5, sizeAttenuation: true, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false })))
+  // o facho de cada lâmpada até a mancha dela
+  const cones = fachos(pocas.flatMap((q) => (q.de ? [{ topo: q.de, chao: q, raio: q.raio, cor: q.de.cor }] : [])))
+  if (cones) s.add(cones)
 }
 
 /** Mancha redonda que some para a borda (luz do poste no chão e halo da lâmpada). */

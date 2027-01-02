@@ -61,10 +61,10 @@ export default function NovoVeiculo() {
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-6">
           <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
+            <label htmlFor="novo-veiculo-1" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
               Apelido do build
             </label>
-            <input
+            <input id="novo-veiculo-1"
                 type="text"
                 required
                 value={apelido}
@@ -76,10 +76,10 @@ export default function NovoVeiculo() {
 
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
+              <label htmlFor="novo-veiculo-2" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
                 Marca
               </label>
-              <input
+              <input id="novo-veiculo-2"
                   type="text"
                   required
                   value={marca}
@@ -89,10 +89,10 @@ export default function NovoVeiculo() {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
+              <label htmlFor="novo-veiculo-3" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
                 Modelo
               </label>
-              <input
+              <input id="novo-veiculo-3"
                   type="text"
                   required
                   value={modelo}
@@ -105,10 +105,10 @@ export default function NovoVeiculo() {
 
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
+              <label htmlFor="novo-veiculo-4" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
                 Ano de fabricação
               </label>
-              <input
+              <input id="novo-veiculo-4"
                   type="number"
                   required
                   min={1900}
@@ -119,10 +119,10 @@ export default function NovoVeiculo() {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
+              <label htmlFor="novo-veiculo-5" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
                 Ano modelo
               </label>
-              <input
+              <input id="novo-veiculo-5"
                   type="number"
                   required
                   min={1900}
@@ -135,10 +135,10 @@ export default function NovoVeiculo() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
+            <label htmlFor="novo-veiculo-6" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
               Perfil
             </label>
-            <select
+            <select id="novo-veiculo-6"
                 value={perfil}
                 onChange={(e) => setPerfil(e.target.value as PerfilVeiculo)}
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-purple focus:outline-none"
@@ -152,10 +152,10 @@ export default function NovoVeiculo() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
+            <label htmlFor="novo-veiculo-7" className="text-[11px] font-medium uppercase tracking-[0.1em] text-faint-foreground">
               Meta de potência (whp) — opcional
             </label>
-            <input
+            <input id="novo-veiculo-7"
                 type="number"
                 min={1}
                 value={metaPotenciaWhp}

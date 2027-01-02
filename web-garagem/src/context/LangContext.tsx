@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
 import { translations, type Lang, type Translations } from "@/lib/i18n"
 
 interface LangState { lang: Lang; t: Translations; setLang: (l: Lang) => void }
@@ -15,6 +15,11 @@ function detectLang(): Lang {
 
 export function LangProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(detectLang)
+
+  // <html lang> acompanha o idioma escolhido (leitor de tela e tradutor do navegador)
+  useEffect(() => {
+    document.documentElement.lang = lang === "pt" ? "pt-BR" : lang
+  }, [lang])
 
   function setLang(l: Lang) {
     localStorage.setItem("autohub_lang", l)

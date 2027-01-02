@@ -15,7 +15,9 @@
 //   (três InstancedMesh do tamanho da pista, que nunca saíam pelo frustum) foram para as malhas
 //   juntadas de cor por vértice: os mesmos 41 412 triângulos nas mesmas cores (conferido triângulo
 //   a triângulo no mundo contra o de antes). Do cenário todo: 35 → 37 chamadas (o teto é 37).
-// - Autorama do Quarto: 9 chamadas e 9 276 triângulos, já enxuto; não mexi.
+// - Autorama do Quarto: 9 chamadas e 9 276 triângulos, já enxuto; não mexi. 28/12 (o Quarto subiu
+//   o nível: luz assada do abajur, papel de parede, brinquedos): 11 chamadas e 26 354 triângulos no
+//   cenário todo, 8,8 chamadas e ~26 300 triângulos por quadro (a mesma conta de `porQuadro`).
 // - vizinhanca().perto(raio 160): 4,2 → 1,3 µs no Centro e 6,2 → 1,8 µs no Subsolo, o mesmo ponto.
 // - A equipe do box (equipe3d.ts): 99 KB → 32 KB alocados por quadro com a equipe se mexendo, e
 //   ~15–23 KB → 5,5 KB parada (o lugar na porta era um ponto e uma lista novos por pessoa por
@@ -118,9 +120,17 @@ describe("as pistas novas: os carros parados em blocos", () => {
     }
     // o total na cena é o de antes (o mesmo desenho), só repartido; com o resto de montarCenario,
     // 138 190 e 84 274 triângulos, e 17 e 37 chamadas (antes 12 e 35; o teto de pistas-novas é 37)
-    expect(medidas.subsolo.todo.tri).toBe(137230)
+    // 27/12 (dono: "a garagem tem colunas demais"): a grade de pilares mais aberta, as vagas no meio
+    // do andar, a rua pelas aberturas, e a calçada atrás da barreira no Centro sem a tela; 137 230 e
+    // 41 412 antes. Os tetos por quadro abaixo continuam os mesmos
+    // 28/12 (dono: subir o nível da garagem): vigas, batentes, portas, manchas, reflexos dos tubos; o
+    // teto passou à metade da resolução e a zebra dos pilares virou pintura. Subsolo: 140 106 →
+    // 131 150 no total, 107 447 → 102 333 por quadro e 13,4 → 12,4 chamadas por quadro
+    // 28/12 (dono: "esses prédios que parecem um png 2d"): a rua de fora em 3D (prédios, calçada,
+    // postes) no lugar do quadro pintado em cada vão: 131 150 → 134 500 e uma chamada a mais
+    expect(medidas.subsolo.todo.tri).toBe(134500)
     expect(medidas.subsolo.todo.chamadas).toBeLessThanOrEqual(11 + 5)
-    expect(medidas.centro.todo.tri).toBe(41412)
+    expect(medidas.centro.todo.tri).toBe(45096)
     expect(medidas.centro.todo.chamadas).toBeLessThanOrEqual(17 + 2)
     // por quadro: antes 137 230 e 41 412 triângulos
     expect(medidas.subsolo.tri).toBeLessThan(110000)

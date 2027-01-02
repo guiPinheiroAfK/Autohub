@@ -106,7 +106,7 @@ export class AudioBus {
     this.master.connect(lim)
     lim.connect(this.ctx.destination)
     this.buildEngine()
-    void this.buildMotor()
+    this.motorPronto = this.buildMotor()
     this.buildLoops()
     this.startMusic()
   }
@@ -431,6 +431,19 @@ export class AudioBus {
   }
 
   /** Troca o motor (perfil de som) do carro atual. Barato se não mudou. */
+  /** O worklet do motor subindo (buildMotor); `precarregar` espera por ele. */
+  private motorPronto: Promise<void> | null = null
+
+  /**
+   * Baixa já os bancos gravados destes perfis (a corrida que vai começar). Sem isso o primeiro
+   * rival de cada motor que chegava perto baixava, decodificava e mandava o dele (3 a 11 MB) no
+   * meio da corrida (V4, 30/12: o som "bugando e travando" com 11 bots).
+   */
+  async precarregar(perfis: readonly EngineSoundProfile[]) {
+    await this.motorPronto
+    for (const p of perfis) void this.carregarBanco((GRAVACAO_DO_PERFIL[p.id] ?? TEXTURA).banco)
+  }
+
   setProfile(p: EngineSoundProfile) {
     if (p.id === this.perfil.id) return
     this.perfil = p
@@ -474,7 +487,9 @@ export class AudioBus {
       })
       m.node.port.postMessage({ banco: { nome, sr: buf.sampleRate, dados, graos, voltasPorGrao } }, [dados.buffer, graos.buffer])
       m.bancos.add(nome)
-      this.aplicarPerfil()
+      // só o banco do motor de agora refaz o perfil (os pré-carregados esperam a vez: refazer
+      // reinicia o modelo físico no worklet, um tranco no som)
+      if ((GRAVACAO_DO_PERFIL[this.perfil.id] ?? TEXTURA).banco === nome) this.aplicarPerfil()
     } catch {
       // fica só o modelo físico; tenta de novo na próxima troca de motor
     } finally {

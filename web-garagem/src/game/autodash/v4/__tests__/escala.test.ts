@@ -45,10 +45,10 @@ describe("escala automática", () => {
     expect(f.escala).toBe(0.8)
   })
 
-  it("não sobe enquanto a CPU aperta, mesmo a 60 Hz", () => {
+  it("sobe com o intervalo calmo mesmo com a CPU ocupada (144 Hz: um tranco na largada não deixa a corrida inteira em baixa)", () => {
     const e = novaEscala()
     decidirEscala(e, gpu(30)); e.pesou = 1.01
-    for (let k = 0; k < 50; k++) decidirEscala(e, cpu(16.7))
-    expect(e.escala).toBe(0.9)
+    for (let k = 0; k < ESCALA.calma; k++) decidirEscala(e, cpu(6.9))
+    expect(e.escala).toBe(1)
   })
 })

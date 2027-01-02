@@ -13,6 +13,7 @@ vi.mock("three", async (orig) => {
     capabilities = { getMaxAnisotropy: () => 8, isWebGL2: true }
     domElement = { width: 1280, height: 720 }
     shadowMap = {}
+    extensions = { has: () => false, get: () => null }
     setPixelRatio() {} setSize() {} clear() {} clearDepth() {} dispose() {} forceContextLoss() {} setRenderTarget() {} getRenderTarget() { return null }
     setViewport() {} setScissor() {} setScissorTest() {} setClearColor() {} getPixelRatio() { return 1 }
     getDrawingBufferSize(v: { set: (a: number, b: number) => unknown }) { return v.set(1280, 720) }
@@ -46,7 +47,9 @@ function contar(o: Object3D) {
 }
 
 /** O que a chuva custou a mais que o seco antes da frente 6 (Leve; chamadas de trás e de dentro). */
-const ANTES = { dia: [2, 5], noite: [3, 6] }
+// De trás, de dia: 3 desde as poças da pista molhada (cenario3d.ts `montarPocas`, uma chamada que
+// o dono quis ver); antes era 2
+const ANTES = { dia: [3, 5], noite: [3, 6] }
 
 describe("o custo da chuva", () => {
   it("no Leve, a chuva não custa mais chamadas que antes; os números saem no console", async () => {

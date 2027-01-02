@@ -13,13 +13,15 @@
 import {
   AmbientLight, type Camera, Color, DataTexture, type DirectionalLight, DynamicDrawUsage, Fog, type Group, HemisphereLight, LinearFilter,
   type MeshLambertMaterial, type MeshPhongMaterial, type Object3D, Points, type PointsMaterial, RepeatWrapping, RGBAFormat, type Scene, AdditiveBlending,
-  type BufferAttribute, type Vector3,
+  type BufferAttribute, type Vector3, type Mesh,
 } from "three"
 import type { CarroDef } from "./carro"
 import { LuzesNaChuva, LUZ_NA_CHUVA, farois, lenteDe } from "./farois3d"
 import { Precipitacao } from "./estacao3d"
 import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
 import { CaudasDeAgua, SPRAY3D } from "./spray3d"
+import { reflexoDaCena } from "./reflexo-capturado"
+import { ESPELHO_FRAG, ESPELHO_REFLEXO, type EspelhoMolhado } from "./espelho3d"
 
 export const MOLHADO = {
   /** Quanto a água escurece o asfalto seco (o material da chuva já nasce escuro: lá é 0). */
@@ -32,6 +34,8 @@ export const MOLHADO = {
   aneisAte: [12, 30] as const,
   /** Reflexo do céu: no chão liso visto de cima e rente (Fresnel), e na poça. */
   reflexo: { cima: 0.04, rente: 1, foraDaPoca: 0.35 },
+  /** O cubo capturado da cena no lugar do céu de duas cores (Médio/Alto): quanto entra e o ganho. */
+  cubo: { mistura: 0.8, ganho: 1.15 },
   /**
    * As pistas que já nascem com o chão molhado no desenho (a física segue seca): a Shibuya tem o
    * véu molhado de cenario-toquio ("a pista chove de noite") e o neon tem que riscar o asfalto.
@@ -110,6 +114,14 @@ uniform vec3 uCeuAlto;
 uniform vec3 uCeuBaixo;
 uniform sampler2D uRuido;
 uniform sampler2D uAneis;
+#ifdef MOLHADO_ENV
+uniform samplerCube uEnvChuva;
+uniform float uEnvFlip;
+uniform float uEnvK;
+#endif
+#ifdef MOLHADO_ESPELHO
+${ESPELHO_FRAG}
+#endif
 varying vec3 vMundoM;
 float molhPoca;
 vec2 molhIncl;
@@ -150,6 +162,12 @@ if (uMolhado > 0.001) {
   float fres = pow(clamp(1.0 - dot(Vm, Nm), 0.0, 1.0), 5.0);
   vec3 Rm = reflect(-Vm, Nm);
   vec3 ceu = mix(uCeuBaixo, uCeuAlto, clamp(Rm.y * 2.5, 0.0, 1.0));
+#ifdef MOLHADO_ENV
+  // o neon e os prédios de verdade (Rm e vMundoM são do mundo, como o cubo)
+  vec3 env = textureCube(uEnvChuva, vec3(uEnvFlip * Rm.x, max(Rm.y, 0.0), Rm.z)).rgb;
+  ceu = mix(ceu, env * ${MOLHADO.cubo.ganho.toFixed(2)}, uEnvK);
+#endif
+${ESPELHO_REFLEXO}
   float espelho = mix(${MOLHADO.reflexo.cima.toFixed(2)}, ${MOLHADO.reflexo.rente.toFixed(2)}, fres) * mix(${MOLHADO.reflexo.foraDaPoca.toFixed(2)}, 1.0, molhPoca) * uMolhado;
   outgoingLight = outgoingLight * (1.0 - espelho * 0.5) + ceu * espelho;
 }
@@ -178,16 +196,81 @@ export function remendarShader(sh: { vertexShader: string; fragmentShader: strin
  * escape). `seco`: o material é o do tempo seco (Lambert, claro): a água o escurece aqui; o da
  * chuva já nasce escuro (Phong). Com uMolhado 0 o shader pula tudo: a pista seca fica igual.
  */
-export function molharAsfalto(mat: MeshLambertMaterial | MeshPhongMaterial, seco: boolean, ceu: { zenite: number; horizonte: number }, leve: boolean): AsfaltoMolhado {
+export function molharAsfalto(mat: MeshLambertMaterial | MeshPhongMaterial, seco: boolean, ceu: { zenite: number; horizonte: number }, leve: boolean, espelho: EspelhoMolhado | null = null): AsfaltoMolhado {
   const alto = new Color(ceu.zenite), baixo = new Color(ceu.horizonte)
   const u: Record<string, { value: unknown }> = {
     uMolhado: { value: 0 }, uChuva: { value: 0 }, uEscurece: { value: seco ? MOLHADO.escurece : 0 }, uT: { value: 0 },
     uCeuAlto: { value: alto }, uCeuBaixo: { value: baixo.lerp(alto, 0.25) }, uRuido: { value: texRuido() }, uAneis: { value: texAneis() },
   }
   if (leve) mat.defines = { ...(mat.defines ?? {}), MOLHADO_LEVE: "" }
-  mat.onBeforeCompile = (sh) => remendarShader(sh, u)
-  mat.customProgramCacheKey = () => `asfalto-molhado${leve ? "-leve" : ""}`
+  // no Médio e no Alto, com o cubo já capturado, o molhado reflete a cena
+  const cubo = leve ? null : reflexoDaCena()
+  if (cubo) {
+    mat.defines = { ...(mat.defines ?? {}), MOLHADO_ENV: "" }
+    u.uEnvChuva = { value: cubo.tex }; u.uEnvFlip = { value: cubo.flip }; u.uEnvK = { value: MOLHADO.cubo.mistura }
+  }
+  // o espelho de verdade (espelho3d.ts, só no Alto): os carros, os postes e as árvores na água
+  if (espelho && !leve) { mat.defines = { ...(mat.defines ?? {}), MOLHADO_ESPELHO: "" }; Object.assign(u, espelho.uniforms) }
+  // encadeado com o que o material já tinha (o ruído do chão, variacao-chao.ts): antes, este
+  // remendo apagava qualquer outro
+  const antes = mat.onBeforeCompile, chave = mat.customProgramCacheKey()
+  mat.onBeforeCompile = (sh, r) => { antes.call(mat, sh, r); remendarShader(sh, u) }
+  mat.customProgramCacheKey = () => `${chave}|asfalto-molhado${leve ? "-leve" : ""}${cubo ? "-cubo" : ""}${espelho && !leve ? "-espelho" : ""}`
   return { uniforms: u }
+}
+
+// ── a água parada: o mar do Litoral e o porto ────────────────────────────────────────────────
+
+/** O relógio das marolas, comum a toda água (`ChuvaNaPista.quadro` anda com ele). */
+export const TEMPO_AGUA = { value: 0 }
+/** m por ladrilho das marolas, quanto elas entortam a normal e de onde até onde somem (o ruído não tem mipmap). */
+export const AGUA = { ladrilho: 16, inclina: 0.3, some: [30, 160] as const, f0: 0.04 }
+
+export const AGUA_FRAG = /* glsl */ `
+uniform samplerCube uEnvAgua;
+uniform float uEnvFlipAgua;
+uniform float uForcaAgua;
+uniform float uTAgua;
+uniform sampler2D uRuidoAgua;
+varying vec3 vMundoA;
+`
+export const AGUA_REFLEXO = /* glsl */ `
+{
+  vec3 Va = cameraPosition - vMundoA;
+  float longe = length(Va);
+  Va /= longe;
+  vec2 q = vMundoA.xz * ${(1 / AGUA.ladrilho).toFixed(4)};
+  vec2 m1 = texture2D(uRuidoAgua, q + uTAgua * vec2(0.021, 0.013)).rg;
+  vec2 m2 = texture2D(uRuidoAgua, q * 2.3 + uTAgua * vec2(-0.017, 0.029)).rg;
+  vec2 incl = (m1 - m2) * vec2(1.0, 0.35) * ${AGUA.inclina.toFixed(2)} * (1.0 - smoothstep(${AGUA.some[0].toFixed(1)}, ${AGUA.some[1].toFixed(1)}, longe));
+  vec3 Na = normalize(vec3(incl.x, 1.0, incl.y));
+  vec3 Ra = reflect(-Va, Na);
+  float fr = ${AGUA.f0.toFixed(2)} + ${(1 - AGUA.f0).toFixed(2)} * pow(clamp(1.0 - dot(Va, Na), 0.0, 1.0), 5.0);
+  vec3 env = textureCube(uEnvAgua, vec3(uEnvFlipAgua * Ra.x, abs(Ra.y), Ra.z)).rgb;
+  outgoingLight = mix(outgoingLight, env, clamp(fr * uForcaAgua, 0.0, 1.0));
+}
+`
+
+/**
+ * Reflexo de Fresnel do cubo da cena e marolas num material de água, encadeado com o que ele já
+ * tinha. Sem cubo capturado (Baixo), não mexe em nada e devolve null; senão, a textura do ruído
+ * (quem chamou solta).
+ */
+export function refletirAgua(mat: MeshLambertMaterial, forca: number): DataTexture | null {
+  const cubo = reflexoDaCena()
+  if (!cubo) return null
+  const ruido = texRuido()
+  const u = { uEnvAgua: { value: cubo.tex }, uEnvFlipAgua: { value: cubo.flip }, uForcaAgua: { value: forca }, uTAgua: TEMPO_AGUA, uRuidoAgua: { value: ruido } }
+  const antes = mat.onBeforeCompile, chave = mat.customProgramCacheKey(), O = MOLHADO_ONDE
+  mat.onBeforeCompile = (sh, r) => {
+    antes.call(mat, sh, r)
+    Object.assign(sh.uniforms, u)
+    sh.vertexShader = "varying vec3 vMundoA;\n" + sh.vertexShader.replace(O.vert, `${O.vert}\n  vMundoA = (modelMatrix * vec4(transformed, 1.0)).xyz;`)
+    sh.fragmentShader = AGUA_FRAG + sh.fragmentShader.replace(O.saida, `${AGUA_REFLEXO}\n${O.saida}`)
+  }
+  mat.customProgramCacheKey = () => `${chave}|agua`
+  mat.needsUpdate = true // a captura do cubo já compilou o material sem o reflexo
+  return ruido
 }
 
 /**
@@ -253,6 +336,8 @@ export interface PecasDaChuva {
   vidro: Vidro | null
   sol: DirectionalLight
   ceu: Object3D
+  /** O espelho da água (espelho3d.ts), no Alto com a pista molhada; senão nada. */
+  espelho?: EspelhoMolhado | null
 }
 
 /** A noite de mentira da vitrine: o que ela mexeu, para devolver. */
@@ -268,6 +353,7 @@ export class ChuvaNaPista {
   private luzes: LuzesNaChuva | null = null
   /** A água que os carros levantam (spray3d.ts), só no gráfico normal e só com a pista molhada de verdade. */
   private caudas: CaudasDeAgua | null = null
+  private readonly ruidosDaAgua: DataTexture[] = []
   private readonly p: PecasDaChuva
   private t = 0
   /** A vitrine ("Chuva de verdade"): a chuva, o para-brisa e o facho dela, e a noite de mentira. */
@@ -278,7 +364,13 @@ export class ChuvaNaPista {
 
   constructor(p: PecasDaChuva) {
     this.p = p
-    this.asfalto = molharAsfalto(p.asfalto, p.seco, p.amb, p.leve)
+    this.asfalto = molharAsfalto(p.asfalto, p.seco, p.amb, p.leve, p.espelho ?? null)
+    // o mar e o porto (os cenários marcam com `userData.agua` = a força): aqui o cubo já existe
+    if (!p.leve) p.cena.traverse((o) => {
+      const forca = o.userData.agua as number | undefined
+      const ruido = forca ? refletirAgua((o as Mesh).material as MeshLambertMaterial, forca) : null
+      if (ruido) this.ruidosDaAgua.push(ruido)
+    })
     if (luzesNaChuvaNa(p.pista, p.molhavel)) this.montarLuzes()
     if (p.molhavel) this.montarCaudas()
   }
@@ -340,6 +432,7 @@ export class ChuvaNaPista {
     const antes: Antes = { luzes: [], fundo: null, neblina: null, ceu: this.p.ceu.visible, reflexo: [alto.clone(), baixo.clone()] }
     // o asfalto molhado reflete o céu da noite, não o do dia
     alto.setHex(MOLHADO.vitrine.fundo); baixo.setHex(MOLHADO.vitrine.fundo).multiplyScalar(1.6)
+    if (ua.uEnvK) ua.uEnvK.value = 0 // o cubo foi tirado de dia
     for (const o of s.children) if (o instanceof HemisphereLight || o instanceof AmbientLight) { antes.luzes.push([o, o.intensity]); o.intensity *= k * 1.6 }
     if (s.background instanceof Color) { antes.fundo = s.background.clone(); s.background.setHex(MOLHADO.vitrine.fundo) }
     if (s.fog instanceof Fog) { antes.neblina = s.fog.color.clone(); s.fog.color.setHex(MOLHADO.vitrine.fundo) }
@@ -353,6 +446,7 @@ export class ChuvaNaPista {
     if (a.fundo && s.background instanceof Color) s.background.copy(a.fundo)
     if (a.neblina && s.fog instanceof Fog) s.fog.color.copy(a.neblina)
     this.p.ceu.visible = a.ceu
+    if (this.asfalto.uniforms.uEnvK) this.asfalto.uniforms.uEnvK.value = MOLHADO.cubo.mistura
     ;(this.asfalto.uniforms.uCeuAlto.value as Color).copy(a.reflexo[0]); (this.asfalto.uniforms.uCeuBaixo.value as Color).copy(a.reflexo[1])
   }
 
@@ -364,6 +458,7 @@ export class ChuvaNaPista {
   quadro(dt: number, cam: Camera, molhada: number, forca: number, coberto: boolean, dentro: boolean, ar: { x: number; y: number }, vel: number, lateral: number) {
     const p = this.p, v = this.vit
     this.t += dt
+    TEMPO_AGUA.value = (TEMPO_AGUA.value + dt) % 1000
     const molh = Math.max(molhada, this.sempre, v ? 1 : 0), cai = coberto ? 0 : v ? MOLHADO.vitrine.forca : forca
     const ua = this.asfalto.uniforms
     ua.uMolhado.value = molh; ua.uChuva.value = cai; ua.uT.value = this.t
@@ -458,5 +553,6 @@ export class ChuvaNaPista {
     ;(this.asfalto.uniforms.uAneis.value as DataTexture).dispose()
     this.luzes?.destruir()
     this.caudas?.destruir()
+    for (const t of this.ruidosDaAgua) t.dispose()
   }
 }

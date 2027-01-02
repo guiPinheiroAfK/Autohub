@@ -82,6 +82,7 @@ export function litoral(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol:
   mar.position.set(c.x, alt(cx, cy) - 0.02, -c.y); mar.rotation.y = Math.atan2(ny, nx) // x local → normal (Three: z = -y)
   const espuma = new Mesh(new PlaneGeometry(2.2, LONGO).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xfff6e8, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
   espuma.position.set(cx + nx * (PRAIA + 0.6), alt(cx, cy) - 0.01, -(cy + ny * (PRAIA + 0.6))); espuma.rotation.y = mar.rotation.y
+  mar.userData.agua = 0.6 // reflexo e marolas no Médio/Alto (molhado3d.ts refletirAgua)
   s.add(mar, espuma)
   // a praia: só a faixa entre o muro da Orla e a água é areia (o resto do chão é restinga)
   const areia = texAreia(clima.tempo); areia.repeat.set((PRAIA - p.muro) / 24, LONGO / 24)

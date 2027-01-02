@@ -12,8 +12,11 @@ interface AuthUser {
   id: string
   nome: string
   email: string
-  avatarUrl?: string
+  avatarUrl?: string | null
   admin?: boolean
+  emailVerificado?: boolean
+  /** false em conta criada só pelo Google (ainda sem senha) */
+  temSenha?: boolean
   garagem: {
     id: string
     slug: string
@@ -50,19 +53,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     fetchMe()
       .catch(() => localStorage.removeItem("autohub_token"))
       .finally(() => setLoading(false))
-  }, [])
+  }, [fetchMe])
 
   const login = useCallback(async (email: string, password: string) => {
-    const res = await api.post<{ token: string; usuario: AuthUser }>("/auth/login", { email, password })
+    const res = await api.post<{ token: string }>("/auth/login", { email, password })
     localStorage.setItem("autohub_token", res.token)
-    setUser(res.usuario as unknown as AuthUser)
-  }, [])
+    // O login devolve só id/nome/email/garagemId; a forma completa (garagem, admin) vem do /me.
+    await fetchMe()
+  }, [fetchMe])
 
   const register = useCallback(async (nome: string, email: string, password: string) => {
-    const res = await api.post<{ token: string; usuario: AuthUser }>("/auth/register", { nome, email, password })
+    const res = await api.post<{ token: string }>("/auth/register", { nome, email, password })
     localStorage.setItem("autohub_token", res.token)
-    setUser(res.usuario as unknown as AuthUser)
-  }, [])
+    await fetchMe()
+  }, [fetchMe])
 
   const logout = useCallback(() => {
     localStorage.removeItem("autohub_token")

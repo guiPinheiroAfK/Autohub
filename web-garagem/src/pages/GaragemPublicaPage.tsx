@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { imagemOtimizada } from "@/lib/cloudinary"
 import { useParams, Link } from "react-router-dom"
 import { MapPin, Users, Lock, ExternalLink, UserPlus, UserCheck, Wrench, Clock } from "lucide-react"
 import { api } from "@/lib/api/client"
@@ -128,7 +129,7 @@ export default function GaragemPublicaPage() {
           <div className="flex items-center gap-4">
             <div className="flex size-14 items-center justify-center rounded-xl bg-purple-bg text-purple text-2xl font-bold">
               {garagem.dono_avatar
-                ? <img src={garagem.dono_avatar} className="size-full rounded-xl object-cover" alt="" />
+                ? <img src={imagemOtimizada(garagem.dono_avatar, 128)} className="size-full rounded-xl object-cover" alt="" decoding="async" />
                 : (garagem.dono_nome?.[0] ?? "?").toUpperCase()
               }
             </div>
@@ -201,7 +202,7 @@ export default function GaragemPublicaPage() {
             return (
               <div key={v.id} className="group flex flex-col gap-3 rounded-xl border border-border bg-surface p-5 transition-colors hover:border-border-strong">
                 {v.capa_url ? (
-                  <img src={v.capa_url} alt={v.apelido} className="h-32 w-full rounded-lg object-cover" />
+                  <img src={imagemOtimizada(v.capa_url, 640)} alt={v.apelido} loading="lazy" decoding="async" className="h-32 w-full rounded-lg object-cover" />
                 ) : (
                   <div className="flex h-32 items-center justify-center rounded-lg bg-surface-2 text-3xl">🚗</div>
                 )}

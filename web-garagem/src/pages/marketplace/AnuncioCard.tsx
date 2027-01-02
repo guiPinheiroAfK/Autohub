@@ -1,7 +1,6 @@
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { Link } from "react-router-dom"
-import { MapPin, Clock, Check, ChevronDown, Heart, Sparkles } from "lucide-react"
-import { api } from "@/lib/api/client"
+import { MapPin, Clock, Check, ChevronDown, Heart, Sparkles, Pencil, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Anuncio } from "./types"
 import { CATEGORIAS, CONDICAO_LABEL, CONDICAO_COLOR } from "./constants"
@@ -11,26 +10,21 @@ import { ModalInteressados } from "./ModalInteressados"
 // ── Card de anúncio ──────────────────────────────────────────────────────────
 
 export function AnuncioCard({
-  a, user,
-  onStatusChange, onInteresse,
+  a, user, jaInteressado = false,
+  onStatusChange, onInteresse, onEditar, onExcluir,
 }: {
   a: Anuncio
-  user: { garagem: { id: string } } | null
+  user: { garagem?: { id: string } } | null
+  /** vem da página (um pedido só); antes cada card pedia o seu meu-interesse */
+  jaInteressado?: boolean
   onStatusChange?: (id: string, status: string) => void
   onInteresse?: (anuncio: Anuncio) => void
+  onEditar?: (anuncio: Anuncio) => void
+  onExcluir?: (anuncio: Anuncio) => void
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [interessadosOpen, setInteressadosOpen] = useState(false)
-  const [jaInteressado, setJaInteressado] = useState(false)
-  const isDono = user?.garagem?.id === a.garagem_id
-
-  // Verifica se já demonstrou interesse (só para não-donos logados)
-  useEffect(() => {
-    if (!user || isDono) return
-    api.get<{ interesse: boolean }>(`/api/marketplace/${a.id}/meu-interesse`)
-      .then(r => setJaInteressado(r.interesse))
-      .catch(() => {})
-  }, [a.id, user, isDono])
+  const isDono = Boolean(user?.garagem?.id) && user?.garagem?.id === a.garagem_id
 
   return (
     <div className={cn("group relative flex flex-col gap-3 rounded-xl border bg-surface p-4 transition-colors hover:border-border-strong", a.patrocinado ? "border-amber/30" : "border-border")}>
@@ -51,6 +45,8 @@ export function AnuncioCard({
           <div className="relative">
             <button
               onClick={() => setMenuOpen(v => !v)}
+              aria-label="Opções do anúncio"
+              aria-expanded={menuOpen}
               className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-faint-foreground hover:bg-surface-2"
             >
               ⋯ <ChevronDown className="size-3" />
@@ -72,6 +68,23 @@ export function AnuncioCard({
                       {s === "ativo" ? "Ativo" : s === "pausado" ? "Pausado" : "Vendido"}
                     </button>
                   ))}
+                  {(onEditar || onExcluir) && <div className="my-1 h-px bg-border" />}
+                  {onEditar && (
+                    <button
+                      onClick={() => { onEditar(a); setMenuOpen(false) }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-surface-2"
+                    >
+                      <Pencil className="size-3" /> Editar
+                    </button>
+                  )}
+                  {onExcluir && (
+                    <button
+                      onClick={() => { onExcluir(a); setMenuOpen(false) }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-red hover:bg-surface-2"
+                    >
+                      <Trash2 className="size-3" /> Excluir
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -116,12 +129,14 @@ export function AnuncioCard({
           >
             {a.garagem_nome}
           </Link>
-          <Link
-            to={`/loja/${a.garagem_slug}`}
-            className="shrink-0 text-[11px] text-purple hover:underline"
-          >
-            · Ver loja
-          </Link>
+          {a.tem_loja !== false && (
+            <Link
+              to={`/loja/${a.garagem_slug}`}
+              className="shrink-0 text-[11px] text-purple hover:underline"
+            >
+              · Ver loja
+            </Link>
+          )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {a.total_interesses > 0 && (

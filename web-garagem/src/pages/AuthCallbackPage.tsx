@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { useSearchParams, useNavigate } from "react-router-dom"
 import { Loader2, AlertCircle } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
+import { tirarVoltar } from "@/lib/voltar"
 
 export default function AuthCallbackPage() {
   const [params] = useSearchParams()
@@ -29,7 +30,7 @@ export default function AuthCallbackPage() {
     }
 
     localStorage.setItem("autohub_token", token)
-    refreshUser().then(() => navigate("/", { replace: true }))
+    refreshUser().then(() => navigate(tirarVoltar(), { replace: true }))
   }, [])
 
   if (erro) {

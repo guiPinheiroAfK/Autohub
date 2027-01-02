@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, Gamepad2, Keyboard, Music, Paintbrush, Sparkles, Trophy, VolumeX } from "lucide-react"
+import { ArrowLeft, Keyboard, Music, Paintbrush, Settings, Sparkles, Trophy, VolumeX } from "lucide-react"
+import { lerAula } from "@/game/autodash/v4/aula-abertura"
 import { CARROS, CARRO_PADRAO, PICAPE } from "@/game/autodash/v4/carros"
 import { type DesafioDoDia, desafioDe, diaDe } from "@/game/autodash/v4/desafio-do-dia"
 import { PISTA_PARQUE } from "@/game/autodash/v4/drift"
@@ -12,16 +13,17 @@ import type { Nivel } from "@/game/autodash/v4/ritmo"
 import type { Margens } from "@/game/autodash/v4/vitrine"
 import { lerVisual, salvarVisual } from "@/game/autodash/v4/visual"
 import { MUSICA_LOBBY, MusicaDoLobby, gravarMusicaDoLobby, musicaDoLobbyLigada, podeTocarNoLobby } from "@/game/autodash/v4/musica-lobby"
-import { lerOpcoes } from "@/game/autodash/v4/opcoes"
+import { lerOpcoes, modoDev } from "@/game/autodash/v4/opcoes"
 import { CHAVE_MUDO, ler } from "@/game/autodash/v4/salvos"
 import { sincronizarProgresso } from "@/game/autodash/v4/progresso-conta"
 import { cn } from "@/lib/utils"
 import { Campeonato } from "./Campeonato"
 import { Carreira } from "./Carreira"
 import { Comandos } from "./Comandos"
+import { ContaNoLobby, type EstadoSalvo } from "./ContaNoLobby"
 import { Conquistas } from "./Conquistas"
 import { Controles } from "./Controles"
-import { BOTAO_NEON, BOTAO_VIDRO, FOCO_NEON, PAINEL_NEON, SeletorNeon } from "./estilo"
+import { BOTAO_NEON, FOCO_NEON, PAINEL_NEON, SeletorNeon } from "./estilo"
 import { CartaoCarreira, Eventos } from "./Eventos"
 import { NomeCarro } from "./FichaCarro"
 import { Garagem } from "./Garagem"
@@ -58,9 +60,11 @@ interface Props {
   /** Abre já no hub da carreira (voltou de uma prova dela), e corre um evento dela. */
   naCarreira?: boolean
   aoProva: (p: Prova) => void
-  /** Rever a abertura de Shibuya (estudo 22): o botão fica em Controles e som. */
+  /** Rever a abertura de Shibuya (estudo 22): o botão fica em Configurações. */
   aoAbertura?: () => void
-  /** O tour das novidades (estudo 22): o botão no alto da coluna e a janela que ele pede aberta. */
+  /** A aula da abertura (aula-abertura.ts): a corrida de Shibuya, a 1ª volta com ajuda. */
+  aoAula?: () => void
+  /** O tour das novidades (estudo 22): o botão fica no modo desenvolvedor das Configurações. */
   aoTour?: () => void
   abrirJanela?: "garagem" | "carreira"
 }
@@ -97,7 +101,7 @@ const DEITADO: Margens = { esquerda: 0, direita: 0, topo: 60, base: 0 }
  * em laço (musica-lobby.ts), com o botão de desligar. Só a pele mudou: a ordem, os lugares, as teclas
  * e os nomes acessíveis são os de antes.
  */
-export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela, naCarreira, aoProva, aoAbertura, aoTour, abrirJanela }: Props) {
+export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, aoEtapa, aoDesafioDoDia, naTabela, naCarreira, aoProva, aoAbertura, aoAula, aoTour, abrirJanela }: Props) {
   const [e, setE] = useState<Escolhas>(lerEscolhas)
   const [janela, setJanela] = useState<NomeJanela | null>(abrirJanela ?? (naCarreira ? "carreira" : naTabela ? "campeonato" : null))
   const [aba, setAba] = useState<Aba>("prova")
@@ -123,10 +127,12 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
     addEventListener("keydown", gesto, true)
     return () => { removeEventListener("pointerdown", gesto, true); removeEventListener("keydown", gesto, true); m.fechar(); musica.current = null }
   }, [])
-  // a janela de Controles e som pode ter mexido no volume geral: a música acompanha quando ela fecha
+  // a janela de Configurações pode ter mexido no volume geral: a música acompanha quando ela fecha
   useEffect(() => { if (!janela) musica.current?.atualizar() }, [janela])
+  // o modo desenvolvedor (Configurações) bloqueia o online na hora
+  const [dev, setDev] = useState(modoDev)
   useEffect(() => {
-    const mudou = () => musica.current?.atualizar()
+    const mudou = () => { musica.current?.atualizar(); setDev(modoDev()) }
     addEventListener(OPCOES_MUDARAM, mudou)
     return () => removeEventListener(OPCOES_MUDARAM, mudou)
   }, [])
@@ -143,14 +149,14 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
 
   // progresso na conta (progresso-conta.ts): a cada volta ao lobby, junta o do navegador com o
   // da conta; se chegou coisa da conta, o lobby lê de novo
-  const [conta, setConta] = useState<string | null>(null)
+  const [salvo, setSalvo] = useState<EstadoSalvo>(null)
   const [, setRelido] = useState(0)
   useEffect(() => {
     let vivo = true
     void sincronizarProgresso().then(({ r, mudouAqui }) => {
       if (!vivo) return
-      setConta(r === "sem-conta" ? "Entre na conta do AutoHub para levar o progresso a outro aparelho." : r === "erro" ? "Não deu para falar com a conta agora; o progresso fica neste navegador." : "Progresso salvo na sua conta.")
-      if (mudouAqui) { setE(lerEscolhas()); setRelido((n) => n + 1) }
+      setSalvo(r === "sem-conta" ? "aparelho" : r === "erro" ? "erro" : "conta")
+      if (mudouAqui) { setE(lerEscolhas()); setCorPicape(lerVisual(PICAPE.id).pintura); setRelido((n) => n + 1) }
     })
     return () => { vivo = false }
   }, [])
@@ -209,7 +215,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
   const social = (
     <>
       <Eventos key={janela} desafio={doDia} aoCampeonato={() => setJanela("campeonato")} aoDesafio={() => aoDesafioDoDia(doDia)} aoConquistas={() => setJanela("conquistas")} />
-      <Amigos conta={conta} />
+      <Amigos conta={salvo === "aparelho" ? "Entre na conta do AutoHub (no alto) para levar o progresso a outro aparelho." : null} bloqueado={dev} />
     </>
   )
   const faixa = boasVindas && <BoasVindas aoEscola={irEscola} aoCarreira={() => setJanela("carreira")} aoFechar={fecharFaixa} />
@@ -231,9 +237,10 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
           </h1>
           <NoCabecalho Icone={Paintbrush} nome="Garagem" curto="Garagem" onClick={() => setJanela("garagem")} />
           <NoCabecalho Icone={Trophy} nome="Recordes" curto="Recordes" onClick={() => setJanela("recordes")} />
-          <NoCabecalho Icone={Gamepad2} nome="Controles e som" curto="Ajustes" onClick={() => setJanela("controles")} />
+          <NoCabecalho Icone={Settings} nome="Configurações" curto="Ajustes" onClick={() => setJanela("controles")} />
           <NoCabecalho Icone={Keyboard} nome="Como jogar" curto="Ajuda" onClick={() => setJanela("comandos")} />
           <Link to="/autodash" title="Voltar ao AutoDash 2D" className={NO_CABECALHO}><ArrowLeft className="size-4" /><span className="sr-only lg:not-sr-only">AutoDash 2D</span></Link>
+          <ContaNoLobby salvo={salvo} className="ml-0.5 lg:ml-2" />
         </header>
 
         {/* o miolo não segura o ponteiro: onde não há painel, arrastar gira o carro. A ordem do
@@ -245,7 +252,7 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
               <NomeCarro carro={carro} neon className="pt-1 lg:pt-0" />
               <button
                 type="button" onClick={trocarMusica} aria-pressed={comMusica} aria-label="Música do lobby"
-                title={semSom ? "O som do jogo está desligado (Controles e som)" : comMusica ? "Desligar a música do lobby" : "Ligar a música do lobby"}
+                title={semSom ? "O som do jogo está desligado (Configurações)" : comMusica ? "Desligar a música do lobby" : "Ligar a música do lobby"}
                 className={cn("pointer-events-auto inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border bg-[#0f1013]/75 px-3 text-[12px] font-semibold backdrop-blur-md transition hover:bg-[#1a1b20]", FOCO_NEON, comMusica && !semSom ? "border-[#22e2ff]/45! text-white" : "border-white/15 text-white/60")}
               >
                 {comMusica && !semSom ? <Music className="size-4" /> : <VolumeX className="size-4" />}
@@ -258,11 +265,6 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
 
           {/* comece aqui: a carreira; no PC a coluna inteira da esquerda, com os eventos e os amigos */}
           <div className="flex flex-col gap-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto lg:[scrollbar-width:none]">
-            {aoTour && (
-              <button type="button" onClick={aoTour} className={cn(BOTAO_VIDRO, "w-full shrink-0 justify-center gap-2 rounded-2xl px-4 py-3 text-[14px]")}>
-                <Sparkles className="size-4" /> Novidades: ver tudo · {TOTAL_TOUR} itens
-              </button>
-            )}
             <CartaoCarreira key={janela} aoCarreira={() => setJanela("carreira")} />
             {larga && social}
           </div>
@@ -329,27 +331,47 @@ export function Lobby({ aoCorrer, aoTutorial, aoEscola, aoArrancada, aoEvento, a
         {janela === "conquistas" && <Conquistas aoFechar={fechar} />}
         {janela === "recordes" && <Recordes aoFechar={fechar} />}
         {janela === "controles" && (
-          <Janela titulo="Controles e som" aoFechar={fechar} className="w-[min(46rem,94vw)]">
-            <div className="mb-4 border-b border-border pb-4"><OpcoesDoAparelho toque={toque} /></div>
-            {aoAbertura && (
-              <div className="mb-4 flex items-center justify-between gap-3 border-b border-border pb-4 text-[13px]">
-                <span className="text-muted-foreground">A abertura: quatro JDM preparados, de noite em Shibuya (uns 40 s).</span>
-                <button type="button" onClick={() => { fechar(); aoAbertura() }} className="shrink-0 rounded-md border border-border px-3 py-1.5 font-semibold hover:bg-muted">Ver a abertura</button>
-              </div>
-            )}
-            <Controles />
+          <Janela titulo="Configurações" aoFechar={fechar} vidro className="w-[min(48rem,calc(94vw-env(safe-area-inset-left)-env(safe-area-inset-right)))] [@media(max-height:430px)]:p-3">
+            <OpcoesDoAparelho
+              toque={toque}
+              className="h-[min(33rem,calc(92dvh-6rem))] [@media(max-height:430px)]:h-[calc(92dvh-4.75rem)]"
+              controles={<Controles />}
+              dev={aoTour && (
+                <button type="button" onClick={() => { fechar(); aoTour() }} className={cn(BOTAO_RODAPE, "inline-flex items-center gap-2 self-start")}>
+                  <Sparkles className="size-4" /> Tour das novidades · {TOTAL_TOUR} itens
+                </button>
+              )}
+              rodape={(aoAbertura || aoAula) && (
+                <div className="flex flex-col gap-2 text-[12px]">
+                  {aoAbertura && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground">A abertura: quatro JDM preparados, de noite em Shibuya (uns 40 s).</span>
+                      <button type="button" onClick={() => { fechar(); aoAbertura() }} className={BOTAO_RODAPE}>Ver a abertura</button>
+                    </div>
+                  )}
+                  {aoAula && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground">{textoDaAula()}</span>
+                      <button type="button" onClick={() => { fechar(); aoAula() }} className={BOTAO_RODAPE}>{lerAula() && lerAula() !== "feita" ? "Continuar a aula" : "Tutorial da abertura"}</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            />
           </Janela>
         )}
         {janela === "comandos" && (
           <Janela titulo="Como jogar" aoFechar={fechar} className="w-[min(44rem,94vw)]">
             <Comandos />
-            <p className="mt-3 text-[12px] text-muted-foreground">Use teclado ou controle. No celular os botões aparecem na tela; em Controles e som você escolhe virar por setas, volante ou inclinando o aparelho. O controle também anda nos menus: cruz move, A confirma, B volta.</p>
+            <p className="mt-3 text-[12px] text-muted-foreground">Use teclado ou controle. No celular os botões aparecem na tela; em Configurações você escolhe virar por setas, volante ou inclinando o aparelho. O controle também anda nos menus: cruz move, A confirma, B volta.</p>
           </Janela>
         )}
       </div>
     </>
   )
 }
+
+const BOTAO_RODAPE = cn("min-h-9 shrink-0 rounded-lg border border-white/15! px-3 py-1.5 font-semibold text-white/90 hover:border-white/30! hover:bg-white/10", FOCO_NEON)
 
 const NO_CABECALHO = "flex min-h-10 min-w-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-medium text-white/70 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-[#22e2ff]"
 
@@ -365,4 +387,11 @@ function NoCabecalho({ Icone, nome, curto, onClick }: { Icone: typeof Trophy; no
       <span aria-hidden className="hidden lg:inline">{nome}</span>
     </button>
   )
+}
+
+/** A linha do tutorial da abertura em Configurações: o que tem nele e onde parou. */
+function textoDaAula() {
+  const p = lerAula()
+  const onde = p === "corrida" ? " Você parou na corrida (sem ajuda)." : ""
+  return `A primeira corrida em Shibuya: na 1ª volta o carro ajuda e mostra como guiar, frear, acelerar, as marchas e o freio de mão; depois, valendo.${onde}`
 }

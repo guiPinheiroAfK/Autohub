@@ -1,13 +1,14 @@
 import { ITENS_BANCADA } from "@/game/autodash/v4/bancada"
 import { type KeyboardEvent, useState } from "react"
-import { Clapperboard, Home, Play, Rewind, RotateCcw } from "lucide-react"
+import { Clapperboard, Home, Play, Rewind, RotateCcw, Settings } from "lucide-react"
 import type { EstadoPausa, MudancaPausa } from "@/game/autodash/v4/jogo"
 import { tempo } from "@/game/autodash/v4/lobby"
 import { CAMERAS, NIVEIS_TC } from "@/game/autodash/v4/salvos"
 import { cn } from "@/lib/utils"
 import { Comandos } from "./Comandos"
 import { Janela } from "./Janela"
-import { CamposOpcoes } from "./Opcoes"
+import { Chave as ChaveOpcao, Linha } from "./opcoes/comum"
+import { PainelOpcoes } from "./opcoes/PainelOpcoes"
 import { OPCAO_COMPACTA, Seletor } from "./Seletor"
 
 interface Props {
@@ -25,7 +26,6 @@ interface Props {
 }
 
 const NOME_TC = { forte: "Forte", leve: "Leve", desligado: "Desligada" } as const
-const LIGA = [{ valor: true, rotulo: "Ligado" }, { valor: false, rotulo: "Desligado" }]
 
 /**
  * Menu de pausa (Esc, P ou Start). Quem escuta Esc e P é o jogo, que fica surdo ao resto:
@@ -34,6 +34,8 @@ const LIGA = [{ valor: true, rotulo: "Ligado" }, { valor: false, rotulo: "Deslig
 export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVoltar, aoReplay, aoRebobinar, alternar, mudar }: Props) {
   const [estado, setEstado] = useState(inicial)
   const [aberta, setAberta] = useState<"ajustes" | "comandos" | "bancada" | null>(null)
+  // voltando das Configurações, o foco volta ao item que as abriu
+  const [voltou, setVoltou] = useState(false)
   const troca = (m: MudancaPausa) => setEstado(mudar(m))
   // ↑↓ também andam entre os itens (o Tab já anda; o <dialog> prende o foco)
   const setas = (ev: KeyboardEvent<HTMLDivElement>) => {
@@ -43,8 +45,32 @@ export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVolt
     const i = itens.indexOf(document.activeElement as HTMLElement)
     itens[(i + (ev.key === "ArrowDown" ? 1 : -1) + itens.length) % itens.length]?.focus()
   }
+  // as Configurações tomam a janela inteira (Esc e P seguem voltando à corrida)
+  if (aberta === "ajustes") return (
+    <Janela key="pausa" titulo="Configurações" aoFechar={() => { setAberta(null); setVoltou(true) }} escFecha={false} voltar vidro className="w-[min(48rem,calc(94vw-env(safe-area-inset-left)-env(safe-area-inset-right)))] [@media(max-height:430px)]:p-3">
+      <PainelOpcoes
+        contexto="pausa" toque={toque} o={estado.opcoes} aoMudar={(opcoes) => troca({ opcoes })}
+        fps={estado.fps} nivel={estado.nivel} baixou={estado.baixou}
+        className="h-[min(33rem,calc(92dvh-6rem))] [@media(max-height:430px)]:h-[calc(92dvh-4.75rem)]"
+        extras={{ jogo: (
+          <>
+            <Linha nome="Câmera" dica="De onde você vê o carro.">
+              <Seletor semRotulo nome="Câmera" valor={estado.camera} aoMudar={(camera) => troca({ camera })} opcoes={CAMERAS.map((c, i) => ({ valor: i, rotulo: c }))} classeOpcao={OPCAO_COMPACTA} />
+            </Linha>
+            <ChaveOpcao nome="Retrovisor" dica="O espelho no alto da tela." ligado={estado.retrovisor} aoMudar={(retrovisor) => troca({ retrovisor })} />
+            <Linha nome="Tração" dica="Controle de tração: segura a roda que patina.">
+              <Seletor semRotulo nome="Tração" valor={estado.tc} aoMudar={(tc) => troca({ tc })} opcoes={NIVEIS_TC.map((n) => ({ valor: n, rotulo: NOME_TC[n] }))} classeOpcao={OPCAO_COMPACTA} />
+            </Linha>
+            <ChaveOpcao nome="ABS" dica="As rodas não travam na freada." ligado={estado.abs} aoMudar={(abs) => troca({ abs })} />
+            <ChaveOpcao nome="Assistida" dica="Ajuda a contraesterçar quando a traseira escapa." ligado={estado.contra} aoMudar={(contra) => troca({ contra })} />
+            {estado.volante && <p className="py-2 text-[12px] text-muted-foreground">Volante ligado: a direção é 1:1 e a assistida não mexe nas rodas (tração e ABS valem).</p>}
+          </>
+        ) }}
+      />
+    </Janela>
+  )
   return (
-    <Janela titulo="Pausa" aoFechar={aoContinuar} escFecha={false} fechar={false} className="w-[min(30rem,94vw)]">
+    <Janela key="pausa" titulo="Pausa" aoFechar={aoContinuar} escFecha={false} fechar={false} className="w-[min(30rem,94vw)]">
       <p className="text-[13px] text-muted-foreground">
         {estado.pista} · {estado.rivais}<br />
         {estado.carro}{estado.acerto ? ` · ${estado.acerto}` : ""} · melhor {tempo(estado.melhor)}
@@ -64,18 +90,9 @@ export function Pausa({ estado: inicial, toque, aoContinuar, aoRecomecar, aoVolt
         <Chave nome="Fantasma" ligado={estado.fantasma} tecla="G" onClick={() => setEstado(alternar("fantasma"))} />
         <Chave nome="Linha de corrida" ligado={estado.linha} tecla="L" onClick={() => setEstado(alternar("linha"))} />
         <Chave nome="Som" ligado={estado.som} tecla="M" onClick={() => setEstado(alternar("som"))} />
-        <Item onClick={() => setAberta((a) => (a === "ajustes" ? null : "ajustes"))} aria-expanded={aberta === "ajustes"}>Câmera, ajudas, volume e gráficos {aberta === "ajustes" ? "▴" : "▾"}</Item>
-        {aberta === "ajustes" && (
-          <div className="my-1 flex flex-col gap-2 rounded-xl border border-border p-3">
-            <Seletor nome="Câmera" valor={estado.camera} aoMudar={(camera) => troca({ camera })} opcoes={CAMERAS.map((c, i) => ({ valor: i, rotulo: c }))} classeOpcao={OPCAO_COMPACTA} />
-            <Seletor nome="Retrovisor" valor={estado.retrovisor} aoMudar={(retrovisor) => troca({ retrovisor })} opcoes={LIGA} classeOpcao={OPCAO_COMPACTA} />
-            <Seletor nome="Tração" valor={estado.tc} aoMudar={(tc) => troca({ tc })} opcoes={NIVEIS_TC.map((n) => ({ valor: n, rotulo: NOME_TC[n] }))} classeOpcao={OPCAO_COMPACTA} />
-            <Seletor nome="ABS" valor={estado.abs} aoMudar={(abs) => troca({ abs })} opcoes={LIGA} classeOpcao={OPCAO_COMPACTA} />
-            <Seletor nome="Assistida" valor={estado.contra} aoMudar={(contra) => troca({ contra })} opcoes={LIGA} classeOpcao={OPCAO_COMPACTA} />
-            {estado.volante && <p className="text-[12px] text-muted-foreground">Volante ligado: a direção é 1:1 e a assistida não mexe nas rodas (tração e ABS valem).</p>}
-            <CamposOpcoes o={estado.opcoes} toque={toque} aoMudar={(opcoes) => troca({ opcoes })} />
-          </div>
-        )}
+        <Item onClick={() => setAberta("ajustes")} icone={<Settings className="size-4" />} data-foco={voltou || undefined}>
+          Configurações <span className="ml-1 text-[12px] text-muted-foreground">câmera, ajudas, som e gráficos</span>
+        </Item>
         {estado.demonstracao && <Item onClick={() => { troca({ demonstracao: true }); aoContinuar() }} tecla="F9">Demonstração do bot (assistir tudo)</Item>}
         {estado.bancada && <Item onClick={() => setAberta((a) => (a === "bancada" ? null : "bancada"))} aria-expanded={aberta === "bancada"} tecla="F7">Bancada do carro (testes) {aberta === "bancada" ? "▴" : "▾"}</Item>}
         {aberta === "bancada" && (

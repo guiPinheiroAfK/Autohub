@@ -11,8 +11,8 @@ import { porto } from "./cenario-porto"
 import { sertao } from "./cenario-sertao"
 import { cidade } from "./cenario-cidade"
 import { toquio } from "./cenario-toquio"
-import { QUARTO, quarto } from "./cenario-quarto"
-import { SUBSOLO, subsolo } from "./cenario-subsolo"
+import { QUARTO, QUARTO_LUZ, quarto } from "./cenario-quarto"
+import { SUBSOLO, SUBSOLO_LUZ, subsolo } from "./cenario-subsolo"
 
 export const CEU = { zenite: 0x4f8fd6, horizonte: 0xcfe4f4, morro: 0x7f9fae, morroLonge: 0xa9c2cf }
 
@@ -73,6 +73,10 @@ export interface Ambiente extends Luz {
   neonNoReflexo?: readonly number[]
   /** Sem a tela de proteção em cima do muro (tela3d.ts): a rua aberta, só a barreira. */
   semTela?: boolean
+  /** O portão de serviço do guincho só na altura do muro, sem as folhas de grade (posto-guincho3d.ts `montarPortoes`). */
+  portaoBaixo?: boolean
+  /** Sem as placas de patrocínio no muro (dono, 27/12: o Quarto fica com cara de brinquedo, não de autódromo). */
+  semPlacas?: boolean
 }
 
 export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
@@ -99,6 +103,8 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     sol: { cor: 0xa9bcff, forca: 0.75, pos: [-250, 400, 150] }, ceuLuz: 0x5b6fb0, chaoLuz: 0x2a2433, hemisferio: 1.35, ambiente: 0.45,
     neblina: [140, 820], arvores: 0, copa: 0x1d3a2a, nuvem: 0x2a3560, nuvens: 0,
     chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0xb4b9c2, 0xe8eaee], extras: porto,
+    // circuito de rua: sem a tela, e o portão do guincho baixo (dono, 27/12, como o Centro)
+    semTela: true, portaoBaixo: true,
     hora: "noite", horaFixa: true, escuro: true,
   },
   // Rodovia (trânsito, trafego.ts): a tarde do Autódromo, sem arquibancada nem boxes, com
@@ -140,6 +146,9 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
     sol: { cor: 0xb4c4ff, forca: 0.7, pos: [220, 420, -180] }, ceuLuz: 0x5d68ad, chaoLuz: 0x2d2433, hemisferio: 1.3, ambiente: 0.42,
     neblina: [150, 900], arvores: 0, copa: 0x1d3a2a, nuvem: 0x2a2a55, nuvens: 0,
     chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0x9ea3ab, 0xd3d6db], extras: cidade,
+    // aberto como Shibuya (dono, 27/12: "às vezes é bom o mapa não ter grades (o centro não deveria
+    // ter), passa mais realidade"): a barreira de concreto e, atrás dela, a calçada e as lojas
+    semTela: true, portaoBaixo: true,
     hora: "noite", horaFixa: true, escuro: true,
   },
   // Circuito de Shibuya (estudo 22, frente 3; dono, 26/12: "cidade pique Shibuya… neon e pá"): a
@@ -163,9 +172,9 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
   quarto: {
     zenite: 0x3b3346, horizonte: 0x5e4c40, morro: 0x5e4c40, morroLonge: 0x5e4c40,
     alturaMorro: [0, 0], distanciaMorro: [600, 900], aspero: 0, silhueta: "predios", interior: true, teto: QUARTO.teto,
-    sol: { cor: 0xffd49a, forca: 1.55, pos: [-320, 300, 260] }, ceuLuz: 0xffe3c4, chaoLuz: 0x6a4428, hemisferio: 1.05, ambiente: 0.38,
+    ...QUARTO_LUZ, // a luz é do cenário (cenario-quarto.ts), afinada junto com ele
     neblina: [700, 2200], arvores: 0, copa: 0x2f6b2f, nuvem: 0xffffff, nuvens: 0,
-    chao: "taco", alcanceArvores: 0, boxes: false, muro: [0xe8561c, 0xf08a24], extras: quarto,
+    chao: "taco", alcanceArvores: 0, boxes: false, muro: [0xe8561c, 0xf08a24], extras: quarto, portaoBaixo: true, semPlacas: true,
     hora: "noite", horaFixa: true,
   },
   // Garagem do Subsolo: luz fria de tubo vindo do teto (o "sol" quase a pino, branco-azulado), o
@@ -173,9 +182,9 @@ export const AMBIENTES: Record<NomeAmbiente, Ambiente> = {
   subsolo: {
     zenite: 0x1b1e23, horizonte: 0x23272d, morro: 0x23272d, morroLonge: 0x23272d,
     alturaMorro: [0, 0], distanciaMorro: [600, 900], aspero: 0, silhueta: "predios", interior: true, teto: SUBSOLO.alto,
-    sol: { cor: 0xe2efff, forca: 0.95, pos: [240, 600, 170] }, ceuLuz: 0xd2e2ff, chaoLuz: 0x3c3e43, hemisferio: 1.15, ambiente: 0.46,
+    ...SUBSOLO_LUZ, // a luz é do cenário (cenario-subsolo.ts), afinada junto com ele
     neblina: [70, 420], arvores: 0, copa: 0x2f6b2f, nuvem: 0x23272d, nuvens: 0,
-    chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0xf1c21b, 0x26282c], extras: subsolo,
+    chao: "concreto", alcanceArvores: 0, boxes: false, muro: [0xf1c21b, 0x26282c], extras: subsolo, portaoBaixo: true,
     hora: "noite", horaFixa: true, escuro: true,
   },
 }

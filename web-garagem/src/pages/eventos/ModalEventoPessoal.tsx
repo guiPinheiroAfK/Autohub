@@ -36,8 +36,8 @@ export function ModalEventoPessoal({ onClose, onCreated }: { onClose: () => void
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-foreground">Evento *</label>
-            <input
+            <label htmlFor="modal-evento-pessoal-1" className="text-[12px] font-medium text-foreground">Evento *</label>
+            <input id="modal-evento-pessoal-1"
               value={titulo}
               onChange={e => setTitulo(e.target.value)}
               placeholder="Ex: Revisar freios antes do encontro"
@@ -47,8 +47,8 @@ export function ModalEventoPessoal({ onClose, onCreated }: { onClose: () => void
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-foreground">Data *</label>
-            <input
+            <label htmlFor="modal-evento-pessoal-2" className="text-[12px] font-medium text-foreground">Data *</label>
+            <input id="modal-evento-pessoal-2"
               type="date"
               value={data}
               onChange={e => setData(e.target.value)}
@@ -58,8 +58,8 @@ export function ModalEventoPessoal({ onClose, onCreated }: { onClose: () => void
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-foreground">Nota</label>
-            <input
+            <label htmlFor="modal-evento-pessoal-3" className="text-[12px] font-medium text-foreground">Nota</label>
+            <input id="modal-evento-pessoal-3"
               value={nota}
               onChange={e => setNota(e.target.value)}
               placeholder="Observações..."

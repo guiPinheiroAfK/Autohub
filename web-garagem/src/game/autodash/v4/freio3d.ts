@@ -12,7 +12,7 @@
 // Com o dano ligado o disco da frente é o da física (dano.ts `Dano.disco`, estudo 22: o que cede
 // quente), e o desenho só segue ele; o de trás continua a conta daqui.
 
-import { type BufferGeometry, Color, Float32BufferAttribute, InstancedBufferAttribute, type InstancedMesh, MeshLambertMaterial } from "three"
+import { type BufferGeometry, Color, Float32BufferAttribute, InstancedBufferAttribute, type InstancedMesh, MeshPhongMaterial } from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Carro } from "./carro"
 
@@ -58,26 +58,58 @@ export function comDisco(pecas: BufferGeometry[], fundo: BufferGeometry | null, 
     const N = g.getAttribute("normal"), d = new Float32Array(g.getAttribute("position").count)
     if (brilha && N) for (let k = 0; k < N.count; k++) d[k] = Math.abs(N.getZ(k)) > 0.9 ? 1 : 0
     g.setAttribute("disco", new Float32BufferAttribute(d, 1))
+    // o reflexo de metal (rodas3d.ts ACABAMENTO_RODA): quem não marcou é borracha, sem reflexo
+    if (!g.getAttribute("metal")) g.setAttribute("metal", new Float32BufferAttribute(new Float32Array(d.length), 1))
     return g
   }
   const todas = [...pecas.map((p) => marcar(p, false)), ...(fundo ? [marcar(fundo, true)] : []), ...(fechado ? [marcar(fechado, false)] : [])]
   const g = mergeGeometries(todas, false)!
   g.setAttribute("brilho", new InstancedBufferAttribute(new Float32Array(12), 3))
+  // a sujeira da borracha (particulas3d.ts PNEU_SUJO): a cor do chão e quanto, por roda
+  g.setAttribute("sujo", new InstancedBufferAttribute(new Float32Array(16), 4))
   return g
 }
 
-/** O material das rodas: cor por vértice e, nos vértices do disco, o `brilho` da roda como luz própria. */
-export function materialDaRoda(): MeshLambertMaterial {
-  const m = new MeshLambertMaterial({ vertexColors: true })
+/**
+ * O material das rodas: cor por vértice, nos vértices do disco o `brilho` da roda como luz própria
+ * e, onde a roda é metal (atributo `metal`), o reflexo do sol (Phong; a borracha não reflete).
+ */
+/** Quanto a sujeira cobre a borracha com o pneu cheio dela (0..1): o resto é o preto do pneu. */
+export const SUJA_A_BORRACHA = 0.7
+
+export const REFLEXO_RODA = { brilho: 70, cor: 0x9a9a9a }
+
+export function materialDaRoda(): MeshPhongMaterial {
+  const m = new MeshPhongMaterial({ vertexColors: true, shininess: REFLEXO_RODA.brilho, specular: REFLEXO_RODA.cor })
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
-      .replace("void main() {", "attribute float disco;\nattribute vec3 brilho;\nvarying vec3 vBrilho;\nvoid main() {\n  vBrilho = brilho * disco;")
+      .replace("void main() {", "attribute float disco;\nattribute float metal;\nattribute vec3 brilho;\nattribute vec4 sujo;\nvarying vec3 vBrilho;\nvarying float vMetal;\nvarying vec4 vSujo;\nvoid main() {\n  vBrilho = brilho * disco;\n  vMetal = metal;\n  vSujo = vec4(sujo.rgb, sujo.a * (1.0 - metal) * (1.0 - disco));")
     s.fragmentShader = s.fragmentShader
-      .replace("void main() {", "varying vec3 vBrilho;\nvoid main() {")
+      .replace("void main() {", "varying vec3 vBrilho;\nvarying float vMetal;\nvarying vec4 vSujo;\nvoid main() {")
+      .replace("#include <color_fragment>", `#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vSujo.rgb, vSujo.a * ${SUJA_A_BORRACHA.toFixed(2)});`)
       .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = emissive + vBrilho;")
+      .replace("material.specularColor = specular;", "material.specularColor = specular * vMetal;")
   }
-  m.customProgramCacheKey = () => "roda-com-disco"
+  m.customProgramCacheKey = () => "roda-com-disco-metal-sujo"
   return m
+}
+
+/**
+ * O pneu sujo no desenho: `quanto(k)` e `cor(k)` são as da roda `k` na conta das marcas
+ * (particulas3d.ts, k = 3 - i: lá a ordem é trás/frente e o lado ao contrário). Só sobe para a
+ * placa quando muda.
+ */
+export function sujarPneus(g: { userData: Record<string, unknown> }, quanto: (k: number) => number, cor: (k: number) => readonly number[] | null) {
+  const malha = g.userData.discos as InstancedMesh | undefined
+  const a = malha?.geometry.getAttribute("sujo") as InstancedBufferAttribute | undefined
+  if (!a) return
+  let mudou = false
+  for (let i = 0; i < 4; i++) {
+    const k = 3 - i, q = quanto(k), c = cor(k)
+    const v = c ? [c[0], c[1], c[2], q] : [0, 0, 0, 0]
+    for (let j = 0; j < 4; j++) if (Math.abs(a.array[i * 4 + j] - v[j]) > 0.004) { a.array[i * 4 + j] = v[j]; mudou = true }
+  }
+  if (mudou) a.needsUpdate = true
 }
 
 const _c = new Color()

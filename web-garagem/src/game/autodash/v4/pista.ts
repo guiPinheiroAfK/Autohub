@@ -31,6 +31,8 @@ export type Peca =
 export interface PistaDef {
   id: string
   nome: string
+  /** Onde a pista passa no alto a borda some e o carro pode cair (beirada.ts). */
+  beirada?: boolean
   largura: number      // m de asfalto
   grama: number        // m de grama de cada lado até o muro
   /** Pit lane na reta dos boxes (pit.ts): só nos autódromos com boxes e grama larga. */
@@ -409,6 +411,8 @@ export const PISTA_QUARTO: PistaDef = {
   largura: 10,
   grama: 1.5, // a aba do autorama até a borda
   ambiente: "quarto",
+  // em cima da pilha de livros a borda do autorama some: dá para cair no taco (beirada.ts)
+  beirada: true,
   pecas: [
     { tipo: "reta", m: 0, livre: true, nome: "Reta do Tapete", alt: 0 },
     { tipo: "arco", raio: 22, graus: 90, nome: "Curva da Cômoda", alt: 0 },
@@ -639,12 +643,14 @@ export interface Projecao { i: number; s: number; lado: number; rumo: number }
  * outra: o passo de 240 Hz do jogador, dos rivais, do tráfego, da polícia e da arrancada passa a
  * própria projeção (estudo 21). Quem guarda a de antes para comparar não pode passar a mesma.
  */
-export function projetar(p: Pista, px: number, py: number, dica = -1, em?: Projecao): Projecao {
+export function projetar(p: Pista, px: number, py: number, dica = -1, em?: Projecao, janela = 40): Projecao {
   let melhor = 0, d2 = Infinity
   if (dica < 0) {
     for (let i = 0; i < p.n; i++) { const d = (p.x[i] - px) ** 2 + (p.y[i] - py) ** 2; if (d < d2) { d2 = d; melhor = i } }
   } else {
-    for (let o = -40; o <= 40; o++) {
+    // `janela`: quantas amostras para cada lado da dica (a física usa as 40 de sempre; o desenho, que
+    // procura um ponto a poucos metros do carro, pede menos)
+    for (let o = -janela; o <= janela; o++) {
       const i = (dica + o + p.n) % p.n
       const d = (p.x[i] - px) ** 2 + (p.y[i] - py) ** 2
       if (d < d2) { d2 = d; melhor = i }

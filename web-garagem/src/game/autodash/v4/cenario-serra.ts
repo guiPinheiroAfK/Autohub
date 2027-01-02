@@ -1,5 +1,9 @@
 // AutoDash V4 — o cenário da Serra: rio, pontes, mata e o que há em volta.
-import { BoxGeometry, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, type Scene } from "three"
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, type Scene } from "three"
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { EFEITOS } from "./efeitos"
+import { MOLHADO } from "./beira3d"
+import type { Clima } from "./clima"
 import { type Pista, pontoLateral } from "./pista"
 import { type Altura, type Mancha, direcaoDaSombra, estender, fita, fora, livre, sorteio, texRuido } from "./cenario-pecas"
 import { mirante, passarela } from "./cenario-litoral"
@@ -25,7 +29,7 @@ export function leitoDoRio(p: Pista): { x: number; y: number }[] {
   return estender(p, leito, 900)
 }
 
-export function serra(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number]): ((x: number, y: number) => boolean)[] {
+export function serra(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: readonly [number, number, number], _escuro = false, clima?: Clima): ((x: number, y: number) => boolean)[] {
   const evitar: ((x: number, y: number) => boolean)[] = []
   const ladoFora = fora(p)
 
@@ -60,6 +64,8 @@ export function serra(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: r
       morro.scale.set(42, 30, 36); morro.position.set(q.x, h - 4, -q.y); morro.rotation.y = 0.6
       const torre = mirante(); torre.position.set(q.x, h + 24, -q.y)
       s.add(morro, torre)
+      // o deck do mirante, debruçado para o lado da pista, com o guarda-corpo e os bancos
+      if (EFEITOS.beira) s.add(deckDoMirante(q.x, q.y, h + 25.9, Math.atan2(p.y[i] - q.y, p.x[i] - q.x)))
       evitar.push((x, y) => (q.x - x) ** 2 + (q.y - y) ** 2 < 46 ** 2)
     }
   }
@@ -81,7 +87,107 @@ export function serra(s: Scene, p: Pista, alt: Altura, manchas: Mancha[], sol: r
     pedras.count = k
     s.add(pedras)
   }
+  if (EFEITOS.beira) s.add(...beiraDaSerra(p, alt, (x, y) => evitar.some((e) => e(x, y)), EFEITOS.estacoes ? clima : undefined))
   return evitar
+}
+
+/**
+ * A beira da estrada de serra (dono, 29/12, melhoria 4): a mureta de pedra seca por fora, a uns metros
+ * atrás da tela, e nas subidas fortes o muro de arrimo de pedra por dentro, com o talude de terra
+ * subindo atrás dele (o corte da encosta). Cor por vértice, pedra por pedra; duas chamadas.
+ */
+export const BEIRA_SERRA = {
+  mureta: { recuo: 5, alt: 0.85, larg: 0.6, pedra: 1.3, longeDaLargada: 220 },
+  arrimo: { recuo: 3, alt: 2.6, talude: 12, inclina: 0.055, minimo: 60 },
+  pedras: [0x8a8378, 0x7b746a, 0x9a9286, 0x6f695f, 0x857d70] as const,
+  talude: 0x5f7a3a,
+  /** O talude e o topo das pedras por estação e tempo (melhoria 5): a grama seca no outono e no inverno, a neve por cima. */
+  taludeDa: { outono: 0x7a6e3c, inverno: 0x5e6648, neve: 0xdfe5eb } as Record<string, number>,
+  neveEmCima: 0xeef2f6,
+}
+
+function beiraDaSerra(p: Pista, alt: Altura, ocupado: (x: number, y: number) => boolean, clima?: Clima): Mesh[] {
+  const B = BEIRA_SERRA, rnd = sorteio(613), ladoFora = fora(p), passo = p.comprimento / p.n
+  // a estação: na neve o topo das pedras fica branco; na chuva a pedra molhada escurece
+  const neve = clima?.tempo === "neve", molhada = clima?.tempo === "chuva" ? MOLHADO : 1
+  const talude = B.taludeDa[neve ? "neve" : clima?.estacao ?? ""] ?? B.talude, branco = new Color(B.neveEmCima)
+  const pos: number[] = [], cor: number[] = [], c = new Color()
+  // um prisma (as quatro faces e o topo) entre duas seções da pista, a `d` m da linha do meio
+  const bloco = (i: number, j: number, d0: number, d1: number, h0: number, h1: number, hex: number) => {
+    const a0 = pontoLateral(p, i, d0), a1 = pontoLateral(p, i, d1), b0 = pontoLateral(p, j, d0), b1 = pontoLateral(p, j, d1)
+    const za = p.z[i], zb = p.z[j]
+    const V = [[a0, za + h0], [a1, za + h0], [a1, za + h1], [a0, za + h1], [b0, zb + h0], [b1, zb + h0], [b1, zb + h1], [b0, zb + h1]] as const
+    const F = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 4, 7, 3], [1, 2, 6, 5], [3, 7, 6, 2]]
+    F.forEach((f, k) => {
+      const t = (k === 4 ? 1.08 : k === 2 ? 0.9 : 1) * molhada // o topo pega mais luz
+      if (k === 4 && neve) c.copy(branco); else c.setHex(hex)
+      for (const v of [f[0], f[1], f[2], f[0], f[2], f[3]]) { const [q, z] = V[v]; pos.push(q.x, z, -q.y); cor.push(c.r * t, c.g * t, c.b * t) }
+    })
+  }
+  const perto = (i: number, d: number) => { const q = pontoLateral(p, i, d); return !livre(p, q.x, q.y, Math.abs(d) - 1) || ocupado(q.x, q.y) }
+  // a mureta: longe da largada (arquibancada e boxes) e onde não cruza outro trecho nem o rio
+  const M = B.mureta, cada = Math.max(1, Math.round(M.pedra / passo)), longe = M.longeDaLargada / passo
+  for (let i = 0; i < p.n; i += cada) {
+    if (i < longe || i > p.n - longe) continue
+    const d = ladoFora * (p.muro + M.recuo), j = (i + cada) % p.n
+    if (perto(i, d) || perto(j, d)) continue
+    const h = M.alt * (0.85 + rnd() * 0.3)
+    bloco(i, j, d - ladoFora * M.larg / 2, d + ladoFora * M.larg / 2, -0.6, h, B.pedras[Math.floor(rnd() * B.pedras.length)])
+    // a capa de pedras chatas por cima, um pouco mais larga
+    if (rnd() < 0.7) bloco(i, j, d - ladoFora * (M.larg / 2 + 0.06), d + ladoFora * (M.larg / 2 + 0.06), h, h + 0.12, 0x9c9488)
+  }
+  // o arrimo nas subidas e descidas fortes, por dentro, em trechos de `minimo` m seguidos
+  const A = B.arrimo, ladoDentro = -ladoFora, minimo = Math.round(A.minimo / passo)
+  const arrimos: number[] = []
+  const forte = (i: number) => Math.abs(p.inclina[i]) > A.inclina && !perto(i, ladoDentro * (p.muro + A.recuo + A.talude)) && !perto(i, ladoDentro * (p.muro + A.recuo))
+  for (let i = 0; i < p.n;) {
+    let f = i; while (f < p.n && forte(f)) f += 2
+    if (f - i < minimo) { i = f + 2; continue }
+    arrimos.push(i, f)
+    for (let k = i; k + 2 <= f; k += 2) {
+      const d = p.muro + A.recuo, h = A.alt * (0.8 + 0.2 * Math.sin(k * 0.05))
+      // a face do muro em fiadas de pedra (uma cor por fiada e trecho) e o talude de grama atrás
+      for (let r = 0; r < 3; r++) bloco(k, k + 2, ladoDentro * d, ladoDentro * (d + 0.5), r === 0 ? -1 : (h * r) / 3, (h * (r + 1)) / 3, B.pedras[(k / 2 + r * 3 + (rnd() < 0.3 ? 1 : 0)) % B.pedras.length])
+      const t0 = pontoLateral(p, k, ladoDentro * (d + 0.5)), t1 = pontoLateral(p, k + 2, ladoDentro * (d + 0.5))
+      const u0 = pontoLateral(p, k, ladoDentro * (d + 0.5 + A.talude)), u1 = pontoLateral(p, k + 2, ladoDentro * (d + 0.5 + A.talude))
+      const za = p.z[k], zb = p.z[k + 2], ga = alt(u0.x, u0.y), gb = alt(u1.x, u1.y)
+      c.setHex(talude)
+      for (const [q, z] of [[t0, za + h], [u0, Math.max(ga, za + h * 0.25)], [u1, Math.max(gb, zb + h * 0.25)], [t0, za + h], [u1, Math.max(gb, zb + h * 0.25)], [t1, zb + h]] as const) {
+        pos.push(q.x, z, -q.y); cor.push(c.r, c.g, c.b)
+      }
+    }
+    i = f + 2
+  }
+  if (!pos.length) return []
+  const g = new BufferGeometry()
+  g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3))
+  g.setAttribute("color", new BufferAttribute(new Float32Array(cor), 3))
+  g.computeVertexNormals()
+  const m = new Mesh(g, new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide }))
+  m.name = "muretas"
+  m.userData.arrimos = arrimos
+  return [m]
+}
+
+/** O deck de madeira do mirante, ao pé da torre e virado para `rumo` (a pista): piso, guarda-corpo e dois bancos. */
+function deckDoMirante(x: number, y: number, h: number, rumo: number): Mesh {
+  const gs: BufferGeometry[] = [], madeira: BufferGeometry[] = []
+  madeira.push(new BoxGeometry(7, 0.25, 9).translate(0, 0, 0))
+  for (const [px, pz] of [[-3.4, -4.4], [3.4, -4.4], [-3.4, 4.4], [3.4, 4.4], [3.4, 0], [3.4, -2.2], [3.4, 2.2]]) gs.push(new CylinderGeometry(0.06, 0.06, 1.1, 5).translate(px, 0.65, pz))
+  gs.push(new BoxGeometry(0.08, 0.08, 8.8).translate(3.4, 1.18, 0), new BoxGeometry(6.8, 0.08, 0.08).translate(0, 1.18, -4.4), new BoxGeometry(6.8, 0.08, 0.08).translate(0, 1.18, 4.4))
+  for (const z of [-2, 2]) madeira.push(new BoxGeometry(0.5, 0.08, 1.8).translate(1.6, 0.5, z), new BoxGeometry(0.4, 0.45, 0.1).translate(1.6, 0.25, z - 0.8), new BoxGeometry(0.4, 0.45, 0.1).translate(1.6, 0.25, z + 0.8))
+  const cores = (lista: BufferGeometry[], hex: number) => lista.map((g) => {
+    const n = g.getAttribute("position").count, c = new Color(hex), a = new Float32Array(n * 3)
+    for (let k = 0; k < n; k++) a.set([c.r, c.g, c.b], k * 3)
+    g.setAttribute("color", new BufferAttribute(a, 3)); return g
+  })
+  const g = mergeGeometries([...cores(madeira, 0x7a4f2a), ...cores(gs, 0x3f3f46)])!
+  // a frente do deck (+x local) aponta para a pista; o deck fica do lado da torre virado para ela
+  const m = new Mesh(g, new MeshLambertMaterial({ vertexColors: true }))
+  m.position.set(x + Math.cos(rumo) * 6.5, h - 0.1, -(y + Math.sin(rumo) * 6.5))
+  m.rotation.y = rumo
+  m.name = "deck-do-mirante"
+  return m
 }
 
 /**

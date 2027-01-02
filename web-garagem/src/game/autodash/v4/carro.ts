@@ -272,6 +272,8 @@ export interface Carro {
   vRolou?: number
   /** Capotando ou capotado (capotar.ts); null andando nas rodas. Sempre presente (o rebobinar volta). */
   capota?: Capotagem | null
+  /** s caindo da beirada (beirada.ts); null na pista. Sempre presente (o rebobinar volta). */
+  queda?: number | null
   /** Litros no tanque (COMBUSTIVEL; só com a regra do combustível ligada). Sem ele, o tanque não conta. */
   combustivel?: number
   /** A temperatura do motor (MOTOR_QUENTE; só com o dano ligado): 1 é o limite, acima perde força. */
@@ -299,7 +301,7 @@ export interface Carro {
 export const VACUO = { arrasto: 0.3, carga: 0.25 }
 
 export function novoCarro(def: CarroDef, x = 0, y = 0, psi = 0): Carro {
-  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta), capota: null, ...(def.hibrido ? { bateria: def.hibrido.kj, eletrico: 0 } : {}), ...(def.nitro ? { nitro: def.nitro.carga, nitroAceso: false } : {}) }
+  return { def, x, y, psi, vx: 0, vy: 0, r: 0, delta: 0, ax: 0, ay: 0, alfaF: 0, alfaR: 0, usoF: 0, usoR: 0, travouF: false, patinouR: false, fyF: 0, fyR: 0, ajudou: false, cambio: novoCambio(false, def.motor.rpmLenta), capota: null, queda: null, ...(def.hibrido ? { bateria: def.hibrido.kj, eletrico: 0 } : {}), ...(def.nitro ? { nitro: def.nitro.carga, nitroAceso: false } : {}) }
 }
 
 /**

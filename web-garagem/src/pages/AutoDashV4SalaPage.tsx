@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react"
+import { PortaoDev } from "./autodash-v4/BloqueioDev"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowLeft, Bot, Check, Copy, Dices, Flag, KeyRound, Paintbrush, Users } from "lucide-react"
 import { CARROS, CARRO_PADRAO, GARAGEM, nomeDaClasse } from "@/game/autodash/v4/carros"
 import { hex, km, miniatura } from "@/game/autodash/v4/lobby"
 import { gravarNome, lerNome } from "@/game/autodash/v4/online/fantasma-amigo"
+import { nomeDaConta, useContaDoJogo } from "./autodash-v4/ContaNoLobby"
 import { ConvitesHost, type Convite, criarResposta, lerChave, linkDoConvite } from "@/game/autodash/v4/online/chave"
 import { CorridaOnline } from "@/game/autodash/v4/online/corrida"
 import { CONFIG_RTC, aberto, aceitarResposta, configDaSala, criarCanais, oferta, receberCanais, responder } from "@/game/autodash/v4/online/rtc"
@@ -85,6 +87,10 @@ const corridaDe = (l: Ligado) => (l.corrida ??= new CorridaOnline(l.sessao, mont
  * acerta e pinta o carro e marca pronto; o dono inicia (com classificação, se escolheu).
  */
 export default function AutoDashV4SalaPage() {
+  return <PortaoDev precisa="desligado"><Pagina /></PortaoDev>
+}
+
+function Pagina() {
   const nav = useNavigate()
   const [busca] = useSearchParams()
   const [chaveInicial] = useState(() => {
@@ -94,6 +100,9 @@ export default function AutoDashV4SalaPage() {
   const sorteio = busca.has("sorteio")
   const entrando = !sorteio && (chaveInicial !== null || busca.has("entrar"))
   const [nome, setNome] = useState(lerNome)
+  // sem nome ainda, o da conta do AutoHub (ContaNoLobby.tsx); dá para trocar
+  const { user } = useContaDoJogo()
+  useEffect(() => { if (user) setNome((n) => n || nomeDaConta(user.nome)) }, [user])
   // ?pista=reta-arrancada ou rodovia (atalhos do lobby) abre a sala já nela
   const [pista, setPista] = useState(() => PISTAS_SALA.find((p) => p.id === busca.get("pista"))?.id ?? lerPista().id)
   const [voltas, setVoltas] = useState(2)

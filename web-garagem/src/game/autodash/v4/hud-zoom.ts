@@ -37,3 +37,21 @@ export function sombraNoHud(x: CanvasRenderingContext2D, liga: boolean) {
   Object.defineProperty(x, "shadowBlur", { configurable: true, get() { return get.call(x) }, set(v: number) { set.call(x, SEM_SOMBRA.has(x) ? 0 : v) } })
   x.shadowBlur = 0
 }
+
+/**
+ * O HUD enxuto (dono, 28/12: "o HUD no celular tá EXTREMAMENTE poluído"): jogando no toque (o
+ * dedo é o ponteiro, useToque.ts; o jogo recebe a largura dos botões em `toquePx`), a pista e o
+ * carro são o foco. Uma faixa só no alto à esquerda (posição, volta, tempo), uma mensagem por vez
+ * no meio e o estado do carro só quando algo está errado. O mesmo teste em todos os HUDs: no
+ * computador nada muda.
+ */
+export const hudCompacto = (toquePx: number | undefined): boolean => !!toquePx && toquePx > 0
+
+/** O que pode ir na mensagem do meio do HUD enxuto, na ordem de quem ganha o lugar. */
+export const ORDEM_DO_CENTRO = ["largada", "erro", "aviso", "volta", "drs", "nitro", "engenheiro"] as const
+export type MensagemDoCentro = (typeof ORDEM_DO_CENTRO)[number]
+
+/** A mensagem que fica com o meio da tela (null: o meio fica livre). Uma por vez, nunca empilhadas. */
+export function mensagemDoCentro(tem: Partial<Record<MensagemDoCentro, boolean>>): MensagemDoCentro | null {
+  return ORDEM_DO_CENTRO.find((m) => tem[m]) ?? null
+}

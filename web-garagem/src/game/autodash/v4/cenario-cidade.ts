@@ -16,6 +16,7 @@ import { type Pista, pontoLateral } from "./pista"
 import { type Altura, sorteio, texHalo } from "./cenario-pecas"
 import { type Rede, bloco, cilindro, juntar, redeDeSocorro } from "./posto-guincho3d"
 import { texFachadaNoite } from "./texturas"
+import { comInteriores } from "./interiores"
 import { PECAS, type VidaDaTerra } from "./fundo-vivo"
 import { morroDaFavela } from "./cenario-porto"
 
@@ -198,6 +199,11 @@ export const CIDADE = {
   tunel: { alto: 7.2, parede: 14, laje: 1.6 },
   /** Viaduto: altura do tabuleiro e meia largura. */
   viaduto: { alto: 8.2, meia: 7 },
+  /**
+   * A calçada atrás da barreira, até a fachada: altura (m acima do asfalto), a placa de concreto
+   * (amostras, ~2 m) com os dois tons alternados, e a guia clara de `guia` m colada na barreira.
+   */
+  calcada: { alto: 0.14, placa: 8, cor: [0x8e8b85, 0x83817c] as const, guia: 0.35, corGuia: 0xb3b0a8 },
 }
 
 export function cidade(s: Scene, p: Pista, alt: Altura): ((x: number, y: number) => boolean)[] {
@@ -236,6 +242,41 @@ export function cidade(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     return true
   }
 
+  // ── a calçada atrás da barreira (dono, 27/12: "o centro não deveria ter grades"): sem a tela, o que
+  // se vê por cima do concreto é a rua de verdade, a calçada de placas até a fachada das lojas. Na
+  // malha das fixas (cor por vértice, sem chamada nova); por dentro da esquina ela para antes do
+  // centro da curva, e nunca invade o asfalto de outro trecho ──
+  if (CIDADE.calcada) {
+    const K = CIDADE.calcada
+    for (const lado of [1, -1]) {
+      const ate = new Float64Array(p.n)
+      for (let i = 0; i < p.n; i++) {
+        let d = sc.limite(i, lado) + 1
+        // por dentro da curva a linha lateral passa do centro e dobra
+        if (p.k[i] * lado > 0) d = Math.min(d, 0.92 / Math.abs(p.k[i]))
+        while (d > p.muro + 0.6) {
+          const q = pontoLateral(p, i, lado * d), v = viz.perto(q.x, q.y, p.muro + 2)
+          const outro = v && Math.min(Math.abs(v.i - i), p.n - Math.abs(v.i - i)) > 25
+          if (!outro && !duro(q.x, q.y)) break
+          d -= 0.5
+        }
+        ate[i] = d
+      }
+      const de = lado * (p.muro + 0.05), ok = (i: number) => ate[i] > p.muro + 0.6
+      // as amostras que ficam: um quadro a cada `placa` m na reta, mais denso onde a pista vira ou a
+      // largura muda (a faixa de 1 em 1 m eram 15 mil triângulos sempre no quadro, otimizacao19.test.ts)
+      const ficam: number[] = []
+      let ult = -1
+      for (let i = 0; i < p.n; i++) {
+        if (ult < 0 || i % K.placa === 0 || ok(i) !== ok(ult) || Math.abs(ate[i] - ate[ult]) > 0.3 || Math.abs(p.rumo[i] - p.rumo[ult]) > 0.04) { ficam.push(i); ult = i }
+      }
+      const tom = (i: number) => (Math.floor(i / K.placa) % 2 ? K.cor[0] : K.cor[1])
+      fixas.push(faixaRala(p, ficam, () => lado * (p.muro + 0.05 + K.guia), (i) => lado * ate[i], K.alto, ok, tom))
+      // a guia: a beira de granito clara, colada atrás da barreira
+      fixas.push(faixaRala(p, ficam, () => de, () => lado * (p.muro + 0.05 + K.guia), K.alto + 0.03, ok, () => K.corGuia))
+    }
+  }
+
   // ── prédios: quatro alturas (uma instância cada), uma textura de fachada para todos ──
   const [fachada, acesas] = texFachadaNoite()
   const tipos = C.predios.map((h) => {
@@ -261,7 +302,8 @@ export function cidade(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     fachadas.push({ i, lado, dist, larg, h: C.predios[k] })
     if (comVaga) vagas.push({ i, lado, dist: lim + 1.4 })
   }
-  const matPredio = new MeshLambertMaterial({ map: fachada, emissiveMap: acesas, emissive: 0xffffff })
+  // cada janela acesa abre para uma sala (interiores.ts): 8 janelas por 1 de uv
+  const matPredio = comInteriores(new MeshLambertMaterial({ map: fachada, emissiveMap: acesas, emissive: 0xffffff }), [8, 8], "emissivo")
   const cor = new Color()
   for (const t of tipos) {
     if (!t.lista.length) continue
@@ -469,4 +511,27 @@ export const vidaDaCidade: VidaDaTerra = (f) => {
   morroDaFavela(f, 3)
   const carros = [0x64748b, 0x0ea5e9, 0xe2e8f0, 0xb91c1c, 0x1f2937, 0xeab308]
   f.estrada(620, 9, 0x2a2b30, [PECAS.onibus(0x1d6fb8, 0x15202b), PECAS.moto(0xd11a2a), PECAS.carro(carros[0]), PECAS.viatura(), PECAS.moto(0xf5c518), PECAS.carro(carros[3]), PECAS.onibus(0xe8e8e8, 0x15202b), PECAS.carro(carros[5])], 13, { de: 140, ate: 600, folga: 120 })
+}
+
+/** Uma faixa ao lado da pista só nas amostras de `ficam` (como `faixa` de fitas-da-pista.ts, mas rala:
+ *  um quadro de uma amostra que fica até a seguinte, com a cor da primeira). */
+function faixaRala(p: Pista, ficam: number[], de: (i: number) => number, ate: (i: number) => number, altura: number, ok: (i: number) => boolean, cor: (i: number) => number) {
+  const pos: number[] = [], cores: number[] = [], uv: number[] = [], c = new Color()
+  for (let k = 0; k < ficam.length; k++) {
+    const i = ficam[k], j = ficam[(k + 1) % ficam.length]
+    if (!ok(i) && !ok(j)) continue
+    const a = pontoLateral(p, i, de(i)), b = pontoLateral(p, i, ate(i)), a2 = pontoLateral(p, j, de(j)), b2 = pontoLateral(p, j, ate(j))
+    const h = altura + p.z[i], h2 = altura + p.z[j]
+    const v = [[a.x, h, -a.y, de(i), i], [b.x, h, -b.y, ate(i), i], [a2.x, h2, -a2.y, de(j), j], [b2.x, h2, -b2.y, ate(j), j]]
+    // a face para cima: do lado esquerdo (ate > de) a ordem é 0 2 1 / 1 2 3, do direito 0 1 2 / 1 3 2
+    const ordem = ate(i) > de(i) ? [0, 2, 1, 1, 2, 3] : [0, 1, 2, 1, 3, 2]
+    c.setHex(cor(i))
+    for (const o of ordem) { pos.push(v[o][0], v[o][1], v[o][2]); uv.push(v[o][3], v[o][4]); cores.push(c.r, c.g, c.b) }
+  }
+  const g = new BufferGeometry()
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3))
+  g.setAttribute("color", new Float32BufferAttribute(cores, 3))
+  g.setAttribute("uv", new Float32BufferAttribute(uv, 2))
+  g.computeVertexNormals()
+  return g
 }

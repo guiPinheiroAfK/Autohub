@@ -8,6 +8,9 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import { type Mancha, direcaoDaSombra } from "./cenario-pecas"
 import { pocasDa } from "./clima"
 import { COR } from "./cores3d"
+import { EFEITOS } from "./efeitos"
+import type { NivelGrafico } from "./graficos"
+import { plantarMata } from "./mata3d"
 import { Bandeirada, EquipeDoBox } from "./equipe3d"
 import { TOM_ASFALTO, faixa, parede } from "./fitas-da-pista"
 import { type CoresMinhas, montarGaragens } from "./garagens3d"
@@ -104,13 +107,17 @@ export function montarPocas(s: Scene, p: Pista, ceu: number, gelo: boolean): Mes
   const cor = gelo ? 0xd5e6f2 : misturar(ceu, 0x1c222a, 0.5)
   const m = new Mesh(mergeGeometries(gs)!, new MeshBasicMaterial({ color: cor, map: texPoca(), transparent: true, opacity: gelo ? 0.6 : 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }))
   m.renderOrder = -1
+  // no Médio/Alto a poça ganha o cubo da cena (reflexo-capturado.ts a acha pelo nome)
+  m.name = "pocas"; m.userData.gelo = gelo
   s.add(m)
   return m
 }
 
 /** As árvores em volta da pista (instanciadas), com as sombras pintadas em `manchas`. */
-export function plantarArvores(s: Scene, p: Pista, terreno: Terreno, N: number, corCopa: number, evitar: (x: number, y: number) => boolean, alcance: number, manchas: Mancha[], sol: readonly [number, number, number], forma: "pinheiro" | "palmeira" | "caatinga" = "pinheiro", copas: number[] = [], neve = false) {
+export function plantarArvores(s: Scene, p: Pista, terreno: Terreno, N: number, corCopa: number, evitar: (x: number, y: number) => boolean, alcance: number, manchas: Mancha[], sol: readonly [number, number, number], forma: "pinheiro" | "palmeira" | "caatinga" = "pinheiro", copas: number[] = [], neve = false, nivel: NivelGrafico = "medio") {
   if (!N) return
+  // a mata nova (mata3d.ts): espécies, bosques e arbustos; com a chave desligada, a de antes
+  if (EFEITOS.mata) { plantarMata(s, p, terreno, N, corCopa, evitar, alcance, manchas, sol, forma, copas, neve, nivel); return }
   const luz = direcaoDaSombra(sol), chao = terreno.altura
   const palmeira = forma === "palmeira", caatinga = forma === "caatinga"
   // palmeira: tronco fino de 7 m e copa de folhas abertas (um guarda-chuva baixo de 8 lados);

@@ -19,9 +19,9 @@ import { type GuinchoNaTela, Resgates, type SomDoGuincho } from "./resgate3d"
 import { noVao, redeDeSocorro } from "./posto-guincho3d"
 import { SUSPENSAO, mola, porG, puloDe, rolagemDe, suspender } from "./suspensao3d"
 import type { PainelDeBordo } from "./painel3d"
-import { esquentarFreios } from "./freio3d"
+import { esquentarFreios, sujarPneus } from "./freio3d"
 import { type CorDoPainel, PaineisDeBandeira } from "./bandeiras3d"
-import { AmbientLight, Box3, BoxGeometry, Float32BufferAttribute, BufferGeometry, Color, MeshPhongMaterial, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight, Euler, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Quaternion, PlaneGeometry, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from "three"
+import { type InstancedMesh, type Material, type SkinnedMesh, AmbientLight, Box3, BoxGeometry, Float32BufferAttribute, BufferGeometry, Color, MeshPhongMaterial, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight, Euler, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, PerspectiveCamera, Quaternion, PlaneGeometry, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from "three"
 import { forcaDaBatida, forcaDaRaspa, temPneus } from "./bordas"
 import { type Carro, type CarroDef, escorrega, fracaoDoLimite, velocidade } from "./carro"
 import { soltar } from "./soltar"
@@ -41,7 +41,11 @@ import type { Jeito } from "./troca3d"
 import { animarPiloto, mostrarPiloto, vestirPiloto } from "./piloto3d"
 import { type VisualPiloto, coresDoPiloto, lerPiloto } from "./traje"
 import { ParaBrisaMolhado, type Vidro } from "./parabrisa3d"
-import { ChuvaNaPista, luzesNaChuvaNa } from "./molhado3d"
+import { ChuvaNaPista, MOLHADO, luzesNaChuvaNa } from "./molhado3d"
+import { EspelhoMolhado, type EstiloReflexo, malhasDoMaterial, miudosDoEspelho } from "./espelho3d"
+import { CeuCarregado } from "./nuvens3d"
+import { NUVENS } from "./cenario-ceu"
+import { FACHO } from "./refletores3d"
 import { ALERTA, SEM_SINAIS, type Sinais } from "./sinais"
 import { LuzesSinais } from "./sinais3d"
 import { acenderFreio, montarCarro, montarCockpit, orientarSombra, pintar, posarRodas } from "./modelo"
@@ -51,6 +55,18 @@ import { type OuvirPlateia, animoDaPlateia, pertoDaPlateia } from "./plateia"
 import { CORES, VISUAL_PADRAO, type VisualCarro, coresDe, normalizarVisual } from "./visual"
 import { PASSO, type Pista, type Projecao, pontoLateral, projetar } from "./pista"
 import { muroDoLado, naFrenteDasGaragens, portaDasGaragens } from "./pit"
+import type { Dano } from "./dano"
+import { Pedacos } from "./pedacos3d"
+import { EFEITOS } from "./efeitos"
+import { JUNTAR, guardados, juntarParado } from "./juntar3d"
+import { RAIOS_TELA } from "./acabamento"
+import { FitasDeAr } from "./fitas3d"
+import { ENCOSTAS, comEncostas } from "./encostas"
+import { RELOGIO_DAS_SALAS } from "./interiores"
+import { RAYLEIGH, marcarRayleigh } from "./rayleigh"
+import { beiradasDa, desceu } from "./beirada"
+import { QUARTO } from "./cenario-quarto"
+import { plantarTufos } from "./grama3d"
 import { amassarCarro } from "./amassado"
 import { Bandeirada, type CarroNoBox, EQUIPE, EquipeDoBox, type SomDaEquipe } from "./equipe3d"
 import { Torcida, assentosDaCena } from "./torcida3d"
@@ -66,9 +82,16 @@ import type { Olhar } from "./camera-replay"
 import type { Policia } from "./policia"
 import { type CarroTransito, PISTA_RODOVIA, sinaisDoTransito } from "./trafego"
 import { type CenaArrancada, type EstadoArvore, montarArrancada, posarParaquedas } from "./cenario-arrancada"
-import { BrilhoRivais, fachoAlto, farois, haloDeFarol, lenteDe } from "./farois3d"
-import { TOM_ASFALTO, alturaNaPista, faixa, gradePintada, parede, peDoMuro, quadriculado } from "./fitas-da-pista"
+import { BrilhoRivais, atualizarFarois, fachoAlto, farois, haloDeFarol, lenteDe } from "./farois3d"
+import { NIVEIS, type NivelGrafico } from "./graficos"
+import { Acabamento, GRADES, TOM } from "./acabamento"
+import { capturarReflexo, esquecerReflexo, soltarReflexo } from "./reflexo-capturado"
+import type { LuzAssada } from "./quarto-detalhes"
+import { variarChao } from "./variacao-chao"
+import { type SombrasReais, montarSombras } from "./sombras-reais"
+import { TOM_ASFALTO, alturaNaAmostra, alturaNaPista, faixa, gradePintada, parede, peDoMuro, quadriculado } from "./fitas-da-pista"
 import { placa } from "./placas3d"
+import { MOLHADO as BEIRA_MOLHADA, guardRail, placasDeFreada, trechosDeGuardRail } from "./beira3d"
 
 /** A pintura da área de escape: a faixa azul colada na zebra e a vermelha depois (m e cor). */
 const ESCAPE_PINTURA = { azul: 2.2, vermelho: 1.6, corAzul: 0x2f5fb3, corVermelho: 0xc23a32 }
@@ -78,6 +101,10 @@ const ESCAPE_PINTURA = { azul: 2.2, vermelho: 1.6, corAzul: 0x2f5fb3, corVermelh
 const ASFALTO_MOLHADO = { cor: new Color(0x80868e), brilho: new Color(0x5a6068) }
 /** O que as rodas levantam (spray) na chuva e na neve, em cor RGB 0..1. */
 const SPRAY = { chuva: [0.78, 0.8, 0.84], neve: [0.95, 0.96, 0.98] } as const
+/** A brita coberta de neve: a cor da pedra bem baixa e um brilho próprio branco-azulado por cima. */
+const BRITA_NA_NEVE = { cor: 0.32, brilho: 0xb4bcc6 }
+/** A grama e a terra molhadas na chuva: a cor da textura multiplicada por isto. */
+const CHAO_MOLHADO = 0.84
 
 /** Teto de carros com sinal ligado ao mesmo tempo, e m da câmera até onde os do trânsito aparecem. */
 const CARROS_COM_SINAL = 64, SINAL_LONGE = 260
@@ -88,6 +115,12 @@ const FACHO_PERTO = 90
 const PILOTO_PERTO = 40
 /** m da câmera até onde a batida de um rival solta destroços (mais longe não se vê e gastaria o pool). */
 export const DESTROCOS_PERTO = 140
+
+/** O sol e o céu do Alto (multiplicam os do ambiente; só de dia e ao ar livre: `balancearLuz`). */
+export const LUZ_DO_ALTO = { sol: 1.3, ceu: 0.7 } // dono, 28/12: a sombra do Alto bem marcada (antes 1,1 e 0,9)
+
+/** Os ambientes de autódromo de campo, onde as curvas levam guard-rail no lugar do concreto (beira3d.ts). */
+const GUARD_RAIL_EM: readonly string[] = ["dia", "serra", "litoral", "sertao"]
 
 /** m de folga entre a câmera de trás e o muro (estudo 21: antes ela passava por ele na curva). */
 export const CAMERA_NO_MURO = 0.5
@@ -176,6 +209,13 @@ const EMOCAO = {
 export class Cena3D {
   readonly renderer: WebGLRenderer
   readonly scene = new Scene()
+  /** O azul da distância a marcar na cena no primeiro quadro (rayleigh.ts); 0 depois. */
+  private forcaRayleigh = 0
+  /** Os raios do sol baixo (raios3d.ts), ou null. */
+  private solDosRaios: Vector3 | null = null
+  private corDosRaios: [number, number, number] = [1, 0.8, 0.55]
+  /** As fitas de ar da asa do jogador (fitas3d.ts), ou null. */
+  private fitas: FitasDeAr | null = null
   readonly camera = new PerspectiveCamera(62, 16 / 9, 0.3, 2500)
   private carro: Group
   private fantasma: Group
@@ -190,6 +230,7 @@ export class Cena3D {
   private raspa = 0 // 0..1 raspando no muro neste quadro
   /** As peças soltas e as faíscas da batida (destrocos3d.ts), a batida que chegou em `sentir` e onde, e as quinas da capotagem já vistas. */
   private destrocos: Destrocos
+  private readonly pedacos = new Pedacos()
   private batidaAgora = 0
   private ondeBateu = { x: 0, y: 0, tem: false }
   /** As pilhas de pneus da barreira, que a pancada derruba (pneus-da-barreira3d.ts). */
@@ -221,7 +262,20 @@ export class Cena3D {
   private marchaAntes = 1; private chama = 0 // estouro do escapamento na redução (s restantes)
   private gasChama = 0 // o gás do quadro de antes (a chama ao tirar o pé)
   modoCamera = 0 // 0 atrás, 1 capô, 2 longe, 3 dentro
-  olharTras = false // Tab segurado: vê o carro de frente
+  /** Tab segurado: vê o carro de frente. Ao soltar, no retrovisor "tab", ele aparece por `retroSegundos`. */
+  get olharTras() { return this.olhandoTras }
+  set olharTras(v: boolean) {
+    if (this.olhandoTras && !v) this.retroAte = performance.now() + this.retroSegundos * 1000
+    this.olhandoTras = v
+  }
+  private olhandoTras = false
+  /** O retrovisor só depois de olhar para trás (opcoes.ts `retroModo`), por `retroSegundos`. */
+  retroTemporario = false
+  retroSegundos = 15
+  /** Quantas imagens por segundo o retrovisor tira (opcoes.ts `retroQps`; 0: todo quadro). */
+  private qpsRetro = 30
+  set retroQps(q: number) { this.qpsRetro = q; if (this.retrovisor) this.retrovisor.ms = msDoRetro(q) }
+  private retroAte = -Infinity
   /**
    * Câmera livre (pacote 3, dono 20/12: "câmera livre quando aperta o botão direito, igual o
    * Roblox"): segurando o botão direito, o mouse gira a câmera de fora em volta do carro
@@ -235,6 +289,9 @@ export class Cena3D {
   private nitroFov = 0
   private orbitaGiro = 0
   private orbitaAlto = 0
+  /** A câmera livre de agora (giro, alto), para outra cena ficar igual (a página de comparação). */
+  get orbita(): [number, number] { return [this.orbitaGiro, this.orbitaAlto] }
+  set orbita([giro, alto]: [number, number]) { this.orbitaGiro = giro; this.orbitaAlto = alto }
   /** O mouse andou (px) com o botão direito apertado. */
   girarLivre(dx: number, dy: number) {
     this.orbitaGiro = Math.atan2(Math.sin(this.orbitaGiro - dx * ORBITA.porPx), Math.cos(this.orbitaGiro - dx * ORBITA.porPx))
@@ -251,6 +308,15 @@ export class Cena3D {
   private ceu: Mesh
   private def: CarroDef
   private rivais: Group[] = []
+  /** Os rivais montados (o medidor de FPS os esconde). */
+  get carrosRivais(): readonly Group[] { return this.rivais }
+  /** O medidor de FPS (medidor-fps.ts): o espelho da chuva desligado e o que some do desenho. */
+  espelhoLigado = true
+  /** Gráficos → Reflexo da chuva (opcoes.ts); vale na hora. */
+  set reflexo(e: EstiloReflexo) { this.estiloReflexo = e; if (this.espelho) this.espelho.estilo = e }
+  private estiloReflexo: EstiloReflexo = "bonito"
+  ocultos: readonly Object3D[] = []
+  get temEspelho() { return !!this.espelho && this.nivel === "alto" }
   private podio: Group | null = null // pódio depois da bandeirada (podio.ts)
   private equipe: EquipeDoBox | null = null
   private torcida: Torcida | null = null
@@ -283,6 +349,22 @@ export class Cena3D {
   private parabrisa: ParaBrisaMolhado | null = null
   /** A película de água, as luzes na chuva e os focos da chuva (molhado3d.ts, estudo 22). */
   private chuvaNaPista!: ChuvaNaPista
+  /** O espelho da água no asfalto (espelho3d.ts): no Alto, com a pista que molha. */
+  private espelho: EspelhoMolhado | null = null
+  /** O espelho da chuva desenhou a cena neste quadro: o retrovisor fica para o próximo (30/12: os dois no mesmo quadro davam um tranco de ~2 ms). */
+  private espelhoDesenhou = false
+  /** Quantas peças do cenário viraram quantas malhas na montagem (juntar3d.ts). */
+  juntado = { antes: 0, depois: 0 }
+  /** As gotas na lente, guardadas na montagem (a página de comparação monta cada metade com as suas chaves). */
+  private comGotas = EFEITOS.gotas
+  /** Sem as gotas na lente (a abertura, dono 31/12: "quem viu sem as gotículas acha mais bonito"). */
+  semGotasNaLente() { this.comGotas = false }
+  /** A altura (y do Three) da pista embaixo do carro, onde fica o plano do espelho. */
+  private alturaDoEspelho = 0
+  /** O teto de nuvem baixo da chuva, da neve e do nublado (nuvens3d.ts), Médio e Alto. */
+  private ceuCarregado: CeuCarregado | null = null
+  /** As nuvens de longe (cenario-ceu.ts), que giram devagar em volta da pista com o vento. */
+  private nuvensDeLonge: Object3D | null = null
   /** As luzes na chuva cuidam do halo dos faróis (sem os Points de antes). */
   private haloNaChuva = false
   /** O material da borda das vagas do jogador (pisca). */
@@ -295,29 +377,90 @@ export class Cena3D {
   private pocasQueMolham: Mesh | null = null
   private luzSol!: DirectionalLight
   private forcaSol = 0
+  private luzCeu!: HemisphereLight
+  private forcaCeu = 0
+  /** De dia e ao ar livre: no Alto o sol sobe e o céu desce um pouco (`LUZ_DO_ALTO`). */
+  private solComSombra = false
+  /** O fator do sol de agora (1, ou o do Alto): o quadro multiplica a força do sol por ele. */
+  private ganhoSol = 1
   private naRodovia = false
 
   /**
-   * Gráficos leves (opcoes.ts `Graficos`): no máximo 1 pixel por pixel de tela (o 1,5 de sempre
-   * num celular de tela densa são 2,25 vezes os pixels) e um terço da torcida.
+   * O nível de gráficos (graficos.ts `NIVEIS`): o teto de pixels, o acabamento, as sombras, os
+   * lotes de partículas e a torcida. O Baixo é o "leve" de antes: no máximo 1 pixel por pixel de
+   * tela (o 1,5 de sempre num celular de tela densa são 2,25 vezes os pixels) e um terço da torcida.
+   * Muda ao vivo em `aplicarNivel` (pixels, acabamento, sombras); o resto, na próxima pista.
    */
-  readonly leve: boolean
-  private get tetoPixel() { return Math.min(window.devicePixelRatio || 1, this.leve ? 1 : 1.5) }
+  private nivel: NivelGrafico
+  get nivelGrafico(): NivelGrafico { return this.nivel }
+  /** O nível Baixo (os gráficos leves de antes). */
+  get leve() { return this.nivel === "baixo" }
+  private readonly toque = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches
+  private get tetoPixel() { return this.pixelLeve ? 1 : Math.min(window.devicePixelRatio || 1, NIVEIS[this.nivel].pixel[this.toque ? "toque" : "mesa"]) }
+  /** A nitidez "leve" das opções: 1 pixel por pixel do sistema, em qualquer nível (opcoes.ts `nitidez`). */
+  private pixelLeve = false
+  set nitidez(n: "nativa" | "leve") {
+    if ((n === "leve") === this.pixelLeve) return
+    this.pixelLeve = n === "leve"
+    if (this.larguraTela > 1) this.tamanho(this.larguraTela, this.alturaTela)
+  }
+  /** O passe final do Médio e do Alto (acabamento.ts); null no Baixo ou sem WebGL2 de verdade. */
+  private acabamento: Acabamento | null = null
+  /** A sombra do sol de verdade (sombras-reais.ts, só no Alto). */
+  private sombras!: SombrasReais
+  /** Os faróis do jogador (o facho vivo, farois3d.ts `atualizarFarois`): à noite, na névoa e na rodovia. */
+  private farolGrupo: Group | null = null
+  private nevoa = false
+  private chove = false
+  private nomeAmbiente: NonNullable<Pista["def"]["ambiente"]>
+  private larguraTela = 1; private alturaTela = 1
 
-  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, clima: Clima = climaDe(), leve = false, filme = false) {
+  /**
+   * `nivelOuLeve`: o nível de gráficos, ou (o jeito de antes) true = Baixo e false = Médio.
+   * `filme`: a abertura (a fumaça grossa do drift).
+   */
+  constructor(canvas: HTMLCanvasElement, pista: Pista, def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, clima: Clima = climaDe(), nivelOuLeve: boolean | NivelGrafico = false, filme = false) {
+    esquecerReflexo()
     this.pista = pista
     this.def = def
-    this.leve = leve
+    this.nivel = typeof nivelOuLeve === "boolean" ? (nivelOuLeve ? "baixo" : "medio") : nivelOuLeve
+    const leve = this.leve
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
     this.renderer.setPixelRatio(this.tetoPixel)
     // a hora e a névoa do lobby (hora.ts): só desenho, lidas ao montar a cena
-    const s = this.scene, amb = ambienteDe(pista, lerHora(), lerNevoa(), clima)
+    this.nevoa = lerNevoa()
+    const s = this.scene, amb = ambienteDe(pista, lerHora(), this.nevoa, clima)
+    this.nomeAmbiente = pista.def.ambiente ?? "dia"
+    // o tom (acabamento.ts): só o ombro do Neutral, em todos os níveis; a exposição é a da pista. As
+    // contas do renderer valem o quadro inteiro (o espelho e o acabamento juntos): `info.reset` em desenhar
+    const grade = GRADES[this.nomeAmbiente]
+    this.renderer.toneMapping = TOM
+    this.renderer.toneMappingExposure = grade.exposicao
+    this.renderer.info.autoReset = false
+    this.ligarAcabamento()
     s.background = new Color(amb.horizonte)
     s.fog = new Fog(amb.horizonte, amb.neblina[0], amb.neblina[1])
-    s.add(new HemisphereLight(amb.ceuLuz, amb.chaoLuz, amb.hemisferio), new AmbientLight(0xffffff, amb.ambiente))
+    this.forcaRayleigh = EFEITOS.rayleigh && !amb.interior ? (amb.escuro ? RAYLEIGH.noite : 1) : 0
+    // o leque de raios do sol baixo, ao ar livre e no seco (raios3d.ts; dono, 28/12)
+    // (era um leque de triângulos; o dono, 28/12: "0 realismo". Agora é na tela, no Alto: a luz do
+    // céu escorrendo do sol e cortada pelo que está na frente — acabamento.ts `RAIOS`)
+    if (EFEITOS.raios && !amb.interior && !amb.escuro && (clima.tempo === "seco" || clima.tempo === "nublado")) {
+      const d = new Vector3(...amb.sol.pos).normalize()
+      if (d.y > 0.02 && d.y < RAIOS_TELA.solAlto) {
+        this.solDosRaios = d
+        const k = new Color(amb.sol.cor); this.corDosRaios = [k.r, k.g * 0.92, k.b * 0.8]
+      }
+    }
+    this.acabamento?.raiosDeSol(this.solDosRaios, this.corDosRaios)
+    if (EFEITOS.fitas && !amb.interior && clima.tempo === "chuva") this.fitas = new FitasDeAr(s)
+    this.luzCeu = new HemisphereLight(amb.ceuLuz, amb.chaoLuz, amb.hemisferio); this.forcaCeu = amb.hemisferio
+    this.solComSombra = !amb.escuro && !amb.interior
+    s.add(this.luzCeu, new AmbientLight(0xffffff, amb.ambiente))
     const sol = new DirectionalLight(amb.sol.cor, amb.sol.forca); sol.position.set(...amb.sol.pos); s.add(sol)
     this.luzSol = sol; this.forcaSol = amb.sol.forca
+    this.balancearLuz()
     this.sol = amb.sol.pos
+    this.sombras = montarSombras(this.renderer, sol, s, this.nivel, amb)
 
     // chão, asfalto, linhas, zebras, muro
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
@@ -335,11 +478,18 @@ export class Cena3D {
     this.terreno = montarTerreno(pista, grama, amb.vales?.(pista) ?? [], 30, { morros: !amb.interior, malha: !amb.interior })
     // a neve devolve quase toda a luz: com o sol fraco do céu fechado ficava cinza-barro; um
     // brilho próprio (a mesma textura) a deixa branca sem apagar o relevo pintado
-    const brilhoDaNeve = (m: MeshLambertMaterial) => { if (neve) { m.emissive.setHex(0x8a919b); m.emissiveMap = m.map } return m }
+    // (dono, 28/12: "a neve em si está feia"): o relevo do terreno, com o sol baixo do céu fechado,
+    // fazia manchas escuras pelo campo todo. Menos sol e mais brilho próprio: a neve fica branca e
+    // o relevo aparece de leve (era cor 1 e brilho 0x8a919b)
+    // e na chuva (melhoria 5) a grama e a terra molhadas ficam um tom mais escuras
+    const brilhoDaNeve = (m: MeshLambertMaterial) => { if (neve) { m.color.setScalar(0.85); m.emissive.setHex(0x9ea7b3); m.emissiveMap = m.map } else if (chuva && EFEITOS.estacoes) m.color.setScalar(CHAO_MOLHADO); return m }
     // o plano ganha manchas grandes de pasto, roçado e lavoura (dono, 16/12: "o fundo fundo é
     // aquele verde plano eterno"): a cor por vértice escurece ou amarela a textura em talhões de
     // ~100 m, mais forte longe da pista (perto ela fica como era)
     const chao = new Mesh(new PlaneGeometry(6000, 6000, 90, 90), brilhoDaNeve(new MeshLambertMaterial({ map: grama, vertexColors: true })))
+    chao.name = "chao" // o reflexo capturado esconde o plano (reflexo-capturado.ts)
+    variarChao(chao.material, neve ? "neve" : "chao", this.nivel)
+    this.sombras.marcarChao(chao)
     chao.rotation.x = -Math.PI / 2; chao.position.y = this.terreno.malha ? this.terreno.base - 0.05 : -0.03
     // centrado na pista (pista longa passava de ~1,7 km da largada e a borda aparecia na
     // névoa; estudo 11-pistas-longas.md), andando em múltiplos do ladrilho de 24 m para a
@@ -350,6 +500,11 @@ export class Cena3D {
     s.add(chao)
     if (this.terreno.malha) {
       brilhoDaNeve(this.terreno.malha.material as MeshLambertMaterial)
+      this.terreno.malha.name = "terreno"
+      variarChao(this.terreno.malha.material as MeshLambertMaterial, neve ? "neve" : "chao", this.nivel)
+      // a encosta íngreme vira a rocha do bioma (encostas.ts; dono, 28/12)
+      if (EFEITOS.encostas) comEncostas(this.terreno.malha.material as MeshLambertMaterial, neve ? "neve" : (amb.chao in ENCOSTAS.rocha ? amb.chao : "grama"))
+      this.sombras.marcarChao(this.terreno.malha)
       s.add(this.terreno.malha)
     }
     // a faixa até o muro: com relevo, a grama anda junto com a pista (o terreno, de malha mais
@@ -358,7 +513,9 @@ export class Cena3D {
     if (this.terreno.malha || neve) {
       const tex = (neve ? texLamaDeNeve : texChao)(); tex.anisotropy = aniso; tex.repeat.set(1 / 24, 1 / 24)
       const mat = new MeshLambertMaterial({ map: tex })
-      for (const lado of [-1, 1]) s.add(new Mesh(faixa(pista, lado * pista.meia, lado * (pista.muro + 0.3), this.terreno.malha ? -0.01 : -0.008), mat))
+      if (chuva && EFEITOS.estacoes) mat.color.setScalar(CHAO_MOLHADO)
+      variarChao(mat, neve ? "neve" : "faixa", this.nivel)
+      for (const lado of [-1, 1]) { const f = new Mesh(faixa(pista, lado * pista.meia, lado * (pista.muro + 0.3), this.terreno.malha ? -0.01 : -0.008), mat); this.sombras.marcarChao(f); s.add(f) }
     }
     const vc = <M extends MeshLambertMaterial | MeshBasicMaterial | MeshPhongMaterial>(m: M) => { m.vertexColors = true; return m }
     const m = pista.meia
@@ -369,7 +526,11 @@ export class Cena3D {
       ? vc(new MeshPhongMaterial({ map: asfalto, color: 0x80868e, shininess: 80, specular: 0x5a6068 }))
       : vc(new MeshLambertMaterial({ map: asfalto, color: neve ? 0xb4b9c0 : 0xffffff }))
     if (muda) this.asfaltoQueMolha = matAsfalto as MeshPhongMaterial
-    s.add(new Mesh(faixa(pista, -m, m, 0, undefined, TOM_ASFALTO), matAsfalto))
+    // o ruído do chão antes do molhado (molhado3d.ts encadeia o dele por cima deste)
+    variarChao(matAsfalto, "asfalto", this.nivel)
+    const pistaAsfalto = new Mesh(faixa(pista, -m, m, 0, undefined, TOM_ASFALTO), matAsfalto)
+    this.sombras.marcarChao(pistaAsfalto)
+    s.add(pistaAsfalto)
     if (chuva || neve || muda) this.pocasQueMolham = montarPocas(s, pista, amb.horizonte, neve)
     if (neve) {
       const beira = new MeshBasicMaterial({ map: texBeiraDeNeve(), transparent: true, depthWrite: false, color: 0xe8edf2 })
@@ -379,20 +540,40 @@ export class Cena3D {
     // portões de serviço abrem vão no muro e na tela (posto-guincho3d.ts)
     const cen = montarCenario(s, pista, this.terreno.altura, amb, corChao)
     this.ceu = cen.ceu; this.bandeiras = cen.bandeiras
+    const nuv = s.getObjectByName("nuvens")
+    this.nuvensDeLonge = nuv?.userData.gira ? nuv : null
+    if (!leve && EFEITOS.nuvens && CeuCarregado.quer(clima.tempo, !!amb.interior)) { this.ceuCarregado = new CeuCarregado(amb, clima.tempo); this.ceu.add(this.ceuCarregado.malha) }
     if (cen.pneus.onde.length) this.pneusDaBarreira = new PneusDaBarreira(cen.pneus.pilha, cen.pneus.faixa, cen.pneus.onde, leve)
     // as garagens recuadas (pit.ts) ocupam o que era mato atrás do muro: ali não nasce nada
     const pit = pista.pit, fundoGaragens = portaDasGaragens(pista) + GARAGEM_3D.fundo + 4
     const naGaragem = (x: number, y: number) => { if (!pit) return false; const pr = projetar(pista, x, y); return naFrenteDasGaragens(pit, pr.s, pr.lado) && Math.abs(pr.lado) < fundoGaragens }
     const rede = redeDeSocorro(pista, (x, y) => cen.evitar(x, y) || naGaragem(x, y), this.terreno.altura, pista.def.id !== PISTA_ARRANCADA.id && pista.def.id !== PISTA_RODOVIA.id)
+    // (dono, 28/12: "a zebra fica clipando por cima do chão às vezes"): a 1–1,5 cm do asfalto, de
+    // longe a profundidade não separa uma da outra (no Quarto a câmera vê a centenas de metros) e o
+    // chão ganhava em pedaços. A pintura vai para a frente no teste de profundidade (polygon offset).
+    // A linha da beira pega a luz da cena (era sem luz: de noite e dentro de casa, com o brilho do
+    // Alto, o branco puro estourava num risco aceso)
+    const pintado = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }
+    // o guard-rail triplo nas curvas dos autódromos de campo (beira3d.ts): ali o muro de concreto
+    // não é desenhado (a física segue com ele; a face do aço fica na linha do muro)
+    const passoGR = pista.comprimento / pista.n
+    const comGuardRail = EFEITOS.beira && GUARD_RAIL_EM.includes(pista.def.ambiente ?? "dia") && pista.def.id !== PISTA_ARRANCADA.id && pista.def.id !== PISTA_RODOVIA.id
+    const trechosGR = comGuardRail ? trechosDeGuardRail(pista, (i, lado) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passoGR, lado, 0)) && !noVao(rede, i, lado)) : null
+    if (trechosGR) s.add(...guardRail(pista, trechosGR, EFEITOS.estacoes ? clima.tempo : "seco"))
     for (const lado of [-1, 1]) {
-      s.add(new Mesh(faixa(pista, lado * (m - 0.35), lado * (m - 0.15), 0.01), new MeshBasicMaterial({ color: COR.linha })))
+      s.add(new Mesh(faixa(pista, lado * (m - 0.35), lado * (m - 0.15), 0.01), new MeshLambertMaterial({ color: COR.linha, ...pintado })))
       // zebra nas curvas: por dentro e por fora, 3 m de cada cor
       const naCurva = (i: number) => Math.abs(pista.k[i]) > 1 / 400
-      s.add(new Mesh(faixa(pista, lado * m, lado * (m + 1.1), 0.015, naCurva, (i) => (Math.floor(i / 3) % 2 ? COR.zebraA : COR.zebraB)), vc(new MeshLambertMaterial())))
+      s.add(new Mesh(faixa(pista, lado * m, lado * (m + 1.1), 0.015, naCurva, (i) => (Math.floor(i / 3) % 2 ? COR.zebraA : COR.zebraB)), vc(new MeshLambertMaterial(pintado))))
       // caixa de brita por fora das curvas que a pista pede, do fim da zebra até o muro
       if (pista.brita.some((b) => b === lado)) {
         const brita = texBrita(); brita.anisotropy = aniso
-        s.add(new Mesh(faixa(pista, lado * (m + 1.1), lado * (pista.muro - 0.2), 0.012, (i) => pista.brita[i] === lado), new MeshLambertMaterial({ map: brita })))
+        // a estação (melhoria 5): na neve a brita fica coberta (o brilho próprio branco por cima, as
+        // pedras escuras aparecendo); na chuva, molhada e mais escura
+        const mBrita = new MeshLambertMaterial({ map: brita })
+        if (EFEITOS.estacoes && neve) { mBrita.color.setScalar(BRITA_NA_NEVE.cor); mBrita.emissive.setHex(BRITA_NA_NEVE.brilho) }
+        else if (EFEITOS.estacoes && chuva) mBrita.color.setScalar(BEIRA_MOLHADA)
+        s.add(new Mesh(faixa(pista, lado * (m + 1.1), lado * (pista.muro - 0.2), 0.012, (i) => pista.brita[i] === lado), mBrita))
       }
       // área de escape asfaltada (pista.ts ESCAPE): asfalto do fim da zebra até o muro, com a faixa
       // azul colada na zebra e a vermelha logo depois, como nos circuitos de F1 de hoje
@@ -400,7 +581,7 @@ export class Cena3D {
         const noEscape = (i: number) => pista.escape[i] === lado
         const z0 = m + 1.1, z1 = pista.muro - 0.2
         s.add(new Mesh(faixa(pista, lado * z0, lado * z1, 0.011, noEscape, TOM_ASFALTO), matAsfalto))
-        const pinta = vc(new MeshLambertMaterial())
+        const pinta = vc(new MeshLambertMaterial(pintado))
         const azul = Math.min(z1, z0 + ESCAPE_PINTURA.azul), vermelho = Math.min(z1, azul + ESCAPE_PINTURA.vermelho)
         s.add(new Mesh(faixa(pista, lado * z0, lado * azul, 0.013, noEscape, () => (neve ? 0x8fa6c4 : ESCAPE_PINTURA.corAzul)), pinta))
         if (vermelho > azul) s.add(new Mesh(faixa(pista, lado * azul, lado * vermelho, 0.013, noEscape, () => (neve ? 0xc49a9a : ESCAPE_PINTURA.corVermelho)), pinta))
@@ -408,8 +589,15 @@ export class Cena3D {
       const [muroA, muroB] = amb.muro ?? [COR.muro, COR.muroFaixa]
       // na frente das garagens (pit.ts) o muro dá lugar a elas (a física segue com ele: é a porta)
       const passo = pista.comprimento / pista.n
-      const semMuro = (i: number) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passo, lado, 0)) && !noVao(rede, i, lado)
-      s.add(new Mesh(parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), semMuro), vc(new MeshLambertMaterial({ side: DoubleSide }))))
+      // no alto da pilha de livros do Quarto a borda some (beirada.ts): dá para cair
+      const beira = beiradasDa(pista)
+      const semMuro = (i: number) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passo, lado, 0)) && !noVao(rede, i, lado) && !beira?.[i] && !trechosGR?.[lado > 0 ? 0 : 1][i]
+      const geoMuro = parede(pista, lado * pista.muro, 0.9, (i) => (Math.floor(i / 8) % 2 ? muroA : muroB), semMuro)
+      // no Quarto a borda laranja do autorama pega a luz assada do abajur (cenario-quarto.ts): embaixo
+      // da cama ela escurece junto com o chão, em vez de brilhar por igual (pacote I, 28/12)
+      ;(s.userData.luzAssada as LuzAssada | undefined)?.assar(geoMuro)
+      // o concreto molhado na chuva escurece como a pedra e o aço (melhoria 5)
+      s.add(new Mesh(geoMuro, vc(new MeshLambertMaterial({ side: DoubleSide, color: new Color(1, 1, 1).multiplyScalar(chuva && EFEITOS.estacoes ? BEIRA_MOLHADA : 1) }))))
     }
     if (pista.pit) ({ equipe: this.equipe, bandeirada: this.bandeirada, destaqueVaga: this.destaqueVaga } = montarPitLane(s, pista, pista.pit, matAsfalto, vc, normalizarVisual(visual).equipe, amb.muro ?? [COR.muro, COR.muroFaixa], coresDe(normalizarVisual(visual))))
     // a reta de arrancada tem o desenho dela (cenario-arrancada.ts): sem o quadriculado, o pórtico e as placas de freada
@@ -436,7 +624,8 @@ export class Cena3D {
       if (drs) { s.add(drs); this.zonaDRS = { linha: linhaDoDRS(pista)!, fim: retaDoDRS(pista)!.fim % pista.n } }
     }
     // placas de freada por fora de cada curva fechada
-    for (const c of naArrancada || naRodovia ? [] : pista.curvas) {
+    if (EFEITOS.beira && !naArrancada && !naRodovia) s.add(...placasDeFreada(pista, Math.min(m + 2.2, pista.muro - 0.7)))
+    else for (const c of naArrancada || naRodovia ? [] : pista.curvas) {
       if (c.raio > 120 || c.nome.endsWith("(saída)")) continue
       for (const d of [150, 100, 50]) {
         const i = (c.ini - d + pista.n) % pista.n
@@ -463,11 +652,16 @@ export class Cena3D {
       : new Detalhes(s, pista, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor0(x, y) || (this.entorno?.ocupa(x, y) ?? false), temMuro, pista.def.id === "serra-longa")
     const arredor = (x: number, y: number) => arredor0(x, y) || (this.entorno?.ocupa(x, y) ?? false) || (this.detalhes?.ocupa(x, y) ?? false)
     // a estação: bonecos e montes de neve, folhas caídas, canteiros (estacao3d.ts)
-    const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y), temMuro)
+    // onde o muro virou guard-rail a capa de neve é a tira fina em cima da lâmina (melhoria 5)
+    const noGuardRail = EFEITOS.estacoes && trechosGR ? (i: number, lado: number) => !!trechosGR[lado > 0 ? 0 : 1][i] : undefined
+    const daEstacao = montarEstacao(s, pista, clima, this.terreno.altura, (x, y) => evitarCen(x, y) || arredor(x, y), temMuro, this.nivel, noGuardRail)
     const evitar = (x: number, y: number) => evitarCen(x, y) || arredor(x, y) || daEstacao(x, y)
-    plantarArvores(s, pista, this.terreno, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve)
+    // os tufos de grama no Médio e no Alto (grama3d.ts; dono, 28/12: "a grama poderia ter um up")
+    if (amb.chao === "grama" || amb.chao === "restinga" || amb.chao === "terra") plantarTufos(s, pista, clima, this.terreno.altura, evitar, this.nivel, amb.chao)
+    plantarArvores(s, pista, this.terreno, amb.arvores, amb.copa, evitar, amb.alcanceArvores, cen.manchas, amb.sol.pos, amb.arvore, amb.copas, neve, this.nivel)
     // a torcida de todas as arquibancadas e da grade: uma malha, animada no shader (torcida3d.ts)
-    const assentos = assentosDaCena(s).filter((_, k) => !leve || k % 3 === 0)
+    const cadaAssento = Math.max(1, Math.round(1 / NIVEIS[this.nivel].torcida))
+    const assentos = assentosDaCena(s).filter((_, k) => k % cadaAssento === 0)
     if (assentos.length) { this.torcida = new Torcida(assentos, pista, 31, clima); s.add(this.torcida.malha) }
     const queda = muda ? "chuva" : quedaDo(clima)
     if (queda) this.queda = new Precipitacao(s, queda, !!amb.escuro, leve)
@@ -490,23 +684,43 @@ export class Cena3D {
       s.add(montarTela(pista, (i, lado) => (pista.pit?.lado !== lado || !naFrenteDasGaragens(pista.pit, i * passoTela, lado, 0)) && !doFiscal(i, lado) && !noVao(rede, i, lado), Math.min(8, this.renderer.capabilities.getMaxAnisotropy())))
     }
 
+    // o cenário parado juntado por material (juntar3d.ts): a cor desce para os vértices, menos chamadas
+    // em todas as passadas; antes do cubo do reflexo e antes de qualquer desenho
+    if (JUNTAR.ligado) this.juntado = juntarParado(s, guardados(this))
+    // o reflexo do Médio e do Alto: o cubo da própria cena, tirado uma vez com o cenário montado e
+    // antes dos carros (reflexo-capturado.ts), na largada
+    const px = NIVEIS[this.nivel].reflexoPx
+    if (px > 0 && Acabamento.possivel(this.renderer)) {
+      try { capturarReflexo(this.renderer, s, new Vector3(pista.x[0], pista.z[0] + 3, -pista.y[0]), amb, px) } catch { /* fica o cubo pintado */ }
+    }
     // no filme da abertura, a fumaça grossa do drift (FUMACA_DO_FILME), dos quatro carros
-    this.particulas = new Particulas(s, pista, this.spray, COR.marca, filme ? (leve ? FUMACA_DO_FILME.leve : FUMACA_DO_FILME) : null)
+    this.particulas = new Particulas(s, pista, this.spray, COR.marca, filme ? (leve ? FUMACA_DO_FILME.leve : FUMACA_DO_FILME) : null,
+      { chao: amb.chao, tempo: clima.tempo, nivel: this.nivel, altura: this.terreno.altura })
     this.destrocos = new Destrocos(leve)
     s.add(this.destrocos.grupo)
+    // as peças que saem do próprio carro (a asa, a roda do carro destruído; pedacos3d.ts)
+    s.add(this.pedacos.grupo)
     this.resgates = new Resgates(s, pista, (g, x, y, psi, i) => this.assentar(g, x, y, psi, i), { rede, escuro: !!amb.escuro, alt: this.terreno.altura })
     this.linha = new LinhaDeCorrida(s, pista, def)
 
     this.fantasma = montarCarro(def, VISUAL_PADRAO, "fantasma"); this.fantasma.visible = false
     this.carro = montarCarro(def, visual, "jogador")
+    this.sombras.marcarCarro(this.carro, true)
     this.escuro = !!amb.escuro
     this.facho = fachoAlto(def, this.escuro); this.carro.add(this.facho)
     this.luzesSinais = new LuzesSinais(CARROS_COM_SINAL, haloDeFarol(), this.escuro); s.add(this.luzesSinais.grupo)
     // na chuva o halo dos faróis vem das luzes na chuva (molhado3d.ts): sem o brilho de antes
     this.haloNaChuva = !!amb.escuro && luzesNaChuvaNa(pista.def.id, chuva || muda)
     // à noite, o facho dos faróis (estudo 01, mais vida): a poça no chão e, sem chuva, o cone e o
-    // brilho (na chuva eles são das LuzesNaChuva), saindo das lentes do modelo
-    if (amb.escuro) this.carro.add(farois(def, !this.haloNaChuva, !this.haloNaChuva, lenteDe(this.carro)))
+    // brilho (na chuva eles são das LuzesNaChuva), saindo das lentes do modelo. Na névoa e na
+    // rodovia (o túnel) ele também é montado, apagado: o facho vivo (farois3d.ts) acende quando precisa
+    this.chove = chuva || muda
+    if (amb.escuro || this.nevoa || naRodovia) {
+      const f = farois(def, !this.haloNaChuva, !this.haloNaChuva, lenteDe(this.carro))
+      f.visible = !!amb.escuro
+      this.farolGrupo = f
+      this.carro.add(f)
+    }
     vestirPiloto(this.carro, coresDoPiloto(lerPiloto(), coresDe(visual)))
     this.cockpit = montarCockpit(def); this.cockpit.visible = false
     ;(this.carro.userData.chassi as Group).add(this.cockpit)
@@ -514,14 +728,26 @@ export class Cena3D {
     const vidro = this.cockpit.userData.parabrisa as Vidro | null
     if ((chuva || neve || muda) && vidro) { this.parabrisa = new ParaBrisaMolhado(vidro, neve, !!amb.escuro, !leve); this.parabrisa.grupo.visible = true; this.cockpit.add(this.parabrisa.grupo) }
     // o retrovisor depois de tudo montado: ele separa as peças miúdas do cenário (some longe no espelho)
-    this.retrovisor = new Retrovisor(this.renderer, s, pista, [this.ceu, this.linha.mesh])
+    this.retrovisor = new Retrovisor(this.renderer, s, pista, [this.ceu, this.linha.mesh], this.queda ? [this.queda.obj] : [])
+    this.retrovisor.ms = msDoRetro(this.qpsRetro)
     s.add(this.fantasma, this.carro)
+    // o espelho da água (desenha só no Alto): o asfalto sai do desenho espelhado (ele é o espelho).
+    // Nasce também no Médio (30/12: a pista montada no Médio e o nível subido para o Alto ficava
+    // com a chuva caindo e o asfalto seco); sem desenhar, é uma textura de 1 pixel
+    if (!leve && EFEITOS.espelho && (chuva || muda || (MOLHADO.sempreMolhadas[pista.def.id] ?? 0) > 0)) {
+      this.espelho = new EspelhoMolhado(this.renderer, [...malhasDoMaterial(s, matAsfalto), ...miudosDoEspelho(s)])
+      this.espelho.carros = () => this.rivais
+      this.espelho.estilo = this.estiloReflexo
+    }
     // a película de água no asfalto e as luzes na chuva (molhado3d.ts), com a cena toda montada
-    this.chuvaNaPista = new ChuvaNaPista({
+    this.chuvaNaPista = new ChuvaNaPista({ espelho: this.espelho,
       cena: s, asfalto: matAsfalto, seco: !(chuva || muda), amb, pista: pista.def.id, molhavel: chuva || muda, leve,
       chao: (x, z) => this.terreno.altura(x, -z), carro: this.carro, def, rivais: () => this.rivais, defRivais: () => this.defRivais,
       queda: () => (this.queda && quedaDo(clima) !== "neve" ? this.queda : null), parabrisa: () => this.parabrisa, cockpit: this.cockpit, vidro, sol: this.luzSol, ceu: this.ceu,
     })
+    // o facho dos postes (refletores3d.ts): os cenários montam; no Baixo (ou com a chave desligada) some
+    const fachos = !leve && EFEITOS.refletores
+    s.traverse((o) => { if (o.userData.facho) o.visible = fachos })
   }
 
   /** A vitrine (F8, "Chuva de verdade"): chuva e noite por cima de qualquer prova, só no desenho. */
@@ -573,7 +799,7 @@ export class Cena3D {
   /** A vitrine (F8) recomeça a cena da largada: o pessoal volta para o grid. */
   reiniciarGrade() { if (this.grade) { this.grade.saindo = null; this.grade.grupo.visible = false } }
   /** A vitrine recomeça a cena da batida: as peças do chão somem. */
-  limparDestrocos() { this.destrocos.limpar(); this.pneusDaBarreira?.restaurar() }
+  limparDestrocos() { this.destrocos.limpar(); this.pedacos.limpar(); this.fitas?.limpar(); this.pneusDaBarreira?.restaurar() }
   /** Quantos rivais a cena tem montados (a vitrine F8 usa o 1º na batida de rival). */
   get quantosRivais() { return this.rivais.length }
 
@@ -639,21 +865,76 @@ export class Cena3D {
 
   /** Desenha o quadro atual em outra resolução e o entrega ainda pintado (o navegador apaga a tela depois). */
   fotografar(w: number, h: number, usar: (gl: HTMLCanvasElement) => void) {
-    const r = this.renderer, antes = r.getSize(new Vector2()), px = r.getPixelRatio(), aspecto = this.camera.aspect
+    const r = this.renderer, antes = r.getSize(new Vector2()), px = r.getPixelRatio(), aspecto = this.camera.aspect, a = this.acabamento
     r.setPixelRatio(1); r.setSize(w, h, false)
+    a?.tamanho(w, h, 1)
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix()
-    r.render(this.scene, this.camera)
+    // a foto sem o desfoque de velocidade (o quadro parado)
+    a?.quadro({ vel: 0, calma: true, dt: 0 })
+    this.renderizar()
     usar(r.domElement)
     r.setPixelRatio(px); r.setSize(antes.x, antes.y, false)
+    a?.tamanho(antes.x, antes.y, px)
     this.camera.aspect = aspecto; this.camera.updateProjectionMatrix()
-    r.render(this.scene, this.camera)
+    this.renderizar()
+  }
+
+  /** O quadro na tela: pelo acabamento (Médio/Alto) ou direto. */
+  private renderizar() {
+    this.espelhoDesenhou = false
+    if (this.espelho && this.nivel === "alto" && this.espelhoLigado) this.espelhoDesenhou = this.espelho.desenhar(this.renderer, this.scene, this.camera, this.alturaDoEspelho, this.chuvaNaPista.asfalto.uniforms.uMolhado.value as number)
+    else this.espelho?.desligar() // fora do Alto: o asfalto volta ao céu refletido (sem a imagem velha)
+    if (this.acabamento) this.acabamento.desenhar()
+    else this.renderer.render(this.scene, this.camera)
   }
 
   tamanho(w: number, h: number) {
+    this.larguraTela = w; this.alturaTela = h
     this.renderer.setSize(w, h, false)
     this.renderer.setPixelRatio(this.tetoPixel * this.escala)
+    this.acabamento?.tamanho(w, h, this.renderer.getPixelRatio())
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
+  }
+
+  /** Monta (ou desmonta) o acabamento do nível de agora; sem WebGL2 de verdade, ou se falhar, fica sem. */
+  private ligarAcabamento() {
+    const quer = NIVEIS[this.nivel].posProcesso && Acabamento.possivel(this.renderer)
+    if (!quer) { this.acabamento?.destruir(); this.acabamento = null; return }
+    try {
+      if (this.acabamento) this.acabamento.ligar(this.nivel)
+      else this.acabamento = new Acabamento(this.renderer, this.scene, this.camera, this.nivel, this.toque)
+      this.acabamento.usarGrade(GRADES[this.nomeAmbiente])
+      this.acabamento.raiosDeSol(this.solDosRaios, this.corDosRaios)
+    } catch { this.acabamento?.destruir(); this.acabamento = null }
+  }
+
+  /**
+   * No Alto (sombra de verdade), de dia e ao ar livre, o sol sobe 30% e o céu desce 30%: com o
+   * hemisfério mandando a sombra quase sumia (pacote E; 28/12: 30%, dono quis a sombra marcada). No Baixo e no Médio a luz é a de sempre;
+   * à noite e dentro de casa a "luz do sol" é a das lâmpadas e fica como está (pacote I, 28/12).
+   */
+  private balancearLuz() {
+    const alto = this.nivel === "alto" && this.solComSombra
+    this.ganhoSol = alto ? LUZ_DO_ALTO.sol : 1
+    this.luzCeu.intensity = this.forcaCeu * (alto ? LUZ_DO_ALTO.ceu : 1)
+    this.luzSol.intensity = this.forcaSol * this.ganhoSol
+  }
+
+  /**
+   * Troca o nível ao vivo (a pausa, ou o Automático baixando): os pixels, o acabamento e as sombras
+   * valem já; a torcida, as partículas e o reflexo, na próxima pista montada. Devolve se o
+   * retrovisor começa ligado neste nível (quem decide é o jogo, com a escolha guardada do jogador).
+   */
+  aplicarNivel(n: NivelGrafico): boolean {
+    if (n !== this.nivel) {
+      this.nivel = n
+      this.ligarAcabamento()
+      this.sombras.ligar(n)
+      this.balancearLuz()
+      this.tamanho(this.larguraTela, this.alturaTela)
+    }
+    return NIVEIS[n].retrovisor
   }
 
   /**
@@ -709,6 +990,7 @@ export class Cena3D {
     // corrida nova: os caminhões de antes vão embora
     this.resgates.largarTodos()
     this.destrocos.limpar()
+    this.pedacos.limpar()
     this.pneusDaBarreira?.restaurar()
     // cada carro tem os próprios materiais e texturas (modelo.ts), então solta tudo
     for (const g of this.rivais) { this.scene.remove(g); soltar(g) }
@@ -721,10 +1003,13 @@ export class Cena3D {
       if (q.piloto) vestirPiloto(g, coresDoPiloto(q.piloto, coresDe(q.visual ?? { ...VISUAL_PADRAO, pintura: q.pintura })))
       if (this.escuro) { const f = farois(this.defRivais[k], false, !this.haloNaChuva, lenteDe(g)); g.userData.facho = f; g.add(f) }
       g.userData.rastro = novoRastro() // a batida dele vista pelo tranco (destrocos3d.ts)
+      this.sombras.marcarCarro(g, false)
       this.scene.add(g)
       return g
     })
     if (this.escuro && quais.length && !this.haloNaChuva) { this.brilhoRivais = new BrilhoRivais(quais.length); this.scene.add(this.brilhoRivais.pontos) }
+    this.materiaisAfinados = false
+    this.montadaEm = performance.now()
   }
 
   /**
@@ -801,6 +1086,7 @@ export class Cena3D {
       this.particulas.fumacaDoDrift(c, h, g.position.y) // só no filme da abertura: o rival de lado também solta
       g.userData.giro = (g.userData.giro ?? 0) - (c.vx / (g.userData.raioRoda as number)) * h
       posarRodas(g, rodaNaTela(c), g.userData.giro, c.dano, this.equipe?.rodasDe(k))
+      this.despedacar(c, g, this.equipe ? this.equipe.danoNaTela(k, c.dano) : c.dano)
       // o guincho depois das rodas: o carro puxado rola (resgate3d.ts)
       if (c.dano && (this.emReplay || !this.resgates.guinchar(c, g, is[k] ?? 0, this.tempo))) this.particulas.fumacaDoMotor(c, c.dano, h, g.position.y)
       esquentarFreios(g, c, h)
@@ -821,6 +1107,17 @@ export class Cena3D {
       this.brilhoRivais?.posar(k, g, this.defRivais[k] ?? this.def)
     })
     this.brilhoRivais?.pronto()
+  }
+
+  /**
+   * O carro que se despedaça (pedacos3d.ts; dono, 28/12): a asa voa com a traseira muito batida e,
+   * no carro destruído, uma roda sai e a lataria solta uma chuva de lascas (uma vez por carro).
+   */
+  private despedacar(c: Carro, g: Group, d: Dano | undefined) {
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi), vx = c.vx * cp - c.vy * sp, vz = -(c.vx * sp + c.vy * cp)
+    if (!this.pedacos.carro(g, d, vx, vz) || this.emReplay) return
+    const cor = (g.userData.pintura as { tinta?: MeshPhongMaterial } | undefined)?.tinta?.color.getHex() ?? 0xb0b0b0
+    this.destrocos.batida(g.position.x, g.position.y + 0.4, g.position.z, vx, vz, 0, 0, 1, cor)
   }
 
   /**
@@ -896,6 +1193,7 @@ export class Cena3D {
       if (!k.parado && Math.cos(k.fi) < 0.5) D.raspar(g.position.x, this.alturaEm(c.x, c.y, this.dicaChao), g.position.z, vx, vz, h)
     } else this.quinasVistas = 0
     D.quadro(h, this.chaoDosDestrocos)
+    this.pedacos.quadro(h, this.chaoDosDestrocos)
   }
 
   /**
@@ -1003,6 +1301,13 @@ export class Cena3D {
   }
   private dicaChao = 0
   private dicaCam = -1
+  /** Os materiais da cena já passaram por `afinarMateriais` (de novo a cada troca de rivais). */
+  private materiaisAfinados = false
+  /**
+   * Quando a cena (ou os rivais) foi montada (performance.now): os primeiros segundos compilam
+   * shaders e sobem texturas, e a escala automática não decide por eles (jogo.ts).
+   */
+  montadaEm = performance.now()
   private readonly projCam: Projecao = { i: 0, s: 0, lado: 0, rumo: 0 }
   /**
    * A câmera de trás (Three) do lado de dentro do muro: na curva, atrás do carro, ela passava
@@ -1022,13 +1327,18 @@ export class Cena3D {
    * terreno é mais baixo e a mancha flutuaria); a altura é a de `alturaNaPista`.
    */
   private chao = (v: Vector3) => {
-    const p = this.pista, pr = projetar(p, v.x, -v.z, this.dicaChao), lim = p.muro - 0.05
-    if (Math.abs(pr.lado) > lim) {
-      const puxa = Math.sign(pr.lado) * lim - pr.lado // para a esquerda (física) é (-sen, cos); no Three, (-sen, -cos)
+    // os pontos da sombra ficam a poucos metros do carro (a dica): ±6 amostras bastam, e a mesma
+    // projeção dá a altura (29/12: eram duas buscas de ±40 por ponto, 18 pontos por carro, todo quadro)
+    const p = this.pista, pr = projetar(p, v.x, -v.z, this.dicaChao, this.projChao, 6), lim = p.muro - 0.05
+    let lado = pr.lado
+    if (Math.abs(lado) > lim) {
+      const puxa = Math.sign(lado) * lim - lado // para a esquerda (física) é (-sen, cos); no Three, (-sen, -cos)
       v.x -= Math.sin(pr.rumo) * puxa; v.z -= Math.cos(pr.rumo) * puxa
+      lado += puxa
     }
-    v.y = p.plana ? 0 : alturaNaPista(p, v.x, -v.z, pr.i)
+    v.y = p.plana ? 0 : alturaNaAmostra(p, v.x, -v.z, pr.i, lado)
   }
+  private readonly projChao: Projecao = { i: 0, s: 0, lado: 0, rumo: 0 }
 
   /**
    * A equipe do box e a bandeira (equipe3d.ts), depois de `desenharRivais` e antes de
@@ -1073,6 +1383,10 @@ export class Cena3D {
 
   /** Desenha um quadro. `fantasma` é a pose do fantasma, ou null. */
   desenhar(c: Carro, freando: boolean, fantasma: { x: number; y: number; psi: number } | null, dt: number, i = 0) {
+    // o azul da distância (rayleigh.ts): no primeiro quadro, com a cena inteira montada; ao ar livre
+    if (this.forcaRayleigh > 0) { marcarRayleigh(this.scene, this.forcaRayleigh); this.forcaRayleigh = 0 }
+    if (!this.materiaisAfinados) { afinarMateriais(this.scene); this.materiaisAfinados = true }
+    this.renderer.info.reset?.() // as contas do quadro inteiro (cena, acabamento e espelho)
     // na rodovia não há traçado: o caminho é a faixa, e a linha passaria por cima do trânsito
     this.linha.pintar(c, i, this.linhaVisivel && !this.emReplay && this.pista.def.id !== PISTA_RODOVIA.id)
     if (this.torcida) {
@@ -1090,6 +1404,11 @@ export class Cena3D {
       g.position.y += k.y - h * Math.cos(k.fi)
       g.position.x -= h * Math.sin(k.fi) * Math.sin(c.psi); g.position.z -= h * Math.sin(k.fi) * Math.cos(c.psi)
     }
+    // caindo da beirada (beirada.ts): desce até o taco e tomba de bico
+    if (c.queda != null) {
+      g.position.y -= desceu(c.queda, Math.max(0, g.position.y - QUARTO.chao - 0.05))
+      g.rotation.x += Math.min(1.2, c.queda * 1.4) * 0.35; g.rotation.z -= Math.min(1.2, c.queda * 1.4)
+    }
     if (this.equipe) g.position.y += this.equipe.ergueDe(-1) // no macaco do box (equipe3d.ts)
     this.soltarDestrocos(c, g, Math.min(dt, 1 / 30), i)
     this.pessoalDoGrid(c, i, Math.min(dt, 1 / 30))
@@ -1100,10 +1419,12 @@ export class Cena3D {
     // rodas: as da frente esterçam, todas giram com a velocidade
     this.giroRoda -= (c.vx / (g.userData.raioRoda as number)) * h
     posarRodas(g, this.volanteNaMao !== null ? c.delta : rodaNaTela(c), this.giroRoda, c.dano, this.equipe?.rodasDe(-1))
+    this.despedacar(c, g, this.equipe ? this.equipe.danoNaTela(-1, c.dano) : c.dano)
     // o guincho depois das rodas (o carro puxado rola) e, com todos os carros no lugar, os portões
     if (c.dano && (this.emReplay || !this.resgates.guinchar(c, g, i, this.tempo))) this.particulas.fumacaDoMotor(c, c.dano, h, g.position.y)
     if (!this.emReplay) this.resgates.quadro(this.tempo)
     esquentarFreios(g, c, h)
+    sujarPneus(g, (k) => this.particulas.sujeiraDaRoda(k), (k) => this.particulas.corDaSujeira(k))
     // o piloto vivo (piloto3d.ts): os braços no volante que as rodas mostram, a mão no câmbio
     // (manual) e a cabeça na tangência da curva ~1 s à frente
     // (troca no sequencial e no automático: na alavanca ou na borboleta, troca3d.ts)
@@ -1142,10 +1463,15 @@ export class Cena3D {
     ;((g.userData.chamas as Mesh[] | undefined) ?? []).forEach((m, k) => {
       const cor = (m.material as MeshBasicMaterial).color, quer = nitro !== null ? CHAMA_NITRO.cor : CORES.chama
       if (cor.getHex() !== quer) cor.setHex(quer)
+      // os diamantes de choque (diamantes.ts) acendem no nitro
+      const md = m.material as MeshBasicMaterial
+      if (md.userData.uNitro) { md.userData.uNitro.value = nitro !== null ? 1 : 0; md.userData.uTempoD.value = this.tempo }
       m.visible = forca > 0.02
       if (m.visible) { const tr = 0.85 + 0.15 * Math.sin(this.tempo * 90 + k * 2.1); m.scale.set((0.5 + 1.1 * forca) * tr, (0.8 + 0.4 * forca) * tr, 0.8 + 0.4 * forca) }
     })
     if (!this.emReplay) this.particulas.vaporDoEscape(c, g, h)
+    // as fitas de ar nas pontas da asa, na chuva e rápido (fitas3d.ts)
+    this.fitas?.quadro(g, c.def, velocidade(c) * 3.6, !this.emReplay, h, this.camera.position)
     this.fantasma.visible = !!fantasma
     if (fantasma) {
       this.dicaFantasma = projetar(p, fantasma.x, fantasma.y, this.dicaFantasma).i
@@ -1191,6 +1517,9 @@ export class Cena3D {
     if (capo) { const cp = Math.cos(c.psi), sp = Math.sin(c.psi); alvo.set(c.x - cp * atras, alto + zCam, -(c.y - sp * atras)) }
     this.camPos.lerp(alvo, capo ? 1 : Math.min(1, dt * 12))
     if (this.camPos.lengthSq() === 0) this.camPos.copy(alvo)
+    // depois de um corte a câmera procura onde está a partir do carro (do zero, a busca local podia
+    // parar na largada e prender a câmera no muro de lá até o carro voltar: página de comparação, 28/12)
+    if (this.dicaCam < 0) this.dicaCam = i
     if (!capo) this.dentroDoMuro(this.camPos)
     this.camera.position.copy(this.camPos)
     // câmera livre: gira a posição de sempre em volta do carro (em zero é a de sempre, sem pulo)
@@ -1203,6 +1532,7 @@ export class Cena3D {
     }
     // tremor: um pouco com a velocidade, muito na zebra e na grama, e o tranco da batida
     this.tempo += h
+    RELOGIO_DAS_SALAS.value = this.tempo % 3600 // a TV e quem anda nas salas atrás das janelas (interiores.ts)
     // a borda das vagas do jogador pisca (garagens3d.ts)
     if (this.destaqueVaga) this.destaqueVaga.opacity = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(this.tempo * 4))
     this.tranco = Math.max(0, this.tranco - h * 3)
@@ -1289,11 +1619,14 @@ export class Cena3D {
       b.rotation.z = -(1 - Math.min(1, fa / 6)) * 1.1 // vento fraco: o pano cai
     })
     this.entorno?.quadro(this.tempo, c.x, c.y)
+    this.ceuCarregado?.quadro(h)
+    if (this.nuvensDeLonge) this.nuvensDeLonge.rotation.y += NUVENS.gira * h
     this.ceu.position.copy(this.camera.position) // o céu acompanha: nunca se chega perto dele
     // no túnel (rodovia) não bate sol nem chove
     const coberto = this.naRodovia ? noTunel(this.pista.comprimento * i / this.pista.n) : 0
-    this.luzSol.intensity = this.forcaSol * (1 - 0.7 * coberto)
+    this.luzSol.intensity = this.forcaSol * this.ganhoSol * (1 - 0.7 * coberto)
     const tp = this.pista.tempo, cai = tp?.cai ?? 1
+    this.alturaDoEspelho = this.pista.z[i] // o plano do espelho da água: a pista embaixo do carro
     if (this.queda) {
       this.queda.atualizar(h, this.camera.position, this.ar, tp?.forca ?? 0.5, cai)
       this.queda.obj.visible = coberto < 1 && cai > 0
@@ -1303,12 +1636,36 @@ export class Cena3D {
     if (tp?.roteiro) this.molharAsfalto(tp.molhada)
     // só na câmera de trás do carro: quem cola na traseira não tapa a vista
     const deTras = !capo && !dentro && !vista && !resgate && !this.podio && !this.olharDe
+    // a sombra de verdade segue o jogador (Alto) e o facho vivo acende na névoa e no túnel
+    this.sombras.quadro(g.position, this.rivais)
+    atualizarFarois(this.farolGrupo, { escuro: this.escuro, nevoa: this.nevoa, coberto, chuva: this.chove && cai > 0.05, vivo: NIVEIS[this.nivel].farolVivo }, h)
     ligarSomePerto(deTras ? this.camera.position.distanceTo(g.position) : null, this.camera, this.renderer.domElement.width)
-    this.renderer.render(this.scene, this.camera)
-    ligarSomePerto(null)
-    if (this.retrovisorLigado && !vista && !this.podio && !this.emReplay && !this.olharDe) this.retrovisor.desenhar(c, i, this.carro)
-    else this.retrovisor.invalidar()
+    this.acabamento?.quadro({ vel: v, calma: this.calma || this.emReplay || !!this.olharDe, dt: h, nitro: this.nitroFov, cabine: this.cockpit.visible })
+    // as gotas na lente: chovendo, de fora do carro e fora do túnel (de dentro é o para-brisa que molha)
+    // a força dos fachos: a água no ar (chuva caindo, névoa) acende o cone; no túnel, o seco
+    FACHO.forca.value = FACHO.seco + (this.chove ? (FACHO.chuva - FACHO.seco) * cai * (1 - coberto) : 0) + (this.nevoa ? FACHO.nevoa : 0)
+    this.acabamento?.gotasNaLente(this.comGotas && this.chove && !this.cockpit.visible && coberto < 0.5 ? Math.min(1, (tp?.forca ?? 0.6) * cai * 1.3) : 0, v, h)
+    // as matrizes da cena uma vez por quadro (30/12): o espelho da chuva, a cena e o retrovisor
+    // desenham a mesma cena parada, e o Three percorria a árvore inteira em cada um
+    this.scene.updateMatrixWorld()
+    this.scene.matrixWorldAutoUpdate = false
+    // o rival além do fim da névoa não aparece (a névoa já o apagou): sai do desenho deste quadro
+    // (30/12; 5 chamadas por carro, na cena e no retrovisor)
+    const nevoa = this.scene.fog as Fog | null, longe = this.longeDaNevoa
+    if (nevoa) for (const r of this.rivais) if (r.visible && r.position.distanceToSquared(this.camera.position) > nevoa.far * nevoa.far) { r.visible = false; longe.push(r) }
+    for (const o of this.ocultos) if (o.visible) { o.visible = false; longe.push(o) }
+    try {
+      this.renderizar()
+      ligarSomePerto(null)
+      if (this.retrovisorLigado && (!this.retroTemporario || performance.now() < this.retroAte) && !vista && !this.podio && !this.emReplay && !this.olharDe) this.retrovisor.desenhar(c, i, this.carro, this.espelhoDesenhou)
+      else this.retrovisor.invalidar()
+    } finally {
+      this.scene.matrixWorldAutoUpdate = true
+      for (const r of longe) r.visible = true
+      longe.length = 0
+    }
   }
+  private readonly longeDaNevoa: Object3D[] = []
 
   /**
    * O cenário de perto da pista como pontos (folga-da-camera.ts), sem os carros nem o céu: o filme da
@@ -1419,8 +1776,13 @@ export class Cena3D {
   }
 
   destruir() {
+    this.acabamento?.destruir(); this.acabamento = null
+    this.sombras.destruir()
+    soltarReflexo(this.renderer)
     this.parabrisa?.destruir()
     this.chuvaNaPista.destruir()
+    this.espelho?.destruir(); this.espelho = null
+    this.ceuCarregado?.destruir(); this.ceuCarregado = null
     soltar(this.scene)
     this.retrovisor.destruir()
     this.renderer.dispose()
@@ -1475,3 +1837,46 @@ function talhoes(g: BufferGeometry, p: Pista, neve: boolean, ox: number, oy: num
   }
   g.setAttribute("color", new Float32BufferAttribute(cor, 3))
 }
+
+/**
+ * O que fazia o Three refazer a conta do shader a cada objeto, todo quadro (otimização de 29/12, na
+ * Internacional com chuva, Alto): com a cena montada, uma vez.
+ * - Transparente de dupla face (alambrado, torcida, faixas): o Three desenhava duas vezes (o verso e
+ *   depois a frente) e marcava o material para recompilar nas duas. São peças planas: uma passada
+ *   só (`forceSinglePass`) dá a mesma imagem com a metade das chamadas.
+ * - Um material usado ao mesmo tempo por malha instanciada e malha comum (ou instanciada com e sem
+ *   cor por instância): cada jeito de desenhar fica com a cópia dele do material.
+ * A aparência não muda.
+ */
+export function afinarMateriais(cena: Object3D) {
+  const porMat = new Map<Material, Map<string, Mesh[]>>()
+  // os carros ficam de fora (o vidro deles não é plano: o verso precisa vir antes)
+  const fora = new Set<Material>()
+  for (const c of cena.children) if (c.userData.raioRoda !== undefined) c.traverse((o) => { const m = (o as Mesh).material; if (m) for (const x of ([] as Material[]).concat(m)) fora.add(x) })
+  cena.traverse((o) => {
+    const m = o as Mesh
+    if (!m.isMesh) return
+    if (Array.isArray(m.material) || fora.has(m.material)) return
+    if (m.material.transparent && m.material.side === DoubleSide) m.material.forceSinglePass = true
+    const im = o as InstancedMesh, jeito = im.isInstancedMesh ? (im.instanceColor ? "ic" : "i") : (o as SkinnedMesh).isSkinnedMesh ? "s" : "m"
+    let j = porMat.get(m.material)
+    if (!j) { j = new Map(); porMat.set(m.material, j) }
+    const l = j.get(jeito); if (l) l.push(m); else j.set(jeito, [m])
+  })
+  let copias = 0
+  for (const [mat, jeitos] of porMat) {
+    if (jeitos.size < 2) continue
+    // o jeito com mais malhas fica com o original; os outros ganham uma cópia cada
+    const ordem = [...jeitos.values()].sort((a, b) => b.length - a.length)
+    for (const l of ordem.slice(1)) {
+      // o `clone` do Three não leva o remendo de shader (rayleigh.ts, a película molhada): vai junto
+      const c = mat.clone(); c.onBeforeCompile = mat.onBeforeCompile; c.customProgramCacheKey = mat.customProgramCacheKey
+      c.userData = mat.userData
+      copias++; for (const m of l) m.material = c
+    }
+  }
+  return copias
+}
+
+/** O intervalo do retrovisor para `q` imagens por segundo (com folga para o quadro que chega um pouco antes). */
+function msDoRetro(q: number) { return q > 0 ? 1000 / q - 1.5 : 0 }

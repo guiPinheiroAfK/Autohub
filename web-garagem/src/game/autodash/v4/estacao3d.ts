@@ -7,11 +7,14 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, IcosahedronGeometry,
   InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Mesh, MeshLambertMaterial, Object3D, PlaneGeometry, Points, PointsMaterial, type Scene,
-  ShaderMaterial, SphereGeometry, TorusGeometry, DoubleSide, Vector3,
+  Matrix4, ShaderMaterial, SphereGeometry, TorusGeometry, DoubleSide, Vector3,
 } from "three"
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js"
 import type { Clima } from "./clima"
 import { type Pista, pontoLateral } from "./pista"
+import { type NivelGrafico, SAIDA_CRUA } from "./graficos"
+import { variarChao } from "./variacao-chao"
+import { emBlocos } from "./cenario-cidade"
 
 type Altura = (x: number, y: number) => number
 type Livre = (x: number, y: number) => boolean
@@ -23,6 +26,8 @@ export const ESTACAO3D = {
   folhasPorMetro: 1.4,
   /** Canteiros de flores por km (primavera). */
   canteirosPorKm: 14,
+  /** A neve em cima do guard-rail (beira3d.ts): o topo da lâmina de cima, a altura [base, sorteio], a largura e o recuo. */
+  neveNoGuardRail: { topo: 0.95, alt: [0.09, 0.05], larg: 0.26, recuo: 0.05 },
 }
 
 function sorteio(semente: number) {
@@ -40,9 +45,9 @@ function longeDaPista(p: Pista, x: number, y: number, folga: number) {
  * As peças da estação em volta da pista. Devolve onde não plantar árvore (os bonecos e os
  * canteiros têm o lugar deles).
  */
-export function montarEstacao(s: Scene, p: Pista, c: Clima, alt: Altura, evitar: Livre, temMuro: (i: number, lado: number) => boolean = () => true): Livre {
+export function montarEstacao(s: Scene, p: Pista, c: Clima, alt: Altura, evitar: Livre, temMuro: (i: number, lado: number) => boolean = () => true, nivel: NivelGrafico = "baixo", noGuardRail?: (i: number, lado: number) => boolean): Livre {
   const ocupados: { x: number; y: number; r: number }[] = []
-  if (c.tempo === "neve") { bonecos(s, p, alt, evitar, ocupados); montesDeNeve(s, p, alt); capaNoMuro(s, p, temMuro) }
+  if (c.tempo === "neve") { bonecos(s, p, alt, evitar, ocupados, nivel); montesDeNeve(s, p, alt, nivel); capaNoMuro(s, p, temMuro, nivel, noGuardRail) }
   else if (c.estacao === "outono") folhasCaidas(s, p, alt)
   else if (c.estacao === "primavera") canteiros(s, p, alt, evitar, ocupados)
   return (x, y) => ocupados.some((o) => (o.x - x) ** 2 + (o.y - y) ** 2 < o.r * o.r)
@@ -53,9 +58,10 @@ export function montarEstacao(s: Scene, p: Pista, c: Clima, alt: Altura, evitar:
  * virados para a pista, de tamanhos e chapéus diferentes, alguns em dupla. Corpo de três
  * bolas, nariz de cenoura, cachecol e chapéu: seis malhas instanciadas para todos.
  */
-function bonecos(s: Scene, p: Pista, alt: Altura, evitar: Livre, ocupados: { x: number; y: number; r: number }[]) {
+function bonecos(s: Scene, p: Pista, alt: Altura, evitar: Livre, ocupados: { x: number; y: number; r: number }[], nivel: NivelGrafico) {
   const rnd = sorteio(71 + p.n), N = Math.max(6, Math.round(p.comprimento / 1000 * ESTACAO3D.bonecosPorKm)) * 2
   const branco = new MeshLambertMaterial({ color: 0xf4f7fa, emissive: 0x6a7078 })
+  variarChao(branco, "neve", nivel)
   const base = new InstancedMesh(new SphereGeometry(0.62, 12, 9), branco, N)
   const meio = new InstancedMesh(new SphereGeometry(0.45, 12, 9), branco, N)
   const cabeca = new InstancedMesh(new SphereGeometry(0.32, 12, 9), branco, N)
@@ -94,14 +100,22 @@ function bonecos(s: Scene, p: Pista, alt: Altura, evitar: Livre, ocupados: { x: 
  * um bloco de quinas bem redondas, a almofada de neve. Um só, instanciado nos montes e no muro.
  */
 const NEVE_FOFA = { cor: 0xf8fafc, emissivo: 0x7c8794 }
-const almofada = () => new RoundedBoxGeometry(1, 1, 1, 3, 0.42)
-const materialNeve = () => new MeshLambertMaterial({ color: NEVE_FOFA.cor, emissive: NEVE_FOFA.emissivo })
+// no Baixo a quina tem 2 gomos em vez de 3 (300 triângulos em vez de 588): são ~1 900 almofadas
+// na Proto-1 com neve, ~1,1 milhão de triângulos que iam inteiros para a placa (a malha
+// instanciada tem a esfera do tamanho da pista); de longe a quina parece a mesma (pacote I, 28/12).
+// A capa do muro (`chata`, 22–36 cm de altura e a maioria das almofadas) leva um gomo a menos
+const almofada = (nivel: NivelGrafico, chata = false) => new RoundedBoxGeometry(1, 1, 1, (nivel === "baixo" ? 2 : 3) - (chata ? 1 : 0), 0.42)
+const materialNeve = (nivel: NivelGrafico) => {
+  const m = new MeshLambertMaterial({ color: NEVE_FOFA.cor, emissive: NEVE_FOFA.emissivo })
+  variarChao(m, "neve", nivel) // o azulado na quina e o brilho dos cristais
+  return m
+}
 
 /**
  * Montes de neve encostados no muro, por fora (a neve tirada da pista): cada monte são duas a
  * quatro almofadas amontoadas, a de baixo larga e as de cima menores e tortas.
  */
-function montesDeNeve(s: Scene, p: Pista, alt: Altura) {
+function montesDeNeve(s: Scene, p: Pista, alt: Altura, nivel: NivelGrafico) {
   const rnd = sorteio(19 + p.n), lista: { x: number; y: number; z: number; r: number; e: [number, number, number] }[] = []
   for (const lado of [-1, 1]) {
     for (let i = Math.floor(rnd() * 8); i < p.n; i += 6 + Math.floor(rnd() * 14)) {
@@ -116,32 +130,33 @@ function montesDeNeve(s: Scene, p: Pista, alt: Altura) {
       }
     }
   }
-  const m = new InstancedMesh(almofada(), materialNeve(), lista.length)
+  // em blocos pelo chão (cenario-cidade.ts `emBlocos`): os montes fora da câmera saem pelo frustum
+  // (numa malha só, os ~1 000 montes da Serra iam todos para a placa em todo quadro; pacote I, 28/12)
   const o = new Object3D()
-  lista.forEach((q, k) => { o.position.set(q.x, q.z, -q.y); o.rotation.set(0, q.r, 0); o.scale.set(...q.e); o.updateMatrix(); m.setMatrixAt(k, o.matrix) })
-  s.add(m)
+  emBlocos(s, almofada(nivel), materialNeve(nivel), lista.map((q) => { o.position.set(q.x, q.z, -q.y); o.rotation.set(0, q.r, 0); o.scale.set(...q.e); o.updateMatrix(); return { m: o.matrix.clone() } }))
 }
 
 /**
  * A capa de neve em cima do muro, dos dois lados: almofadas de ~2,5 m enfileiradas, cada uma de
  * uma altura, um pouco mais largas que o muro (a neve que se acumula e sobra para os lados).
  */
-function capaNoMuro(s: Scene, p: Pista, temMuro: (i: number, lado: number) => boolean) {
+function capaNoMuro(s: Scene, p: Pista, temMuro: (i: number, lado: number) => boolean, nivel: NivelGrafico, noGuardRail?: (i: number, lado: number) => boolean) {
   const rnd = sorteio(71 + p.n), passo = p.comprimento / p.n, cada = Math.max(1, Math.round(2.6 / passo))
   const o = new Object3D(), mats: number[][] = []
   for (const lado of [-1, 1]) {
     for (let i = 0; i < p.n; i += cada) {
       if (!temMuro(i, lado)) continue
-      const q = pontoLateral(p, i, lado * p.muro), h = 0.22 + rnd() * 0.14
-      o.position.set(q.x, p.z[i] + 0.9 + h * 0.32, -q.y)
+      // no guard-rail (melhoria 5) a neve é a tira fina em cima da lâmina de cima, um pouco para fora
+      const rail = noGuardRail?.(i, lado), G = ESTACAO3D.neveNoGuardRail
+      const q = pontoLateral(p, i, lado * (p.muro + (rail ? G.recuo : 0))), h = rail ? G.alt[0] + rnd() * G.alt[1] : 0.22 + rnd() * 0.14
+      o.position.set(q.x, p.z[i] + (rail ? G.topo : 0.9) + h * 0.32, -q.y)
       o.rotation.set(0, p.rumo[i] + (rnd() - 0.5) * 0.06, 0)
-      o.scale.set(cada * passo * (1.02 + rnd() * 0.12), h, 0.5 + rnd() * 0.16)
+      o.scale.set(cada * passo * (1.02 + rnd() * 0.12), h, rail ? G.larg + rnd() * 0.05 : 0.5 + rnd() * 0.16)
       o.updateMatrix(); mats.push(o.matrix.toArray())
     }
   }
-  const m = new InstancedMesh(almofada(), materialNeve(), mats.length)
-  mats.forEach((a, k) => { o.matrix.fromArray(a); m.setMatrixAt(k, o.matrix) })
-  s.add(m)
+  // em blocos, como os montes (só a capa à vista vai para a placa)
+  emBlocos(s, almofada(nivel, true), materialNeve(nivel), mats.map((a) => ({ m: new Matrix4().fromArray(a) })))
 }
 
 /**
@@ -304,6 +319,7 @@ const FRAG_CHUVA = /* glsl */ `
     float a = vAlfa * (1.0 - vQ.x * vQ.x) * (1.0 - 0.65 * vQ.y);
     if (a < 0.004) discard;
     gl_FragColor = vec4(min(vCor, vec3(1.0)), a);
+    ${SAIDA_CRUA}
   }
 `
 

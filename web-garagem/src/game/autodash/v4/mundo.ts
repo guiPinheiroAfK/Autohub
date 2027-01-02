@@ -1,7 +1,8 @@
 // AutoDash V4 — o mundo do protótipo: carro na pista, muro, grama, cronômetro,
 // fantasma e o motivo de cada erro. Sem desenho: roda igual no teste e no jogo.
-import { type Barreira, MURO, impactoDoToque, segurarNoMuro } from "./bordas"
+import { type Barreira, MURO, type ToqueMuro, impactoDoToque, segurarNoMuro } from "./bordas"
 import { type Ar, type Carro, type CarroDef, type Chao, type Comando, ASFALTO, BRITA, GRAMA, HZ, type Superficie, chaoEm, deriva, novoCarro, passoCarro, velocidade } from "./carro"
+import { BEIRADA, passouDaBeirada, semBorda } from "./beirada"
 import { type Pista, type Projecao, projetar } from "./pista"
 import { superficieNoTempo } from "./clima"
 import { PIT, naPitLane, noBox, noLimitador } from "./pit"
@@ -26,6 +27,7 @@ export type Erro =
   | "cortou" // ganhou caminho por fora do asfalto (por dentro da curva)
   | "limite" // passou inteiro da zebra para a área de escape asfaltada
   | "capotou" // escorregou de lado e tropeçou na salsicha ou na brita (capotar.ts)
+  | "caiu"   // passou da beirada sem borda e caiu (beirada.ts)
 
 /** Na corrida com voltas o corte e o limite viram segundos: o texto diz quantos (`soPenalidade`). */
 export const TEXTO_PENALIDADE: Partial<Record<Erro, (s: number) => string>> = {
@@ -49,6 +51,7 @@ export const TEXTO_ERRO: Record<Erro, string> = {
   cortou: "CORTOU CAMINHO: A VOLTA NÃO VALE",
   limite: "PASSOU DO LIMITE DA PISTA: A VOLTA NÃO VALE",
   capotou: "CAPOTOU: ESCORREGOU DE LADO E TROPEÇOU",
+  caiu: "CAIU DO AUTORAMA",
 }
 
 /**
@@ -235,6 +238,15 @@ function anunciar(w: Mundo, erro: Erro, furar = false) {
 export function passoMundo(w: Mundo, cmd: Comando) {
   const dt = 1 / HZ, p = w.pista, c = w.carro
   w.recorde = false
+  // caindo da beirada (beirada.ts): o carro segue no ar com a velocidade que tinha e, no fim da
+  // queda, volta para a pista na frente (resgatar), parado e com a volta perdida
+  if (c.queda != null) {
+    const cp = Math.cos(c.psi), sp = Math.sin(c.psi)
+    c.x += (c.vx * cp - c.vy * sp) * dt; c.y += (c.vx * sp + c.vy * cp) * dt
+    c.queda += dt; w.t += dt
+    if (c.queda > BEIRADA.cai) resgatar(w)
+    return
+  }
   const sAntes = w.proj.s
   const lado = Math.abs(w.proj.lado)
   // grama: o carro inteiro fora do asfalto (a pit lane é asfalto)
@@ -275,7 +287,14 @@ export function passoMundo(w: Mundo, cmd: Comando) {
   if (Math.abs(deriva(c)) > w.rodouEm && velocidade(c) > 5 && !c.cambio.re) anunciar(w, "rodou") // de ré, andar "de costas" é o certo
 
   // muro: um toque é um contato novo (longe do muro por MURO.solta antes); encostar invalida
-  const m = segurarNoMuro(p, c, w.proj, dt)
+  // no alto sem borda não há muro: passando da beirada o carro cai
+  if (semBorda(p, w.proj) && passouDaBeirada(p, w.proj) && !c.capota) {
+    c.queda = 0; c.r = 0
+    if (w.voltaIni !== null) w.invalida = true
+    anunciar(w, "caiu", true)
+    return
+  }
+  const m = semBorda(p, w.proj) ? SEM_MURO : segurarNoMuro(p, c, w.proj, dt)
   if (m.proj) w.proj = m.proj
   // a batida amassa a zona que encostou (a normal do muro aponta do carro para ele)
   if (c.dano && m.encostou && m.vn > DANO.minimo) bater(c.dano, zonaDa(-m.nx, -m.ny, c.psi), m.vn, aoLongo(c, m.x, m.y))
@@ -381,10 +400,13 @@ function capotando(w: Mundo, k: Capotagem, dt: number) {
   else if (c.dano) c.dano.capotado = true
 }
 
+/** Longe do muro (no alto sem borda, beirada.ts). */
+const SEM_MURO: ToqueMuro = { vn: 0, encostou: false, raspa: 0, barreira: "concreto", x: 0, y: 0, nx: 0, ny: 0, proj: null }
+
 /** [R]: devolve o carro parado ao meio da pista, de frente. A volta não vale. */
 export function resgatar(w: Mundo) {
   const p = w.pista, i = (w.proj.i + 8) % p.n, c = w.carro
-  c.capota = null
+  c.capota = null; c.queda = null
   c.x = p.x[i]; c.y = p.y[i]; c.psi = p.rumo[i]
   c.vx = 0; c.vy = 0; c.r = 0; c.delta = 0; c.ax = 0
   c.cambio.re = false

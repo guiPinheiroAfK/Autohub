@@ -77,9 +77,10 @@ export default function ResetarSenhaPage() {
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-foreground">Nova senha</label>
+            <label htmlFor="resetar-senha-1" className="text-[12px] font-medium text-foreground">Nova senha</label>
             <div className="relative">
-              <input
+              <input id="resetar-senha-1"
+                autoComplete="new-password"
                 type={showSenha ? "text" : "password"}
                 value={senha}
                 onChange={e => setSenha(e.target.value)}
@@ -98,8 +99,9 @@ export default function ResetarSenhaPage() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-[12px] font-medium text-foreground">Confirmar senha</label>
-            <input
+            <label htmlFor="resetar-senha-2" className="text-[12px] font-medium text-foreground">Confirmar senha</label>
+            <input id="resetar-senha-2"
+              autoComplete="new-password"
               type={showSenha ? "text" : "password"}
               value={confirma}
               onChange={e => setConfirma(e.target.value)}

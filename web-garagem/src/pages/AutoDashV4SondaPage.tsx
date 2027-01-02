@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { PortaoDev } from "./autodash-v4/BloqueioDev"
 import { Link } from "react-router-dom"
 import { ArrowLeft, Copy, Radio } from "lucide-react"
 import { CONFIG_RTC, aberto, aceitarResposta, criarCanais, desempacotar, empacotar, oferta, parEscolhido, receberCanais, responder } from "@/game/autodash/v4/online/rtc"
@@ -16,6 +17,10 @@ type Papel = "convida" | "recebe"
  * trocar com conhecidos. O resultado para copiar não tem IP.
  */
 export default function AutoDashV4SondaPage() {
+  return <PortaoDev precisa="ligado"><Pagina /></PortaoDev>
+}
+
+function Pagina() {
   const [papel, setPapel] = useState<Papel | null>(null)
   const [meuCodigo, setMeuCodigo] = useState<string | null>(null)
   const [colado, setColado] = useState("")

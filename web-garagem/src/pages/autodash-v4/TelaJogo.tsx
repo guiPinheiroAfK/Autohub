@@ -7,6 +7,7 @@ import type { Desafio } from "@/game/autodash/v4/online/fantasma-amigo"
 import type { CorridaOnline } from "@/game/autodash/v4/online/corrida"
 import type { DesafioDoDia } from "@/game/autodash/v4/desafio-do-dia"
 import type { Prova } from "@/game/autodash/v4/prova"
+import type { Parte } from "@/game/autodash/v4/aula-abertura"
 import { FILTROS, type Filtro, type SalaDeReplay } from "@/game/autodash/v4/sala-de-replay"
 import { Avisos } from "./Avisos"
 import { Dicas, type ModoDica } from "./Dicas"
@@ -37,9 +38,11 @@ interface Props {
   aoSeguir?: () => void
   /** Abre já na vitrine do F8, nesta cena (o tour das novidades). */
   cena?: string
+  /** A aula da abertura (aula-abertura.ts), a partir desta parte; no fim, `aoSeguir` leva ao lobby. */
+  aula?: Parte
 }
 
-export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancada, evento, prova, desafioDoDia, aoSeguir, cena }: Props) {
+export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancada, evento, prova, desafioDoDia, aoSeguir, cena, aula }: Props) {
   const caixaRef = useRef<HTMLDivElement>(null)
   const glRef = useRef<HTMLCanvasElement>(null)
   const hudRef = useRef<HTMLCanvasElement>(null)
@@ -54,6 +57,9 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
   const eventoInicial = useRef(evento)
   const provaInicial = useRef(prova)
   const cenaInicial = useRef(cena)
+  const aulaInicial = useRef(aula)
+  /** O botão Pular da aula: a parte de agora (some no fim da corrida). */
+  const [pularAula, setPularAula] = useState<string | null>(null)
   const seguir = useRef(aoSeguir)
   useEffect(() => { seguir.current = aoSeguir }, [aoSeguir])
   const { avisos, tirar, aoFeito, aoEtapa } = useFeitos(desafioDoDia, prova)
@@ -71,6 +77,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
   usePadMenu(!!pausa) // o replay abre por cima da pausa: B (Esc) sai dele
   // o nome da pista no aviso de carregar (só quando dá para saber antes do jogo montar)
   const [nomeDaPista] = useState(() => {
+    if (aula) return "o Circuito de Shibuya"
     if (prova) return PISTAS.find((p) => p.id === prova.pista)?.nome ?? null
     const livre = !desafio && !online && !tutorial && !escola && !arrancada && !evento && !lerTransito() && !lerDrift()
     return livre ? lerPista().nome : null
@@ -120,6 +127,7 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
           online: onlineInicial.current,
           tutorial: tutorialInicial.current,
           escola: escolaInicial.current,
+          aula: aulaInicial.current,
           arrancada: arrancadaInicial.current,
           evento: eventoInicial.current,
           prova: provaInicial.current,
@@ -162,6 +170,16 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
     const id = setInterval(ver, 200)
     return () => clearInterval(id)
   }, [toque, pronto, opcoes])
+
+  // a aula: o botão Pular diz o que faz (pular a aula ou ir ao lobby) e some no fim da corrida
+  useEffect(() => {
+    const j = jogoRef.current
+    if (!pronto || !j?.aulaJogo) return
+    const ver = () => setPularAula(j.aulaJogo && !j.acabou ? j.proximoDaAula : null)
+    ver()
+    const id = setInterval(ver, 300)
+    return () => clearInterval(id)
+  }, [pronto])
 
   // a tela do celular não apaga enquanto se corre (o navegador solta a trava ao trocar de aba)
   useEffect(() => {
@@ -218,11 +236,23 @@ export function TelaJogo({ aoVoltar, desafio, online, tutorial, escola, arrancad
             sinal={(a, desce) => jogoRef.current?.sinalToque(a, desce)}
             volante={volanteDoToque}
             acao={(a) => jogoRef.current?.acaoToque(a)}
+            pular={pularAula ? { texto: pularAula === "aula" ? "Pular a aula" : "Ir ao lobby", rotulo: pularAula === "aula" ? "Pular a aula: a ajuda sai e a corrida vale" : "Ir ao lobby", aoTocar: () => jogoRef.current?.pularAula() } : null}
           />
         )}
         {jogo && !pausa && <Espectador jogo={jogo} toque={toque} />}
         {!pausa && <Avisos avisos={avisos} aoSair={tirar} />}
-        {pronto && !pausa && !cena && <Dicas modo={modoDica} toque={toque} />}
+        {pronto && !pausa && !cena && !aula && <Dicas modo={modoDica} toque={toque} />}
+        {/* no toque o Pular vai para o canto de baixo à esquerda (Toque.tsx): aqui embaixo no meio ele cobria a velocidade */}
+        {pronto && !pausa && pularAula && !(toque && estadoToque && !estadoToque.assistindo) && (
+          <button
+            type="button"
+            onClick={() => jogoRef.current?.pularAula()}
+            className="absolute bottom-9 left-1/2 z-30 -translate-x-1/2 rounded-full border border-white/30 bg-black/55 px-3.5 py-1.5 font-display text-[12px] font-semibold uppercase tracking-[0.15em] text-white/85 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-[#22e2ff]"
+            aria-label={pularAula === "aula" ? "Pular a aula: a ajuda sai e a corrida vale (Tab)" : "Ir ao lobby (Tab)"}
+          >
+            {pularAula === "aula" ? "Pular a aula" : "Ir ao lobby"}{toque ? "" : " · Tab"}
+          </button>
+        )}
       </div>
       {toque && empe && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-50 bg-black/70 py-3 text-center font-display text-white">Gire o celular para jogar deitado ↻</div>

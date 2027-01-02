@@ -2,6 +2,7 @@
 import { Hono } from "hono"
 import { z } from "zod"
 import { sql } from "../db/client.ts"
+import { urlHttp } from "../lib/validacao.ts"
 export const itensRoutes = new Hono<AppEnv>()
 // Auth garantido pelo grupo pai (api.use("*", authMiddleware) em app.ts)
 
@@ -16,7 +17,7 @@ const createSchema = z.object({
     moeda: z.enum(["BRL", "USD", "PYG"]).default("BRL"),
     status: statusEnum.default("planejado"),
     fornecedorId: z.string().optional().nullable(),
-    linkCompra: z.string().url().optional().nullable(),
+    linkCompra: urlHttp().optional().nullable(),
 })
 
 const patchSchema = z.object({
@@ -26,7 +27,7 @@ const patchSchema = z.object({
     preco_min: z.number().min(0).optional(),
     preco_max: z.number().min(0).optional(),
     moeda: z.enum(["BRL", "USD", "PYG"]).optional(),
-    link_compra: z.string().url().nullable().optional(),
+    link_compra: urlHttp().nullable().optional(),
 })
 
 // Verifica ownership: item → fase → veiculo → garagem → usuario

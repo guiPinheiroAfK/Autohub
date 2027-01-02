@@ -24,6 +24,7 @@ import { FACHADA, type Predio, TONS_PREDIO, atributoDeFachada, caixaDePredio, fa
 import { ATLAS_RUA, LOJAS_TOQUIO, RUA, caixaSem, fio, lojaDe, materialDaRua, pinturaNoChao, prisma, quadro4, quadroDaRua, texRuaToquio, toldo } from "./rua-toquio"
 import type { Andar } from "./torcida3d"
 import { pontoDoVoo } from "./abertura"
+import { type Facho, fachos } from "./refletores3d"
 
 /** Letreiros de neon na fachada (marcas inventadas ou palavras comuns) e a cor do tubo. */
 export const NEON_TOQUIO = [
@@ -58,8 +59,8 @@ export const TOQUIO = {
   trem: { carros: 5, carro: 19, vel: 17, parada: 9 },
   /** O viaduto da Avenida Expressa. */
   expressa: { alto: 9.5, meia: 8 },
-  /** A multidão do Cruzamento: gente em cada esquina da praça. */
-  gente: 80,
+  /** A multidão do Cruzamento: gente em cada esquina da praça (dono, 28/12: "parece faltar gente ou movimento"; era 80). */
+  gente: 160,
   /** Quanto o véu molhado escurece o asfalto (o neon brilha mais por cima). */
   veu: 0.22,
   /**
@@ -81,9 +82,17 @@ export const TOQUIO = {
   /** A luz vermelha que pisca no teto dos prédios a partir desta altura (m). */
   pisca: 54,
   /** Gente andando na calçada: chance de cada fachada ter gente, m/s mínimo e máximo. */
-  calcada: { chance: 0.42, vel: [1.05, 1.6] as const, perto: 180, chancePerto: 0.9, maisPerto: 0.75 },
+  calcada: { chance: 0.75, vel: [1.05, 1.6] as const, perto: 180, chancePerto: 1, maisPerto: 0.95, grupo: [2, 4] as const },
   /** Quem atravessa as faixas do Cruzamento quando o sinal abre: gente por faixa e m/s. */
-  travessia: { gente: 40, vel: [1.5, 1.95] as const },
+  travessia: { gente: 90, vel: [1.5, 1.95] as const, diagonal: 45 },
+  /**
+   * O calçadão em volta da praça (dono, 28/12: "naquela região aberta de Shibuya, parece faltar
+   * gente ou movimento"): `gente` passeando, cada um num trecho reto de `trecho` m, até `raio` m do
+   * meio da praça; e quanto (m) a multidão das esquinas se espalha (era um quadrado de 7 m).
+   */
+  calcadao: { gente: 150, trecho: [6, 18] as const, raio: 60, vel: [0.9, 1.5] as const, esquina: 13 },
+  /** Os parados na entrada de cada beco, conversando: de tantos a tantos. */
+  noBeco: [4, 8] as const,
 }
 
 /** Um quadro (dois triângulos) de `larg` × `alto`, de frente para +z (`adiante` m à frente), com a coluna `u` do atlas vertical. */
@@ -252,7 +261,7 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     const ux = Math.cos(v.rumo), uy = Math.sin(v.rumo)
     for (const [sa, sl] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
       for (let k = 0; k < T.gente; k++) {
-        const a = sa * (Q + 1 + rnd() * 7), l = sl * (Q + 1 + rnd() * 7)
+        const a = sa * (Q + 1 + rnd() * T.calcadao.esquina), l = sl * (Q + 1 + rnd() * T.calcadao.esquina)
         const x = v.x + ux * a - uy * l, y = v.y + uy * a + ux * l
         if (!sc.cabe(x, y) || pistaPerto(x, y, p.muro + 1)) continue
         lugares.push(new Vector3(x, alt(x, y), -y))
@@ -644,7 +653,7 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     const qv = pontoLateral(p, j, bc.lado * (bc.dist + 0.4))
     halo(qv.x, z0 + 3 + alto / 2, -qv.y, cor.set(VERTICAIS_TOQUIO[n][1]), 1)
     // uns parados na entrada do beco, conversando
-    for (let k = 0, nk = 2 + Math.floor(rnd2() * 3); k < nk; k++) {
+    for (let k = 0, nk = T.noBeco[0] + Math.floor(rnd2() * (T.noBeco[1] - T.noBeco[0] + 1)); k < nk; k++) {
       const g = pontoLateral(p, bc.i + Math.round((rnd2() - 0.5) * bc.larg * 0.6 / ds), bc.lado * (bc.dist + 0.8 + rnd2() * 2.5))
       gentePara.push(new Vector3(g.x, alt(g.x, g.y), -g.y)); girosPara.push(rnd2() * Math.PI * 2); andam.push(null)
     }
@@ -675,7 +684,7 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     const cheio = v ? Math.hypot(p.x[f.i] - v.x, p.y[f.i] - v.y) < T.calcada.perto : false
     if (rnd2() > (cheio ? T.calcada.chancePerto : T.calcada.chance)) continue
     const h = p.rumo[f.i], ux = Math.cos(h), uy = Math.sin(h), meio = f.larg * 0.45
-    for (let k = 0, nk = rnd2() < (cheio ? T.calcada.maisPerto : 0.35) ? (cheio ? 3 : 2) : 1; k < nk; k++) {
+    for (let k = 0, nk = rnd2() < (cheio ? T.calcada.maisPerto : 0.5) ? T.calcada.grupo[cheio ? 1 : 0] : 1; k < nk; k++) {
       const c0 = pontoLateral(p, f.i, f.lado * (f.dist - 0.45 - rnd2() * 0.15)), sen = rnd2() < 0.5 ? 1 : -1
       if (pistaPerto(c0.x, c0.y, p.muro + 1)) continue
       const ax = c0.x - ux * meio * sen, ay = c0.y - uy * meio * sen, bx = c0.x + ux * meio * sen, by = c0.y + uy * meio * sen
@@ -701,6 +710,34 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
       if (!livre) continue
       gentePara.push(new Vector3(A.x, alt(A.x, A.y), -A.y)); girosPara.push(giroDe(A.x, A.y, B.x, B.y))
       andam.push({ comp: Math.hypot(B.x - A.x, B.y - A.y), vel: T.travessia.vel[0] + rnd2() * (T.travessia.vel[1] - T.travessia.vel[0]), sinal: true })
+    }
+    // a travessia em diagonal (a do Cruzamento de verdade): de esquina a esquina, só onde a pista não passa
+    const caminhoLivre = (A: { x: number; y: number }, B: { x: number; y: number }, praca: boolean) => {
+      for (let t = 0; t <= 1; t += 0.0625) {
+        const x = A.x + (B.x - A.x) * t, y = A.y + (B.y - A.y) * t
+        if (pistaPerto(x, y, p.muro + 1.5) || dentroDePredio(x, y) || (!praca && !cabe(x, y))) return false
+      }
+      return true
+    }
+    const canto = Q - 1
+    for (const d of [1, -1]) for (let k = 0; k < T.travessia.diagonal; k++) {
+      const sen = rnd2() < 0.5 ? 1 : -1, de = (rnd2() - 0.5) * 2.4
+      const A = ponto(sen * canto + de, sen * d * canto - de), B = ponto(-sen * canto + de, -sen * d * canto - de)
+      if (!caminhoLivre(A, B, true)) continue
+      gentePara.push(new Vector3(A.x, alt(A.x, A.y), -A.y)); girosPara.push(giroDe(A.x, A.y, B.x, B.y))
+      andam.push({ comp: Math.hypot(B.x - A.x, B.y - A.y), vel: T.travessia.vel[0] + rnd2() * (T.travessia.vel[1] - T.travessia.vel[0]), sinal: true })
+    }
+    // e o calçadão: gente indo e vindo pelo chão aberto em volta da praça
+    const C = T.calcadao
+    for (let k = 0, tentou = 0; k < C.gente && tentou < C.gente * 8; tentou++) {
+      const r = Q + 2 + rnd2() * (C.raio - Q - 2), ang = rnd2() * Math.PI * 2
+      const A = { x: v.x + Math.cos(ang) * r, y: v.y + Math.sin(ang) * r }
+      const rumo = rnd2() * Math.PI * 2, L = C.trecho[0] + rnd2() * (C.trecho[1] - C.trecho[0])
+      const B = { x: A.x + Math.cos(rumo) * L, y: A.y + Math.sin(rumo) * L }
+      if (!caminhoLivre(A, B, false)) continue
+      gentePara.push(new Vector3(A.x, alt(A.x, A.y), -A.y)); girosPara.push(giroDe(A.x, A.y, B.x, B.y))
+      andam.push({ comp: L, vel: C.vel[0] + rnd2() * (C.vel[1] - C.vel[0]), vaiVolta: true })
+      k++
     }
   }
   if (gentePara.length) { const g = new Object3D(); g.userData = { lugares: gentePara, giros: girosPara, emPe: true, andam }; s.add(g) }
@@ -757,6 +794,7 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
 
   // ── postes: a luz branca de Tóquio, com a mancha no chão molhado ──
   let ladoPoste = 1
+  const conesDosPostes: Facho[] = []
   for (let i = 6; i < p.n; i += Math.round(T.poste / (p.comprimento / p.n)), ladoPoste = -ladoPoste) {
     const pe = pontoLateral(p, i, ladoPoste * (p.muro + 0.8))
     const q = viz.perto(pe.x, pe.y, p.muro + 2)
@@ -769,9 +807,13 @@ export function toquio(s: Scene, p: Pista, alt: Altura): ((x: number, y: number)
     fixas.push(haste.applyMatrix4(o.matrix))
     luzes.push(tingir(new BoxGeometry(1, 0.16, 0.36).translate(cab.x, h + A - 0.26, -cab.y), cor.setHex(0xf2f6ff)))
     halo(cab.x, h + A - 0.45, -cab.y, cor.setHex(0xe8f0ff), 0.85)
+    conesDosPostes.push({ topo: { x: cab.x, y: h + A - 0.35, z: -cab.y }, chao: { x: cab.x, y: p.z[i] + 0.06, z: -cab.y }, raio: 8, cor: 0xdfe8ff })
     brilhos.push(manchaNoChao(cab.x, p.z[i] + 0.06, -cab.y, 13, 13, 0, cor.setHex(0x8fa4d8).multiplyScalar(0.5)))
     reflexo(i, ladoPoste, 3, cor.setHex(0xdfe8ff), 0.3)
   }
+
+  const cones = fachos(conesDosPostes)
+  if (cones) s.add(cones)
 
   // ── a linha elevada do trem por cima da reta Sob o Trilho, os pórticos, a estação e o trem ──
   const sob = p.retas.find((r) => r.nome === "Sob o Trilho"), est = p.curvas.find((c) => c.nome === "Esquina da Estação")

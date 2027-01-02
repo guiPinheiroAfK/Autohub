@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import { Store, Upload, ExternalLink, AtSign, MessageCircle, Globe, Save, Trash2 } from "lucide-react"
 import { api } from "@/lib/api/client"
 import { useAuth } from "@/context/AuthContext"
+import { enviarImagem } from "@/lib/cloudinary"
 
 interface Loja {
   id: string
@@ -59,17 +60,9 @@ export default function MinhaLojaPage() {
     const setUploading = tipo === "logo" ? setUploadingLogo : setUploadingBanner
     setUploading(true)
     try {
-      const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME
-      const preset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET
-      const form = new FormData()
-      form.append("file", file)
-      form.append("upload_preset", preset)
-      form.append("folder", `autohub/lojas/${tipo}`)
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: "POST", body: form })
-      if (!res.ok) throw new Error("Falha no upload")
-      const json = await res.json() as { secure_url: string }
-      if (tipo === "logo") setLogoUrl(json.secure_url)
-      else setBannerUrl(json.secure_url)
+      const url = await enviarImagem(file, `autohub/lojas/${tipo}`)
+      if (tipo === "logo") setLogoUrl(url)
+      else setBannerUrl(url)
     } catch {
       alert("Erro ao enviar imagem")
     } finally {
@@ -79,7 +72,10 @@ export default function MinhaLojaPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!nome.trim()) { setErro("Nome é obrigatório."); return }
+    if (nome.trim().length < 2) { setErro("O nome precisa de pelo menos 2 caracteres."); return }
+    // aceita "minhaloja.com.br" sem o protocolo (a api exige URL completa)
+    const site = website.trim()
+    const siteUrl = site && !/^https?:\/\//i.test(site) ? `https://${site}` : site
     setSaving(true); setErro(""); setOk("")
     try {
       const payload = {
@@ -87,17 +83,18 @@ export default function MinhaLojaPage() {
         descricao: descricao.trim() || null,
         instagram: instagram.trim() || null,
         whatsapp: whatsapp.trim() || null,
-        website: website.trim() || null,
+        website: siteUrl || null,
         logoUrl: logoUrl || null,
         bannerUrl: bannerUrl || null,
       }
       if (loja) {
-        await api.patch<Loja>("/api/lojas", payload)
-        setLoja({ ...loja, ...payload, logo_url: logoUrl || null, banner_url: bannerUrl || null })
+        // a api devolve a linha salva (snake_case), que é o formato de Loja
+        setLoja(await api.patch<Loja>("/api/lojas", payload))
       } else {
         const created = await api.post<Loja>("/api/lojas", payload)
         setLoja(created)
       }
+      setWebsite(siteUrl) // mostra o endereço como ficou salvo (com https://)
       setOk(loja ? "Salvo!" : "Loja criada!")
       setTimeout(() => setOk(""), 2500)
     } catch (e) {
@@ -109,7 +106,12 @@ export default function MinhaLojaPage() {
 
   async function handleDeletar() {
     if (!confirm("Tem certeza? Esta ação não pode ser desfeita.")) return
-    await api.delete("/api/lojas")
+    try {
+      await api.delete("/api/lojas")
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro ao excluir a loja")
+      return
+    }
     setLoja(null)
     setNome(""); setDescricao(""); setInstagram(""); setWhatsapp(""); setWebsite("")
     setLogoUrl(""); setBannerUrl("")
@@ -210,8 +212,8 @@ export default function MinhaLojaPage() {
           {/* Campos */}
           <div className="flex flex-col gap-3 pt-2">
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-foreground">Nome da loja *</label>
-              <input
+              <label htmlFor="minha-loja-1" className="text-[11px] font-medium text-foreground">Nome da loja *</label>
+              <input id="minha-loja-1"
                 value={nome}
                 onChange={e => setNome(e.target.value)}
                 placeholder="Ex: Turbo Parts BR"
@@ -222,8 +224,8 @@ export default function MinhaLojaPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-foreground">Descrição</label>
-              <textarea
+              <label htmlFor="minha-loja-2" className="text-[11px] font-medium text-foreground">Descrição</label>
+              <textarea id="minha-loja-2"
                 value={descricao}
                 onChange={e => setDescricao(e.target.value)}
                 rows={2}
@@ -235,8 +237,8 @@ export default function MinhaLojaPage() {
 
             <div className="grid grid-cols-3 gap-2">
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-foreground">Instagram</label>
-                <input
+                <label htmlFor="minha-loja-3" className="text-[11px] font-medium text-foreground">Instagram</label>
+                <input id="minha-loja-3"
                   value={instagram}
                   onChange={e => setInstagram(e.target.value)}
                   placeholder="@loja"
@@ -245,8 +247,8 @@ export default function MinhaLojaPage() {
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-foreground">WhatsApp</label>
-                <input
+                <label htmlFor="minha-loja-4" className="text-[11px] font-medium text-foreground">WhatsApp</label>
+                <input id="minha-loja-4"
                   value={whatsapp}
                   onChange={e => setWhatsapp(e.target.value)}
                   placeholder="+55 11..."
@@ -255,9 +257,9 @@ export default function MinhaLojaPage() {
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-medium text-foreground">Site</label>
-                <input
-                  type="url"
+                <label htmlFor="minha-loja-5" className="text-[11px] font-medium text-foreground">Site</label>
+                <input id="minha-loja-5"
+                  type="text" inputMode="url"
                   value={website}
                   onChange={e => setWebsite(e.target.value)}
                   placeholder="https://..."

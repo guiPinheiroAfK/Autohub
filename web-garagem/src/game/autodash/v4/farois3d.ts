@@ -4,6 +4,7 @@ import {
   Mesh, MeshBasicMaterial, type Object3D, Points, ShaderMaterial,
 } from "three"
 import type { CarroDef } from "./carro"
+import { SAIDA_CRUA } from "./graficos"
 
 /** A mancha redonda dos faróis (branca no meio, sumindo na borda), numa textura de 64 px. */
 export function haloDeFarol(): CanvasTexture {
@@ -38,6 +39,9 @@ export const ondeFarol = (def: CarroDef, lente?: OndeFarol | null): OndeFarol =>
   lente ?? { x: def.comprimento / 2, y: 0.62, z: def.largura / 2 - 0.35 }
 /** A lente do grupo do carro (montarCarro guarda em `userData.farol`). */
 export const lenteDe = (g: Object3D | null | undefined): OndeFarol | null => (g?.userData.farol as OndeFarol | undefined) ?? null
+/** A lanterna do grupo do carro (montarCarro guarda em `userData.lanterna`), ou a média: na traseira, a 0,7 m, no lado do farol. */
+export const ondeLanterna = (def: CarroDef, g: Object3D | null | undefined): OndeFarol =>
+  (g?.userData.lanterna as OndeFarol | undefined) ?? { x: -def.comprimento / 2, y: 0.7, z: ondeFarol(def, lenteDe(g)).z }
 
 const VERT_BRILHO = /* glsl */ `
   attribute vec3 aDir;
@@ -61,6 +65,7 @@ const FRAG_BRILHO = /* glsl */ `
   void main() {
     float a = texture2D(map, gl_PointCoord).a;
     gl_FragColor = vec4(uCor * vK, a);
+    ${SAIDA_CRUA}
   }
 `
 
@@ -104,23 +109,41 @@ const FRAG_FACHO = /* glsl */ `
   varying vec2 vQ;
   varying float vTipo;
   varying float vK;
+  #ifdef FAROL_VIVO
+  uniform float uT;
+  // a poeira no facho: ruído de valor barato, em duas oitavas
+  float grao(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)), dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7)))) * 43758.5453);
+    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+  }
+  #endif
   void main() {
+    vec3 cor = uCor;
     float a;
     if (vTipo < 0.5) {
       // a poça: u adiante (0 no para-choque, 1 no fim), v de lado (-1..1, o leque já na forma)
       float u = vQ.x, v = vQ.y;
-      float ida = smoothstep(0.0, 0.06, u) * pow(1.0 - u, 1.2);
+      float ida = smoothstep(0.0, 0.06, u) * pow(max(1.0 - u, 0.0), 1.2); // pow de base negativa dá NaN no ANGLE
       // um lóbulo por farol, que abre com a distância e se junta lá na frente
       float l = uLado * (1.0 - 0.6 * u), s = 0.35 + 0.45 * u;
-      float lobo = exp(-pow((v - l) / s, 2.0)) + exp(-pow((v + l) / s, 2.0));
+      float da = (v - l) / s, db = (v + l) / s;
+      float lobo = exp(-da * da) + exp(-db * db);
       a = uPoca * ida * min(1.0, lobo) * (1.0 - v * v);
     } else {
-      // o cone: forte na lente, some na ponta e na borda
+      // o cone: forte na lente, some na ponta; de lado, uma gaussiana macia (sem a borda do quadrado)
       float t = vQ.x, r = vQ.y;
-      float borda = 1.0 - r * r;
-      a = vK * pow(max(1.0 - t, 0.0), 1.8) * smoothstep(0.0, 0.05, t) * borda * borda;
+      float borda = exp(-r * r * 2.5) * (1.0 - smoothstep(0.7, 1.0, abs(r)));
+      a = vK * pow(max(1.0 - t, 0.0), 1.8) * smoothstep(0.0, 0.05, t) * borda;
+  #ifdef FAROL_VIVO
+      vec2 p = vec2(t * 7.0 - uT * 0.9, r * 3.0);
+      a *= 0.85 + 0.3 * (grao(p) * 0.67 + grao(p * 2.3 + 11.0) * 0.33);
+  #endif
+      cor *= vec3(1.0, 0.97, 0.9);
     }
-    gl_FragColor = vec4(uCor * a, 1.0);
+    gl_FragColor = vec4(cor * a, 1.0);
+    ${SAIDA_CRUA}
   }
 `
 
@@ -160,7 +183,7 @@ export function farois(def: CarroDef, comBrilho = true, cone = true, lente: Onde
   const facho = new Mesh(malhaDoFacho(f, cone), new ShaderMaterial({
     vertexShader: VERT_FACHO, fragmentShader: FRAG_FACHO, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2,
-    uniforms: { uCor: { value: new Color(r, gr * 0.98, b * 0.9) }, uPoca: { value: FAROL.poca.forca }, uCone: { value: FAROL.cone.forca }, uLado: { value: f.z / (FAROL.poca.perto / 2) } },
+    uniforms: { uCor: { value: new Color(r, gr * 0.98, b * 0.9) }, uPoca: { value: FAROL.poca.forca }, uCone: { value: FAROL.cone.forca }, uLado: { value: f.z / (FAROL.poca.perto / 2) }, uT: { value: 0 } },
   }))
   facho.renderOrder = -1
   facho.frustumCulled = false
@@ -224,7 +247,7 @@ export const LUZ_NA_CHUVA = {
   paradas: [900, 150] as const, dosCarros: 180, longe: 110, carroLonge: 160,
   facho: 17, comFacho: [4, 1] as const, baixa: 0.03,
   farol: [1, 0.93, 0.8] as const, lanterna: [0.95, 0.07, 0.04] as const,
-  halo: { farol: 0.26, lanterna: 0.26 }, reflexo: { farol: 0.75, lanterna: 0.65 }, forcaFacho: 0.16,
+  halo: { farol: 0.26, lanterna: 0.15 }, reflexo: { farol: 0.75, lanterna: 0.65 }, forcaFacho: 0.16,
 }
 /** O tipo de cada quadrado: o risco no asfalto, o facho no ar e o halo na lente (o do farol só ofusca de frente). */
 export const TIPO_LUZ = { reflexo: 0, facho: 1, halo: 2, haloFarol: 3 } as const
@@ -313,6 +336,7 @@ const FRAG_LUZES = /* glsl */ `
       a *= (1.0 - vQ.y * vQ.y) * (1.0 - vQ.x * vQ.x * 0.5); // sem borda no fim do quadrado
     }
     gl_FragColor = vec4(vCor * a, 1.0);
+    ${SAIDA_CRUA}
   }
 `
 
@@ -408,9 +432,10 @@ export class LuzesNaChuva {
       }
     }
     if (lanterna > 0) {
-      const x = p.x - (def.comprimento / 2) * c, y = p.y + 0.7, z = p.z + (def.comprimento / 2) * sn, [r, gr, b] = L.lanterna, k = lanterna
+      const t = ondeLanterna(def, g), tx = t.z * sn, tz = t.z * c
+      const x = p.x + t.x * c, y = p.y + t.y, z = p.z - t.x * sn, [r, gr, b] = L.lanterna, k = lanterna
       for (let s = 1; s >= -1; s -= 2) {
-        const lx = x + s * sx, lz = z + s * sz
+        const lx = x + s * tx, lz = z + s * tz
         this.luz(TIPO_LUZ.halo, lx, y, lz, yc, -c, 0, sn, r * k, gr * k, b * k, L.halo.lanterna)
         this.luz(TIPO_LUZ.reflexo, lx, y, lz, yc, 0, 0, 0, r * k * L.reflexo.lanterna, gr * k * L.reflexo.lanterna, b * k * L.reflexo.lanterna, 0.7)
       }
@@ -431,4 +456,35 @@ export class LuzesNaChuva {
   private subiu = false
 
   destruir() { this.geo.dispose(); (this.malha.material as ShaderMaterial).dispose() }
+}
+
+/**
+ * O facho vivo: render3d.ts chama a cada quadro com o grupo dos faróis do jogador (`farois`, montado
+ * à noite, na névoa e na rodovia). `escuro`: noite; `nevoa`: a névoa do lobby; `coberto` (0..1):
+ * dentro do túnel; `vivo`: o nível tem a poeira no facho (graficos.ts `farolVivo`). A força vai a
+ * 1 no escuro, 0,55 na névoa e até 0,85 no túnel, em FACHO_VIVO.sobe segundos; apagado, o grupo
+ * some (0 chamada).
+ */
+export const FACHO_VIVO = { sobe: 0.4, nevoa: 0.55, tunel: 0.85, coneNaNevoa: 1.3, pocaNaNevoa: 0.8 }
+export function atualizarFarois(g: Object3D | null, ctx: { escuro: boolean; nevoa: boolean; coberto: number; chuva: boolean; vivo: boolean }, dt: number): void {
+  if (!g) return
+  const V = FACHO_VIVO, alvo = ctx.escuro ? 1 : Math.max(ctx.nevoa ? V.nevoa : 0, ctx.coberto * V.tunel)
+  const antes = (g.userData.k as number | undefined) ?? alvo, passo = dt / V.sobe
+  const k: number = antes + Math.min(passo, Math.max(-passo, alvo - antes))
+  g.userData.k = k
+  g.visible = k > 0.01
+  if (!g.visible) return
+  for (const o of g.children) {
+    const mat = (o as Mesh).material as ShaderMaterial, u = mat.uniforms
+    if (o instanceof Points) { const B = FAROL.brilho; (u.uCor.value as Color).setRGB(B.cor[0], B.cor[1], B.cor[2]).multiplyScalar(B.forca * k); continue }
+    u.uPoca.value = FAROL.poca.forca * k * (ctx.nevoa ? V.pocaNaNevoa : 1)
+    u.uCone.value = FAROL.cone.forca * k * (ctx.nevoa ? V.coneNaNevoa : 1)
+    u.uT.value = (u.uT.value + dt) % 1000
+    // a poeira é um define: compila de novo só quando o nível muda
+    if (("FAROL_VIVO" in mat.defines) !== ctx.vivo) {
+      if (ctx.vivo) mat.defines.FAROL_VIVO = ""
+      else delete mat.defines.FAROL_VIVO
+      mat.needsUpdate = true
+    }
+  }
 }

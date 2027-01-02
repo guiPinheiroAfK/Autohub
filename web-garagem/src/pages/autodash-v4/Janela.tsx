@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react"
-import { X } from "lucide-react"
+import { ArrowLeft, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { PAINEL_NEON } from "./estilo"
 
 interface Props {
   titulo: ReactNode
@@ -10,13 +11,17 @@ interface Props {
   /** Esc fecha (padrão). Na pausa quem escuta o Esc é o jogo, então ela desliga isto. */
   escFecha?: boolean
   fechar?: boolean
+  /** O vidro grafite do lobby no lugar da superfície do tema (Configurações). */
+  vidro?: boolean
+  /** O botão do alto vira "Voltar" (uma tela dentro da pausa). */
+  voltar?: boolean
 }
 
 /**
  * Janela modal com `<dialog>` nativo: o foco entra nela e não sai (XAG 113), e o resto da
  * página fica inerte enquanto ela está aberta.
  */
-export function Janela({ titulo, aoFechar, children, className, escFecha = true, fechar = true }: Props) {
+export function Janela({ titulo, aoFechar, children, className, escFecha = true, fechar = true, vidro, voltar }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current
@@ -31,7 +36,8 @@ export function Janela({ titulo, aoFechar, children, className, escFecha = true,
       ref={ref}
       onCancel={(e) => { e.preventDefault(); if (escFecha) aoFechar() }}
       className={cn(
-        "m-auto max-h-[92dvh] overflow-auto rounded-2xl border border-border-strong bg-surface p-5 text-foreground shadow-2xl backdrop:bg-black/60",
+        "m-auto max-h-[92dvh] overflow-auto rounded-2xl border p-5 text-foreground shadow-2xl backdrop:bg-black/60",
+        vidro ? cn("sempre-escuro", PAINEL_NEON) : "border-border-strong bg-surface",
         className,
       )}
     >
@@ -39,7 +45,7 @@ export function Janela({ titulo, aoFechar, children, className, escFecha = true,
         <h2 className="font-display text-lg font-bold">{titulo}</h2>
         {fechar && (
           <button type="button" onClick={aoFechar} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] text-muted-foreground outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-red-500">
-            Fechar <kbd className="font-mono">Esc</kbd> <X className="size-4" />
+            {voltar ? <><ArrowLeft className="size-4" /> Voltar</> : <>Fechar <kbd className="font-mono">Esc</kbd> <X className="size-4" /></>}
           </button>
         )}
       </div>

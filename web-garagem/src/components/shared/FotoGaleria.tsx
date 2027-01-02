@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from "react"
+import { imagemOtimizada } from "@/lib/cloudinary"
 import { Camera, X, ChevronLeft, ChevronRight, Trash2, Upload } from "lucide-react"
 import { api } from "@/lib/api/client"
 import { cn } from "@/lib/utils"
+import { enviarImagem, uploadConfigurado } from "@/lib/cloudinary"
 
 interface Foto {
   id: string
@@ -9,21 +11,8 @@ interface Foto {
   legenda: string | null
 }
 
-const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME as string
-const UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET as string
-
-async function uploadCloudinary(veiculoId: string, file: File): Promise<string> {
-  const form = new FormData()
-  form.append("file", file)
-  form.append("upload_preset", UPLOAD_PRESET)
-  form.append("folder", `autohub/fotos/${veiculoId}`)
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, {
-    method: "POST",
-    body: form,
-  })
-  if (!res.ok) throw new Error("Erro no upload Cloudinary")
-  const data = await res.json()
-  return data.secure_url as string
+function uploadCloudinary(veiculoId: string, file: File): Promise<string> {
+  return enviarImagem(file, `autohub/fotos/${veiculoId}`)
 }
 
 export function FotoGaleria({ veiculoId }: { veiculoId: string }) {
@@ -60,7 +49,7 @@ export function FotoGaleria({ veiculoId }: { veiculoId: string }) {
 
   async function handleUpload(files: FileList | null) {
     if (!files || files.length === 0) return
-    if (!CLOUD_NAME || !UPLOAD_PRESET) {
+    if (!uploadConfigurado()) {
       alert("Configure VITE_CLOUDINARY_CLOUD_NAME e VITE_CLOUDINARY_UPLOAD_PRESET no .env")
       return
     }
@@ -172,9 +161,10 @@ export function FotoGaleria({ veiculoId }: { veiculoId: string }) {
             className="group relative aspect-square w-[88px] overflow-hidden rounded-lg border border-border bg-surface sm:w-[104px]"
           >
             <img
-              src={foto.url}
+              src={imagemOtimizada(foto.url, 240)}
               alt={foto.legenda ?? "Foto"}
               loading="lazy"
+              decoding="async"
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
             <div className="absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/15" />

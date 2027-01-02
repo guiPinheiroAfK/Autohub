@@ -74,7 +74,7 @@ export const PANCADA = { lataria: 0.12, fibra: 0.3, estalos: 7, cacos: 9, clang:
  * menos que um tom no mesmo ganho, por isso o número maior que o do assobio antigo, 0,045);
  * `flutter` é o "tu-tu-tu" do compressor tirando o pé com pressão.
  */
-export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.5, pneuFora: 0.5, vento: 0.22, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.5, alivio: 0.22, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, eletrico: 0.07, turbo: 0.3, flutter: 0.34, nitro: 0.16, estouro: 0.52, assoalho: 0.22, pedra: 0.1 }
+export const MIXAGEM = { mestre: 0.9, motor: 0.32, admissao: 0.12, pneu: 0.5, pneuFora: 0.5, vento: 0.14, zebra: 0.5, grama: 0.35, batida: 0.9, raspa: 0.32, troca: 0.35, pipoco: 0.5, alivio: 0.22, rival: 0.18, rivalGravado: 0.8, buzina: 0.22, sirene: 0.12, evento: 0.3, torcida: 0.3, zebraChocalho: 0.3, drs: 0.32, eletrico: 0.07, turbo: 0.3, flutter: 0.34, nitro: 0.16, estouro: 0.52, assoalho: 0.22, pedra: 0.1 }
 
 const entre = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x))
 /** 0 na turbina pequena (enche cedo), 1 na grande (`entra` alto, enche tarde). */
@@ -690,8 +690,12 @@ export class SomMotor {
 
     // vento: pelo ar relativo (vento contra assobia mais)
     const kmh = (a.ar ?? v) * 3.6
-    set(this.ventoFiltro.frequency, 250 + kmh * 9, 0.1)
-    set(this.ganhoVento.gain, mudo * MIXAGEM.vento * Math.min(1, (kmh / 220) ** 2), 0.1)
+    // (dono, 31/12: passou de 170 km/h "o vento se mistura e estraga tudo, fica todo clipado"):
+    // medido, a saída não estoura; era o vento abrindo até ~2,7 kHz, um chiado largo só 5 dB abaixo
+    // do motor, que soa como distorção por cima dele. Agora fica um sopro grave (até ~1,1 kHz) e
+    // mais baixo, que cresce devagar no alto
+    set(this.ventoFiltro.frequency, 220 + kmh * 3.2, 0.1)
+    set(this.ganhoVento.gain, mudo * MIXAGEM.vento * Math.min(1, (kmh / 260) ** 2), 0.1)
 
     // zebra (blocos de 3 m: duas batidas por bloco): o baque grave e o chocalho por cima; e a grama
     const zb = somDaZebra(v, a.parado ? 0 : a.zebra)
@@ -816,6 +820,12 @@ export class SomMotor {
    * com o perfil do carro dele. null se o Web Audio não deixa: fica o sintetizado.
    */
   private motorDoRival(motor: MotorV4 | undefined): AudioBus | null {
+    this.criarBusDoRival()
+    const id = motor ?? MOTORES_V4[0]
+    if (this.busRival && id !== this.motorRival) { this.busRival.setProfile(ENGINE_PROFILES[id]); this.motorRival = id; this.noRival.add(id) }
+    return this.busRival
+  }
+  private criarBusDoRival(): AudioBus | null {
     if (!this.busRival && !this.rivalFalhou) {
       try {
         const bus = new AudioBus()
@@ -827,8 +837,6 @@ export class SomMotor {
         this.volumes(this.nivel)
       } catch { this.rivalFalhou = true; this.busRival = null; this.saidaRival = null }
     }
-    const id = motor ?? MOTORES_V4[0]
-    if (this.busRival && id !== this.motorRival) { this.busRival.setProfile(ENGINE_PROFILES[id]); this.motorRival = id; this.noRival.add(id) }
     return this.busRival
   }
   /** Os motores cujo banco gravado já foi para o AudioBus do rival (ele nunca solta um banco). */
@@ -841,9 +849,17 @@ export class SomMotor {
    * e nasce de novo no próximo rival que soar, só com os bancos de agora.
    */
   motoresDaCorrida(ids: readonly MotorV4[]) {
-    if (!this.busRival || [...this.noRival].every((m) => ids.includes(m))) return
-    this.busRival.dispose()
-    this.busRival = null; this.saidaRival = null; this.motorRival = null; this.noRival.clear()
+    if (this.busRival && ![...this.noRival].every((m) => ids.includes(m))) {
+      this.busRival.dispose()
+      this.busRival = null; this.saidaRival = null; this.motorRival = null; this.noRival.clear()
+    }
+    // os bancos de todos os motores da prova já na largada (só com rival: sozinho, nem nasce)
+    if (ids.length < 2) return
+    const bus = this.criarBusDoRival()
+    if (!bus) return
+    const novos = [...new Set(ids)].filter((m) => !this.noRival.has(m))
+    for (const m of novos) this.noRival.add(m)
+    void bus.precarregar(novos.map((m) => ENGINE_PROFILES[m]))
   }
 
   /**
@@ -1054,5 +1070,18 @@ export class SomMotor {
     }
   }
 
+  /**
+   * Quantas vezes o áudio atrasou e tocou buraco (o estalo; Chrome, `AudioContext.playbackStats`),
+   * somando os contextos (o meu, o motor e o dos rivais). null onde o navegador não conta.
+   */
+  buracos(): number | null {
+    const ctxs = [this.ctx, (this.bus as unknown as { ctx?: AudioContext | null } | null)?.ctx, (this.busRival as unknown as { ctx?: AudioContext | null } | null)?.ctx]
+    let n: number | null = null
+    for (const c of ctxs) {
+      const st = (c as (AudioContext & { playbackStats?: { underrunEvents: number } }) | null | undefined)?.playbackStats
+      if (st) n = (n ?? 0) + st.underrunEvents
+    }
+    return n
+  }
   fechar() { void this.ctx.close(); this.bus?.dispose(); this.busRival?.dispose() }
 }

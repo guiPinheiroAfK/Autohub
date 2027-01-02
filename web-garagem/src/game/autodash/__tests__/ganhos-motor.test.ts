@@ -25,5 +25,5 @@ describe("tabela de volume por motor", () => {
       expect(GANHOS_MOTOR[id], `${id} sem ganho: regenere a tabela`).toBeDefined()
       GANHOS_MOTOR[id].forEach((g, i) => expect(g, `${id}[${i}]`).toBeCloseTo(novos[id][i], 2))
     }
-  })
+  }, 60_000) // mede a curva de cada motor: passa dos 5 s padrão com a suíte inteira rodando
 })

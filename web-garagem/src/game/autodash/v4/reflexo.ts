@@ -28,6 +28,8 @@ export const REFLEXO = { brilhante: 0.3, metalico: 0.38, fosco: 0.04, detalhe: 0
 export const escurecer = (n: number, f: number) => new Color(n).multiplyScalar(f).getHex()
 
 let atual: CubeTexture | null = null
+/** O cubo pintado daqui (o único que este módulo solta: o capturado é de reflexo-capturado.ts). */
+let pintado: CubeTexture | null = null
 let chave = ""
 
 function face(cores: CoresDoReflexo, lado: "cima" | "baixo" | "volta", qual = 0): HTMLCanvasElement | null {
@@ -95,10 +97,19 @@ export function definirReflexo(cores: Partial<CoresDoReflexo> = {}): CubeTexture
   if (!v0 || !v1 || !v2 || !v3 || !cima || !baixo) return null
   const t = new CubeTexture([v0, v1, cima, baixo, v2, v3])
   t.colorSpace = SRGBColorSpace; t.needsUpdate = true
-  atual?.dispose()
-  atual = t; chave = k
+  pintado?.dispose()
+  atual = pintado = t; chave = k
   return t
 }
+
+/**
+ * Põe em uso um cubo de fora (o capturado da cena). A chave zera: o próximo `definirReflexo`, mesmo
+ * com as cores de antes, volta ao pintado em vez de devolver o da corrida ao lobby.
+ */
+export function usarReflexo(t: CubeTexture): void { atual = t; chave = "" }
+
+/** O cubo de fora vai ser solto: sai de uso, se ainda for o atual. */
+export function largarReflexo(t: CubeTexture): void { if (atual === t) { atual = null; chave = "" } }
 
 /** O reflexo em uso (o padrão, de dia, se a cena ainda não definiu o dela). */
 export const reflexoAtual = (): CubeTexture | null => atual ?? definirReflexo()

@@ -3,7 +3,9 @@ import bcrypt from "bcryptjs"
 
 const SEED_EMAIL = "guilherme@pinedevs.com.br"
 const SEED_NOME  = "Guilherme Pinheiro"
-const SEED_SENHA = "Guierme00!!"
+// Senha da conta do dono vem do ambiente (não pode ficar no código de um repositório
+// público). Sem SEED_SENHA, a conta é criada com uma senha aleatória: use "Esqueci a senha".
+const SEED_SENHA = process.env.SEED_SENHA ?? crypto.randomUUID()
 
 async function seed() {
   console.log("▶ Rodando seed...")

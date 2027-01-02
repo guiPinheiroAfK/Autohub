@@ -13,9 +13,10 @@
 // junta os retrovisores e o detalhe com as peças foscas: não tem câmera de dentro nem troca de
 // pintura na corrida; estudo 12). As peças que
 // mudam de cor sozinhas (lanterna na freada) usam cor por vértice.
+import { comDiamantes } from "./diamantes"
 import {
   AdditiveBlending, Box3, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, PlaneGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, Group,
-  InstancedMesh, Matrix4, Mesh, AddOperation, MixOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, Shape, Sphere, Vector3,
+  InstancedMesh, Matrix4, Mesh, AddOperation, MixOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, Object3D, ShaderChunk, Shape, Sphere, Vector3,
 } from "three"
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js"
 import type { CarroDef } from "./carro"
@@ -29,6 +30,7 @@ import { type PilotoNoCarro, assentoDaMalha, pecasDoPiloto, vestirPiloto } from 
 import { PILOTO_PADRAO, coresDoPiloto } from "./traje"
 import { montarCabine } from "./cabine3d"
 import { REFLEXO, reflexoAtual } from "./reflexo"
+import { reflexoDaCena } from "./reflexo-capturado"
 import { adesivoLateral, assento, capoDe, cortesY, faixasDeCorrida, fita } from "./adesivos"
 import { carroceriaPorSecoes } from "./carroceria"
 import { COR_DA_PECA, type PecaMalha, fecharPorDentro, pecasDaMalha } from "./malha"
@@ -491,6 +493,30 @@ function lenteDosFarois(geos: readonly BufferGeometry[]): LenteDoFarol | null {
   return { x: x1 + 0.01, y: (y0 + y1) / 2, z: (z0 + z1) / 2, alto: y1 - y0, largo: z1 - z0 }
 }
 
+/**
+ * A lanterna da esquerda (z > 0) no espaço do carro (`userData.lanterna`): atrás dela, na altura e
+ * no lado dela. Dono, 28/12 ("olha essa luz"): na chuva o halo da freada ficava num lugar de média
+ * (a 0,7 m de altura e no lado do farol), solto no ar ao lado do CARCARÁ. Só a ponta de fora conta
+ * (`PONTA_DA_LANTERNA` m da quina para dentro): a faixa de lado a lado puxava o halo para o meio.
+ */
+export const PONTA_DA_LANTERNA = 0.4
+function lanternaDe(geos: readonly BufferGeometry[]): LenteDoFarol | null {
+  let zMax = -Infinity
+  for (const g of geos) { const p = g.getAttribute("position"); for (let i = 0; i < p.count; i++) zMax = Math.max(zMax, p.getZ(i)) }
+  if (zMax < 0.05) return null
+  let x0 = Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity
+  for (const g of geos) {
+    const p = g.getAttribute("position")
+    for (let i = 0; i < p.count; i++) {
+      const z = p.getZ(i)
+      if (z < Math.max(0.05, zMax - PONTA_DA_LANTERNA)) continue
+      const y = p.getY(i)
+      x0 = Math.min(x0, p.getX(i)); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z)
+    }
+  }
+  return { x: x0 - 0.01, y: (y0 + y1) / 2, z: (z0 + zMax) / 2, alto: y1 - y0, largo: zMax - z0 }
+}
+
 export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, papel: Papel = "jogador"): Group {
   const fantasma = papel === "fantasma"
   visual = normalizarVisual(visual)
@@ -501,8 +527,9 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   const fant = () => new MeshBasicMaterial({ color: CORES.fantasma, transparent: true, opacity: 0.3, depthWrite: false })
   const tinta = fantasma ? fant() : new MeshPhongMaterial()
   const detalhe = fantasma ? tinta : new MeshPhongMaterial({ shininess: 60 })
-  if (!fantasma) tingir(tinta as MeshPhongMaterial, detalhe as MeshPhongMaterial, visual)
+  // o avesso escuro antes de tingir: ele troca o `onBeforeCompile`, e o Fresnel encadeia por cima
   if (!fantasma && forma.malha) fecharPorDentro(tinta)
+  if (!fantasma) tingir(tinta as MeshPhongMaterial, detalhe as MeshPhongMaterial, visual)
   // o tom do vidro (VIDROS): o de fábrica é o de sempre
   const tomVidro = VIDROS[visual.vidro] ?? VIDROS[0]
   const vidro = fantasma ? tinta : vidroComReflexo(new MeshPhongMaterial({ color: tomVidro.cor, shininess: 120, specular: visual.vidro ? tomVidro.reflexo : 0xaaaaaa }))
@@ -793,6 +820,8 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     // onde as lentes dos faróis ficam de verdade (o brilho e o facho saem delas: farois3d.ts)
     const lente = lenteDosFarois(fe.farois)
     if (lente) g.userData.farol = lente
+    const lanterna = lanternaDe(fe.lanternas)
+    if (lanterna) g.userData.lanterna = lanterna
     // a asa: um grupo no chassi que a equipe do box tira e põe (posarRodas, `asaU`)
     if (pAsa.length) {
       const asa = new Group()
@@ -861,7 +890,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
     }
     const dc = decalques({ numero: numeroTeto, placa })
     if (dc) chassi.add(dc)
-    const chama = new Mesh(juntar(pChama), new MeshBasicMaterial({ color: CORES.chama, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }))
+    const chama = new Mesh(juntar(pChama), comDiamantes(new MeshBasicMaterial({ color: CORES.chama, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false })))
     chama.position.set(fm ? fm.trasEscape : tras - 0.1, fm ? fm.yEscape : forma.escape.y, 0); chama.visible = false
     chassi.add(chama)
     g.userData.chamas = [chama]
@@ -905,7 +934,7 @@ export function montarCarro(def: CarroDef, visual: VisualCarro = VISUAL_PADRAO, 
   // a altura e a cambagem do desenho (ALTURAS): o chassi sobe ou desce sobre as rodas, que tombam
   const alt = ALTURAS[visual.altura] ?? ALTURAS[0]
   chassi.position.y = alt.dy
-  if (g.userData.farol) (g.userData.farol as LenteDoFarol).y += alt.dy // no grupo do carro, não no chassi
+  for (const k of ["farol", "lanterna"]) if (g.userData[k]) (g.userData[k] as LenteDoFarol).y += alt.dy // no grupo do carro, não no chassi
   g.userData.cambagem = alt.cambagem
   g.userData.carroceria = chassi.children.filter((o) => !o.userData.retrovisor && !((g.userData.chamas ?? []) as Mesh[]).includes(o as Mesh)) // some na câmera de dentro (tapava o painel)
   g.userData.pintura = { tinta, detalhe }
@@ -1065,10 +1094,54 @@ export function acenderFreio(g: Group, acesa: boolean) {
   pintarVertices(l.geo, acesa ? CORES.lanternaAcesa : CORES.lanterna, l.ini, l.fim)
 }
 
+/** Quanto cada peça reflete de frente (de raspão todas chegam ao valor inteiro de `REFLEXO`). */
+export const FRESNEL = { tinta: 0.35, cromo: 0.8, detalhe: 0.4, vidro: 0.15 }
+
+/**
+ * A tinta e o detalhe refletem mais forte o cubo capturado: de frente o Fresnel fica com ~1/3 disto,
+ * e o céu de verdade precisa aparecer no teto (o cubo pintado segue com `REFLEXO` puro).
+ */
+export const FORCA_NA_FOTO = 1.6
+
+/**
+ * O `envmap_fragment` do Three com duas mudanças: o que se reflete para baixo chega apagado (o chão
+ * não suja a tinta) e a força cresce de raspão (Fresnel). Falha alto se o Three mudar o trecho.
+ */
+export function envmapComFresnel(): string {
+  const chunk = ShaderChunk.envmap_fragment
+  const amostra = /vec4 envColor = textureCube\([^;]*;/
+  if (!amostra.test(chunk) || !/\breflectivity\b/.test(chunk)) throw new Error("envmap_fragment do Three mudou: rever o Fresnel da lataria (modelo.ts)")
+  return chunk.replace(/\breflectivity\b/g, "refF").replace(amostra, (linha) => `${linha}
+		envColor.rgb *= mix(0.3, 1.0, smoothstep(-0.25, 0.25, reflectVec.y));
+		float refF = reflectivity * (uF0 + (1.0 - uF0) * pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 5.0));`)
+}
+
+/**
+ * Liga o Fresnel no material (encadeado com o que ele já mudava; uma vez só: chamar de novo só
+ * troca o `f0`). Só com o cubo capturado (Médio/Alto): no Baixo o material fica como sempre foi.
+ */
+export function comFresnel(m: MeshPhongMaterial, f0: number): MeshPhongMaterial {
+  const ja = m.userData.f0 as { value: number } | undefined
+  if (ja) { ja.value = f0; return m }
+  const u = m.userData.f0 = { value: f0 }, trecho = envmapComFresnel()
+  const antes = m.onBeforeCompile, chave = m.customProgramCacheKey()
+  m.customProgramCacheKey = () => chave + "|fresnel"
+  m.onBeforeCompile = (s, r) => {
+    antes.call(m, s, r)
+    s.uniforms.uF0 = u
+    s.fragmentShader = s.fragmentShader.replace("void main() {", "uniform float uF0;\nvoid main() {").replace("#include <envmap_fragment>", trecho)
+  }
+  return m
+}
+
+/** O material vai refletir o cubo capturado da cena (e não o pintado)? */
+const capturado = (env: unknown) => reflexoDaCena()?.tex === env
+
 /** O vidro reflete o céu (reflexo.ts). */
 function vidroComReflexo(m: MeshPhongMaterial): MeshPhongMaterial {
   const env = reflexoAtual()
   if (env) { m.envMap = env; m.combine = AddOperation; m.reflectivity = REFLEXO.vidro }
+  if (env && capturado(env)) comFresnel(m, FRESNEL.vidro)
   return m
 }
 
@@ -1088,6 +1161,10 @@ function tingir(tinta: MeshPhongMaterial, detalhe: MeshPhongMaterial, v: VisualC
   if (env) {
     tinta.envMap = env; tinta.combine = cromo ? MixOperation : AddOperation; tinta.reflectivity = reflexoDoAcabamento(ac.id, REFLEXO)
     detalhe.envMap = env; detalhe.combine = AddOperation; detalhe.reflectivity = REFLEXO.detalhe
+    if (capturado(env)) {
+      comFresnel(tinta, cromo ? FRESNEL.cromo : FRESNEL.tinta); comFresnel(detalhe, FRESNEL.detalhe)
+      tinta.reflectivity = Math.min(1, tinta.reflectivity * FORCA_NA_FOTO); detalhe.reflectivity *= FORCA_NA_FOTO
+    }
     tinta.needsUpdate = detalhe.needsUpdate = true
   }
   // o teto, o envelope, o perolizado e os flocos (envelope.ts), quando a lataria tem o shader

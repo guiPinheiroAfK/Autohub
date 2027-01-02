@@ -278,8 +278,9 @@ export function cenarioRodovia(s: Scene, p: Pista, alt: Altura, manchas: Mancha[
   const lampada = (m: Matrix4, x: number, y: number, z: number, cor: number, raio: number, chao?: number) => {
     if (!escuro) return
     const v = new Vector3(x, y, z).applyMatrix4(m)
-    lampadas.push({ x: v.x, y: v.y, z: v.z, cor })
-    if (raio) pocas.push({ x: v.x, y: (chao ?? alt(v.x, -v.z)) + 0.07, z: v.z, raio, cor })
+    const lamp = { x: v.x, y: v.y, z: v.z, cor }
+    lampadas.push(lamp)
+    if (raio) pocas.push({ x: v.x, y: (chao ?? alt(v.x, -v.z)) + 0.07, z: v.z, raio, cor, de: lamp })
   }
   const sombra = (c: { x: number; y: number }, larg: number, comp: number, rumo: number) => manchas.push({ x: c.x, y: c.y, z: alt(c.x, c.y) + 0.04, larg, comp, angulo: rumo })
 

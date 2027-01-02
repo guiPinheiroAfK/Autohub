@@ -152,7 +152,7 @@ describe("Shibuya: o cenário", () => {
     expect(gente.length).toBeGreaterThan(100)
     expect(gente.length).toBeLessThanOrEqual(4 * TOQUIO.gente)
     for (const g of gente) {
-      expect(Math.hypot(g.x - v.x, g.y - v.y)).toBeLessThan((TOQUIO.praca + 8) * Math.SQRT2 + 1) // as quatro esquinas de 7 m além da praça
+      expect(Math.hypot(g.x - v.x, g.y - v.y)).toBeLessThan((TOQUIO.praca + 1 + TOQUIO.calcadao.esquina) * Math.SQRT2 + 1) // as quatro esquinas além da praça (28/12: espalhadas por 13 m)
       const q = projetar(p, g.x, g.y)
       expect(Math.abs(q.lado)).toBeGreaterThan(p.muro)
     }
